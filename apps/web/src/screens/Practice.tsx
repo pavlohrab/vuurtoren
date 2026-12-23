@@ -1,12 +1,24 @@
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { LadderBlock } from "./PracticeLadder.js";
+import {
+  OPTIONS_KEY,
+  PracticeOptions,
+  readStartOptions,
+  SKILLS,
+  type StartOptions,
+} from "./practice/PracticeOptions.js";
+import {
+  dueFor,
+  practiceForecast,
+  PracticeToday,
+  usePracticeOverview,
+} from "./practice/overview.js";
 import { plural } from "../format.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookOpen,
-  Check,
   ChevronRight,
   Dumbbell,
   ListChecks,
@@ -15,7 +27,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { nextStudyDayStart, type Exercise, type ExerciseKind, type Skill } from "@app/core";
+import { type Exercise, type ExerciseKind, type Skill } from "@app/core";
 import { grammarTopic } from "@app/content";
 import {
   NotReadyText,
@@ -44,7 +56,6 @@ import { toWav16k } from "../practice/wav.js";
 import { useSay } from "../audio/useSay.js";
 import { claimSay } from "../audio/play.js";
 import { moving, play as playSound, useFeel, useSoundUnlock } from "../practice/feel.js";
-import { PracticeFeelSettings } from "./settings/PracticeFeelSettings.js";
 import { clipId } from "@app/anki";
 import {
   androidListen,
@@ -53,7 +64,6 @@ import {
 } from "../platform/androidListen.js";
 import { micPlace } from "../platform/index.js";
 import { useServices } from "../services/context.js";
-import type { PracticeOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { useBackClose } from "../shell/backStack.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
@@ -62,7 +72,7 @@ import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
-import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+import { writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "./practiceSession.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
@@ -73,58 +83,7 @@ import { pickContinue } from "../textPages.js";
 import { useWideDesk } from "./words/WordsHome.js";
 import { UpLink } from "../shell/UpLink.js";
 
-export { countLessonToday };
-
-export const SKILLS: { skill: Skill; label: string; long: string }[] = [
-  { skill: "recognition", label: "Recognition", long: "Recognize a word" },
-  { skill: "recall", label: "Recall", long: "Recall a word" },
-  { skill: "form", label: "Forms", long: "Verb and word forms" },
-  { skill: "gender", label: "Gender", long: "de or het" },
-  { skill: "listening", label: "Listening", long: "Listening" },
-];
-/** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
-const SIZES = [5, 10, 15];
-
-function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
-  const bySkill = overview?.dueBySkill;
-  return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
-}
-
-function practiceForecast(overview: PracticeOverview, head?: string): string {
-  const today =
-    head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
-  const only = head === "";
-  const later = overview.laterToday
-    ? ` · ${plural(overview.laterToday, "exercise")} later today`
-    : "";
-  const tomorrow =
-    overview.tomorrow === undefined ? "" : ` · ${plural(overview.tomorrow, "exercise")} tomorrow`;
-  return only ? `${later}${tomorrow}`.replace(/^ · /, "") : `${today}${later}${tomorrow}`;
-}
-
-/** Before starting: what comes later. The card above says today's count, and the Done card says
- * tomorrow's, so `done` drops it here. */
-function PracticeToday({ overview, done = false }: { overview: PracticeOverview; done?: boolean }) {
-  const shown: PracticeOverview = { ...overview };
-  if (done) delete shown.tomorrow;
-  const later = practiceForecast(shown, "");
-  if (!later) return null;
-  return <p className="k-hint practice-note">{later}</p>;
-}
-
-function usePracticeOverview() {
-  const services = useServices();
-  return useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    refetchInterval: ({ state }) => {
-      if (!state.data) return false;
-      const now = Date.now();
-      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
-      return Math.max(1000, next - now + 100);
-    },
-  });
-}
+export { countLessonToday, readStartOptions };
 
 type Phase =
   | { name: "start" }
@@ -371,35 +330,6 @@ function PracticeSession({
   );
 }
 
-/** A toggle chip: selected is filled with a check, disabled is muted and announced as such. */
-function OptionChip({
-  pressed,
-  disabled = false,
-  title,
-  onClick,
-  children,
-}: {
-  pressed: boolean;
-  disabled?: boolean;
-  title?: string | undefined;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className="k-toggle"
-      aria-pressed={pressed}
-      aria-disabled={disabled || undefined}
-      title={title}
-      onClick={disabled ? undefined : onClick}
-    >
-      {pressed ? <Check size={14} aria-hidden /> : null}
-      {children}
-    </button>
-  );
-}
-
 /** What Practice is for, in one quiet line (both modes). Without `keys` the keys are shown
  * elsewhere (the side column on a computer). */
 function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean }) {
@@ -415,42 +345,6 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
       ) : null}
     </p>
   );
-}
-
-const OPTIONS_KEY = "vuurtoren.practice.options";
-
-interface StartOptions {
-  skills: Skill[];
-  size: number;
-  ai: boolean;
-}
-
-/** The options last used on this device (all skills, 20 exercises, AI sentences on). */
-export function readStartOptions(): StartOptions {
-  const fallback: StartOptions = { skills: SKILLS.map((s) => s.skill), size: 10, ai: true };
-  const raw = readLocalJSON(OPTIONS_KEY);
-  if (!raw || typeof raw !== "object") return fallback;
-  const r = raw as Partial<Record<keyof StartOptions, unknown>>;
-  const known = new Set<string>(SKILLS.map((s) => s.skill));
-  const skills = Array.isArray(r.skills)
-    ? r.skills.filter((x): x is Skill => typeof x === "string" && known.has(x))
-    : [];
-  return {
-    skills: skills.length ? skills : fallback.skills,
-    size: typeof r.size === "number" && SIZES.includes(r.size) ? r.size : fallback.size,
-    ai: typeof r.ai === "boolean" ? r.ai : fallback.ai,
-  };
-}
-
-/** One line on the chosen options, shown next to the closed "Options". */
-function optionsSummary(skills: Skill[], size: number, ai: boolean): string {
-  const names =
-    skills.length === SKILLS.length
-      ? "All skills"
-      : SKILLS.filter((s) => skills.includes(s.skill))
-          .map((s) => s.label)
-          .join(", ");
-  return [names, `${size} words`, ...(ai ? ["AI sentences"] : [])].join(" · ");
 }
 
 function StartView({
@@ -604,69 +498,18 @@ function StartView({
 
   const go = () => onStart(size, effective, aiReady && aiFill, startReviews, noVoice);
   const options = (
-    <details className="k-disclosure practice-more" open={wide || undefined}>
-      <summary>
-        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-        Practice options
-        <span className="k-disclosure-hint">
-          {optionsSummary(effective, size, aiReady && aiFill)}
-        </span>
-      </summary>
-      <div className="k-disclosure-body practice-form">
-        <fieldset className="practice-group">
-          <legend className="k-label">Exercises</legend>
-          <div className="practice-options">
-            {SKILLS.map(({ skill, long }) => {
-              const blocked = skill === "listening" && noVoice;
-              return (
-                <OptionChip
-                  key={skill}
-                  pressed={!blocked && skills.includes(skill)}
-                  disabled={blocked}
-                  title={blocked ? "No Dutch voice is available in this browser" : undefined}
-                  onClick={() => toggle(skill)}
-                >
-                  {long}
-                </OptionChip>
-              );
-            })}
-          </div>
-          {/* Why Listening is off, right beside it. */}
-          {noVoice ? (
-            <p className="k-hint practice-note" role="note">
-              Listening needs a Dutch voice. Add one in your system&rsquo;s settings.
-            </p>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Session length</legend>
-          <div className="practice-options">
-            {SIZES.map((n) => (
-              <OptionChip key={n} pressed={size === n} onClick={() => setSize(n)}>
-                {n} words
-              </OptionChip>
-            ))}
-          </div>
-        </fieldset>
-
-        {aiReady ? (
-          <fieldset className="practice-group">
-            <legend className="k-label">Extra sentences</legend>
-            <label className="row" style={{ gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={aiFill}
-                onChange={(e) => setAIFill(e.target.checked)}
-              />
-              Use AI for extra practice sentences
-            </label>
-          </fieldset>
-        ) : null}
-        {/* How Practice reacts: the same switches as Settings → Cards and new words → Practice. */}
-        <PracticeFeelSettings title="Sound and animation" />
-      </div>
-    </details>
+    <PracticeOptions
+      wide={wide}
+      effective={effective}
+      size={size}
+      aiReady={aiReady}
+      aiFill={aiFill}
+      skills={skills}
+      noVoice={noVoice}
+      toggle={toggle}
+      setSize={setSize}
+      setAIFill={setAIFill}
+    />
   );
   const startLabel = loading
     ? "Preparing…"
