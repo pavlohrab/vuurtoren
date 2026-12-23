@@ -3,7 +3,7 @@
  * that is here, or that went into another one, gets the answers given in Anki since, and is on hold
  * or not as it is there.
  */
-import type { CardReview, CardSchedule } from "@app/core";
+import type { CardSchedule } from "@app/core";
 import { sameAnswerId } from "@app/core";
 import { byCard, holdAfter, importedHold, seenInAnki } from "./cards-hold.js";
 import { ankiKnowsAll } from "./cards-merge.js";
