@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard } from "./ExerciseCard.js";
@@ -31,7 +32,43 @@ const say = (over: Partial<Parameters<typeof SayIt>[0]> = {}) => (
   <SayIt onHear={vi.fn()} live={undefined} onHeard={vi.fn()} micPlace="browser" {...over} />
 );
 
+/** jsdom has no MediaRecorder: without this every recording fails before it starts. */
+class Recorder {
+  static last: Recorder;
+  state: "inactive" | "recording" = "inactive";
+  mimeType = "audio/webm";
+  onstop: (() => void) | null = null;
+  ondataavailable: ((ev: { data: Blob }) => void) | null = null;
+  constructor() {
+    Recorder.last = this;
+  }
+  start() {
+    this.state = "recording";
+  }
+  stop() {
+    if (this.state === "inactive") return;
+    this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["a"]) });
+    this.onstop?.();
+  }
+}
+/** A browser that is still asking about the microphone until `allow` is called. */
+function asking() {
+  const track = { stop: vi.fn() };
+  let allow!: () => void;
+  const getUserMedia = vi.fn(
+    () => new Promise((ok) => (allow = () => ok({ getTracks: () => [track] }))),
+  );
+  vi.stubGlobal("MediaRecorder", Recorder);
+  Object.defineProperty(navigator, "mediaDevices", {
+    value: Object.assign(new EventTarget(), { getUserMedia }),
+    configurable: true,
+  });
+  return { track, getUserMedia, allow: () => act(async () => allow()) };
+}
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "mediaDevices");
   Reflect.deleteProperty(navigator, "permissions");
 });
@@ -251,5 +288,73 @@ describe('"Say this sentence" after a refused microphone', () => {
     );
     await userEvent.click(button());
     expect(screen.getByRole("status")).toHaveTextContent("sound settings");
+  });
+});
+
+describe("SayIt closes every microphone it opens", () => {
+  const stopButton = () => screen.getByRole("button", { name: "Stop and check" });
+  const recording = async (ui = say()) => {
+    const m = asking();
+    const view = render(ui);
+    await userEvent.click(button());
+    await m.allow();
+    return { ...m, ...view };
+  };
+
+  it("one that is allowed after leaving", async () => {
+    const m = asking();
+    const { unmount } = render(say());
+    await userEvent.click(button());
+    unmount();
+    await m.allow();
+    expect(m.track.stop).toHaveBeenCalled();
+  });
+
+  it("asks once when pressed again while the browser asks", async () => {
+    const m = asking();
+    render(say());
+    await userEvent.click(button());
+    await userEvent.click(button());
+    fireEvent.keyDown(window, { key: "m" });
+    expect(m.getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the recording under StrictMode, and closes it at Stop", async () => {
+    const onHeard = vi.fn();
+    const onHear = vi.fn(async () => "hallo");
+    const m = await recording(<StrictMode>{say({ onHear, onHeard })}</StrictMode>);
+    expect(m.track.stop).not.toHaveBeenCalled();
+    await userEvent.click(stopButton());
+    expect(m.track.stop).toHaveBeenCalled();
+    expect(onHeard).toHaveBeenCalledWith("hallo");
+  });
+
+  it("one whose recorder fails at Stop", async () => {
+    const m = await recording();
+    Recorder.last.stop = () => {
+      throw new DOMException("", "InvalidStateError");
+    };
+    await userEvent.click(stopButton());
+    expect(m.track.stop).toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn't hear that. Try again.");
+  });
+
+  it("one whose recorder fails when leaving", async () => {
+    const m = await recording();
+    Recorder.last.stop = () => {
+      throw new DOMException("", "InvalidStateError");
+    };
+    m.unmount();
+    expect(m.track.stop).toHaveBeenCalled();
+  });
+
+  it("one whose recorder stopped by itself, and Stop still sends what it has", async () => {
+    const onHear = vi.fn(async () => "hallo");
+    const onHeard = vi.fn();
+    const m = await recording(say({ onHear, onHeard }));
+    act(() => Recorder.last.stop());
+    expect(m.track.stop).toHaveBeenCalled();
+    await userEvent.click(stopButton());
+    expect(onHeard).toHaveBeenCalledWith("hallo");
   });
 });

@@ -86,18 +86,21 @@ export function SayIt({
   }, [noServer]);
   const rec = useRef<{ stop: () => Promise<Blob>; cancel: () => void } | null>(null);
   const alive = useRef(true);
+  // The browser is still asking about the microphone: asking again would open a second one.
+  const asking = useRef(false);
   // Only on leaving: a new `live` object on a re-render must not stop the listening.
   const liveRef = useRef(live);
   liveRef.current = live;
   const listeningLive = useRef(false);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // StrictMode unmounts and mounts again in development.
+    alive.current = true;
+    return () => {
       alive.current = false;
       rec.current?.cancel();
       if (listeningLive.current) liveRef.current?.stop();
-    },
-    [],
-  );
+    };
+  }, []);
   // M starts and stops the mic, like a tap.
   const toggle = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -141,28 +144,51 @@ export function SayIt({
     }
   };
   const start = async () => {
+    if (asking.current) return;
     setWhy(null);
     if (live) return startLive(live);
     let stream: MediaStream | null = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      asking.current = true;
+      stream = await navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .finally(() => (asking.current = false));
+      // Left while the browser asked: nothing would close this one later.
+      if (!alive.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const mr = new MediaRecorder(stream);
       const parts: Blob[] = [];
       mr.ondataavailable = (ev) => parts.push(ev.data);
       mr.start();
       const open = stream;
       const done = () => open.getTracks().forEach((t) => t.stop());
+      // A recorder can stop by itself, on an error.
+      mr.onstop = done;
+      const sound = () => new Blob(parts, { type: mr.mimeType });
       rec.current = {
         stop: () =>
-          new Promise<Blob>((ok) => {
+          new Promise<Blob>((ok, fail) => {
+            // Stopped already: it won't say so again.
+            if (mr.state === "inactive") return ok(sound());
             mr.onstop = () => {
               done();
-              ok(new Blob(parts, { type: mr.mimeType }));
+              ok(sound());
             };
-            mr.stop();
+            try {
+              mr.stop();
+            } catch (err) {
+              done();
+              fail(err);
+            }
           }),
         cancel: () => {
-          if (mr.state !== "inactive") mr.stop();
+          try {
+            if (mr.state !== "inactive") mr.stop();
+          } catch {
+            // Leaving: there is nobody to tell, and the microphone is closed below.
+          }
           done();
         },
       };
