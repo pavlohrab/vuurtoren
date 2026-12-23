@@ -363,7 +363,7 @@ describe("a card that went into another one", () => {
       ],
     });
     // The note with the most answers stays.
-    if (o.intoBoom) for (const _ of [1, 2, 3]) await kit.services.answerReview(40, 3, 1000);
+    if (o.intoBoom) for (let i = 0; i < 3; i++) await kit.services.answerReview(40, 3, 1000);
     const ex = await say(kit, DUE);
     await send(kit, ex, { right: !o.missed });
     wait(kit, 5000);
