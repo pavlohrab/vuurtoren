@@ -112,7 +112,7 @@
   }
 }
 
-/* ---------- Read: Continue is the one mounted sheet, today's work in a ruled band ---------- */
+/* ---------- Today: Continue is a mounted sheet ---------- */
 :root .today-continue {
   max-width: 44rem;
   border: 2px solid var(--tower);
@@ -151,58 +151,6 @@
 :root .today-progress {
   height: 4px;
   border-radius: 0;
-}
-:root .today-line {
-  max-width: 44rem;
-  gap: 0;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
-}
-:root .today-tile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 10px 14px 10px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-:root .today-tile + .today-tile {
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
-}
-@media (hover: hover) {
-  :root .today-tile:hover .today-tile-l {
-    color: var(--accent);
-  }
-}
-:root .today-tile-n {
-  font: 800 26px/1 var(--font-title);
-}
-:root .today-tile[data-due] .today-tile-n {
-  color: var(--accent);
-}
-:root .today-tile-l {
-  font-size: 14px;
-}
-/* On a wide screen the two sit beside Continue, so the right side isn't empty. */
-@media (min-width: 1100px) {
-  :root .today {
-    display: grid;
-    grid-template-columns: minmax(0, 44rem) minmax(200px, 1fr);
-    column-gap: var(--s-6);
-    align-items: start;
-  }
-  :root .today-line {
-    grid-template-columns: 1fr;
-    margin-top: 0;
-  }
-  :root .today-tile + .today-tile {
-    padding-left: 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
 }
 :root .today-setup,
 :root .support-card,

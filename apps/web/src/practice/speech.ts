@@ -42,6 +42,12 @@ export async function dutchVoiceAvailable(timeoutMs = 1000): Promise<boolean> {
   return dutchVoice() !== null;
 }
 
+/** Whether it is known now, without waiting, that there is no Dutch voice. */
+export function noVoiceNow(): boolean {
+  const s = synth();
+  return !s || (waitedFor.has(s) && dutchVoice() === null);
+}
+
 /** What was found out before, or true when there is a Dutch voice now. */
 export const voiceNow = (found: boolean | undefined): boolean | undefined =>
   dutchVoice() !== null || found;

@@ -1,10 +1,5 @@
-/* Today on Read (screens/library/TodayStrip.tsx): the book to continue as a card (cover,
-   title, page and time left, a thin progress line, Continue), then the day's learning as a
-   row of links. siteLook.css makes the card a mounted sheet and the links a ruled band: under
-   the card on a phone, beside it from 1100px. */
-.today {
-  margin-bottom: var(--s-7);
-}
+/* The card of the old Today (screens/library/TodayStrip.tsx): the text to continue, with its
+   cover, title, time left and a thin progress line. siteLook.css makes it a mounted sheet. */
 .today-continue {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
@@ -98,53 +93,6 @@
   justify-self: start;
   white-space: nowrap;
 }
-.today-line {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s-3);
-  margin-top: var(--s-4);
-  max-width: 480px;
-}
-.today-tile {
-  display: grid;
-  gap: 2px;
-  min-height: 64px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  text-decoration: none;
-  transition:
-    border-color var(--dur) var(--ease),
-    transform var(--dur-fast) var(--ease-out);
-}
-/* A tile presses like a button: down at once, back in --dur-fast. */
-.today-tile:active {
-  transform: translateY(1px);
-  transition-duration: 0s;
-}
-.today-tile[data-due] {
-  border-color: var(--accent);
-}
-@media (hover: hover) {
-  .today-tile:hover {
-    border-color: var(--accent);
-  }
-}
-.today-tile-n {
-  font: 650 22px/1.2 var(--font-display);
-  display: flex;
-  align-items: center;
-  color: var(--ink);
-}
-.today-tile:not([data-due]) .today-tile-n {
-  color: var(--ink-muted);
-}
-.today-tile-l {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
 .today-setup {
   display: flex;
   align-items: center;
@@ -167,9 +115,6 @@
   font-size: 14px;
 }
 @media (max-width: 699px) {
-  .today {
-    margin-bottom: var(--s-6);
-  }
   .today-continue {
     grid-template-columns: 72px minmax(0, 1fr);
     column-gap: var(--s-4);

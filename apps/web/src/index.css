@@ -2733,12 +2733,6 @@
     font-size: 15px;
   }
 }
-@media (max-width: 699px) {
-  .today .today-step {
-    min-height: 48px;
-    font-size: 15px;
-  }
-}
 
 /* The QR scanner (phones): the camera shows through the page, so while it runs the app is
    hidden and only the frame is drawn: a square hole in a dark layer, accent corners, a hint
