@@ -237,8 +237,7 @@ describe("live practice", () => {
     const services = createLiveServices(repo, { platform: { fetch, storage } });
     const lesson = await services.startPractice({ size: 8, skills: ["recall"] });
     const ex = lesson.find((x) => x.prompt.sentence)!;
-    const kept = () =>
-      JSON.stringify([...data].filter(([, v]) => v.includes(ex.prompt.sentence!)));
+    const kept = () => JSON.stringify([...data].filter(([, v]) => v.includes(ex.prompt.sentence!)));
     const before = kept();
     vi.spyOn(repo, "append").mockRejectedValueOnce(new Error("disk full"));
     const attempt = { exerciseId: ex.id, answer: ex.answer, hintsUsed: 0, ms: 1500 };
