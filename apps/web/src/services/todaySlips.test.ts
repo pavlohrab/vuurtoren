@@ -3,6 +3,7 @@ import { ALL_SKILLS, type Exercise, UNGRADED, nextStudyDayStart, splitMeaningKey
 import { grammarTopic } from "@app/content";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import type { LivePracticeDeps } from "./livePractice.js";
 import { MON2, SUN1, startDayOn, tapped, textOf, topicAnswersOn } from "./todayEvents.js";
 import {
@@ -675,9 +676,18 @@ describe("The grammar topics", () => {
       (e) => ({ ...e, correct: false, grade: "again" }) as AppEvent,
     );
   const yesterday = DAY0 - 24 * HOUR;
+  /** Sentences to practice for every topic. */
+  const counted = Object.fromEntries(Object.keys(GRAMMAR_LEVELS).map((id) => [id, 30]));
+
+  /** No list of the day, which would take one of the topics for its own grammar. */
+  const withoutList = (kit: TodayKit) => {
+    vi.spyOn(kit.repo, "planAt").mockResolvedValue(null);
+    vi.spyOn(kit.today, "reviewPlan").mockResolvedValue(null);
+  };
 
   it("Today has the topic of the stop with the highest percent", async () => {
     const kit = await todaySetup({
+      topicCounts: counted,
       events: [
         ...usedApp(),
         ...topicAnswersOn("negation", 2, yesterday),
@@ -688,6 +698,7 @@ describe("The grammar topics", () => {
         ...topicAnswersOn("comparison", 4, yesterday),
       ],
     });
+    withoutList(kit);
     expect(await topics(kit, "today")).toEqual([
       { id: "questions", title: grammarTopic("questions")!.title, percent: 75, state: "progress" },
     ]);
@@ -695,6 +706,7 @@ describe("The grammar topics", () => {
 
   it("a mastered topic is in neither", async () => {
     const kit = await todaySetup({
+      topicCounts: counted,
       events: [
         ...usedApp(),
         ...startDayOn(yesterday),
@@ -709,7 +721,8 @@ describe("The grammar topics", () => {
   it("the topic of the day's list is not on Today, and Practice may have it", async () => {
     const kit = await todaySetup({
       events: [...usedApp(), dueCards(30), ...topicAnswersOn("questions", 3, yesterday)],
-      topicCounts: { questions: 30 },
+      // Every topic, so that another one than the list's can be on Today.
+      topicCounts: counted,
       topicSentences: { questions: 30 },
     });
     const { plan } = (await kit.services.today())!;
@@ -728,8 +741,43 @@ describe("The grammar topics", () => {
     expect(three.map((t) => [t.percent, t.state])).toEqual(Array(3).fill([null, "new"]));
   });
 
+  it("Today takes the first topic with five sentences to practice, and none without one", async () => {
+    const events = [
+      ...usedApp(),
+      ...topicAnswersOn("negation", 2, yesterday),
+      ...wrong("negation", 2, yesterday),
+      ...topicAnswersOn("questions", 3, yesterday),
+    ];
+    const today = async (topicCounts: Record<string, number>) => {
+      const kit = await todaySetup({ events, topicCounts });
+      withoutList(kit);
+      return (await topics(kit, "today")).map((t) => t.id);
+    };
+    expect(await today({ questions: 5, negation: 5 })).toEqual(["questions"]);
+    expect(await today({ questions: 4, negation: 5 })).toEqual(["negation"]);
+    expect(await today({ questions: 4, negation: 4 })).toEqual([]);
+    // Practice leads to the topic's page, so the count changes nothing there.
+    const none = await todaySetup({ events });
+    expect(await topics(none, "practice")).toHaveLength(3);
+  });
+
+  it("a topic that was not counted yet is on Today at the next look after its count", async () => {
+    const kit = await todaySetup({
+      events: usedApp(),
+      serverCounts: counted,
+    });
+    expect(await topics(kit, "today")).toEqual([]);
+    // Today asks for the count after its first look.
+    await kit.services.today();
+    await vi.waitFor(async () => expect(await topics(kit, "today")).toHaveLength(1));
+  });
+
   it("words in Anki have them too", async () => {
-    const kit = await todaySetup({ profile: { mode: "connected" }, events: usedApp() });
+    const kit = await todaySetup({
+      profile: { mode: "connected" },
+      events: usedApp(),
+      topicCounts: counted,
+    });
     expect(await topics(kit, "practice")).toHaveLength(3);
     expect(await topics(kit, "today")).toHaveLength(1);
   });

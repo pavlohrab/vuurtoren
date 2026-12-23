@@ -5,6 +5,7 @@
 import { grammarTopic } from "@app/content";
 import {
   type DayPlan,
+  GRAMMAR_SET_MIN,
   type Exercise,
   type Tap,
   metExtra,
@@ -322,7 +323,10 @@ export function createTodaySlips(
     return { ...(await slipOf(keys)), usedToday: await begunOutside(lang, w, w.plan, today) };
   }
 
-  /** On Today one topic of the stop that the day's list has not, on Practice the next three. */
+  /**
+   * On Today one topic of the stop that the day's list has not and that has sentences to practice,
+   * on Practice the next three.
+   */
   async function topicSlips(
     lang: string,
     { plan }: Words,
@@ -349,10 +353,15 @@ export function createTodaySlips(
     });
     if (place === "practice") return open.slice(0, TOPICS);
     const listed = new Set((plan?.steps ?? []).map((s) => s.topic));
-    return open
+    const best = open
       .filter((t) => GRAMMAR_LEVELS[t.id] === stop && !listed.has(t.id))
-      .sort((a, b) => (b.percent ?? -1) - (a.percent ?? -1))
-      .slice(0, 1);
+      .sort((a, b) => (b.percent ?? -1) - (a.percent ?? -1));
+    // Counted on the device, all asked together so that the log is read once for them all. A topic
+    // that the server was not asked about yet has no sentences here until it was.
+    const fresh = await Promise.all(
+      best.map((t) => orElse(() => deps.practice.freshCount(t.id), 0)),
+    );
+    return best.filter((_, i) => fresh[i]! >= GRAMMAR_SET_MIN).slice(0, 1);
   }
 
   async function moreLesson(opts?: TodayOptions): Promise<Exercise[]> {

@@ -66,7 +66,7 @@ export interface PlanRead {
 export interface PlanSources {
   repo: VuurtorenRepository;
   /** Sentences of a topic not seen lately, read on the device. */
-  freshCount: (topicId: string, read: PlanRead) => Promise<number>;
+  freshCount: (topicId: string, read?: PlanRead) => Promise<number>;
   starterWords: () => Promise<readonly StarterWord[]>;
   /** The words of the learner's first story in the order of the text, or null. */
   firstStory?: ((stop: StopLevel) => Promise<readonly string[] | null>) | undefined;

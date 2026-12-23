@@ -72,6 +72,10 @@ export interface Slips {
   mistakes: Slip | null;
   /** The next new words after the day's list. `usedToday`: such words were begun today already. */
   more: (Slip & { usedToday: boolean }) | null;
+  /**
+   * A row leads to the topic's page, which checks its sentences and says when it has none. It never
+   * starts a lesson directly: on Practice nothing asks whether the topic has any.
+   */
   topics: GrammarSlip[];
 }
 
