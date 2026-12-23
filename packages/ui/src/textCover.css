@@ -119,11 +119,12 @@
   animation: k-band-unroll var(--dur-reward) var(--ease-fill) both;
 }
 @keyframes k-band-unroll {
+  /* By its own length from its lower left end: only transform moves (the page stays smooth). */
   from {
-    clip-path: inset(-2px 100% -2px -2px);
+    transform: rotate(-45deg) translateX(-50%) scaleX(0);
   }
   to {
-    clip-path: inset(-2px);
+    transform: rotate(-45deg) translateX(0) scaleX(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {

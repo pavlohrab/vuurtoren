@@ -25,7 +25,7 @@ export function LibraryTextCover({ text, shelf, ...props }: LibraryTextCoverProp
   );
   const mounted = props.look === "mounted";
   const tone = shelf && !picture.imageUrl && !mounted ? "deep" : undefined;
-  const finished = useFinished(text.id, mounted);
+  const finished = useFinishedText(text.id, mounted) !== undefined;
 
   return (
     <PictureCover
@@ -84,15 +84,15 @@ function PictureCover({
   );
 }
 
-/** 90% of the text was seen (S57): a jump to its end finishes nothing. */
-export function useFinished(textId: string, enabled: boolean): boolean {
+/** The text with when it was finished: 90% of it was seen (S57): a jump to its end finishes nothing. */
+export function useFinishedText(textId: string, enabled: boolean) {
   const services = useServices();
   const finished = useQuery({
     queryKey: ["finishedTexts"],
     queryFn: () => services.finishedTexts(),
     enabled,
   });
-  return enabled && (finished.data?.some((f) => f.textId === textId) ?? false);
+  return enabled ? finished.data?.find((f) => f.textId === textId) : undefined;
 }
 
 /** One tile of the cover artwork sheets (coverArtwork.ts), inside a `lib-illustrated-cover`. */

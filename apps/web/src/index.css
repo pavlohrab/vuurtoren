@@ -2450,15 +2450,16 @@
   display: none !important;
 }
 /* Covers in Your texts cascade in on the first visit of an app run only: 6px up and in, at 0, 40,
-   70, 90 and 105 ms, the rest with the fifth (Read.tsx sets data-first). */
+   70, 90 and 105 ms, the rest with the fifth (Covers.tsx sets data-first, and data-still on the
+   covers that are out of sight or came later). Without motion they fade in together. */
 @keyframes k-cascade-in {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
 }
-.shelf[data-first]:not([aria-busy="true"]) > *,
-.lib-row[data-first] > * {
+.shelf[data-first]:not([aria-busy="true"]) > :not([data-still]),
+.lib-row[data-first] > :not([data-still]) {
   animation: k-cascade-in var(--dur) var(--ease-out) both;
 }
 .shelf[data-first]:not([aria-busy="true"]) > :nth-child(2),
@@ -2476,6 +2477,10 @@
 .shelf[data-first]:not([aria-busy="true"]) > :nth-child(n + 5),
 .lib-row[data-first] > :nth-child(n + 5) {
   animation-delay: 105ms;
+}
+.library[data-motion="off"] :is(.shelf, .lib-row)[data-first] > :not([data-still]) {
+  animation-name: k-appear;
+  animation-delay: 0ms;
 }
 /* Words rows fade in on the first load of the list only (Words.tsx sets data-first until the
    filter or the search changes), so a keystroke never fades the table. Opacity only. */

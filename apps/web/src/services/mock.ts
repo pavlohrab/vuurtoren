@@ -891,6 +891,18 @@ export function createMockServices(
       daysInARow: () => settings.daysInARow,
       day,
     }),
+    // The texts read to their end here, as the live services tell them.
+    async finishedTexts() {
+      await wait();
+      return [...texts.values()]
+        .flatMap((t) => {
+          const at = readFields(t).finishedAt;
+          return at === undefined
+            ? []
+            : [{ textId: t.id, level: null, words: listItem(t).wordCount, at }];
+        })
+        .sort((a, b) => a.at - b.at);
+    },
     ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,

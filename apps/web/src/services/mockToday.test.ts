@@ -27,6 +27,16 @@ describe("Today in demo mode", () => {
     expect(start.exercises.length).toBeGreaterThan(0);
   });
 
+  it("a text read to its end is among the finished texts", async () => {
+    const services = demo();
+    const before = await services.finishedTexts();
+    await services.recordSeen!("t-weer", 0, 100_000, 5);
+    const now = (await services.finishedTexts()).filter(
+      (f) => !before.some((b) => b.textId === f.textId),
+    );
+    expect(now).toMatchObject([{ textId: "t-weer", at: 5 }]);
+  });
+
   it("has no list when the words are in Anki", async () => {
     const services = createMockServices({ latencyMs: 0 });
     expect([await services.today(), await services.startToday()]).toEqual([null, null]);

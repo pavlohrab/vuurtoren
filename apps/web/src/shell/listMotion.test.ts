@@ -43,6 +43,30 @@ it("the item fades, the rest close up, then the change is saved", async () => {
   expect(commit).toHaveBeenCalledOnce();
 });
 
+it("a list of 300 moves only what is in sight", async () => {
+  const animate = vi.fn(anim);
+  Element.prototype.animate = animate as never;
+  const [first, ...rest] = list(300);
+  rest.forEach((el, i) =>
+    vi
+      .spyOn(el, "getBoundingClientRect")
+      .mockReturnValueOnce(new DOMRect(0, 40 * (i + 1), 10, 40))
+      .mockReturnValue(new DOMRect(0, 40 * i, 10, 40)),
+  );
+  await leaveThen([first!], vi.fn());
+  // The window is 768 px high.
+  expect(animate.mock.calls.length).toBeLessThan(25);
+  expect(animate.mock.calls.length).toBeGreaterThan(15);
+});
+
+it("where nothing may move, the item only fades", async () => {
+  const animate = vi.fn(anim);
+  Element.prototype.animate = animate as never;
+  const [, b] = list(3);
+  await leaveThen([b!], vi.fn(), false);
+  expect(animate.mock.calls.map(([f]) => f)).toEqual([[{ opacity: 1 }, { opacity: 0 }]]);
+});
+
 it("the item collapses before the change is saved", async () => {
   Element.prototype.animate = vi.fn(anim) as never;
   const [, b] = list(2);

@@ -1,6 +1,7 @@
 // One shelf of Your texts: its header with the shelf's menu, and its covers in a row.
 import { type KeyboardEvent, type ReactNode, useState } from "react";
 import type { TextListItem } from "../../services/types.js";
+import { Covers } from "./Covers.js";
 import { type MenuItem, MenuButton } from "./MenuButton.js";
 import { type DropHow, shelfDrop } from "./shelfDrop.js";
 import type { ShelfRow } from "./shelving.js";
@@ -113,7 +114,7 @@ export function ShelfRowView({
           ) : null}
         </header>
         {row.texts.length ? (
-          <ul className="lib-row" aria-labelledby={headingId} data-first={first ? "" : undefined}>
+          <Covers aria-labelledby={headingId} first={first}>
             {row.texts.map((t, i) =>
               renderItem(t, {
                 tabIndex: i === current ? 0 : -1,
@@ -121,7 +122,7 @@ export function ShelfRowView({
                 onKeyDown: keyFor(i),
               }),
             )}
-          </ul>
+          </Covers>
         ) : (
           <p className="lib-shelf-empty">
             Nothing here yet.<span className="lib-empty-drag"> Drag covers here.</span>

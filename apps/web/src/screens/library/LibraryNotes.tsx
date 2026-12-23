@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { NoticeLine } from "@app/ui";
-import { leaveThen } from "../../shell/listMotion.js";
 import { readSupport, shouldAsk } from "../../support.js";
 import { availableUpdate, checksForUpdates, storedUpdate } from "../../updates.js";
 import { closeUpdate, noteToShow, updateClosedNow } from "./libraryNotes.js";
@@ -41,25 +40,24 @@ export function LibraryNotes({ needsAnki }: { needsAnki: boolean }) {
     ? null
     : noteToShow({ update: !!update, support, updateClosedNow: updateClosedNow() });
 
-  /** The answered card fades and the page closes up. The focus goes to the page's title. */
-  const leave = (card: Element | null) =>
-    void leaveThen(card ? [card] : [], () => {
-      setAnswered(true);
-      const title = document.querySelector<HTMLElement>(".library h1");
-      if (title) {
-        title.tabIndex = -1;
-        title.focus();
-      }
-    });
+  /** The answered card is gone at once. The focus goes to the page's title. */
+  const leave = () => {
+    setAnswered(true);
+    const title = document.querySelector<HTMLElement>(".library h1");
+    if (title) {
+      title.tabIndex = -1;
+      title.focus();
+    }
+  };
 
   return (
     <>
       {note === "update" && update ? (
         <UpdateCard
           update={update}
-          onDone={(card) => {
+          onDone={() => {
             closeUpdate();
-            leave(card);
+            leave();
           }}
         />
       ) : null}

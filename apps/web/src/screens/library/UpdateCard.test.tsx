@@ -45,6 +45,16 @@ describe("Library's cards", () => {
     expect(readUpdates().dismissed).toBe("99.0.0");
   });
 
+  it("is gone at once when it closes, with nothing played", () => {
+    const animate = vi.fn(() => ({ finished: new Promise(() => {}), cancel: () => {} }));
+    Element.prototype.animate = animate as never;
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText(UPDATE)).toBeNull();
+    expect(animate).not.toHaveBeenCalled();
+    delete (Element.prototype as Partial<Element>).animate;
+  });
+
   it("one card at a time, the update first, and support waits until the next start", () => {
     askSupport();
     const first = show();

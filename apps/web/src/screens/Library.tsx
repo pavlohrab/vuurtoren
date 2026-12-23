@@ -2,14 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { NoticeLine, PageHead, useToast } from "@app/ui";
+import { motionAttr, NoticeLine, PageHead, useMotion, useToast } from "@app/ui";
+import { useFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
 import type { Shelf } from "../services/libraryTypes.js";
 import type { TextListItem } from "../services/types.js";
 import { SyncStoppedLine } from "../shell/DegradedIndicator.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
+import { Covers } from "./library/Covers.js";
 import { LibraryItem } from "./library/LibraryItem.js";
+import { ShelfMotion } from "./library/ShelfMotion.js";
 import { AddingShelf } from "./library/AddingShelf.js";
 import { useLandedTexts, useTextImports } from "../services/textImports.js";
 import { moveTexts } from "./library/moveTexts.js";
@@ -220,7 +223,10 @@ export function Library() {
       ...document.querySelectorAll(`${within} [data-leave-key="${CSS.escape(id)}"]`),
     ]);
   // Covers cascade in on the first visit only, and never after a filter, a sort or a search.
-  const first = useFirstVisit("library", [view, shelfPick, sort, query, source].join("\n"));
+  const viewKey = [view, shelfPick, sort, query, source].join("\n");
+  const first = useFirstVisit("library", viewKey);
+  // Not when the system asks for less motion, and not with Movement off in Settings.
+  const moves = useMotion(useFeel().movement);
 
   const toggleSelected = (id: string) =>
     setSelected((s) => {
@@ -251,8 +257,10 @@ export function Library() {
     cover: setCoverFor,
     move: (t) => setShelving({ ids: [t.id], label: `“${t.title}”` }),
     removeFromShelf: (t, row) =>
-      void leaveThen(leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`), () =>
-        shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
+      void leaveThen(
+        leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`),
+        () => shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
+        moves,
       ).catch(() => {}),
     remove: setPendingDelete,
   };
@@ -269,6 +277,7 @@ export function Library() {
       key={t.id}
       text={t}
       variant={variant}
+      moves={moves}
       menu={textMenu(t, menuActions, row)}
       onToggle={() => toggleSelected(t.id)}
       selecting={selecting}
@@ -283,9 +292,9 @@ export function Library() {
   );
 
   const grid = (list: TextListItem[]) => (
-    <ul className="shelf lib-grid" aria-label="All texts" data-first={first ? "" : undefined}>
+    <Covers className="shelf lib-grid" aria-label="All texts" first={first}>
       {list.map((t) => item(t, "grid"))}
-    </ul>
+    </Covers>
   );
 
   // In the All texts grid the tools stay open: the switch back to the shelves is there.
@@ -426,7 +435,12 @@ export function Library() {
   ) : null;
 
   return (
-    <div className="page library" data-look="0.5" data-selecting={selecting ? "" : undefined}>
+    <div
+      className="page library"
+      data-look="0.5"
+      data-selecting={selecting ? "" : undefined}
+      {...motionAttr(moves)}
+    >
       <PageHead
         title="Library"
         // Not before the texts are read: an empty Library has its Add text below.
@@ -450,8 +464,10 @@ export function Library() {
 
           <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
 
+          <ShelfMotion texts={texts.data} viewKey={viewKey} moves={moves} />
+
           {/* The built-in stories: one entry for them. */}
-          <StoriesShelf />
+          <StoriesShelf first={first} moves={moves} />
 
           <section className="lib-own" aria-labelledby="lib-own-h">
             <div className="lib-own-head">
@@ -543,7 +559,7 @@ export function Library() {
         onCloseText={() => setPendingDelete(null)}
         onDeleteText={(id) => {
           // The cover fades and the rest close up; onError says when the delete fails.
-          void leaveThen(leaving([id]), () => remove.mutateAsync(id)).catch(() => {});
+          void leaveThen(leaving([id]), () => remove.mutateAsync(id), moves).catch(() => {});
         }}
         shelf={shelfToDelete}
         onCloseShelf={() => setShelfToDelete(null)}

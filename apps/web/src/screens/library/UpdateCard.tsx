@@ -19,11 +19,11 @@ export function UpdateCard({
   onDone,
 }: {
   update: AvailableUpdate;
-  onDone: (card: Element | null) => void;
+  onDone: () => void;
 }) {
-  const notNow = (from: Element) => {
+  const notNow = () => {
     writeUpdates({ ...readUpdates(), dismissed: version });
-    onDone(from.closest("aside"));
+    onDone();
   };
 
   return (
@@ -48,11 +48,11 @@ export function UpdateCard({
           href={url}
           target="_blank"
           rel="noreferrer"
-          onClick={(e) => notNow(e.currentTarget)}
+          onClick={notNow}
         >
           Download
         </a>
-        <Button variant="ghost" onClick={(e) => notNow(e.currentTarget)}>
+        <Button variant="ghost" onClick={notNow}>
           Not now
         </Button>
       </div>

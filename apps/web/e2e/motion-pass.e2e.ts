@@ -574,6 +574,90 @@ for (const w of WIDTHS) {
   });
 }
 
+/** Library, then the weather text read to its end (2 s on screen). */
+async function finishText(page: Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
+  await page.goto("/library?demo");
+  const weer = page.getByRole("region", { name: "To read" }).getByRole("link", { name: WEER });
+  await expect(weer).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  await weer.scrollIntoViewIfNeeded();
+  await weer.click();
+  await expect(page.locator(".k-tok").first()).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(3000);
+}
+const WEER = "Het weer";
+
+for (const w of WIDTHS) {
+  test(`I13 R10: a finished text moves to its place and its band unrolls once (${w})`, async ({
+    page,
+  }, info) => {
+    // Tall enough for both shelves.
+    await page.setViewportSize({ width: w, height: 2400 });
+    await finishText(page);
+    await holdNext(page, ".lib-flights", 120, () => page.goBack().then(() => {}));
+    await still(page, info, `i13-${w}`);
+    const done = page.getByRole("region", { name: "Finished" });
+    const cover = done.locator(".lib-item", { hasText: "Finished" }).first();
+    // The page change itself is over (its picture lies over the page while it is held).
+    await page.evaluate(() => {
+      for (const a of document.getAnimations())
+        if ((a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition")) a.finish();
+    });
+    await page.waitForTimeout(100);
+    // The place is there from the start: a press in the middle lands on the cover itself.
+    const link = done.getByRole("link", { name: WEER });
+    const at = (await link.boundingBox())!;
+    expect(
+      await page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x!, y!)?.closest("[data-text-id]")?.getAttribute("aria-label"),
+        [at.x + at.width / 2, at.y + at.height / 2],
+      ),
+    ).toBe(WEER);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.play();
+    });
+    await expect(page.locator(".lib-flights")).toHaveCount(0);
+    await expect(cover.locator(".k-cover-band")).toHaveAttribute("data-band", "still");
+    // Away and back: it has its band and nothing plays.
+    await page.locator(".nav-link", { hasText: "Words" }).first().click();
+    await expect(page).toHaveURL(/\/words/);
+    await page.locator(".nav-link", { hasText: "Library" }).first().click();
+    await expect(link).toBeVisible();
+    await expect(done.locator('[data-band="unroll"], [data-band-waits]')).toHaveCount(0);
+    expect(await animationsOn(page, ".lib-item, .lib-item *")).toBe(0);
+  });
+}
+
+test("I13 E6: with Movement off a finished text fades and no cover is lifted (1440)", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false })),
+  );
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  await finishText(page);
+  await holdNext(page, ".lib-own", 100, () => page.goBack().then(() => {}));
+  const frames = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => (a.effect as KeyframeEffect).target?.closest(".lib-own"))
+      .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => "transform" in k)),
+  );
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames).not.toContain(true);
+  await expect(page.locator(".lib-flights")).toHaveCount(0);
+  await finishAll(page);
+  const link = page.getByRole("region", { name: "Finished" }).getByRole("link", { name: WEER });
+  await link.hover();
+  expect(await link.locator(".k-cover").evaluate((el) => getComputedStyle(el).transform)).toBe(
+    "none",
+  );
+});
+
 test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");

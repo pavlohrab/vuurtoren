@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { CoverageMeter, WordStateChip } from "@app/ui";
 import { Check } from "lucide-react";
-import type { DragEvent, FocusEvent, KeyboardEvent } from "react";
+import { type DragEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
 import type { TextListItem } from "../../services/types.js";
 import { type MenuItem, MenuButton } from "./MenuButton.js";
 import { shelfLine } from "./coverLine.js";
-import { LibraryTextCover, useFinished } from "./LibraryTextCover.js";
+import { LibraryTextCover, useFinishedText } from "./LibraryTextCover.js";
+import { useBand } from "./useBand.js";
 import { readingState } from "./shelving.js";
 import { minutesLeft, readingWpm } from "../../textPages.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
@@ -38,6 +39,8 @@ export interface LibraryItemProps {
   fromShelf?: string | undefined;
   /** A long press with a finger (the phone): Move to…. */
   onLongPress?: (() => void) | undefined;
+  /** Something on this page may move. */
+  moves?: boolean;
 }
 
 /** One text of Your texts: the cover, a quiet line under it and a "…" menu. */
@@ -54,13 +57,17 @@ export function LibraryItem({
   dragIds,
   fromShelf,
   onLongPress,
+  moves = true,
 }: LibraryItemProps) {
   const press = useLongPress(onLongPress);
   const state = readingState(t);
   const canAdd = useCanAddTexts();
   // A phone without a server can't prepare a text: it waits for the computer to send it.
   const waiting = !t.analyzed && !canAdd;
-  const finished = useFinished(t.id, true);
+  const read = useFinishedText(t.id, true);
+  const finished = read !== undefined;
+  const item = useRef<HTMLLIElement>(null);
+  const band = useBand(item, t.id, read?.at, moves);
   const minutes = minutesLeft(t, readingWpm());
   const status =
     variant === "shelf"
@@ -93,15 +100,19 @@ export function LibraryItem({
     <LibraryTextCover
       text={t}
       look="mounted"
+      band={band === "unroll" ? "unroll" : "still"}
       progress={state.kind === "reading" ? state.page / state.pages : null}
     />
   );
   return (
     <li
+      ref={item}
       className="lib-item"
       data-variant={variant}
       data-selected={selected ? "" : undefined}
       data-leave-key={t.id}
+      data-rm-fade=""
+      data-band-waits={band === "waits" ? "" : undefined}
     >
       <div className="lib-item-cover">
         {selecting ? (

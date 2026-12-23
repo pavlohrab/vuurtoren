@@ -39,6 +39,41 @@
     transform: translateY(-2px);
   }
 }
+/* Without motion the cover keeps its place, and only its shadow answers. */
+.library[data-motion="off"] .lib-open .k-cover.k-cover--mounted {
+  transform: none;
+  transition: none;
+}
+/* The band of a finished text: not there before it unrolls (useBand.ts), and after the landing
+   when its cover moves to its place. */
+.lib-item[data-band-waits] .k-cover-band {
+  opacity: 0;
+}
+.lib-item[data-landed] .k-cover-band {
+  animation-delay: var(--dur-slow);
+}
+/* What moves on below a new shelf does not take the press on its covers. */
+.lib-own {
+  position: relative;
+  z-index: 1;
+}
+/* The covers on their way to another shelf (ShelfMotion.tsx). */
+.library {
+  position: relative;
+}
+.lib-flights {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  list-style: none;
+  pointer-events: none;
+}
+.lib-flights > .lib-item {
+  position: absolute;
+}
 .lib-item[data-selected] .k-cover {
   box-shadow: 0 0 0 2px var(--accent);
 }

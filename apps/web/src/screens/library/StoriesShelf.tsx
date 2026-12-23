@@ -3,9 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useRef } from "react";
 import { ChevronRight } from "lucide-react";
 import { Skeleton, useToast } from "@app/ui";
+import { Covers } from "./Covers.js";
 import { storyLine } from "./coverLine.js";
 import { STORY_TYPE } from "./LibraryItem.js";
-import { StoryCover, useFinished } from "./LibraryTextCover.js";
+import { StoryCover, useFinishedText } from "./LibraryTextCover.js";
+import { useBand } from "./useBand.js";
 import { readingState } from "./shelving.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -45,7 +47,14 @@ export function useOpenStory() {
  * Stories for you: the graded stories that come with Vuurtoren as drawn covers, the learner's
  * level first and the other levels folded (the mock's frame library).
  */
-export function StoriesShelf() {
+export function StoriesShelf({
+  first = false,
+  moves = true,
+}: {
+  /** The first visit of this app run: the covers of the learner's level cascade in. */
+  first?: boolean;
+  moves?: boolean;
+}) {
   const services = useServices();
   const shelf = useStoryShelf();
   const rows = useMemo(() => storyRows(shelf.data ?? [], readStartLevel()), [shelf.data]);
@@ -63,8 +72,8 @@ export function StoriesShelf() {
   const [mine, ...others] = rows;
   // "Start here" is for a beginner: the first row of A1.
   const start = mine?.level === "A1" ? ", Start here" : "";
-  const covers = (row: Row) => (
-    <ul className="lib-row">
+  const covers = (row: Row, wave = false) => (
+    <Covers first={wave}>
       {row.covers.map((c) => (
         <Story
           key={c.slug}
@@ -72,9 +81,10 @@ export function StoriesShelf() {
           text={texts.data?.find((t) => t.id === c.textId)}
           pending={open.isPending}
           onOpen={() => openOnce(c.slug)}
+          moves={moves}
         />
       ))}
-    </ul>
+    </Covers>
   );
   return (
     <section className="lib-stories" aria-labelledby="lib-stories-title">
@@ -91,7 +101,7 @@ export function StoriesShelf() {
           ))}
         </div>
       ) : null}
-      {mine ? <section aria-label={`${mine.level}${start}`}>{covers(mine)}</section> : null}
+      {mine ? <section aria-label={`${mine.level}${start}`}>{covers(mine, first)}</section> : null}
       {others.length ? (
         <details className="lib-fold">
           <summary>
@@ -131,19 +141,30 @@ function Story({
   text,
   pending,
   onOpen,
+  moves,
 }: {
   story: Row["covers"][number];
   /** Its text in Your texts, once opened. */
   text: TextListItem | undefined;
   pending: boolean;
   onOpen: () => void;
+  moves: boolean;
 }) {
-  const finished = useFinished(c.textId ?? "", c.textId !== null);
+  const read = useFinishedText(c.textId ?? "", c.textId !== null);
+  const finished = read !== undefined;
+  const item = useRef<HTMLLIElement>(null);
+  const band = useBand(item, c.textId ?? "", read?.at, moves);
   const state = text ? readingState(text) : null;
   const reading = state?.kind === "reading" ? state : null;
   const wpm = readingWpm();
   return (
-    <li className="lib-item" data-variant="shelf">
+    <li
+      ref={item}
+      className="lib-item"
+      data-variant="shelf"
+      data-rm-fade=""
+      data-band-waits={band === "waits" ? "" : undefined}
+    >
       {/* A story dragged onto one of your shelves joins your texts there. The drag sits on this
           box: Chromium starts no drag from a button. */}
       <div
@@ -172,6 +193,7 @@ function Story({
             look="mounted"
             progress={reading ? reading.page / reading.pages : null}
             finished={finished}
+            band={band === "unroll" ? "unroll" : "still"}
           />
         </button>
       </div>

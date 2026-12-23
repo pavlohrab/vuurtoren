@@ -8,10 +8,10 @@ import { Button } from "@app/ui";
 import { SUPPORT_URL, answerSupport } from "../../support.js";
 import "./libraryNotes.css";
 
-export function SupportCard({ onDone }: { onDone: (card: Element | null) => void }) {
-  const answer = (from: Element, never: boolean) => {
+export function SupportCard({ onDone }: { onDone: () => void }) {
+  const answer = (never: boolean) => {
     answerSupport(never);
-    onDone(from.closest("aside"));
+    onDone();
   };
 
   return (
@@ -29,14 +29,14 @@ export function SupportCard({ onDone }: { onDone: (card: Element | null) => void
           href={SUPPORT_URL}
           target="_blank"
           rel="noreferrer"
-          onClick={(e) => answer(e.currentTarget, false)}
+          onClick={() => answer(false)}
         >
           Support
         </a>
-        <Button variant="ghost" onClick={(e) => answer(e.currentTarget, false)}>
+        <Button variant="ghost" onClick={() => answer(false)}>
           Not now
         </Button>
-        <Button variant="ghost" onClick={(e) => answer(e.currentTarget, true)}>
+        <Button variant="ghost" onClick={() => answer(true)}>
           Don't ask again
         </Button>
       </div>
