@@ -59,3 +59,9 @@
   gap: 18px;
   min-width: 0;
 }
+/* The mock's two columns are wider than a list page. */
+@media (min-width: 1100px) {
+  .page.practice[data-look="0.5"] {
+    --page-w: 968px;
+  }
+}
