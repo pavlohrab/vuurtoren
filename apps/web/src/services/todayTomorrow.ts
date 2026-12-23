@@ -53,8 +53,15 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
       .filter((r) => !r.startsWith("n:") && !r.startsWith("k:") && !early.has(r));
     // A card that no lesson can ask is asked on Review, so it stays.
     const out = await cannotAsk(back.filter((r) => parseRef(r).type !== "c"));
+    // A word with two skills due is one word.
+    const words = back
+      .filter((r) => !out.has(r))
+      .map((r) => {
+        const p = parseRef(r);
+        return p.type === "x" ? p.key : r;
+      });
     return {
-      items: back.filter((r) => !out.has(r)).length,
+      items: new Set(words).size,
       newStory: lang === "nl" && readPrefs().daily,
     };
   }

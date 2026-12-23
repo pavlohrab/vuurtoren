@@ -157,6 +157,23 @@ describe("Tomorrow's count", () => {
     expect((await kit.services.tomorrowDue())!.items).toBe(3);
   });
 
+  it("counts a word once when two of its skills are due", async () => {
+    const keys = ["een", "twee", "drie"];
+    const other = dueItems(3, D1 - DAY + HOUR, keys).map(
+      (e) =>
+        ({
+          ...e,
+          skill: "recognition",
+          state: { ...(e as { state: object }).state, skill: "recognition" },
+        }) as AppEvent,
+    );
+    const kit = await setup({
+      now: D1 + 20 * HOUR,
+      events: [...dueItems(3, D1 - DAY, keys), ...other],
+    });
+    expect((await kit.services.tomorrowDue())!.items).toBe(3);
+  });
+
   it("asking writes nothing and leaves today's list as it was", async () => {
     const kit = await setup({ now: D1 + 20 * HOUR, events: mixedDue() });
     const before = await kit.services.today();
