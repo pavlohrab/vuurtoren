@@ -38,6 +38,18 @@ describe("Converse", () => {
     expect(screen.getByRole("link", { name: "AI settings →" })).toBeInTheDocument();
   });
 
+  it("I know it on a word from a message says it in a toast", async () => {
+    const { user } = setup("/converse");
+    await user.click(await screen.findByText("Your own topic"));
+    await user.type(await screen.findByLabelText("Topic"), "koffie");
+    await user.click(screen.getByRole("button", { name: "Start conversation" }));
+    const hoi = await bubble("Hoi! Drink je graag koffie?");
+    await user.click(within(hoi).getByRole("button", { name: "koffie" }));
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    await user.click(await within(panel).findByRole("button", { name: "I know it" }));
+    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+  });
+
   it("starts a chat, shows coverage, adds a new word to Anki and shows corrections", async () => {
     const { ai, user } = setup("/converse");
     await user.click(await screen.findByText("Your own topic"));
