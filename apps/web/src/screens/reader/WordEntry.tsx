@@ -6,9 +6,10 @@
  * word opens its own card in the same panel, with "← back" (`onOpen`).
  */
 import { useQuery } from "@tanstack/react-query";
-import { frequencyLabel, type InspectorEntry, type SenseCard } from "@app/core";
+import { frequencyLabel, type InspectorEntry, type SenseCard, oneMeaning } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
 import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { WordStateChip } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { sameMeaning } from "../../services/liveDictionary.js";
@@ -357,7 +358,7 @@ function SenseAction({
         disabled={busy}
         onClick={() => onStudy(row)}
       >
-        {named ? `${first ? "Learn next" : "Learn"} “${row.gloss}”` : "Learn"}
+        {named ? `${first ? "Learn next" : "Learn"} “${oneMeaning(row.gloss)}”` : "Learn"}
       </button>
     </span>
   );
@@ -430,7 +431,10 @@ export function CardSenses({
               {card ? null : act}
               <span className="card-sense-gloss">
                 {s.gloss}
+                {/* The new card's spaces keep a screen reader from running the words together. */}
+                {card && n === hereAt ? " " : null}
                 {n === hereAt ? <span className="card-here">in this sentence</span> : null}
+                {card && s.mark ? " " : null}
                 {s.mark ? <span className="card-sense-mark">{s.mark}</span> : null}
               </span>
               {s.synonyms?.length ? (
@@ -534,7 +538,13 @@ export function CardRelated({
                   type="button"
                   className="k-link card-more"
                   aria-label={`${hidden} more in ${label}`}
-                  onClick={() => setUnfolded([...unfolded, label])}
+                  onClick={(e) => {
+                    // The button goes: the focus moves to the first word it showed.
+                    const row = e.currentTarget.closest("dd");
+                    const before = row?.querySelectorAll("button.card-word").length ?? 0;
+                    flushSync(() => setUnfolded([...unfolded, label]));
+                    row?.querySelectorAll<HTMLElement>("button.card-word")[before]?.focus();
+                  }}
                 >
                   +{hidden}
                 </button>

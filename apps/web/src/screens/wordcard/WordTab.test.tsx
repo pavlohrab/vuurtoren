@@ -71,12 +71,24 @@ describe("the Word tab", () => {
     show();
     const mark = await screen.findByText("in this sentence");
     expect(mark.closest("li")).toHaveTextContent("couch");
+    // A space, so a screen reader does not run the two together.
+    expect(mark.closest(".card-sense-gloss")!.textContent).toBe("couch in this sentence");
   });
 
   it("Learn on another meaning studies that meaning", async () => {
     const { onStudy } = show({ ...ENTRY, key: "bank", senseHere: "bank" } as InspectorEntry);
     await userEvent.click(await screen.findByRole("button", { name: "Learn “couch”" }));
     expect(onStudy).toHaveBeenCalledWith(expect.objectContaining({ key: "bank~couch" }));
+  });
+
+  it("Learn names the first meaning only, and the whole one to a screen reader", async () => {
+    const long = "agreement, arrangement (between two people)";
+    show({ ...ENTRY, senseCards: [row(long, "bank~agreement")] } as InspectorEntry, {
+      word: "bank",
+      entries: [{ ...BANK.entries[0]!, extras: { senses: [{ gloss: long, mark: undefined }] } }],
+    });
+    const learn = await screen.findByRole("button", { name: `Learn “${long}”` });
+    expect(learn).toHaveTextContent("Learn “agreement”");
   });
 
   it("six related words and the rest behind +5", async () => {
@@ -88,6 +100,7 @@ describe("the Word tab", () => {
     await screen.findByText("bankzes");
     expect(screen.queryByText("bankzeven")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "5 more in Family" }));
+    expect(screen.getByRole("button", { name: "bankzeven" })).toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "bankzeven" }));
     expect(onOpenWord).toHaveBeenCalledWith("bankzeven");
   });

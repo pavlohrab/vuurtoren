@@ -12,7 +12,7 @@ const ENTRY = {
   sentenceTranslation: "I live in Utrecht.",
 } as unknown as InspectorEntry;
 
-function show(entry: InspectorEntry, configured: boolean) {
+function show(entry: InspectorEntry, configured: boolean, sentence?: string) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
     aiStatus: vi.fn(async () => ({ configured }) as never),
@@ -21,7 +21,11 @@ function show(entry: InspectorEntry, configured: boolean) {
   const view = render(
     <ServicesProvider services={services}>
       <QueryClientProvider client={new QueryClient()}>
-        <SentenceTab entry={entry} from={{ title: "Een dag in Utrecht", textId: "t" }} />
+        <SentenceTab
+          entry={entry}
+          sentence={sentence}
+          from={{ title: "Een dag in Utrecht", textId: "t" }}
+        />
       </QueryClientProvider>
     </ServicesProvider>,
   );
@@ -45,5 +49,17 @@ describe("the Sentence tab", () => {
     unmount();
     show({ sentence: "", sentenceHighlight: [0, 0] } as unknown as InspectorEntry, true);
     expect(screen.getByText("No sentence for this word.")).toBeVisible();
+  });
+
+  it("another sentence than the entry's has no mark and not its English", () => {
+    const { container } = show(ENTRY, false, "Wij wonen hier al lang.");
+    expect(screen.getByText("Wij wonen hier al lang.")).toBeVisible();
+    expect(container.querySelector("mark")).toBeNull();
+    expect(screen.queryByText("I live in Utrecht.")).toBeNull();
+  });
+
+  it("the title takes its direction from its own letters", () => {
+    show(ENTRY, false);
+    expect(screen.getByText("Een dag in Utrecht")).toHaveAttribute("dir", "auto");
   });
 });

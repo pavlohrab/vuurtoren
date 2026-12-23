@@ -41,7 +41,7 @@ export function SentenceTab({
               </p>
             ) : null}
             {from ? (
-              <p className="wc-meta" lang="nl">
+              <p className="wc-meta" lang="nl" dir="auto">
                 {from.title}
               </p>
             ) : null}
