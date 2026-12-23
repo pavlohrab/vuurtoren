@@ -971,9 +971,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
         { ...col, params: await params(lang), now: now(), withHistory },
         onProgress,
       );
+      // As it is now: the move takes a while, and another device's change can have come in.
+      const latest = await deps.profile();
       // Vuurtoren reads the moved decks: its own note type where words were added.
-      const vuurtorenDecks = new Set(destinationDecks(profile));
-      const sources = [...profile.sources];
+      const vuurtorenDecks = new Set(destinationDecks(latest));
+      const sources = [...latest.sources];
       for (const deck of r.decks) {
         if (sources.some((s) => s.deck === deck) || vuurtorenDecks.has(deck)) continue;
         sources.push({
@@ -984,7 +986,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
           sentenceField: NOTE_FIELDS[2],
         });
       }
-      await deps.saveProfile({ ...profile, mode: "connected", sources });
+      await deps.saveProfile({ ...latest, mode: "connected", sources });
       deps.changed();
       return {
         added: r.added,

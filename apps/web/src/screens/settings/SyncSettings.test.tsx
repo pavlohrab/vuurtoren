@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { answered } from "../../answered.test-util.js";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
+import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 import type { AppServices } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
 import { LoggedOutError, TokenRefusedError } from "../../sync/errors.js";
@@ -840,5 +842,121 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     }
     setup({ syncStatus: async () => ({ ...OUT, error: null, stopped: null }) });
     expect(await screen.findByRole("button", { name: "Change passphrase…" })).toBeVisible();
+  });
+});
+
+// The profile read before the device connected is still fresh in the app: kept, it would be the
+// newer one at the next change and move the words on every device.
+describe("Your words right after this device connects (S67)", { timeout: 30_000 }, () => {
+  afterEach(closeDevices);
+  const LINK =
+    "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+  const SCANNED = `https://vuurtoren.app/connect#lan=192.168.1.20%3A47120&cert=${"a".repeat(64)}&code=ABCDE-FGHJK`;
+
+  it.each(["its link", "a typed link", "the code scanned again"] as const)(
+    "a change keeps the computer's words in Anki (%s)",
+    async (by) => {
+      const { device, settle } = account();
+      const computer = await device();
+      const anki = defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected");
+      await computer.save(anki);
+      await computer.start();
+      const phone = await device();
+      await phone.save(defaultProfile("nl"));
+      const join = () => phone.sync.setUpSync(PLACE, "join", PASS, "Phone");
+      const base = createMockServices({ latencyMs: 0 });
+      const history = createMemoryHistory({ initialEntries: ["/settings?section=words"] });
+      const services: AppServices = {
+        ...base,
+        languageProfile: phone.profile,
+        saveLanguageProfile: phone.save,
+        syncStatus:
+          by === "the code scanned again"
+            ? // Paired with the computer and out of reach until the code is scanned again.
+              async () => ({
+                ...(await base.syncStatus()),
+                scan: true,
+                place: { kind: "server", label: "my computer", computer: true },
+                error: "Not reached",
+              })
+            : async () => ({ ...(await phone.sync.syncStatus()), scan: by === "its link" }),
+        pendingConnectLink: async () => (by === "its link" ? LINK : null),
+        scanConnectLink: async () => SCANNED,
+        connectServer: join,
+      };
+      delete services.autoSync;
+      render(<App services={services} history={history} />);
+      const user = userEvent.setup();
+      await screen.findByLabelText("Default deck");
+
+      act(() => history.push("/settings?section=devices"));
+      if (by === "a typed link") {
+        await user.type(await screen.findByLabelText("Link or server address"), LINK);
+      }
+      if (by === "its link") {
+        await screen.findByRole("heading", { name: "Connect to home.example.org?" });
+      }
+      await user.click(
+        await screen.findByRole("button", {
+          name: by === "the code scanned again" ? "Scan the code again" : "Connect",
+        }),
+      );
+      await waitFor(async () => expect((await phone.profile())?.mode).toBe("connected"), {
+        timeout: 10_000,
+      });
+
+      act(() => history.push("/settings?section=words"));
+      // The screen is the one for words in Anki, with the computer's deck.
+      await expect
+        .soft(screen.findByRole("heading", { name: "Decks Vuurtoren reads" }))
+        .resolves.toBeVisible();
+      await user.type(screen.getByLabelText("Default deck"), "x");
+      await screen.findByText("Saved");
+      await settle(phone, computer);
+      expect(await computer.profile()).toMatchObject({ mode: "connected", sources: anki.sources });
+    },
+  );
+
+  // Another device's change that arrives while Your words is open stays, also after a change here.
+  it("a second change keeps what came in by sync meanwhile", async () => {
+    const { device, settle } = account();
+    const computer = await device();
+    const before = defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected");
+    await computer.save(before);
+    await computer.start();
+    const phone = await device();
+    await phone.join();
+    let synced = 0;
+    const services: AppServices = {
+      ...createMockServices({ latencyMs: 0 }),
+      languageProfile: phone.profile,
+      saveLanguageProfile: phone.save,
+      autoSync: async () => {
+        await phone.sync.syncNow();
+        synced++;
+        return true;
+      },
+    };
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=words"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Default deck"), "x");
+    await screen.findByText("Saved");
+    await settle(phone, computer);
+
+    const after = defaultProfile("nl", [{ deck: "Nederlands" }], "connected");
+    await computer.save({ ...after, destinations: (await computer.profile())!.destinations });
+    await computer.sync.syncNow();
+    const seen = synced;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(synced).toBeGreaterThan(seen), { timeout: 10_000 });
+
+    await user.type(screen.getByLabelText("Default deck"), "y");
+    await waitFor(
+      async () => expect((await phone.profile())?.destinations.default).toMatch(/xy$/),
+      { timeout: 10_000 },
+    );
+    await settle(phone, computer);
+    expect((await computer.profile())?.sources).toEqual(after.sources);
   });
 });

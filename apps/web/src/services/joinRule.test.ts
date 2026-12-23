@@ -9,7 +9,7 @@ import { createLiveNative } from "./liveNative.js";
 import type { createLiveSync } from "./liveSync.js";
 import { memoryStorage } from "./todayTestKit.js";
 import { HOME, TOKEN, account, closeDevices } from "./twoDevices.test-util.js";
-import { closeAll, collection, deckFile, nodeSqlite } from "./wordsInTestKit.js";
+import { closeAll, collection, deckFile, fakeAnki, nodeSqlite } from "./wordsInTestKit.js";
 
 const ANKI: LanguageProfile = {
   ...defaultProfile("nl", [{ deck: "Dutch::Core 2k", modelName: "Basic" }], "connected"),
@@ -25,7 +25,11 @@ afterEach(async () => {
 
 type Device = Awaited<ReturnType<ReturnType<typeof account>["device"]>>;
 /** The app's own cards on a device, without a language server. */
-function cardsOn(d: Device, clock: { t: number }, nlp: () => Promise<void> = async () => {}) {
+function cardsOn(
+  d: Device,
+  clock: { t: number },
+  during: { nlp?: () => Promise<void>; anki?: () => Promise<void> } = {},
+) {
   return createLiveNative({
     repo: d.repo,
     storage: memoryStorage(),
@@ -34,9 +38,12 @@ function cardsOn(d: Device, clock: { t: number }, nlp: () => Promise<void> = asy
     lang: async () => "nl",
     profile: async () => (await d.profile())!,
     saveProfile: d.save,
-    anki: () => Promise.reject(new Error("No Anki here")),
+    anki: async () => {
+      await during.anki?.();
+      return fakeAnki(collection({})).client;
+    },
     nlp: async () => {
-      await nlp();
+      await during.nlp?.();
       throw new Error("No language server here");
     },
     changed: () => {},
@@ -327,7 +334,7 @@ describe("a deck file imported while the join comes through (S67)", () => {
         joined = true;
         await phone.join();
       };
-      const live = cardsOn(phone, clock, when === "during the import" ? join : undefined);
+      const live = cardsOn(phone, clock, when === "during the import" ? { nlp: join } : {});
       const { token, decks } = await live.openPackage(file);
       if (when === "between opening the file and Import") await join();
       await live.importPackage(
@@ -341,4 +348,24 @@ describe("a deck file imported while the join comes through (S67)", () => {
       expect((await computer.repo.nativeStats("nl")).cards).toBe(2);
     },
   );
+});
+
+describe("a move to Anki that another device's change comes into", () => {
+  it("keeps that change in the profile", async () => {
+    const { device, settle, clock } = account();
+    const computer = await device();
+    await computer.save(NATIVE);
+    await computer.start();
+    const phone = await device();
+    await phone.join();
+    const elsewhere = { ...NATIVE.destinations, default: "Elders" };
+    const live = cardsOn(computer, clock, {
+      anki: async () => {
+        await phone.save({ ...NATIVE, destinations: elsewhere });
+        await settle(phone, computer);
+      },
+    });
+    await live.moveToAnki(false);
+    expect(await computer.profile()).toMatchObject({ mode: "connected", destinations: elsewhere });
+  });
 });

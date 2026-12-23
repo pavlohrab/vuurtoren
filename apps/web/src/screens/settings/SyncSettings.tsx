@@ -129,7 +129,8 @@ function usePairingInvitation(status: SyncStatus | undefined, onboarding = false
   const connect = useMutation({
     mutationFn: (link: ServerAccess) =>
       services.connectServer(link, status?.deviceName ?? "", setProgress),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
+    // Everything: the account's profile and words can have come in.
+    onSuccess: () => qc.invalidateQueries(),
     onSettled: () => setProgress(null),
   });
   if (!status || !raw || !incoming) return { prompt: null, active: false };
@@ -1149,7 +1150,8 @@ function ScanComputerAgain({ hint }: { hint: boolean }) {
     },
     onSettled: () => {
       setProgress(null);
-      void qc.invalidateQueries({ queryKey: ["sync"] });
+      // Everything: the sync after the new address can have brought changes in.
+      void qc.invalidateQueries();
     },
   });
   const error = problem ?? (again.error ? errorText(again.error) : null);
@@ -1279,7 +1281,8 @@ function ConnectServer({
   const [name, setName] = useState(status.deviceName);
   const connect = useMutation({
     mutationFn: (link: ServerAccess) => services.connectServer(link, name, setProgress),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
+    // Everything: the account's profile and words can have come in.
+    onSuccess: () => qc.invalidateQueries(),
     onSettled: () => setProgress(null),
   });
   const start = (link: ServerAccess) => {

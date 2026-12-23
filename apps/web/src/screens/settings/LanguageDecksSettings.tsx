@@ -25,22 +25,26 @@ export function LanguageDecksSettings() {
     queryKey: ["languageProfile"],
     queryFn: () => services.languageProfile(),
   });
-  const [draft, setDraft] = useState<LanguageProfile | null>(null);
-  const profile = draft ?? saved.data ?? (saved.isSuccess ? defaultProfile("nl") : null);
+  // Only what was changed here: the rest follows the saved profile, which a sync can replace.
+  const [draft, setDraft] = useState<Partial<LanguageProfile> | null>(null);
+  const base = saved.data ?? (saved.isSuccess ? defaultProfile("nl") : null);
+  const profile = base ? { ...base, ...draft } : null;
+  const change = (patch: Partial<LanguageProfile>) => setDraft((d) => ({ ...d, ...patch }));
   const detect = useMutation({ mutationFn: () => services.suggestDecks() });
   // Saved a moment after each change; an empty default deck is not saved.
   const save = useAutosave(
     draft,
-    async (p) => {
-      const sourcesChanged =
-        JSON.stringify(p.sources) !== JSON.stringify(saved.data?.sources ?? []);
+    async (changed) => {
+      const current = (await services.languageProfile()) ?? defaultProfile("nl");
+      const p = { ...current, ...changed };
+      const sourcesChanged = JSON.stringify(p.sources) !== JSON.stringify(current.sources);
       // The mode is changed only by the move to Vuurtoren, never by this form.
-      await services.saveLanguageProfile({ ...p, mode: saved.data?.mode ?? p.mode ?? "connected" });
+      await services.saveLanguageProfile({ ...p, mode: current.mode ?? "connected" });
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
       if (sourcesChanged) toast("Decks saved", "Sync from Anki to read the chosen decks.");
     },
-    { valid: Boolean(draft?.destinations.default.trim()) },
+    { valid: Boolean(draft && profile?.destinations.default.trim()) },
   );
 
   if (!profile) return <Skeleton style={{ height: 160 }} />;
@@ -57,7 +61,7 @@ export function LanguageDecksSettings() {
           choose them here.
         </p>
       ) : null}
-      <LanguageChoice value={profile.lang} onChange={(lang) => setDraft({ ...profile, lang })} />
+      <LanguageChoice value={profile.lang} onChange={(lang) => change({ lang })} />
 
       <CardsSettings native={native} />
 
@@ -71,7 +75,7 @@ export function LanguageDecksSettings() {
             <DeckChecklist
               rows={rows}
               chosen={profile.sources}
-              onChange={(sources) => setDraft({ ...profile, sources })}
+              onChange={(sources) => change({ sources })}
             />
           ) : (
             <p style={{ margin: 0 }}>No decks chosen. Detect your decks to see suggestions.</p>
@@ -94,7 +98,16 @@ export function LanguageDecksSettings() {
       )}
 
       <h3 className="settings-h3">Where new words go</h3>
-      <DestinationFields profile={profile} onChange={setDraft} />
+      <DestinationFields
+        profile={profile}
+        onChange={(next) =>
+          change(
+            next.courseDecks === profile.courseDecks
+              ? { destinations: next.destinations }
+              : { courseDecks: next.courseDecks },
+          )
+        }
+      />
       {draft && !profile.destinations.default.trim() ? (
         <p className="error-text" role="alert" style={{ margin: 0 }}>
           Name a default deck to save.

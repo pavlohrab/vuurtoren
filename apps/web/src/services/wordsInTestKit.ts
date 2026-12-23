@@ -116,7 +116,7 @@ const READS = new Set([
 ]);
 
 /** AnkiConnect over `col`. `closed` makes the next calls of these actions fail. */
-function fakeAnki(col: FakeCollection) {
+export function fakeAnki(col: FakeCollection) {
   const writes: string[] = [];
   const closed = new Set<string>();
   const cardsOf = (n: AnkiNote) => n.answers.map((_, ord) => n.id * 10 + ord);
