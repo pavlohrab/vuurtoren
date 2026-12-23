@@ -600,6 +600,39 @@ describe("what is done", () => {
     expect((await kit.services.startToday())!.before).toEqual({ done: 2, right: 1 });
   });
 
+  it.each([0, 5])(
+    "a card missed in a lesson is not right after it opens again (%i ms)",
+    async (ms) => {
+      const kit = await setup({ starter: [], events: [...usedApp(), dueCards(5)] });
+      const asked = (await kit.services.startToday())!.exercises.filter(
+        (e) => !UNGRADED.has(e.kind),
+      );
+      // On a device the card is saved a moment after the answer.
+      const append = kit.repo.append.bind(kit.repo);
+      vi.spyOn(kit.repo, "append").mockImplementation(async (e) => {
+        const saved = await append(e);
+        kit.clock.set(kit.clock.now() + ms);
+        return saved;
+      });
+      for (const [i, e] of asked.slice(0, 4).entries()) await answer(kit, e, i !== 1);
+      const reviews = await kit.repo.cardAnswers("nl", DAY0, DAY0 + DAY);
+      // The miss grades the card Hard, which is right on Review.
+      expect(reviews.map((r) => r.rating).sort()).toEqual([2, 3, 3, 3]);
+      expect((await kit.services.startToday())!.before).toEqual({ done: 4, right: 3 });
+    },
+  );
+
+  it("a mark I know it is no answer of the lesson", async () => {
+    const kit = await setup({ starter: starterList(1, 20), events: usedApp() });
+    const { lesson } = (await kit.services.startToday())!;
+    const [marked, first] = lesson.refs.map((r) => r.slice(2));
+    await kit.repo.append({ type: "WordStateSet", lang: "nl", key: marked!, state: "known" });
+    await answerRef(kit, ref.newWord(first!));
+    const start = (await kit.services.startToday())!;
+    expect(start.lesson.refs).not.toContain(ref.newWord(marked!));
+    expect(start.before).toEqual({ done: 1, right: 1 });
+  });
+
   it("a planned card that was deleted or taken out does not keep the day open", async () => {
     const kit = await setup({ starter: [], events: [dueCards(3)] });
     expect((await look(kit)).progress).toMatchObject({ total: 3, done: 0 });

@@ -235,7 +235,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /**
    * What a lesson's slot had before this Start: its refs with an answer, and those whose first
-   * answer of the day was right, on a card from Hard up.
+   * answer of the day was right. On Review that is Hard and up. In a lesson the exercise says it:
+   * a miss there can grade the card Hard.
    */
   function beforeOf(refs: readonly ItemRef[], given: Awaited<ReturnType<typeof givenFacts>>) {
     const answered = answeredOf(given.facts);
@@ -245,7 +246,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
       ...given.reviews.map((v) => {
         const key = given.cardKeys.get(v.cardId) ?? null;
         const done = reviewRefs({ cardId: v.cardId, key, first: true });
-        return { at: v.at, right: v.rating >= 2, refs: done };
+        // The card is saved right after the exercise of its word.
+        const exercise =
+          v.via === "practice"
+            ? given.answers.findLast((a) => a.key === key && !a.fromTopic && a.at <= v.at)
+            : undefined;
+        return { at: v.at, right: exercise ? !exercise.wrong : v.rating >= 2, refs: done };
       }),
       // At one time the exercise's own answer comes before the card's.
     ].sort((a, b) => a.at - b.at);
