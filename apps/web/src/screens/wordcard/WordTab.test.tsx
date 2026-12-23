@@ -75,6 +75,61 @@ describe("the Word tab", () => {
     expect(mark.closest(".card-sense-gloss")!.textContent).toBe("couch in this sentence");
   });
 
+  it("the meaning the foot acts on says no state of its own, another meaning keeps it", async () => {
+    const learning = (gloss: string, key: string) => ({
+      ...row(gloss, key),
+      state: "learning" as const,
+    });
+    const { container } = show({
+      ...ENTRY,
+      senseCards: [learning("bank", "bank"), learning("couch", "bank~couch")],
+    } as InspectorEntry);
+    await screen.findByText("in this sentence");
+    const rows = [...container.querySelectorAll(".card-senses li")];
+    expect(rows[0]).not.toHaveTextContent("Learning");
+    expect(rows[1]).toHaveTextContent("Learning");
+  });
+
+  it("marks under Forms the form that is the word, not one that contains it", async () => {
+    const { container } = show({ ...ENTRY, surface: "bank" } as InspectorEntry);
+    await screen.findByRole("button", { name: "bankje" });
+    expect(container.querySelector("[data-here]")).toBeNull();
+  });
+
+  it("marks a form of several words by a whole word of it", async () => {
+    const { container } = show({ ...ENTRY, surface: "Gewoond" } as InspectorEntry, {
+      word: "wonen",
+      entries: [
+        {
+          pos: "verb",
+          article: null,
+          glosses: ["to live"],
+          forms: { present: { ik: "woon" }, participle: "gewoond", aux: "hebben" },
+        },
+      ],
+    });
+    await screen.findByRole("button", { name: "heeft gewoond" });
+    expect(container.querySelector("[data-here]")).toHaveTextContent("heeft gewoond");
+  });
+
+  it("All forms stands beside the title Forms, before the table", async () => {
+    show(ENTRY, {
+      word: "wonen",
+      entries: [
+        {
+          pos: "verb",
+          article: null,
+          glosses: ["to live"],
+          forms: { present: { ik: "woon", hij: "woont", wij: "wonen" }, aux: "hebben" },
+        },
+      ],
+    });
+    const all = await screen.findByRole("button", { name: "All forms of bank" });
+    expect(all.parentElement).toContainElement(screen.getByRole("heading", { name: "Forms" }));
+    // The helper verb is Dutch.
+    expect(screen.getByText("hebben")).toHaveAttribute("lang", "nl");
+  });
+
   it("Learn on another meaning studies that meaning", async () => {
     const { onStudy } = show({ ...ENTRY, key: "bank", senseHere: "bank" } as InspectorEntry);
     await userEvent.click(await screen.findByRole("button", { name: "Learn “couch”" }));
