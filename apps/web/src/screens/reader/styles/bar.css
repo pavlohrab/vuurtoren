@@ -258,6 +258,12 @@
   }
 }
 @container rbar (max-width: 359px) {
+  /* Room for a few letters of the title in large text. In em, so at the usual text size it is
+     less than the title has anyway. */
+  .rbar-head {
+    min-width: calc(24px + 2.3em);
+    font-size: 13px;
+  }
   .rbar-mode-long {
     display: none;
   }

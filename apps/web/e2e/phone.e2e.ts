@@ -1126,3 +1126,23 @@ test.describe("phone 412px: the reader's bar", () => {
     }
   });
 });
+
+test.describe("phone 320px with large text: the reader's bar", () => {
+  test.use({ viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("the title has room for a few letters", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      const width = await page.evaluate(() => {
+        // Text at 200%, as a phone's font setting draws it.
+        const all = [...document.querySelectorAll<HTMLElement>(".rbar, .rbar *")];
+        const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+        all.forEach((el, k) => (el.style.fontSize = `${px[k]! * 2}px`));
+        return document.querySelector(".rbar-title")!.getBoundingClientRect().width;
+      });
+      // Three letters of 26 px and the "…".
+      expect(width).toBeGreaterThanOrEqual(50);
+      expect(await overflowing(page, ".rbar, .rbar button, .rbar a")).toEqual([]);
+    });
+  });
+});
