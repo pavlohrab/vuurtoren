@@ -1,0 +1,74 @@
+/* The bookmark ribbon (annotations/Ribbon.tsx): outlined without a bookmark, filled with one.
+   It stands right of ⋯, the same size and on its center line, in the bar and in the float of the
+   bars-down page, so it never moves when the bars come and go. */
+.ribbon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ribbon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ribbon-icon {
+  display: block;
+  overflow: visible;
+  transform: translateY(-3px);
+  transition: transform var(--dur) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-icon {
+  transform: none;
+}
+.ribbon:active .ribbon-icon {
+  translate: 0 1px;
+}
+.ribbon-line {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  transition:
+    opacity var(--dur-fast) var(--ease-in-out),
+    stroke var(--dur-fast) var(--ease-out);
+}
+.ribbon-fill {
+  fill: var(--accent);
+  clip-path: inset(0 0 100% 0);
+  transition:
+    clip-path var(--dur-fast) var(--ease-in-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.ribbon[aria-pressed="true"] .ribbon-line {
+  opacity: 0;
+}
+.ribbon[aria-pressed="true"] .ribbon-fill {
+  clip-path: inset(0);
+  transition:
+    clip-path var(--dur) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .ribbon:hover .ribbon-line {
+    stroke: var(--ink);
+  }
+  .ribbon[aria-pressed="true"]:hover .ribbon-fill {
+    opacity: 0.8;
+  }
+}
+/* In the bar: the size of ⋯ (.rbar-btn). */
+.rbar-tools > .ribbon {
+  width: 32px;
+  height: 32px;
+}
+@media (pointer: coarse) {
+  .rbar-tools > .ribbon {
+    width: 44px;
+    height: 44px;
+  }
+}

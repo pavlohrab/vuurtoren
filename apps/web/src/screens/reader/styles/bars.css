@@ -1,0 +1,355 @@
+/* The reader's bars in Book and in Scroll. On a computer siteLook.css makes a plain square bar with the
+   modes as one ruled row of cells. On a phone it is a flat row (below) with the mode menu as
+   quiet text, and no tab bar (the ‹ goes back to Read). */
+.rbar-back {
+  display: none;
+}
+.rbar-home {
+  flex: none;
+  padding: 0 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .rbar-home:hover {
+    color: var(--accent);
+  }
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .rbar-home {
+    display: none;
+  }
+}
+:root[data-book] .topbar {
+  position: relative;
+  isolation: isolate;
+  margin: 8px 10px 0;
+  height: 46px;
+  padding: 0 8px 0 10px;
+  gap: 8px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--ink) 9%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+/* The blur sits on a layer behind the bar: a backdrop-filter on the bar itself would make it
+   the box its menus are placed in (the ⋯ menu landed off screen). */
+:root[data-book] .topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+:root[data-book] .rbar-mode {
+  border: 0;
+  background: transparent;
+  padding: 0 6px 0 8px;
+  border-radius: 12px;
+}
+@media (hover: hover) {
+  :root[data-book] .rbar-mode:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+}
+:root[data-book] .topbar .k-tabs-list {
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-book] .rbar-known {
+  display: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .rbar-back {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-left: -4px;
+    border-radius: 12px;
+    color: var(--ink);
+  }
+  :root[data-book] .sidebar {
+    display: none;
+  }
+  :root[data-book] .main {
+    padding-bottom: 0;
+  }
+  :root[data-book] .book-chrome {
+    margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+}
+.book-left-dot {
+  display: none;
+}
+/* Bars hidden (a tap in the middle): only that line stays, tiny, on the paper. */
+:root[data-book-bare] .book-chrome {
+  transform: none;
+  opacity: 1;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+/* The line keeps its height while hidden: the page's height never changes, so no line moves. */
+:root[data-book-bare] .book-chrome .book-scrub {
+  visibility: hidden;
+}
+:root[data-book-bare] .book-left {
+  opacity: 0.7;
+}
+
+.rbar-title {
+  display: none;
+}
+/* The reader's bar shows its own title, after Contents on a computer (the shell's title would
+   sit before it) and after ‹ on a phone. */
+:root[data-book] .topbar-heading {
+  display: none;
+}
+:root[data-book] .rbar-title {
+  display: block;
+  margin: 0;
+  letter-spacing: normal;
+  /* A zero basis: a long title gives way (…) before the mode tabs do. */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+  font: 500 14px var(--font-ui);
+}
+:root[data-book] .rbar-modes {
+  flex: none;
+}
+:root[data-book] .rbar-modes .k-tabs-trigger {
+  white-space: nowrap;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* The bar's content shrinks into the pill: the title gives way (…), the buttons stay. */
+  :root[data-book] .topbar-page,
+  :root[data-book] .topbar-page > div {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  :root[data-book] .rbar-tools,
+  :root[data-book] .rbar-mode,
+  :root[data-book] .rbar-back {
+    flex: none;
+  }
+  /* Up to two lines at 13 px before it gives way, so a 360 px screen still shows the title. */
+  :root[data-book] .rbar-title {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    padding-right: 2px;
+    color: var(--ink);
+    font: 600 13px/1.25 var(--font-ui);
+    white-space: normal;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* Gloss in Book and in Scroll: the English sits under its word (interlinear), instead of after it
+   (inline it made a text about twice as long, so twice the turning). The word stays on the
+   line's baseline (it comes first); it is only wider where its English is wider. */
+:is(.book, .scroll-flow) .k-tok:has(> .k-gloss-mark) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: baseline;
+  line-height: 1.2;
+}
+/* Room under every line for the English, so lines keep one rhythm. From the mode, not from the
+   English being there: an answer landing must not change the lines. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] {
+  line-height: 2.45;
+}
+/* The English under a heading word hangs below the heading box: room before the next line. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] p.k-head {
+  margin-bottom: 1.2em;
+}
+:is(.book, .scroll-flow) .k-gloss-mark {
+  /* Hidden: it only keeps the word as wide as its English. Its height is given back exactly
+     (0.45 + 1.2 = 1.65em), so the word's box ends at the word's foot: the amber line and tint
+     of a word to learn sit under the word, not through it. The word's underline would carry
+     onto it (a flex item) and cross it out, so the English shown is the word's ::before. */
+  margin: 0.45em 0 -1.65em;
+  font-size: 0.55em;
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: baseline;
+  visibility: hidden;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss] {
+  position: relative;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss]::before {
+  content: attr(data-gloss);
+  position: absolute;
+  left: 50%;
+  /* Just under the word's line (the to-learn line sits 1px into the gpad below the word). */
+  top: calc(100% + 0.35em);
+  transform: translateX(-50%);
+  font: 0.55em/1.2 var(--font-ui);
+  color: var(--state-gloss-line);
+  white-space: nowrap;
+  pointer-events: none;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss]:has(> .k-gloss-mark--guess)::before {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+/* Firefox redraws a blur behind the floating bars on every change under them, and lags over a
+   long story: there the bars get a solid background instead. */
+@supports (-moz-appearance: none) {
+  :root[data-book] .topbar::before,
+  .book-chrome {
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+}
+
+/* The paper's margin rows while the controls are hidden: the title with Reading controls
+   (⋯) on top, where the bar was; "2 of 11 · 2 min left" at the bottom. Nothing moves. */
+.book-margin {
+  display: none;
+}
+:root[data-book-bare] .book-margin {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  padding: 0 52px;
+  animation: k-fade-in var(--dur) var(--ease);
+}
+.book-margin-back {
+  display: none;
+}
+.book-margin-title {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-margin-more {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.book-margin-more:focus-visible {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .book-margin-more:hover {
+    color: var(--ink);
+  }
+}
+:root[data-book-bare] .book-left-page {
+  display: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* Shown, the controls take the margin row's place at its height: a flat row, not a pill. */
+  :root[data-book] .topbar {
+    margin: 0;
+    height: 54px;
+    padding: 0 4px 0 0;
+    gap: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* No gaps between the buttons: their 44 px targets space them, and the title keeps the room. */
+  :root[data-book] .topbar-page {
+    gap: 0;
+  }
+  /* The chevron alone (its name stays "Back to library"), so the title has room. */
+  :root[data-book] .rbar-back {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+  }
+  /* The phone's focus is the hidden controls: no separate Focus button. */
+  :root[data-book] .rbar-focus {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-book-bare] .book-margin {
+    animation: none;
+  }
+}
+
+/* A thin progress line: 2 px, a 28 px touch area, the numbers apart from it in small gray
+   type. On a phone the bottom row is flat, like the top one. */
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .book-chrome {
+    width: 100%;
+    margin: 0;
+    padding: 0 16px calc(6px + var(--safe-bottom, 0px));
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* On a computer the reading tools fade while you read; Back to library stays as it is. */
+@media (min-width: 700px) {
+  .topbar .rbar-known,
+  .topbar .rbar-modes,
+  .topbar .rbar-mode,
+  .topbar .rbar-tools,
+  .topbar .rbar-title {
+    transition: opacity var(--dur-slow, 400ms) var(--ease);
+  }
+  :root[data-reader-calm] .topbar .rbar-known,
+  :root[data-reader-calm] .topbar .rbar-modes,
+  :root[data-reader-calm] .topbar .rbar-mode,
+  :root[data-reader-calm] .topbar .rbar-tools {
+    opacity: 0.15;
+  }
+  :root[data-reader-calm] .topbar .rbar-tools:focus-within,
+  :root[data-reader-calm] .topbar .rbar-modes:focus-within {
+    opacity: 1;
+  }
+}
+
+/* A phone on its side reads like a phone: one page, no rail, the shell's computer-only
+   buttons out of the bar (the reader's own phone rules above apply below 560 px tall too). */
+@media (max-height: 559px) and (min-width: 700px) {
+  :root[data-book] .shell,
+  :root[data-book] .shell[data-sidebar="collapsed"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-book] .topbar-sidebar-toggle,
+  :root[data-book] .topbar-palette,
+  :root[data-book] .topbar-kbd,
+  :root[data-book] .topbar-theme {
+    display: none;
+  }
+}
+

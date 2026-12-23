@@ -1,0 +1,502 @@
+/* Contents (annotations/ContentsPanel.tsx): a 330 px column on the left of the reader on a
+   computer, a sheet on a phone. It sits beside .reader-page, not in it, so it keeps the app
+   theme, as the bar and the word card do. Closed, it is hidden. */
+.rbar-contents--phone {
+  display: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .rbar-contents--desk {
+    display: none;
+  }
+  .rbar-contents--phone {
+    display: inline-grid;
+    flex: none;
+  }
+}
+.rbar-contents[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.contents-panel {
+  position: absolute;
+  z-index: 16;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 330px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+  border-right: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  visibility: hidden;
+}
+.contents-panel[data-open] {
+  visibility: visible;
+}
+/* The column opens at once, as the word card's does in Book: the screens are cut once, not on
+   every frame. Its insides fade in. */
+.contents-in {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+.contents-panel[data-open] .contents-in {
+  opacity: 1;
+}
+.reader-page[data-contents] {
+  padding-left: 330px;
+}
+/* With Contents open a spread keeps its pages (BookPages counts the column in) and so has less
+   room at its sides: the paper's side inset shrinks to what is there, so the paper and its 2 px
+   rule stay inside the stage. The side is never under 32 px, so the inset stays at least 30. */
+.reader-page[data-contents] .book[data-spread] .book-paper {
+  left: max(2px, calc(var(--book-side) - 40px));
+  right: max(2px, calc(var(--book-side) - 40px));
+}
+.contents-grip {
+  display: none;
+}
+.contents-head {
+  display: flex;
+  flex: none;
+  gap: var(--s-2);
+  align-items: center;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+}
+.contents-head-space {
+  flex: 1;
+}
+/* Search this text (annotations/SearchBox.tsx): a .k-input with the icon inside on the left
+   and Clear on the right, as the mock has it. */
+.contents-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.contents-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  translate: 0 -50%;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.contents-search .k-input {
+  padding: 0 34px;
+}
+.contents-search .k-input::-webkit-search-cancel-button {
+  display: none;
+}
+.contents-search-clear {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.contents-search-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .contents-search-clear:hover {
+    color: var(--ink);
+  }
+}
+/* The tabs as the word card's: a 2 px accent line under the one in use. Three classes, so the
+   site look's ruled tabs (siteLook.css) do not apply here. */
+.contents-panel .contents-tabs .k-tabs-list {
+  display: flex;
+  flex: none;
+  width: auto;
+  gap: 0;
+  padding: 0 var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.contents-panel .contents-tabs .k-tabs-trigger {
+  flex: 1;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -2px 0 transparent;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.contents-panel .contents-tabs .k-tabs-trigger[data-state="active"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The tabs' panel scrolls; the head and the tabs stay. The tabs' root (Radix) is a column that
+   fills what the head leaves. */
+.contents-tabs,
+.contents-tabs > * {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.contents-panel [role="tabpanel"] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-5);
+  scrollbar-width: thin;
+}
+.contents-panel [role="tabpanel"][hidden] {
+  display: none;
+}
+.contents-tabs[hidden] {
+  display: none;
+}
+/* The search's results, in the tabs' place: they scroll as a tab's panel does. */
+.contents-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-2) 0 var(--s-5);
+  scrollbar-width: thin;
+}
+.contents-panel [role="tabpanel"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.contents-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.contents-row[data-level="2"] {
+  padding-left: 32px;
+}
+.contents-row[data-level="3"] {
+  padding-left: 48px;
+}
+.contents-row-text {
+  flex: 1;
+  min-width: 0;
+  font: 16px/1.35 var(--font-reading);
+}
+.contents-row[data-level="1"] .contents-row-text,
+.contents-row[aria-current] .contents-row-text {
+  font-weight: 600;
+}
+.contents-row[aria-current] {
+  background: var(--accent-soft);
+}
+.contents-here {
+  /* The accent, a little darker, so it holds 4.5:1 on the row's tint. */
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.contents-page {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.contents-bm {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-4) 0 var(--s-5);
+}
+.contents-bm-ribbon.ribbon {
+  flex: none;
+}
+.contents-bm-ribbon .ribbon-icon {
+  width: 12px;
+  height: 20px;
+}
+.contents-bm-jump {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.contents-bm-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 15px/1.35 var(--font-reading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contents-row:focus-visible,
+.contents-bm-jump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .contents-row:hover,
+  .contents-bm:hover {
+    background: var(--surface-2);
+  }
+}
+.contents-empty {
+  max-width: 34ch;
+  margin: var(--s-4);
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+/* The Highlights tab (HighlightsTab.tsx): the count and Export on top, then each heading's
+   highlights. The quote shows in its color, the app theme's --hl-* (the panel keeps it). */
+.hl-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-4) var(--s-3);
+}
+.hl-count,
+.hl-export-none {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.hl-group {
+  margin: var(--s-4) var(--s-4) var(--s-1);
+  color: var(--ink-muted);
+  font: 600 12px/1.3 var(--font-ui);
+}
+.hl-item {
+  display: block;
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+button.hl-item {
+  cursor: pointer;
+}
+.hl-quote {
+  display: block;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.hl-quote mark {
+  padding: 0 1px;
+  color: inherit;
+  box-decoration-break: clone;
+}
+.hl-quote mark[data-c="yellow"] {
+  background: var(--hl-yellow);
+}
+.hl-quote mark[data-c="green"] {
+  background: var(--hl-green);
+}
+.hl-quote mark[data-c="blue"] {
+  background: var(--hl-blue);
+}
+.hl-quote mark[data-c="pink"] {
+  background: var(--hl-pink);
+}
+.hl-quote mark[data-c="purple"] {
+  background: var(--hl-purple);
+}
+/* A search result: its paragraph's words round the match, and its page in Book. */
+.search-hit {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+.search-snippet {
+  flex: 1;
+  min-width: 0;
+  font: 16px/1.45 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.search-snippet mark {
+  padding: 0 1px;
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface));
+  color: inherit;
+  box-decoration-break: clone;
+}
+.search-page {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-hit[aria-current] {
+  background: var(--accent-soft);
+}
+.hl-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.hl-note svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+button.hl-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.hl-item:hover {
+    background: var(--surface-2);
+  }
+}
+.contents-scrim {
+  display: none;
+}
+/* Phone: a sheet from the bottom with the app's grip; it opens on the spring and closes in --dur
+   from where it is, then hides. */
+@media (max-width: 699px), (max-height: 559px) {
+  .contents-panel {
+    position: fixed;
+    z-index: 41;
+    top: auto;
+    right: 0;
+    width: auto;
+    /* Above the keyboard (ContentsPanel sets the visual viewport's room while it is open). */
+    bottom: var(--contents-kb, 0px);
+    height: min(88dvh, calc(var(--contents-vv-h, 100dvh) - var(--safe-top, 0px) - var(--s-5)));
+    padding: 0 var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+    border-right: 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: var(--shadow-pop);
+    transform: translateY(102%);
+    transition:
+      transform var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
+  }
+  .contents-panel[data-open] {
+    transform: none;
+    transition:
+      transform var(--spring-sheet-d) var(--spring-sheet),
+      visibility 0s;
+  }
+  .contents-in {
+    opacity: 1;
+    transition: none;
+  }
+  .reader-page[data-contents] {
+    padding-left: 0;
+  }
+  .contents-grip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    height: 32px;
+  }
+  .contents-head {
+    padding-top: 0;
+  }
+  .contents-search .k-input {
+    height: 44px;
+  }
+  .contents-search-clear {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+  .contents-panel .contents-tabs .k-tabs-trigger {
+    min-height: 44px;
+  }
+  .contents-row,
+  .contents-bm-jump {
+    min-height: 44px;
+  }
+  .contents-bm-ribbon.ribbon {
+    width: 44px;
+    height: 44px;
+  }
+  .contents-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
+    animation: k-fade-in var(--dur) var(--ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contents-panel,
+  .contents-panel[data-open],
+  .contents-in {
+    transition: none;
+  }
+  .contents-scrim {
+    animation: none;
+  }
+}
+/* After a jump the section flashes once (useJump.ts); none under reduced motion. The ring is the
+   accent itself, at least 3:1 against the paper in every theme (contents.e2e.ts), and inside the
+   paragraph (a negative offset), so the edge of a Book page does not cut it. */
+.reader-flash {
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  animation: reader-flash var(--dur-fill) var(--ease-fill);
+}
+/* An outline, not a shadow: it is drawn over the words' own marks, so it shows all the way round. */
+@keyframes reader-flash {
+  0% {
+    background: var(--accent-soft);
+    outline-color: var(--accent);
+  }
+  100% {
+    background: transparent;
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-flash {
+    animation: none;
+  }
+}
+

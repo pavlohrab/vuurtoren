@@ -1,0 +1,158 @@
+/* Under the page: the scrub bar, the time left, and the footer with the screen count. */
+/* The quiet controls under the book: a slim scrub bar and one line. siteLook.css draws them
+   on a ruled line, not as a floating panel. */
+.book-chrome {
+  flex: none;
+  display: grid;
+  gap: 0;
+  width: min(calc(100% - 20px), var(--book-chrome-w, 36rem));
+  margin: 4px auto 8px;
+  padding: 6px 16px 8px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--ink) 10%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent);
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+/* The line under the text: how far on the left, the time left on the right. */
+.book-left {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.book-scrub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+.book-scrub input {
+  --fill: 0%;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+/* A slim rounded track, the part read in the accent, and a round paper-coloured thumb. */
+.book-scrub input::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) var(--fill),
+    color-mix(in srgb, var(--ink) 14%, transparent) var(--fill)
+  );
+}
+.book-scrub input::-moz-range-track {
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.book-scrub input::-moz-range-progress {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.book-scrub input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg) 85%, transparent);
+}
+.book-scrub input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bg) 85%, transparent);
+}
+/* A tick for each screen with a bookmark: it stands 2 px above the track, so it shows over the
+   part read as well. It takes no taps; a drag near it snaps (BookScrub.tsx). */
+.book-scrub-tick {
+  position: absolute;
+  bottom: calc(50% + 3px);
+  width: 2px;
+  height: 8px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.book-scrub-bubble {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A tap in the middle hides the bars; another brings them back. The text stays put. */
+:root[data-book] .topbar,
+:root[data-book] .sidebar {
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+:root[data-book-bare] .topbar {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+  /* Hidden, its buttons leave the Tab order too: ⋯ is the way in. After the fade. */
+  visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur);
+}
+:root[data-book-bare] .book-chrome {
+  transform: translateY(30%);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .sidebar {
+    transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      transform var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out),
+      visibility 0s linear var(--dur);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-vp,
+  .scroll-lift,
+  .book-chrome,
+  :root[data-book] .topbar,
+  :root[data-book] .sidebar {
+    transition: none;
+  }
+}
+

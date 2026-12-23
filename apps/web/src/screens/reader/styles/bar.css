@@ -1,0 +1,171 @@
+/* Reader toolbar chips, grammar marks popover, focus picker, "Aa" settings and focus mode
+   (docs/dev/design-system.md, Reader annotations). */
+
+/* A reading theme paints the whole reading surface (its tokens are inline on .reader-page). */
+.reader-page[data-reading-theme] {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.reader-plain {
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+.reader-plain-content {
+  margin-block-start: var(--s-5);
+  font-family: var(--font-reading);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.aa-opt[data-font="literata"] {
+  font-family: "Literata Variable", Georgia, serif;
+}
+.aa-opt[data-font="inter"] {
+  font-family: var(--font-ui);
+}
+.aa-opt[data-font="atkinson"] {
+  font-family: "Atkinson Hyperlegible Next Variable", var(--font-ui);
+}
+
+/* ---------- The reader bar (portalled into the shell's top bar) ---------- */
+.rbar-known {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+.rbar-spacer {
+  flex: 1 1 auto;
+}
+.rbar-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+/* Quiet icon button: no edge until hovered or open. */
+.rbar-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.rbar-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .rbar-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+.rbar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* The mode as one button on phones (ModeMenu.tsx); the segmented control from 700px. */
+.rbar-mode {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mode-pop {
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--s-2);
+}
+.mode-list {
+  display: grid;
+  gap: var(--s-1);
+}
+.mode-opt {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--s-2) 40px var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mode-opt[aria-checked="true"] {
+  background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .mode-opt:hover {
+    background: var(--accent-soft);
+  }
+}
+.mode-opt-title {
+  font-weight: 600;
+}
+.mode-opt-sub {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.mode-opt-check {
+  position: absolute;
+  right: var(--s-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .rbar-known,
+  .rbar-modes {
+    display: none;
+  }
+  .rbar-mode {
+    display: inline-flex;
+  }
+  /* No room in the phone's bar: the highlighting chip floats just under it. */
+  .topbar {
+    position: relative;
+  }
+  /* Four modes: the title gives way, the modes keep their size. */
+  .topbar-page:has(.k-tabs-list),
+  .topbar-page > div:has(> .k-tabs-list) {
+    flex: none;
+  }
+  .topbar .k-tabs-list {
+    white-space: nowrap;
+  }
+  .topbar .k-tabs-trigger {
+    padding: 4px 5px;
+  }
+  .topbar-page .gfocus {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 16px;
+    z-index: 5;
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+  }
+}
+

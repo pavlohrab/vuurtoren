@@ -1,0 +1,115 @@
+/* On a phone the bars float over the page instead of keeping rows of their own: the page
+   keeps only a thin title line and the page numbers, and its height still never changes, so no
+   line moves when the bars come and go. */
+@media (max-width: 699px), (max-height: 559px) {
+  /* Shown, the bar fills the camera's band too (no strip of page above it); its buttons sit
+     in the row under the camera. */
+  :root[data-book] .topbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 16;
+    box-sizing: border-box;
+    height: calc(44px + var(--safe-top, 0px));
+    padding-top: var(--safe-top, 0px);
+    box-shadow: inset 0 -1px 0 var(--hairline);
+  }
+  :root[data-book] .topbar::before,
+  :root[data-book]:not([data-book-bare]) .book-chrome {
+    background: var(--bg);
+  }
+  /* While reading, the top row is the camera's band (or 40 px without one): only Reading
+     controls (⋯) in its corner, no title (the bar shows it), the text right under it. */
+  :root[data-book-bare] .book-margin {
+    top: 0;
+    height: max(var(--safe-top, 0px), 40px);
+    /* ⋯ at the band's foot, just above the text, away from the camera. */
+    align-items: flex-end;
+    padding-bottom: 2px;
+  }
+  /* One minimal row: ‹ Library and the title, in the page count's small gray type.
+     Focus mode hides it. */
+  :root[data-book-bare] .book-margin {
+    justify-content: flex-start;
+    gap: 12px;
+    padding-left: 16px;
+    padding-right: 52px;
+  }
+  :root[data-book-bare] .book-margin-back,
+  :root[data-book-bare] .book-margin-title {
+    color: var(--ink-muted);
+    font-size: 12px;
+    line-height: 32px;
+    opacity: 0.7;
+  }
+  :root[data-book-bare] .book-margin-back {
+    display: block;
+    flex: none;
+    position: relative;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* A 44 px finger target around the link's 32 px line, without moving anything. */
+  .book-margin-back::after {
+    content: "";
+    position: absolute;
+    inset: -6px -10px;
+  }
+  :root[data-book-bare] .book-margin-title {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  :root[data-reading-focus] .book-margin-back,
+  :root[data-reading-focus] .book-margin-title {
+    display: none;
+  }
+  :root[data-book-bare] .book-margin-more {
+    width: 34px;
+    height: 32px;
+    border-radius: 10px;
+  }
+  /* A 44 px finger target around the small button, without moving anything. */
+  .book-margin-more::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+  }
+  /* The paper fills the whole screen, under the camera too; the text sits inside it, right
+     under the camera's band (or 40 px) and above the page numbers. */
+  :root[data-book] .main {
+    padding-top: 0;
+  }
+  /* Notices (Demo data, Anki sync) wait while a book is open, as in focus mode: above the page
+     they pushed the text down, away from ⋯ in the corner. */
+  :root[data-book] .shell-notices {
+    display: none;
+  }
+  .reader-page[data-book] {
+    padding: 0;
+  }
+  .book:not([data-spread]) .book-vp {
+    top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    bottom: calc(22px + var(--safe-bottom, 0px));
+  }
+  :root[data-book] .book-chrome {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    margin: 0;
+    padding: 0 16px calc(4px + var(--safe-bottom, 0px));
+    box-shadow: inset 0 1px 0 var(--hairline);
+  }
+  :root[data-book-bare] .book-chrome {
+    box-shadow: none;
+  }
+}
+
+/* Keyboard focus that shows: the fill alone is 1.16:1. */
+.rmenu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+

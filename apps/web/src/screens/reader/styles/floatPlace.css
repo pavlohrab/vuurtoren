@@ -1,0 +1,46 @@
+/* Placed from the bar's own buttons (ReaderPage measures them). A computer keeps the bar's boxes;
+   a phone moves them into the band, above the text (below). Without a measure the corner above
+   holds. */
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  right: auto;
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+  left: var(--float-more-x);
+  top: var(--float-more-y);
+  width: var(--float-more-w);
+  height: var(--float-more-h);
+}
+:root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+  left: var(--float-ribbon-x);
+  top: var(--float-ribbon-y);
+  width: var(--float-ribbon-w);
+  height: var(--float-ribbon-h);
+}
+/* The title's room ends 8 px before the placed buttons (--float-reserve, from the same measure);
+   on a computer it stays centered, so the left gives the same. */
+:root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+  padding-left: var(--float-reserve);
+  padding-right: var(--float-reserve);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin[data-placed]:has(.book-margin-more) {
+    padding-left: 16px;
+  }
+  /* On a phone the placed buttons sit on the band's foot, 6 px above the text, at the bar's x
+     centres, in the band's 34 x 32 size. */
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more,
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    top: auto;
+    bottom: 2px;
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-more {
+    left: calc(var(--float-more-x) + (var(--float-more-w) - 34px) / 2);
+  }
+  :root[data-book-bare] .book-margin[data-placed] .book-margin-ribbon {
+    left: calc(var(--float-ribbon-x) + (var(--float-ribbon-w) - 34px) / 2);
+  }
+}
+

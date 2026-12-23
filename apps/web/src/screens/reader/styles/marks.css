@@ -1,0 +1,38 @@
+/* Scroll's margin marks (annotations/MarginMarks.tsx): a filled ribbon beside each bookmarked
+   paragraph. MarginMarks places them; a phone's takes no taps, a computer's removes. */
+.scroll-lift {
+  position: relative;
+}
+.margin-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.margin-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.margin-mark--still {
+  width: 8px;
+  height: 14px;
+  cursor: default;
+  pointer-events: none;
+}
+.margin-mark-icon {
+  display: block;
+  fill: var(--accent);
+}
+@media (hover: hover) {
+  button.margin-mark:hover .margin-mark-icon {
+    opacity: 0.8;
+  }
+}

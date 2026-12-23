@@ -1,0 +1,41 @@
+/* Bars down: the ribbon in the corner, ⋯ to its left. */
+:root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+  padding-right: 92px;
+}
+.book-margin-ribbon {
+  position: absolute;
+  right: 8px;
+}
+.book-margin:has(.book-margin-ribbon) .book-margin-more {
+  right: 48px;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) {
+    padding-right: 86px;
+  }
+  :root[data-book-bare] .book-margin-ribbon {
+    width: 34px;
+    height: 32px;
+  }
+  :root[data-book-bare] .book-margin:has(.book-margin-ribbon) .book-margin-more {
+    right: 42px;
+  }
+  /* Not marked, it takes the band's quiet gray; marked, the full fill. */
+  :root[data-book-bare] .book-margin-ribbon[aria-pressed="false"] {
+    opacity: 0.7;
+  }
+  /* A 44 px finger target around the small button, without moving anything. */
+  .book-margin-ribbon::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-icon,
+  .ribbon-line,
+  .ribbon-fill,
+  .ribbon[aria-pressed="true"] .ribbon-fill {
+    transition: none;
+  }
+}

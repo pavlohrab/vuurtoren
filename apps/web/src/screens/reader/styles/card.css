@@ -1,0 +1,291 @@
+/* "Grammar of this word" in the inspector: quiet lines with a hairline above. */
+/* The word card (WordEntry.tsx): the forms beside the head, the meaning, the
+   related words as chips, the actions, a quiet line; the full entry under it. */
+.k-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+/* The head keeps the width of its word and speaker, so a long word moves the forms under it
+   instead of running into them. */
+.k-card-top > header {
+  flex: 1 1 140px;
+}
+.k-card-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.card-forms {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.card-forms table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.card-forms tr:nth-child(even) {
+  background: var(--accent-soft);
+}
+.card-forms th {
+  padding: 3px 12px 3px 8px;
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.card-forms td {
+  padding: 3px 8px 3px 0;
+}
+.card-forms td button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-family: var(--font-reading);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .card-forms td button:hover {
+    text-decoration: underline;
+  }
+}
+.card-forms tr[data-here] td button {
+  font-weight: 600;
+}
+.card-forms tr[data-tapped] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.card-forms-said {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.card-forms-said [lang="nl"] {
+  font-family: var(--font-reading);
+  color: var(--ink);
+}
+.card-forms-all {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+.card-meaning {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+.card-meaning-none {
+  color: var(--ink-muted);
+}
+dl.card-meaning,
+.card-related {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+dl.card-meaning > div,
+.card-related > div {
+  display: contents;
+}
+dl.card-meaning dt,
+.card-related dt {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+dl.card-meaning dd,
+.card-related dd {
+  margin: 0;
+}
+.card-related {
+  margin: 10px 0 2px;
+}
+.card-related dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-chip {
+  padding: 2px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .card-chip:hover {
+    border-color: var(--accent);
+  }
+}
+.card-chip[data-plain] {
+  color: var(--ink);
+  cursor: default;
+}
+.card-more {
+  align-self: center;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.card-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-top: 10px;
+  font-size: 13.5px;
+}
+.card-extra button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.card-extra-summary,
+.card-extra-level {
+  color: var(--ink-muted);
+}
+.k-card-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: var(--s-4) 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sentence-panel-text {
+  margin-bottom: var(--s-3);
+}
+.sentence-panel-text p {
+  margin: 0;
+}
+.sentence-panel-text [lang="nl"] {
+  font-family: var(--font-reading);
+  font-size: 16px;
+}
+.sentence-panel-text [lang="en"] {
+  color: var(--ink-muted);
+  font-size: 14px;
+} /* The phone's peek: the word, the meaning, two forms and the buttons; the rest when it's pulled
+   up (the peek's height is measured from what is in it, so these are left out, not faded). */
+@media (max-width: 899px) {
+  .inspector-panel[data-sheet="peek"] .k-inspector[data-layout="card"] .k-inspector-tabs,
+  .inspector-panel[data-sheet="peek"] .k-inspector[data-layout="card"] .k-card-related,
+  .inspector-panel[data-sheet="peek"] .k-inspector[data-layout="card"] .card-extra,
+  .inspector-panel[data-sheet="peek"] .card-forms tr:nth-child(n + 3),
+  .inspector-panel[data-sheet="peek"] .card-forms-all,
+  .inspector-panel[data-sheet="peek"] .card-forms-said {
+    display: none;
+  }
+}
+.k-inspector[data-layout="card"] .k-inspector-tabs {
+  margin: 0 0 var(--s-3);
+}
+/* On the computer the tabs sit right under the panel's header. */
+@media (min-width: 900px) {
+  .k-inspector[data-layout="card"] > .k-inspector-tabs:first-child {
+    margin-top: calc(-1 * var(--s-3));
+  }
+}
+.word-grammar {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: 14px;
+}
+.word-grammar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.word-grammar-line p {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.word-grammar-order {
+  padding-top: var(--s-3);
+  border-top: 1px dashed var(--hairline);
+}
+.word-grammar-order p {
+  color: var(--ink-muted);
+}
+.word-grammar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s-3);
+  margin-top: 2px;
+}
+.word-grammar-actions .k-link {
+  font-size: 13px;
+}
+.word-grammar-focus {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .word-grammar-focus:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.word-grammar-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.word-grammar-more summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.word-grammar-more[open] summary {
+  margin-bottom: var(--s-2);
+}
+.word-grammar-more dl {
+  margin: var(--s-2) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.word-grammar-more dt {
+  font-weight: 500;
+  font-size: 13px;
+}
+.word-grammar-more dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.word-grammar-level {
+  color: var(--ink-muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+

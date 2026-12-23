@@ -1,0 +1,64 @@
+/* Reading focus mode: no sidebar or top bar (the reader bar); the text alone. */
+:root[data-reading-focus] .sidebar,
+:root[data-reading-focus] .topbar,
+:root[data-reading-focus] .shell-notices {
+  display: none;
+}
+:root[data-reading-focus] .shell {
+  grid-template-columns: minmax(0, 1fr);
+  --sb-w: 0px;
+}
+:root[data-reading-focus] .main {
+  padding-bottom: var(--safe-bottom);
+}
+.reader-focus-exits {
+  position: fixed;
+  top: calc(var(--s-3) + var(--safe-top));
+  right: calc(var(--s-4) + var(--safe-right));
+  z-index: 20;
+  display: flex;
+  gap: var(--s-2);
+}
+.reader-focus-exit {
+  display: inline-flex;
+  text-decoration: none;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity var(--dur) var(--ease);
+}
+.reader-focus-exit:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .reader-focus-exit:hover {
+    opacity: 1;
+  }
+}
+/* On a touch screen there is no Esc to show. */
+@media (hover: none) {
+  .reader-focus-exit kbd {
+    display: none;
+  }
+}
+.reader-focus-exit kbd {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 0 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-focus-exit {
+    transition: none;
+  }
+}
+

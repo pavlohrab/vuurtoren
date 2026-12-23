@@ -1,0 +1,187 @@
+/* Show grammar chip in the bar: "Passive · 4 ‹ › ×" */
+.gfocus {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  height: 28px;
+  padding: 0 2px 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.gfocus-topic {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16ch;
+}
+@media (hover: hover) {
+  .gfocus-topic:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.gfocus-count {
+  margin: 0 var(--s-1);
+  white-space: nowrap;
+}
+.gfocus-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .gfocus-btn:hover {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+}
+
+/* Margin mark popover */
+.gmark-pop {
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--s-4);
+}
+.gmark-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: 14px;
+}
+.gmark-card p {
+  margin: 0;
+}
+.gmark-card-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-weight: 600;
+  color: var(--ink);
+}
+.gmark-card-level {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.gmark-card-note {
+  color: var(--ink);
+}
+.gmark-card-rule {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.gmark-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-1);
+}
+
+/* Show grammar picker */
+.gpick {
+  padding: 0 var(--s-1) var(--s-1);
+}
+.gpick-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 0 var(--s-2);
+  height: 36px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-muted);
+}
+.gpick-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.gpick-list {
+  max-height: min(360px, 50vh);
+  overflow: auto;
+  padding-top: var(--s-1);
+}
+.gpick-group {
+  margin: var(--s-2) var(--s-2) var(--s-1);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.gpick-item {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: 7px var(--s-2);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.gpick-item:focus-visible {
+  background: var(--surface-2);
+}
+@media (hover: hover) {
+  .gpick-item:hover {
+    background: var(--surface-2);
+  }
+}
+.gpick-item[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.gpick-item-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.gpick-empty {
+  margin: var(--s-3) var(--s-2);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.gpick-off {
+  width: 100%;
+  margin-top: var(--s-1);
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .gpick-off:hover {
+    color: var(--ink);
+  }
+}
+

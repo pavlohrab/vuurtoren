@@ -1,0 +1,43 @@
+/* "This text is hard for you": first page only, quiet, closable. */
+.reader-hard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 auto 16px;
+  max-width: 42rem;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* Above the book or the scroller, outside the text. It takes room from the page, so it stays
+   until it is dismissed (ReaderPage). */
+.reader-page[data-book] > .reader-hard {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(100% - 44px);
+  margin: 0 auto 14px;
+}
+/* In Scroll, as wide as the text. */
+.reader-page[data-pages="scroll"] > .reader-hard {
+  max-width: var(--measure);
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* Under the margin row, as the text is; the text then starts right under the note. */
+  .reader-page[data-book] > .reader-hard {
+    margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    margin-bottom: 0;
+  }
+  .reader-page[data-help-note] > .book:not([data-spread]) .book-vp {
+    top: 14px;
+  }
+  .reader-page[data-help-note][data-pages="scroll"] > .scroll-flow {
+    margin-top: 0;
+  }
+}
+

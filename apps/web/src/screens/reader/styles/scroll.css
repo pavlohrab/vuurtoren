@@ -1,0 +1,52 @@
+/* Scroll mode: the text flow in its own scroller, under the fixed margin row. The reader page
+   is the book's column (data-book): the scroller takes the room the book would, so the margin
+   row, the bars and the line at the foot are the book's. */
+.scroll-flow {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* ScrollFlow keeps the first word where it was itself; the browser's own anchoring would
+     move the scroll first and the place would drift to the line above. */
+  overflow-anchor: none;
+  /* A line leaving at the top fades out instead of being cut (ScrollFlow sets --scroll-fade;
+     the first word on screen is the first one below it). */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 12px));
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--scroll-fade, 12px));
+}
+.reader-page[data-book] > .scroll-flow {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+/* The reader gives it the focus on opening, so the keys scroll it; Tab goes to the words. */
+.scroll-flow:focus {
+  outline: none;
+}
+.scroll-lift {
+  /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */
+  padding: var(--scroll-fade, 12px) var(--scroll-side, 32px) 0;
+}
+/* The end card sits in the text's column, as the book's finish screen does. */
+.scroll-flow .page-end,
+.scroll-flow .reader-story-credit {
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+.scroll-end {
+  max-width: var(--measure);
+  margin: 40px auto 48px;
+  display: flex;
+  justify-content: flex-end;
+}
+.book-left.scroll-left {
+  justify-content: center;
+}
+/* On a phone the margin row and the line at the foot sit over the page: the scroller starts
+   under the one and ends above the other, as the book's text does. */
+@media (max-width: 699px), (max-height: 559px) {
+  .reader-page[data-book] > .scroll-flow {
+    margin-top: calc(max(var(--safe-top, 0px), 40px) + 4px);
+    margin-bottom: calc(22px + var(--safe-bottom, 0px));
+  }
+}
+
