@@ -2902,6 +2902,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return Math.max(0, there - (answered.get(topicId) ?? 0));
   }
 
+  /** Whether there is nothing left to ask the server for the count of a topic. */
+  function topicCounted(topicId: string): boolean {
+    const kinds = (grammarTopic(topicId)?.practice ?? []) as ExerciseKind[];
+    return !kinds.some((k) => SENTENCE_KINDS.has(k)) || countedAt(deps.storage, topicId) !== null;
+  }
+
   /**
    * Asks the server how many example sentences the first few of `topics` have, for the day's
    * grammar. A topic without a sentence kind cannot use them and is passed over, and so is one
@@ -3492,6 +3498,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     topicPracticeReady,
     freshCount,
     countTopics,
+    topicCounted,
     askableKeys,
     wordNames,
     askableRefs,

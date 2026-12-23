@@ -273,6 +273,7 @@ export function createLiveServices(
     serverLimit,
     counting,
     countTopics,
+    topicCounted,
     invalidate: invalidatePractice,
     ...practice
   } = createLivePractice({
@@ -369,6 +370,7 @@ export function createLiveServices(
       serverLimit,
       counting,
       countTopics,
+      topicCounted,
       freshCount: practice.freshCount,
     },
     starterWords: loadStarterWords,

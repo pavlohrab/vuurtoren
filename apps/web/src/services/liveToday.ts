@@ -78,6 +78,8 @@ export interface LiveTodayDeps {
       opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
+    /** False while `freshCount` still lacks what the server has for the topic. */
+    topicCounted?(topicId: string): boolean;
     /** A grammar lesson of the plan, made before it is opened. Without it the day has none. */
     grammarAhead?(
       refs: readonly ItemRef[],

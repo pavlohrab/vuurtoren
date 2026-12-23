@@ -471,6 +471,8 @@ export async function todaySetup(o: Kit = {}) {
       counting: o.counting ?? practice.counting,
       ...(o.serverCounts
         ? {
+            // As on a device: a topic is counted once it has a number.
+            topicCounted: (id) => id in counts,
             countTopics: async () => {
               await new Promise((done) => setTimeout(done, 5));
               if (server.offline) return false;

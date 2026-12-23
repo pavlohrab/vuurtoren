@@ -2,6 +2,7 @@
 import { type DayPlan, type ItemRef, UNGRADED, nextStudyDayStart, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { D1, D2, startDayOn } from "./todayEvents.js";
 import {
   DAY,
@@ -17,12 +18,14 @@ import {
   dueCards,
   dueItems,
   itemsOf,
+  memoryStorage,
   plansMade,
   starterList,
   stateSet,
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { rememberServerExamples } from "./topicSentences.js";
 
 afterEach(async () => {
   await closeAll();
@@ -155,6 +158,48 @@ describe("Tomorrow's count", () => {
       },
     });
     expect((await kit.services.tomorrowDue())!.items).toBe(3);
+  });
+
+  const topics = Object.fromEntries(Object.keys(GRAMMAR_LEVELS).map((id) => [id, 40]));
+  const busy = (o: Kit) =>
+    setup({
+      now: D1 + 20 * HOUR,
+      events: [dueCards(35)],
+      settings: { minutesPerDay: 10 },
+      ...o,
+    });
+
+  it("says no more than tomorrow holds when its grammar is not counted yet", async () => {
+    const kit = await busy({ serverCounts: topics });
+    const said = (await kit.services.tomorrowDue())!.items;
+    kit.clock.set(D2 + 5 * HOUR);
+    await kit.services.today();
+    await kit.services.todayCounted?.();
+    const { plan } = (await kit.services.today())!;
+    expect(plan.steps.some((s) => s.kind === "grammar")).toBe(true);
+    expect(said).toBe(comeBack(plan).length);
+  });
+
+  it("leaves the places of the grammar out when every topic is counted", async () => {
+    const counted = await busy({ topicCounts: topics });
+    const said = (await counted.services.tomorrowDue())!.items;
+    expect(said).toBeLessThan(20);
+    expect(await countOfTomorrow(counted)).toBe(said);
+  });
+
+  it("gives no places to grammar that was counted and has no sentences", async () => {
+    const none = Object.fromEntries(Object.keys(topics).map((id) => [id, 0]));
+    const kit = await busy({ topicCounts: none, serverCounts: {} });
+    expect((await kit.services.tomorrowDue())!.items).toBe(20);
+  });
+
+  it("takes a topic as counted once the server was asked about it", async () => {
+    const topic = "word-order-v2";
+    const storage = memoryStorage();
+    const kit = await setup({ storage });
+    expect(kit.practice.topicCounted(topic)).toBe(false);
+    rememberServerExamples(storage, topic, { count: 0, capped: false }, D1);
+    expect(kit.practice.topicCounted(topic)).toBe(true);
   });
 
   it("counts a word once when two of its skills are due", async () => {
