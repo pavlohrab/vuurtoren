@@ -496,7 +496,7 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        WHERE topic IS NOT NULL`,
     // The app looks for a few kinds of events in a log of years.
     `CREATE INDEX events_type ON events (type, id)`,
-    // A file that a build between two releases took to projection 19 has these tables empty.
+    // A file of a development build can have the projection version already, with these empty.
     `DELETE FROM meta WHERE key = 'projection_version'`,
   ],
 ];
@@ -574,21 +574,33 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
   return err instanceof Error && err.name === "SchemaTooNewError";
 }
 
+/** The schema of 0.4.9, and the one of 0.5.0. No release has a schema between them. */
+const V049 = 23;
+const V050 = 26;
+
 /**
- * Development databases from before 0.5.0 can have the merge tables as migration 24, which is the
- * one of the day's plan now. They go back to 23; the replay fills both again.
+ * A database between the two is of a development build, whose migrations 24 and 25 can have been
+ * others, or of an update that stopped halfway. All they add is made from the log, so it goes back
+ * to 0.4.9's schema, and the replay after the last migration fills it again.
  */
-async function beforeBothBranches(driver: SqlDriver, version: number): Promise<number> {
-  if (version !== 24) return version;
-  const own = await driver.exec(
-    "SELECT name FROM sqlite_master WHERE name IN ('native_note_moves', 'native_card_moves')",
-  );
-  if (own.length === 0) return version;
+async function backToRelease(driver: SqlDriver, version: number): Promise<number> {
+  if (version <= V049 || version >= V050) return version;
+  const added = MIGRATIONS.slice(V049, V050).flat();
   await driver.transaction(async () => {
-    for (const { name } of own) await driver.exec(`DROP TABLE ${String(name)}`);
-    await driver.exec("PRAGMA user_version = 23");
+    for (const sql of added) {
+      const index = /^CREATE INDEX (\w+)/.exec(sql)?.[1];
+      if (index) await driver.exec(`DROP INDEX IF EXISTS ${index}`);
+      const table = /^CREATE TABLE (\w+)/.exec(sql)?.[1];
+      if (table) await driver.exec(`DROP TABLE IF EXISTS ${table}`);
+      const [, of, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
+      if (!of || !column) continue;
+      const columns = await driver.exec(`PRAGMA table_info(${of})`);
+      if (columns.some((c) => c["name"] === column))
+        await driver.exec(`ALTER TABLE ${of} DROP COLUMN ${column}`);
+    }
+    await driver.exec(`PRAGMA user_version = ${V049}`);
   });
-  return 23;
+  return V049;
 }
 
 /**
@@ -601,7 +613,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  for (let v = await beforeBothBranches(driver, current); v < SCHEMA_VERSION; v++) {
+  for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);
       // PRAGMA cannot be parameterised; v is an integer we control.

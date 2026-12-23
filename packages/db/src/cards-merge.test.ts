@@ -3,6 +3,9 @@
  * A 0.4.9 device keeps the event without applying it and goes on writing about the cards it shows,
  * so a device here that has not received the merge yet stands for it: both write the same events.
  */
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type CardReview,
   type CardSchedule,
@@ -28,7 +31,8 @@ import {
   studyDayStart,
 } from "@app/core";
 import { describe, expect, it } from "vitest";
-import { createNodeDriver } from "./node.js";
+import { driverFromSync } from "./driver-core.js";
+import { createNodeDriver, createNodeSyncDb } from "./node.js";
 import { type VuurtorenRepository, createRepository } from "./repository.js";
 import { MIGRATIONS, PROJECTION_TABLES } from "./schema.js";
 import { newInImport } from "./second-import.js";
@@ -608,24 +612,6 @@ describe("notes of one word become one", () => {
   });
 
   describe("an existing database with the event in its log opens with one replay", () => {
-    /** The tables and columns 0.4.9 does not have (schema 23). */
-    const back = async (driver: SqlDriver) => {
-      for (const t of ["native_note_moves", "native_card_moves"])
-        await driver.exec(`DROP TABLE ${t}`);
-      for (const t of ["today_plans", "known_marks", "last_active", "talk_langs", "start_days"])
-        await driver.exec(`DROP TABLE ${t}`);
-      await driver.exec("ALTER TABLE practice_answers DROP COLUMN plan_refs");
-      await driver.exec("ALTER TABLE native_reviews DROP COLUMN not_before");
-      await driver.exec("ALTER TABLE native_cards DROP COLUMN held");
-      await driver.exec("ALTER TABLE native_cards DROP COLUMN joined");
-      await driver.exec("ALTER TABLE native_cards DROP COLUMN again_at");
-      await driver.exec("ALTER TABLE native_cards DROP COLUMN in_anki");
-      await driver.exec("PRAGMA user_version = 23");
-    };
-    const apply = async (driver: SqlDriver, step: readonly string[]) => {
-      for (const sql of step) await driver.exec(sql);
-      await driver.exec("PRAGMA user_version = 24");
-    };
     /** The merge's own tables, as its branch made them before the day's plan was there. */
     const OWN = [
       `CREATE TABLE native_note_moves (lang TEXT NOT NULL, note INTEGER NOT NULL,
@@ -634,8 +620,31 @@ describe("notes of one word become one", () => {
       `CREATE TABLE native_card_moves (lang TEXT NOT NULL, card INTEGER NOT NULL,
          to_card INTEGER NOT NULL, PRIMARY KEY (lang, card))`,
       `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
-      `INSERT INTO native_note_moves VALUES ('nl', 20, 5)`,
     ];
+    const [PLAN, MERGE, STUDY] = MIGRATIONS.slice(23) as [string[], string[], string[]];
+    /** The branches grew their migration while they were made. */
+    const without = (step: readonly string[], ...parts: string[]) =>
+      step.filter((sql) => !parts.some((x) => sql.includes(x)));
+
+    /** Every state a database can be in: the migrations after 0.4.9's 23, and its projection. */
+    const FILES: [name: string, projection: number, steps: (readonly string[])[]][] = [
+      ["of 0.4.9", 18, []],
+      ["of 0.4.9, stopped after the first migration", 18, [PLAN]],
+      ["of 0.4.9, stopped before the last migration", 18, [PLAN, MERGE]],
+      ["with the day's plan only", 19, [PLAN]],
+      ["with the merge only", 19, [OWN]],
+      ["with both, before a second go lost its topic", 20, [PLAN, MERGE]],
+      ["of the words branch", 21, [PLAN, MERGE]],
+      ["of the words branch, its first", 20, [PLAN, OWN]],
+      [
+        "of the words branch, before a second import",
+        21,
+        [PLAN, without(MERGE, "again_at", "in_")],
+      ],
+      ["of the practice branch", 19, [PLAN, STUDY]],
+      ["of the practice branch, its first", 19, [PLAN, without(STUDY, "TABLE practice_items")]],
+    ];
+
     const schema = async (driver: SqlDriver) =>
       (await driver.exec("SELECT name, sql FROM sqlite_master ORDER BY name")).map((r) => [
         r["name"],
@@ -647,56 +656,133 @@ describe("notes of one word become one", () => {
           .sort(),
       ]);
 
-    it.each([
-      ["of 0.4.9", 18, () => Promise.resolve()],
-      ["with the day's plan only", 19, (d: SqlDriver) => apply(d, MIGRATIONS[23]!)],
-      ["with the merge only", 19, (d: SqlDriver) => apply(d, OWN)],
-      [
-        "with both, before a second go lost its topic",
-        20,
-        async (d: SqlDriver) => {
-          await apply(d, MIGRATIONS[23]!);
-          await apply(d, MIGRATIONS[24]!);
-          await d.exec("PRAGMA user_version = 25");
-        },
-      ],
-    ])("%s", async (_, projection, forward) => {
-      const { repo, driver } = await single(STARTER, { ...ANKI, key: "fietsen" });
+    /** What must be the same in the end, whatever the database was. */
+    const state = async (d: Device) => ({
+      ...(await tables(d)),
+      answers: await d.driver.exec(
+        "SELECT key, topic, from_topic, plan_refs FROM practice_answers ORDER BY id",
+      ),
+      words: (await d.repo.nativeCollection("nl", [])).notes,
+      events: await d.driver.exec("SELECT * FROM events ORDER BY id"),
+      version: await d.driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"),
+      schema: await schema(d.driver),
+    });
+
+    /** A device of today with something in every table the branches brought. */
+    async function current(): Promise<Device> {
+      const d = await single(STARTER, { ...ANKI, key: "fietsen" });
+      const { repo } = d;
       await repo.append(planned("c:200", ref.newWord("fietsen")));
       await repo.append(known(200, clock));
       await answer(repo, 50, clock, 3, DAY0 + DAY);
+      for (const [key, days] of [
+        ["fiets", 2],
+        ["fietsen", 1],
+      ] as const)
+        await repo.append(exercise(key, clock - days * DAY));
       await repo.append(await merge(repo, 5, [20]));
       // A second go in a grammar lesson: it names no topic and counts for no score.
-      await repo.append({
+      const topic = {
         ...(exercise("k", clock) as Extract<AppEvent, { type: "ExerciseAnswered" }>),
-        kind: "gender",
-        fromTopic: true,
-      });
-      const answers = () =>
-        driver.exec("SELECT key, topic, from_topic, plan_refs FROM practice_answers ORDER BY id");
-      const wantedAnswers = await answers();
-      const wanted = await tables({ repo, driver });
-      const wantedSchema = await schema(driver);
-      const log = await repo.eventCount();
-      await back(driver);
-      await forward(driver);
-      await driver.exec("UPDATE meta SET value = ? WHERE key = 'projection_version'", [
-        String(projection),
-      ]);
+        kind: "gender" as const,
+        fromTopic: true as const,
+      };
+      await repo.append({ ...topic, topic: "de-het" });
+      await repo.append(topic);
+      return d;
+    }
+
+    /** The log of `from` in a file with only `steps`, and rows of an older projection. */
+    async function older(
+      from: Device,
+      path: string,
+      projection: number,
+      steps: readonly (readonly string[])[],
+    ) {
+      const driver = await createNodeDriver(path);
+      for (const sql of [...MIGRATIONS.slice(0, 23), ...steps].flat()) await driver.exec(sql);
+      await driver.exec(`PRAGMA user_version = ${23 + steps.length}`);
+      for (const table of ["events", ...PROJECTION_TABLES]) {
+        const columns = async (d: SqlDriver) =>
+          (await d.exec(`PRAGMA table_info("${table}")`)).map((r) => `"${String(r["name"])}"`);
+        const there = new Set(await columns(from.driver));
+        const cols = (await columns(driver)).filter((c) => there.has(c));
+        if (cols.length === 0) continue;
+        for (const row of await from.driver.exec(`SELECT ${cols.join()} FROM "${table}"`))
+          await driver.exec(
+            `INSERT INTO "${table}" (${cols.join()}) VALUES (${cols.map(() => "?").join()})`,
+            Object.values(row),
+          );
+      }
       await driver.exec("UPDATE practice_answers SET topic = 'de-het' WHERE from_topic = 1");
-      await driver.exec("INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true')");
+      for (const [key, value] of [
+        ["device_id", JSON.stringify(from.repo.deviceId)],
+        ["projection_version", String(projection)],
+        ["unapplied_events", "true"],
+      ] as const)
+        await driver.exec("INSERT INTO meta (key, value) VALUES (?, ?)", [key, value]);
+      return driver;
+    }
+
+    it.each(FILES)("%s", async (_, projection, steps) => {
+      const from = await current();
+      const wanted = await state(from);
+      expect(wanted.rungs).toHaveLength(1);
+      const driver = await older(from, ":memory:", projection, steps);
       let replays = 0;
       const probe = { replayed: () => void replays++ };
       const opened = await createRepository(driver, { probe });
       expect(replays).toBe(1);
-      expect(await tables({ repo: opened, driver })).toEqual(wanted);
-      expect(await answers()).toEqual(wantedAnswers);
-      expect(await schema(driver)).toEqual(wantedSchema);
-      expect(await opened.eventCount()).toBe(log);
+      expect(await state({ repo: opened, driver })).toEqual(wanted);
       expect(await opened.hasNewerEvents()).toBe(false);
       await createRepository(driver, { probe });
       expect(replays).toBe(1);
     });
+
+    it("killed anywhere in the update, the next start ends the same", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "vuurtoren-killed-"));
+      try {
+        const from = await current();
+        const wanted = await state(from);
+        for (const [i, [name, projection, steps]] of FILES.entries()) {
+          const file = join(dir, `${i}.sqlite`);
+          await (await older(from, file, projection, steps)).close();
+          /** Opens a copy whose program dies at statement `at`; the number of statements it ran. */
+          const start = async (path: string, at: number) => {
+            const db = createNodeSyncDb(path);
+            let n = 0;
+            const exec: typeof db.exec = (sql, params) => {
+              if (++n >= at) throw new Error("killed");
+              return db.exec(sql, params);
+            };
+            const died = await createRepository(driverFromSync({ exec, close: db.close })).then(
+              () => false,
+              () => true,
+            );
+            db.close();
+            return { died, n };
+          };
+          const whole = join(dir, "whole.sqlite");
+          copyFileSync(file, whole);
+          const { n } = await start(whole, Infinity);
+          expect(n).toBeGreaterThan(100);
+          for (let at = 2; at <= n; at += 7) {
+            const path = join(dir, `${i}-${at}.sqlite`);
+            copyFileSync(file, path);
+            expect((await start(path, at)).died).toBe(true);
+            const driver = await createNodeDriver(path);
+            const repo = await createRepository(driver);
+            expect(await state({ repo, driver }), `${name}, killed at ${at} of ${n}`).toEqual(
+              wanted,
+            );
+            await driver.close();
+            rmSync(path);
+          }
+        }
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
+    }, 240_000);
   });
 });
 
