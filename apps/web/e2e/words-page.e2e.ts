@@ -175,3 +175,59 @@ for (const [width, height] of [
     for (const button of (await rows(page).getByRole("button").all()).slice(0, 8))
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
+
+const choosing = (page: Page) => page.getByRole("region", { name: "Selection" });
+const openMenu = async (page: Page, name: string) => {
+  await page.getByRole("button", { name }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  return menu;
+};
+
+test("12,000 words: the search keeps every letter and stays in the address", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(MANY);
+  const field = page.getByRole("searchbox", { name: "Search your words" });
+  await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+  await field.pressSequentially("woord11", { delay: 40 });
+  await expect(field).toHaveValue("woord11");
+  await expect(page).toHaveURL(/q=woord11/);
+  await page.reload();
+  await expect(field).toHaveValue("woord11", { timeout: 30000 });
+});
+
+test("12,000 words: select all, the menu, Esc twice, and the bar at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(MANY);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+  const count = await page.locator(".wm-count").textContent();
+  let menu = await openMenu(page, "Menu of the word list");
+  // The levels make it long: its last row can still be reached.
+  await menu.getByRole("menuitem", { name: "Show as cards" }).scrollIntoViewIfNeeded();
+  await expect(menu.getByRole("menuitem", { name: "Show as cards" })).toBeInViewport();
+  await menu.getByRole("menuitem", { name: "Select all" }).click();
+  await expect(choosing(page).getByRole("status")).toHaveText(`${count!} to add`);
+  await expect(choosing(page)).toBeInViewport();
+  for (const button of await choosing(page).getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+  }
+  menu = await openMenu(page, "Menu of the chosen words");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(choosing(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(choosing(page)).toBeHidden();
+});
+
+test("a phone: chosen words stay chosen through scrolling and a filter", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(MANY);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "Select words" }).click();
+  await rows(page).nth(0).locator("label").click();
+  await rows(page).nth(1).locator("label").click();
+  await scrollTo(page, 200_000);
+  await page.getByRole("button", { name: "Learning", exact: true }).click();
+  await expect(choosing(page).getByRole("status")).toHaveText("2 words to add");
+});

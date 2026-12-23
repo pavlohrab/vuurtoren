@@ -48,10 +48,13 @@ export function WordFilters({
 
   // A chip from the address can stand past the edge of a phone.
   const chips = useRef<HTMLDivElement>(null);
+  // Sideways only: the page keeps its own place.
   useEffect(() => {
-    chips.current
-      ?.querySelector("[aria-pressed='true']")
-      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const row = chips.current;
+    const on = row?.querySelector<HTMLElement>("[aria-pressed='true']");
+    if (!row || !on) return;
+    const past = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    if (past > 0) row.scrollLeft += past;
   }, [native]);
 
   const show = (id: WordsView) => setSearch({ state: id === "all" ? undefined : id });

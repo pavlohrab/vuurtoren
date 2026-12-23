@@ -151,3 +151,33 @@
   align-items: center;
   gap: 8px;
 }
+
+/* The bar of the chosen words, on one line at 412 px. */
+.wp .k-selectbar {
+  gap: 8px 4px;
+  padding-inline: 10px;
+}
+.wp .k-selectbar-count {
+  font-size: 16px;
+}
+.wp .k-selectbar-actions {
+  gap: 0;
+  margin-left: auto;
+}
+.wp .k-selectbar-actions > .k-btn--primary {
+  margin-left: 4px;
+}
+.wp .k-selectbar-actions > .k-btn--ghost {
+  padding-inline: 0;
+}
+
+/* A phone: the chips and the bar run to the edges of the window. */
+:where(.shell[data-frame="phone"]) {
+  .wp .k-selectbar {
+    margin-inline: -16px;
+  }
+  .wp .wf-chips {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+}
