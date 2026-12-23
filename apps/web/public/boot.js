@@ -1,15 +1,74 @@
-/* global window, document, performance, requestAnimationFrame, setTimeout, localStorage */
+/* global window, document, navigator, matchMedia, location, performance, requestAnimationFrame, setTimeout, localStorage, sessionStorage, HTMLScriptElement */
 // The start screen's drawing starts once the first frame is on screen, so its first moments
-// don't drop frames while the app's own script loads (src/bootSplash.ts counts from here).
+// don't drop frames (src/start.ts and src/bootSplash.ts count from here).
 (function () {
-  // A later start (the drawing seen before, src/bootSplash.ts): the logo shows finished at once.
-  // The app is ready in about 0.6 s and the screen goes then, so a drawing would be cut off
+  // A script of the app did not load (src/start.ts, or that file itself): try the page once more,
+  // then show the offline page, which has a way to try again. Otherwise the loading screen stays.
+  var failed = false;
+  window.__vuurtorenBootFailed = function () {
+    if (failed) return;
+    failed = true;
+    try {
+      if (sessionStorage.getItem("vuurtoren-boot-retry") !== "1") {
+        sessionStorage.setItem("vuurtoren-boot-retry", "1");
+        location.reload();
+        return;
+      }
+    } catch {
+      // No storage: it could not know that it has tried, so it does not try again.
+    }
+    location.replace("/offline.html");
+  };
+  window.addEventListener(
+    "error",
+    function (e) {
+      if (e.target instanceof HTMLScriptElement && e.target.type === "module")
+        window.__vuurtorenBootFailed();
+    },
+    true,
+  );
+  // A later start (the drawing seen before, src/bootSplash.ts): the lighthouse shows finished at
+  // once. The app is ready in about 0.6 s and the screen goes then, so a drawing would be cut off
   // half-way (a tower without its lamp).
   try {
     if (localStorage.getItem("vuurtoren-boot-seen") === "1")
       document.documentElement.classList.add("boot-seen");
   } catch {
     // No storage: the drawing plays.
+  }
+  // No drawing to wait for (src/start.ts asks the same): the app's styles and script go into the
+  // page here. The page then counts as loaded only when the app's code has run, as it would
+  // without a loading screen. The styles stand in the head, so those of the app's screens come
+  // after them, and the script waits for them. The links are in the built page only.
+  var draws = true;
+  try {
+    draws = !(
+      navigator.webdriver ||
+      document.documentElement.classList.contains("boot-seen") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  } catch {
+    // The drawing plays, and src/start.ts loads the app.
+  }
+  var main = document.querySelector('link[data-app="main"]');
+  if (!draws && main) {
+    var styles = Array.from(document.querySelectorAll('link[data-app="styles"]'), function (link) {
+      return new Promise(function (done) {
+        var sheet = document.createElement("link");
+        sheet.rel = "stylesheet";
+        sheet.crossOrigin = "";
+        sheet.onload = sheet.onerror = done;
+        sheet.href = link.href;
+        link.after(sheet);
+      });
+    });
+    window.__vuurtorenBootStyles = Promise.all(styles).then(function () {
+      var script = document.createElement("script");
+      script.type = "module";
+      script.crossOrigin = "";
+      script.src = main.href;
+      document.head.append(script);
+    });
   }
   var started = false;
   function go() {

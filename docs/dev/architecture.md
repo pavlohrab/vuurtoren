@@ -55,6 +55,7 @@ English shows alone. How to add a story is in `content/stories/README.md`.
 
 ```
 src/
+  start.ts            the page's script: loads main.tsx when the loading screen has drawn its lines
   main.tsx            boot: demo / desktop app / browser -> AppServices
   router.tsx          routes (lazy screens)
   shell/              app shell, PageHeader, degraded indicator, start screens, auto sync

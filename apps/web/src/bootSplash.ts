@@ -1,17 +1,22 @@
 /**
- * The start screen (index.html, #boot): the logo draws itself while the app starts. Once the
- * app is on screen and the drawing is done, the logo drifts into the sidebar's logo (wide
- * screens), or shrinks and fades where there is none (a phone, the welcome steps), and the
- * screen goes. With reduced motion it just fades.
+ * The loading screen (index.html, #boot): a lighthouse draws itself, and the app's code starts when
+ * its lines are done (start.ts). Once the app is on screen and the lamp has been lit for a moment,
+ * the lighthouse goes into the sidebar's logo (wide screens), or shrinks and fades where there is
+ * none (a phone, the welcome steps). Before the intro it stays until the intro has the same
+ * picture. With reduced motion nothing draws itself and it just goes.
  *
- * Only the first start plays the whole drawing. Every later start leaves as soon as the app is
- * ready (about 0.6 s), with a short fade: the drawing used to hold a ready app for 3.5–5.5 s
- * on every launch.
+ * Only the first start draws. Every later start shows the finished picture and leaves as soon as
+ * the app is ready (about 0.6 s), with a short fade.
  */
 
-/** The drawing ends at about this time after the page starts (index.html's delays: the last
- * line ends at 3.1 s), plus a moment to look at it before it moves. */
-const DRAWN_MS = 3500;
+/** A start without the intro stands this long after the first frame. */
+const DRAWN_MS = 2400;
+/** The lamp and its light are there at this time (index.html). */
+const LIT_MS = 1900;
+/** The intro takes over long before this. If it never does, the app shows. */
+const INTRO_MS = 8000;
+/** The words and the light go first, then the lighthouse. */
+const LIGHTS_OUT_MS = 160;
 
 let done = false;
 
@@ -34,9 +39,32 @@ function markSeen(): void {
   }
 }
 
+let first: boolean | undefined;
+/** This start draws. Asked before `markSeen` and kept, so the answer stays the same. */
+const firstStart = () => (first ??= !seenBefore());
+
+const reducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+/** Milliseconds since the first frame of the drawing; Infinity on a later start. */
+export function bootAge(): number {
+  if (!firstStart()) return Infinity;
+  // The drawing starts with the first frame (public/boot.js), not with the page.
+  const at = (window as Window & { __vuurtorenBootAt?: number }).__vuurtorenBootAt ?? 0;
+  return performance.now() - at;
+}
+
+/** The lighthouse stands finished: 1.9 s after its first frame, at once where nothing draws. */
+export function bootDrawn(): Promise<void> {
+  const draws = document.getElementById("boot") && !navigator.webdriver && !reducedMotion();
+  const left = draws ? LIT_MS - bootAge() : 0;
+  return left > 0 ? new Promise((done) => setTimeout(done, left)) : Promise.resolve();
+}
+
 /**
- * A moment of silence, played muted while the logo draws: it starts the system's media player
- * (on Linux, GStreamer loads its plugins the first time), so the first real clip plays at once.
+ * A moment of silence, played muted while the loading screen stands: it starts the system's media
+ * player (on Linux, GStreamer loads its plugins the first time), so the first real clip plays at
+ * once.
  */
 function warmUpAudio(): void {
   try {
@@ -51,7 +79,8 @@ function warmUpAudio(): void {
   }
 }
 
-export function finishBoot(): void {
+/** The app is on screen. With `intro` the loading screen stays until `takeOver()`, at most 8 s. */
+export function finishBoot({ intro = false }: { intro?: boolean } = {}): void {
   if (done) return;
   done = true;
   warmUpAudio();
@@ -62,24 +91,33 @@ export function finishBoot(): void {
     boot.remove();
     return;
   }
-  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  const first = !seenBefore();
+  const still = reducedMotion();
+  const drew = firstStart();
   markSeen();
-  if (!first) {
-    quickLeave(boot, still);
-    return;
-  }
-  // The drawing started with the first frame (public/boot.js), not with the page.
-  const started = (window as Window & { __vuurtorenBootAt?: number }).__vuurtorenBootAt ?? 0;
-  const wait = still ? 0 : Math.max(0, DRAWN_MS - (performance.now() - started));
-  window.setTimeout(() => leave(boot, still), wait);
+  const go = () => {
+    if (!boot.isConnected) return;
+    if (drew) leave(boot, still);
+    else quickLeave(boot, still);
+  };
+  if (intro) window.setTimeout(go, INTRO_MS);
+  else if (drew) window.setTimeout(go, still ? 0 : Math.max(0, DRAWN_MS - bootAge()));
+  else go();
 }
 
-/** A later start: the app is ready, the start screen fades in a moment. */
+/** The sidebar's logo, hidden while the lighthouse is on its way to it. */
+let hiddenLogo: SVGElement | undefined;
+
+/** Take the loading screen away in this frame, without a fade. Safe to call twice. */
+export function takeOver(): void {
+  if (hiddenLogo) hiddenLogo.style.opacity = "";
+  hiddenLogo = undefined;
+  document.getElementById("boot")?.remove();
+}
+
+/** A later start: the app is ready, the loading screen fades in a moment. */
 function quickLeave(boot: HTMLElement, still: boolean): void {
-  boot.style.pointerEvents = "none";
   if (still || typeof boot.animate !== "function") {
-    boot.remove();
+    takeOver();
     return;
   }
   const fade = boot.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -87,53 +125,68 @@ function quickLeave(boot: HTMLElement, still: boolean): void {
     easing: "ease",
     fill: "forwards",
   });
-  void fade.finished.then(() => boot.remove());
+  void fade.finished.then(takeOver, takeOver);
+}
+
+/** The lighthouse in the sidebar's logo, without its beam. */
+function markBox(mark: SVGElement | null): DOMRect | undefined {
+  const parts = [...(mark?.querySelectorAll("path:not(.k-logo-beam)") ?? [])];
+  const boxes = parts.map((p) => p.getBoundingClientRect()).filter((b) => b.width && b.height);
+  if (!boxes.length) return undefined;
+  const left = Math.min(...boxes.map((b) => b.left));
+  const top = Math.min(...boxes.map((b) => b.top));
+  const right = Math.max(...boxes.map((b) => b.right));
+  const bottom = Math.max(...boxes.map((b) => b.bottom));
+  return new DOMRect(left, top, right - left, bottom - top);
 }
 
 function leave(boot: HTMLElement, still: boolean): void {
+  const logo = boot.querySelector<HTMLElement>(".logo");
+  if (still || !logo || typeof boot.animate !== "function") {
+    takeOver();
+    return;
+  }
+  for (const part of boot.querySelectorAll(".boot-name, .boot-beam, .boot-glow"))
+    part.animate({ opacity: 0 }, { duration: LIGHTS_OUT_MS, easing: "ease", fill: "forwards" });
   // The app's own frame may need a moment to lay out its sidebar.
   window.requestAnimationFrame(() => {
-    const logo = boot.querySelector<HTMLElement>(".logo");
+    if (!boot.isConnected) return;
     const target = document.querySelector<SVGElement>(".sidebar-brand svg");
-    const box = target?.getBoundingClientRect();
-    const canAnimate = typeof boot.animate === "function" && !still && logo;
-    if (!canAnimate) {
-      boot.remove();
-      return;
-    }
-    const from = logo.getBoundingClientRect();
-    const moves = !!box && box.width > 0 && box.height > 0;
-    const end = moves
-      ? `translate(${box.left + box.width / 2 - (from.left + from.width / 2)}px, ${
-          box.top + box.height / 2 - (from.top + from.height / 2)
-        }px) scale(${box.width / from.width})`
+    const to = markBox(target);
+    const frame = logo.getBoundingClientRect();
+    const from = logo.querySelector(".lh")?.getBoundingClientRect() ?? frame;
+    const [x, y] = [from.left + from.width / 2, from.top + from.height / 2];
+    logo.style.transformOrigin = `${x - frame.left}px ${y - frame.top}px`;
+    const end = to
+      ? `translate(${to.left + to.width / 2 - x}px, ${to.top + to.height / 2 - y}px) scale(${
+          to.height / from.height
+        })`
       : "scale(0.6)";
-    if (moves && target) target.style.opacity = "0";
+    if (to && target) {
+      hiddenLogo = target;
+      target.style.opacity = "0";
+    }
     logo.animate(
       [
         { transform: "none", opacity: 1 },
-        { transform: end, opacity: moves ? 1 : 0 },
+        { transform: end, opacity: to ? 1 : 0 },
       ],
       {
-        duration: moves ? 1800 : 700,
+        duration: to ? 1800 : 700,
+        delay: LIGHTS_OUT_MS,
         easing: "cubic-bezier(.65,0,.25,1)",
         fill: "forwards",
       },
     );
-    // The background layer's opacity, not its colour: the graphics card does it, so the logo's
-    // move stays smooth while the app renders under it.
+    // The background layer's opacity, not its color: the graphics card does it, so the
+    // lighthouse moves smoothly while the app renders under it.
     const bg = boot.querySelector<HTMLElement>(".boot-bg") ?? boot;
     const fade = bg.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 800,
-      delay: moves ? 1200 : 200,
+      delay: to ? 1200 : 200,
       easing: "ease",
       fill: "forwards",
     });
-    // The app takes taps while the logo travels.
-    boot.style.pointerEvents = "none";
-    void fade.finished.then(() => {
-      if (target) target.style.opacity = "";
-      boot.remove();
-    });
+    void fade.finished.then(takeOver, takeOver);
   });
 }
