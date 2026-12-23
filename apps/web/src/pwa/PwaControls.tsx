@@ -32,20 +32,13 @@ export function InstallApp() {
 }
 
 /** Safari has no install button; the steps, and why it matters for your data. */
-export function IosInstall({ onDismiss }: { onDismiss?: () => void }) {
+function IosInstall() {
   return (
     <div className="settings-field ios-install">
       <span className="k-label">Add Vuurtoren to your Home Screen</span>
       <p className="k-hint">
         Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
       </p>
-      {onDismiss ? (
-        <div>
-          <Button size="sm" variant="ghost" onClick={onDismiss}>
-            Not now
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }

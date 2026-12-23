@@ -21,6 +21,11 @@
 .td-notes .td-ios {
   display: block;
 }
+@media (pointer: coarse) {
+  .td-notes .k-noteline .k-link.k-link--sm {
+    min-height: 44px;
+  }
+}
 /* A fast answer shows no bars. They hold their room from the first moment. */
 .td-page [aria-busy="true"] .td-bar,
 .td-page .k-pagehead .td-bar {
