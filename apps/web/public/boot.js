@@ -2,7 +2,7 @@
 // The start screen's drawing starts once the first frame is on screen, so its first moments
 // don't drop frames (src/start.ts and src/bootSplash.ts count from here).
 (function () {
-  // A script of the app did not load (src/start.ts, or that file itself): try the page once more,
+  // A script or the styles of the app did not load (src/start.ts, or that file itself): try the page once more,
   // then show the offline page, which has a way to try again. Otherwise the loading screen stays.
   var failed = false;
   window.__vuurtorenBootFailed = function () {
@@ -53,11 +53,12 @@
   var main = document.querySelector('link[data-app="main"]');
   if (!draws && main) {
     var styles = Array.from(document.querySelectorAll('link[data-app="styles"]'), function (link) {
-      return new Promise(function (done) {
+      return new Promise(function (done, failed) {
         var sheet = document.createElement("link");
         sheet.rel = "stylesheet";
         sheet.crossOrigin = "";
-        sheet.onload = sheet.onerror = done;
+        sheet.onload = done;
+        sheet.onerror = failed;
         sheet.href = link.href;
         link.after(sheet);
       });
@@ -69,6 +70,7 @@
       script.src = main.href;
       document.head.append(script);
     });
+    window.__vuurtorenBootStyles.catch(window.__vuurtorenBootFailed);
   }
   var started = false;
   function go() {

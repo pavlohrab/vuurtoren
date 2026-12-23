@@ -13,7 +13,7 @@ type BootWindow = Window & {
   /** The first frame of the drawing, and what to do when a script does not load (boot.js). */
   __vuurtorenBootAt?: number;
   __vuurtorenBootFailed?: () => void;
-  /** The app's styles are in the page, or did not load (boot.js, where nothing draws). */
+  /** The app's styles are in the page; rejects when they do not load (boot.js, where nothing draws). */
   __vuurtorenBootStyles?: Promise<void>;
 };
 const page = window as BootWindow;
@@ -21,22 +21,24 @@ const page = window as BootWindow;
 /** The lines are drawn this long after the first frame (index.html). */
 const LINES_MS = 1550;
 
-function load(): void {
-  import("./main.js").then(
-    () => {
-      try {
-        sessionStorage.removeItem("vuurtoren-boot-retry");
-      } catch {
-        // No storage: boot.js could not keep it either.
-      }
-    },
-    (e: unknown) => {
-      console.error("The app did not load:", e);
-      // After an update the service worker of the version before can still give its own boot.js.
-      if (page.__vuurtorenBootFailed) page.__vuurtorenBootFailed();
-      else location.replace("/offline.html");
-    },
-  );
+async function load(): Promise<void> {
+  try {
+    await page.__vuurtorenBootStyles;
+    // Keep the await. Vite loads the styles in a step around the import, and a `.then` behind the
+    // import would end up inside that step, where it never hears that the styles failed.
+    await import("./main.js");
+  } catch (e) {
+    console.error("The app did not load:", e);
+    // After an update the service worker of the version before can still give its own boot.js.
+    if (page.__vuurtorenBootFailed) page.__vuurtorenBootFailed();
+    else location.replace("/offline.html");
+    return;
+  }
+  try {
+    sessionStorage.removeItem("vuurtoren-boot-retry");
+  } catch {
+    // No storage: boot.js could not keep it either.
+  }
 }
 
 /** A tests' browser, a later start and reduced motion have no drawing to wait for. */
@@ -57,9 +59,8 @@ function wait(): void {
   // Without boot.js there is no first frame, and the time counts from here.
   const left = (page.__vuurtorenBootAt ?? began) + LINES_MS - performance.now();
   if (left > 0) setTimeout(wait, left);
-  else load();
+  else void load();
 }
 
 if (draws()) wait();
-else if (page.__vuurtorenBootStyles) void page.__vuurtorenBootStyles.then(load);
-else load();
+else void load();

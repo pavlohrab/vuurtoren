@@ -45,6 +45,15 @@ async function noteRuns(page: Page): Promise<void> {
   });
 }
 
+/** The paths of the pages that the browser asks for, in order. */
+function documents(page: Page): string[] {
+  const paths: string[] = [];
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) paths.push(new URL(request.url()).pathname);
+  });
+  return paths;
+}
+
 // Files that still come when a test ends are nobody's concern.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
@@ -352,13 +361,41 @@ test.describe("the loading screen never holds the app", () => {
     await expect(page.locator("#boot")).toHaveCount(0);
   });
 
-  test("a later start whose styles do not load: the app opens", async ({ page }) => {
-    await asPerson(page);
-    await seenBefore(page);
-    await page.route("**/assets/main-*.css", (route) => route.abort());
-    await page.goto("/?demo");
-    await appOpens(page);
-    await expect(page.locator("#boot")).toHaveCount(0);
+  for (const [when, prepare] of [
+    ["a first start", asPerson],
+    ["a later start", (page: Page) => asPerson(page).then(() => seenBefore(page))],
+  ] as const) {
+    test(`${when} whose styles fail once: one reload, and the app opens`, async ({ page }) => {
+      await prepare(page);
+      const loads = documents(page);
+      // Every request of the first page load fails.
+      await page.route("**/assets/main-*.css", (route) =>
+        loads.length > 1 ? route.continue() : route.abort(),
+      );
+      await page.goto("/?demo", { waitUntil: "commit" });
+      await appOpens(page);
+      await expect(page.locator("#boot")).toHaveCount(0);
+      expect(loads).toEqual(["/", "/"]);
+    });
+
+    test(`${when} whose styles never come: the offline page`, async ({ page }) => {
+      await prepare(page);
+      const loads = documents(page);
+      await page.route("**/assets/main-*.css", (route) => route.abort());
+      await page.goto("/?demo", { waitUntil: "commit" });
+      await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+      expect(loads).toEqual(["/", "/", "/offline.html"]);
+    });
+  }
+
+  // Vite wraps an import() in its own step, which loads the styles. A handler chained on the
+  // import ends up inside that step and never hears that the styles failed, so start.ts awaits it.
+  // The one `.then` that may stand there is Vite's own, which picks what the file exports.
+  test("the built start.ts has no handler chained on the app's import", async ({ page }) => {
+    const code = await (await page.request.get(await startFile(page))).text();
+    expect(code).toMatch(
+      /await \w+\(\(\)=>import\(.\.\/main-[\w-]+\.js.\)(\.then\((\w+)=>\2\.\w+\))?,/,
+    );
   });
 
   test("a later start whose code stops with an error", async ({ page }) => {
