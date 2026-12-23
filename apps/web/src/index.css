@@ -542,7 +542,7 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .shell .nav-link .beta-tag,
+  .shell .beta-tag,
   .shell .side-collapse,
   .shell .side-foot .topbar-kbd {
     display: none;
@@ -881,7 +881,9 @@
     height: auto;
     min-height: 56px;
     padding: 0;
-    font-size: min(0.75rem, 18px);
+    /* 12px on the 14.5px root. It grows with the root up to 18px, and no further than
+       "Practice" fits a fifth of the screen. */
+    font-size: min(calc(1rem * 12 / 14.5), 18px, 4.4vw);
     font-weight: 500;
     line-height: 1.2;
     white-space: normal;
