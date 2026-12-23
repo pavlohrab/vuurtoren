@@ -1218,6 +1218,10 @@ export interface Repository {
       fromTopic?: true;
     }[]
   >;
+  /** When each word and skill comes back, for the day's plan: `practiceItems` with less to read. */
+  practiceDue(
+    lang: string,
+  ): Promise<Pick<ItemState, "key" | "skill" | "due" | "lastReview" | "stability">[]>;
   /** The practice schedule of every word and skill, or of `keys` only. */
   practiceItems(lang: string, keys?: readonly string[]): Promise<ItemState[]>;
   /**

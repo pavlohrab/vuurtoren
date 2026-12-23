@@ -185,7 +185,8 @@ function isReset(entry: CardReview, sorted: readonly CardReview[]): boolean {
  * time of the last answer and the parameter set's decay.
  */
 export function scheduleMemory(
-  schedule: CardSchedule | undefined,
+  schedule:
+    Pick<CardSchedule, "state" | "scheduledDays" | "due" | "lastReview" | "stability"> | undefined,
   decay: number,
   suspended = false,
 ): CardMemory {

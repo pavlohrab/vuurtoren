@@ -452,6 +452,10 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        items INTEGER NOT NULL DEFAULT 0,
        PRIMARY KEY (lang, day)
      )`,
+    // The day's plan reads when all words come back: from columns, not from thousands of JSON texts.
+    "ALTER TABLE practice_items ADD COLUMN due INTEGER",
+    "ALTER TABLE practice_items ADD COLUMN last_review INTEGER",
+    "ALTER TABLE practice_items ADD COLUMN stability REAL",
     // An answer reads the other answers of its word and its topic again.
     `CREATE INDEX practice_answers_key
        ON practice_answers (lang, key, at, kind, result, from_topic)`,

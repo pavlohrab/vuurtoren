@@ -857,6 +857,24 @@ export async function createRepository(
         return row?.["states"] == null ? [] : json<ItemState[]>(row["states"]);
       }),
 
+    practiceDue: (lang) =>
+      serial(async () => {
+        const rows = (await packedRows(
+          driver,
+          "key, skill, due, last_review, stability",
+          "key, skill",
+          "FROM practice_items WHERE lang = ?",
+          [lang],
+        )) as [string, Skill, number, number | null, number][];
+        return rows.map(([key, skill, due, lastReview, stability]) => ({
+          key,
+          skill,
+          due,
+          stability,
+          ...(lastReview === null ? {} : { lastReview }),
+        }));
+      }),
+
     todayPlan: (lang, day) =>
       serial(async () => {
         const rows = await driver.exec(

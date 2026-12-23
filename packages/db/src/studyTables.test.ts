@@ -313,6 +313,29 @@ describe("topic_score", () => {
     expect(await repo.practiceItems("de")).toEqual([]);
   });
 
+  it("practiceDue: practiceItems with less of each", async () => {
+    const { repo } = await device();
+    const state = { due: D2, lastReview: D1, stability: 2.5, reps: 1 };
+    const fresh = { due: D2, stability: 2.5 };
+    for (const [key, s] of [
+      ["kat", state],
+      ["hond", fresh],
+    ] as const)
+      await repo.append(
+        answered({
+          key,
+          kind: "say",
+          correct: true,
+          at: D1,
+          state: { ...s, key, skill: "recall" } as never,
+        }),
+      );
+    expect(await repo.practiceDue("nl")).toEqual([
+      { key: "hond", skill: "recall", due: D2, stability: 2.5 },
+      { key: "kat", skill: "recall", due: D2, stability: 2.5, lastReview: D1 },
+    ]);
+  });
+
   it("topicAnswers: those after a time", async () => {
     const { repo } = await device();
     for (const at of [D1, D2, D3]) await repo.append(topicAnswer("negation", true, at));

@@ -89,7 +89,7 @@ export async function dayPlanInput(
       repo.nativeCardFacts(lang),
       repo.nativeFresh(lang),
       repo.words(lang, { statesOnly: true }),
-      repo.practiceItems(lang),
+      repo.practiceDue(lang),
       repo.nativeDayPlan(lang, day, day),
       repo.lastActiveAt(lang),
       repo.lastActiveAt(lang, day),
@@ -280,7 +280,7 @@ async function earlyWords(o: {
   day: number;
   stop: StopLevel;
   started: readonly NativeCardFacts[];
-  items: Awaited<ReturnType<VuurtorenRepository["practiceItems"]>>;
+  items: Awaited<ReturnType<VuurtorenRepository["practiceDue"]>>;
   info: ReadonlyMap<string, WordInfo>;
   /** Words the plan has already, or that were answered today. */
   taken: ReadonlySet<string>;

@@ -70,7 +70,11 @@ export function notBefore(state: ItemState, at: number): ItemState {
  * FSRS recall of a practised pair at time `at` (ms), with the skill's parameters (the defaults
  * when not given). 1 at or before its last review, which is when this state was made.
  */
-export function recallAt(state: ItemState, at: number, params?: readonly number[]): number {
+export function recallAt(
+  state: Pick<ItemState, "lastReview" | "stability">,
+  at: number,
+  params?: readonly number[],
+): number {
   if (state.lastReview === undefined || at <= state.lastReview) return 1;
   // FSRS-6: the decay is the scheduler's w[20] (0.1542 by default in ts-fsrs 6).
   return retrievability(

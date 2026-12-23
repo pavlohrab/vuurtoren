@@ -492,10 +492,21 @@ export async function applyOne(
         await addEvidence(driver, e.lang, key, answerEvidence("used", false, e.at));
       // Keep the newest answer per (key, skill), independent of arrival order.
       await driver.exec(
-        `INSERT INTO practice_items (lang, key, skill, state, at) VALUES (?,?,?,?,?)
-         ON CONFLICT(lang, key, skill) DO UPDATE SET state = excluded.state, at = excluded.at
+        `INSERT INTO practice_items (lang, key, skill, state, at, due, last_review, stability)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT(lang, key, skill) DO UPDATE SET state = excluded.state, at = excluded.at,
+           due = excluded.due, last_review = excluded.last_review, stability = excluded.stability
            WHERE excluded.at >= at`,
-        [e.lang, e.key, e.skill, JSON.stringify(e.state), e.at],
+        [
+          e.lang,
+          e.key,
+          e.skill,
+          JSON.stringify(e.state),
+          e.at,
+          e.state.due ?? null,
+          e.state.lastReview ?? null,
+          e.state.stability ?? null,
+        ],
       );
       return;
     }

@@ -257,7 +257,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return why.join(", ");
   }
 
-  async function makePlan(): Promise<{ lang: string; plan: DayPlan } | null> {
+  /** The plan of now; `first` when this look made the day's first one. */
+  async function makePlan(): Promise<{ lang: string; plan: DayPlan; first?: true } | null> {
     if (!wordsHere(await deps.profile())) return null;
     if (deps.ready && !(await deps.ready())) return null;
     const lang = await deps.lang();
@@ -271,7 +272,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       // The sync may have brought another profile.
       if (!wordsHere(await deps.profile())) return null;
       counted = false;
-      return { lang, plan: await keep(lang, await build(lang, windowOf(clock()))) };
+      return { lang, plan: await keep(lang, await build(lang, windowOf(clock()))), first: true };
     }
     const { plan } = held;
     const why = await news(held);
@@ -310,7 +311,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const { lang, plan } = now;
     const { answers, facts } = await givenFacts(lang, plan);
     const size = lessonSizeOf(await deps.settings());
-    const progress = planProgress(plan, await withGone(lang, plan, facts), size);
+    // A plan made from the log a moment ago holds nothing that is gone.
+    const fresh = now.first && notAskedOn(plan.day).size === 0;
+    const done = fresh ? facts : await withGone(lang, plan, facts);
+    const progress = planProgress(plan, done, size);
     countLater(lang, plan);
     return {
       plan,

@@ -85,6 +85,31 @@ describe("the day's plan is made once", () => {
     expect(await plansMade(kit.repo)).toHaveLength(1);
   });
 
+  it("the first look counts as done what the next one does, without asking about each item", async () => {
+    const set = (key: string, state: "ignored" | "known"): AppEvent => ({
+      type: "WordStateSet",
+      lang: "nl",
+      key,
+      state,
+    });
+    const kit = await setup({
+      events: [
+        ...dueItems(12, DAY0),
+        dueCards(8),
+        set("item3", "ignored"),
+        set("card2", "ignored"),
+        set("w2", "known"),
+      ],
+    });
+    const asked = vi.spyOn(kit.repo, "wordsByKeys");
+    const first = await look(kit);
+    expect(asked).not.toHaveBeenCalled();
+    const next = await look(kit);
+    expect(asked).toHaveBeenCalled();
+    expect(first.progress.total).toBeGreaterThan(20);
+    expect(next).toEqual(first);
+  });
+
   it("many looks at once make one plan", async () => {
     const kit = await setup();
     const views = await Promise.all([1, 2, 3].map(() => look(kit)));

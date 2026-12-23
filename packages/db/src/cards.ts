@@ -719,19 +719,33 @@ interface QueueRow {
   due: number | null;
 }
 
-const QUEUE_COLUMNS = `c.id AS id, c.note_id AS note_id, c.position AS position, c.due AS due,
-  json_extract(c.schedule, '$.state') AS state, n.key AS key
-  FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id AND n.lang = c.lang`;
+const QUEUE_COLUMNS =
+  "c.id, c.note_id, json_extract(c.schedule, '$.state'), n.key, c.position, c.due";
+const QUEUE_FROM =
+  "FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id AND n.lang = c.lang";
 
-function toQueueRow(r: Row): QueueRow {
-  return {
-    id: Number(r["id"]),
-    noteId: Number(r["note_id"]),
-    state: r["state"] === null || r["state"] === undefined ? null : Number(r["state"]),
-    key: r["key"] === null || r["key"] === undefined ? null : String(r["key"]),
-    position: Number(r["position"]),
-    due: r["due"] === null || r["due"] === undefined ? null : Number(r["due"]),
-  };
+/** The rows of `QUEUE_COLUMNS` in the order `order`, for the cards `where` picks. */
+async function queueRows(
+  driver: SqlDriver,
+  order: string,
+  where: string,
+  params: readonly SqlValue[],
+): Promise<QueueRow[]> {
+  const rows = (await packedRows(
+    driver,
+    QUEUE_COLUMNS,
+    order,
+    `${QUEUE_FROM} WHERE ${where}`,
+    params,
+  )) as [number, number, number | null, string | null, number, number | null][];
+  return rows.map(([id, noteId, state, key, position, due]) => ({
+    id,
+    noteId,
+    state,
+    key,
+    position,
+    due,
+  }));
 }
 
 /**
@@ -755,27 +769,23 @@ async function queuePlan(
   dueIds: number[];
   freshIds: number[];
 }> {
-  const dueRows = (
-    await driver.exec(
-      `SELECT ${QUEUE_COLUMNS}
-        WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL
-          AND (c.due <= ? OR (json_extract(c.schedule, '$.state') = 2 AND c.due < ?))
-        ORDER BY json_extract(c.schedule, '$.state') = 2, c.due, c.id`,
-      [lang, forDay ? nextStudyDayStart(dayStart) - 1 : now, nextStudyDayStart(dayStart)],
-    )
-  ).map(toQueueRow);
+  const dueRows = await queueRows(
+    driver,
+    "json_extract(c.schedule, '$.state') = 2, c.due, c.id",
+    `c.lang = ? AND c.suspended = 0 AND c.schedule IS NOT NULL
+       AND (c.due <= ? OR (json_extract(c.schedule, '$.state') = 2 AND c.due < ?))`,
+    [lang, forDay ? nextStudyDayStart(dayStart) - 1 : now, nextStudyDayStart(dayStart)],
+  );
   // Every card never answered, whatever its deck's stored new per day says. The day's plan holds
   // due cards only: its new words come from the learner's stop.
   const fresh = forDay
     ? []
-    : (
-        await driver.exec(
-          `SELECT ${QUEUE_COLUMNS}
-            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL
-            ORDER BY c.position, c.id`,
-          [lang],
-        )
-      ).map(toQueueRow);
+    : await queueRows(
+        driver,
+        "c.position, c.id",
+        "c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL",
+        [lang],
+      );
   // Related cards apart: after one card of a note (or of the same word) was answered today,
   // its other new and review cards wait for another day. Learning steps go on.
   const answered = new Set<number>();
@@ -1549,12 +1559,14 @@ export async function nativeWordStates(
   const best = new Map<number, WordKnowledge>();
   const started = (await packedRows(
     driver,
-    "note_id, json(schedule), suspended",
+    `note_id, suspended, json_extract(schedule, '$.state', '$.scheduledDays', '$.due',
+       '$.lastReview', '$.stability')`,
     "id",
     "FROM native_cards WHERE lang = ? AND schedule IS NOT NULL",
     [lang],
-  )) as [number, CardSchedule, number][];
-  for (const [id, schedule, suspended] of started) {
+  )) as [number, number, [CardSchedule["state"], number, number, number, number]][];
+  for (const [id, suspended, [state, scheduledDays, due, lastReview, stability]] of started) {
+    const schedule = { state, scheduledDays, due, lastReview, stability };
     const memory = scheduleMemory(schedule, decay, suspended === 1);
     best.set(id, mergeKnowledge(best.get(id) ?? UNKNOWN, classifyCard(memory, nowMs)));
   }
