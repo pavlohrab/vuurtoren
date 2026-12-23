@@ -1,7 +1,7 @@
 /** Review without a card: the page when nothing is due, and the end after the last card. */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { studyDayStart } from "@app/core";
 import { Button, PageHead } from "@app/ui";
 import { plural } from "../../format.js";
@@ -110,7 +110,7 @@ export function EmptyReview({
         title="Review"
         back={
           <Link to={home.to}>
-            <ChevronLeft size={14} aria-hidden /> {home.short}
+            <ArrowLeft size={14} aria-hidden /> {home.short}
           </Link>
         }
         action={

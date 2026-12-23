@@ -33,8 +33,6 @@ import {
   type Rate,
   RateButtons,
   Skeleton,
-  useNativeMode,
-  useNativeModeKnown,
 } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { useServices } from "../../services/context.js";
@@ -468,10 +466,14 @@ export function Review() {
     !error;
   const empty = ended && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
-  // With words in Anki there is nothing to review here.
-  const native = useNativeMode();
-  const modeKnown = useNativeModeKnown();
-  const inAnki = modeKnown && !native;
+  // With words in Anki there is nothing to review here. Only the answer itself says so: an
+  // overview that failed to load sends nobody away.
+  const overview = useQuery({
+    queryKey: ["review", "overview"],
+    queryFn: () => services.reviewOverview(),
+    staleTime: 60_000,
+  });
+  const inAnki = overview.data?.native === false;
   useEffect(() => {
     if (inAnki) void navigate({ to: "/words", replace: true });
   }, [inAnki, navigate]);
