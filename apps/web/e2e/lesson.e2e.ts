@@ -457,3 +457,133 @@ test("the frame: under reduced motion the sheet fades and the bar jumps", async 
     .evaluate((el) => getComputedStyle(el, "::before").transitionDuration);
   expect(parseFloat(bar)).toBeLessThan(0.01);
 });
+
+const REVIEW_FRAMES = FRAMES.filter((f) => [412, 1440].includes(f.width) && f.height > 800);
+
+for (const { width, height, touch } of REVIEW_FRAMES) {
+  test.describe(`Review's card at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("the question stays when the answer comes, and the next card is in the middle", async ({
+      page,
+    }) => {
+      const frame = await openFrame(page, "Review, a card");
+      const card = frame.locator("[data-swipe-card]");
+      const room = await box(frame.locator(".k-lesson-body"));
+      const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+      const question = await box(card);
+      expect(middle(question)).toBeCloseTo(middle(room), 0);
+      await page.waitForTimeout(350);
+      await frame.getByRole("button", { name: /Show answer/ }).click();
+      await expect(frame.locator("[data-answer]")).toBeVisible();
+      const answer = await box(card);
+      expect(answer.height).toBeGreaterThan(question.height + 40);
+      expect(Math.abs(answer.y - question.y)).toBeLessThanOrEqual(0.5);
+
+      await page.waitForTimeout(350);
+      await frame.getByRole("button", { name: /^Good/ }).click();
+      await expect(frame.locator("[data-answer]")).toHaveCount(0);
+      // It rises to its place first.
+      await expect(card).toHaveCSS("transform", "none");
+      const next = await box(card);
+      expect(middle(next)).toBeCloseTo(middle(await box(frame.locator(".k-lesson-body"))), 0);
+    });
+
+    test("a dragged card makes nothing scroll or grow", async ({ page }) => {
+      const frame = await openFrame(page, "Review, the answer");
+      const card = frame.locator("[data-swipe-card]");
+      const at = await box(card);
+      await page.mouse.move(at.x + 20, at.y + 20);
+      await page.mouse.down();
+      for (const [x, y] of [
+        [200, 0],
+        [width, 0],
+        [0, 500],
+        [0, height],
+      ] as const) {
+        await page.mouse.move(at.x + 20 + x, at.y + 20 + y, { steps: 4 });
+        expect(await card.evaluate((el) => el.style.transform)).not.toBe("");
+        const grown = await frame.evaluate((el) =>
+          [document.documentElement, el, el.querySelector(".k-lesson-scroll")!].map((n) => [
+            n.scrollWidth - n.clientWidth,
+            n.scrollHeight - n.clientHeight,
+          ]),
+        );
+        expect(grown.slice(1)).toEqual([
+          [0, 0],
+          [0, 0],
+        ]);
+        expect(grown[0]![0]).toBe(0);
+      }
+      await page.mouse.move(at.x + 20, at.y + 20);
+      await page.mouse.up();
+    });
+  });
+}
+
+test.describe("Review's card in little room", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("an answer that does not fit under the question moves the card up just enough", async ({
+    page,
+  }) => {
+    const frame = await openFrame(page, "Review, a card");
+    const question = await box(frame.locator("[data-swipe-card]"));
+    await page.waitForTimeout(350);
+    await frame.getByRole("button", { name: /Show answer/ }).click();
+    await expect(frame.locator("[data-answer]")).toBeVisible();
+    const card = await box(frame.locator("[data-swipe-card]"));
+    const room = await box(frame.locator(".k-lesson-body"));
+    expect(card.y).toBeLessThan(question.y);
+    expect(card.y).toBeGreaterThan(room.y);
+    expect(card.y + card.height).toBeCloseTo(room.y + room.height, 0);
+  });
+
+  test("a finger swipes and scrolls nothing, and scrolls a card that is too long", async ({
+    page,
+  }) => {
+    const frame = await openFrame(page, "Review, the answer");
+    const scroll = frame.locator(".k-lesson-scroll");
+    const card = frame.locator("[data-swipe-card]");
+    for (const l of [frame, scroll, card]) await expect(l).toHaveCSS("touch-action", "none");
+    await doubleText(page);
+    for (const l of [scroll, card]) await expect(l).toHaveCSS("touch-action", "pan-y");
+    const cdp = await page.context().newCDPSession(page);
+    const at = await box(scroll);
+    const from = Math.round(at.y + at.height - 40);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: 160, y }],
+      });
+    await touch("touchStart", from);
+    for (let d = 10; d <= 150; d += 10) await touch("touchMove", from - d);
+    await touch("touchEnd");
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
+    await expect(card).toBeVisible();
+  });
+});
+
+test("in forced colors the answer that the card leans to is still marked", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const frame = await openFrame(page, "Review, the answer");
+  await page.keyboard.press("Escape");
+  await expect(frame).toHaveCount(0);
+  const colors = await page.locator(".k-rate[data-lean]").evaluate((el) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.cssText = "forced-color-adjust: none; color: HighlightText; background: Highlight";
+    const of = (n: Element) => [getComputedStyle(n).backgroundColor, getComputedStyle(n).color];
+    const all = { own: of(el), system: of(probe), adjust: getComputedStyle(el).forcedColorAdjust };
+    probe.remove();
+    return all;
+  });
+  expect(colors.adjust).toBe("none");
+  expect(colors.own).toEqual(colors.system);
+});
+
+test("a meter has the full width of a plain block", async ({ page }) => {
+  await openFrame(page, "A task");
+  const meter = page.getByRole("meter", { name: "Adjective endings" });
+  const { width, height } = await box(meter);
+  expect([width, height]).toEqual([300, 4]);
+});

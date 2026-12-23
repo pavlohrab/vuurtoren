@@ -140,7 +140,7 @@ function Springs() {
 }
 
 /** A card on `useSwipeCard` that shows the next word after each answer. */
-function useCard(axes: "x" | "xy") {
+function useCard(axes: "x" | "xy", words = WORDS, onNext?: () => void) {
   const card = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const [last, setLast] = useState("");
@@ -155,6 +155,7 @@ function useCard(axes: "x" | "xy") {
       rising.current = via !== "key";
       setLast(`${dir}, by ${via}`);
       setAt((n) => n + 1);
+      onNext?.();
     },
   });
   const rise = useEffectEvent(() => swipe.rise());
@@ -162,7 +163,7 @@ function useCard(axes: "x" | "xy") {
     if (rising.current) rise();
     rising.current = false;
   }, [at]);
-  return { card, swipe, word: WORDS[at % WORDS.length]!, last };
+  return { card, swipe, at, word: words[at % words.length]!, last };
 }
 
 function SortCard() {
@@ -793,6 +794,7 @@ const COUNTS: Record<LessonState, LessonTopProps["counts"]> = {
   answer: { answered: 6, toRetry: 11, toGo: 25, unit: "card" },
   many: { answered: 0, toRetry: 0, toGo: 400, unit: "card" },
 };
+const RATES: Rate[] = ["again", "hard", "good", "easy"];
 const INTERVALS: Record<Rate, { interval: string }> = {
   again: { interval: "today" },
   hard: { interval: "2 days" },
@@ -838,15 +840,27 @@ function LessonWord({ children, size }: { children: string; size: number }) {
   );
 }
 
-function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => void }) {
-  const [arrivedAt] = useState(() => performance.now());
+const FLING: Record<Rate, Direction> = { again: "left", hard: "down", good: "right", easy: "up" };
+const REVIEWED = ["de afspraak", "verhuizen", LONG];
+
+/** Check brings the result, and Show answer the answer: `arrivedAt` is the moment each shows. */
+function LessonExample({ state: first, onLeave }: { state: LessonState; onLeave: () => void }) {
+  const [{ state, arrivedAt }, setShown] = useState(() => ({
+    state: first,
+    arrivedAt: performance.now(),
+  }));
+  const show = (next: LessonState) => setShown({ state: next, arrivedAt: performance.now() });
   const task = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => task.current?.focus({ preventScroll: true }), []);
-  const counts = COUNTS[state];
-  const all = counts.answered + counts.toRetry + counts.toGo;
-  const card = counts.unit === "card";
+  const { card: paperRef, swipe, at, word } = useCard("xy", REVIEWED, () => show("question"));
+  const lean = RATES.find((rate) => FLING[rate] === swipe.leaning);
+  const start = COUNTS[first];
+  const card = start.unit === "card";
   const answered = state === "right" || state === "wrong";
-  const next = (label: string, key: string) => (
+  const done = card ? at : Number(state !== first);
+  const counts = { ...start, answered: start.answered + done, toGo: start.toGo - done };
+  const all = counts.answered + counts.toRetry + counts.toGo;
+  const next = (label: string, key: string, onClick: () => void) => (
     <ArmedButton
       variant="primary"
       size="lg"
@@ -854,7 +868,7 @@ function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => 
       arrivedAt={arrivedAt}
       wait={200}
       aria-keyshortcuts={key}
-      onClick={onLeave}
+      onClick={onClick}
     >
       {label}{" "}
       <kbd className="k-key" aria-hidden>
@@ -865,8 +879,10 @@ function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => 
   const sheet = state === "right" || state === "wrong" || state === "unchecked" ? state : null;
   return (
     <LessonFrame
-      label={LESSONS[state]}
-      place={card ? "center" : "task"}
+      label={LESSONS[first]}
+      {...(card
+        ? { place: "center", held: state === "answer", swipe: swipe.handlers }
+        : { place: "task" })}
       onLeave={onLeave}
       top={
         <LessonTop
@@ -883,9 +899,17 @@ function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => 
       bottom={
         <PinnedBar>
           {state === "answer" ? (
-            <RateButtons rates={INTERVALS} onRate={onLeave} keys arrivedAt={arrivedAt} />
+            <RateButtons
+              rates={INTERVALS}
+              onRate={(rate) => swipe.decide(FLING[rate], "button")}
+              keys
+              {...(lean ? { lean } : {})}
+              arrivedAt={arrivedAt}
+            />
+          ) : card ? (
+            next("Show answer", "Space", () => show("answer"))
           ) : (
-            next(card ? "Show answer" : "Check", card ? "Space" : "Enter")
+            next("Check", "Enter", () => show("right"))
           )}
         </PinnedBar>
       }
@@ -895,7 +919,7 @@ function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => 
             tone={sheet === "unchecked" ? "none" : sheet}
             title={SHEETS[sheet][0]}
             arrivedAt={arrivedAt}
-            actions={next("Continue", "Enter")}
+            actions={next("Continue", "Enter", onLeave)}
           >
             {SHEETS[sheet][1] ? <p style={{ marginTop: 4 }}>{SHEETS[sheet][1]}</p> : null}
             <p style={{ marginTop: 8, fontSize: 13 }}>
@@ -911,15 +935,26 @@ function LessonExample({ state, onLeave }: { state: LessonState; onLeave: () => 
     >
       {card ? (
         <div
+          ref={paperRef}
+          data-swipe-card="xy"
           style={{
             padding: "26px 22px",
-            border: "2px solid var(--tower)",
+            border: `2px solid var(${lean ? `--rate-${lean}` : "--tower"})`,
             background: "var(--sheet)",
             boxShadow: "var(--chart-rule)",
+            userSelect: "none",
           }}
         >
-          <LessonWord size={28}>de afspraak</LessonWord>
-          {state === "answer" ? <p style={{ margin: "14px 0 0" }}>the appointment</p> : null}
+          <LessonWord size={28}>{word}</LessonWord>
+          <p lang="nl" style={{ margin: "14px 0 0", font: "400 18px/1.5 var(--font-reading)" }}>
+            Ik heb morgen een afspraak bij de dokter.
+          </p>
+          {state === "answer" ? (
+            <div data-answer="">
+              <p style={{ margin: "14px 0 0", fontWeight: 600 }}>the appointment</p>
+              <p style={{ margin: "4px 0 0" }}>I have an appointment at the doctor's tomorrow.</p>
+            </div>
+          ) : null}
         </div>
       ) : (
         <>

@@ -1,5 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { SayResult } from "./sayResult.js";
+import type { SwipeCard } from "./useSwipeCard.js";
 
 export interface LessonFrameProps {
   /** Its accessible name. */
@@ -13,9 +21,17 @@ export interface LessonFrameProps {
   sheet?: ReactNode;
   /**
    * Where the content stands: a task starts 228 px under the frame's top on every kind of
-   * exercise, and Review's card stands in the middle of the room.
+   * exercise, and Review's card stands in the middle of the room. There a finger moves the card
+   * and never the page, unless the card is longer than the room: then it scrolls up and down.
    */
   place?: "task" | "center";
+  /**
+   * With `place="center"`: the answer is in. The card keeps the top that its question had and
+   * grows down; it moves up only as far as it must to end above the bar.
+   */
+  held?: boolean;
+  /** Review's `useSwipeCard(…).handlers`: a swipe can start anywhere on the frame. */
+  swipe?: SwipeCard["handlers"];
   onLeave: () => void;
 }
 
@@ -56,17 +72,49 @@ export function LessonFrame(p: LessonFrameProps) {
       write("");
     };
   }, []);
+  const centered = p.place === "center";
+  const held = centered && !!p.held;
+  const scroll = useRef<HTMLDivElement>(null);
+  const middle = useRef<HTMLDivElement>(null);
+  /** Where the question stands in the room, in px from its top. */
+  const top = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const zone = scroll.current;
+    const el = middle.current;
+    const room = el?.parentElement;
+    if (!centered || !zone || !el || !room) return;
+    const place = () => {
+      el.style.marginTop = "";
+      if (held) {
+        // The room is as high as the card at least, so what is left is never under 0.
+        const left = room.clientHeight - el.offsetHeight;
+        el.style.marginTop = `${Math.min(top.current ?? left / 2, left)}px`;
+      } else top.current = el.getBoundingClientRect().top - room.getBoundingClientRect().top;
+      zone.toggleAttribute("data-long", zone.scrollHeight > zone.clientHeight);
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(place);
+    for (const n of [zone, room, el]) ro.observe(n);
+    return () => ro.disconnect();
+  }, [centered, held]);
   return (
     <section
       className="k-lesson"
       aria-label={p.label}
       data-look="0.5"
       data-place={p.place ?? "task"}
+      data-held={held ? "" : undefined}
+      {...p.swipe}
     >
-      <div className="k-lesson-scroll">
-        <div className="k-lesson-column">
-          <div className="k-lesson-head">{p.top}</div>
-          <div className="k-lesson-body">{p.children}</div>
+      <div className="k-lesson-scroll" ref={scroll}>
+        <div className="k-lesson-room">
+          <div className="k-lesson-column">
+            <div className="k-lesson-head">{p.top}</div>
+            <div className="k-lesson-body">
+              {centered ? <div ref={middle}>{p.children}</div> : p.children}
+            </div>
+          </div>
         </div>
       </div>
       <div className="k-sr" aria-live="polite" ref={region} />

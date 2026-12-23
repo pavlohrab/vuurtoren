@@ -43,13 +43,19 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* As wide as the window, so a card dragged out of the column still shows. */
+.k-lesson-room {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
 .k-lesson-column {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   box-sizing: border-box;
   width: 100%;
   max-width: 640px;
-  min-height: 100%;
   margin-inline: auto;
   padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-side-r) 24px var(--lesson-side-l);
 }
@@ -71,6 +77,24 @@
 }
 .k-lesson[data-place="center"] .k-lesson-body {
   justify-content: center;
+}
+/* The answer is in: LessonFrame.tsx sets the card's top. */
+.k-lesson[data-held] .k-lesson-body {
+  justify-content: flex-start;
+}
+/* Review's card follows the finger, so nothing pans under it, and a card on its way out gives the
+   page nothing to scroll. A card longer than the room scrolls up and down, and still swipes left
+   and right. A scroll area takes its own touch-action, so both have it. */
+.k-lesson[data-place="center"] .k-lesson-room {
+  overflow: clip;
+}
+.k-lesson[data-place="center"],
+.k-lesson[data-place="center"] .k-lesson-scroll {
+  touch-action: none;
+}
+.k-lesson[data-place="center"] .k-lesson-scroll[data-long],
+.k-lesson .k-lesson-scroll[data-long] [data-swipe-card="xy"] {
+  touch-action: pan-y;
 }
 
 /* ---------- ×, the bar and Undo ---------- */
@@ -278,6 +302,19 @@
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 400;
+}
+
+/* Forced colors take the tint and the inner line away: the system's own colors mark it. */
+@media (forced-colors: active) {
+  :root [data-look="0.5"] .k-btn.k-rate[data-lean] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .k-rate[data-lean] .k-rate-interval.k-rate-interval {
+    color: inherit;
+  }
 }
 
 /* On the leaning answer's tint the muted ink has under 4.5:1 in dark. */
