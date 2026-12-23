@@ -163,7 +163,7 @@ export function SentenceFrameView({
           bound?.onClick(e);
         }}
       >
-        {word(i)}
+        <span className="sframe-ink">{word(i)}</span>
         {types && WORD_KIND[tokens[i]!.pos] ? (
           <small className="sframe-kind">{WORD_KIND[tokens[i]!.pos]}</small>
         ) : null}

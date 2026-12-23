@@ -173,23 +173,30 @@
 .wc-pairs .tr-w[data-c] .tr-ink {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
-.sframe-word[data-c] {
+.sframe-word[data-c] .sframe-ink {
   color: var(--ink);
 }
+/* Forced colors drop the fill and its line. */
+@media (forced-colors: active) {
+  .wc-pairs .tr-w[data-c],
+  .sframe-word[data-c] .sframe-ink {
+    text-decoration: underline 2px Highlight;
+  }
+}
 .tr-w[data-c="teal"] .tr-ink,
-.sframe-word[data-c="teal"] {
+.sframe-word[data-c="teal"] .sframe-ink {
   background-color: color-mix(in srgb, var(--pair-hue-6) 34%, var(--sheet));
 }
 .tr-w[data-c="amber"] .tr-ink,
-.sframe-word[data-c="amber"] {
+.sframe-word[data-c="amber"] .sframe-ink {
   background-color: color-mix(in srgb, var(--pair-hue-1) 44%, var(--sheet));
 }
 .tr-w[data-c="brown"] .tr-ink,
-.sframe-word[data-c="brown"] {
+.sframe-word[data-c="brown"] .sframe-ink {
   background-color: color-mix(in srgb, var(--pair-hue-8) 40%, var(--sheet));
 }
 .tr-w[data-c="slate"] .tr-ink,
-.sframe-word[data-c="slate"] {
+.sframe-word[data-c="slate"] .sframe-ink {
   background-color: color-mix(in srgb, var(--pair-hue-9) 40%, var(--sheet));
 }
 /* The card's order: the buttons right after the related words, Full entry and
