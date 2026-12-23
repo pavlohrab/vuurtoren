@@ -24,10 +24,10 @@ const TIMED = process.env["SPEED"] === "1";
 const SLOWER = 4;
 const RUNS = 3;
 /**
- * The most one first look may read, a tenth above what it did in December 2026: 36 reads, 1,521
- * rows, 2,011 KB and 1,198,442 steps.
+ * The most one first look may read. In December 2026 it did 38 reads, 1,514 rows, 2,011 KB and
+ * 1,193,057 steps. The last three have a tenth more.
  */
-const MOST = { reads: 39, rows: 1_670, kilobytes: 2_210, steps: 1_320_000 };
+const MOST = { reads: 38, rows: 1_670, kilobytes: 2_210, steps: 1_320_000 };
 /** The app is done with its start when the database had nothing to do for this long. */
 const QUIET_MS = 2_000;
 /** By then it has looked whether a skill is to be tuned (20 s after the start). */
@@ -95,15 +95,19 @@ const quiet = (page: Page) =>
     [QUIET_MS, LOOKED_MS] as const,
   );
 
-/** The time of one look at Today, which has no plan for the day yet. */
+/**
+ * One look at Today, which has no plan for the day yet: its time, and how many statements the app
+ * had sent by its end. The count of sentences starts right after it and is no part of it.
+ */
 const look = (page: Page) =>
   page.evaluate(async () => {
     const { services } = (window as unknown as TestWindow).__vuurtoren!;
     const t0 = performance.now();
     const view = await services.today();
     const ms = performance.now() - t0;
+    const sent = (window as unknown as Partial<TestWindow>).asked?.length ?? 0;
     if (!view || view.progress.total < 50) throw new Error("Today has no full day");
-    return Math.round(ms);
+    return { ms: Math.round(ms), sent };
   });
 
 /** The app's database file, over the network: megabytes as a result take seconds. */
@@ -162,8 +166,9 @@ test("Today's first look reads little of 20,000 answers", async ({ page }) => {
     await setDay(page, day);
     const before = await databaseOf(page);
     await page.evaluate(() => void ((window as unknown as TestWindow).asked = []));
-    const ms = await look(page);
-    const asked = await page.evaluate(() => (window as unknown as TestWindow).asked);
+    const { ms, sent } = await look(page);
+    const all = await page.evaluate(() => (window as unknown as TestWindow).asked);
+    const asked = all.slice(0, sent);
     const reads = asked.filter((x) => /^\s*(SELECT|WITH)/i.test(x.sql));
     const sum = (of: (x: (typeof reads)[number]) => number) => reads.reduce((n, x) => n + of(x), 0);
     const steps = await sqliteSteps(before, asked);
@@ -205,12 +210,12 @@ test("Today's first look takes under 300 ms on a slow phone", async ({ page }) =
     await quiet(page);
     await setDay(page, 2 * i + 1);
     loads.push(loadNow());
-    runs.push(await look(page));
+    runs.push((await look(page)).ms);
     await setDay(page, 2 * i + 2);
     await page.reload();
     await started(page);
     // In a row with everything else the app reads at its start: written down, without a limit.
-    atStart.push(await look(page));
+    atStart.push((await look(page)).ms);
   }
   console.log(`today() first look, ms: ${runs.join(", ")}; load ${loads.join(", ")}`);
   console.log(`today() while the app starts, ms: ${atStart.join(", ")}`);
