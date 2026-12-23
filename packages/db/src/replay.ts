@@ -19,7 +19,7 @@ export const toSync = (r: Record<string, SqlValue>): SyncEvent => ({
   event: JSON.parse(String(r["payload"])) as AppEvent,
 });
 
-export const contextOf = (e: SyncEvent): EventContext => ({
+const contextOf = (e: SyncEvent): EventContext => ({
   id: e.id,
   hlc: e.hlc,
   createdAt: e.createdAt,

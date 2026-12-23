@@ -18,7 +18,15 @@ import {
 } from "@app/core";
 import { type AppEvent, SCHEMA_VERSION, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,6 +140,9 @@ export async function buildBigDatabase(o: BigLogOptions): Promise<Uint8Array> {
     await write(path, days, o);
     const bytes = readFileSync(path);
     mkdirSync(CACHE, { recursive: true });
+    // Another day's file of the same options is of no use any more.
+    const same = `${name.slice(0, -1).join("-")}-`;
+    for (const f of readdirSync(CACHE)) if (f.startsWith(same)) rmSync(join(CACHE, f));
     writeFileSync(cached, bytes);
     return new Uint8Array(bytes);
   } finally {
