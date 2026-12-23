@@ -30,7 +30,6 @@ import {
 import "./notes.css";
 
 const IOS_HINT = "vuurtoren.iosHint";
-const LEAVE_MS = 200;
 
 const time = (ms: number) =>
   new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -188,36 +187,25 @@ export function TodayNotes({
         </Closable>
       ) : null}
       {one?.name === "iphone" ? (
-        <NoticeLine
-          action={{
-            label: "Not now",
-            onAct: () => {
-              writeLocal(IOS_HINT, "done");
-              gone();
-            },
+        <IosHint
+          onClosed={() => {
+            writeLocal(IOS_HINT, "done");
+            gone();
           }}
-        >
-          <b className="td-ios">Add Vuurtoren to your Home Screen</b>
-          Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
-        </NoticeLine>
+        />
       ) : null}
     </div>
   );
 }
 
-/** The postcard. When it is closed it fades where it was, and the page under it moves up. */
-function LastWeekCard({
-  week,
-  card,
-  marks,
-  onClosed,
-}: LastWeek & { week: string; onClosed: () => void }) {
+/**
+ * A note that is closed fades where it was, and the page under it moves up, by transform and
+ * opacity only. Returns the box of the note and what closes it.
+ */
+function useLeaving(onClosed: () => void) {
   const box = useRef<HTMLDivElement>(null);
   const moves = moving(useFeel());
-  const [enters] = useState(() => isFirstTime(week));
-  useEffect(() => postcardShown(week), [week]);
   const close = () => {
-    postcardClosed();
     const el = box.current;
     const page = el?.closest(".td-page");
     if (!el?.animate || !page || !moves) return onClosed();
@@ -266,33 +254,53 @@ function LastWeekCard({
     for (const name of ["click", "pointercancel"]) on(name, end);
     void Promise.allSettled(all.map((a) => a.finished)).then(end);
   };
+  return { box, close };
+}
+
+/** The postcard. */
+function LastWeekCard({
+  week,
+  card,
+  marks,
+  onClosed,
+}: LastWeek & { week: string; onClosed: () => void }) {
+  const [enters] = useState(() => isFirstTime(week));
+  useEffect(() => postcardShown(week), [week]);
+  const { box, close } = useLeaving(onClosed);
   return (
     <div ref={box}>
-      <Postcard card={card} marks={marks} enters={enters} onClose={close} />
+      <Postcard
+        card={card}
+        marks={marks}
+        enters={enters}
+        onClose={() => {
+          postcardClosed();
+          close();
+        }}
+      />
     </div>
   );
 }
 
-/** A note with Close. It folds away, then it is gone. */
+/** A note with Close. */
 function Closable({ children, onClosed }: { children: ReactNode; onClosed: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const close = () => {
-    const el = box.current;
-    if (!el?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return onClosed();
-    el.style.overflow = "hidden";
-    void el
-      .animate(
-        [
-          { height: `${el.offsetHeight}px`, opacity: 1 },
-          { height: "0px", opacity: 0 },
-        ],
-        { duration: LEAVE_MS, easing: "ease-out", fill: "forwards" },
-      )
-      .finished.then(onClosed);
-  };
+  const { box, close } = useLeaving(onClosed);
   return (
     <div ref={box}>
       <NoticeLine onClose={close}>{children}</NoticeLine>
+    </div>
+  );
+}
+
+/** The hint for an iPhone's browser, closed with "Not now". */
+function IosHint({ onClosed }: { onClosed: () => void }) {
+  const { box, close } = useLeaving(onClosed);
+  return (
+    <div ref={box}>
+      <NoticeLine action={{ label: "Not now", onAct: close }}>
+        <b className="td-ios">Add Vuurtoren to your Home Screen</b>
+        Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
+      </NoticeLine>
     </div>
   );
 }
