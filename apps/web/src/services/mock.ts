@@ -903,7 +903,8 @@ export function createMockServices(
     ...practice,
     ...createMockToday(wait, {
       profile: profile.current,
-      lesson: () => practice.startPractice({}),
+      // From a practice store of its own: what was answered today leaves the next lesson whole.
+      lesson: () => createMockPractice(wait).startPractice({}),
       answer: practice.answerExercise,
       shelf: demoShelf,
       daysInARow: () => settings.daysInARow,

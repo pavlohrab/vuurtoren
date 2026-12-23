@@ -240,3 +240,16 @@ describe("the demo's day moves on", () => {
     expect(await s.moreDue()).toBeNull();
   });
 });
+
+it("every lesson of the day opens in full, also after the ones before were answered", async () => {
+  const s = demo();
+  for (let i = 1; i <= 4; i++) {
+    const { lesson, exercises } = (await s.startToday())!;
+    expect([lesson.index, exercises.length]).toEqual([i, lesson.refs.length]);
+    for (const e of exercises) await answerWith(s, e);
+    if (lesson.step === "grammar")
+      for (const e of exercises)
+        expect(["separable", "perfect", "verb-form", "adjective-e"]).toContain(e.kind);
+    s.finishDayLesson!(i);
+  }
+});

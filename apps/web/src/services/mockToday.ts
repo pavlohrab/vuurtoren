@@ -252,6 +252,13 @@ const fill = (of: readonly Exercise[], n: number): Exercise[] =>
     const e = of[i % of.length]!;
     return i < of.length ? e : { ...e, id: `${e.id}-${Math.floor(i / of.length) + 1}` };
   });
+/** The demo's exercises that a grammar lesson is made of. */
+const GRAMMAR_KINDS = new Set<Exercise["kind"]>([
+  "separable",
+  "perfect",
+  "verb-form",
+  "adjective-e",
+]);
 /** Exercises that need the Dutch voice. */
 const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
@@ -450,6 +457,9 @@ export function createMockToday(
       const p = plan();
       const lesson = nextLesson(p, done, LESSON_SIZE);
       if (!lesson) return null;
+      const pool = day === "kinds" || walk ? [] : await deps.lesson(lesson.step);
+      const ofStep =
+        lesson.step === "grammar" ? pool.filter((e) => GRAMMAR_KINDS.has(e.kind)) : pool;
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
@@ -459,7 +469,7 @@ export function createMockToday(
           : day === "kinds"
             ? KINDS.filter((e) => !opts?.noVoice || !isListening(e))
             : fill(
-                (await deps.lesson(lesson.step)).filter((e) => !opts?.noVoice || !isListening(e)),
+                ofStep.filter((e) => !opts?.noVoice || !isListening(e)),
                 lesson.refs.length,
               ),
         before: {
