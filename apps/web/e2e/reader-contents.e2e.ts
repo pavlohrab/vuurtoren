@@ -30,7 +30,7 @@ const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMo
 /** Long enough for many Book pages: each heading, then two paragraphs. */
 const LONG = withHeadings(30, `${PARA} ${PARA}\n\n${PARA}`);
 
-const ribbon = (page: Page) => page.locator(".topbar .ribbon");
+const ribbon = (page: Page) => page.locator(".rbar .ribbon");
 /** The scrub bar; with the bars down it is hidden but keeps its place. */
 const scrub = (page: Page) => page.locator('.book-scrub input[aria-label="Where in the text"]');
 const ticks = (page: Page) => page.locator(".book-scrub-tick");
@@ -127,8 +127,8 @@ for (const [name, size] of [
 
         // Bars down: on a computer ⋯ and the filled ribbon float exactly where the bar has them;
         // on a phone they sit in the band at the bar's x centre, clear of the text.
-        const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-        const barRibbon = await boxOf(page, ".topbar .ribbon");
+        const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+        const barRibbon = await boxOf(page, ".rbar .ribbon");
         const spot = await emptyMiddle(page);
         await page.mouse.click(spot.x, spot.y);
         await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");

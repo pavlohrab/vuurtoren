@@ -4,11 +4,6 @@ import type { ReaderMode } from "@app/ui";
 /** What the top bar shows; screens publish it with usePageHeader. */
 export interface PageHeader {
   title: string;
-  /**
-   * A reader page: the title is quiet (muted, UI font) and the page portals its own controls
-   * (coverage, Read | Cloze | Gloss, Aa, …) into `toolbarEl`, so the top bar is the reader bar.
-   */
-  reader?: boolean;
   /** Render the title as the page's h1 (only for pages without an in-page heading). */
   heading?: boolean;
   /** Breadcrumb before the title, e.g. the course of a unit. */
@@ -24,8 +19,9 @@ export interface ShellState {
   setHeader(header: PageHeader | null): void;
   mode: ReaderMode;
   setMode(mode: ReaderMode): void;
-  /** DOM node in the top bar, after the title, where a reader page portals its controls. */
-  toolbarEl: HTMLElement | null;
+  /** The computer's sidebar, for the button in the reader's bar. */
+  sidebarCollapsed: boolean;
+  toggleSidebar(): void;
   /** DOM node of the inspector panel body; pages portal their inspector into it. */
   inspectorEl: HTMLElement | null;
   /** Reader pages declare they use the inspector; it opens (slides in) when a word is chosen. */
@@ -49,12 +45,12 @@ export function useShell(): ShellState {
 /** Publish the top-bar content for the current screen; cleared on unmount. */
 export function usePageHeader(title: string, extra: Omit<PageHeader, "title"> = {}): void {
   const { setHeader } = useShell();
-  const { reader = false, heading = false, always = false } = extra;
+  const { heading = false, always = false } = extra;
   const parentLabel = extra.parent?.label;
   const parentTo = extra.parent?.to;
   useEffect(() => {
     const parent = parentLabel && parentTo ? { label: parentLabel, to: parentTo } : null;
-    setHeader({ title, reader, heading, parent, always });
+    setHeader({ title, heading, parent, always });
     return () => setHeader(null);
-  }, [setHeader, title, reader, heading, always, parentLabel, parentTo]);
+  }, [setHeader, title, heading, always, parentLabel, parentTo]);
 }

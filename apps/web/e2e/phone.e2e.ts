@@ -237,9 +237,7 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page).toHaveURL(/\/read\//);
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-${size.width}`);
 
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
@@ -314,9 +312,7 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `tour-word-${size.width}`);
       await page.getByRole("button", { name: "Skip the tour" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
@@ -353,9 +349,9 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
       await shot(page, SHOTS, `sheet-full-${size.width}`);
       await page.getByRole("button", { name: "Show less of the word panel" }).click();
-      // A tap on the bar's title closes the sheet.
+      // A tap on the line at the foot closes the sheet (the bar's title is the way back).
       await withControls(page, async () => {
-        await page.locator(".topbar .rbar-title").click({ timeout: 2000 });
+        await page.locator(".book-left").click({ timeout: 2000 });
         await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed", {
           timeout: 2000,
         });
@@ -894,8 +890,8 @@ for (const size of SIZES) {
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       // The reader bar's buttons.
       await withControls(page, async () => {
-        expect(await small(".topbar-page button", 44, "height")).toEqual([]);
-        expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
+        expect(await small(".rbar button", 44, "height")).toEqual([]);
+        expect(await small(".rbar .rbar-btn", 44)).toEqual([]);
         // The reader's menu rows.
         await page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 });
       });

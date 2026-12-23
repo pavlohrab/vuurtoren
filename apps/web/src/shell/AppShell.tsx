@@ -59,7 +59,7 @@ import { useBackClose } from "./backStack.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, tabOf } from "./pages.js";
+import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -117,9 +117,6 @@ function usePhone(): boolean {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
-const READER_PATH = /^\/read\/[^/]+\/?$/;
-
 /** The screens that say what today holds. */
 const SHOWS_TODAY = /^\/(?:$|(?:words|practice|review)(?:\/|$))/;
 
@@ -175,13 +172,13 @@ export function AppShell() {
   const [resizing, setResizing] = useState(false);
   /** A word's full entry widens the panel; closing the panel ends it. */
   const [inspectorWide, setInspectorWide] = useState(false);
-  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
   // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Phone tab bar: the "More" sheet with the places without a tab. Transient: choosing an
   // item or any change of page closes it, and going back never brings it back.
@@ -264,7 +261,8 @@ export function AppShell() {
       setHeader,
       mode,
       setMode,
-      toolbarEl,
+      sidebarCollapsed,
+      toggleSidebar,
       inspectorEl,
       setInspectorAvailable,
       inspectorOpen,
@@ -272,7 +270,7 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [mode, sidebarCollapsed, toggleSidebar, inspectorEl, inspectorOpen, inspectorWide],
   );
 
   const title =
@@ -294,12 +292,10 @@ export function AppShell() {
     return () => el.removeEventListener(INSPECTOR_EXPAND, expandSheet);
   }, [expandSheet]);
   useBackClose(showInspector, closeSheet);
-  const titleClass = header?.reader ? "topbar-title topbar-title--quiet" : "topbar-title";
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
-  const headingHidden = pageTitleInView && !header?.always && !header?.reader;
+  const headingHidden = pageTitleInView && !header?.always;
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
-  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const nextTheme = useCallback(() => setTheme(THEME_NEXT[theme]), [setTheme, theme]);
 
   const onPaletteOpenChange = useCallback((o: boolean) => {
@@ -466,11 +462,7 @@ export function AppShell() {
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader ||
-                READER_PATH.test(pathname) ||
-                OWN_SYNC_LINE.includes(path) ? null : (
-                  <SyncStoppedLine />
-                )}
+                {path === READER || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (
@@ -494,11 +486,7 @@ export function AppShell() {
                   </div>
                 ) : null}
                 {!menus || bare ? null : (
-                  <header
-                    className="topbar"
-                    {...(header?.reader ? { "data-reader": "" } : {})}
-                    {...(headingHidden ? { "data-bare": "" } : {})}
-                  >
+                  <header className="topbar" {...(headingHidden ? { "data-bare": "" } : {})}>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -529,14 +517,12 @@ export function AppShell() {
                       ) : null}
                       {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
                       {header?.heading ? (
-                        <h1 className={titleClass}>{title}</h1>
+                        <h1 className="topbar-title">{title}</h1>
                       ) : (
-                        <span className={titleClass}>{title}</span>
+                        <span className="topbar-title">{title}</span>
                       )}
                     </div>
-                    {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
-                    <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
-                    {header?.reader ? null : <div className="topbar-spacer" />}
+                    <div className="topbar-spacer" />
                     <div className="topbar-group">
                       <SyncIndicator />
                       <DegradedIndicator />

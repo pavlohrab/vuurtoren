@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Ellipsis } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import type { GrammarTopic } from "@app/content";
 import { Dialog, Popover } from "@app/ui";
 import { GrammarTopics, type PickerTopic } from "./ReaderGrammar.js";
@@ -56,6 +56,7 @@ function Item({
  * and the keyboard shortcuts.
  */
 export function ReaderMenu({
+  buttonRef,
   open,
   onOpenChange,
   view,
@@ -72,6 +73,8 @@ export function ReaderMenu({
   onMarkNotRead,
   onShortcuts,
 }: {
+  /** The ⋯ button. */
+  buttonRef: Ref<HTMLButtonElement>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: MenuView;
@@ -115,6 +118,7 @@ export function ReaderMenu({
       align="end"
       trigger={
         <button
+          ref={buttonRef}
           type="button"
           className="rbar-btn"
           aria-label="More reading options"

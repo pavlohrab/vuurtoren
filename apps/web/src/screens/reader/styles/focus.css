@@ -1,6 +1,6 @@
-/* Reading focus mode: no sidebar or top bar (the reader bar); the text alone. */
+/* Reading focus mode: no sidebar and no reader's bar; the text alone. */
 :root[data-reading-focus] .sidebar,
-:root[data-reading-focus] .topbar,
+:root[data-reading-focus] .rbar,
 :root[data-reading-focus] .shell-notices {
   display: none;
 }

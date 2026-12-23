@@ -62,8 +62,8 @@ for (const size of SIZES) {
           // Bars up.
           await expect(html).not.toHaveAttribute("data-book-bare", "");
           await page.waitForTimeout(500);
-          const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-          const barRibbon = await boxOf(page, ".topbar .ribbon");
+          const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+          const barRibbon = await boxOf(page, ".rbar .ribbon");
           if (opened && !phone) {
             expectSameBox(barMore, opened[0], "⋯ as opened");
             expectSameBox(barRibbon, opened[1], "ribbon as opened");
@@ -155,8 +155,8 @@ for (const viewport of [
           await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
           // The bar's boxes, with the bars up.
           await barsUp();
-          const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-          const barRibbon = await boxOf(page, ".topbar .ribbon");
+          const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+          const barRibbon = await boxOf(page, ".rbar .ribbon");
           await barsDown();
 
           const more = await boxOf(page, ".book-margin-more");

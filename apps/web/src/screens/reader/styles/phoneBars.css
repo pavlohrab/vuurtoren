@@ -3,19 +3,80 @@
    line moves when the bars come and go. */
 @media (max-width: 699px), (max-height: 559px) {
   /* Shown, the bar fills the camera's band too (no strip of page above it); its buttons sit
-     in the row under the camera. */
-  :root[data-book] .topbar {
+     in the row under the camera. It grows with a title in large text. */
+  .rbar {
+    height: auto;
+    min-height: 44px;
+    padding: 0 4px 0 0;
+    gap: 0;
+  }
+  .rbar--text {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
     z-index: 16;
-    box-sizing: border-box;
-    height: calc(44px + var(--safe-top, 0px));
-    padding-top: var(--safe-top, 0px);
-    box-shadow: inset 0 -1px 0 var(--hairline);
+    min-height: calc(44px + var(--safe-top, 0px));
+    padding: var(--safe-top, 0px) calc(4px + var(--safe-right, 0px)) 0 var(--safe-left, 0px);
   }
-  :root[data-book] .topbar::before,
+  .rbar .rbar-focus,
+  .rbar-library,
+  .rbar-known,
+  .rbar-modes {
+    display: none;
+  }
+  .rbar-mode {
+    display: inline-flex;
+  }
+  /* ‹ and the title are one link: its target lies over both. */
+  .rbar-head {
+    align-self: stretch;
+  }
+  .rbar-chevron {
+    display: block;
+  }
+  .rbar-back {
+    justify-content: flex-start;
+    min-width: 24px;
+    padding: 0 2px;
+  }
+  .rbar-back::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .rbar .rbar-back:focus-visible {
+    outline: none;
+  }
+  .rbar-back:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .rbar-tools {
+    gap: 0;
+  }
+  /* Two lines before the title gives way, so a narrow phone still shows it. */
+  .rbar-names {
+    height: auto;
+  }
+  .rbar-title {
+    display: -webkit-box;
+    padding-right: 2px;
+    font: 600 13px/1.25 var(--font-ui);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .rbar:not(.rbar--text) .rbar-title {
+    padding-inline: 16px;
+  }
+  /* The end screen's own room above it already holds the bar. */
+  .rbar + .reader-page:not([data-book]) {
+    padding-top: 4px;
+  }
   :root[data-book]:not([data-book-bare]) .book-chrome {
     background: var(--bg);
   }

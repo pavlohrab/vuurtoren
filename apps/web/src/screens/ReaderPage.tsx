@@ -48,7 +48,7 @@ import { useStableHandler } from "../useStableHandler.js";
 import { useWordActions } from "./useWordActions.js";
 import { errorText, underlyingError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
-import { usePageHeader, useShell } from "../shell/ShellContext.js";
+import { useShell } from "../shell/ShellContext.js";
 import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
@@ -72,12 +72,6 @@ const CONTENTS_W = 330;
  */
 const ROOM_FOR_BOTH = 480 + 44;
 
-/** A menu or a sheet is open, so the bar stays. */
-const toolsInUse = () =>
-  document.querySelector(
-    '.topbar [aria-expanded="true"], [role="menu"], [role="dialog"], [role="alertdialog"]',
-  ) !== null;
-
 /**
  * Route component. Keying the page on the text id makes TanStack's reuse of the mounted
  * component (only `$textId` changed) start from a clean slate: segment, selection, answers
@@ -90,8 +84,7 @@ export function ReaderRoute() {
 }
 
 /**
- * Reader page: the whole text as one flow, in Book or in Scroll. Its controls live in the shell's top bar (one slim reader
- * bar: title, "82% known", Read | Cloze | Gloss | Side by side, Aa, …); the word inspector
+ * Reader page: the whole text as one flow, in Book or in Scroll. Its controls live in its own bar (ReaderBar.tsx: title, "82% known", Read | Cloze | Gloss | Side by side, Aa, …); the word inspector
  * slides in from the right when a word is chosen.
  */
 export function ReaderPage({ textId, startDone = false }: { textId: string; startDone?: boolean }) {
@@ -99,15 +92,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const qc = useQueryClient();
   const toast = useToast();
   const goUp = useGoUp();
-  const {
-    mode,
-    setMode,
-    toolbarEl,
-    inspectorEl,
-    inspectorOpen,
-    setInspectorAvailable,
-    setInspectorOpen,
-  } = useShell();
+  const { mode, setMode, inspectorEl, inspectorOpen, setInspectorAvailable, setInspectorOpen } =
+    useShell();
   const aiReady = useAIReady();
 
   const reading = useQuery({
@@ -278,12 +264,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     resetPage();
   }, [resetPage, setOpenMark, setHitIndex]);
 
-  usePageHeader(data?.text.title ?? "Reading", {
-    reader: !complete && !data?.analysisPending,
-    // While the text is open the bar's own title is the h1 (it stands after Contents).
-    heading: !data?.analysisPending && complete,
-  });
-
   // The whole text's coverage: once per change of the plans, not on every render.
   const difficulty = useMemo(
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
@@ -294,16 +274,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
-  const { bare, setBare, floatAt, marginRef } = useBars({
+  const { bare, setBare, floatAt, marginRef, barRefs } = useBars({
     flow,
     book,
     complete,
     readingFocus,
     canBookmark,
-    toolbarEl,
     plan,
     pageRef,
-    toolsInUse,
   });
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -688,6 +666,69 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   return (
     <ReaderLeave.Provider value={leaveFor}>
+      <ReaderBar
+        {...barRefs}
+        textId={textId}
+        title={data.text.title}
+        lang={data.text.lang}
+        known={known}
+        knownTitle={knownTitle}
+        about={aboutText}
+        showContents={showContents}
+        contentsOpen={contentsOpen}
+        onContents={() => toggleContents()}
+        mode={mode}
+        onMode={setMode}
+        grammar={{
+          value: focusTopic,
+          topics: grammar.pickerTopics,
+          suggested: grammar.suggestedTopics,
+          onChange: grammar.chooseFocus,
+          unavailable: grammarQ.isError,
+          count: grammar.screenHits.length,
+          current: grammar.hitOnScreen < 0 ? null : grammar.hitOnScreen,
+          canStep: grammar.focusHits.length > 0,
+          onStep: grammar.stepHit,
+        }}
+        readingFocus={readingFocus}
+        onReadingFocus={setReadingFocus}
+        prefs={prefs}
+        onPrefs={setPrefs}
+        help={help}
+        onHelpDraft={setHelpDraft}
+        onSaveSettings={(patch) => saveSettings.mutate(patch)}
+        newWords={settingsQ.data?.newWords ?? "auto"}
+        marksOn={marksOn}
+        blanks={blanks}
+        hasBlanks={plan.clozes.length > 0}
+        menuOpen={menuOpen}
+        onMenuOpen={setMenuOpen}
+        menuView={menuView}
+        onMenuView={setMenuView}
+        onShowAnswers={blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined}
+        onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
+        onEditDetails={() => setDetailsOpen(true)}
+        onMarkNotRead={
+          services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
+            ? () => {
+                forgetPlace();
+                void session
+                  .markNotRead()
+                  .then(async () => {
+                    await qc.invalidateQueries();
+                    toast("Marked as not read", "Its reviews and words stay as they are.");
+                    // Up a level: the library slides in from the left.
+                    goUp("/library");
+                  })
+                  .catch((e: unknown) =>
+                    toast("Could not mark this text as not read", errorText(e)),
+                  );
+              }
+            : undefined
+        }
+        onShortcuts={() => setShortcutsOpen(true)}
+        ribbon={ribbon}
+      />
       <div
         ref={pageRef}
         className="reader-page"
@@ -698,69 +739,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {...(helpNote ? { "data-help-note": "" } : {})}
         {...(showContents && contentsOpen ? { "data-contents": "" } : {})}
       >
-        <ReaderBar
-          toolbarEl={toolbarEl}
-          textId={textId}
-          title={data.text.title}
-          flow={flow}
-          known={known}
-          knownTitle={knownTitle}
-          about={aboutText}
-          showContents={showContents}
-          contentsOpen={contentsOpen}
-          onContents={() => toggleContents()}
-          mode={mode}
-          onMode={setMode}
-          grammar={{
-            value: focusTopic,
-            topics: grammar.pickerTopics,
-            suggested: grammar.suggestedTopics,
-            onChange: grammar.chooseFocus,
-            unavailable: grammarQ.isError,
-            count: grammar.screenHits.length,
-            current: grammar.hitOnScreen < 0 ? null : grammar.hitOnScreen,
-            canStep: grammar.focusHits.length > 0,
-            onStep: grammar.stepHit,
-          }}
-          readingFocus={readingFocus}
-          onReadingFocus={setReadingFocus}
-          prefs={prefs}
-          onPrefs={setPrefs}
-          help={help}
-          onHelpDraft={setHelpDraft}
-          onSaveSettings={(patch) => saveSettings.mutate(patch)}
-          newWords={settingsQ.data?.newWords ?? "auto"}
-          marksOn={marksOn}
-          blanks={blanks}
-          hasBlanks={plan.clozes.length > 0}
-          menuOpen={menuOpen}
-          onMenuOpen={setMenuOpen}
-          menuView={menuView}
-          onMenuView={setMenuView}
-          onShowAnswers={blanks && !allAnswered ? () => session.reveal(screenBlanks) : undefined}
-          onSimplify={aiReady ? () => setSimplifyAt(current) : undefined}
-          onEditDetails={() => setDetailsOpen(true)}
-          onMarkNotRead={
-            services.markNotRead && (data.text.lastSegment > 0 || data.text.place)
-              ? () => {
-                  forgetPlace();
-                  void session
-                    .markNotRead()
-                    .then(async () => {
-                      await qc.invalidateQueries();
-                      toast("Marked as not read", "Its reviews and words stay as they are.");
-                      // Up a level: the library slides in from the left.
-                      goUp("/library");
-                    })
-                    .catch((e: unknown) =>
-                      toast("Could not mark this text as not read", errorText(e)),
-                    );
-                }
-              : undefined
-          }
-          onShortcuts={() => setShortcutsOpen(true)}
-          ribbon={ribbon}
-        />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <TextDetailsDialog
           text={detailsOpen ? data.text : null}

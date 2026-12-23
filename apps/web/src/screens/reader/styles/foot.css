@@ -112,13 +112,13 @@
 }
 
 /* A tap in the middle hides the bars; another brings them back. The text stays put. */
-:root[data-book] .topbar,
+:root[data-book] .rbar,
 :root[data-book] .sidebar {
   transition:
     transform var(--dur) var(--ease-out),
     opacity var(--dur) var(--ease-out);
 }
-:root[data-book-bare] .topbar {
+:root[data-book-bare] .rbar {
   transform: translateY(-100%);
   opacity: 0;
   pointer-events: none;
@@ -150,7 +150,7 @@
   .book-vp,
   .scroll-lift,
   .book-chrome,
-  :root[data-book] .topbar,
+  :root[data-book] .rbar,
   :root[data-book] .sidebar {
     transition: none;
   }

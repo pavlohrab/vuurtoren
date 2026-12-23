@@ -88,3 +88,87 @@ describe("the whole screen on Android", () => {
     expect(calls.at(-1)).toBe(false);
   });
 });
+
+/** What the bar holds, in the order of the page: the names of its buttons, links and tabs. */
+const namesIn = (bar: Element) =>
+  [...bar.querySelectorAll("a, button, h1")].map(
+    (el) => el.getAttribute("aria-label") ?? el.textContent,
+  );
+
+describe("the reader's own bar", () => {
+  it("no top bar of the shell on a text", async () => {
+    await open();
+    expect(document.querySelector(".topbar")).toBeNull();
+    expect(document.querySelector("#content > .rbar")).not.toBeNull();
+  });
+
+  it("has the sidebar button first, then everything in the order on the screen", async () => {
+    await open();
+    expect(namesIn(document.querySelector(".rbar")!)).toEqual([
+      "Collapse sidebar",
+      // One for a computer, and one beside the mode for a phone: the stylesheet shows one.
+      "Contents",
+      "Back to Library",
+      "Een dag in Utrecht",
+      "Read",
+      "Cloze",
+      "Gloss",
+      "Side by side",
+      "Reading mode: Read",
+      "Contents",
+      "Focus mode (F)",
+      "Reading settings",
+      "More reading options",
+      "Bookmark this paragraph",
+    ]);
+  });
+
+  it("collapses the sidebar and expands it", async () => {
+    await open();
+    const bar = within(document.querySelector<HTMLElement>(".rbar")!);
+    fireEvent.click(bar.getByRole("button", { name: "Collapse sidebar" }));
+    expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
+    fireEvent.click(bar.getByRole("button", { name: "Expand sidebar" }));
+    expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "expanded");
+  });
+
+  it("the way back is one link, and goes to Library in place of the text", async () => {
+    const { history } = await open();
+    const back = within(document.querySelector<HTMLElement>(".rbar")!).getByRole("link");
+    expect(back).toHaveAccessibleName("Back to Library");
+    fireEvent.click(back);
+    await waitFor(() => expect(history.location.pathname).toBe("/library"));
+    expect(history.length).toBe(1);
+  });
+
+  it("⋯ and the bookmark float where the bar's own buttons stand", async () => {
+    // The bar's buttons laid out: ⋯ at 900, the bookmark at 946, everything else without a size.
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.closest(".rbar") && this.matches("[aria-label='More reading options']"))
+        return new DOMRect(900, 4, 44, 44);
+      if (this.closest(".rbar") && this.matches(".ribbon")) return new DOMRect(946, 4, 44, 44);
+      return rect.call(this);
+    });
+    phone();
+    await open();
+    const float = document.querySelector<HTMLElement>(".book-margin")!;
+    await waitFor(() => expect(float).toHaveAttribute("data-placed"));
+    expect(float.style.getPropertyValue("--float-more-x")).toBe("900px");
+    expect(float.style.getPropertyValue("--float-more-w")).toBe("44px");
+    expect(float.style.getPropertyValue("--float-ribbon-x")).toBe("946px");
+    vi.restoreAllMocks();
+  });
+
+  it("on the end screen the bar has the title, the page's one h1", async () => {
+    await open("/read/t-utrecht?done=1");
+    expect(document.querySelector(".topbar")).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(namesIn(document.querySelector(".rbar")!)).toEqual([
+      "Collapse sidebar",
+      "Een dag in Utrecht",
+    ]);
+  });
+});

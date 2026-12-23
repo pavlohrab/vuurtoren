@@ -3,6 +3,7 @@ import { Button } from "@app/ui";
 import { TextComplete } from "../TextComplete.js";
 import type { ReadingView } from "../../services/types.js";
 import { NewsCredit } from "./NewsCredit.js";
+import { ReaderEndBar } from "./ReaderBar.js";
 import { StoryCredit } from "./StoryCredit.js";
 
 /** From this many tapped words, the end of the text offers to practice them. */
@@ -31,16 +32,19 @@ export function ReaderFinish({
   onReadAgain: () => void;
 }) {
   return (
-    <div className="reader-page">
-      <TextComplete
-        textId={textId}
-        title={text.title}
-        wordCount={text.wordCount}
-        onReadAgain={onReadAgain}
-      />
-      {/* In Book the credit waits for the end: under the book it took the pages' room. */}
-      {book ? <Credit sourceRef={text.sourceRef} /> : null}
-    </div>
+    <>
+      <ReaderEndBar title={text.title} lang={text.lang} />
+      <div className="reader-page">
+        <TextComplete
+          textId={textId}
+          title={text.title}
+          wordCount={text.wordCount}
+          onReadAgain={onReadAgain}
+        />
+        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
+        {book ? <Credit sourceRef={text.sourceRef} /> : null}
+      </div>
+    </>
   );
 }
 

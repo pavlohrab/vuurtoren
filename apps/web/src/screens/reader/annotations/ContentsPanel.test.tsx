@@ -541,10 +541,10 @@ describe("Contents in the reader", () => {
   const panel = () => screen.getByRole("complementary", { name: "Contents" });
   const row = (name: string) => within(panel()).getByRole("button", { name: new RegExp(name) });
 
-  it("on a computer the Contents button is the first of the reader's bar", async () => {
+  it("on a computer the Contents button stands right after the sidebar button", async () => {
     open("/read/t-trein");
     const button = await contentsButton();
-    expect(document.querySelector(".topbar-page")!.firstElementChild).toBe(button);
+    expect(document.querySelector(".rbar")!.children[1]).toBe(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
@@ -790,7 +790,7 @@ describe("Contents in the reader", () => {
     await userEvent.click(row("De reis"));
     expect(row("De reis")).toHaveFocus();
     await arrow("ArrowRight");
-    const ribbon = document.querySelector<HTMLElement>(".topbar .ribbon")!;
+    const ribbon = document.querySelector<HTMLElement>(".rbar .ribbon")!;
     await userEvent.click(ribbon);
     expect(ribbon).toHaveFocus();
     await arrow("ArrowLeft");
@@ -864,11 +864,11 @@ describe("Contents in the reader", () => {
       expect(sheet.contains(document.activeElement)).toBe(true);
       // Behind it, nothing takes the focus.
       expect(document.querySelector(".reader-page")).toHaveAttribute("inert");
-      expect(document.querySelector(".topbar")).toHaveAttribute("inert");
+      expect(document.querySelector(".rbar")).toHaveAttribute("inert");
       await userEvent.click(within(sheet).getByRole("button", { name: /Het station/ }));
       expect(sheet).not.toHaveAttribute("data-open");
       expect(document.querySelector(".reader-page")).not.toHaveAttribute("inert");
-      expect(document.querySelector(".topbar")).not.toHaveAttribute("inert");
+      expect(document.querySelector(".rbar")).not.toHaveAttribute("inert");
       // The jump moved the text and the bars go down with the button: the focus is on the
       // heading jumped to, in the text.
       await waitFor(() =>
@@ -901,7 +901,7 @@ describe("Contents in the reader", () => {
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "b" });
     await waitFor(() =>
-      expect(document.querySelector(".topbar .ribbon")).toHaveAttribute("aria-pressed", "true"),
+      expect(document.querySelector(".rbar .ribbon")).toHaveAttribute("aria-pressed", "true"),
     );
     // Still held, after the bookmark is saved.
     fireEvent.keyDown(document.body, { key: "b", repeat: true });

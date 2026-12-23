@@ -318,23 +318,6 @@
     opacity var(--dur-fast) var(--ease-out),
     visibility 0s linear var(--dur-fast);
 }
-/* Reader route: the title steps back (UI font, muted) and the page's controls fill the bar. */
-.topbar-title--quiet {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
-.topbar-page {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.topbar-page[hidden] {
-  display: none;
-}
 .topbar-spacer {
   flex: 1;
 }
@@ -801,13 +784,13 @@
 }
 /* Phone width: a bottom tab bar replaces the icon rail. */
 @media (max-width: 699px) {
-  /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
+  /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
   .main {
     position: relative;
   }
-  .topbar:not([data-reader]) {
+  .topbar {
     /* On the page's 16px edge, like the heading it stands in for. */
     padding-inline: 16px;
     position: absolute;
@@ -825,7 +808,7 @@
   .shell[data-menus="off"] .practice-session {
     margin-top: 0;
   }
-  .topbar[data-bare]:not([data-reader]) {
+  .topbar[data-bare] {
     opacity: 0;
     pointer-events: none;
   }
@@ -2423,15 +2406,6 @@
 }
 .words-table [data-first] .words-row:nth-child(n + 6) {
   animation-delay: 150ms;
-}
-
-/* On a reader page the top bar is the reader bar: the degraded notice shows as an icon only,
-   so it never pushes over the reader's controls (Aa, …). */
-.topbar:has(.topbar-page:not([hidden])) .topbar-degraded-text {
-  display: none;
-}
-.topbar-page > * {
-  min-width: 0;
 }
 
 /* ---------- New version waiting (pwa/PwaControls.tsx) ---------- */

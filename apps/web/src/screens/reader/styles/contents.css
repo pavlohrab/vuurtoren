@@ -13,14 +13,11 @@
     flex: none;
   }
 }
-.rbar-contents[aria-expanded="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .contents-panel {
   position: absolute;
   z-index: 16;
-  top: 0;
+  /* Under the bar's row. */
+  top: 52px;
   bottom: 0;
   left: 0;
   width: 330px;
@@ -36,6 +33,9 @@
 }
 .contents-panel[data-open] {
   visibility: visible;
+}
+:root[data-reading-focus] .contents-panel {
+  top: 0;
 }
 /* The column opens at once, as the word card's does in Book: the screens are cut once, not on
    every frame. Its insides fade in. */

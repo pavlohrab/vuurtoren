@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { SegmentPlan } from "@app/core";
 import { pageShift } from "./heldPage.js";
 
@@ -19,6 +19,13 @@ const READING_KEYS = new Set([
 export const phoneWide = () =>
   window.matchMedia?.("(max-width: 699px), (max-height: 559px)").matches === true;
 
+/** The bar, its ⋯ and its bookmark button (null without bookmarks on this device). */
+export interface BarRefs {
+  barRef: RefObject<HTMLElement | null>;
+  moreRef: RefObject<HTMLButtonElement | null>;
+  ribbonRef: RefObject<HTMLButtonElement | null>;
+}
+
 /** The reader's bars: whether they show, where the floats stand without them, and their timers. */
 export function useBars({
   flow,
@@ -26,10 +33,8 @@ export function useBars({
   complete,
   readingFocus,
   canBookmark,
-  toolbarEl,
   plan,
   pageRef,
-  toolsInUse,
 }: {
   /** The text shows as a flow (Book or Scroll), not plain while it is analyzed. */
   flow: boolean;
@@ -38,12 +43,19 @@ export function useBars({
   complete: boolean;
   readingFocus: boolean;
   canBookmark: boolean;
-  toolbarEl: HTMLElement | null;
   plan: SegmentPlan | undefined;
   pageRef: RefObject<HTMLDivElement | null>;
-  /** A menu or a sheet is open, so the bar stays. The same function at each render. */
-  toolsInUse: () => boolean;
 }) {
+  const barRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const ribbonRef = useRef<HTMLButtonElement>(null);
+  /** A menu or a sheet is open, so the bar stays. */
+  const toolsInUse = useCallback(
+    () =>
+      barRef.current?.querySelector('[aria-expanded="true"]') != null ||
+      document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]') !== null,
+    [],
+  );
   /**
    * The reading controls: hidden by a tap in the middle of the page, and on a phone hidden when
    * the reader opens and again after a page turn or a few seconds. What stays is the paper's margin
@@ -77,7 +89,7 @@ export function useBars({
     };
     const place = () => {
       const el = marginRef.current;
-      const bar = document.querySelector<HTMLElement>(".topbar");
+      const bar = barRef.current;
       if (!el || !bar) return;
       const s = shift(el);
       const box = el.getBoundingClientRect();
@@ -86,11 +98,10 @@ export function useBars({
       const slide = shift(bar);
       const vars: Record<string, string> = {};
       let leftmost = box.width;
-      for (const [name, selector] of [
-        ["more", '.rbar-tools [aria-label="More reading options"]'],
-        ["ribbon", ".rbar-tools > .ribbon"],
+      for (const [name, button] of [
+        ["more", moreRef.current],
+        ["ribbon", ribbonRef.current],
       ] as const) {
-        const button = bar.querySelector(selector);
         // No ribbon without bookmarks on this device.
         if (!button) continue;
         const r = button.getBoundingClientRect();
@@ -112,7 +123,7 @@ export function useBars({
     place();
     // Again when the bar's buttons settle: the window or the bar resized, the fonts loaded.
     window.addEventListener("resize", place);
-    const bar = document.querySelector(".topbar");
+    const bar = barRef.current;
     const seen = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     if (bar) seen?.observe(bar);
     let live = true;
@@ -122,7 +133,7 @@ export function useBars({
       window.removeEventListener("resize", place);
       seen?.disconnect();
     };
-  }, [flow, bare, complete, book, readingFocus, canBookmark, toolbarEl, plan, pageRef]);
+  }, [flow, bare, complete, book, readingFocus, canBookmark, plan, pageRef]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
   // or a sheet of theirs is open.
   useEffect(() => {
@@ -136,7 +147,7 @@ export function useBars({
       }, CONTROLS_IDLE_MS);
     };
     later();
-    const bar = document.querySelector(".topbar");
+    const bar = barRef.current;
     bar?.addEventListener("pointerdown", later);
     return () => {
       window.clearTimeout(timer);
@@ -144,7 +155,7 @@ export function useBars({
     };
   }, [flow, bare, toolsInUse]);
   // On a computer the bar's reading tools fade after a few seconds of reading and come back on
-  // a mouse move near the top or any key; Back to library stays.
+  // a mouse move near the top or any key; the way back stays.
   useEffect(() => {
     if (phoneWide()) return;
     const root = document.documentElement;
@@ -177,5 +188,11 @@ export function useBars({
       delete root.dataset["readerCalm"];
     };
   }, [toolsInUse]);
-  return { bare, setBare, floatAt, marginRef };
+  return {
+    bare,
+    setBare,
+    floatAt,
+    marginRef,
+    barRefs: { barRef, moreRef, ribbonRef } satisfies BarRefs,
+  };
 }

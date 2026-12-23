@@ -1731,7 +1731,7 @@ describe("ReaderPage: the reading controls on a phone", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reading controls" }));
     await passTime(3000);
-    fireEvent.pointerDown(document.querySelector(".topbar")!);
+    fireEvent.pointerDown(document.querySelector(".rbar")!);
     await passTime(3900);
     expect(html).not.toHaveAttribute("data-book-bare");
     await passTime(100);

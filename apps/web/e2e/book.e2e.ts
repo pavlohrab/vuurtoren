@@ -80,7 +80,7 @@ test.describe("phone 412px", () => {
     await expect.poll(calls).toContain(true);
     expect((await calls()).at(-1)).toBe(true);
     await page.getByRole("button", { name: "Reading controls" }).click();
-    await page.getByRole("link", { name: "Back to library" }).click();
+    await page.getByRole("link", { name: "Back to Library" }).click();
     await expect.poll(async () => (await calls()).at(-1)).toBe(false);
   });
 
@@ -263,7 +263,7 @@ test.describe("phone 412px", () => {
     await openDemoStory(page);
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-book-bare", "");
-    await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
+    await expect(page.locator(".rbar")).toHaveCSS("opacity", "0");
     await expect(page.locator(".book-left")).toHaveText(/^(Page )?1 of \d+ · \d+ min left$/);
     await shot(page, "book-phone-bare");
     // Showing the controls never changes what is on the page.
@@ -280,7 +280,7 @@ test.describe("phone 412px", () => {
     await expect(html).not.toHaveAttribute("data-book-bare", "");
     await page.waitForTimeout(400);
     expect(await onScreen()).toBe(before);
-    await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to Library" })).toBeVisible();
     // A tap in the middle, off a word, hides them again, and brings them back.
     const spot = await emptyMiddle(page);
     await page.mouse.click(spot.x, spot.y);
@@ -358,11 +358,13 @@ test.describe("phone 412px", () => {
 test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the reading tools fade while reading; Back to library stays", async ({ page }) => {
+  test("the way back is at the left and does not fade; the reading tools do", async ({ page }) => {
     await openDemoStory(page);
-    const tools = page.locator(".topbar .rbar-tools");
-    const home = page.getByRole("link", { name: "Back to library" });
+    const tools = page.locator(".rbar .rbar-tools");
+    const home = page.getByRole("link", { name: "Back to Library" });
     await expect(home).toBeVisible();
+    const title = (await page.locator(".rbar-title").boundingBox())!;
+    expect((await home.boundingBox())!.x).toBeLessThan(title.x);
     await page.mouse.move(700, 600);
     await expect(page.locator("html")).toHaveAttribute("data-reader-calm", "", { timeout: 10_000 });
     await expect(tools).toHaveCSS("opacity", "0.15");

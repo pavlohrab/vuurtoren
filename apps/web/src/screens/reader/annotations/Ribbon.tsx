@@ -2,12 +2,13 @@
  * The bookmark ribbon: outlined without a bookmark, filled with one. It stands right of ⋯ in the
  * reader bar and in the bars-down float, the size of ⋯ and on its center line.
  */
-import type { MouseEvent } from "react";
+import type { MouseEvent, Ref } from "react";
 
 const W = 14;
 const H = 24;
 
 export function Ribbon({
+  ref,
   marked,
   label,
   onToggle,
@@ -16,6 +17,7 @@ export function Ribbon({
   title,
   plain,
 }: {
+  ref?: Ref<HTMLButtonElement>;
   marked: boolean;
   /** "Bookmark this page" (Book) or "Bookmark this paragraph" (Scroll); pressed says marked. */
   label: string;
@@ -29,6 +31,7 @@ export function Ribbon({
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className={className ? `ribbon ${className}` : "ribbon"}
       aria-label={label}

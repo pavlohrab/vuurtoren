@@ -63,12 +63,6 @@
 }
 /* In the bar: the size of ⋯ (.rbar-btn). */
 .rbar-tools > .ribbon {
-  width: 32px;
-  height: 32px;
-}
-@media (pointer: coarse) {
-  .rbar-tools > .ribbon {
-    width: 44px;
-    height: 44px;
-  }
+  width: 44px;
+  height: 44px;
 }

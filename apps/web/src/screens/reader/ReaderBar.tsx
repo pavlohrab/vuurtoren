@@ -1,9 +1,9 @@
-import { ChevronLeft, Maximize2, MoreHorizontal, TableOfContents } from "lucide-react";
+import { ChevronLeft, Maximize2, MoreHorizontal, PanelLeft, TableOfContents } from "lucide-react";
 import type { ComponentProps, RefObject } from "react";
-import { createPortal } from "react-dom";
 import { type HelpLevel, helpLevel } from "@app/core";
 import { Button, type ReaderMode, Tabs } from "@app/ui";
 import type { AppServices } from "../../services/types.js";
+import { useShell } from "../../shell/ShellContext.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { Ribbon } from "./annotations/Ribbon.js";
 import { ModeMenu } from "./ModeMenu.js";
@@ -11,6 +11,7 @@ import { FocusChip } from "./ReaderGrammar.js";
 import { type MenuView, ReaderMenu } from "./ReaderMenu.js";
 import type { ReaderPrefs } from "./readerPrefs.js";
 import { ReadingSettings } from "./ReadingSettings.js";
+import type { BarRefs } from "./useBars.js";
 
 const HELP_LABEL: Record<HelpLevel, string> = {
   off: "Off",
@@ -28,12 +29,45 @@ const MODES = [
 /** The bookmark button: whether the screen has a bookmark, and its tap. */
 type RibbonState = Pick<ComponentProps<typeof Ribbon>, "marked" | "label" | "onToggle">;
 
-/** The reader's bar, in the shell's top bar. */
+function SidebarButton() {
+  const { sidebarCollapsed, toggleSidebar } = useShell();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      className="rbar-sidebar"
+      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      onClick={toggleSidebar}
+    >
+      <PanelLeft size={16} aria-hidden />
+    </Button>
+  );
+}
+
+/** The bar of the end screen: the title is the page's h1, and the way back is on the page. */
+export function ReaderEndBar({ title, lang }: { title: string; lang: string }) {
+  return (
+    <header className="rbar" data-look="0.5">
+      <SidebarButton />
+      <h1 className="rbar-title" lang={lang} dir="auto">
+        {title}
+      </h1>
+    </header>
+  );
+}
+
+/**
+ * The reader's bar, over its page and beside it in the DOM, so it keeps the app's theme. Its order
+ * is the one on the screen; bar.css shows what a phone and a computer have.
+ */
 export function ReaderBar({
-  toolbarEl,
+  barRef,
+  moreRef,
+  ribbonRef,
   textId,
   title,
-  flow,
+  lang,
   known,
   knownTitle,
   about,
@@ -64,11 +98,10 @@ export function ReaderBar({
   onMarkNotRead,
   onShortcuts,
   ribbon,
-}: {
-  toolbarEl: HTMLElement | null;
+}: BarRefs & {
   textId: string;
   title: string;
-  flow: boolean;
+  lang: string;
   /** The share of the text's words that are known, in percent. */
   known: number;
   /** "82% of this text known". */
@@ -131,128 +164,130 @@ export function ReaderBar({
       <TableOfContents size={16} aria-hidden />
     </Button>
   );
-  return toolbarEl
-    ? createPortal(
-        <>
-          {/* Contents: on a computer first, right after the sidebar button. */}
-          {showContents ? contentsButton("desk") : null}
-          {/* The reader on a phone has no tab bar: the way back to Library. */}
-          {flow ? (
-            <UpLink
-              to="/library"
-              className="rbar-back"
-              aria-label="Back to library"
-              title="Back to library"
-            >
-              <ChevronLeft size={20} aria-hidden />
-            </UpLink>
-          ) : null}
-          {flow ? <h1 className="rbar-title">{title}</h1> : null}
+  return (
+    <header ref={barRef} className="rbar rbar--text" data-look="0.5">
+      <SidebarButton />
+      {/* Contents: on a computer first, right after the sidebar button. */}
+      {showContents ? contentsButton("desk") : null}
+      <div className="rbar-head">
+        {/* On a phone its target covers the title too (bar.css): one link, ‹ with the title. */}
+        <UpLink to="/library" className="rbar-back" aria-label="Back to Library">
+          <ChevronLeft size={20} className="rbar-chevron" aria-hidden />
+          <span className="rbar-library" aria-hidden>
+            ‹ Library
+          </span>
+        </UpLink>
+        {/* The share known goes first when the bar is narrow, then the title gives way. */}
+        <div className="rbar-names">
+          <h1 className="rbar-title" lang={lang} dir="auto">
+            {title}
+          </h1>
           <span className="rbar-known" title={knownTitle}>
             {known}% known
           </span>
-          {grammar.value ? (
-            <FocusChip
-              topic={grammar.value}
-              count={grammar.count}
-              current={grammar.current}
-              canStep={grammar.canStep}
-              onStep={grammar.onStep}
-              onClear={() => grammar.onChange(null)}
-              onChange={() => {
-                onMenuView("grammar");
-                onMenuOpen(true);
-              }}
-            />
-          ) : null}
-          <span className="rbar-spacer" />
-          <span className="rbar-modes">
-            <Tabs
-              aria-label="Reading mode"
-              items={MODES}
-              value={mode}
-              onValueChange={(v) => onMode(v as ReaderMode)}
-            />
-          </span>
-          <ModeMenu modes={MODES} value={mode} onChange={(v) => onMode(v as ReaderMode)} />
-          {/* On a phone beside the mode menu. */}
-          {showContents ? contentsButton("phone") : null}
-          <span className="rbar-tools">
-            {/* Focus mode (full screen), easy to find. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon
-              className="rbar-focus"
-              aria-label="Focus mode (F)"
-              title="Focus mode (F)"
-              onClick={() => onReadingFocus(true)}
-            >
-              <Maximize2 size={16} aria-hidden />
-            </Button>
-            <ReadingSettings
-              prefs={prefs}
-              onChange={onPrefs}
-              settings={{
-                mode,
-                ...(mode === "gloss"
-                  ? {
-                      help: {
-                        value: Math.round(help * 100),
-                        label: HELP_LABEL[helpLevel(help)],
-                        onChange: (v: number) => onHelpDraft(v / 100),
-                        onCommit: (v: number) => onSaveSettings({ help: v / 100 }),
-                      },
-                    }
-                  : {}),
-                ...(mode === "gloss" && hasBlanks
-                  ? {
-                      blanks: {
-                        on: blanks,
-                        onToggle: () => onSaveSettings({ glossClozes: !blanks }),
-                      },
-                    }
-                  : {}),
-                newWords: {
-                  value: String(newWords),
-                  onChange: (v: string) =>
-                    onSaveSettings({ newWords: v === "auto" ? "auto" : Number(v) }),
-                },
-                marks: {
-                  on: marksOn,
-                  onToggle: () => onSaveSettings({ grammarMarks: !marksOn }),
-                },
-              }}
-            />
-            <ReaderMenu
-              open={menuOpen}
-              onOpenChange={onMenuOpen}
-              view={menuView}
-              onViewChange={onMenuView}
-              textId={textId}
-              summary={knownTitle}
-              about={about}
-              grammar={grammar}
-              readingFocus={readingFocus}
-              onFocusMode={() => onReadingFocus((v) => !v)}
-              onShowAnswers={onShowAnswers}
-              onSimplify={onSimplify}
-              onEditDetails={onEditDetails}
-              onMarkNotRead={onMarkNotRead}
-              onShortcuts={onShortcuts}
-            />
-            {flow && ribbon ? (
-              <Ribbon marked={ribbon.marked} label={ribbon.label} onToggle={ribbon.onToggle} />
-            ) : null}
-          </span>
-          {/* On a computer the way back is always in the bar; the phone has ‹ or tabs. */}
-          <UpLink to="/library" className="rbar-home">
-            Back to library
-          </UpLink>
-        </>,
-        toolbarEl,
-      )
-    : null;
+        </div>
+      </div>
+      {grammar.value ? (
+        <FocusChip
+          topic={grammar.value}
+          count={grammar.count}
+          current={grammar.current}
+          canStep={grammar.canStep}
+          onStep={grammar.onStep}
+          onClear={() => grammar.onChange(null)}
+          onChange={() => {
+            onMenuView("grammar");
+            onMenuOpen(true);
+          }}
+        />
+      ) : null}
+      <span className="rbar-modes">
+        <Tabs
+          aria-label="Reading mode"
+          items={MODES}
+          value={mode}
+          onValueChange={(v) => onMode(v as ReaderMode)}
+        />
+      </span>
+      <ModeMenu modes={MODES} value={mode} onChange={(v) => onMode(v as ReaderMode)} />
+      {/* On a phone beside the mode menu. */}
+      {showContents ? contentsButton("phone") : null}
+      <span className="rbar-tools">
+        {/* Focus mode (full screen), easy to find. */}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon
+          className="rbar-focus"
+          aria-label="Focus mode (F)"
+          title="Focus mode (F)"
+          onClick={() => onReadingFocus(true)}
+        >
+          <Maximize2 size={16} aria-hidden />
+        </Button>
+        <ReadingSettings
+          prefs={prefs}
+          onChange={onPrefs}
+          settings={{
+            mode,
+            ...(mode === "gloss"
+              ? {
+                  help: {
+                    value: Math.round(help * 100),
+                    label: HELP_LABEL[helpLevel(help)],
+                    onChange: (v: number) => onHelpDraft(v / 100),
+                    onCommit: (v: number) => onSaveSettings({ help: v / 100 }),
+                  },
+                }
+              : {}),
+            ...(mode === "gloss" && hasBlanks
+              ? {
+                  blanks: {
+                    on: blanks,
+                    onToggle: () => onSaveSettings({ glossClozes: !blanks }),
+                  },
+                }
+              : {}),
+            newWords: {
+              value: String(newWords),
+              onChange: (v: string) =>
+                onSaveSettings({ newWords: v === "auto" ? "auto" : Number(v) }),
+            },
+            marks: {
+              on: marksOn,
+              onToggle: () => onSaveSettings({ grammarMarks: !marksOn }),
+            },
+          }}
+        />
+        <ReaderMenu
+          buttonRef={moreRef}
+          open={menuOpen}
+          onOpenChange={onMenuOpen}
+          view={menuView}
+          onViewChange={onMenuView}
+          textId={textId}
+          summary={knownTitle}
+          about={about}
+          grammar={grammar}
+          readingFocus={readingFocus}
+          onFocusMode={() => onReadingFocus((v) => !v)}
+          onShowAnswers={onShowAnswers}
+          onSimplify={onSimplify}
+          onEditDetails={onEditDetails}
+          onMarkNotRead={onMarkNotRead}
+          onShortcuts={onShortcuts}
+        />
+        {ribbon ? (
+          <Ribbon
+            ref={ribbonRef}
+            marked={ribbon.marked}
+            label={ribbon.label}
+            onToggle={ribbon.onToggle}
+          />
+        ) : null}
+      </span>
+    </header>
+  );
 }
 
 /** What shows while the bar is hidden: the way back, the title, ⋯ and the ribbon. */
