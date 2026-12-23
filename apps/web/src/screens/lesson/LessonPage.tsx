@@ -308,6 +308,7 @@ function Lesson({ which }: { which: Which }) {
             clearLesson();
             saved(answered);
             if (phase.day) {
+              services.finishDayLesson?.(phase.day.day.lesson.index);
               if (answered.length > 0) lessonFinished(phase.day.day.lesson.index);
               return void endDay(state, phase.day);
             }

@@ -180,3 +180,59 @@ it("the first day done stands at A1, with its words started", async () => {
   expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0, started: 10 });
   expect((await s.route()).state.place).toBe("A1");
 });
+
+describe("the demo's day moves on", () => {
+  const finish = async (s: ReturnType<typeof demo>) => {
+    const { lesson } = (await s.startToday())!;
+    s.finishDayLesson!(lesson.index);
+    return lesson;
+  };
+
+  it("a finished lesson counts, and the next one opens with what it holds", async () => {
+    const s = demo();
+    await finish(s);
+    const t = (await s.today())!;
+    expect(t.progress).toMatchObject({ total: 40, done: 10, left: 30, lessonsLeft: 3 });
+    expect(t.next).toMatchObject({ index: 2, of: 4, done: 0 });
+    expect(t.holds[1]).toMatchObject({ grammar: 8 });
+    const next = (await s.startToday())!;
+    expect([next.lesson.index, next.exercises.length, next.before.done]).toEqual([2, t.next && "left" in t.next ? t.next.left : 0, 0]);
+    expect(await s.todayCounts()).toMatchObject({ counts: true, answers: 10 });
+  });
+
+  it("a lesson that was only begun does not count, and one end counts once", async () => {
+    const s = demo();
+    await s.startToday();
+    expect((await s.today())!.progress.done).toBe(0);
+    s.finishDayLesson!(1);
+    s.finishDayLesson!(1);
+    expect((await s.today())!.progress.done).toBe(10);
+  });
+
+  it("after the last lesson the day is done as in the state done", async () => {
+    const s = demo();
+    for (let i = 0; i < 4; i++) await finish(s);
+    const t = (await s.today())!;
+    const done = demo({ day: "done" });
+    expect([t.next, t.progress.finished]).toEqual([null, true]);
+    expect(await s.startToday()).toBeNull();
+    expect(await s.moreDue()).toEqual(await done.moreDue());
+    expect(await s.todayHistory()).toEqual(await done.todayHistory());
+  });
+
+  it("back after time away, a lesson counts the day and clears one stage", async () => {
+    const s = demo({ day: "back" });
+    const before = (await s.weather())!;
+    await finish(s);
+    expect((await s.weather())!.stage).toBe(before.stage - 1);
+    expect(await s.todayHistory()).toMatchObject({ current: 1 });
+  });
+
+  it("the first day done in the demo offers what the state firstdone offers", async () => {
+    const s = demo({ day: "first" });
+    await finish(s);
+    const done = demo({ day: "firstdone" });
+    expect((await s.slips("today")).more).toEqual((await done.slips("today")).more);
+    expect(await s.moreDue()).toBeNull();
+  });
+});

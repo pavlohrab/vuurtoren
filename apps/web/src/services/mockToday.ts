@@ -46,8 +46,8 @@ const ENDS = {
   back1: { day: "back", due: 0, moreUsed: false },
   back2: { day: "back", due: 0, moreUsed: false },
   lit: { day: "done", due: 0, moreUsed: false },
-  // Days on which a finished lesson counts, each lesson with one exercise: from the first lesson
-  // or the last one, on a normal day and after 16 days away.
+  // Lessons of one exercise, for a short way to the end of a lesson: from the first lesson or
+  // the last one, on a normal day and after 16 days away.
   walk: { day: "normal", due: 0, moreUsed: false, walk: true },
   walkend: { day: "normal", due: 0, moreUsed: false, walk: true },
   walkback: { day: "back", due: 0, moreUsed: false, walk: true },
@@ -287,7 +287,14 @@ export function createMockToday(
   const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
   /** The due words that were answered after the list. */
   const dueDone = new Set<string>();
-  const dueNow = () => (here() && day === "done" ? due.filter(([key]) => !dueDone.has(key)) : []);
+  const dueNow = () =>
+    here() && (day === "done" || (doneHere() && day !== "first"))
+      ? due.filter(([key]) => !dueDone.has(key))
+      : [];
+  /** Lessons that were finished in this page. A reload starts the demo again. */
+  let finished = 0;
+  /** The lesson that was done here was the last one. */
+  const doneHere = () => finished > 0 && progressOf(plan()).finished;
   let noteSeen = false;
 
   const plan = (): DayPlan => {
@@ -336,7 +343,10 @@ export function createMockToday(
 
   /** The next lesson is done. */
   function finishLesson() {
-    for (const r of nextLesson(plan(), done, LESSON_SIZE)?.refs ?? []) {
+    const refs = nextLesson(plan(), done, LESSON_SIZE)?.refs;
+    if (!refs) return;
+    finished += 1;
+    for (const r of refs) {
       const p = parseRef(r);
       if (p.type === "c") done.cards.add(p.cardId);
       else if (p.type === "n") done.keys.add(p.key);
@@ -357,7 +367,7 @@ export function createMockToday(
     if (day === "back") {
       for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
       for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
-      if (walk && progressOf(plan()).done > 0) mark(0, "counted");
+      if (finished > 0) mark(0, "counted");
     } else if (day !== "first") {
       // The postcard's week has its free day on Saturday, as the mock draws it.
       const isFree = (ago: number) => {
@@ -366,14 +376,16 @@ export function createMockToday(
         return afterWeek ? date.getDay() === 6 : ago === 5;
       };
       for (let ago = 1; ago <= 13; ago++) mark(ago, isFree(ago) ? "free" : "counted");
-      if (DONE[day] || (walk && progressOf(plan()).done > 0)) mark(0, "counted");
-    } else if (end) {
+      if (DONE[day] || finished > 0) mark(0, "counted");
+    } else if (end || finished > 0) {
       mark(0, "counted");
     }
     const counted = Object.entries(marks).filter(([, m]) => m === "counted");
     const month = new Date(today).getMonth();
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
-    const current = day === "back" || day === "first" ? 0 : counted.length;
+    // A run that was broken, or not begun, starts with the lesson done here.
+    const fresh = day === "back" || day === "first";
+    const current = !fresh ? counted.length : Math.min(finished, 1);
     // Switched off, there is no run and no free day.
     const on = deps.daysInARow();
     if (!on)
@@ -395,7 +407,7 @@ export function createMockToday(
       return {
         met: null,
         mistakes: null,
-        more: end && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+        more: (end || doneHere()) && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
         topics: [],
       };
     return {
@@ -459,8 +471,11 @@ export function createMockToday(
     async answerExercise(exercise, attempt) {
       if (exercise.id.startsWith("more-")) moreUsed = true;
       if (exercise.id.startsWith("due-")) dueDone.add(exercise.key);
-      if (exercise.id === `walk-${MET[0]![0]}`) finishLesson();
       return deps.answer(exercise, attempt);
+    },
+    finishDayLesson(index) {
+      // Once for each lesson, also when its end is reported again.
+      if (nextLesson(plan(), done, LESSON_SIZE)?.index === index) finishLesson();
     },
     textsRead: () => answer([]),
     finishedTexts: () => answer([]),
@@ -510,7 +525,7 @@ export function createMockToday(
     weather: () => {
       const lit = asked === "lit";
       if (day !== "back" && !lit) return answer(null);
-      if (walk) {
+      if (walk || finished > 0) {
         const { lessons, lessonsLeft, finished } = progressOf(plan());
         const stage = Math.max(
           0,

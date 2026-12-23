@@ -179,6 +179,11 @@ export interface TodayServices {
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
   /**
+   * The day's lesson `index` went to its end. The demo counts it by this; the app with people's own
+   * data counts the answers and has none.
+   */
+  finishDayLesson?(index: number): void;
+  /**
    * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
    * them for about 10 seconds, and then for a minute not again.
    */
