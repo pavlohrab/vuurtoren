@@ -161,6 +161,7 @@ export function Result({
             text={line}
             right={e.pairOf?.[e.answer]?.nl}
             wrong={e.pairOf?.[given]?.nl}
+            words={(nl) => words(nl, nl)}
           />
         </p>
       ) : null}
@@ -275,20 +276,22 @@ function CorrectingLine({
   text,
   right = "",
   wrong = "",
+  words,
 }: {
   text: string;
   right: string | undefined;
   wrong: string | undefined;
+  words: (nl: string) => ReactNode;
 }) {
   const from = right && text.startsWith(right) ? right.length : 0;
   const to = wrong && text.endsWith(`${wrong}.`) ? text.length - wrong.length - 1 : text.length;
   return (
     <>
-      {from ? <Dutch>{right}</Dutch> : null}
+      {from ? <Dutch>{words(right)}</Dutch> : null}
       {text.slice(from, to)}
       {to < text.length ? (
         <>
-          <Dutch>{wrong}</Dutch>.
+          <Dutch>{words(wrong)}</Dutch>.
         </>
       ) : null}
     </>

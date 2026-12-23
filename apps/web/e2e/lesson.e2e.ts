@@ -42,6 +42,9 @@ test("G11: the lesson count rolls to the next number (412)", async ({ page }, in
   await expect(place(page)).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
 });
 
+/** "gracht" in the correcting line: "de gracht is the canal. The garden is de tuin." */
+const WORD = ".ex-line [lang=nl]:first-child [data-word]:last-child";
+
 /** Presses Continue on the panel, which takes no press in its first 400 ms. */
 async function goOn(page: Page) {
   await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
@@ -325,13 +328,12 @@ for (const size of SIZES) {
         .last()
         .click();
       await page.getByRole("button", { name: /Close the word panel/ }).click();
-      await page.goto("/practice");
-      await page.getByRole("button", { name: "Start" }).first().click();
+      await page.goto("/lesson");
       const end = page.getByRole("button", { name: "Close the lesson" });
       await expect(end).toBeVisible();
       await expect(page.locator(".k-lesson-nums")).toBeVisible();
       // A new route fades in through a view transition, and while it runs the page takes no tap.
-      // Start changes the route twice, and the lesson can show before the second fade ends.
+      // Going there can change the route twice, and the lesson can show before the second fade ends.
       await expect
         .poll(() =>
           page.evaluate(() => document.documentElement.matches(":active-view-transition")),
@@ -1118,7 +1120,7 @@ test.describe("the word card over a lesson on a phone", () => {
     await takesTaps(page, answer);
     await answer.tap();
     // At its own place: a tap by locator would scroll the lesson first.
-    const word = page.locator(".ex-strip-dutch [data-word]").last();
+    const word = page.locator(WORD);
     await expect.poll(() => inSight(word)).toBe(true);
     // The panel takes no press in its first 400 ms.
     await page.waitForTimeout(450);
@@ -1158,7 +1160,7 @@ test.describe("the word card over a lesson on a phone", () => {
     test.use({ viewport: { width: 412, height: 915 } });
     test("turned with the card open, the question and the word stay in sight", async ({ page }) => {
       await openCard(page);
-      const parts = [".ex-prompt", ".ex-strip-dutch [data-word]:last-child"];
+      const parts = [".ex-prompt", WORD];
       for (const [width, height] of [
         [915, 412],
         [412, 915],
@@ -1207,7 +1209,7 @@ test.describe("a tapped word in the result", () => {
         // The panel takes no press in its first 400 ms.
         await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
         await page.waitForTimeout(450);
-        const word = page.locator(".ex-strip-dutch [data-word]").last();
+        const word = page.locator(WORD);
         const card = page.locator(as === "sheet" ? ".k-sheet .k-wc" : ".inspector-panel .k-wc");
         const seen = (part: Locator) =>
           part.evaluate((el) => {
@@ -1279,6 +1281,24 @@ for (const [width, height] of [
       await takesTaps(page, last);
       await last.tap();
       await allInSight(page, [".ex-prompt", "[data-result]"]);
+    });
+
+    test("the word card shows the word's meaning as it opens", async ({ page }) => {
+      await movement(page, false);
+      await page.goto("/?demo");
+      await page.goto("/practice?words=gracht&start=1&demo");
+      const last = page.locator(".practice-card .ex-choice").last();
+      await takesTaps(page, last);
+      await last.tap();
+      const word = page.locator(".ex-strip [data-word]").last();
+      await expect(word).toBeVisible();
+      await page.waitForTimeout(450);
+      await word.tap();
+      const sheet = page.locator('.k-sheet[data-size="peek"]:not([data-moving])');
+      const meaning = sheet.locator(".card-meaning").first();
+      await expect(meaning).toHaveText("canal");
+      const { y, height: tall } = await box(meaning);
+      expect(y + tall).toBeLessThanOrEqual((await box(sheet.locator(".k-card-foot"))).y);
     });
 
     test("a typed miss: the sentence, × and Continue", async ({ page }) => {

@@ -101,12 +101,26 @@ describe("what the panel holds", () => {
       garden: { nl: "de tuin", en: "garden" },
     };
     const exercise = { ...gracht, pairOf };
-    render(<InFrame given="garden" exercise={exercise} feedback={{ correct: false, line }} />);
+    render(
+      <InFrame
+        given="garden"
+        exercise={exercise}
+        onWord={noop}
+        feedback={{ correct: false, line }}
+      />,
+    );
     const p = sheet().querySelector(".ex-line")!;
     expect(p).toHaveTextContent(line);
     expect([...p.querySelectorAll('[lang="nl"]')].map((n) => n.textContent)).toEqual([
       "de gracht",
       "de tuin",
+    ]);
+    // Each opens the word card, as the Dutch under a miss does.
+    expect([...p.querySelectorAll("[data-word]")].map((n) => n.textContent)).toEqual([
+      "de",
+      "gracht",
+      "de",
+      "tuin",
     ]);
   });
 
