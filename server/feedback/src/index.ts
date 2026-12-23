@@ -325,6 +325,8 @@ async function sendToPavlo(
   const about: About = { device: r.replyTo, report: r.id };
   const topic = await topicFor(env, r).catch(() => null);
   const where = topic ? { message_thread_id: topic } : {};
+  const keptAs = (file: string) =>
+    env.FILES ? ` It is at Cloudflare, in the R2 bucket, as ${r.id}/${file}.` : "";
   const photo = async (image: ArrayBuffer, caption: string, replyTo?: number) => {
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
@@ -343,7 +345,7 @@ async function sendToPavlo(
     const f = new FormData();
     f.set("chat_id", env.TG_CHAT_ID);
     if (topic) f.set("message_thread_id", String(topic));
-    f.set("caption", [headline(r), preview, "Full report attached."].filter(Boolean).join("\n\n"));
+    f.set("caption", [headline(r), preview, "The full report is in the file."].filter(Boolean).join("\n\n"));
     f.set("reply_markup", JSON.stringify(buttons(r.id)));
     f.set("document", new Blob([text], { type: "text/plain" }), `${r.id}-feedback.txt`);
     sent = await send(env, "sendDocument", f, about);
@@ -351,7 +353,7 @@ async function sendToPavlo(
     sent = await photo(shot, text).catch(() => null);
   }
   if (!sent?.ok && text.length <= 4096) {
-    const fallback = sent ? `${text}\n\n(The picture couldn't be sent.)` : text;
+    const fallback = sent ? `${text}\n\nWe could not send the picture to Telegram.${keptAs("screenshot")}` : text;
     sent = await send(
       env,
       "sendMessage",
@@ -389,7 +391,7 @@ async function sendToPavlo(
           chat_id: env.TG_CHAT_ID,
           ...where,
           ...(id ? { reply_to_message_id: id } : {}),
-          text: `The voice note couldn't be attached (${(voiceSent as { description?: string }).description ?? "Telegram said no"}). It's kept with the report.`,
+          text: `We could not send the voice note to Telegram (${(voiceSent as { description?: string }).description ?? "Telegram gave no reason"}).${keptAs("voice")}`,
         },
         about,
       ).catch(() => null);
@@ -458,7 +460,7 @@ async function telegram(req: Request, plain: Env): Promise<Response> {
       await env.DB.prepare("INSERT INTO replies (report_id, reply_to, text, created) VALUES (?, ?, ?, ?)")
         .bind(about.report ?? "", about.device, text, Date.now())
         .run();
-      await send(env, "sendMessage", { ...under(env, m), text: "✓ In the tester's app, under Feedback." }, about);
+      await send(env, "sendMessage", { ...under(env, m), text: "✓ The sender gets this answer in the app, under Feedback." }, about);
     }
   }
   return ok;
@@ -496,13 +498,13 @@ function aboutMessage(env: Env, message: number): Promise<(About & { confirmed: 
 }
 
 const DELETE_USAGE =
-  "Write /delete in the topic of a sender, or as an answer to a report. For the form on the site, write /delete name@example.org.";
+  "Write /delete in the topic of a sender, or as a reply to a report. For the form on the site, write /delete name@example.org.";
 const DELETE_ISSUE = "You have to delete this public issue on GitHub yourself:";
 const DELETE_ISSUES = "You have to delete these public issues on GitHub yourself:";
 const DELETED = "Everything is deleted.";
 const DELETED_KNOWN = "Everything that we know about is deleted.";
 const DELETE_GOES_ON = "Not everything is deleted yet. We try again every hour.";
-const NOTHING_LEFT = "There is nothing left to delete.";
+const NOTHING_LEFT = "This button no longer works. If something is left, write /delete again.";
 
 /** What a /delete is about, as Pavlo reads it before he confirms. */
 interface Question {
@@ -516,8 +518,8 @@ interface Question {
   contacts: number[];
 }
 
-const allMessages = (n: number) =>
-  n === 1 ? "the 1 message" : `all ${new Intl.NumberFormat("en").format(n)} messages`;
+const allOf = (n: number, one: string) =>
+  n === 1 ? `the 1 ${one}` : `all ${new Intl.NumberFormat("en").format(n)} ${one}s`;
 
 /** The messages from before the first run with `sent` are not all known. */
 async function unknown(env: Env, any: boolean): Promise<string[]> {
@@ -553,7 +555,7 @@ async function questionFor(env: Env, device: string): Promise<Question> {
   const { n, newest, unknown: old } = facts!.results[0] as { n: number; newest: number | null; unknown: number | null };
   const links = issues!.results.map((r) => String(r.issue));
   const text = n
-    ? `This deletes ${allMessages(n)} from this sender, with the pictures, recordings, logs, your answers and the sender's name, in Telegram and at Cloudflare. You can't undo it.`
+    ? `This deletes ${allOf(n, "report")} from this sender in Telegram and at Cloudflare, with the pictures, voice notes and logs. It also deletes your answers and the sender's name. You can't undo it.`
     : "This deletes your answers to this sender and the sender's name, in Telegram and at Cloudflare. You can't undo it.";
   return {
     about: { device, report: (last!.results[0]?.id as string | undefined) ?? null },
@@ -585,7 +587,7 @@ async function questionForAddress(env: Env, address: string): Promise<Question |
   return {
     about: { contact: last.id },
     newest: last.id,
-    text: `This deletes ${allMessages(mine.length)} from ${address}, in Telegram and at Cloudflare. You can't undo it.`,
+    text: `This deletes ${allOf(mine.length, "message")} from ${address}, in Telegram and at Cloudflare. You can't undo it.`,
     notes: await unknown(env, mine.some((c) => c.created < since)),
     contacts: mine.map((c) => c.id),
   };
@@ -717,7 +719,7 @@ const WARNING =
   "If you press Make it public, everyone can read this issue. Check first that nothing in it is personal.";
 const NOT_SHOWN = "Telegram did not show the issue. Try again.";
 const UNKNOWN = "We don't know if GitHub made the issue. Look on GitHub before you press again.";
-const UNFINISHED = "This issue is not finished. If it is not on GitHub, try again in an hour.";
+const UNFINISHED = "We already asked GitHub to make this issue. If it is not on GitHub, try again in an hour.";
 
 /** A button under one of Pavlo's messages. Only "public" reaches GitHub. */
 async function pressed(env: Env, callback: string, data: string, at: TgMessage): Promise<void> {
@@ -734,7 +736,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
     .bind(id)
     .first<ReportRow>();
   if (!row) {
-    await answer("That report is gone.");
+    await answer("This report is already deleted.");
     return;
   }
   const issueButton = (url: string) => ({ text: `Issue ${url.split("/").pop()}`, url });
@@ -745,7 +747,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       .bind(id)
       .run();
     await setButtons(at.message_id, row.issue ? [[issueButton(row.issue)]] : []);
-    await answer("Done.");
+    await answer("This report is done.");
   } else if (what === "cancel") {
     await setButtons(at.message_id, []);
     await answer();
@@ -753,7 +755,7 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
     const made = (url: string) => [[issueButton(url), { text: "Done", callback_data: `done:${id}` }]];
     if (row.issue) {
       await setButtons(at.message_id, made(row.issue));
-      await answer("Issue made.");
+      await answer("The issue is on GitHub.");
       return;
     }
     const r = JSON.parse(row.body) as Report;
@@ -796,12 +798,12 @@ async function pressed(env: Env, callback: string, data: string, at: TgMessage):
       return;
     }
     if (!url) {
-      await answer("GitHub said no. Check the token.");
+      await answer("GitHub refused the issue. Check if the GitHub token is still valid, and then press again.");
       return;
     }
     await setButtons(at.message_id, made(url));
     if (row.tg_message && row.tg_message !== at.message_id) await setButtons(row.tg_message, made(url));
-    await answer("Issue made.");
+    await answer("The issue is on GitHub.");
   }
 }
 

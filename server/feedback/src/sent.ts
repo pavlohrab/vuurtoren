@@ -528,7 +528,7 @@ const noRight = (env: Env, chat: string) =>
   chat !== env.TG_CHAT_ID
     ? "The bot can't delete the old messages in a chat that it used before. Delete them there yourself."
     : chat.startsWith("-")
-      ? "The bot can't delete messages in this group, so the old ones stay. Open the admin rights of the bot and turn on Delete messages."
+      ? "The bot can't delete messages in this group, so the old ones stay. Open the admin rights of the bot and turn on \"Delete messages\"."
       : "The bot can't delete old messages in a private chat, so they stay here until you delete them. In a group it can.";
 
 /**
@@ -576,12 +576,12 @@ async function tell(env: Env & { used: Used }): Promise<void> {
     const links = [...topics, ...messages]
       .map((what) => what.split(":"))
       .filter(([, chat]) => chat!.startsWith("-100"))
-      .slice(0, 20)
       .map(([, chat, id]) => `https://t.me/c/${chat!.slice(4)}/${id}`);
     parts.push(
       [
         `For three days we could not delete ${things.join(" and ")} in Telegram. We try again every hour, or you can delete ${stuck === 1 ? "it" : "them"} yourself${links.length ? ":" : "."}`,
-        ...links,
+        ...links.slice(0, 20),
+        ...(links.length > 20 ? [`and ${links.length - 20} more`] : []),
       ].join("\n"),
     );
   } else if (has("telegram").length)
@@ -594,7 +594,7 @@ async function tell(env: Env & { used: Used }): Promise<void> {
       .bind(cloudflareAge())
       .first<{ n: number }>();
     parts.push(
-      `For three days we could not delete the pictures, recordings and logs of ${count(old?.n ?? 0, "old message", "old messages")} at Cloudflare. We try again every hour.`,
+      `For three days we could not delete the pictures, voice notes and logs of ${count(old?.n ?? 0, "report", "reports")} at Cloudflare. We try again every hour.`,
     );
   }
   await say(parts.join("\n\n"), rest.map((r) => r.what));

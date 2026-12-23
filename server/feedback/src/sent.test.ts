@@ -154,7 +154,7 @@ const TABLES = ["reports", "replies", "contacts", "testers", "topics", "sent", "
 const DONE = "Everything is deleted.";
 const NOT_YET = "Not everything is deleted yet. We try again every hour.";
 const USAGE =
-  "Write /delete in the topic of a sender, or as an answer to a report. For the form on the site, write /delete name@example.org.";
+  "Write /delete in the topic of a sender, or as a reply to a report. For the form on the site, write /delete name@example.org.";
 
 describe("after 90 days", () => {
   it("nothing of a sender is left", async () => {
@@ -345,6 +345,15 @@ describe("what Telegram refuses", () => {
     expect(count("sent")).toBe(2);
   });
 
+  it("more than 20 links: Pavlo is told how many are not shown", async () => {
+    const add = f.db.prepare("INSERT INTO state (what, since, tried) VALUES (?, ?, ?)");
+    for (let i = 1; i <= 25; i++) add.run(`message:-100123:${i}`, START, START);
+    await run(3);
+    expect(lastText()).toMatch(/could not delete 25 messages/);
+    expect(lastText().match(/https:/g)).toHaveLength(20);
+    expect(lastText()).toMatch(/\nand 5 more$/);
+  });
+
   it("a message or a topic that Pavlo deleted himself does not stop the others", async () => {
     for (const d of [ANNA, BEN]) await report(d);
     f.telegram.removes(topicOf(ANNA));
@@ -400,7 +409,7 @@ describe("what Telegram refuses", () => {
     expect(f.telegram.all("deleteForumTopic")).toEqual([]);
     expect(count("topics")).toBe(1);
     expect(texts().slice(1)).toEqual([
-      "The bot can't delete messages in this group, so the old ones stay. Open the admin rights of the bot and turn on Delete messages.",
+      "The bot can't delete messages in this group, so the old ones stay. Open the admin rights of the bot and turn on \"Delete messages\".",
     ]);
     f.telegram.admin.add(f.env.TG_CHAT_ID);
     await run(93);
@@ -426,7 +435,7 @@ describe("what Telegram refuses", () => {
     for (let h = 0; h < 100; h += 6) await run(91 + h / 24);
     expect([count("reports"), count("contacts")]).toEqual([1, 0]);
     expect(texts().filter((t) => t.startsWith("For three days"))).toEqual([
-      "For three days we could not delete the pictures, recordings and logs of 1 old message at Cloudflare. We try again every hour.",
+      "For three days we could not delete the pictures, voice notes and logs of 1 report at Cloudflare. We try again every hour.",
     ]);
     f.env.FILES!.delete = real;
     await run(96);
@@ -435,6 +444,22 @@ describe("what Telegram refuses", () => {
 });
 
 describe("the reports that Telegram refused", () => {
+  it("a picture and a voice note that Telegram refused: Pavlo reads where they are", async () => {
+    f.telegram.refused.add("sendPhoto").add("sendVoice");
+    const id = await report(ANNA, { files: true });
+    expect(texts()[0]).toMatch(
+      new RegExp(`\\n\\nWe could not send the picture to Telegram. It is at Cloudflare, in the R2 bucket, as ${id}/screenshot.$`),
+    );
+    expect(texts()[1]).toBe(
+      `We could not send the voice note to Telegram (no). It is at Cloudflare, in the R2 bucket, as ${id}/voice.`,
+    );
+    expect([...f.files.keys()]).toEqual(expect.arrayContaining([`${id}/screenshot`, `${id}/voice`]));
+    f.env.FILES = undefined;
+    await report(ANNA, { files: true });
+    expect(texts()[2]).toMatch(/\n\nWe could not send the picture to Telegram\.$/);
+    expect(texts()[3]).toBe("We could not send the voice note to Telegram (no).");
+  });
+
   it("one that throws stops neither the deletion nor the others", async () => {
     f.telegram.refused.add("sendMessage");
     const bad = await report(ANNA);
@@ -470,7 +495,7 @@ describe("/delete", () => {
     await pavlo("/delete", { topic });
     const asked = f.telegram.last("sendMessage");
     expect(asked.body.text).toBe(
-      "This deletes all 3 messages from this sender, with the pictures, recordings, logs, your answers and the sender's name, in Telegram and at Cloudflare. You can't undo it.",
+      "This deletes all 3 reports from this sender in Telegram and at Cloudflare, with the pictures, voice notes and logs. It also deletes your answers and the sender's name. You can't undo it.",
     );
     expect(asked.body.message_thread_id).toBe(topic);
     expect(buttonsOf(asked).map((b) => b.text)).toEqual(["Delete everything", "Cancel"]);
@@ -485,7 +510,7 @@ describe("/delete", () => {
     f.db.prepare("UPDATE reports SET issue = 'https://github.com/test/test/issues/4'").run();
     await pavlo("/delete", { topic: topicOf(ANNA) });
     expect(lastText()).toBe(
-      "This deletes the 1 message from this sender, with the pictures, recordings, logs, your answers and the sender's name, in Telegram and at Cloudflare. You can't undo it.\n\nYou have to delete this public issue on GitHub yourself:\nhttps://github.com/test/test/issues/4",
+      "This deletes the 1 report from this sender in Telegram and at Cloudflare, with the pictures, voice notes and logs. It also deletes your answers and the sender's name. You can't undo it.\n\nYou have to delete this public issue on GitHub yourself:\nhttps://github.com/test/test/issues/4",
     );
     await press("Delete everything");
     expect(toast()).toBe(DONE);
@@ -536,7 +561,7 @@ describe("/delete", () => {
     await report(ANNA, { name: "Anna" });
     await report(BEN, { name: "Anna" });
     await pavlo("/delete", { topic: topicOf(ANNA) });
-    expect(lastText()).toContain("the 1 message");
+    expect(lastText()).toContain("the 1 report");
     await press("Delete everything");
     expect(all("SELECT reply_to FROM reports")).toEqual([{ reply_to: BEN }]);
   });
@@ -617,7 +642,7 @@ describe("/delete", () => {
     await report(ANNA);
     await pressAt(dataOf("Delete everything"), 4);
     expect(count("reports")).toBe(2);
-    expect(lastText()).toContain("all 2 messages");
+    expect(lastText()).toContain("all 2 reports");
     await press("Delete everything");
     expect(toast()).toBe(DONE);
     expect(f.telegram.left()).toEqual([]);
@@ -682,7 +707,7 @@ describe("/delete", () => {
     day(1);
     await report(ANNA, { name: "Anna" });
     await pressAt(data, message);
-    expect(toast()).toBe("There is nothing left to delete.");
+    expect(toast()).toBe("This button no longer works. If something is left, write /delete again.");
     expect([count("reports"), count("testers"), count("deleting")]).toEqual([1, 1, 0]);
     expect(f.telegram.left()).toHaveLength(2);
   });
@@ -804,7 +829,7 @@ describe("/delete", () => {
     const old = f.db.prepare("INSERT INTO reports (id, created, ip, body, status, reply_to) VALUES (?, ?, '', '{}', 'new', ?)");
     for (let i = 0; i < 700; i++) old.run(`r-old${String(i).padStart(6, "0")}`, START, ANNA);
     await pavlo("/delete", { topic: topicOf(ANNA) });
-    expect(lastText()).toContain("all 701 messages");
+    expect(lastText()).toContain("all 701 reports");
     await press("Delete everything");
     expect(toast()).toBe(NOT_YET);
     for (let h = 1; h < 8; h++) await run(h / 24);

@@ -164,7 +164,7 @@ const WARNING =
 
 const NOT_SHOWN = "Telegram did not show the issue. Try again.";
 const UNKNOWN = "We don't know if GitHub made the issue. Look on GitHub before you press again.";
-const UNFINISHED = "This issue is not finished. If it is not on GitHub, try again in an hour.";
+const UNFINISHED = "We already asked GitHub to make this issue. If it is not on GitHub, try again in an hour.";
 
 const stored = (): Report => {
   const read = readReport(sent);
@@ -277,7 +277,7 @@ describe("Pavlo reads the issue before it is public", () => {
     f.github.refuses = true;
     await press(data);
     expect(row()).toEqual({ status: "new", issue: null });
-    expect(f.telegram.last("answerCallbackQuery").body.text).toBe("GitHub said no. Check the token.");
+    expect(f.telegram.last("answerCallbackQuery").body.text).toBe("GitHub refused the issue. Check if the GitHub token is still valid, and then press again.");
     f.github.refuses = false;
     await press(data);
     expect(row().status).toBe("issue");

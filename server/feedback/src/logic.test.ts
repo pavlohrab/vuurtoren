@@ -285,7 +285,7 @@ describe("feedback delivery", () => {
       } else {
         expect(url).toMatch(/sendDocument$/);
         const upload = message.body as FormData;
-        expect(upload.get("caption")).toContain(`${opening}\n\nFull report attached.`);
+        expect(upload.get("caption")).toContain(`${opening}\n\nThe full report is in the file.`);
         expect(upload.get("caption")).not.toContain("aaaa");
         const attachment = upload.get("document") as File;
         expect(await attachment.text()).toContain(text);

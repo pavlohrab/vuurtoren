@@ -1,15 +1,15 @@
 # Feedback Worker (issue.vuurtoren.app)
 
-The app's feedback button sends reports here. Each one is stored for 90 days, at Cloudflare and in
-your Telegram, where it comes with **Make issue** and **Done**. If you reply to the message in
-Telegram, the tester sees your reply in the app.
+The app's feedback button sends reports here. Each one is stored for up to 90 days, at Cloudflare and
+in your Telegram, where it comes with **Make issue** and **Done**. If you answer in Telegram, the
+sender sees your answer in the app. **Done** takes the buttons away.
 
 **Make issue** shows you the exact GitHub issue. It becomes public only when you press **Make it
 public** under it. **Write it myself** opens an empty new issue on GitHub, and **Cancel** takes the
 buttons away. A long issue comes as a file. The issue holds the text or the voice note as text,
 the app version, the kind of device, the errors and the name of the screen. In an error, we leave
 out quoted words and what follows `/home/`, `/Users/`, `/media/`, `/Volumes/` or a drive letter. An
-address in an error keeps its host. In the body, the text of the tester is in a code block, so an
+address in an error keeps its host. In the body, the text of the sender is in a code block, so an
 @name in it notifies nobody. The title is taken from that text and is not in a code block.
 
 It runs on Cloudflare's free plan: a Worker, one D1 database, one R2 bucket for the screenshots and
@@ -56,7 +56,7 @@ You need `npx wrangler login` with the Cloudflare account that has vuurtoren.app
 
 ## One topic per tester
 
-Each tester gets their own topic in a Telegram group, and what you write in that topic goes back
+Each sender gets their own topic in a Telegram group, and what you write in that topic goes back
 to their app. To switch it on once:
 
 1. Make a Telegram group, open its settings and turn on Topics.
@@ -67,7 +67,7 @@ to their app. To switch it on once:
 4. If the bot ever sent reports to another chat with a version that had no `/delete`, or you are
    not sure, clear the old numbers first. A message's number counts per chat, so in the new group
    the same number is another message. After it, each sender gets a new topic with the next report.
-   What you write in an old topic no longer reaches the tester. Delete the old messages in Telegram
+   What you write in an old topic no longer reaches the sender. Delete the old messages in Telegram
    yourself.
    ```sh
    npx wrangler d1 execute vuurtoren-feedback --remote --command "UPDATE reports SET tg_message = NULL; UPDATE testers SET topic = NULL"
@@ -83,12 +83,12 @@ report.
 
 Every hour the server deletes what is old:
 
-- In Telegram, the messages of reports, of the form on the site and your answers after 89 days. That
-  is one day early, so that an hour in which Telegram refuses does not go past 90 days. A preview of
-  an issue goes with its report.
-- At Cloudflare, reports, files, answers and form messages after 90 days.
-- The topic, the name and the number of a sender, when the last report is 90 days old and you wrote
-  nothing in the topic in that time.
+- In Telegram, it deletes reports, form messages and your answers after 89 days. This is one day
+  early, so that they are gone within 90 days even if Telegram refuses for a few hours. A preview of
+  an issue is deleted with its report.
+- At Cloudflare, it deletes reports, files, answers and form messages after 90 days.
+- It deletes the topic, the name and the number of a sender when the last report is 90 days old and
+  you wrote nothing in the topic in that time.
 
 The bot has to be an admin of a group with "Manage topics" and "Delete messages". Only there a bot
 can delete messages that are older than two days. In a private chat they stay until you delete them,
@@ -101,13 +101,14 @@ takes a few hours.
 ### /delete
 
 Someone can ask us to delete everything. Write `/delete` in the topic of that sender. In a chat
-without topics, write it as an answer to a report. The bot says what goes, and it deletes only when
+without topics, write it as a reply to a report. The bot says what goes, and it deletes only when
 you press **Delete everything**. Then the reports, files, answers, messages in Telegram, the topic
-and the name are deleted at once. A sender who wrote again after the question gets a new question,
-so nothing goes that you did not read about.
+and the name are deleted at once. If something is left, the server tries again every hour. If the
+sender wrote again after the question, the bot asks you again, so nothing is deleted that you did not
+read about.
 
 For the form on the site, write `/delete name@example.org` in the General topic. Capitals make no
-difference. Two devices of one person are two senders, so write `/delete` in both topics.
+difference.
 
 The bot can't delete a public issue. It gives you the links, and you delete those on GitHub.
 
@@ -132,8 +133,8 @@ off.
 
 ## If someone abuses it
 
-Each address can send 20 reports an hour (`LIMITS.perHour` in `src/logic.ts`). If a key gets misused, set a new `APP_KEY`, and older
-builds get "Update Vuurtoren" when they send feedback.
+Each address can send 20 reports an hour (`LIMITS.perHour` in `src/logic.ts`). If a key gets misused, set a new `APP_KEY`.
+Older builds then read "This version of Vuurtoren can't send feedback. Update it."
 
 ## Tests
 
