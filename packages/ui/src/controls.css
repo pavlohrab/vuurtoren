@@ -134,3 +134,23 @@ label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
     color: HighlightText;
   }
 }
+
+/* A setting row's label (element 16). */
+label:has(> .k-switch-box) .k-control-label,
+.k-setting .k-control-label {
+  font-weight: 500;
+}
+/* At large text a long word breaks and does not run off the page. */
+.k-control-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Forced colors paint a field that is off like one that is on: the system's gray says it. The
+   doubled pseudo-class puts this over the 0.5.0 field's own edge (look050.css). */
+@media (forced-colors: active) {
+  :root :is(.k-input, .k-textarea, .k-select-trigger):disabled:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

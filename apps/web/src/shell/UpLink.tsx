@@ -31,7 +31,7 @@ export const UpLink = ((props: Props) => {
  * UpLink's move for a button that goes up a level after its work: history back when the entry
  * before is the target, else a replace that slides back.
  */
-export function useGoUp(): (to: "/") => void {
+export function useGoUp(): (to: "/" | "/library") => void {
   const router = useRouter();
   return (to) => {
     if (previousHref(router.history) === router.buildLocation({ to }).href) router.history.back();

@@ -50,10 +50,66 @@ export function SyncStoppedLine() {
   );
 }
 
+/** What works in a degraded way, with what can be done about it. */
+function DegradedList({
+  entries,
+  onLeave,
+}: {
+  entries: readonly DegradedEntry[];
+  onLeave: () => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <>
+      <ul className="degraded-list">
+        {entries.map((e) => (
+          <li key={e.source}>
+            <strong>{SOURCE_LABEL[e.source]}</strong>
+            <span>{e.message}</span>
+            <span className="degraded-meta">
+              since {time(e.since)}
+              {e.detail ? ` · ${e.detail}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {/* A stopped sync is fixed in Your devices, because trying again does not help. */}
+      {entries.some((e) => e.stopped) ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            onLeave();
+            void openDevices(navigate);
+          }}
+        >
+          Open Your devices
+        </Button>
+      ) : null}
+      {entries.some((e) => !e.stopped) ? (
+        <Button size="sm" variant="secondary" onClick={retryDegraded}>
+          Try again
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/** The same in the phone's More sheet, under its words "Limited features". */
+export function DegradedSection({ onLeave }: { onLeave: () => void }) {
+  const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
+  if (entries.length === 0) return null;
+  return (
+    <section className="more-degraded" aria-labelledby="more-degraded-h">
+      <h2 id="more-degraded-h">Limited features</h2>
+      <DegradedList entries={entries} onLeave={onLeave} />
+    </section>
+  );
+}
+
 /** The shared degraded signal: a quiet top-bar button with a details popover. */
 export function DegradedIndicator() {
   const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
-  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const first = entries[0];
   if (!first) return null;
@@ -77,36 +133,7 @@ export function DegradedIndicator() {
         </Button>
       }
     >
-      <ul className="degraded-list">
-        {entries.map((e) => (
-          <li key={e.source}>
-            <strong>{SOURCE_LABEL[e.source]}</strong>
-            <span>{e.message}</span>
-            <span className="degraded-meta">
-              since {time(e.since)}
-              {e.detail ? ` · ${e.detail}` : ""}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {/* A stopped sync is fixed in Your devices, because trying again does not help. */}
-      {entries.some((e) => e.stopped) ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            setOpen(false);
-            void openDevices(navigate);
-          }}
-        >
-          Open Your devices
-        </Button>
-      ) : null}
-      {entries.some((e) => !e.stopped) ? (
-        <Button size="sm" variant="secondary" onClick={retryDegraded}>
-          Try again
-        </Button>
-      ) : null}
+      <DegradedList entries={entries} onLeave={() => setOpen(false)} />
     </Popover>
   );
 }

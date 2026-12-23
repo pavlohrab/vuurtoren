@@ -15,7 +15,7 @@ function setup(native: boolean) {
   return { services, user: userEvent.setup() };
 }
 
-describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
+describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
   it("moves a connected learner from Anki to Vuurtoren", async () => {
     const { services, user } = setup(false);
     await user.click(await screen.findByRole("button", { name: "Move from Anki to Vuurtoren" }));
@@ -123,10 +123,11 @@ describe("Settings → Your words: cards", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/27 reviews kept/)).toBeVisible();
   });
 
-  it("has no hint under New words a day", async () => {
-    setup(true);
-    expect(await screen.findByRole("heading", { name: "New words a day" })).toBeVisible();
-    expect(screen.queryByText(/How many new words/)).toBeNull();
+  it("has Minutes a day in place of New words a day, also with no deck yet", async () => {
+    const { services } = setup(true);
+    vi.spyOn(services, "nativeDecks").mockResolvedValue([]);
+    expect(await screen.findByRole("slider", { name: "Minutes a day, at most" })).toBeVisible();
+    expect(screen.queryByText("New words a day")).toBeNull();
   });
 
   it("has no New per day and no Reviews a day, and Target recall stays", async () => {

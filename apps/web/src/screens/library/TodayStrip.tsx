@@ -1,5 +1,5 @@
 /**
- * Today, on top of Read: the text to continue (or a story at the learner's level to start with)
+ * Today's page: the text to continue (or a story at the learner's level to start with)
  * as one card with the page's primary button, and what is due today in Words as one row. Its
  * heading is for screen readers only. "Finish setting up" sits above it while there is no language profile.
  */
@@ -209,7 +209,7 @@ function TodayRow() {
       {today.native ? (
         <Link
           to="/review"
-          search={{ from: "read" }}
+          search={{ from: "today" }}
           className="today-tile"
           {...(cards ? { "data-due": "" } : {})}
         >
@@ -224,15 +224,24 @@ function TodayRow() {
       ) : null}
       <Link
         to="/practice"
-        search={{ from: "read" }}
+        search={{ from: "today" }}
         className="today-tile"
-        {...(exercises > 0 ? { "data-due": "" } : {})}
+        {...(exercises ? { "data-due": "" } : {})}
       >
         <span className="today-tile-n">
-          {exercises > 0 ? fmt(exercises) : <Check size={20} aria-hidden />}
+          {exercises === undefined ? (
+            // Still being counted: the place of a number like 10.
+            <span className="k-skeleton" style={{ color: "transparent" }} aria-hidden>
+              10
+            </span>
+          ) : exercises > 0 ? (
+            fmt(exercises)
+          ) : (
+            <Check size={20} aria-hidden />
+          )}
         </span>{" "}
         <span className="today-tile-l">
-          {exercises > 0
+          {exercises !== 0
             ? exercises === 1
               ? "exercise today"
               : "exercises today"

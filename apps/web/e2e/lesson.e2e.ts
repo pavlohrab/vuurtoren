@@ -1,0 +1,782 @@
+/** Lesson's browser tests. */
+import { type Locator, type Page, expect, test } from "@playwright/test";
+import { WIDTHS, finishAll, holdNext, still, demoLesson, holdRoll } from "./motionStills.js";
+import { SIZES } from "./phoneSupport.js";
+import { finishOnboarding } from "./onboarding.js";
+import { fakeAnki } from "./fakeAnki.js";
+import { fakeNlp } from "./fakeNlp.js";
+
+test("G11: the lesson count rolls to the next number (412)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true })),
+  );
+  const choice = await demoLesson(page);
+  await expect(page.getByText(/^1 of \d+$/)).toHaveCount(1);
+  await choice.click();
+  await finishAll(page);
+  await holdRoll(page, ".practice-count", 150, () => page.locator(".ex-continue").click());
+  await still(page, info, "g11-count-412");
+  await finishAll(page);
+  await expect(page.getByText(/^2 of \d+$/)).toHaveCount(1);
+});
+
+/** Practice's Movement setting, before the page loads. */
+const movement = (page: Page, on: boolean) =>
+  page.addInitScript(
+    (m) => localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: m })),
+    on,
+  );
+
+/** Every animation that starts under `selectors` while `act` runs and `ms` after it (colors left out). */
+async function animationsDuring(
+  page: Page,
+  selectors: string,
+  ms: number,
+  act: () => Promise<void>,
+): Promise<string[]> {
+  await page.evaluate(
+    ([sel, total]) => {
+      const w = window as unknown as { __during?: Promise<string[]> };
+      const seen = new WeakSet(document.getAnimations());
+      w.__during = new Promise((done) => {
+        const out = new Set<string>();
+        const t0 = performance.now();
+        const look = () => {
+          for (const a of document.getAnimations()) {
+            const target = (a.effect as KeyframeEffect | null)?.target;
+            if (seen.has(a) || !target?.closest(sel)) continue;
+            // A color that changes is not movement.
+            const prop = (a as CSSTransition).transitionProperty;
+            if (prop && /color$/.test(prop)) continue;
+            out.add(
+              `${target.className}: ${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "waapi"}`,
+            );
+          }
+          if (performance.now() - t0 < total) requestAnimationFrame(look);
+          else done([...out]);
+        };
+        look();
+      });
+    },
+    [selectors, ms] as const,
+  );
+  await act();
+  return page.evaluate(() => (window as unknown as { __during: Promise<string[]> }).__during);
+}
+
+for (const w of WIDTHS) {
+  test(`G5 G9: the band rises and the bar scales (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    const choice = await demoLesson(page);
+    await finishAll(page);
+    const bar = page.locator(".practice-top .ex-progress-bar");
+    await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "on");
+    await expect(bar).toHaveCSS("transition-property", "transform");
+    await expect(bar).toHaveCSS("transition-duration", "0.3s");
+    const width = await bar.evaluate((el) => getComputedStyle(el).width);
+    await holdNext(page, ".practice-card .ex-strip", 150, () => choice.click());
+    const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    // The bar moves by scale: its box keeps its width.
+    expect(await bar.evaluate((el) => getComputedStyle(el).width)).toBe(width);
+    await still(page, info, `g9-step-${w}`);
+    await finishAll(page);
+  });
+}
+
+test("G9: with Movement off nothing in the lesson moves on an answer (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await movement(page, false);
+  await demoLesson(page);
+  await expect(page.locator(".practice-top")).toHaveAttribute("data-motion", "off");
+  await expect(page.getByRole("button", { name: "1 canal" })).toBeVisible();
+  await finishAll(page);
+  // Key 1 answers without a press, so only what the answer starts is counted.
+  const moved = await animationsDuring(page, ".practice-card, .practice-top", 600, () =>
+    page.keyboard.press("1"),
+  );
+  await expect(page.locator(".ex-strip--right")).toBeVisible();
+  expect(moved).toEqual([]);
+});
+
+/** A demo lesson of one sentence to build: "De fiets is rood." from rood, is, De, fiets. */
+async function demoScramble(page: Page): Promise<{ pool: Locator; built: Locator }> {
+  await page.goto("/?demo");
+  await page.goto("/practice?words=fiets&start=1&demo");
+  const pool = page.getByRole("group", { name: "Words" });
+  await expect(pool).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  return { pool, built: page.getByLabel("Your sentence") };
+}
+
+const centre = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+
+for (const w of WIDTHS) {
+  test(`G3 G4: tiles fly from their place (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    const { pool, built } = await demoScramble(page);
+    const home = await centre(pool.getByRole("button", { name: "De" }));
+    await holdNext(page, ".ex-built", 0, () => pool.getByRole("button", { name: "De" }).click());
+    // At its start the placed tile is where it was in the pool.
+    const start = await centre(built.getByRole("button", { name: "De" }));
+    expect(Math.abs(start.x - home.x)).toBeLessThan(2);
+    expect(Math.abs(start.y - home.y)).toBeLessThan(2);
+    // It flies over the pool, not under its empty place.
+    const top = await page.evaluate(
+      ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".ex-built"),
+      home,
+    );
+    expect(top).toBe(true);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.currentTime = 100;
+    });
+    await still(page, info, `g3-tile-${w}`);
+    // Tapped again mid-flight, it turns round from where it is (no jump).
+    const mid = await centre(built.getByRole("button", { name: "De" }));
+    await holdNext(page, ".ex-pieces", 0, () => built.getByRole("button", { name: "De" }).click());
+    const back = await centre(pool.getByRole("button", { name: "De" }));
+    expect(Math.abs(back.x - mid.x)).toBeLessThan(2);
+    expect(Math.abs(back.y - mid.y)).toBeLessThan(2);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.currentTime = 100;
+    });
+    await still(page, info, `g4-back-${w}`);
+    await finishAll(page);
+    await expect(built.getByRole("button")).toHaveCount(0);
+    await expect(pool.getByRole("button", { name: "De" })).toHaveCSS("transform", "none");
+  });
+}
+
+test("G3: with Movement off a placed tile does not fly (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await movement(page, false);
+  const { pool } = await demoScramble(page);
+  const moved = await animationsDuring(page, ".practice-card", 400, () => page.keyboard.press("3"));
+  await expect(page.getByLabel("Your sentence").getByRole("button", { name: "De" })).toBeVisible();
+  expect(moved).toEqual([]);
+  await expect(pool.getByRole("button", { name: "De" })).toBeDisabled();
+});
+
+/** Does `act`, then holds every running animation `ms` in once a CSS animation called `name` starts. */
+async function holdAnimation(page: Page, name: string, ms: number, act: () => Promise<void>) {
+  const held = page.evaluate(
+    ([n, t]) =>
+      new Promise<void>((done) => {
+        const look = () => {
+          const all = document.getAnimations();
+          if (!all.some((a) => (a as CSSAnimation).animationName === n))
+            return void requestAnimationFrame(look);
+          for (const a of all) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [name, ms] as const,
+  );
+  await act();
+  await held;
+}
+
+// The demo has no pairs exercise; a wrong choice plays the same shake (`.ex-choice--wrong` and
+// `.ex-pair--miss` share the rule), and motionCss.test.ts pins the pairs' rule.
+for (const w of WIDTHS) {
+  test(`G8: a miss shakes once (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    await demoLesson(page);
+    await finishAll(page);
+    const wrong = page.getByRole("button", { name: "2 garden" });
+    await holdAnimation(page, "practice-shake", 60, () => wrong.click());
+    const x = await wrong.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
+    expect(x).toBeLessThan(0);
+    expect(x).toBeGreaterThanOrEqual(-4);
+    await still(page, info, `g8-miss-${w}`);
+    const shake = await wrong.evaluate((el) =>
+      el
+        .getAnimations()
+        .map((a) => [
+          a.effect?.getComputedTiming().duration,
+          a.effect?.getComputedTiming().iterations,
+        ]),
+    );
+    expect(shake).toContainEqual([300, 1]);
+  });
+}
+
+test("G8: under reduced motion a miss does not move (412)", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await movement(page, true);
+  await demoLesson(page);
+  const wrong = page.getByRole("button", { name: "2 garden" });
+  // Key 2 answers once the exercise is on screen.
+  await expect(wrong).toBeVisible();
+  await page.keyboard.press("2");
+  await expect(wrong).toHaveClass(/ex-choice--wrong/);
+  await page.waitForTimeout(60);
+  await expect(wrong).toHaveCSS("transform", "none");
+});
+
+for (const w of WIDTHS) {
+  test(`G14 G17: a still Continue and the lesson end (${w})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
+    await movement(page, true);
+    await page.goto("/?demo");
+    await page.goto("/practice?words=gracht&start=1&demo");
+    await page.getByRole("button", { name: "1 canal" }).click();
+    const cont = page.locator(".ex-strip--right .ex-continue");
+    await expect(cont).toBeVisible();
+    await page.waitForTimeout(900);
+    expect(await cont.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+    expect(await cont.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await still(page, info, `g14-continue-${w}`);
+    await cont.click();
+    const ring = page.locator(".done-ring").first();
+    await expect(ring).toBeVisible();
+    await page.waitForTimeout(900);
+    await expect(page.locator(".done-ring i")).toHaveCount(0);
+    await still(page, info, `g17-end-${w}`);
+  });
+}
+
+for (const size of SIZES) {
+  test.describe(`phone ${size.width}px`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+    test("a lesson's End session and count are not under the top bar", async ({ page }) => {
+      test.setTimeout(120_000);
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      // A word studied while reading gives the first lesson something to ask.
+      await page
+        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
+        .first()
+        .click();
+      await page
+        .locator(".inspector-panel")
+        .getByRole("button", { name: /^Learn “/ })
+        .last()
+        .click();
+      await page.getByRole("button", { name: /Close the word panel/ }).click();
+      await page.goto("/practice");
+      await page.getByRole("button", { name: "Start" }).first().click();
+      const end = page.getByRole("button", { name: "End session" });
+      await expect(end).toBeVisible();
+      await expect(page.locator(".practice-count")).toBeVisible();
+      // A new route fades in through a view transition, and while it runs the page takes no tap.
+      // Start changes the route twice, and the lesson can show before the second fade ends.
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.matches(":active-view-transition")),
+        )
+        .toBe(false);
+      for (const loc of [end, page.locator(".practice-count")]) {
+        const hit = await loc.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return top !== null && el.contains(top);
+        });
+        expect(hit).toBe(true);
+      }
+    });
+  });
+}
+
+/* ---------- The parts that a lesson and Review share, on the gallery (/elements) ---------- */
+
+const FRAMES = [
+  { width: 412, height: 915, touch: true },
+  { width: 360, height: 780, touch: true },
+  { width: 320, height: 640, touch: true },
+  { width: 1440, height: 900, touch: false },
+  { width: 1280, height: 800, touch: false },
+  { width: 1024, height: 768, touch: false },
+  { width: 1440, height: 540, touch: false },
+];
+
+/** Opens one state of the frame. A build without VITE_ELEMENTS=1 has no gallery to measure. */
+async function openFrame(page: Page, state: string): Promise<Locator> {
+  await page.goto("/elements?demo");
+  const button = page.getByRole("button", { name: state, exact: true });
+  const none = page.getByRole("heading", { level: 1 });
+  await expect(button.or(none).first()).toBeVisible({ timeout: 20_000 });
+  test.skip(
+    (await page.locator("[data-gallery]").count()) === 0,
+    "the gallery is in a build with VITE_ELEMENTS=1 only",
+  );
+  await button.click();
+  const frame = page.getByRole("region", { name: state, exact: true });
+  await expect(frame).toBeVisible();
+  await finishAll(page);
+  return frame;
+}
+const box = async (l: Locator) => (await l.boundingBox())!;
+
+for (const { width, height, touch } of FRAMES) {
+  test.describe(`the frame at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("×, the bar, the task and the sheet have their sizes and places", async ({ page }) => {
+      const frame = await openFrame(page, "A wrong answer");
+      const close = await box(frame.getByRole("button", { name: "Close the lesson" }));
+      expect([close.width, close.height]).toEqual([44, 44]);
+      expect((await box(frame.getByRole("progressbar"))).height).toBe(6);
+      const whole = await box(frame);
+      expect([whole.y, whole.height]).toEqual([0, height]);
+      expect((await box(frame.locator("[data-task]"))).y).toBeCloseTo(228, 0);
+
+      const column = await box(frame.locator(".k-lesson-column"));
+      const sheet = await box(frame.locator(".k-result"));
+      for (const b of [column, sheet]) {
+        expect(b.width).toBe(Math.min(width, 640));
+        expect(b.x).toBe((width - b.width) / 2);
+      }
+      expect(height - (sheet.y + sheet.height)).toBe(width >= 700 ? 40 : 0);
+      expect(await frame.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    });
+
+    test("the four answers fit, with keys for a mouse and arrows for a finger", async ({
+      page,
+    }) => {
+      const frame = await openFrame(page, "Review, the answer");
+      const rates = frame.locator(".k-rate");
+      await expect(rates).toHaveCount(4);
+      const boxes = await Promise.all((await rates.all()).map(box));
+      for (const b of boxes) {
+        expect(b.width).toBeGreaterThanOrEqual(44);
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.y + b.height).toBeLessThanOrEqual(height);
+      }
+      expect(new Set(boxes.map((b) => b.y)).size).toBe(width === 320 ? 2 : 1);
+      await expect(rates.first().locator("kbd")).toBeVisible({ visible: !touch });
+      await expect(rates.first().locator("svg")).toBeVisible({ visible: touch });
+    });
+  });
+}
+
+/** Text at twice its size, as Android's own setting makes it: the letters grow, the boxes do not. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".k-lesson, .k-lesson *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
+  });
+
+for (const state of ["A wrong answer", "A task", "Review, the answer"]) {
+  test.describe("320 x 640 with text at 200%", () => {
+    test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+    test(`${state}: the content scrolls and the buttons stay`, async ({ page }) => {
+      const frame = await openFrame(page, state);
+      await doubleText(page);
+      const actions = frame.locator(
+        ":is(.k-lesson-pinned, .k-result-actions) button:not([hidden])",
+      );
+      const seen = async () => {
+        for (const b of await Promise.all((await actions.all()).map(box))) {
+          expect(b.y).toBeGreaterThanOrEqual(0);
+          expect(b.y + b.height).toBeLessThanOrEqual(640);
+          expect(b.x + b.width).toBeLessThanOrEqual(320);
+        }
+      };
+      await seen();
+      const scroll = frame.locator(".k-lesson-scroll");
+      const room = await scroll.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+        return { high: el.clientHeight, over: el.scrollWidth - el.clientWidth, at: el.scrollTop };
+      });
+      expect(room.high).toBeGreaterThanOrEqual(120);
+      expect(room.at).toBeGreaterThan(0);
+      expect(room.over).toBe(0);
+      await seen();
+    });
+  });
+}
+
+test("the frame: Esc leaves and the focus goes back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const frame = await openFrame(page, "A right answer");
+  await page.keyboard.press("Escape");
+  await expect(frame).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "A right answer" })).toBeFocused();
+});
+
+test("the answered card keeps its size as it flies away", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const frame = await openFrame(page, "Review, the answer");
+  const sizes = await frame.evaluate((el) => {
+    const card = el.querySelector<HTMLElement>('[data-swipe-card="xy"]')!;
+    const of = (c: HTMLElement) => [c.offsetWidth, c.offsetHeight, getComputedStyle(c).fontSize];
+    const before = of(card);
+    el.querySelector<HTMLElement>(".k-rate")!.click();
+    return { before, copy: of(document.querySelector<HTMLElement>(".k-swipe-copy")!) };
+  });
+  expect(sizes.copy).toEqual(sizes.before);
+});
+
+for (const colorScheme of ["light", "dark"] as const)
+  test(`the frame: Continue is green after a right answer only, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    const fill = async (state: string) => {
+      const frame = await openFrame(page, state);
+      const own = await frame.locator(".k-result .k-btn--primary").evaluate((el) => {
+        const probe = el.appendChild(document.createElement("i"));
+        const token = (name: string) => {
+          probe.style.color = `var(${name})`;
+          return getComputedStyle(probe).color;
+        };
+        const { backgroundColor, color } = getComputedStyle(el);
+        const all = {
+          fill: backgroundColor,
+          text: color,
+          green: token("--success"),
+          amber: token("--accent"),
+          paper: token("--sheet"),
+        };
+        probe.remove();
+        return all;
+      });
+      return own;
+    };
+    const right = await fill("A right answer");
+    expect([right.fill, right.text]).toEqual([right.green, right.paper]);
+    // Decision 243: the sheet is light green too. A muted line is added, since a sheet may hold one.
+    const sheet = await page.locator(".k-result").evaluate(SHEET_COLORS);
+    expect(sheet.own).toEqual(sheet.green);
+    for (const ratio of sheet.texts) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(sheet.button).toBeGreaterThanOrEqual(3);
+    const wrong = await fill("A wrong answer");
+    expect(wrong.fill).toBe(wrong.amber);
+    const plain = await page.locator(".k-result").evaluate(SHEET_COLORS);
+    expect(plain.own).toEqual(plain.plain);
+  });
+
+/**
+ * In the page: the sheet's own colors, the ones of decision 243 and the plain ones, the contrast
+ * of each of its texts, and of its button against the sheet.
+ */
+function SHEET_COLORS(sheet: Element) {
+  const muted = sheet.querySelector(".k-result-text")!.appendChild(document.createElement("p"));
+  muted.className = "k-hint";
+  muted.textContent = "muted";
+  const probe = sheet.appendChild(document.createElement("i"));
+  const colors = (background: string, edge: string) => {
+    probe.style.cssText = `background: ${background}; border-top: 1px solid ${edge}`;
+    const s = getComputedStyle(probe);
+    return [s.backgroundColor, s.borderTopColor];
+  };
+  const green = colors(
+    "color-mix(in srgb, var(--success) 14%, var(--surface-2))",
+    "color-mix(in srgb, var(--success) 45%, var(--line-strong))",
+  );
+  const plain = colors("var(--surface-2)", "var(--line-strong)");
+  probe.remove();
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const light = (color: string) => {
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const style = getComputedStyle(sheet);
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  const button = sheet.querySelector(".k-btn--primary")!;
+  const fill = getComputedStyle(button).backgroundColor;
+  const texts = [...sheet.querySelectorAll(".k-result-text *")].map((el) =>
+    ratio(getComputedStyle(el).color, style.backgroundColor),
+  );
+  texts.push(ratio(getComputedStyle(button).color, fill));
+  const own = [style.backgroundColor, style.borderTopColor];
+  const sides = [style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+  muted.remove();
+  return { own, green, plain, sides, texts, button: ratio(fill, style.backgroundColor) };
+}
+
+test("the frame: on a computer the green sheet's edge is green all round", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openFrame(page, "A right answer");
+  const sheet = await page.locator(".k-result").evaluate(SHEET_COLORS);
+  expect(sheet.sides).toEqual([sheet.green[1], sheet.green[1], sheet.green[1]]);
+});
+
+test("a disabled row's arrow does not move under the mouse", async ({ page }) => {
+  await openFrame(page, "A task");
+  await page.keyboard.press("Escape");
+  const rows = page.locator("button.k-rowlink");
+  const off = rows.and(page.locator("[aria-disabled]:not([aria-busy])"));
+  await off.first().hover();
+  await finishAll(page);
+  await expect(off.first().locator(".k-row-go")).toHaveCSS("transform", "none");
+  const on = rows.and(page.locator(":not([aria-disabled])")).filter({ has: page.locator("svg") });
+  await on.first().hover();
+  await finishAll(page);
+  await expect(on.first().locator(".k-row-go")).not.toHaveCSS("transform", "none");
+});
+
+/** The frame's scroll, in px from its top. */
+const scrolled = (frame: Locator) =>
+  frame.locator(".k-lesson-scroll").evaluate((el) => el.scrollTop);
+const toEnd = (frame: Locator) =>
+  frame.locator(".k-lesson-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+
+/** A swipe with the mouse, far enough to decide. */
+async function swipeRight(page: Page, frame: Locator) {
+  const at = await box(frame.locator(".k-lesson-scroll"));
+  const [x, y] = [at.x + at.width / 2 - 60, at.y + at.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 150, y, { steps: 6 });
+  await page.mouse.up();
+}
+
+for (const { width, height, large } of [
+  { width: 412, height: 915, large: false },
+  { width: 320, height: 640, large: true },
+])
+  test(`the next card starts at its top, and an answer moves nothing (${width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const frame = await openFrame(page, "Review, a card");
+    if (large) await doubleText(page);
+    else await page.addStyleTag({ content: "[data-swipe-card='xy'] { min-height: 1400px }" });
+    const card = frame.locator("[data-swipe-card]");
+    const next = async (act: () => Promise<void>) => {
+      await page.waitForTimeout(350);
+      await act();
+      await expect(frame.locator("[data-answer]")).toHaveCount(0);
+      await expect(card).toHaveCSS("transform", "none");
+      expect(await scrolled(frame)).toBe(0);
+    };
+
+    await toEnd(frame);
+    const before = await scrolled(frame);
+    expect(before).toBeGreaterThan(40);
+    await page.waitForTimeout(350);
+    await frame.getByRole("button", { name: /Show answer/ }).click();
+    await expect(frame.locator("[data-answer]")).toBeAttached();
+    expect(await scrolled(frame)).toBe(before);
+    await next(() => frame.getByRole("button", { name: /^Good/ }).click());
+
+    // A swipe on the question: `held` is false before and after it.
+    await toEnd(frame);
+    expect(await scrolled(frame)).toBeGreaterThan(40);
+    await next(() => swipeRight(page, frame));
+  });
+
+test("a result sheet that opens does not move the task (320, 200%)", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const frame = await openFrame(page, "A task");
+  await doubleText(page);
+  await toEnd(frame);
+  const before = await scrolled(frame);
+  expect(before).toBeGreaterThan(40);
+  await page.waitForTimeout(350);
+  await frame.getByRole("button", { name: /Check/ }).click();
+  await expect(frame.locator(".k-result")).toBeVisible();
+  await finishAll(page);
+  expect(await scrolled(frame)).toBe(before);
+});
+
+for (const { width, height } of [
+  { width: 412, height: 915 },
+  { width: 1440, height: 900 },
+])
+  test(`the answered card flies off over the frame (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const frame = await openFrame(page, "Review, the answer");
+    // The copy takes no press and is inert, so it is made findable as it comes onto the page.
+    await page.evaluate(() => {
+      const w = window as unknown as { __onTop?: boolean };
+      new MutationObserver((_, seen) => {
+        const copy = document.querySelector<HTMLElement>(".k-swipe-copy");
+        if (!copy) return;
+        seen.disconnect();
+        copy.inert = false;
+        copy.style.pointerEvents = "auto";
+        const r = copy.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        w.__onTop = copy.contains(hit);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await swipeRight(page, frame);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __onTop?: boolean }).__onTop))
+      .toBe(true);
+  });
+
+test("with no frame a flying card keeps its place under the tabs", async ({ page }) => {
+  await openFrame(page, "A task");
+  await page.keyboard.press("Escape");
+  const layer = await page.evaluate(() => {
+    const copy = document.body.appendChild(document.createElement("div"));
+    copy.className = "k-swipe-copy";
+    const at = getComputedStyle(copy).zIndex;
+    copy.remove();
+    return at;
+  });
+  expect(layer).toBe("auto");
+});
+
+test("the frame: under reduced motion the sheet fades and the bar jumps", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const frame = await openFrame(page, "A right answer");
+  await expect(frame.locator(".k-result")).toHaveCSS("animation-name", "k-appear");
+  await expect(frame.locator(".k-result")).toHaveCSS("animation-duration", "0.15s");
+  const bar = await frame
+    .getByRole("progressbar")
+    .evaluate((el) => getComputedStyle(el, "::before").transitionDuration);
+  expect(parseFloat(bar)).toBeLessThan(0.01);
+});
+
+const REVIEW_FRAMES = FRAMES.filter((f) => [412, 1440].includes(f.width) && f.height > 800);
+
+for (const { width, height, touch } of REVIEW_FRAMES) {
+  test.describe(`Review's card at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+
+    test("the question stays when the answer comes, and the next card is in the middle", async ({
+      page,
+    }) => {
+      const frame = await openFrame(page, "Review, a card");
+      const card = frame.locator("[data-swipe-card]");
+      const room = await box(frame.locator(".k-lesson-body"));
+      const middle = (b: { y: number; height: number }) => b.y + b.height / 2;
+      const question = await box(card);
+      expect(middle(question)).toBeCloseTo(middle(room), 0);
+      await page.waitForTimeout(350);
+      await frame.getByRole("button", { name: /Show answer/ }).click();
+      await expect(frame.locator("[data-answer]")).toBeVisible();
+      const answer = await box(card);
+      expect(answer.height).toBeGreaterThan(question.height + 40);
+      expect(Math.abs(answer.y - question.y)).toBeLessThanOrEqual(0.5);
+
+      await page.waitForTimeout(350);
+      await frame.getByRole("button", { name: /^Good/ }).click();
+      await expect(frame.locator("[data-answer]")).toHaveCount(0);
+      // It rises to its place first.
+      await expect(card).toHaveCSS("transform", "none");
+      const next = await box(card);
+      expect(middle(next)).toBeCloseTo(middle(await box(frame.locator(".k-lesson-body"))), 0);
+    });
+
+    test("a dragged card makes nothing scroll or grow", async ({ page }) => {
+      const frame = await openFrame(page, "Review, the answer");
+      const card = frame.locator("[data-swipe-card]");
+      const at = await box(card);
+      await page.mouse.move(at.x + 20, at.y + 20);
+      await page.mouse.down();
+      for (const [x, y] of [
+        [200, 0],
+        [width, 0],
+        [0, 500],
+        [0, height],
+      ] as const) {
+        await page.mouse.move(at.x + 20 + x, at.y + 20 + y, { steps: 4 });
+        expect(await card.evaluate((el) => el.style.transform)).not.toBe("");
+        const grown = await frame.evaluate((el) =>
+          [document.documentElement, el, el.querySelector(".k-lesson-scroll")!].map((n) => [
+            n.scrollWidth - n.clientWidth,
+            n.scrollHeight - n.clientHeight,
+          ]),
+        );
+        expect(grown.slice(1)).toEqual([
+          [0, 0],
+          [0, 0],
+        ]);
+        expect(grown[0]![0]).toBe(0);
+      }
+      await page.mouse.move(at.x + 20, at.y + 20);
+      await page.mouse.up();
+    });
+  });
+}
+
+test.describe("Review's card in little room", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("an answer that does not fit under the question moves the card up just enough", async ({
+    page,
+  }) => {
+    const frame = await openFrame(page, "Review, a card");
+    const question = await box(frame.locator("[data-swipe-card]"));
+    await page.waitForTimeout(350);
+    await frame.getByRole("button", { name: /Show answer/ }).click();
+    await expect(frame.locator("[data-answer]")).toBeVisible();
+    const card = await box(frame.locator("[data-swipe-card]"));
+    const room = await box(frame.locator(".k-lesson-body"));
+    expect(card.y).toBeLessThan(question.y);
+    expect(card.y).toBeGreaterThan(room.y);
+    expect(card.y + card.height).toBeCloseTo(room.y + room.height, 0);
+  });
+
+  test("a finger swipes and scrolls nothing, and scrolls a card that is too long", async ({
+    page,
+  }) => {
+    const frame = await openFrame(page, "Review, the answer");
+    const scroll = frame.locator(".k-lesson-scroll");
+    const card = frame.locator("[data-swipe-card]");
+    for (const l of [frame, scroll, card]) await expect(l).toHaveCSS("touch-action", "none");
+    await doubleText(page);
+    for (const l of [scroll, card]) await expect(l).toHaveCSS("touch-action", "pan-y");
+    const cdp = await page.context().newCDPSession(page);
+    const at = await box(scroll);
+    const from = Math.round(at.y + at.height - 40);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: 160, y }],
+      });
+    await touch("touchStart", from);
+    for (let d = 10; d <= 150; d += 10) await touch("touchMove", from - d);
+    await touch("touchEnd");
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
+    await expect(card).toBeVisible();
+  });
+});
+
+test("in forced colors the answer that the card leans to is still marked", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  const frame = await openFrame(page, "Review, the answer");
+  await page.keyboard.press("Escape");
+  await expect(frame).toHaveCount(0);
+  const colors = await page.locator(".k-rate[data-lean]").evaluate((el) => {
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.cssText = "forced-color-adjust: none; color: HighlightText; background: Highlight";
+    const of = (n: Element) => [getComputedStyle(n).backgroundColor, getComputedStyle(n).color];
+    const all = { own: of(el), system: of(probe), adjust: getComputedStyle(el).forcedColorAdjust };
+    probe.remove();
+    return all;
+  });
+  expect(colors.adjust).toBe("none");
+  expect(colors.own).toEqual(colors.system);
+});
+
+test("a meter has the full width of a plain block", async ({ page }) => {
+  await openFrame(page, "A task");
+  const meter = page.getByRole("meter", { name: "Adjective endings" });
+  const { width, height } = await box(meter);
+  expect([width, height]).toEqual([300, 4]);
+});

@@ -16,7 +16,7 @@ for (const [name, size] of [
     await fakeAnki(page);
     await page.goto("/");
     await finishOnboarding(page);
-    await page.goto("/");
+    await page.goto("/library");
     await page
       .getByRole("region", { name: /^A1/ })
       .getByRole("button", { name: "De koe op de toren" })

@@ -234,3 +234,16 @@
 .k-sheet-scrim--menu[data-rm-fade][data-motion="off"][data-state="closed"] {
   animation: k-fade-out-plain var(--dur-fast) var(--ease-out) forwards;
 }
+
+/* ---------- A menu sheet's list ---------- */
+/* The sheet's own edge is the top line, and nothing follows the last row. */
+.k-sheet--menu .k-list {
+  border-top: 0;
+}
+.k-sheet--menu .k-list > li:last-child {
+  border-bottom: 0;
+}
+/* More's rows, under the 60 px of a page's rows (look050.css). */
+:root .k-sheet--menu .k-list .k-row {
+  min-height: 52px;
+}

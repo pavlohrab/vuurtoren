@@ -1192,6 +1192,62 @@ describe("what Today said and what Start asks", () => {
   });
 });
 
+describe("the count of Practice on the first opening of a day, while a sync runs", () => {
+  const ask = { size: 10, skills: [...ALL_SKILLS] };
+  const setUp = (skill: Skill, kind: string, synced: () => Promise<void>) =>
+    todaySetup({
+      starter: [],
+      events: [
+        ...["aap", "beer", "draak", "ezel"].map((key) => stateSet(key, "learning")),
+        ...Array.from({ length: 8 }, (_, i) =>
+          answered(`r${i}`, DAY0 - 2 * DAY + i, { skill, kind, due: DAY0 + i }),
+        ),
+      ],
+      deps: { synced },
+    });
+  const slow = () => new Promise<void>((done) => setTimeout(done, 300));
+
+  describe.each<[string, Skill, string]>([
+    ["verb forms", "form", "form-cloze"],
+    ["de or het", "gender", "gender"],
+  ])("8 due as %s", (_name, skill, kind) => {
+    it.each(["Today", "Practice", "Practice and Today"])(
+      "%s first: the count is the lesson that Start opens",
+      async (first) => {
+        const kit = await setUp(skill, kind, slow);
+        const day = first === "Today" ? kit.services.today() : null;
+        const counting = kit.practice.practiceOverview(ask);
+        await Promise.all([day, first === "Practice and Today" ? kit.services.today() : null]);
+        const { due } = await counting;
+        const lesson = graded(await kit.practice.startPractice({ ...ask, dueOnly: true }));
+        expect([due, lesson.length]).toEqual([8, 8]);
+        expect((await kit.practice.practiceOverview(ask)).due).toBe(8);
+        await kit.services.todayCounted();
+        const { next } = (await kit.services.today())!;
+        const { exercises } = (await kit.services.startToday())!;
+        expect(next).toMatchObject({ left: graded(exercises).length });
+      },
+    );
+  });
+
+  it("Start waits for no count, and the day's count not for that of Practice", async () => {
+    let end = () => {};
+    const synced = new Promise<void>((done) => (end = done));
+    const kit = await setUp("form", "form-cloze", () => synced);
+    let counted = false;
+    const counting = kit.practice.practiceOverview(ask).then((o) => {
+      counted = true;
+      return o;
+    });
+    await kit.practice.startPractice({ ...ask, dueOnly: true });
+    expect(counted).toBe(false);
+    end();
+    // Both at the same time come to an end.
+    const [o] = await Promise.all([counting, kit.services.todayCounted(), kit.today.dayCounted()]);
+    expect(o.due).toBe(8);
+  });
+});
+
 describe("the database calls of a look at Today", () => {
   const counted = async (o: Partial<Kit>, made: { repo?: TodayKit["repo"] }) => {
     let reads = 0;

@@ -464,7 +464,7 @@ export function ImportScreen() {
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
       if (mounted.current && router.latestLocation.pathname === "/import")
         await navigate({ to: "/read/$textId", params: { textId: id } });
-      else toast("Text added", "It is in Your texts on Read.");
+      else toast("Text added", "It is in Library.");
     } catch (e) {
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       if (e instanceof ImportCancelledError) return;
@@ -475,9 +475,9 @@ export function ImportScreen() {
       }
       // A failed live import may still have changed the library (e.g. saved before analysis).
       void qc.invalidateQueries({ queryKey: ["texts"] });
-      // Here the error stands under the form; elsewhere Your texts on Read shows it.
+      // Here the error stands under the form; elsewhere Your texts in Library shows it.
       if (!mounted.current)
-        toast("This text could not be added.", "Open it in Your texts on Read to see why.");
+        toast("This text could not be added.", "Open it in Library to see why.");
     }
   };
 
@@ -860,8 +860,8 @@ export function ImportScreen() {
     <div className="page page--list import-page">
       <PageHeader
         back={
-          <UpLink to="/">
-            <ArrowLeft size={14} aria-hidden /> Read
+          <UpLink to="/library">
+            <ArrowLeft size={14} aria-hidden /> Library
           </UpLink>
         }
         title="Add text"

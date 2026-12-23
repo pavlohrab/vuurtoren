@@ -26,7 +26,8 @@ const SHOTS: Shot[] = [
     name: "read",
     height: 900,
     open: async (page) => {
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+      await page.goto("/library");
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Stories for you" })).toBeVisible();
     },
   },

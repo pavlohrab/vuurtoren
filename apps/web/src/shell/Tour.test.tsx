@@ -33,11 +33,11 @@ vi.setConfig({ testTimeout: 40_000 });
 describe("the walkthrough", () => {
   it("is not shown unless asked; once started it steps through and ends for good", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => startTour());
     const user = userEvent.setup();
-    // It starts in the story (opened for it), then goes on to Read and Words.
+    // It starts in the story (opened for it), then goes on to Today and Words.
     expect(
       await screen.findByRole("dialog", { name: /^Tap (a word|“kerk”)$/ }, { timeout: 20000 }),
     ).toBeVisible();
@@ -47,7 +47,7 @@ describe("the walkthrough", () => {
     expect(
       await screen.findByRole(
         "dialog",
-        { name: /Word details|The sentence|Aa|Four ways|Read|Words/ },
+        { name: /Word details|The sentence|Aa|Four ways|Today|Words/ },
         { timeout: 9000 },
       ),
     ).toBeVisible();
@@ -56,9 +56,24 @@ describe("the walkthrough", () => {
     expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 20_000);
 
+  it("stays when Esc closes the command palette over it, and ends at the next Esc", async () => {
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    await screen.findByText("1 of 10", {}, { timeout: 20000 });
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).not.toBeNull());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).not.toBe("done");
+    await user.keyboard("{Escape}");
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 20_000);
+
   it("takes taps outside the bubble: the page under it never sees them", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     // Past the first step (it takes a tap on the word): a step that takes none.
     const first = await screen.findByRole(
@@ -69,7 +84,7 @@ describe("the walkthrough", () => {
     await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
     const plain = await screen.findByRole(
       "dialog",
-      { name: /Word details|The sentence|Aa|Four ways|Read/ },
+      { name: /Word details|The sentence|Aa|Four ways|Today/ },
       { timeout: 9000 },
     );
     const name = document.getElementById("tour-title")?.textContent ?? "";
@@ -121,7 +136,7 @@ describe("the walkthrough", () => {
       .mockImplementation((id) => slow.then(() => getReading(id)));
     const history = createMemoryHistory({ initialEntries: ["/"] });
     render(<App services={services} history={history} />);
-    await screen.findByRole("heading", { level: 1, name: "Read" });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     act(() => startTour());
     await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 9000 });
     // A step without its target is passed over after 3 s. The story's are not missing yet.
@@ -133,10 +148,10 @@ describe("the walkthrough", () => {
     expect(history.location.pathname).toMatch(/^\/read\//);
   }, 30_000);
 
-  it("goes through the reader to Read and Words and ends on Practice; Read is the mode again", async () => {
+  it("goes through the reader to Today and Words and ends on Practice; Read is the mode again", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
@@ -173,7 +188,7 @@ describe("the walkthrough", () => {
   }, 60_000);
   it("step texts: the word comes from the tapped token, and the modes step counts four", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
@@ -204,14 +219,14 @@ describe("the walkthrough", () => {
     }));
   const toWords = async (history: ReturnType<typeof createMemoryHistory>) => {
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
-    // Next to the last reader step, then the Read step's Next opens Words.
+    // Next to the last reader step, then the Today step's Next opens Words.
     for (let i = 0; i < 10; i++) {
       const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
-      const last = document.getElementById("tour-title")?.textContent === "Read";
+      const last = document.getElementById("tour-title")?.textContent === "Today";
       await user.click(within(step).getByRole("button", { name: "Next" }));
       if (last) return;
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
@@ -260,7 +275,7 @@ describe("the walkthrough", () => {
     const services = createMockServices({ latencyMs: 0 });
     const recorded = vi.spyOn(services, "recordLookup");
     render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole(

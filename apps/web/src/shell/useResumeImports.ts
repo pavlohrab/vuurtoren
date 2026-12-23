@@ -23,7 +23,7 @@ export function useResumeImports(services: AppServices, qc: QueryClient): void {
       (input, { onProgress, ...opts }) => services.importText(input, onProgress, opts),
       () => {
         void refreshTexts(qc);
-        toast("Text added", "It is in Your texts on Read.");
+        toast("Text added", "It is in Library.");
       },
       // A failed import may still have changed Your texts.
       () => void refreshTexts(qc),

@@ -49,10 +49,8 @@ import {
 } from "./library/shelving.js";
 import { useFirstVisit } from "../shell/firstVisit.js";
 import { leaveThen } from "../shell/listMotion.js";
-import { NewerSynced } from "./library/NewerSynced.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
-import { TodayStrip } from "./library/TodayStrip.js";
 import { SupportCard } from "./library/SupportCard.js";
 import { UpdateCard } from "./library/UpdateCard.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
@@ -136,13 +134,13 @@ export function shelfDrop(
 }
 
 /**
- * Read: the landing page. Today on top (the text to continue, what is due today), then
- * Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
+ * Library: what there is to read. The day's story and news on top (Add text and the update and
+ * support notes with them), then Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
  * of rows of covers (Reading now, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
  * and shelf actions.
  */
-export function Read() {
+export function Library() {
   // A phone without its server cannot prepare a text: its texts come from the computer.
   const canAdd = useAddTextOffered();
   const alone = useBrowserAppAlone();
@@ -449,7 +447,7 @@ export function Read() {
       </p>
     );
   } else {
-    // The picker on top: all shelves, or just one, so Read does not scroll so far.
+    // The picker on top: all shelves, or just one, so Library does not scroll so far.
     const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
     // The shelf row: always there, + New shelf last. A chip shows only its shelf. The built-in
     // stories have their own section above, not a chip.
@@ -526,7 +524,7 @@ export function Read() {
   return (
     <div className="page library" data-selecting={selecting ? "" : undefined}>
       <PageHeader
-        title="Read"
+        title="Library"
         actions={
           canAdd ? (
             <Link to="/import" className="k-btn k-btn--secondary">
@@ -536,8 +534,6 @@ export function Read() {
         }
       />
 
-      <TodayStrip />
-      <NewerSynced as="note" />
       <UpdateCard />
       <SupportCard />
 
@@ -555,7 +551,7 @@ export function Read() {
 
       {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
       <TodaySection />
-      {/* The built-in stories, right under Today: one entry for them. */}
+      {/* The built-in stories, under the story and the news of the day: one entry for them. */}
       <StoriesShelf />
 
       <section className="lib-own" aria-labelledby="lib-own-h">

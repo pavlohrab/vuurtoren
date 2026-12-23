@@ -118,12 +118,12 @@ const openMenu = async (user: ReturnType<typeof userEvent.setup>, title: string)
   await user.click((await screen.findAllByRole("button", { name: `Menu of ${title}` }))[0]!);
 };
 
-describe("Read screen", () => {
-  // The first test would otherwise spend its findBy waits on one-time loads: the Read and reader
+describe("Library screen", () => {
+  // The first test would otherwise spend its findBy waits on one-time loads: the Library and reader
   // chunks, and the bundled stories (3.2 MB of JSON) behind the Stories shelf. Under a full
   // parallel run that took 2.5 s of the 5 s a findBy waits.
   beforeAll(
-    () => Promise.all([import("./Read.js"), import("./ReaderPage.js"), loadStories()]),
+    () => Promise.all([import("./Library.js"), import("./ReaderPage.js"), loadStories()]),
     30_000,
   );
   it("shows the Stories shelf by level and opens a story once", async () => {
@@ -344,7 +344,7 @@ describe("A newer Vuurtoren synced to this device", () => {
   it("is not there otherwise", async () => {
     const newerSynced = vi.fn(async () => false);
     show({ newerSynced });
-    await screen.findByRole("heading", { name: "Your texts" });
+    await screen.findByRole("region", { name: "Today" });
     await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
@@ -353,7 +353,7 @@ describe("A newer Vuurtoren synced to this device", () => {
     let newer = false;
     const newerSynced = vi.fn(async () => newer);
     show({ newerSynced, autoSync: async (why) => why === "focus" && newer });
-    await screen.findByRole("heading", { name: "Your texts" });
+    await screen.findByRole("region", { name: "Today" });
     await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
     newer = true;
@@ -364,14 +364,14 @@ describe("A newer Vuurtoren synced to this device", () => {
   });
 });
 
-describe("Today on Read", () => {
+describe("The day's story and news in Library", () => {
   /** The Daily section, named apart from the Today region of Continue. */
   const findDaily = () => screen.findByRole("region", { name: "Today's story and news" });
   const noDaily = () => screen.queryByRole("region", { name: "Today's story and news" });
   afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
   it("shows Today above Stories for you: the story at the learner's level and the news", async () => {
-    const { user, history } = setup("/");
+    const { user, history } = setup("/library");
     const daily = await findDaily();
     const stories = screen.getByRole("heading", { name: "Stories for you" });
     expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -396,13 +396,13 @@ describe("Today on Read", () => {
     const services = createMockServices({ latencyMs: 0 });
     const summary = await services.learnerSummary();
     services.learnerSummary = async () => ({ ...summary, vocabEstimate: 900 });
-    setup("/", services);
+    setup("/library", services);
     const daily = await findDaily();
     expect(await within(daily).findByRole("button", { name: "De kat van Sem" })).toBeVisible();
   });
 
   it("opens a news item from the list in the reader", async () => {
-    const { user, history } = setup("/");
+    const { user, history } = setup("/library");
     const daily = await findDaily();
     await user.click(await within(daily).findByRole("button", { name: /Koud weer dit weekend/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
@@ -412,7 +412,7 @@ describe("Today on Read", () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = services.newsShelf.bind(services);
     services.newsShelf = async () => (await shelf()).map((d) => ({ ...d, news: [] }));
-    setup("/", services);
+    setup("/library", services);
     const daily = await findDaily();
     expect(
       await within(daily).findByRole("button", { name: "Een kat onder de auto" }),
@@ -424,7 +424,7 @@ describe("Today on Read", () => {
     const services = createMockServices({ latencyMs: 0 });
     await services.saveLanguageProfile({ ...(await services.languageProfile())!, lang: "uk" });
     const shelf = vi.spyOn(services, "newsShelf");
-    setup("/", services);
+    setup("/library", services);
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(shelf).toHaveResolved());
     expect(noDaily()).toBeNull();
@@ -432,7 +432,7 @@ describe("Today on Read", () => {
   });
 
   it("goes when Daily is switched off and comes back when it is on, without a reload", async () => {
-    setup("/");
+    setup("/library");
     await findDaily();
     act(() => writePrefs({ ...readPrefs(), daily: false }));
     await waitFor(() => expect(noDaily()).toBeNull());
@@ -444,7 +444,7 @@ describe("Today on Read", () => {
     writePrefs({ ...readPrefs(), daily: false });
     const services = createMockServices({ latencyMs: 0 });
     const shelf = vi.spyOn(services, "newsShelf");
-    setup("/", services);
+    setup("/library", services);
     await screen.findByRole("heading", { name: "Stories for you" });
     expect(shelf).not.toHaveBeenCalled();
     expect(noDaily()).toBeNull();
@@ -453,7 +453,7 @@ describe("Today on Read", () => {
     expect(shelf).toHaveBeenCalled();
   });
   it("lists the earlier days in a closed disclosure, newest first, each with its story and news", async () => {
-    const { user, history } = setup("/");
+    const { user, history } = setup("/library");
     const daily = await findDaily();
     const earlier = within(daily).getByText("Earlier days").closest("details")!;
     expect(earlier).not.toHaveAttribute("open");
@@ -475,7 +475,7 @@ describe("Today on Read", () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = services.newsShelf.bind(services);
     services.newsShelf = async () => (await shelf()).slice(0, 1);
-    setup("/", services);
+    setup("/library", services);
     const daily = await findDaily();
     await within(daily).findByRole("button", { name: "Een kat onder de auto" });
     expect(within(daily).queryByText("Earlier days")).toBeNull();
@@ -488,7 +488,7 @@ describe("Today on Read", () => {
     await services.openNews(today, "koud-weer-dit-weekend");
     await services.openNews(today, `verhaal-${today}-b1`);
     await services.openNews(yesterday, "meer-mensen-met-de-trein");
-    setup("/", services);
+    setup("/library", services);
     const daily = await findDaily();
     const story = await within(daily).findByRole("button", { name: /Een kat onder de auto/ });
     expect(within(story).getByText("In your texts")).toBeInTheDocument();
@@ -511,7 +511,7 @@ describe("Today on Read", () => {
       const shelf = services.newsShelf.bind(services);
       const fetched = await shelf();
       services.newsShelf = async () => fetched;
-      setup("/", services);
+      setup("/library", services);
       await findDaily();
       // Past midnight the same fetched day is yesterday: its date becomes the heading.
       vi.setSystemTime(new Date(2026, 11, 4, 0, 2));

@@ -31,7 +31,7 @@ describe("Progress numbers", () => {
         return base.learnerSummary();
       },
     };
-    const history = createMemoryHistory({ initialEntries: ["/"] });
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={services} history={history} />);
     // Another screen has the learner's counts; by the time Progress opens they are stale.
     await waitFor(() => expect(document.querySelector(".today, .library")).not.toBeNull());
@@ -60,7 +60,7 @@ describe("Progress numbers", () => {
       learnerSummary: async () => ({ ...(await base.learnerSummary()), known }),
       autoSync: async (why) => why === "focus" && synced,
     };
-    const history = createMemoryHistory({ initialEntries: ["/"] });
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={services} history={history} />);
     await waitFor(() => expect(document.querySelector(".today, .library")).not.toBeNull());
     await new Promise((r) => setTimeout(r, 50));

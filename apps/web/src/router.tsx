@@ -21,8 +21,8 @@ function NotFound() {
         icon={<Compass size={20} />}
         title="This page was not found."
         action={
-          <Link to="/" className="k-btn k-btn--primary">
-            Back to Read
+          <Link to="/library" className="k-btn k-btn--primary">
+            Back to Library
           </Link>
         }
       />
@@ -72,6 +72,19 @@ function stringParams<K extends string>(...keys: K[]) {
   };
 }
 
+/**
+ * `stringParams` with `from`, where a page was opened from. Read is called Library now, and an
+ * old link with `from=read` still leads there.
+ */
+function fromSearch<K extends string>(...keys: K[]) {
+  const params = stringParams<K | "from">(...keys, "from");
+  return (raw: Record<string, unknown>) => {
+    const out = params(raw);
+    if (out.from === "read") out.from = "library";
+    return out;
+  };
+}
+
 /** A code-split screen whose URL carries optional string search params. */
 function searchScreen<P extends string, K extends string>(
   path: P,
@@ -87,10 +100,18 @@ function searchScreen<P extends string, K extends string>(
   });
 }
 
-/** Read: the landing page (Today, Stories for you, Your texts). /home and /library lead here. */
-const readHomeRoute = screen("/", () => import("./screens/Read.js"), "Read");
+/** Today: the app opens here. /home leads here too. */
+const todayRoute = screen("/", () => import("./screens/today/Today.js"), "Today");
 const homeAlias = alias("/home", "/");
-const libraryAlias = alias("/library", "/");
+/** Library: the day's story and news, Stories for you, Your texts. */
+const libraryRoute = screen("/library", () => import("./screens/Library.js"), "Library");
+/** /lesson?from=today|library: the day's lesson. */
+const lessonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/lesson",
+  validateSearch: fromSearch(),
+  component: lazyRouteComponent(() => import("./screens/lesson/LessonPage.js"), "LessonPage"),
+});
 /** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there). */
 const readRoute = searchScreen(
   "/read/$textId",
@@ -131,13 +152,14 @@ const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Word
 ]);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
- * &from=text:<id>|read (where the lesson began: its end leads back there)
+ * &from=text:<id>|today|library (where the lesson began: its end leads back there)
  */
-const practiceRoute = searchScreen("/practice", () => import("./screens/Practice.js"), "Practice", [
-  "words",
-  "start",
-  "from",
-]);
+const practiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/practice",
+  validateSearch: fromSearch("words", "start"),
+  component: lazyRouteComponent(() => import("./screens/Practice.js"), "Practice"),
+});
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */
 const talkRoute = searchScreen("/talk", () => import("./screens/Converse.js"), "Converse", [
   "words",
@@ -157,12 +179,14 @@ const topicPracticeRoute = screen(
 );
 /**
  * /review?more=new|learning: today's cards, or more of them after the day's cards are done.
- * `from=read`: started from Today on Read, so close and Back go there.
+ * `from=today|library`: where it was started, so close and Back go there.
  */
-const reviewRoute = searchScreen("/review", () => import("./screens/review/Review.js"), "Review", [
-  "more",
-  "from",
-]);
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/review",
+  validateSearch: fromSearch("more"),
+  component: lazyRouteComponent(() => import("./screens/review/Review.js"), "Review"),
+});
 /** /progress?from=practice|more (where it was opened from: its back link leads there) */
 const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
   "from",
@@ -217,9 +241,10 @@ const galleryRoutes =
     : [];
 
 const routeTree = rootRoute.addChildren([
-  readHomeRoute,
+  todayRoute,
   homeAlias,
-  libraryAlias,
+  libraryRoute,
+  lessonRoute,
   readRoute,
   wordsOfTextRoute,
   importRoute,

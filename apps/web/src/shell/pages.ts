@@ -1,0 +1,30 @@
+/** The lists of pages the shell treats differently, and the tab each page belongs to. */
+
+/** No tab bar, top bar or sidebar. */
+export const NO_MENUS: readonly string[] = ["/lesson", "/review"];
+
+/**
+ * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
+ * sidebar's foot.
+ */
+export const MOVED: readonly string[] = ["/"];
+
+/** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
+export const OWN_SYNC_LINE: readonly string[] = [];
+
+/** A path as the lists above have it, without a trailing slash. */
+export const pageOf = (pathname: string): string => pathname.replace(/(.)\/$/, "$1");
+
+export type Tab = "today" | "library" | "words" | "practice" | "more";
+
+/** The place of the tab bar a page belongs to, or null for one that has none. */
+export function tabOf(pathname: string, from?: unknown): Tab | null {
+  if (pathname === "/") return "today";
+  if (/^\/(library|import|read)(\/|$)/.test(pathname)) return "library";
+  if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
+  if (/^\/(practice|lesson)(\/|$)/.test(pathname)) return "practice";
+  // Progress opens from Today, and from Practice and More too.
+  if (pathname === "/progress")
+    return from === "practice" ? "practice" : from === "more" ? "more" : "today";
+  return /^\/(grammar|exam|courses|talk|settings)(\/|$)/.test(pathname) ? "more" : null;
+}

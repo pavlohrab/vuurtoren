@@ -1,5 +1,5 @@
 /**
- * Says that a newer Vuurtoren synced to this device (`newerSynced`). A note on Read, a hint
+ * Says that a newer Vuurtoren synced to this device (`newerSynced`). A note on Today, a hint
  * line in Settings. It goes by itself after an update, so it has no button.
  */
 import { useQuery } from "@tanstack/react-query";

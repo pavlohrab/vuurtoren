@@ -113,6 +113,12 @@ export function inspectBackup(db: SyncDb): BackupFacts {
  * that already has them skips them), and the sync bookkeeping marks the old id's events up to
  * the last one sent as already received. Without any sync bookkeeping, all of the old id's
  * events move: none were sent.
+ *
+ * The clock of a moved event names the new id too (its time and counter stay): the other devices
+ * refuse an event whose clock names another device. The new id has sent nothing yet, so `sent`
+ * goes: with it, the first file would say that it follows one that no device ever gets.
+ *
+ * The desktop app has the same in Rust (`move_unsent`, db.rs).
  */
 export function prepareImported(db: SyncDb, deviceId: string = randomDeviceId()): string {
   const meta = (key: string): unknown => {
@@ -134,7 +140,8 @@ export function prepareImported(db: SyncDb, deviceId: string = randomDeviceId())
       sent,
     ]);
     db.exec("DELETE FROM events WHERE id IN (SELECT id FROM temp.unsent)");
-    db.exec("UPDATE temp.unsent SET device_id = ?", [deviceId]);
+    // A clock is 15 digits, 5 digits and the device id, with a dash between (`formatHlc`).
+    db.exec("UPDATE temp.unsent SET device_id = ?1, hlc = substr(hlc, 1, 22) || ?1", [deviceId]);
     db.exec("INSERT INTO events SELECT * FROM temp.unsent");
     db.exec("DROP TABLE temp.unsent");
     if (state && typeof state === "object") {
@@ -143,6 +150,7 @@ export function prepareImported(db: SyncDb, deviceId: string = randomDeviceId())
           ? (state.received as Record<string, string>)
           : {};
       const next = { ...state, received: sent ? { ...received, [oldId]: sent } : received };
+      delete next.sent;
       db.exec("UPDATE meta SET value = ? WHERE key = 'sync_state'", [JSON.stringify(next)]);
     }
   }

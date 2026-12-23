@@ -2,9 +2,9 @@
  * Back, overlay first: the system Back (Android's button or gesture) closes what is open on top
  * (a dialog, a menu, the word sheet, the More sheet, the tour); with nothing open it goes one
  * level up (a Settings section to the Settings list, a grammar topic to Grammar, a course unit
- * to its course), from a page with no level above to the start of the current tab (Read or
- * Words; everything under More counts as Read), and from a tab's start it leaves the app. Back
- * never walks through the pages visited before.
+ * to its course), from a page with no level above to the start of the current tab (Today,
+ * Library, Words or Practice; everything under More counts as Today), and from a tab's start it
+ * leaves the app. Back never walks through the pages visited before.
  *
  * Overlays of the app say so with `useBackClose` while they are open; the last one opened is on
  * top. Dialogs, popovers and menus of `@app/ui` (Radix) are found in the page and closed with
@@ -64,7 +64,14 @@ export function closeTopmost(): boolean {
         ? document.activeElement
         : (layer.querySelector("[data-state='open']") ?? layer);
     from.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+      // Cancelable, as a real key: the layer that takes it prevents its default, and that tells
+      // the page under it to leave the key alone.
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     return true;
   }
@@ -77,14 +84,34 @@ export function closeTopmost(): boolean {
 /** What one system Back did. */
 export type BackResult = "overlay" | "up" | "tab" | "exit";
 
-/** The start of the bottom-bar tab a path belongs to: Words for the word screens, else Read. */
-export function tabRoot(pathname: string): "/" | "/words" {
+export type TabRoot = "/" | "/library" | "/words" | "/practice";
+
+/** Where Back and a lesson's end lead for `from=today|library` (`read`: Library's old name). */
+function fromRoot(from: unknown): "/" | "/library" | null {
+  if (from === "today") return "/";
+  return from === "library" || from === "read" ? "/library" : null;
+}
+
+/** The start of the tab a page belongs to. */
+export function tabRoot(pathname: string, search: Record<string, unknown> = {}): TabRoot {
+  if (/^\/(library|import|read)(\/|$)/.test(pathname)) return "/library";
+  if (/^\/(review|practice|lesson)(\/|$)/.test(pathname)) {
+    const from = fromRoot(search.from);
+    if (from) return from;
+  }
+  // A lesson by choice (?words=, ?start=1) goes back to Practice.
+  if (pathname === "/practice" && (search.words || search.start)) return "/practice";
   return /^\/(words|review|practice)(\/|$)/.test(pathname) ? "/words" : "/";
 }
 
 /** Pages Back leaves the app from: a tab's start, and the welcome steps. */
 function isRoot(pathname: string): boolean {
-  return pathname === "/" || pathname === "/words" || pathname.startsWith("/welcome");
+  return (
+    pathname === "/" ||
+    pathname === "/library" ||
+    pathname === "/words" ||
+    pathname.startsWith("/welcome")
+  );
 }
 
 /** Where a page goes one level up, or null when it has no level above (the tab's start then). */
@@ -101,19 +128,20 @@ export function levelUp(
     if (fromReader) return { to: `/read/${fromReader.textId}` };
     // A topic opened from a lesson goes back to the lesson.
     const fromPractice = sub ? null : practiceReturnFor(id);
-    if (fromPractice) return { to: "/practice", search: fromPractice.search };
+    if (fromPractice) return { to: fromPractice.to, search: fromPractice.search };
     return { to: sub ? `/grammar/${id}` : "/grammar" };
   }
   if (area === "exam" && id) return { to: "/exam" };
-  // Progress is opened from Practice: Back leads there, not to Read.
-  if (area === "progress") return { to: "/practice" };
+  // Progress opened from Practice goes back there, else to Today.
+  if (area === "progress") return { to: search.from === "practice" ? "/practice" : "/" };
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };
-  // Practice and Review started elsewhere go back there, not to Words.
-  if ((area === "practice" || area === "review") && !id) {
+  // Practice, Review and the day's lesson started elsewhere go back there.
+  if ((area === "practice" || area === "review" || area === "lesson") && !id) {
     const from = typeof search.from === "string" ? search.from : "";
-    if (from === "read") return { to: "/" };
+    const root = fromRoot(from);
+    if (root) return { to: root };
     const [kind, id] = from.split(":");
     if (id && kind === "text") return { to: `/read/${id}` };
     if (id && kind === "words") return { to: `/read/${id}/words` };
@@ -126,7 +154,7 @@ export function levelUp(
 export function systemBack(
   location: string | { pathname: string; search?: Record<string, unknown> },
   nav: {
-    toTab(root: "/" | "/words"): void;
+    toTab(root: TabRoot): void;
     exit(): void;
     up?(to: { to: string; search?: Record<string, unknown> }): void;
   },
@@ -140,7 +168,7 @@ export function systemBack(
     return "up";
   }
   if (!isRoot(pathname)) {
-    nav.toTab(tabRoot(pathname));
+    nav.toTab(tabRoot(pathname, search));
     return "tab";
   }
   nav.exit();

@@ -2,7 +2,7 @@
  * The first-run walkthrough: ten short steps, each lighting up one thing with one line. In the
  * story you opened: tap a word, its card, the
  * sentence and its grammar, Aa, the reading modes, then Gloss and Side by side, which the
- * tour switches on for you (Read comes back at the end). Then Read and Words. Steps you can do
+ * tour switches on for you (Read comes back at the end). Then Today and Words. Steps you can do
  * yourself say "Try it" and go on when you tap. Shown once (`vuurtoren.tour`), skippable at every
  * step, and started again from Settings → Reading or the More sheet (`startTour`). It has a known
  * start wherever it begins: the reader steps open the learner's current story themselves
@@ -87,7 +87,7 @@ export const NEW_CONTENT_WORD = [
   .join(" || ");
 
 const STEPS: Step[] = [
-  // The story you opened comes first; Read, then Words, after it.
+  // The story you opened comes first; Today, then Words, after it.
   {
     // The first new noun, verb or adjective on the page (a token with the new-word line, glossed or not), whatever
     // the story is; else any new word, else the first word.
@@ -152,10 +152,10 @@ const STEPS: Step[] = [
     enter: { mode: "side" },
   },
   {
-    // The Read page, after the story: where "on top" is.
+    // Today, after the story: where "on top" is.
     target: ".today-continue",
     route: "/",
-    title: "Read",
+    title: "Today",
     text: "The story you're reading is at the top. Below, more stories and your own texts.",
     enter: { mode: "read", closeCard: true },
   },
@@ -427,7 +427,8 @@ export function Tour() {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // A dialog over the tour took the key.
+      if (e.key === "Escape" && !e.defaultPrevented) {
         writeLocal(STATE, "done");
         setOn(false);
       }

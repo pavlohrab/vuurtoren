@@ -1,12 +1,15 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { ReviewCard } from "../../services/nativeTypes.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { sanitizeCardHtml } from "./sanitize.js";
+import { reviewCounts } from "./reviewCounts.js";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 
 // What was played, in order ("word-demo1", "sentence-demo1"). The play buttons also fetch clips
 // ahead to know whether there is anything to play, so fetching is not playing.
@@ -85,7 +88,7 @@ async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[]
     waiting?: number;
   }>;
   const { remaining, waiting = 0 } = await last;
-  await screen.findByText(new RegExp(` ${remaining + waiting} cards to go`));
+  await screen.findByText(new RegExp(`(^| )${remaining + waiting} cards to go`));
 }
 
 describe("Review", () => {
@@ -108,13 +111,13 @@ describe("Review", () => {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
     });
-    expect(await screen.findByText(/1 card to go · 8 to retry/)).toBeVisible();
+    expect(await screen.findByText("8 to retry, 1 card to go")).toBeVisible();
     await user.keyboard(" ");
     await user.keyboard("1");
     expect(await screen.findByText("Checking for more cards…")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
     finish({ ...full, cards: [retry!], remaining: 8, waiting: 0 });
-    expect(await screen.findByText(/1 answered · 8 cards to go/)).toBeVisible();
+    expect(await screen.findByText("1 answered, 8 cards to go")).toBeVisible();
   });
   it("counts down as new cards are answered once, the ones coming back said apart", async () => {
     const full = await createMockServices({
@@ -132,10 +135,10 @@ describe("Review", () => {
       reviewQueue,
       answerReview: async () => ({ reviewId: "review" }),
     });
-    expect(await screen.findByText(/^\s*0 answered · 10 cards to go\s*$/)).toBeVisible();
+    expect(await screen.findByText("10 cards to go")).toBeVisible();
     await user.keyboard(" ");
     await user.keyboard("3");
-    expect(await screen.findByText(/1 answered · 9 cards to go · 1 to retry/)).toBeVisible();
+    expect(await screen.findByText("1 answered, 1 to retry, 9 cards to go")).toBeVisible();
   });
   it("says the word as the front shows, the sentence on request, and R replays", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
@@ -442,7 +445,7 @@ describe("Review", () => {
     await user.keyboard(" ");
     // The button throws a copy of the card (200 ms); the review closes before it is gone.
     const good = screen.getByRole("button", { name: /Good/ });
-    const close = screen.getByRole("link", { name: "Close the review" });
+    const close = screen.getByRole("button", { name: "Close Review" });
     fireEvent.click(good);
     expect(answerReview).toHaveBeenCalledOnce();
     expect(copies()).toHaveLength(1);
@@ -528,8 +531,7 @@ describe("Review", () => {
     const arrows = { Again: "left", Hard: "down", Good: "right", Easy: "up" };
     for (const [label, way] of Object.entries(arrows)) {
       const button = within(group).getByRole("button", { name: new RegExp(`^${label}\\s*\\S+$`) });
-      const arrow = button.querySelector("svg.swipe-arrow");
-      expect(arrow?.getAttribute("class"), label).toMatch(new RegExp(`lucide-arrow-${way}\\b`));
+      const arrow = button.querySelector(`svg.lucide-arrow-${way}`);
       expect(arrow, label).toHaveAttribute("aria-hidden", "true");
     }
   });
@@ -572,7 +574,8 @@ describe("Review", () => {
     expect(await screen.findByText("gezellig")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Undo/ }));
     expect(await screen.findByText("de fiets")).toBeVisible();
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull());
+    const undo = screen.getByRole("button", { name: /Undo/ });
+    await waitFor(() => expect(undo).toHaveAttribute("aria-disabled", "true"));
     // The card comes back with its answer hidden, as the first time.
     expect(screen.queryByText("bicycle")).toBeNull();
     expect(screen.getByRole("button", { name: /Show answer/ })).toBeVisible();
@@ -592,7 +595,9 @@ describe("Review", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Easy/ }));
     expect(answerReview).toHaveBeenCalledTimes(2);
     const second = answerReview.mock.calls[1]![0];
-    await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+    );
     // The copy is still in the air: it flies for 200 ms, and the save takes far less.
     expect(copies()).toHaveLength(1);
     fireEvent.keyDown(window, { key: "z" });
@@ -699,7 +704,9 @@ describe("Review", () => {
       const { answerReview, undoReview, user } = await shown();
       await user.keyboard(" ");
       await user.keyboard("3");
-      await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+      );
       expect(answerReview).toHaveBeenCalledOnce();
       send("pointerDown", 100);
       send("pointerMove", 230);
@@ -745,7 +752,9 @@ describe("Review", () => {
       expect(answerReview).toHaveBeenCalledOnce();
       const saved = async () => {
         save();
-        await waitFor(() => expect(screen.getByRole("button", { name: /Undo/ })).toBeEnabled());
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+        );
       };
       return { answerReview, saved };
     }
@@ -828,7 +837,9 @@ describe("Review", () => {
         await act(() => vi.advanceTimersByTimeAsync(4));
       expect(there()).toBe(true);
     };
-    await until(() => !!screen.queryByRole("button", { name: /Undo/ })?.matches(":enabled"));
+    await until(
+      () => screen.queryByRole("button", { name: /Undo/ })?.getAttribute("aria-disabled") === null,
+    );
     expect(card().style.transform).toMatch(/scale\(0\.9\d*\)/);
     fireEvent.keyDown(window, { key: "z" });
     await until(() => !!card().textContent?.includes("de fiets"));
@@ -861,9 +872,9 @@ describe("Review", () => {
     fireEvent.pointerUp(card(), { ...at, clientX: 220, timeStamp: 1000 });
     // The answer is saved in a few ms of the 200 ms rise.
     const undo = () => screen.queryByRole("button", { name: /Undo/ });
-    for (let ms = 0; ms < 100 && !undo()?.matches(":enabled"); ms += 4)
+    for (let ms = 0; ms < 100 && undo()?.getAttribute("aria-disabled") !== null; ms += 4)
       await act(() => vi.advanceTimersByTimeAsync(4));
-    expect(undo()).toBeEnabled();
+    expect(undo()).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText("gezellig")).toBeVisible();
     expect(card()).toHaveAttribute("data-enter");
     expect(card().style.transform).toMatch(/scale\(0\.9\d*\)/);
@@ -956,7 +967,9 @@ describe("Review", () => {
     expect(await screen.findByText("gezellig")).toBeVisible();
     await user.keyboard("z");
     expect(await screen.findByText("de fiets")).toBeVisible();
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).toHaveAttribute("aria-disabled", "true"),
+    );
     expect(await services.lastReview()).toBeNull();
   });
 
@@ -973,15 +986,14 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards on Words in the sidebar, on Read, and in the Today line on Words", async () => {
+  it("counts its cards on Today and in the Today line on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const words = await within(nav).findByRole("link", { name: /^Words/ });
-    expect(await within(words).findByLabelText("4 cards due")).toBeVisible();
-    // From Today on Read, so the review goes back to Read.
+    const words = await within(nav).findByRole("link", { name: "Words" });
+    // From Today, so the review goes back to Today.
     expect(await screen.findByRole("link", { name: "4 cards today" })).toHaveAttribute(
       "href",
-      "/review?from=read",
+      "/review?from=today",
     );
     await userEvent.click(words);
     const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });
@@ -1013,5 +1025,376 @@ describe("Review card deck line", () => {
   it("shows the deck on a card that came from Anki", async () => {
     await withCard({ deck: "Dutch::Verbs", fromAnki: true });
     expect(document.querySelector(".review-meta")?.textContent).toContain("Dutch::Verbs");
+  });
+});
+
+describe("Review, what it does before the frame", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["phone", "computer"] as const)("has no menus on a %s", async (kind) => {
+    layout(kind);
+    setup();
+    await screen.findByText("de fiets");
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
+  it("answers nothing while an answer is being saved, or with Ctrl held", async () => {
+    const answerReview = vi.fn(() => new Promise<{ reviewId: string }>(() => {}));
+    const { user } = setup("/review", { answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("{Control>}3{/Control}");
+    expect(answerReview).not.toHaveBeenCalled();
+    await user.keyboard("3");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(answerReview).toHaveBeenCalledOnce();
+  });
+
+  it("says when an answer cannot be taken back, and keeps the count", async () => {
+    const undoReview = vi.fn(async () => Promise.reject(new Error("")));
+    const { user } = setup("/review", { undoReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await screen.findByText("gezellig");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 answered"));
+    await user.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(await screen.findByText(/^The answer could not be taken back\./)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("1 answered");
+    expect(screen.getByText("gezellig")).toBeVisible();
+  });
+
+  it("says when an answer cannot be saved, and the card comes back", async () => {
+    const answerReview = vi.fn(async () => Promise.reject(new Error("")));
+    const { user } = setup("/review", { answerReview });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    expect(await screen.findByText(/^The answer could not be saved\./)).toBeVisible();
+    expect(screen.getByText("de fiets")).toBeVisible();
+    expect(document.querySelector<HTMLElement>(".review-card")!.style.transform).toBe("");
+  });
+
+  it("the answer stands in one polite region", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    const meanings = await screen.findAllByText("bicycle");
+    expect(meanings).toHaveLength(1);
+    let polite = 0;
+    for (let el = meanings[0]!.parentElement; el; el = el.parentElement)
+      if (el.getAttribute("aria-live") === "polite") polite++;
+    expect(polite).toBe(1);
+  });
+});
+
+describe("Review in the frame", () => {
+  afterEach(() => {
+    writeFeel({ ...DEFAULT_FEEL });
+    vi.unstubAllGlobals();
+  });
+
+  async function demoCards() {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    return base.reviewQueue();
+  }
+  const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
+  const close = () => screen.getByRole("button", { name: "Close Review" });
+
+  it("counts answered, to retry and to go, and fills the bar", async () => {
+    const full = await demoCards();
+    const [first, ...rest] = full.cards;
+    const reviewQueue = vi
+      .fn()
+      .mockResolvedValueOnce({ ...full, cards: [first!, ...rest], remaining: 3, waiting: 0 })
+      .mockResolvedValue({ ...full, cards: rest, remaining: 2, waiting: 1 });
+    const { user } = setup("/review", {
+      reviewQueue,
+      answerReview: async () => ({ reviewId: "review" }),
+    });
+    await screen.findByText("de fiets");
+    const bar = screen.getByRole("progressbar", { name: "Review" });
+    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 to retry"));
+    expect(screen.getByRole("status")).toHaveTextContent("1 answered, 1 to retry, 2 cards to go");
+    expect(bar).toHaveAttribute("aria-valuenow", "25");
+    expect(bar).toHaveAttribute("aria-valuetext", "1 of 4");
+  });
+
+  it("works out the counts", () => {
+    expect(reviewCounts({ answered: 7, retries: 1, left: 24 })).toEqual({
+      answered: 7,
+      toRetry: 1,
+      toGo: 24,
+      share: 7 / 32,
+    });
+    expect(reviewCounts({ answered: 0, retries: 0, left: 0 }).share).toBe(0);
+  });
+
+  it("has Close Review and Escape, both back to where you came from", async () => {
+    const { user, history } = setup("/review?from=today");
+    await screen.findByText("de fiets");
+    await user.click(close());
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    act(() => history.push("/review"));
+    await screen.findByText("de fiets");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+
+  it("with Keys for answers off the keys do nothing and the buttons still work", async () => {
+    writeFeel({ ...DEFAULT_FEEL, keysForAnswers: false });
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(said).toContain("word-demo1"));
+    await user.keyboard(" ");
+    expect(screen.queryByText("bicycle")).toBeNull();
+    const show = screen.getByRole("button", { name: "Show answer" });
+    expect(show).not.toHaveAttribute("aria-keyshortcuts");
+    await user.click(show);
+    said.length = 0;
+    await user.keyboard("3");
+    await user.keyboard("r");
+    expect(answerReview).not.toHaveBeenCalled();
+    expect(said).toEqual([]);
+    await pastArming();
+    await user.click(screen.getByRole("button", { name: /^Good/ }));
+    expect(answerReview).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 answered"));
+    await user.keyboard("z");
+    expect(screen.getByRole("status")).toHaveTextContent("1 answered");
+    expect(document.querySelector("kbd")).toBeNull();
+  });
+
+  it("a tap as the answer arrives rates nothing", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    await user.click(screen.getByRole("button", { name: /^Again/ }));
+    expect(answerReview).not.toHaveBeenCalled();
+  });
+
+  it("a tap as the next card arrives does not open its answer", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    await pastArming();
+    await user.click(screen.getByRole("button", { name: /^Good/ }));
+    await screen.findByText("gezellig");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(screen.queryByText("cosy, pleasant")).toBeNull();
+    await pastArming();
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(screen.getByText("cosy, pleasant")).toBeVisible();
+  });
+
+  it("the focus goes to each card, and to the next one after an answer by a button", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(card()).toHaveFocus());
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    await pastArming();
+    await user.click(screen.getByRole("button", { name: /^Good/ }));
+    await screen.findByText("gezellig");
+    expect(card()).toHaveFocus();
+  });
+
+  it("leaves Enter on a button to the button", async () => {
+    const { user, history } = setup();
+    await screen.findByText("de fiets");
+    close().focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+
+  it("Undo is dim until there is an answer, and does nothing then", async () => {
+    const { user, services } = setup();
+    const undoReview = vi.spyOn(services, "undoReview");
+    await screen.findByText("de fiets");
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    await user.click(undo);
+    expect(undoReview).not.toHaveBeenCalled();
+  });
+
+  it("puts New and the deck of a card from Anki on their own lines, with no dot", async () => {
+    const full = await demoCards();
+    const anki = { ...full.cards[0]!, isNew: true, fromAnki: true, deck: "Dutch A2" };
+    setup("/review", { reviewQueue: async () => ({ ...full, cards: [anki] }) });
+    await screen.findByText("de fiets");
+    expect([...card().querySelectorAll(".review-meta > span")].map((e) => e.textContent)).toEqual([
+      "New",
+      "Dutch A2",
+    ]);
+    expect(card().textContent).not.toContain("·");
+  });
+
+  it("names your own text and plays its sentence", async () => {
+    // Your own sentence has no clip: a Dutch voice reads it.
+    vi.stubGlobal("speechSynthesis", {
+      getVoices: () => [{ lang: "nl-NL" }],
+      speak() {},
+      cancel() {},
+    });
+    vi.stubGlobal(
+      "SpeechSynthesisUtterance",
+      class {
+        onend: (() => void) | null = null;
+      },
+    );
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    expect(card().querySelector(".review-own figcaption")).toHaveTextContent(
+      "From your texts: Een dag in Utrecht",
+    );
+    said.length = 0;
+    await user.click(
+      screen.getByRole("button", {
+        name: "Play the sentence, From your texts: Een dag in Utrecht",
+      }),
+    );
+    await waitFor(() => expect(said).toEqual(["Hij zet zijn fiets tegen de muur."]));
+  });
+
+  it("starts the next card at the top of the frame and keeps the card for the swipe", async () => {
+    setup();
+    await screen.findByText("de fiets");
+    expect(card()).toHaveAttribute("data-swipe-card", "xy");
+    expect(card().closest(".k-lesson")).toHaveAttribute("data-place", "center");
+  });
+
+  it("after a click on a speaker, Space still shows the answer and then gives it", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(card()).toHaveFocus());
+    const speaker = screen.getByRole("button", { name: "Play de fiets" });
+    await user.click(speaker);
+    expect(card()).toHaveFocus();
+    await user.keyboard(" ");
+    expect(screen.getByText("bicycle")).toBeVisible();
+    await user.click(speaker);
+    await user.keyboard(" ");
+    await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+    expect(answerReview.mock.calls[0]![1]).toBe(3);
+  });
+
+  it("leaves Space on a speaker reached by Tab to the speaker", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await waitFor(() => expect(card()).toHaveFocus());
+    await waitFor(() => expect(said).toContain("word-demo1"));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveFocus();
+    said.length = 0;
+    await user.keyboard(" ");
+    await waitFor(() => expect(said).toContain("word-demo1"));
+    expect(screen.queryByText("bicycle")).toBeNull();
+  });
+
+  it.each([
+    ["de verzekeringsmarkt", true], // 17 letters
+    ["de ziekenhuisopname", false], // 16 letters and the article
+    ["het ziekenhuisopname", false],
+    ["de zee-egel aan zee bij", false], // signs and spaces are no letters
+  ])("sizes a long word by its letters, the article left out: %s", async (word, long) => {
+    const full = await demoCards();
+    const one = { ...full.cards[0]!, word };
+    setup("/review", { reviewQueue: async () => ({ ...full, cards: [one] }) });
+    await screen.findByText(word);
+    expect(card().querySelector(".review-word")!.classList.contains("review-word--long")).toBe(
+      long,
+    );
+  });
+
+  it("with Keys for answers off no speaker names the key R", async () => {
+    writeFeel({ ...DEFAULT_FEEL, keysForAnswers: false });
+    const full = await demoCards();
+    const template = { ...full.cards[0]!, layout: "template" as const };
+    for (const one of [full.cards[0]!, template]) {
+      setup("/review", { reviewQueue: async () => ({ ...full, cards: [one] }) });
+      await userEvent.click(await screen.findByRole("button", { name: "Show answer" }));
+      expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveAttribute(
+        "title",
+        "Play de fiets",
+      );
+      cleanup();
+    }
+  });
+
+  it("names the key R on the speaker with the keys on", async () => {
+    setup();
+    await screen.findByText("de fiets");
+    expect(screen.getByRole("button", { name: "Play de fiets" })).toHaveAttribute(
+      "title",
+      "Play the word (R)",
+    );
+  });
+
+  it("marks the answer that a drag leans to", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    const good = screen.getByRole("button", { name: /^\d?\s*Good/ });
+    expect(good).not.toHaveAttribute("data-lean");
+    const at = { pointerId: 3, clientY: 300 };
+    fireEvent.pointerDown(card(), { ...at, clientX: 100 });
+    fireEvent.pointerMove(card(), { ...at, clientX: 220 });
+    expect(good).toHaveAttribute("data-lean");
+    expect(document.querySelectorAll("[data-lean]")).toHaveLength(1);
+  });
+
+  it("does not say the new counts over the next card's word", async () => {
+    wordMs.value = 300;
+    try {
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      await waitFor(() => expect(said).toContain("end word-demo1"));
+      const status = screen.getByRole("status");
+      const before = status.textContent;
+      await user.keyboard(" ");
+      await user.keyboard("3");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+      );
+      expect(said).toContain("word-demo2");
+      expect(status.textContent).toBe(before);
+      await waitFor(() => expect(status).toHaveTextContent("1 answered"));
+    } finally {
+      wordMs.value = 0;
+    }
+  });
+
+  it("leaves the keys to a layer over the review", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    const layer = document.body.appendChild(document.createElement("div"));
+    try {
+      fireEvent.keyDown(layer, { key: " " });
+      expect(screen.queryByText("bicycle")).toBeNull();
+      await user.keyboard(" ");
+      fireEvent.keyDown(layer, { key: "3" });
+      expect(answerReview).not.toHaveBeenCalled();
+    } finally {
+      layer.remove();
+    }
+  });
+
+  it("a card that came after a key takes a press on Show answer at once", async () => {
+    const { user } = setup();
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await screen.findByText("gezellig");
+    await user.click(screen.getByRole("button", { name: "Show answer" }));
+    expect(screen.getByText("cosy, pleasant")).toBeVisible();
   });
 });

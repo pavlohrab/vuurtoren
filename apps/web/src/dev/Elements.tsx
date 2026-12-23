@@ -5,14 +5,20 @@
 import {
   ArrowLeft,
   ArrowRight,
+  BookText,
+  Check,
+  ClipboardCheck,
+  GraduationCap,
   MoreHorizontal,
   Pencil,
   Plus,
   Search,
+  Settings as SettingsIcon,
   Share2,
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -23,6 +29,7 @@ import {
   useState,
 } from "react";
 import {
+  ArmedButton,
   Button,
   Checkbox,
   Chip,
@@ -32,7 +39,21 @@ import {
   DropdownMenu,
   EmptyState,
   Input,
+  Meter,
+  NoticeLine,
+  Plate,
+  RowLink,
+  SectionHead,
+  SettingRow,
+  Slip,
+  LessonFrame,
+  LessonTop,
+  type LessonTopProps,
   PageHead,
+  PinnedBar,
+  type Rate,
+  RateButtons,
+  ResultSheet,
   Select,
   Sheet,
   StepSlider,
@@ -119,7 +140,7 @@ function Springs() {
 }
 
 /** A card on `useSwipeCard` that shows the next word after each answer. */
-function useCard(axes: "x" | "xy") {
+function useCard(axes: "x" | "xy", words = WORDS, onNext?: () => void) {
   const card = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
   const [last, setLast] = useState("");
@@ -129,11 +150,13 @@ function useCard(axes: "x" | "xy") {
     axes,
     enabled: true,
     riseOpacity: axes === "xy",
-    copyHost: () => document.body,
+    // Inside an open frame, so that the thrown card keeps the frame's text and sizes.
+    copyHost: () => document.querySelector<HTMLElement>(".k-lesson") ?? document.body,
     onDecide(dir, via) {
       rising.current = via !== "key";
       setLast(`${dir}, by ${via}`);
       setAt((n) => n + 1);
+      onNext?.();
     },
   });
   const rise = useEffectEvent(() => swipe.rise());
@@ -141,7 +164,7 @@ function useCard(axes: "x" | "xy") {
     if (rising.current) rise();
     rising.current = false;
   }, [at]);
-  return { card, swipe, word: WORDS[at % WORDS.length]!, last };
+  return { card, swipe, at, word: words[at % words.length]!, last };
 }
 
 function SortCard() {
@@ -221,6 +244,13 @@ const allButTheTabs = () => [
   ...[...document.body.children].filter((n) => !n.querySelector(".shell")),
 ];
 
+const MORE: [string, ReactNode][] = [
+  ["Grammar", <BookText key="g" size={18} />],
+  ["Exam", <ClipboardCheck key="e" size={18} />],
+  ["Courses", <GraduationCap key="c" size={18} />],
+  ["Settings", <SettingsIcon key="s" size={18} />],
+];
+
 function MenuSheet() {
   const [open, setOpen] = useState(false);
   return (
@@ -238,13 +268,9 @@ function MenuSheet() {
         label="Sample menu"
       >
         <ul className="k-list" data-look="0.5">
-          {["Grammar", "Exam", "Courses", "Settings"].map((item) => (
-            <li key={item}>
-              <button type="button" className="k-row" onClick={() => setOpen(false)}>
-                <span className="k-row-main">
-                  <span className="k-row-title">{item}</span>
-                </span>
-              </button>
+          {MORE.map(([label, icon]) => (
+            <li key={label}>
+              <RowLink icon={icon} label={label} end={null} onOpen={() => setOpen(false)} />
             </li>
           ))}
         </ul>
@@ -748,6 +774,291 @@ function DeleteDialog() {
   );
 }
 
+/** The frame of a lesson and of Review, each state over the whole window as in the app. */
+const LESSONS = {
+  task: "A task",
+  right: "A right answer",
+  wrong: "A wrong answer",
+  unchecked: "An answer that nobody checked",
+  question: "Review, a card",
+  answer: "Review, the answer",
+  many: "Review, 400 cards",
+} as const;
+type LessonState = keyof typeof LESSONS;
+
+const COUNTS: Record<LessonState, LessonTopProps["counts"]> = {
+  task: { answered: 0, toRetry: 0, toGo: 10, unit: "exercise" },
+  right: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
+  wrong: { answered: 9, toRetry: 1, toGo: 1, unit: "exercise" },
+  unchecked: { answered: 9, toRetry: 0, toGo: 1, unit: "exercise" },
+  question: { answered: 0, toRetry: 0, toGo: 32, unit: "card" },
+  answer: { answered: 6, toRetry: 11, toGo: 25, unit: "card" },
+  many: { answered: 0, toRetry: 0, toGo: 400, unit: "card" },
+};
+const RATES: Rate[] = ["again", "hard", "good", "easy"];
+const INTERVALS: Record<Rate, { interval: string }> = {
+  again: { interval: "today" },
+  hard: { interval: "2 days" },
+  good: { interval: "5 days" },
+  easy: { interval: "11 days" },
+};
+const SHEETS = {
+  right: ["Well done", null],
+  wrong: ["Not quite. The answer is the canal.", "de gracht is the canal. The garden is de tuin."],
+  unchecked: [
+    "The AI could not check your sentence.",
+    "If you go on, it will not count as right or wrong.",
+  ],
+} as const;
+const choice: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  minHeight: 56,
+  padding: "8px 14px",
+  boxSizing: "border-box",
+  border: "1.5px solid var(--line-strong)",
+  background: "var(--sheet)",
+};
+const chosen = (color: string): CSSProperties => ({
+  borderColor: color,
+  background: `color-mix(in srgb, ${color} 12%, var(--sheet))`,
+});
+
+function LessonWord({ children, size }: { children: string; size: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <Button icon className="play-btn" aria-label={`Play ${children}`}>
+        <Volume2 size={18} strokeWidth={1.5} aria-hidden />
+      </Button>
+      <span
+        lang="nl"
+        style={{ font: `500 ${size}px/1.2 var(--font-reading)`, overflowWrap: "anywhere" }}
+      >
+        {children}
+      </span>
+    </div>
+  );
+}
+
+const FLING: Record<Rate, Direction> = { again: "left", hard: "down", good: "right", easy: "up" };
+const REVIEWED = ["de afspraak", "verhuizen", LONG];
+
+/** Check brings the result, and Show answer the answer: `arrivedAt` is the moment each shows. */
+function LessonExample({ state: first, onLeave }: { state: LessonState; onLeave: () => void }) {
+  const [{ state, arrivedAt }, setShown] = useState(() => ({
+    state: first,
+    arrivedAt: performance.now(),
+  }));
+  const show = (next: LessonState) => setShown({ state: next, arrivedAt: performance.now() });
+  const task = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => task.current?.focus({ preventScroll: true }), []);
+  const { card: paperRef, swipe, at, word } = useCard("xy", REVIEWED, () => show("question"));
+  const lean = RATES.find((rate) => FLING[rate] === swipe.leaning);
+  const start = COUNTS[first];
+  const card = start.unit === "card";
+  const answered = state === "right" || state === "wrong";
+  const done = card ? at : Number(state !== first);
+  const counts = { ...start, answered: start.answered + done, toGo: start.toGo - done };
+  const all = counts.answered + counts.toRetry + counts.toGo;
+  const next = (label: string, key: string, onClick: () => void) => (
+    <ArmedButton
+      variant="primary"
+      size="lg"
+      className="k-btn--block"
+      arrivedAt={arrivedAt}
+      wait={200}
+      aria-keyshortcuts={key}
+      onClick={onClick}
+    >
+      {label}{" "}
+      <kbd className="k-key" aria-hidden>
+        {key}
+      </kbd>
+    </ArmedButton>
+  );
+  const sheet = state === "right" || state === "wrong" || state === "unchecked" ? state : null;
+  return (
+    <LessonFrame
+      label={LESSONS[first]}
+      {...(card
+        ? { place: "center", held: state === "answer", swipe: swipe.handlers, contentKey: at }
+        : { place: "task" })}
+      onLeave={onLeave}
+      top={
+        <LessonTop
+          close={card ? "Close Review" : "Close the lesson"}
+          onClose={onLeave}
+          share={counts.answered / all}
+          barText={`${counts.answered} of ${all}`}
+          counts={counts}
+          {...(card
+            ? { undo: { onUndo: () => {}, ready: counts.answered > 0, showKey: true } }
+            : {})}
+        />
+      }
+      bottom={
+        <PinnedBar>
+          {state === "answer" ? (
+            <RateButtons
+              rates={INTERVALS}
+              onRate={(rate) => swipe.decide(FLING[rate], "button")}
+              keys
+              {...(lean ? { lean } : {})}
+              arrivedAt={arrivedAt}
+            />
+          ) : card ? (
+            next("Show answer", "Space", () => show("answer"))
+          ) : (
+            next("Check", "Enter", () => show("right"))
+          )}
+        </PinnedBar>
+      }
+      sheet={
+        sheet ? (
+          <ResultSheet
+            tone={sheet === "unchecked" ? "none" : sheet}
+            title={SHEETS[sheet][0]}
+            arrivedAt={arrivedAt}
+            actions={next("Continue", "Enter", onLeave)}
+          >
+            {SHEETS[sheet][1] ? <p style={{ marginTop: 4 }}>{SHEETS[sheet][1]}</p> : null}
+            <p style={{ marginTop: 8, fontSize: 13 }}>
+              Where you met it:{" "}
+              <i lang="nl" style={{ fontFamily: "var(--font-reading)", fontSize: 14 }}>
+                Ze woont in Utrecht, een mooie stad met veel grachten.
+              </i>{" "}
+              <span lang="nl">Een dag in Utrecht</span>
+            </p>
+          </ResultSheet>
+        ) : undefined
+      }
+    >
+      {card ? (
+        <div
+          ref={paperRef}
+          data-swipe-card="xy"
+          style={{
+            padding: "26px 22px",
+            border: `2px solid var(${lean ? `--rate-${lean}` : "--tower"})`,
+            background: "var(--sheet)",
+            boxShadow: "var(--chart-rule)",
+            userSelect: "none",
+          }}
+        >
+          <LessonWord size={28}>{word}</LessonWord>
+          <p lang="nl" style={{ margin: "14px 0 0", font: "400 18px/1.5 var(--font-reading)" }}>
+            Ik heb morgen een afspraak bij de dokter.
+          </p>
+          {state === "answer" ? (
+            <div data-answer="">
+              <p style={{ margin: "14px 0 0", fontWeight: 600 }}>the appointment</p>
+              <p style={{ margin: "4px 0 0" }}>I have an appointment at the doctor's tomorrow.</p>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <h2
+            ref={task}
+            tabIndex={-1}
+            data-task=""
+            style={{ font: "600 17px/1.3 var(--font-display)" }}
+          >
+            Choose the meaning
+          </h2>
+          <div style={{ margin: "14px 0 18px" }}>
+            <LessonWord size={24}>de gracht</LessonWord>
+          </div>
+          <div style={{ ...column, gap: 10 }}>
+            {["the garden", "the canal", "the bridge", "the street"].map((text) => {
+              const right = answered && text === "the canal";
+              const wrong = state === "wrong" && text === "the garden";
+              return (
+                <div
+                  key={text}
+                  style={{
+                    ...choice,
+                    ...(right ? chosen("var(--success)") : wrong ? chosen("var(--danger)") : {}),
+                  }}
+                >
+                  {text}
+                  {right ? <Check size={20} color="var(--known-ink)" aria-hidden /> : null}
+                  {wrong ? <X size={18} color="var(--danger)" aria-hidden /> : null}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </LessonFrame>
+  );
+}
+
+function Lessons() {
+  const [state, setState] = useState<LessonState | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const leave = () => {
+    setState(null);
+    opener.current?.focus({ preventScroll: true });
+  };
+  return (
+    <Part name="The frame of a lesson and of Review">
+      <div style={line}>
+        {(Object.keys(LESSONS) as LessonState[]).map((s) => (
+          <Button
+            key={s}
+            onClick={(e) => {
+              opener.current = e.currentTarget;
+              setState(s);
+            }}
+          >
+            {LESSONS[s]}
+          </Button>
+        ))}
+      </div>
+      {state ? <LessonExample state={state} onLeave={leave} /> : null}
+    </Part>
+  );
+}
+
+function LessonCounts() {
+  const [answered, setAnswered] = useState(3);
+  const [undone, setUndone] = useState(false);
+  const counts = { answered, toRetry: answered % 3, toGo: 12 - answered, unit: "card" } as const;
+  return (
+    <Part name="The counts of a lesson and Review's four answers">
+      <div>
+        <LessonTop
+          close="Close Review"
+          onClose={() => setAnswered(0)}
+          share={answered / (12 + counts.toRetry)}
+          barText={`${answered} of 12`}
+          counts={counts}
+          undo={{
+            onUndo: () => {
+              setAnswered((n) => n - 1);
+              setUndone(true);
+            },
+            ready: answered > 0 && !undone,
+            showKey: false,
+          }}
+        />
+      </div>
+      <RateButtons
+        rates={INTERVALS}
+        onRate={() => {
+          setAnswered((n) => (n + 1) % 13);
+          setUndone(false);
+        }}
+        keys={false}
+        lean="good"
+        arrivedAt={0}
+      />
+    </Part>
+  );
+}
+
 function Notices() {
   return (
     <Part name="Notices">
@@ -771,14 +1082,179 @@ function Notices() {
   );
 }
 
+function PlateAndSlips() {
+  const [opened, setOpened] = useState("");
+  const [sounds, setSounds] = useState(true);
+  return (
+    <>
+      <Part name="Plate">
+        <Plate label="Your lesson">
+          <h3 style={{ font: "800 28px/1.05 var(--font-title)", margin: 0 }}>Today's lesson</h3>
+          <p style={{ color: "var(--ink-muted)", margin: "6px 0 16px" }}>10 cards that are due</p>
+          <Button variant="primary" size="lg">
+            Start lesson
+          </Button>
+        </Plate>
+      </Part>
+      <Part name="Slips">
+        <div className="k-slips">
+          <Slip
+            title="Words you met while reading"
+            big="30"
+            words={["vers", "halen", "huren"]}
+            onOpen={() => setOpened("Words you met while reading")}
+          />
+          <Slip
+            title="Your mistakes this week"
+            big="6"
+            words={["de afspraak", "verhuizen", "het gesprek"]}
+            missed
+            onOpen={() => setOpened("Your mistakes this week")}
+          />
+          <Slip
+            title="Adjective endings (the -e rule)"
+            line="Grammar, 55% right"
+            meter={55}
+            onOpen={() => setOpened("Adjective endings (the -e rule)")}
+          />
+          <Slip title="More new words" big="+10" words={[LONG]} busy onOpen={() => {}} />
+          <Slip
+            title="Words you met while reading, as a link"
+            big="7"
+            words={["vers", "vers", "halen"]}
+            link={<a href="#elements" />}
+          />
+          <Slip
+            title="Your mistakes with separable verbs this week"
+            words={["de buurman"]}
+            error={
+              <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => {} }}>
+                The lesson could not be prepared.
+              </NoticeLine>
+            }
+            onOpen={() => setOpened("Your mistakes with separable verbs this week")}
+          />
+        </div>
+        <p className="k-hint" role="status">
+          {opened ? `Opened: ${opened}` : "No slip opened yet"}
+        </p>
+      </Part>
+      <Part name="Section head">
+        <SectionHead
+          title="Optional"
+          id="head-link"
+          action={
+            <button type="button" className="k-link k-link--sm">
+              All words <ArrowRight size={16} aria-hidden />
+            </button>
+          }
+        />
+        <SectionHead
+          title="Your texts"
+          id="head-menu"
+          action={<TextMenu name="Menu of Your texts" />}
+        />
+      </Part>
+      <Part name="Row link">
+        <ul className="k-list">
+          <li>
+            <RowLink label="Grammar" onOpen={() => {}} />
+          </li>
+          <li>
+            <RowLink
+              icon={<BookText size={18} />}
+              label="Courses"
+              line="Unit 3 of 12"
+              end="BETA"
+              onOpen={() => {}}
+            />
+          </li>
+          <li>
+            <RowLink
+              label="Exam, as a link"
+              line={<span lang="nl">Lezen</span>}
+              link={<a href="#elements" />}
+            />
+          </li>
+          <li>
+            <RowLink label="40 to practice today" end="Open Today" link={<a href="#elements" />} />
+          </li>
+          <li>
+            <RowLink label="Busy" busy onOpen={() => {}} />
+          </li>
+          <li>
+            <RowLink
+              label="Disabled"
+              line="Talk needs a connection to your AI provider."
+              disabled
+              onOpen={() => {}}
+            />
+          </li>
+        </ul>
+      </Part>
+      <Part name="Setting row">
+        <div>
+          <SettingRow
+            label="Sounds"
+            line="A short sound after an answer."
+            htmlFor="gallery-sounds"
+            control={
+              <Switch
+                id="gallery-sounds"
+                checked={sounds}
+                onCheckedChange={setSounds}
+                aria-describedby="gallery-sounds-line"
+              />
+            }
+          />
+          <SettingRow label="Reviews a day" control={<span>100</span>} />
+          <SettingRow
+            label="Disabled"
+            line="This needs the server."
+            htmlFor="gallery-off"
+            control={
+              <Switch
+                id="gallery-off"
+                checked={false}
+                disabled
+                onCheckedChange={() => {}}
+                aria-describedby="gallery-off-line"
+              />
+            }
+          />
+        </div>
+      </Part>
+      <Part name="Meter">
+        <div style={{ width: 300, maxWidth: "100%" }}>
+          <Meter value={55} label="Adjective endings" />
+        </div>
+      </Part>
+      <Part name="Notice line">
+        <div>
+          <NoticeLine>Talk needs a connection to your AI provider.</NoticeLine>
+          <NoticeLine action={{ label: "Open Your devices", onAct: () => {} }} onClose={() => {}}>
+            Sync stopped at 10:42. What you do is saved on this phone.
+          </NoticeLine>
+          <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => {} }}>
+            The lesson could not be prepared.
+          </NoticeLine>
+        </div>
+      </Part>
+    </>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
       <PageHead focusOnOpen={false} title="Elements" line="The shared parts of 0.5.0." />
       <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
         <Springs />
+        <PlateAndSlips />
         <SortCard />
         <ReviewCard />
+        <Lessons />
+        <LessonCounts />
         <MenuSheet />
         <DragSheet />
         <Part name="Menu">

@@ -94,8 +94,10 @@ async function newerAppSynced(page: Page): Promise<void> {
 const box = async (at: Locator) => (await at.boundingBox())!;
 
 /** The whole sentence shows: inside the window, not clipped, clear of what is above and below. */
-async function clear(page: Page, at: Locator, above: Locator, below: Locator): Promise<void> {
-  const [own, up, down] = [await box(at), await box(above), await box(below)];
+async function clear(page: Page, at: Locator, above: Locator, below?: Locator): Promise<void> {
+  const [own, up] = [await box(at), await box(above)];
+  // With nothing under it on the page, the window's own edge.
+  const down = below ? await box(below) : { y: page.viewportSize()!.height };
   expect(own.x).toBeGreaterThanOrEqual(0);
   expect(own.x + own.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(up.y + up.height).toBeLessThanOrEqual(own.y);
@@ -111,7 +113,7 @@ for (const [device, width, height] of [
   ["phone", 412, 915],
   ["computer", 1440, 900],
 ] as const) {
-  test(`${device}: a newer app synced here, Read and Settings say so`, async ({ page }, info) => {
+  test(`${device}: a newer app synced here, Today and Settings say so`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await keepWorker(page);
     await fakeNlp(page);
@@ -132,7 +134,9 @@ for (const [device, width, height] of [
       await expect(page.locator(".k-skeleton")).toHaveCount(0, { timeout: 40_000 });
       const strip = page.locator(".today, .today-setup");
       await expect(strip).toBeVisible();
-      await clear(page, note, strip, note.locator("xpath=following-sibling::*[1]"));
+      // The note ends Today: under it is the tab bar on a phone, nothing on a computer.
+      const tabs = page.getByRole("navigation", { name: "Main" });
+      await clear(page, note, strip, device === "phone" ? tabs : undefined);
       await page.screenshot({ path: info.outputPath(`read-${device}-${theme}.png`) });
 
       await page.goto("/settings?section=sync");

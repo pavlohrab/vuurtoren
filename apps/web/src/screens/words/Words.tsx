@@ -996,7 +996,7 @@ function WordsList() {
         {noStarterDecks ? (
           <p className="words-levels-hint">
             <Link to="/settings" search={{ section: "words" }}>
-              Add the common-word levels in Settings → Your words
+              Add the common-word levels in Settings → Cards and new words
             </Link>
           </p>
         ) : null}
@@ -1032,7 +1032,7 @@ function WordsList() {
             title="No new words to sort"
             description="New words appear here as you read."
             action={
-              <Link to="/" className="k-btn k-btn--secondary">
+              <Link to="/library" className="k-btn k-btn--secondary">
                 Find something to read
               </Link>
             }
@@ -1043,7 +1043,7 @@ function WordsList() {
             title="Nothing due"
             description="Words come back here when they are due."
             action={
-              <Link to="/" className="k-btn k-btn--secondary">
+              <Link to="/library" className="k-btn k-btn--secondary">
                 Find something to read
               </Link>
             }

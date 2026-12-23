@@ -1,6 +1,6 @@
 /**
  * Settings: five sections with a sub-nav on the left (a list on phones), each saving itself a
- * moment after a change: Your words · Reading · Your devices · AI settings · Data (backups,
+ * moment after a change: Cards and new words · Reading · Your devices · AI settings · Data (backups,
  * account and the advanced addresses). Old section names in links still open their new home.
  * The theme lives only in the top bar.
  */
@@ -57,11 +57,21 @@ function audioRateOf(v: string): number {
 
 export type SectionId = "words" | "reading" | "devices" | "ai" | "data";
 
-const SECTIONS: { id: SectionId; label: string; hint: string; icon: ReactNode }[] = [
+type Section = {
+  id: SectionId;
+  label: string;
+  hint: string;
+  /** The line with words in Anki, where it names less. */
+  ankiHint?: string;
+  icon: ReactNode;
+};
+
+const SECTIONS: Section[] = [
   {
     id: "words",
-    label: "Your words",
-    hint: "Your cards, new words a day, and deck files.",
+    label: "Cards and new words",
+    hint: "Your cards, the minutes a day, and deck files.",
+    ankiHint: "Your cards and deck files.",
     icon: <Languages size={18} />,
   },
   {
@@ -111,8 +121,9 @@ export function SettingsScreen() {
   // Wide screens always show a section; phones show the list until one is picked.
   const section = chosen ?? "words";
   const meta = SECTIONS.find((s) => s.id === section)!;
-  // Native mode has no Anki connection: Move to Anki and deck files live in Your words.
+  // Native mode has no Anki connection: Move to Anki and deck files live in Cards and new words.
   const native = useNativeMode();
+  const hintOf = (s: Section) => (native ? s.hint : (s.ankiHint ?? s.hint));
   return (
     <div className="page page--list settings-page" data-picked={chosen ? "" : undefined}>
       <PageHeader title="Settings" />
@@ -131,7 +142,7 @@ export function SettingsScreen() {
               </span>
               <span className="settings-nav-text">
                 {s.label}
-                <small>{s.hint}</small>
+                <small>{hintOf(s)}</small>
               </span>
               <ChevronRight size={16} className="settings-nav-go" aria-hidden />
             </Link>
@@ -143,7 +154,7 @@ export function SettingsScreen() {
           </UpLink>
           <header className="settings-panel-head">
             <h2 id="settings-section-h">{meta.label}</h2>
-            <p className="k-hint">{meta.hint}</p>
+            <p className="k-hint">{hintOf(meta)}</p>
           </header>
           {section === "words" ? (
             <div className="stack settings-stack">
@@ -252,7 +263,7 @@ function ReadingSettings() {
           <Button
             onClick={() => {
               startTour();
-              // Up a level: Read slides in from the left.
+              // Up a level: Today slides in from the left.
               goUp("/");
             }}
           >

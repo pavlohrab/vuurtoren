@@ -1,8 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Dialog, LessonFrame, Sheet } from "@app/ui";
 import { App } from "../App.js";
+import { layout } from "./testLayout.js";
 import { createMockServices } from "../services/mock.js";
 import { rememberReader, takeReaderReturn } from "../screens/reader/readerReturn.js";
 import {
@@ -31,15 +34,15 @@ describe("Back, overlay first", () => {
     expect(closed).toEqual(["tour", "sheet"]);
     expect(nav.toTab).not.toHaveBeenCalled();
     expect(systemBack("/read/t1", nav)).toBe("tab");
-    expect(nav.toTab).toHaveBeenLastCalledWith("/");
+    expect(nav.toTab).toHaveBeenLastCalledWith("/library");
     expect(systemBack("/", nav)).toBe("exit");
     expect(nav.exit).toHaveBeenCalledOnce();
   });
 
-  it("knows which tab a page belongs to; More's pages count as Read", () => {
+  it("knows which tab a page belongs to; More's pages count as Today", () => {
     expect(tabRoot("/grammar/word-order")).toBe("/");
     expect(tabRoot("/settings")).toBe("/");
-    expect(tabRoot("/read/t1/words")).toBe("/");
+    expect(tabRoot("/read/t1/words")).toBe("/library");
     expect(tabRoot("/review")).toBe("/words");
     expect(tabRoot("/practice")).toBe("/words");
     expect(tabRoot("/words")).toBe("/words");
@@ -67,6 +70,32 @@ describe("Back, overlay first", () => {
       off();
     }
     expect(closeTopmost()).toBe(false);
+  });
+
+  it.each(["a sheet", "a dialog"])("over a lesson it closes %s and stays in the lesson", (what) => {
+    const leave = vi.fn();
+    function Lesson() {
+      const [open, setOpen] = useState(true);
+      return (
+        <LessonFrame label="A lesson" top={null} onLeave={leave}>
+          <p>The task</p>
+          {what === "a sheet" ? (
+            <Sheet kind="menu" open={open} onOpenChange={setOpen} label="A word">
+              <button type="button">One</button>
+            </Sheet>
+          ) : (
+            <Dialog open={open} onOpenChange={setOpen} title="A word">
+              <button type="button">One</button>
+            </Dialog>
+          )}
+        </LessonFrame>
+      );
+    }
+    render(<Lesson />);
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-state", "open");
+    act(() => void expect(closeTopmost()).toBe(true));
+    expect(document.querySelector("[role=dialog][data-state=open]")).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
   });
 
   it("listens to Android Back through the app bridge while mounted", async () => {
@@ -103,24 +132,45 @@ describe("Back, overlay first", () => {
 describe("the More sheet", () => {
   it("closes on Back, on choosing an item, and does not come back after going back", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
+    layout("phone");
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     const user = userEvent.setup();
     const more = await screen.findByRole("button", { name: "More" });
     await user.click(more);
-    expect(screen.getByRole("menu", { name: "More" })).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "More" })).toBeVisible();
     // System Back closes the sheet (and nothing else), focus returns to its button.
     act(() => void systemBack("/", { toTab: () => {}, exit: () => {} }));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
     expect(more).toHaveFocus();
     expect(history.location.pathname).toBe("/");
     // Choose Grammar, then go back: the sheet stays closed.
     await user.click(more);
-    await user.click(screen.getByRole("menuitem", { name: "Grammar" }));
+    await user.click(screen.getByRole("link", { name: "Grammar" }));
     await waitFor(() => expect(history.location.pathname).toBe("/grammar"));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
     act(() => history.back());
     await waitFor(() => expect(history.location.pathname).toBe("/"));
-    expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+  });
+
+  it("stays when Back or Esc closes the command palette over it", async () => {
+    layout("phone");
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    const palette = () => screen.queryByRole("dialog", { name: "Command palette" });
+    for (const close of [() => act(() => void closeTopmost()), () => user.keyboard("{Escape}")]) {
+      await user.keyboard("{Control>}k{/Control}");
+      await waitFor(() => expect(palette()).not.toBeNull());
+      await close();
+      expect(palette()).toBeNull();
+      expect(screen.getByRole("dialog", { name: "More" })).toBeVisible();
+    }
   });
 
   it("goes one level up before the tab's start: a Settings section to the list", () => {
@@ -135,7 +185,7 @@ describe("the More sheet", () => {
   it("knows the level above each page", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });
-    expect(levelUp("/progress")).toEqual({ to: "/practice" });
+    expect(levelUp("/progress")).toEqual({ to: "/" });
     expect(levelUp("/exam/reading")).toEqual({ to: "/exam" });
     expect(levelUp("/courses/c1/u2")).toEqual({ to: "/courses/c1" });
     expect(levelUp("/courses/c1")).toEqual({ to: "/courses" });
@@ -146,9 +196,9 @@ describe("the More sheet", () => {
     expect(levelUp("/words/all")).toBeNull();
   });
 
-  it("Practice and Review started from Read or a text go back there, else to Words", () => {
-    expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/" });
-    expect(levelUp("/review", { from: "read" })).toEqual({ to: "/" });
+  it("Practice and Review started from Library or a text go back there, else to Words", () => {
+    expect(levelUp("/practice", { from: "read" })).toEqual({ to: "/library" });
+    expect(levelUp("/review", { from: "read" })).toEqual({ to: "/library" });
     expect(levelUp("/practice", { from: "text:t1" })).toEqual({ to: "/read/t1" });
     // A lesson from a text's words, or from its end screen, goes back there.
     expect(levelUp("/practice", { from: "words:t1" })).toEqual({ to: "/read/t1/words" });

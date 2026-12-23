@@ -1,0 +1,183 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import type { ExerciseKind } from "@app/core";
+import { grammarTopic } from "@app/content";
+import { Button, Skeleton } from "@app/ui";
+import { useSoundUnlock } from "../../practice/feel.js";
+import { useServices } from "../../services/context.js";
+import { serverUnreachable } from "../../services/errors.js";
+import { PageHeader } from "../../shell/PageHeader.js";
+import { usePageHeader } from "../../shell/ShellContext.js";
+import { UpLink } from "../../shell/UpLink.js";
+import { NotReadyText, type NotReadyWhy, notReadyWhy } from "../grammar/GrammarCommon.js";
+import { readyQuery, topicReadyChanged } from "../grammar/topicReady.js";
+import { useWordInspector } from "../useWordInspector.js";
+import type { Phase } from "./prepare.js";
+import { Session } from "./Session.js";
+import { Summary } from "./Summary.js";
+
+/** Route component for /grammar/$topic/practice. */
+export function TopicPracticeRoute() {
+  const { topic } = useParams({ from: "/grammar/$topic/practice" });
+  return <TopicPractice key={topic} topicId={topic} />;
+}
+
+const TOPIC_SESSION = 10;
+
+/**
+ * Topic exercises: starts straight away with exercises of the topic's kinds, built only from
+ * sentences in which the topic was detected (your texts first, then Tatoeba).
+ */
+export function TopicPractice({ topicId }: { topicId: string }) {
+  const services = useServices();
+  const client = useQueryClient();
+  const topic = grammarTopic(topicId);
+  usePageHeader(topic ? `Practice: ${topic.title}` : "Practice");
+  const [phase, setPhase] = useState<Phase>({ name: "loading" });
+  const [error, setError] = useState<string | null>(null);
+  const [run, setRun] = useState(0);
+  // Why an empty session is empty: the server was not reached, or the AI could not fill it.
+  const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
+  const inspector = useWordInspector("reading");
+  useSoundUnlock();
+  const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
+  const aiKnown = aiStatus.isFetched || aiStatus.isError;
+  const aiOn = aiStatus.data?.configured === true;
+  const again = () => {
+    setError(null);
+    setPhase({ name: "loading" });
+    setRun((n) => n + 1);
+  };
+
+  useEffect(() => {
+    // Wait for the AI status so a topic with few hits can get AI sentences.
+    if (!topic || !aiKnown) return;
+    let cancelled = false;
+    let aiFailed = false;
+    services
+      .startTopicPractice({
+        detects: topic.detects,
+        kinds: topic.practice as ExerciseKind[],
+        size: TOPIC_SESSION,
+        topicId: topic.id,
+        ...(aiOn ? { aiSentences: true } : {}),
+        // A short AI fill can leave the topic under five: its Practice button is checked again.
+        onAISentences: (r) => {
+          if (r.requested > 0) topicReadyChanged(client, topic.id);
+          if (r.error || (r.requested > 0 && r.accepted === 0)) aiFailed = true;
+        },
+      })
+      .then(async (exercises) => {
+        if (cancelled) return;
+        if (exercises.length) {
+          setPhase({ name: "session", exercises, listening: true });
+          return;
+        }
+        // Empty: the AI could not fill it, or the ready check says why (as on the topic page).
+        let why: NotReadyWhy = "ai-failed";
+        if (!aiFailed) {
+          try {
+            why = notReadyWhy(null, await client.fetchQuery(readyQuery(services, topic)));
+          } catch (e) {
+            why = notReadyWhy(e, undefined);
+          }
+        }
+        if (cancelled) return;
+        setEmptyWhy(why);
+        setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        if (serverUnreachable(e)) {
+          setEmptyWhy(aiFailed ? "ai-failed" : "unreachable");
+          setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
+          return;
+        }
+        setError(e instanceof Error ? e.message : String(e));
+        setPhase({ name: "start" });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Bumping `run` starts a fresh session.
+  }, [services, client, topic, run, aiKnown, aiOn]);
+
+  if (!topic) {
+    return (
+      <div className="page page--narrow practice">
+        <PageHeader title="Practice" lede="This grammar topic was not found." />
+        <Link to="/grammar" className="k-btn k-btn--secondary">
+          All grammar topics
+        </Link>
+      </div>
+    );
+  }
+  const backLink = (
+    <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
+      Back to {topic.title}
+    </UpLink>
+  );
+  const back = (
+    <div className="practice-actions">
+      <Button variant="primary" onClick={again}>
+        Practice again
+      </Button>
+      {backLink}
+    </div>
+  );
+  // Nothing to practice: trying again would build the same empty session.
+  const backOnly = <div className="practice-actions">{backLink}</div>;
+  return (
+    <div className="page page--narrow practice">
+      {phase.name === "loading" || phase.name === "start" ? (
+        <>
+          <PageHeader
+            title={`Practice: ${topic.title}`}
+            lede={error ? "The session could not be prepared." : "Preparing…"}
+          />
+          {error ? (
+            <>
+              <p className="error-text" role="alert">
+                {error}
+              </p>
+              {back}
+            </>
+          ) : (
+            <Skeleton style={{ height: 160, width: "100%", borderRadius: 10 }} />
+          )}
+        </>
+      ) : phase.name === "session" ? (
+        <Session
+          exercises={phase.exercises}
+          listening={phase.listening}
+          onFinish={(answered, skipped, left) => {
+            void client.invalidateQueries({ queryKey: ["practice"] });
+            if (answered.length > 0) {
+              void services
+                .markTopicPractised(topic.id)
+                .then(() => client.invalidateQueries({ queryKey: ["grammar", "practised"] }))
+                .catch(() => undefined);
+            }
+            setPhase({ name: "summary", answered, skipped, empty: false, left: left ?? 0 });
+          }}
+          inspector={inspector}
+        />
+      ) : (
+        <Summary
+          inspector={inspector}
+          answered={phase.answered}
+          skipped={phase.skipped}
+          left={phase.left ?? 0}
+          empty={phase.empty}
+          onAgain={again}
+          emptyTitle={`Practice: ${topic.title}`}
+          emptyText={<NotReadyText why={emptyWhy} />}
+          topicTitle={topic.title}
+          actions={phase.empty ? backOnly : back}
+        />
+      )}
+      {inspector.portal}
+    </div>
+  );
+}

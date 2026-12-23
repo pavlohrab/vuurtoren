@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, TrendingUp } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Count, EmptyState, formatNumber as fmt, Skeleton } from "@app/ui";
+import { usePracticeOverview } from "./practiceOverview.js";
 import { useServices } from "../services/context.js";
 import { groupWeeks, streak, type ActivityWeek, type KnownPoint } from "../services/activity.js";
 import { PageHeader, SectionHeader } from "../shell/PageHeader.js";
@@ -47,8 +48,8 @@ export function Progress() {
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const coverage = texts.data ? libraryCoverage(texts.data) : null;
   const { from }: { from?: string } = useSearch({ from: "/progress" });
-  // Progress sits under Practice: that is where back goes unless it came from More.
-  const origin = from === "more" ? "more" : "practice";
+  // Back goes where it was opened from; without that it goes to Today, as Android's Back does.
+  const origin = from === "more" || from === "practice" ? from : "today";
   const activity = useQuery({
     queryKey: ["activity", WEEKS * 7],
     queryFn: () => services.activity(WEEKS * 7),
@@ -94,7 +95,7 @@ export function Progress() {
             ? "Based on your cards in Vuurtoren and your reading."
             : s?.lastSync
               ? `Based on your Anki collection, synced ${relativeTime(s.lastSync)}.`
-              : "Based on your reading so far. Connect Anki (Your words) to include your decks."
+              : "Based on your reading so far. Connect Anki (Cards and new words) to include your decks."
         }
       />
       {q.isPending ? (
@@ -445,12 +446,7 @@ const SKILL_LABEL = {
 
 /** Practice: what is due and what is learned, the skills in a disclosure. */
 function PracticeSection() {
-  const services = useServices();
-  const q = useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-  });
-  const p = q.data;
+  const p = usePracticeOverview({ live: true }).data;
   if (!p) return null;
   const skills = Object.keys(SKILL_LABEL) as (keyof typeof SKILL_LABEL)[];
   const top = Math.max(1, ...skills.map((k) => p.bySkill[k]));
@@ -459,7 +455,15 @@ function PracticeSection() {
       <SectionHeader id="progress-practice-h" title="Practice" />
       <div className="stat-grid">
         <Link to="/practice" className="stat stat--link">
-          <div className="stat-value">{fmt(p.due)}</div>
+          <div className="stat-value">
+            {p.due === undefined ? (
+              <span className="k-skeleton" style={{ width: "1.5em" }}>
+                {"\u00a0"}
+              </span>
+            ) : (
+              fmt(p.due)
+            )}
+          </div>
           <div className="stat-label">
             Exercises due <ArrowRight size={12} aria-hidden />
           </div>

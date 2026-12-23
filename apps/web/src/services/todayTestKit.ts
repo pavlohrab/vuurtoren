@@ -315,6 +315,8 @@ export interface Kit {
   practice?: Partial<LivePracticeDeps>;
   /** The server's dictionary, on a device without a pack: the app's own code asks and keeps it. */
   gloss?: LivePracticeDeps["dictionary"];
+  /** The lesson that Practice makes for its count. Default: that of these services. */
+  counting?: () => Promise<void>;
   /** Sentences per grammar topic, one scramble each; without it no topic has any. */
   topicSentences?: Record<string, number>;
   /** The language server is away: no topic has a sentence. */
@@ -436,6 +438,7 @@ export async function todaySetup(o: Kit = {}) {
           dictionaryHere: dictionary.dictionaryHere,
         }
       : {}),
+    dayCounted: () => today.dayCounted(),
     ...o.practice,
   });
   const saveProfile = async (p: LanguageProfile) => {
@@ -462,6 +465,7 @@ export async function todaySetup(o: Kit = {}) {
       englishAsked: practice.englishAsked,
       englishOpen: practice.englishOpen,
       serverLimit: practice.serverLimit,
+      counting: o.counting ?? practice.counting,
       ...(o.serverCounts
         ? {
             countTopics: async () => {

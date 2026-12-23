@@ -137,7 +137,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
               <ArrowLeft size={14} aria-hidden /> Back to the text
             </UpLink>
           ) : fromPractice ? (
-            <UpLink to="/practice" search={fromPractice.search as never}>
+            <UpLink to={fromPractice.to} search={fromPractice.search as never}>
               <ArrowLeft size={14} aria-hidden /> Back to practice
             </UpLink>
           ) : (

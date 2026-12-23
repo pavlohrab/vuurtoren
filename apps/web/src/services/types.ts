@@ -233,8 +233,8 @@ export interface Settings {
    */
   reviewWeek: number[];
   /**
-   * Native mode: new words a day, across all decks together (words added while reading first,
-   * then the starter level). Each deck's own limit still applies within it.
+   * New words a day. Only 0.4.x uses it, as its limit. The carry-over reads it once to set
+   * `minutesPerDay`.
    */
   newWordsPerDay: number;
   /** The most minutes a day that Today plans, for words in Vuurtoren (spec S12). */
@@ -330,10 +330,20 @@ export interface LearnerSummary {
 
 /** What the Practice start screen and the sidebar badge show. */
 export interface PracticeOverview {
-  /** (word, skill) items whose review is due now. */
+  /**
+   * Exercises in the lesson of due words that `startPractice({ ...ask, dueOnly: true })` gives
+   * now: one for each due (word, skill) that an exercise can be made for, at most `ask.size`.
+   */
   due: number;
   dueBySkill?: Partial<Record<Skill, number>>;
+  /** More is due than this lesson holds. */
+  more?: boolean;
+  /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
+  waitingBySkill?: Partial<Record<Skill, number>>;
+  /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
+  dueSkillOff?: number;
   laterToday?: number;
+  /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
@@ -348,6 +358,20 @@ export interface PracticeOverview {
   lastSession: number | null;
   /** The language server was unreachable on the last request (fewer exercise types). */
   degraded?: boolean;
+}
+/** The counts while the lessons are made: a number that isn't known yet is left out. */
+export type CountedOverview = Omit<PracticeOverview, "due"> & {
+  due?: number;
+  counting?: boolean;
+};
+/** How the lessons are made while they are counted, in the background. */
+export interface CountWatch {
+  /** What is known so far, called before each wait for a lesson. */
+  onPart?: (part: CountedOverview) => void;
+  /** The first lesson waits for this (the screen is drawn). Start never does. */
+  when?: () => Promise<void>;
+  /** No next lesson is made after this. */
+  signal?: AbortSignal;
 }
 /** Your words by Practice stage: Understand, Build, Write, Use (core `STAGE_NAMES`). */
 export interface PracticeLadder {
@@ -428,12 +452,16 @@ export interface TopicPracticeOptions {
   onAISentences?: (report: AISentenceReport) => void;
 }
 
-/** Options of a vocabulary practice session. */
-export interface PracticeOptions {
+/** The length and the skills of a lesson (all skills and the normal length when left out). */
+export interface LessonAsk {
   size?: number;
   skills?: Skill[];
   /** The screen left Listening out of `skills` itself: the device has no Dutch voice. */
   noVoice?: boolean;
+}
+
+/** Options of a vocabulary practice session. */
+export interface PracticeOptions extends LessonAsk {
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;
@@ -740,7 +768,7 @@ export interface AppServices
   /** Known words at the end of each of the last `weeks` (default 12) weeks, oldest first. */
   knownOverTime(weeks?: number): Promise<KnownPoint[]>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
-  practiceOverview(): Promise<PracticeOverview>;
+  practiceOverview(ask?: LessonAsk, watch?: CountWatch): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
   /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */

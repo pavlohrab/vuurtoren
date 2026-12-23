@@ -18,6 +18,7 @@ import { type ExerciseFeedback, type ExerciseSubmit, useToast } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
 import { buzz, moving, play as playSound, type PracticeFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
+import { refreshAfterAnswer } from "../shell/todayBadge.js";
 import {
   AI_CHECK_LEAD,
   AICheckError,
@@ -578,6 +579,7 @@ export function usePracticeSession(
         },
         left.current?.signal,
       );
+      refreshAfterAnswer(client);
       // One second go per word: not again after a retry, and not for a second go itself.
       const again =
         !result.correct && !current.id.endsWith("-again") && !s.retried.has(current.id)
@@ -607,6 +609,7 @@ export function usePracticeSession(
         ms: Date.now() - shownAt.current,
         saidRight: true,
       });
+      refreshAfterAnswer(client);
       dispatch({ type: "said-right", step, exercise: current, result });
     } catch (e) {
       dispatch({

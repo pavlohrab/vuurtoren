@@ -1,5 +1,5 @@
 /**
- * Pieces shared by onboarding and Settings → Your words: the language choice, the list of
+ * Pieces shared by onboarding and Settings → Cards and new words: the language choice, the list of
  * decks Vuurtoren reads, and where new words go.
  */
 import {

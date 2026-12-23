@@ -1,5 +1,5 @@
 /**
- * A quiet card on the Read home asking for support, shown by the rules in `support.ts`. Never a
+ * A quiet card in Library asking for support, shown by the rules in `support.ts`. Never a
  * pop-up, never during a review or while reading. Support and Not now both put it away until
  * the next ask; Don't ask again is final (the menu keeps its Support button).
  */

@@ -340,9 +340,6 @@ button.fb-chip {
   top: 6px;
   right: calc(50% - 16px);
 }
-.nav-more-item .fb-pip {
-  margin-left: auto;
-}
 .fb-count {
   margin-left: auto;
   min-width: 18px;

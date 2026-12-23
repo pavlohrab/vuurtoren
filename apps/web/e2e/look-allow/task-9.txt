@@ -1,0 +1,9 @@
+# Review moved into the frame of a lesson (Task 9, rows R5, R11, R20, R24, R32).
+review-412-light decision 205: Review in the new frame
+review-412-dark decision 205: Review in the new frame
+review-1440-light decision 205: Review in the new frame
+review-1440-dark decision 205: Review in the new frame
+review-answer-412-light decision 205: Review in the new frame
+review-answer-412-dark decision 205: Review in the new frame
+review-answer-1440-light decision 205: Review in the new frame
+review-answer-1440-dark decision 205: Review in the new frame

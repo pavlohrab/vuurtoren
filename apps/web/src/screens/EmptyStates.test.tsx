@@ -1,8 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterEach, vi } from "vitest";
 import { App } from "../App.js";
+import { layout } from "../shell/testLayout.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices, LearnerSummary } from "../services/types.js";
 
@@ -22,6 +23,7 @@ const emptySummary = {
 };
 
 describe("empty states", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("Progress: one next step and no made-up estimate before a first sync", async () => {
     setup("/progress", { learnerSummary: async () => emptySummary });
     expect(await screen.findByRole("heading", { name: "Nothing to measure yet" })).toBeVisible();
@@ -47,8 +49,8 @@ describe("empty states", () => {
     expect(screen.getByRole("link", { name: "Add text" })).toBeInTheDocument();
   });
 
-  it("the main nav: the two rooms, then the quieter places; Talk only with AI", async () => {
-    setup("/", { listTexts: async () => [] });
+  it("the sidebar: the five places, then the quieter ones; Talk only with AI", async () => {
+    setup("/library", { listTexts: async () => [] });
     await screen.findByRole("heading", { name: "No texts of your own yet" });
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = () =>
@@ -56,12 +58,14 @@ describe("empty states", () => {
         .getAllByRole("link")
         .map((l) => l.getAttribute("title"))
         .filter(Boolean);
-    // One Words entry, with Practice as its own row under it on a computer (folded on a phone).
+    // One Words entry, with Practice as its own row under it.
     await waitFor(() =>
       expect(names()).toEqual([
-        "Read",
+        "Today",
+        "Library",
         "Words",
         "Practice",
+        "Progress",
         "Grammar",
         "Exam",
         "Courses",
@@ -70,12 +74,12 @@ describe("empty states", () => {
         "Settings",
       ]),
     );
-    expect(within(nav).getByRole("link", { name: "Read" })).toHaveAttribute("data-active");
-    expect(within(nav).queryByRole("link", { name: "Library" })).toBeNull();
-    expect(within(nav).queryByRole("link", { name: "Progress" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Library" })).toHaveAttribute("data-active");
+    expect(within(nav).queryByRole("link", { name: "Read" })).toBeNull();
   });
 
   it("Progress opened from Practice: back says Practice and the phone tab bar lights Practice", async () => {
+    layout("phone");
     setup("/progress?from=practice", {
       aiStatus: async () => ({ configured: false, provider: null, model: null }) as never,
     });
@@ -116,25 +120,25 @@ describe("empty states", () => {
     expect(back).toHaveAttribute("href", "/practice");
   });
 
-  it("Progress with no origin (a direct load) goes back to Practice, like the lit tab", async () => {
+  it("Progress with no origin (a direct load) leads back to Today, as Android's Back does", async () => {
     setup("/progress");
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
-      (l) => !nav.contains(l),
+    const back = (await screen.findAllByRole("link", { name: "Today" })).find(
+      (l) => !nav.contains(l) && l.classList.contains("words-room-back"),
     );
-    expect(back).toHaveAttribute("href", "/practice");
+    expect(back).toHaveAttribute("href", "/");
   });
 
-  it("the command palette opens Progress, with Practice as the way back", async () => {
+  it("the command palette opens Progress, with Today as the way back", async () => {
     const user = setup("/");
     await screen.findByRole("navigation", { name: "Main" });
     await user.keyboard("{Control>}k{/Control}");
     await user.click(await screen.findByRole("option", { name: /Progress/ }));
     const nav = screen.getByRole("navigation", { name: "Main" });
-    const back = (await screen.findAllByRole("link", { name: "Practice" })).find(
-      (l) => !nav.contains(l),
+    const back = (await screen.findAllByRole("link", { name: "Today" })).find(
+      (l) => !nav.contains(l) && l.classList.contains("words-room-back"),
     );
-    expect(back).toHaveAttribute("href", "/practice");
+    expect(back).toHaveAttribute("href", "/");
   });
 
   it("Progress with synced words but no recent activity keeps the full page", async () => {
@@ -152,11 +156,13 @@ describe("empty states", () => {
   });
 
   it("Practice links to Progress with its origin; the More sheet does too", async () => {
+    layout("phone");
     const user = setup("/practice");
     const link = await screen.findByRole("link", { name: /^Progress/ });
     expect(link.getAttribute("href")).toContain("from=practice");
     await user.click(await screen.findByRole("button", { name: "More" }));
-    const item = await screen.findByRole("menuitem", { name: "Progress" });
+    const sheet = await screen.findByRole("dialog", { name: "More" });
+    const item = within(sheet).getByRole("link", { name: "Progress" });
     expect(item.getAttribute("href")).toContain("from=more");
   });
 
@@ -196,14 +202,14 @@ describe("empty states", () => {
   });
 
   it("the demo (synced) shows no Connect Anki banner", async () => {
-    setup("/", {}, true);
+    setup("/library", {}, true);
     await screen.findAllByRole("link", { name: "Het weer" });
     expect(screen.queryByRole("button", { name: "Connect Anki" })).toBeNull();
   });
 
   it("one h1 per page: the top-bar title is not a heading", async () => {
     setup("/");
-    await screen.findByRole("heading", { level: 1, name: "Read" });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });

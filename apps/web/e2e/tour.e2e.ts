@@ -94,7 +94,7 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
 
   // A new start lands on Read, not in the story, with no tour.
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page.locator(".today-continue")).toBeVisible();
   await expect(card).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe("/");

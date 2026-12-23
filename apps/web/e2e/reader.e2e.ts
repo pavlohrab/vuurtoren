@@ -10,7 +10,7 @@ test("the clicked word has its outline while its sheet is open", async ({ page }
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -31,7 +31,7 @@ test("a grammar topic opened from the reader goes back to the text, the word sti
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -60,7 +60,7 @@ test("the word panel and the sidebar can be made wider or narrower", async ({ pa
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -81,7 +81,7 @@ test("the word panel and the sidebar can be made wider or narrower", async ({ pa
   const side = page.getByRole("separator", { name: "Sidebar width" });
   await side.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".sidebar")).toHaveCSS("width", "236px");
+  await expect(page.locator(".sidebar")).toHaveCSS("width", "248px");
   // Kept for the next visit.
   await page.reload();
   await page.locator(".k-reader .k-tok[data-i]").nth(3).click();
@@ -94,7 +94,7 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -145,7 +145,7 @@ test("one entry: every meaning on the card, words open inside it, Esc steps back
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -178,7 +178,7 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -205,7 +205,7 @@ test("only new words are underlined in Read mode; Gloss words keep their dotted 
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })

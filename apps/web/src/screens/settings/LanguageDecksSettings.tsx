@@ -16,7 +16,7 @@ import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 
-/** Settings → Your words: the language profile. */
+/** Settings → Cards and new words: the language profile. */
 export function LanguageDecksSettings() {
   const services = useServices();
   const qc = useQueryClient();
@@ -53,7 +53,7 @@ export function LanguageDecksSettings() {
   const native = profileMode(saved.data ?? profile) === "native";
 
   return (
-    <section className="stack" aria-label="Your words">
+    <section className="stack" aria-label="Cards and new words">
       <SavedNote status={save.status} error={save.error} />
       {saved.data === null ? (
         <p className="ob-note">

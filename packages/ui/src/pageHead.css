@@ -67,3 +67,15 @@
     font-size: 44px;
   }
 }
+/* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
+:root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
+:root
+  [data-look="0.5"]
+  :is(.k-pagehead-action, .k-section-head)
+  .k-btn.k-btn--icon.k-btn--secondary {
+  border-color: transparent;
+}
+/* A notice line under the head: the head's rule is its top line already (pageParts.css). */
+.k-pagehead + .k-noteline:not([data-tone="problem"]) {
+  border-top: 0;
+}

@@ -46,6 +46,14 @@
 /* A play button keeps its edge. A small one inside a sentence will need its own class. */
 :root [data-look="0.5"] .play-btn.k-btn--icon {
   border: 1px solid var(--line-strong);
+  color: var(--accent);
+}
+:root [data-look="0.5"] .play-btn.play-btn--none.k-btn--icon {
+  color: var(--ink-muted);
+}
+:root [data-look="0.5"] .play-btn.k-btn--icon svg {
+  width: 18px;
+  height: 18px;
 }
 /* A disabled button does not answer the press or the mouse. */
 :root [data-look="0.5"] .k-btn:is(:disabled, [aria-disabled="true"]) {

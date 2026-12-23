@@ -2,9 +2,19 @@
  * The places behind fake servers: the same behaviour from each, and two devices syncing
  * through each with the real engine.
  */
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type SyncStore, createRepository, isRefused, openVault, syncOnce } from "@app/db";
-import { createNodeDriver } from "@app/db/node";
+import {
+  type SyncStore,
+  createRepository,
+  isRefused,
+  openVault,
+  prepareImported,
+  syncOnce,
+} from "@app/db";
+import { createNodeDriver, createNodeSyncDb } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 import { propfindNames, webdavStore } from "./webdavStore.js";
 import { serverStore } from "./serverStore.js";
@@ -69,6 +79,29 @@ describe.each(places)("%s", (_name, make) => {
     await syncOnce(a, store, key, { deviceName: "Laptop" });
     expect(await syncOnce(b, store, key, { deviceName: "Phone" })).toMatchObject({ received: 1 });
     expect((await b.word("nl", "fiets"))?.state).toBe("known");
+  });
+
+  it("carries what a restored backup had not sent", async () => {
+    const store = make();
+    const key = (await openVault(store, "lange zinnen lezen", true, LIGHT_ARGON2)).key;
+    const file = join(mkdtempSync(join(tmpdir(), "vuurtoren-stores-")), "vuurtoren.sqlite");
+    const a = await createRepository(await createNodeDriver(file), { deviceId: "aaaaaaaaaaaa" });
+    const b = await createRepository(await createNodeDriver(), { deviceId: "bbbbbbbbbbbb" });
+    await a.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    await syncOnce(a, store, key, { deviceName: "Laptop" });
+    await syncOnce(b, store, key, { deviceName: "Phone" });
+    await a.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    await a.close();
+    const backup = createNodeSyncDb(file);
+    prepareImported(backup, "rrrrrrrrrrrr");
+    backup.close();
+    const r = await createRepository(await createNodeDriver(file));
+    expect(await syncOnce(r, store, key, { deviceName: "Laptop" })).toMatchObject({ sent: 1 });
+    expect(await syncOnce(b, store, key, { deviceName: "Phone" })).toMatchObject({
+      received: 1,
+      problems: [],
+    });
+    expect((await b.word("nl", "huis"))?.state).toBe("known");
   });
 });
 

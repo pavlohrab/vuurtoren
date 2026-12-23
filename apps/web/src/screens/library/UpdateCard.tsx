@@ -1,5 +1,5 @@
 /**
- * A quiet card on Read when a newer Android app is on GitHub (`updates.ts`). Download opens the
+ * A quiet card in Library when a newer Android app is on GitHub (`updates.ts`). Download opens the
  * release page; Not now hides it until the next version.
  */
 import { useQuery } from "@tanstack/react-query";

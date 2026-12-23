@@ -5,13 +5,14 @@
  * Takes every still of apps/web/e2e/look.e2e.ts on the base commit (the merge base with
  * origin/main unless `--base` names one) and compares the branch's stills with them at 0 pixels.
  * The base runs in a temporary worktree with this branch's spec, the files it imports and the
- * Playwright config copied in, so both runs use the same spec byte for byte. The base stills are
+ * Playwright config copied in (with every file of
+ * apps/web/e2e/look/, which the spec reads as a folder), so both runs use the same spec byte for byte. The base stills are
  * kept in .look/base/<sha>/, so later runs build only the branch. `--workers` is Playwright's.
  *
  * Writes .look/report.md (both commits, both dist hashes, the shot count, each differing shot)
  * and the differing shots' images in .look/head/. Exits 0 when every test of the spec ran, nothing
- * but a still failed, every differing shot is listed in apps/web/e2e/look-allow.txt and every
- * listed shot still differs, else 1.
+ * but a still failed, every differing shot is listed in a file of apps/web/e2e/look-allow/ and
+ * every listed shot still differs, else 1.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -30,8 +31,11 @@ import { createServer } from "node:net";
 import { dirname, join, relative, resolve } from "node:path";
 
 const SPEC = "apps/web/e2e/look.e2e.ts";
+/** The screens of each area: the spec reads the whole folder. */
+const SCREENS = "apps/web/e2e/look";
 const CONFIG = "apps/web/playwright.config.ts";
-const ALLOW = "apps/web/e2e/look-allow.txt";
+/** One list of allowed shots for each task. */
+const ALLOW = "apps/web/e2e/look-allow";
 /** Both builds carry the same commit id, so it cannot show as a difference. */
 const BUILD_ENV = { VUURTOREN_COMMIT: "look" };
 
@@ -97,7 +101,7 @@ function distHash(dist) {
   return hash.digest("hex");
 }
 
-/** The spec and every file it imports by a relative path, followed through those files too. */
+/** The spec, the screens it reads and every file they import by a relative path, followed through those files too. */
 function specFiles() {
   const out = new Set();
   const visit = (file) => {
@@ -111,6 +115,7 @@ function specFiles() {
     }
   };
   visit(SPEC);
+  for (const f of filesUnder(join(repo, SCREENS))) visit(`${SCREENS}/${f}`);
   return [...out, CONFIG];
 }
 
@@ -238,17 +243,23 @@ function* testsOf(suite) {
   for (const s of suite.suites ?? []) yield* testsOf(s);
 }
 
-/** The allowed shots: `<shot name> <reason>` per line; `#` starts a comment. */
+/**
+ * The allowed shots of every `*.txt` in ALLOW: `<shot name> <reason>` per line; `#` starts a
+ * comment. A shot's value keeps the file that lists it.
+ */
 function allowList() {
-  const file = join(repo, ALLOW);
+  const dir = join(repo, ALLOW);
   const allowed = new Map();
-  if (!existsSync(file)) return allowed;
-  for (const raw of readFileSync(file, "utf8").split("\n")) {
-    const line = raw.replace(/#.*/, "").trim();
-    if (!line) continue;
-    const [name, ...reason] = line.split(/\s+/);
-    if (reason.length === 0) throw new Error(`${ALLOW}: "${name}" has no reason`);
-    allowed.set(name.replace(/\.png$/, ""), reason.join(" "));
+  if (!existsSync(dir)) return allowed;
+  for (const f of filesUnder(dir).filter((f) => f.endsWith(".txt"))) {
+    const file = `${ALLOW}/${f}`;
+    for (const raw of readFileSync(join(repo, file), "utf8").split("\n")) {
+      const line = raw.replace(/#.*/, "").trim();
+      if (!line) continue;
+      const [name, ...reason] = line.split(/\s+/);
+      if (reason.length === 0) throw new Error(`${file}: "${name}" has no reason`);
+      allowed.set(name.replace(/\.png$/, ""), { file, reason: reason.join(" ") });
+    }
   }
   return allowed;
 }
@@ -281,6 +292,8 @@ async function main() {
     const partial = `${baseDir}.partial`;
     try {
       mustRun("git", ["worktree", "add", "--detach", tree, baseSha], repo);
+      // The spec reads this folder whole: a file only the base has would add its screens.
+      rmSync(join(tree, SCREENS), { recursive: true, force: true });
       for (const f of files) {
         mkdirSync(dirname(join(tree, f)), { recursive: true });
         copyFileSync(join(repo, f), join(tree, f));
@@ -351,7 +364,7 @@ async function main() {
       copyFileSync(d.path, join(headOut, `${shot}-diff.png`));
       const actual = last.attachments.find((a) => a.name === `${shot}-actual.png` && a.path);
       if (actual) copyFileSync(actual.path, join(headOut, `${shot}.png`));
-      const reason = allowed.get(shot);
+      const reason = allowed.get(shot)?.reason;
       if (reason === undefined) blocking++;
       lines.push(
         `- ${shot}: [diff](head/${shot}-diff.png)` +
@@ -362,9 +375,9 @@ async function main() {
   // Once main has the change, a line left here would hide the next one. A failed test may have
   // stopped before its shot, so this waits until nothing else blocks.
   if (blocking === 0)
-    for (const shot of allowed.keys())
+    for (const [shot, { file }] of allowed)
       if (!differs.has(shot)) {
-        lines.push(`- ${shot} is in ${ALLOW} and does not differ: take its line out.`);
+        lines.push(`- ${shot} is in ${file} and does not differ: take its line out.`);
         blocking++;
       }
 
