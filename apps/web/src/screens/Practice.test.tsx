@@ -224,6 +224,24 @@ describe("Practice start view", () => {
     expect(call.noVoice).toBe(true);
   });
 
+  it("starts with Listening when the Dutch voice came after the app had looked", async () => {
+    const voices = [{ lang: "en-US" }];
+    const speak = stubSpeech(voices);
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
+    const { services, history, user } = setup(list);
+    const chip = await screen.findByRole("button", { name: "Listening" });
+    await waitFor(() => expect(chip).toHaveAttribute("aria-disabled", "true"));
+    act(() => history.push("/library"));
+    await waitFor(() => expect(chip).not.toBeInTheDocument());
+    voices.push({ lang: "nl-NL" });
+    act(() => history.push("/practice?start=1"));
+    await user.click(await screen.findByRole("button", { name: "Play audio" }));
+    expect(speak).toHaveBeenCalled();
+    const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
+    expect(call.skills).toContain("listening");
+    expect(call).not.toHaveProperty("noVoice");
+  });
+
   it("says so when the language server is unreachable", async () => {
     const base = createMockServices({ latencyMs: 0 });
     const services: AppServices = {

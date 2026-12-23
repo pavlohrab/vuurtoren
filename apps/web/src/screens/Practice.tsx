@@ -38,7 +38,7 @@ import {
   shortcutBlocked,
   useNativeMode,
 } from "@app/ui";
-import { dutchVoiceAvailable, speakDutch, useDutchVoice } from "../practice/speech.js";
+import { dutchVoiceAvailable, speakDutch, useDutchVoice, voiceNow } from "../practice/speech.js";
 import { toWav16k } from "../practice/wav.js";
 import { useSay } from "../audio/useSay.js";
 import { claimSay } from "../audio/play.js";
@@ -238,7 +238,7 @@ function PracticeSession({
       // lesson starts at once with an exercise that needs no voice, and the
       // answer arrives before a listening one comes up.
       const needsVoice = exercises.some(isListening);
-      const known = client.getQueryData<boolean>(["dutch-voice"]);
+      const known = voiceNow(client.getQueryData<boolean>(["dutch-voice"]));
       startedAt.current = Date.now();
       if (!needsVoice || known !== undefined) {
         setPhase({ name: "session", exercises, listening: known ?? true });

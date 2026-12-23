@@ -2,7 +2,8 @@
  * Text-to-speech for dictation exercises, via the browser's Web Speech API. Works only when the
  * browser offers a Dutch (nl-*) voice; callers skip dictation otherwise.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 function synth(): SpeechSynthesis | null {
   return typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis
@@ -41,13 +42,28 @@ export async function dutchVoiceAvailable(timeoutMs = 1000): Promise<boolean> {
   return dutchVoice() !== null;
 }
 
-/** Is a Dutch voice installed? Undefined while the check runs. Asked once per session. */
+/** What was found out before, or true when there is a Dutch voice now. */
+export const voiceNow = (found: boolean | undefined): boolean | undefined =>
+  dutchVoice() !== null || found;
+
+/**
+ * Is a Dutch voice installed? Undefined while the check runs. A yes holds for the session. A voice
+ * can come later, so a no is checked again by the next screen and when the voices of the device change.
+ */
 export function useDutchVoice(): boolean | undefined {
-  return useQuery({
+  const client = useQueryClient();
+  useEffect(() => {
+    const s = synth();
+    const changed = () => void client.invalidateQueries({ queryKey: ["dutch-voice"] });
+    s?.addEventListener?.("voiceschanged", changed);
+    return () => s?.removeEventListener?.("voiceschanged", changed);
+  }, [client]);
+  const { data } = useQuery({
     queryKey: ["dutch-voice"],
     queryFn: () => dutchVoiceAvailable(),
-    staleTime: Infinity,
-  }).data;
+    staleTime: (q) => (q.state.data ? Infinity : 0),
+  });
+  return voiceNow(data);
 }
 
 /** Speak `text` in Dutch, cancelling anything still playing. No-op without a voice. */
