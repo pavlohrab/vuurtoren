@@ -461,6 +461,17 @@ function footPlace() {
   };
 }
 
+/** The question too, where the room over the panel holds it with its answers. */
+function keepQuestion(answers: Iterable<Element>) {
+  const question = document.querySelector(".practice-card .ex-prompt-row");
+  const room = question?.closest(".k-lesson-scroll");
+  if (!question || !room) return;
+  const { top, height } = room.getBoundingClientRect();
+  const from = question.getBoundingClientRect().top;
+  const ends = [...answers].map((el) => el.getBoundingClientRect().bottom);
+  if (from < top && Math.max(...ends) - from <= height) room.scrollTop -= top - from;
+}
+
 /** The bottom bar with the exercise's main button, which rests as the question does, or the result. */
 function Foot({
   place,
@@ -481,6 +492,7 @@ function Foot({
       ".practice-card :is([data-result], .ex-built, .ex-input)",
     );
     for (const el of [...answers].reverse()) el.scrollIntoView?.({ block: "nearest" });
+    keepQuestion(answers);
     if (!focusElsewhere())
       document.querySelector<HTMLElement>(".k-lesson .ex-continue")?.focus({ preventScroll: true });
   }, [result, question]);

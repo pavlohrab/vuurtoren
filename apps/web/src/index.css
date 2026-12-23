@@ -1776,12 +1776,23 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   }
 }
 /* A phone on its side: the answers stand two by two, and the task, the question and the main button
-   stand closer together, so that the question fits over the bar. */
+   stand closer together, so that the question fits over the bar. × stands beside the column
+   (CP-08b), so it stays when the exercise scrolls. */
 @media (min-width: 700px) and (max-height: 559px) and (pointer: coarse) {
   :root .k-lesson:has(.practice-card) {
     --lesson-top: 8px;
     & .k-lesson-head {
       padding-bottom: 8px;
+    }
+    & .k-lesson-line {
+      height: 36px;
+    }
+    & .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
+      position: fixed;
+      top: calc(4px + var(--safe-top));
+      left: calc(3px + var(--safe-left));
+      z-index: 1;
+      margin: 0;
     }
     & .k-lesson-pinned {
       padding-block: 10px calc(12px + var(--safe-bottom));
@@ -1847,12 +1858,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
       height: 48px;
       min-height: 0;
     }
-    & .k-lesson-line .k-btn.k-btn--ghost.k-lesson-close {
-      position: fixed;
-      top: 4px;
-      left: calc(3px + var(--safe-left));
-      z-index: 1;
-      margin: 0;
+    & .k-lesson-line {
+      height: auto;
     }
   }
 }
@@ -1867,20 +1874,15 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     }
   }
 }
-/* The word card leaves as little on a phone on its side. Continue waits until it is closed, and a
-   long result scrolls, so the question stays in sight. */
+/* The word card leaves as little on a phone on its side: the counts wait, and the panel after an
+   answer takes half of the room at most (@app/ui result.css). */
 @media (max-height: 559px) and (pointer: coarse) {
   body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
-    .k-lesson-counts,
-    .ex-continue {
+    .k-lesson-counts {
       display: none;
     }
     .k-lesson-head {
       padding-bottom: 4px;
-    }
-    .ex-strip {
-      max-height: 25dvh;
-      overflow-y: auto;
     }
   }
 }

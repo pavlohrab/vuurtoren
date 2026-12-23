@@ -1109,20 +1109,24 @@ const bigText = (page: Page) =>
 test.describe("the word card over a lesson on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, serviceWorkers: "block" });
 
-  /** The card of the last word of the result. */
+  /** The card of the last word of the result. Gives where the lesson stood before it. */
   async function openCard(page: Page) {
     await page.goto("/?demo");
     await page.goto("/practice?words=gracht&start=1&demo");
-    const answer = page.locator(".practice-card .ex-choice").first();
+    // A miss: only then the Dutch stands in the panel (L34).
+    const answer = page.locator(".practice-card .ex-choice").nth(1);
     await takesTaps(page, answer);
     await answer.tap();
     // At its own place: a tap by locator would scroll the lesson first.
     const word = page.locator(".ex-strip-dutch [data-word]").last();
     await expect.poll(() => inSight(word)).toBe(true);
+    // The panel takes no press in its first 400 ms.
+    await page.waitForTimeout(450);
     const { x, y, width, height } = await box(word);
-    expect(await top(page)).toBe(0);
+    const stood = await top(page);
     await page.touchscreen.tap(x + width / 2, y + height / 2);
     await expect(page.locator('.k-sheet[data-size="peek"]:not([data-moving])')).toBeVisible();
+    return stood;
   }
   const x = (page: Page) => page.getByRole("button", { name: "Close the lesson" });
   const top = (page: Page) => page.locator(".k-lesson-scroll").evaluate((el) => el.scrollTop);
@@ -1141,11 +1145,11 @@ test.describe("the word card over a lesson on a phone", () => {
       test.use({ viewport: { width: 915, height: 412 } });
       test("after the card closes the lesson stands where it stood", async ({ page }) => {
         if (big) await bigText(page);
-        await openCard(page);
+        const stood = await openCard(page);
         await expect.poll(() => top(page)).toBeGreaterThan(0);
         await page.keyboard.press("Escape");
         await expect(page.locator(".k-sheet")).toHaveCount(0);
-        await expect.poll(() => top(page)).toBe(0);
+        await expect.poll(() => top(page)).toBe(stood);
         await expect(x(page)).toBeInViewport({ ratio: 1 });
       });
     });
@@ -1196,9 +1200,13 @@ test.describe("a tapped word in the result", () => {
       test(`the card is a ${as}, and the question and the word stay in sight`, async ({ page }) => {
         await page.goto("/?demo");
         await page.goto("/practice?words=gracht&start=1&demo");
-        const answer = page.locator(".practice-card .ex-choice").first();
+        // A miss: only then the Dutch stands in the panel (L34).
+        const answer = page.locator(".practice-card .ex-choice").nth(1);
         await takesTaps(page, answer);
         await answer.tap();
+        // The panel takes no press in its first 400 ms.
+        await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+        await page.waitForTimeout(450);
         const word = page.locator(".ex-strip-dutch [data-word]").last();
         const card = page.locator(as === "sheet" ? ".k-sheet .k-wc" : ".inspector-panel .k-wc");
         const seen = (part: Locator) =>
@@ -1212,6 +1220,7 @@ test.describe("a tapped word in the result", () => {
         const lesson = page.locator(".k-lesson");
         const end = () =>
           page.locator(".ex-strip").evaluate((el) => el.getBoundingClientRect().bottom);
+        const rests = await end();
         for (const close of ["Esc", "×"]) {
           await word.tap();
           await expect(card).toBeVisible();
@@ -1226,8 +1235,96 @@ test.describe("a tapped word in the result", () => {
           await expect(card).toBeHidden();
           await expect(lesson).toBeVisible();
           await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
-          await expect.poll(end).toBeCloseTo(height, 0);
+          await expect.poll(end).toBeCloseTo(rests, 0);
         }
+        await word.tap();
+        await expect(card).toBeVisible();
+        await page.locator(".ex-continue").tap();
+        await expect(card).toBeHidden();
+        await expect(page.locator(".ex-strip")).toHaveCount(0);
       });
     });
+});
+
+for (const [width, height] of [
+  [740, 360],
+  [915, 412],
+] as const)
+  test.describe(`the panel after a miss on a phone on its side, ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    /** Every part is whole on the screen, and the ones of the exercise stand over the panel. */
+    async function allInSight(page: Page, exercise: string[]) {
+      const panel = page.locator(".k-lesson > .ex-strip");
+      await expect(panel).toBeVisible();
+      const top = (await box(panel)).y;
+      for (const part of exercise)
+        for (const one of await page.locator(part).all()) {
+          const b = await box(one);
+          expect(b.y, part).toBeGreaterThanOrEqual(0);
+          expect(b.y + b.height, part).toBeLessThanOrEqual(top);
+        }
+      await expect(page.getByRole("button", { name: "Close the lesson" })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
+    }
+
+    test("the word asked and both answers stand over it, with × and Continue", async ({ page }) => {
+      await movement(page, false);
+      await page.goto("/?demo");
+      await page.goto("/practice?words=gracht&start=1&demo");
+      // The answer in the row under the right one.
+      const last = page.locator(".practice-card .ex-choice").last();
+      await takesTaps(page, last);
+      await last.tap();
+      await allInSight(page, [".ex-prompt", "[data-result]"]);
+    });
+
+    test("a typed miss: the sentence, × and Continue", async ({ page }) => {
+      await movement(page, false);
+      await page.goto("/?demo");
+      await page.goto("/practice?words=brug&start=1&demo");
+      const field = page.getByRole("textbox", { name: "The missing word" });
+      await takesTaps(page, field);
+      await field.fill("brig");
+      await page.keyboard.press("Enter");
+      await allInSight(page, [".ex-prompt"]);
+    });
+  });
+
+test.describe("the movement of an answer (412)", () => {
+  test.use({ viewport: { width: 412, height: 915 } });
+
+  test("right: the ring and five sparks play once, and Enter goes on at once", async ({ page }) => {
+    await movement(page, true);
+    await threeKinds(page);
+    await finishAll(page);
+    const moved = await animationsDuring(page, ".ex-choices", 700, () =>
+      page.locator(".ex-choice", { hasText: "canal" }).click(),
+    );
+    expect(moved.filter((m) => /ring|spark|mark|bounce|shake/.test(m)).sort()).toEqual(
+      [
+        ": ex-spark-fade",
+        ": ex-spark-fly",
+        "[object SVGAnimatedString]: ex-mark-draw",
+        "ex-choice ex-choice--right: ex-ring",
+      ].sort(),
+    );
+    const running = () =>
+      page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+    await expect.poll(running).toBe(0);
+    for (const i of await page.locator(".ex-sparks i").all())
+      await expect(i).toHaveCSS("opacity", "0");
+  });
+
+  test("Continue in the middle of it leaves nothing behind", async ({ page }) => {
+    await movement(page, true);
+    await threeKinds(page);
+    await page.locator(".ex-choice", { hasText: "canal" }).click();
+    await expect(page.locator(".ex-sparks i")).toHaveCount(5);
+    await page.keyboard.press("Enter");
+    await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");
+    await expect(page.locator(".ex-sparks, .ex-choice--right")).toHaveCount(0);
+  });
 });

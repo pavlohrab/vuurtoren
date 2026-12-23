@@ -37,8 +37,10 @@ function screen(html: string, low = 700) {
   return { box, target };
 }
 const PAGE = `<main id="content" data-box><p><b>gracht</b></p></main>`;
-const LESSON = `<div class="k-lesson-scroll" data-box><p class="ex-prompt">de or het?</p>
-  <div class="ex-strip"><b>gracht</b></div></div>`;
+/** The panel after an answer stands beside the part that scrolls, not in it. */
+const LESSON = `<section class="k-lesson"><div class="k-lesson-scroll" data-box>
+  <p class="ex-prompt">de or het?</p></div>
+  <div class="ex-strip"><div class="k-result-text"><b>gracht</b></div></div></section>`;
 
 describe("when the card closes", () => {
   afterEach(() => void (document.body.innerHTML = ""));
@@ -88,6 +90,59 @@ describe("when the card closes", () => {
     box.scrollTop = 0;
     standBack();
     expect(box.scrollTop).toBe(0);
+  });
+});
+
+describe("a lesson with the panel after an answer", () => {
+  afterEach(() => void (document.body.innerHTML = ""));
+  /** The lesson's part that scrolls ends at 300, and the question at `low`. */
+  function lesson(low: number) {
+    const { box, target } = screen(LESSON);
+    box.getBoundingClientRect = rect(0, 300);
+    const question = document.querySelector<HTMLElement>(".ex-prompt")!;
+    question.getBoundingClientRect = rect(low - 30, low);
+    target.scrollIntoView = vi.fn();
+    return { box, target, question };
+  }
+
+  it("a word of the panel: it and the question are kept in sight", async () => {
+    const { box, target } = lesson(340);
+    revealAboveSheet(target);
+    await frame();
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    expect(box.scrollTop).toBe(150);
+  });
+
+  it("a word of the question is kept in sight itself", async () => {
+    const { box, question } = lesson(340);
+    revealAboveSheet(question);
+    await frame();
+    expect(box.scrollTop).toBe(150);
+  });
+
+  it("a question that is in sight stays where it is", async () => {
+    const { box, target } = lesson(200);
+    revealAboveSheet(target);
+    await frame();
+    expect(box.scrollTop).toBe(100);
+  });
+
+  it("on a computer, where the card takes a column, the same", async () => {
+    const { box, target } = lesson(340);
+    document.querySelector(".k-sheet")!.remove();
+    revealAboveSheet(target);
+    await frame();
+    expect(box.scrollTop).toBe(150);
+  });
+
+  it("closing gives the panel its own scroll back", async () => {
+    const { target } = lesson(200);
+    const text = scrolls(document.querySelector<HTMLElement>(".k-result-text")!, 12);
+    revealAboveSheet(target);
+    await frame();
+    text.scrollTop = 50;
+    standBack();
+    expect(text.scrollTop).toBe(12);
   });
 });
 
