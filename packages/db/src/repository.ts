@@ -71,6 +71,7 @@ import type {
   AppEvent,
   ExamAttemptRecord,
   GeneratedSentenceSet,
+  CardAnswer,
   GivenAnswer,
   HighlightColor,
   SuggestedWord,
@@ -1057,6 +1058,25 @@ export async function createRepository(
             [lang, since, until],
           )
         ).map((r) => Number(r["card_id"])),
+      ),
+
+    cardAnswers: (lang, since, until) =>
+      read(async () =>
+        (
+          await driver.exec(
+            `SELECT r.card_id, r.at, r.rating, r.duration_ms,
+                    json_extract(e.payload, '$.via') AS via
+               FROM ${OWN_REVIEWS}
+              WHERE r.lang = ? AND r.at >= ? AND r.at < ? ORDER BY r.at, r.id`,
+            [lang, since, until],
+          )
+        ).map((r): CardAnswer => ({
+          cardId: Number(r["card_id"]),
+          at: Number(r["at"]),
+          rating: Number(r["rating"]),
+          ms: Number(r["duration_ms"]),
+          ...(r["via"] === "practice" || r["via"] === "cloze" ? { via: r["via"] } : {}),
+        })),
       ),
 
     planRefsAnswered: (lang, since, until) =>

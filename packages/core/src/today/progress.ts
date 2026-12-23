@@ -61,6 +61,11 @@ export function lessonSlots(plan: DayPlan, size: number): LessonSlot[] {
   return turns.flatMap((i) => [...words.slice(i, i + 1), ...grammar.slice(i, i + 1)]);
 }
 
+/** The minutes answers took, each counted as at most a minute. */
+export function measuredMinutes(ms: readonly number[]): number {
+  return Math.round(ms.reduce((sum, m) => sum + Math.min(m, 60_000), 0) / 60_000);
+}
+
 /** Minutes for `items` at `pace` seconds an item, at least 1 when there are any. */
 export function minutesFor(items: number, pace: number): number {
   return items ? Math.max(1, Math.round((items * pace) / 60)) : 0;

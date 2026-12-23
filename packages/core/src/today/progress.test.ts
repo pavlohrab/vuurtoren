@@ -7,6 +7,7 @@ import {
   nextLesson,
   openLessons,
   planProgress,
+  measuredMinutes,
 } from "./progress.js";
 import { parseRef, ref } from "./refs.js";
 import type { DayPlan, DoneFacts, ItemRef } from "./types.js";
@@ -183,4 +184,10 @@ describe("today's progress", () => {
     ]);
     expect(open[0]).toEqual(nextLesson(normalDay, f, 10));
   });
+});
+
+it("measured minutes cap each answer at 60 s", () => {
+  expect(measuredMinutes([30_000, 30_000, 600_000])).toBe(2);
+  expect(measuredMinutes(Array<number>(40).fill(30_000))).toBe(20);
+  expect(measuredMinutes([])).toBe(0);
 });

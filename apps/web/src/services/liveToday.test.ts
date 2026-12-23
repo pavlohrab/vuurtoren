@@ -5,6 +5,7 @@ import {
   type ItemRef,
   FUNCTION_WORDS,
   type LanguageProfile,
+  UNGRADED,
   defaultProfile,
   isDone,
   knownSchedule,
@@ -565,6 +566,20 @@ describe("what is done", () => {
       ).holds.map((h) => h.from);
     expect(await fromA1([])).toEqual(["A1", "A1"]);
     expect(await fromA1([saved(["w1"])])).toEqual([null, "A1"]);
+  });
+
+  it("the minutes you spent, an answer counted once", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), dueCards(4)] });
+    for (const e of (await kit.services.startToday())!.exercises)
+      if (!UNGRADED.has(e.kind)) await answer(kit, e, true, 60_000);
+    expect((await look(kit)).spentMinutes).toBe(4);
+  });
+
+  it("the minutes of a card answered on Review count too", async () => {
+    const kit = await setup({ starter: [], events: [...usedApp(), dueCards(2)] });
+    await look(kit);
+    await kit.services.answerReview(100, 3, 60_000);
+    expect((await look(kit)).spentMinutes).toBe(1);
   });
 
   it("a planned card that was deleted or taken out does not keep the day open", async () => {

@@ -18,6 +18,7 @@ import {
   isDone,
   lessonHolds,
   lessonSlots,
+  measuredMinutes,
   minutesFor,
   nextStudyDayStart,
   openLessons,
@@ -138,12 +139,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
-    const [answers, reviewed, marks] = await Promise.all([
+    const [answers, reviews, marks] = await Promise.all([
       repo.answersBetween(lang, plan.day, plan.dayEnd),
-      repo.reviewedCardIds(lang, plan.day, plan.dayEnd),
+      repo.cardAnswers(lang, plan.day, plan.dayEnd),
       repo.knownMarks(lang),
     ]);
     const words = answers.filter((a) => !a.fromTopic);
+    const reviewed = [...new Set(reviews.map((r) => r.cardId))];
     const cards = await repo.nativeCardFacts(lang, reviewed);
     noteWordless(plan.day, cards);
     const reviewedKeys = new Set(cards.flatMap((c) => (c.key ? [c.key] : [])));
@@ -155,6 +157,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
     return {
       answers,
+      reviews,
       facts: {
         items,
         keys: new Set([...words.map((a) => a.key), ...reviewedKeys]),
@@ -515,7 +518,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const now = await currentPlan();
     if (!now) return null;
     const { lang, plan } = now;
-    const { answers, facts } = await givenFacts(lang, plan);
+    const { answers, reviews, facts } = await givenFacts(lang, plan);
     const size = lessonSizeOf(await deps.settings());
     // A plan made from the log a moment ago holds nothing that is gone.
     const fresh = now.first && notAskedOn(plan.day).size === 0;
@@ -531,7 +534,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
       minutes: minutesFor(progress.total, plan.pace),
       minutesLeft: minutesFor(progress.left, plan.pace),
       stepNames: plan.steps.map((s) => nameOf(s, answers)),
-      spentMinutes: 0,
+      // A lesson's answer to a card has its time in the exercise already.
+      spentMinutes: measuredMinutes(
+        [...answers, ...reviews.filter((r) => r.via !== "practice")].map((a) => a.ms),
+      ),
       ...(await lessonsOf(lang, plan, size, facts, done)),
     };
   }

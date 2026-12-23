@@ -733,6 +733,23 @@ describe("cards reviewed in a window", () => {
     expect(await repo.reviewedCardIds("nl", DAY, DAY + DAYMS)).toEqual([11, 21]);
     expect(await repo.reviewedCardIds("de", DAY, DAY + DAYMS)).toEqual([]);
   });
+  it("the answers given to cards here, with their rating, time and where", async () => {
+    const repo = await memRepo();
+    await repo.append(added([{ note: 10, key: "kat" }]));
+    await repo.append({ ...reviewed(11, DAY + HOUR), via: "practice" } as AppEvent);
+    await repo.append(reviewed(11, DAY + 2 * HOUR, false));
+    await repo.append(reviewed(11, DAY + DAYMS));
+    expect(await repo.cardAnswers("nl", DAY, DAY + DAYMS)).toEqual([
+      {
+        cardId: 11,
+        at: DAY + HOUR,
+        rating: expect.any(Number),
+        ms: expect.any(Number),
+        via: "practice",
+      },
+      { cardId: 11, at: DAY + 2 * HOUR, rating: expect.any(Number), ms: expect.any(Number) },
+    ]);
+  });
   it("a review imported from Anki does not do a card that is due again, one given here does", async () => {
     const learning = { ...card(21, 20, true).schedule!, state: 1 as const, due: DAY + 2 * HOUR };
     const give = async (...reviews: AppEvent[]) => {
