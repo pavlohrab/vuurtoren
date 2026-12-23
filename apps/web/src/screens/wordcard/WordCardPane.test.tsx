@@ -341,6 +341,66 @@ describe("the word card outside the reader", () => {
     window.removeEventListener("keydown", onKey, true);
   });
 
+  it("Undo stays with its word and does not show on another one", async () => {
+    const { services } = store();
+    const user = open(services);
+    for (const act of ["Learn “gracht-en”", "I know it"]) {
+      await user.click(word("gracht"));
+      await user.click(await button(act));
+      await button("Undo");
+      await user.click(word("fiets"));
+      await region("fiets");
+      await says("Not in your words");
+      expect(within(foot()).queryByRole("button", { name: "Undo" })).toBeNull();
+    }
+  });
+
+  it("the buttons are off while a save runs", async () => {
+    const { services } = store();
+    services.addToAnki = () => new Promise(() => {});
+    const user = open(services);
+    await user.click(word("gracht"));
+    const learn = await button("Learn “gracht-en”");
+    await user.click(learn);
+    await waitFor(() => expect(learn).toBeDisabled());
+    expect(await button("I know it")).toBeDisabled();
+  });
+
+  it.each([
+    ["comes", false],
+    ["fails", true],
+  ])("a word read again is not added twice before the read %s", async (_how, fails) => {
+    const { services } = store();
+    const add = services.addToAnki;
+    let saved = () => {};
+    services.addToAnki = vi.fn(
+      (e: InspectorEntry) => new Promise<void>((ok) => (saved = ok)).then(() => add(e)),
+    );
+    const user = open(services);
+    await user.click(word("gracht"));
+    await user.click(await button("Learn “gracht-en”"));
+    await user.click(word("fiets"));
+    await region("fiets");
+    await act(async () => saved());
+    await screen.findByText("Added to your words");
+    const load = services.inspectForm;
+    let answer = () => {};
+    services.inspectForm = vi.fn(load).mockImplementationOnce(
+      (form) =>
+        new Promise((ok, no) => {
+          answer = () => (fails ? no(new Error("Failed to fetch")) : ok(load(form)));
+        }),
+    );
+    await later();
+    await user.click(word("gracht"));
+    await region("gracht");
+    expect(await button("Learn “gracht-en”")).toBeDisabled();
+    await act(async () => answer());
+    if (fails) await user.click(await button("Try again"));
+    await says("New card");
+    expect(services.addToAnki).toHaveBeenCalledTimes(1);
+  });
+
   it("a word that did not load has Try again", async () => {
     const { services } = store();
     const load = services.inspectForm;
@@ -412,6 +472,19 @@ describe("the word card on a phone", () => {
     expect(screen.getByRole("dialog", { name: "gracht" })).toHaveAttribute("data-state", "open");
   });
 
+  it("a card closed and opened again while its save runs has its buttons off", async () => {
+    const { services } = store();
+    services.addToAnki = vi.fn(() => new Promise<never>(() => {}));
+    const user = open(services, { phone: true });
+    await user.click(word("gracht"));
+    await user.click(await button("Learn “gracht-en”"));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.querySelector(".k-sheet")).toBeNull());
+    await user.click(word("gracht"));
+    await screen.findByRole("dialog", { name: "gracht" });
+    expect(await button("Learn “gracht-en”")).toBeDisabled();
+  });
+
   it("Back goes one word back before it closes", async () => {
     const { services } = store();
     services.wordEntry = async (w) => ({
@@ -444,5 +517,30 @@ describe("WordCardPane", () => {
     await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith("know", "gracht"));
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("Undo in the toast puts the word back and is told as undo", async () => {
+    const { services } = store();
+    const know = services.markKnown;
+    let saved = () => {};
+    services.markKnown = (e) => new Promise<void>((ok) => (saved = ok)).then(() => know(e));
+    const onDone = vi.fn();
+    const pane = (of: string) => (
+      <Around services={services}>
+        <WordCardPane word={of} as="region" source="reading" onDone={onDone} />
+      </Around>
+    );
+    const { rerender } = render(pane("gracht"));
+    await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
+    rerender(pane("fiets"));
+    await screen.findByRole("heading", { name: "fiets", hidden: true });
+    await act(async () => saved());
+    await userEvent.click(await screen.findByRole("button", { name: "Undo", hidden: true }));
+    await waitFor(() => expect(services.undoKnown).toHaveBeenCalledWith(UNDO));
+    await waitFor(() => expect(onDone).toHaveBeenLastCalledWith("undo", "gracht"));
+    expect(onDone.mock.calls).toEqual([
+      ["know", "gracht"],
+      ["undo", "gracht"],
+    ]);
   });
 });

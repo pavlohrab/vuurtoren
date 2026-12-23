@@ -91,7 +91,8 @@ export function WordCardPane(p: WordCardPaneProps) {
     queryKey: ["inspect-word", "card", key, byForm, byForm ? (sentence ?? null) : null],
     queryFn: () => (byForm ? services.inspectForm(word, sentence) : services.inspectWord(key)),
   });
-  const entry: InspectorEntry | null = inspect.data ?? null;
+  // A failed read leaves no old copy to act on.
+  const entry: InspectorEntry | null = inspect.isError ? null : (inspect.data ?? null);
   // The text that the word's own sentence is from.
   const texts = useQuery({
     queryKey: ["texts"],
@@ -111,24 +112,26 @@ export function WordCardPane(p: WordCardPaneProps) {
     return () => void (shows.current = null);
   }, [entry]);
   const isOpen = () => !!mark.current && !mark.current.closest("[inert]");
-  const lastAct = useRef<{ act: CardAct; at: number } | null>(null);
+  const pressed = useRef(-Infinity);
   const actions = useWordActions(p.source, undefined, undefined, {
     quiet: useCallback((k: string) => isOpen() && shows.current === splitMeaningKey(k).lemma, []),
-    onDone: (k) => lastAct.current && p.onDone?.(lastAct.current.act, k),
+    onDone: (k, act) => p.onDone?.(act, k),
   });
   const does = actions.props(entry);
+  // Also while a copy kept from before is read again: its buttons would act on an old state.
+  const busy = !!does.busy || (inspect.isStale && inspect.isFetching);
   const study = actions.senseStudy(entry);
   const { addDeck } = actions.deckChoice;
 
   /** False for the second press of a double tap. */
-  const take = (act: CardAct): boolean => {
+  const take = (): boolean => {
     const now = performance.now();
-    if (lastAct.current && now - lastAct.current.at < DOUBLE_TAP_MS) return false;
-    lastAct.current = { act, at: now };
+    if (now - pressed.current < DOUBLE_TAP_MS) return false;
+    pressed.current = now;
     return true;
   };
   const onAct = (act: CardAct) => {
-    if (!take(act)) return;
+    if (!take()) return;
     if (act === "retry") return void inspect.refetch();
     const run = {
       add: does.onAddToAnki,
@@ -202,9 +205,9 @@ export function WordCardPane(p: WordCardPaneProps) {
               study={
                 study
                   ? {
-                      busy: study.busy,
+                      busy,
                       onStudy: (row) => {
-                        if (!take(row.anki.status === "absent" ? "add" : "learn")) return;
+                        if (!take()) return;
                         const button = document.activeElement;
                         if (button?.closest(".card-sense-act"))
                           studied.current = { button, row: button.closest("li") };
@@ -232,7 +235,7 @@ export function WordCardPane(p: WordCardPaneProps) {
               entry,
               error: failed ? inspect.error : null,
               native,
-              busy: does.busy ?? false,
+              busy,
               canUndo: !does.onUndo ? null : does.undoLabel ? "known" : "added",
               meaning: p.meaning ?? entry?.glosses[0],
               deck: addDeck?.deck,
@@ -241,7 +244,7 @@ export function WordCardPane(p: WordCardPaneProps) {
             onAct={onAct}
             deck={
               addDeck ? (
-                <AddToAnki {...addDeck} label="New cards go to" disabled={does.busy ?? false} />
+                <AddToAnki {...addDeck} label="New cards go to" disabled={busy} />
               ) : undefined
             }
           />

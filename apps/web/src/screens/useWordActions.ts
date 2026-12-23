@@ -2,10 +2,10 @@
  * The word inspector's actions (Add to Anki or to my words with the deck picker, Learn next,
  * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { type SenseCard, type WordChange, senseEntry } from "@app/core";
-import { type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
+import { type CardAct, type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
 import type { AddSource } from "../services/profileTypes.js";
@@ -25,6 +25,8 @@ type ActionProps = Pick<
   | "undoLabel"
 >;
 
+/** Names the word actions, so that a card opened again knows that one still runs. */
+const WORD_ACT = ["word-act"];
 /** How long "✓ Added · Undo" (or "✓ Known · Undo") stays after the action. */
 const UNDO_MS = 5000;
 
@@ -36,13 +38,14 @@ export const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "pr
  * state when the action knows it (e.g. the reader plans its text again); the word lists and
  * summaries are marked stale either way. `changed` hears the word's new state at once, so a
  * screen can update every place the word shows. `quiet` is true for a word whose open card says its
- * new state itself: then there is no toast. A failure always has one. `onDone` hears each success.
+ * new state itself: then there is no toast. A failure always has one. `onDone` hears each success and what
+ * was done.
  */
 export function useWordActions(
   source: AddSource,
   refresh?: (key: string, change?: WordChange) => Promise<unknown>,
   changed?: (key: string, change: WordChange) => void,
-  card: { quiet?: (key: string) => boolean; onDone?: (key: string) => void } = {},
+  card: { quiet?: (key: string) => boolean; onDone?: (key: string, act: CardAct) => void } = {},
 ) {
   const services = useServices();
   const qc = useQueryClient();
@@ -62,8 +65,8 @@ export function useWordActions(
   const deckChoice = useDeckChoice(source);
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
 
-  const done = async (key: string, change?: WordChange) => {
-    card.onDone?.(key);
+  const done = async (act: CardAct, key: string, change?: WordChange) => {
+    card.onDone?.(key, act);
     await Promise.all([
       refresh?.(key, change),
       qc.invalidateQueries({ queryKey: ["inspect"] }),
@@ -92,26 +95,29 @@ export function useWordActions(
     return () => clearTimeout(t);
   }, [justKnown]);
   const addToAnki = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
       tell(e.key, "learning");
       say(e.key, native ? "Added to your words" : "Added to Anki", deckName(deck));
       if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
-      await done(e.key, "learning");
+      await done("add", e.key, "learning");
     },
     onError: (e) =>
       toast(native ? "Could not add the word" : "Could not add to Anki", errorText(e)),
   });
   const learnNext = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.learnNext(e),
     onSuccess: async (_r, e) => {
       // The card's line stays the same for this one.
       toast("Marked to learn next");
-      await done(e.key);
+      await done("learn", e.key);
     },
     onError: (e) => toast("Could not move the card", errorText(e)),
   });
   const markKnown = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.markKnown(e, deckOpts),
     onSuccess: async ({ addedToDeck, undo }, e) => {
       tell(e.key, "known");
@@ -128,11 +134,12 @@ export function useWordActions(
           ? { label: "Undo", onAct: () => undoKnown.mutate({ key: e.key, undo }) }
           : undefined,
       );
-      await done(e.key, "known");
+      await done("know", e.key, "known");
     },
     onError: (e) => toast("Could not mark the word as known", errorText(e)),
   });
   const resetState = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.resetWordState(e.key),
     onSuccess: async (_r, e) => {
       say(
@@ -145,45 +152,44 @@ export function useWordActions(
               ? "Following your practice here"
               : "Following your Anki card",
       );
-      await done(e.key);
+      const act =
+        e.state === "ignored" ? "unignore" : native ? "followPractice" : ("followAnki" as const);
+      await done(act, e.key);
     },
     onError: (e) => toast("Could not reset the word", errorText(e)),
   });
   const undo = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (added: { key: string; noteId: number }) => services.removeWord!(added.noteId),
     onSuccess: async (_r, added) => {
       setJustAdded(null);
       say(added.key, "Taken out of your words");
-      await done(added.key);
+      await done("undo", added.key);
     },
     onError: (e) => toast("Could not undo", errorText(e)),
   });
   const undoKnown = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
     onSuccess: async (_r, k) => {
       setJustKnown(null);
       say(k.key, "Not marked as known anymore");
-      await done(k.key);
+      await done("undo", k.key);
     },
     onError: (e) => toast("Could not undo", errorText(e)),
   });
   const relearn = useMutation({
+    mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.relearnWord!(e),
     onSuccess: async (_r, e) => {
       tell(e.key, "learning");
       say(e.key, "Back to learning", "It comes back with your new words.");
-      await done(e.key, "learning");
+      await done("relearn", e.key, "learning");
     },
     onError: (e) => toast("Could not change the word", errorText(e)),
   });
-  const busy =
-    relearn.isPending ||
-    addToAnki.isPending ||
-    learnNext.isPending ||
-    markKnown.isPending ||
-    resetState.isPending ||
-    undo.isPending ||
-    undoKnown.isPending;
+  // Of every screen, also of a card that was closed with its action still running.
+  const busy = useIsMutating({ mutationKey: WORD_ACT }) > 0;
 
   return {
     deckChoice,
