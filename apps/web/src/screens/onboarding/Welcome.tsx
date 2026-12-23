@@ -212,6 +212,14 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const askServer = phone && (draft.step === "server" || (!!sync.data && !sync.data.place));
+  // A phone that joined a computer with words in Anki takes them from there. A deck file
+  // imported here would say that they live in Vuurtoren, on every device, so none is offered.
+  const account = useQuery({
+    queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
+    queryFn: () => services.languageProfile(),
+    enabled: phone && !!sync.data?.place,
+  });
+  const joinedAnki = phone && account.data?.mode === "connected";
   const start: Step[] = [
     ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
     ...(askServer ? (["server"] as const) : []),
@@ -219,7 +227,7 @@ export function Welcome() {
   // No Anki: the default decks are fine to start with (Settings changes them), so no deck step.
   // With the 500 words, their screen is the last one: Start reading sits on it.
   const steps: Step[] = phoneAnki
-    ? [...start, "apkg", "starter", "convert", "known"]
+    ? [...start, ...(joinedAnki ? [] : (["apkg"] as const)), "starter", "convert", "known"]
     : native
       ? [...start, "starter"]
       : draft.usesAnki === null
@@ -250,6 +258,8 @@ export function Welcome() {
   const rank = ORDER.indexOf(draft.step);
   const next = () => go(steps.find((s) => ORDER.indexOf(s) > rank) ?? "first");
   const back = () => go(steps.findLast((s) => ORDER.indexOf(s) < rank) ?? steps[0]!);
+  // Left at the deck file and joined meanwhile.
+  if (joinedAnki && draft.step === "apkg") setDraft({ step: "starter" });
 
   const [server, setServer] = useState<"none" | "paired" | "on">("none");
   const onServerState = useCallback((s: "none" | "paired" | "on") => setServer(s), []);

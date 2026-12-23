@@ -7,6 +7,7 @@ import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 
 // The dictionary line is its own component; here only where it is shown matters.
 vi.mock("../settings/DictionaryPack.js", () => ({
@@ -705,5 +706,111 @@ describe("a phone that joined in its first visit (S67)", () => {
       ),
     );
     expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("a phone that joins in its first visit, with the real sync and profile code (S67)", () => {
+  const real = currentDevice();
+  afterEach(async () => {
+    vi.mocked(currentDevice).mockImplementation(() => real);
+    await closeDevices();
+  });
+  const SOURCE = defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected").sources[0]!;
+  const LINK =
+    "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+
+  /** A phone at the first question, beside a computer that syncs already (when there is one). */
+  async function phoneBeside(computer?: Partial<LanguageProfile>, joined = false) {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    const { device } = account();
+    if (computer) {
+      const other = await device();
+      await other.save({ ...defaultProfile("nl"), ...computer });
+      await other.start();
+    }
+    const phone = await device();
+    const base = createMockServices({ latencyMs: 0 });
+    const join = () => phone.sync.setUpSync(PLACE, "join", PASS, "Phone");
+    // Joined in an earlier run of the app.
+    if (joined) await join();
+    const view = setup({
+      languageProfile: phone.profile,
+      saveLanguageProfile: phone.save,
+      syncStatus: async () => ({ ...(await phone.sync.syncStatus()), scan: true }),
+      syncNow: () => phone.sync.syncNow(),
+      pendingConnectLink: async () => (computer ? LINK : null),
+      // What a scanned code of the computer does: the phone joins at once.
+      connectServer: join,
+      addStarterLevels: async () => base.addStarterLevels({ levels: [1] }),
+    });
+    return { ...view, profile: phone.profile };
+  }
+
+  const heading = (name: string) => screen.findByRole("heading", { name });
+  type View = Awaited<ReturnType<typeof phoneBeside>>;
+  async function connect({ user }: View) {
+    await user.click(await screen.findByRole("button", { name: "Connect" }));
+    await screen.findByText(/Sync is on/);
+    await user.click(cont());
+  }
+  async function startReading({ user, history }: View) {
+    await heading("You start with the 500 most common words");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Start reading" }));
+    await waitFor(() => expect(history.location.pathname).not.toBe("/welcome"));
+  }
+
+  /** The whole first visit of a phone without Anki that joins the computer. */
+  async function joinAsPhone({ computer }: { computer: Partial<LanguageProfile> }) {
+    const view = await phoneBeside(computer);
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await connect(view);
+    await startReading(view);
+    return view;
+  }
+
+  /** The whole first visit of a phone that joins nothing. */
+  async function finishAsPhone() {
+    const view = await phoneBeside();
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await view.user.click(await screen.findByRole("button", { name: "Not now" }));
+    await startReading(view);
+    return view;
+  }
+
+  it("a phone that joins a computer with words in Anki does not move them", async () => {
+    const { profile } = await joinAsPhone({ computer: { mode: "connected", sources: [SOURCE] } });
+    expect(await profile()).toMatchObject({ mode: "connected", sources: [SOURCE] });
+  });
+
+  it("a phone on its own keeps its words in Vuurtoren", async () => {
+    const { profile } = await finishAsPhone();
+    expect((await profile())!.mode).toBe("native");
+  });
+
+  // A file imported here would say that the words live in Vuurtoren, on every device.
+  it("Yes to Anki beside a computer with words in Anki: no deck file to import", async () => {
+    const view = await phoneBeside({ mode: "connected", sources: [SOURCE] });
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await connect(view);
+    expect(await heading("You start with the 500 most common words")).toBeVisible();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
+    // Back passes it too. A joined phone has no Connect your phone step to go back to.
+    await view.user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await heading("Do you use Anki?")).toBeVisible();
+  });
+
+  it("left at the deck file after joining: coming back goes on past it", async () => {
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "apkg", usesAnki: true }));
+    await phoneBeside({ mode: "connected", sources: [SOURCE] }, true);
+    expect(await heading("You start with the 500 most common words")).toBeVisible();
+    expect(screen.queryByLabelText("Choose a file")).toBeNull();
+  });
+
+  it("Yes to Anki beside a computer with words in Vuurtoren: the deck file is offered", async () => {
+    const view = await phoneBeside({ mode: "native" });
+    await view.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await connect(view);
+    expect(await screen.findByLabelText("Choose a file")).toBeInTheDocument();
   });
 });
