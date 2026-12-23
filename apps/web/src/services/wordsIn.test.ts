@@ -373,15 +373,21 @@ describe("a move that stops", () => {
   };
 
   it("stopped halfway, the next start goes on", async () => {
+    // More words than one event takes, so two events of new words and two of conversion. Each
+    // event is one more move to stop, so not more words than that.
+    const some = { ...all, anki: () => collection({ ...manyWords(340), kat: 3, hond: 2 }) };
     // The events of a whole move, to stop at each of them.
-    const whole = await setup({ ...all, anki: all.anki() });
+    const whole = await setup({ ...some, anki: some.anki() });
     const start = (await types(whole)).length;
     await whole.live.moveFromAnki();
     const end = await wordsOf(whole.repo);
-    const events = (await types(whole)).length - start;
+    const steps = (await types(whole)).slice(start);
+    const events = steps.length;
     expect(events).toBeGreaterThan(5);
+    for (const type of ["NativeNotesAdded", "NativeNotesConverted"])
+      expect(steps.filter((t) => t === type)).toHaveLength(2);
     for (let n = 0; n < events; n++) {
-      const s = await setup({ ...all, anki: all.anki(), failAfterEvents: n });
+      const s = await setup({ ...some, anki: some.anki(), failAfterEvents: n });
       await expect(s.live.moveFromAnki()).rejects.toThrow();
       // The words are not here yet, unless the last event (the profile) went in.
       expect(wordsHere(s.profile()) && n < events - 1).toBe(false);
