@@ -88,6 +88,32 @@ describe("the route's events", () => {
     for (const r of all) expect(r).toEqual(all[0]);
   });
 
+  it("moves come by their time, and by id at the same time, however they were written", async () => {
+    // The clock order is the order here. It is not the order of the ids, nor of the times.
+    const ids = [1, 9, 8];
+    const steps = [moved("B1", "B2", T2), moved("A2", "B1", T1 + 5), moved("A1", "A2", T1 + 5)];
+    const log = steps.map((e, i) => ({ ...from(i + 1, e), id: from(ids[i]!, e).id }));
+    const repo = await memRepo("d");
+    await repo.importEvents(log);
+    const wanted = ["A1", "A2", "B1"];
+    expect((await repo.routeMoves("nl")).map((m) => m.from)).toEqual(wanted);
+    await repo.rebuild();
+    expect((await repo.routeMoves("nl")).map((m) => m.from)).toEqual(wanted);
+  });
+
+  it("a rebuild takes out what no event wrote", async () => {
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "d", now: () => NOW });
+    await repo.append(moved("A1", "A2", T1));
+    const right = await route(repo);
+    await driver.exec("INSERT INTO route_moves VALUES ('x', 'nl', 'A2', 'B1', 1)");
+    await driver.exec("INSERT INTO route_reached VALUES ('nl', 'B1', 1)");
+    await driver.exec("INSERT INTO route_sheets VALUES ('nl', 'B1')");
+    expect(await route(repo)).toMatchObject({ reached: { B1: 1 }, sheets: ["B1"] });
+    await repo.rebuild();
+    expect(await route(repo)).toEqual(right);
+  });
+
   it("a lighthouse keeps its earliest time, whatever arrives first", async () => {
     const events = [from(1, reached("A2", T2)), from(2, reached("A2", T1), "Y")];
     for (const order of [events, [...events].reverse()]) {
