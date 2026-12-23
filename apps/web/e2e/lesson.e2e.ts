@@ -1,6 +1,14 @@
 /** Lesson's browser tests. */
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { WIDTHS, finishAll, holdNext, still, demoLesson, holdRoll } from "./motionStills.js";
+import {
+  WIDTHS,
+  finishAll,
+  holdNext,
+  still,
+  demoLesson,
+  holdRoll,
+  takesTaps,
+} from "./motionStills.js";
 import { SIZES } from "./phoneSupport.js";
 import { finishOnboarding } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
@@ -125,7 +133,7 @@ async function demoScramble(page: Page): Promise<{ pool: Locator; built: Locator
   await page.goto("/?demo");
   await page.goto("/practice?words=fiets&start=1&demo");
   const pool = page.getByRole("group", { name: "Words" });
-  await expect(pool).toBeVisible({ timeout: 20000 });
+  await takesTaps(page, pool);
   await finishAll(page);
   return { pool, built: page.getByLabel("Your sentence") };
 }
@@ -253,7 +261,9 @@ for (const w of WIDTHS) {
     await movement(page, true);
     await page.goto("/?demo");
     await page.goto("/practice?words=gracht&start=1&demo");
-    await page.getByRole("button", { name: "1 canal" }).click();
+    const choice = page.getByRole("button", { name: "1 canal" });
+    await takesTaps(page, choice);
+    await choice.click();
     const cont = page.locator(".ex-strip--right .ex-continue");
     await expect(cont).toBeVisible();
     await page.waitForTimeout(900);
@@ -323,7 +333,7 @@ for (const size of SIZES) {
 async function threeKinds(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.goto("/practice?words=gracht,brug,schuur&start=1&demo");
-  await expect(page.locator(".practice-card .ex-choice").first()).toBeVisible({ timeout: 20_000 });
+  await takesTaps(page, page.locator(".practice-card .ex-choice").first());
 }
 
 for (const { width, height, touch } of [
