@@ -2262,8 +2262,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       checked.correct,
       attempt.ms,
     );
-    await repo.append({
-      type: "ExerciseAnswered",
+    const missed =
+      exercise.knownCheck && !exercise.repeat && !checked.correct
+        ? await missedCheck(repo, lang, key)
+        : [];
+    const answered = {
+      type: "ExerciseAnswered" as const,
       lang,
       key,
       skill: exercise.skill,
@@ -2274,11 +2278,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
       at: now,
       state: next,
       ...extra,
-    });
+    };
+    // A missed check and its answer in one write: the app may close between two.
+    if (missed.length) await repo.appendAll([answered, ...missed]);
+    else await repo.append(answered);
     itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
     ladderCache = null;
-    if (exercise.knownCheck && !exercise.repeat && !checked.correct)
-      await missedCheck(repo, lang, key);
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
     await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));

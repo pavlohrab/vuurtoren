@@ -23,7 +23,7 @@ import {
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
-import type { HeldPlan, VuurtorenRepository } from "@app/db";
+import type { AppEvent, HeldPlan, VuurtorenRepository } from "@app/db";
 import { startStop } from "./startStop.js";
 import {
   type PlanSources,
@@ -90,15 +90,15 @@ export async function knownCredit(repo: VuurtorenRepository, lang: string): Prom
 
 /**
  * A missed check sets the word back to Learning (R14.6). Its card stays as it is. A word no longer
- * marked keeps its state.
+ * marked keeps its state. The events go in one write with the answer.
  */
 export async function missedCheck(
   repo: VuurtorenRepository,
   lang: string,
   key: string,
-): Promise<void> {
-  if (!(await knownCredit(repo, lang)).has(key)) return;
-  await repo.append({ type: "WordStateSet", lang, key, state: "learning" });
+): Promise<AppEvent[]> {
+  if (!(await knownCredit(repo, lang)).has(key)) return [];
+  return [{ type: "WordStateSet", lang, key, state: "learning" }];
 }
 
 export function createLiveToday(deps: LiveTodayDeps) {

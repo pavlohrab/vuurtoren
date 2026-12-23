@@ -1458,6 +1458,19 @@ describe("the check of a word marked known", () => {
     expect((await look(kit)).progress.done).toBe(1);
   });
 
+  it("writes the missed answer and Learning together", async () => {
+    const kit = await checkDue();
+    const writes: string[][] = [];
+    const appendAll = kit.repo.appendAll.bind(kit.repo);
+    const spy = vi.spyOn(kit.repo, "appendAll").mockImplementation((events) => {
+      writes.push(events.map((e) => e.type));
+      return appendAll(events);
+    });
+    await answerRef(kit, ref.known("gesprek"), false);
+    spy.mockRestore();
+    expect(writes).toContainEqual(["ExerciseAnswered", "WordStateSet"]);
+  });
+
   it("a right check keeps the word known", async () => {
     const kit = await checkDue();
     await answerRef(kit, ref.known("gesprek"), true);
