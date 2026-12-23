@@ -271,7 +271,7 @@
   width: max(96px + 12px, var(--typed) + 24px);
   max-width: 100%;
   min-height: 44px;
-  margin: -8px -6px;
+  margin: -7px -6px;
   padding: 0 6px;
   border: solid transparent;
   border-width: 6px;
@@ -286,8 +286,10 @@
 /* With the focus, a 2 px frame stands in place of the line. */
 :root .k-lesson .ex-input.ex-blank-field:focus {
   --blank-line: transparent;
+  border-color: transparent;
+  box-shadow: none;
   outline: 2px solid var(--accent);
-  outline-offset: -6px;
+  outline-offset: -7px;
 }
 :root .k-lesson .ex-input.ex-blank-field[data-s="right"] {
   --blank-line: var(--known);
