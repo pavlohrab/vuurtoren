@@ -1,16 +1,40 @@
 /** What is ready now and what comes later: the numbers Practice and a lesson's end both say. */
-import { useQuery } from "@tanstack/react-query";
-import { nextStudyDayStart, type Skill } from "@app/core";
+import type { ReactNode } from "react";
+import type { Skill } from "@app/core";
 import { plural } from "../../format.js";
-import { useServices } from "../../services/context.js";
-import type { PracticeOverview } from "../../services/types.js";
+import type { CountedOverview } from "../../services/types.js";
 
-export function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
-  const bySkill = overview?.dueBySkill;
-  return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
+export const sumOf = (bySkill: Partial<Record<Skill, number>>, skills: Skill[]) =>
+  skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0);
+
+/** Exercises in the lesson of due words; undefined until it is counted. */
+export function dueFor(overview: CountedOverview | undefined, skills: Skill[]): number | undefined {
+  if (overview?.due === undefined) return undefined;
+  return overview.dueBySkill ? sumOf(overview.dueBySkill, skills) : overview.due;
+}
+/** Is there a lesson of due words? Before it is counted: is anything due? */
+export function hasDue(overview: CountedOverview | undefined, skills: Skill[]): boolean {
+  return (dueFor(overview, skills) ?? sumOf(overview?.waitingBySkill ?? {}, skills)) > 0;
 }
 
-export function practiceForecast(overview: PracticeOverview, head?: string): string {
+/** The place of a line that is still being counted, so nothing below it moves when it comes. */
+export function Place({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" style={{ visibility: "hidden" }}>
+      {children}
+    </span>
+  );
+}
+/** The place of a number that is still being counted. */
+export function NumberPlace() {
+  return (
+    <span className="k-skeleton" style={{ width: "6rem" }} aria-hidden>
+      {"\u00a0"}
+    </span>
+  );
+}
+
+export function practiceForecast(overview: CountedOverview, head?: string): string {
   const today =
     head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
   const only = head === "";
@@ -28,26 +52,13 @@ export function PracticeToday({
   overview,
   done = false,
 }: {
-  overview: PracticeOverview;
+  overview: CountedOverview;
   done?: boolean;
 }) {
-  const shown: PracticeOverview = { ...overview };
+  const shown: CountedOverview = { ...overview };
   if (done) delete shown.tomorrow;
-  const later = practiceForecast(shown, "");
+  const waits = !done && overview.counting && overview.tomorrow === undefined;
+  const later = waits ? <Place>10 exercises tomorrow</Place> : practiceForecast(shown, "");
   if (!later) return null;
   return <p className="k-hint practice-note">{later}</p>;
-}
-
-export function usePracticeOverview() {
-  const services = useServices();
-  return useQuery({
-    queryKey: ["practice", "overview"],
-    queryFn: () => services.practiceOverview(),
-    refetchInterval: ({ state }) => {
-      if (!state.data) return false;
-      const now = Date.now();
-      const next = Math.min(state.data.nextDueAt ?? Infinity, nextStudyDayStart(now));
-      return Math.max(1000, next - now + 100);
-    },
-  });
 }

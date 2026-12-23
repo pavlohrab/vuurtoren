@@ -11,7 +11,14 @@ import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
-import type { AppServices, AttemptInput, InspectorEntry } from "../services/types.js";
+import type {
+  AppServices,
+  AttemptInput,
+  CountWatch,
+  InspectorEntry,
+  LessonAsk,
+  PracticeOverview,
+} from "../services/types.js";
 
 vi.mock("../practice/feel.js", async (load) => {
   const real = await load<typeof import("../practice/feel.js")>();
@@ -136,6 +143,148 @@ describe("Practice start view", () => {
     setup(MOCK_EXERCISES, "/practice", { due: 25 });
     // The lesson is 10 words long (the default), so the main card says 10, not 25.
     expect(await screen.findByText("10 exercises")).toBeInTheDocument();
+  });
+
+  const without = (o: PracticeOverview): Omit<PracticeOverview, "due"> => {
+    const rest: Partial<PracticeOverview> & Omit<PracticeOverview, "due"> = { ...o };
+    delete rest.due;
+    delete rest.dueBySkill;
+    return rest;
+  };
+  /** Services whose lesson takes as long to make as the test wants. */
+  async function slowCount(first: Partial<Awaited<ReturnType<AppServices["practiceOverview"]>>>) {
+    stubSpeech([{ lang: "nl-NL" }]);
+    const base = createMockServices({ latencyMs: 0 });
+    const known = { ...(await base.practiceOverview()), newAvailable: 3 };
+    let result = first;
+    let made = () => {};
+    const startPractice = vi.fn(async () => MOCK_EXERCISES.slice(0, 1));
+    const practiceOverview = vi.fn(async (_ask?: LessonAsk, watch?: CountWatch) => {
+      const rest = without(known);
+      const lesson = new Promise<void>((resolve) => (made = resolve));
+      watch?.onPart?.({ ...rest, waitingBySkill: { recognition: 25 }, counting: true });
+      await lesson;
+      const due = result.due ?? 0;
+      return { ...known, dueBySkill: { recognition: due }, ...result, due };
+    });
+    const services: AppServices = { ...base, startPractice, practiceOverview };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    return {
+      startPractice,
+      user: userEvent.setup(),
+      finishCount: (next = result) => {
+        result = next;
+        act(() => made());
+      },
+    };
+  }
+
+  it("shows the page and Start at once, and the number when the lesson is made", async () => {
+    const { finishCount } = await slowCount({ due: 10, tomorrow: 4 });
+    expect(await screen.findByRole("heading", { name: "Today’s exercises" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    // No number is said that may turn out wrong.
+    expect(screen.queryByText(/^\d+ exercises?$/)).not.toBeInTheDocument();
+    for (const x of screen.queryAllByText(/exercises? tomorrow/)) expect(x).not.toBeVisible();
+    const lines = document.querySelectorAll(".practice-note, .lesson-hero-sub").length;
+    finishCount();
+    expect(await screen.findByText("10 exercises")).toBeVisible();
+    expect(await screen.findByText("4 exercises tomorrow")).toBeVisible();
+    // The lines had their place already: nothing moves.
+    expect(document.querySelectorAll(".practice-note, .lesson-hero-sub")).toHaveLength(lines);
+  });
+
+  it("does not wait for the Dutch voice check, which takes a second without a voice", async () => {
+    stubSpeech([{ lang: "en-US" }]);
+    const asked: { at: number; skills: string[] }[] = [];
+    const base = createMockServices({ latencyMs: 0 });
+    const from = Date.now();
+    const practiceOverview: AppServices["practiceOverview"] = async (ask, watch) => {
+      const rest = without(await base.practiceOverview());
+      asked.push({ at: Date.now() - from, skills: ask?.skills ?? [] });
+      watch?.onPart?.({ ...rest, waitingBySkill: { recall: 4 }, counting: true });
+      await watch?.when?.();
+      watch?.signal?.throwIfAborted();
+      return { ...rest, due: ask?.skills?.includes("listening") ? 9 : 4 };
+    };
+    render(
+      <App
+        services={{ ...base, practiceOverview }}
+        history={createMemoryHistory({ initialEntries: ["/practice"] })}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Today’s exercises" })).toBeVisible();
+    expect(asked[0]!.at).toBeLessThan(1000);
+    expect(screen.queryByText(/^\d+ exercises$/)).not.toBeInTheDocument();
+    expect(await screen.findByText("4 exercises", undefined, { timeout: 5000 })).toBeVisible();
+    expect(asked.at(-1)!.skills).not.toContain("listening");
+  });
+
+  it("starts today's exercises before the number is there", async () => {
+    const { user, startPractice } = await slowCount({ due: 10 });
+    await user.click(await screen.findByRole("button", { name: "Start" }));
+    await waitFor(() => expect(startPractice).toHaveBeenCalledTimes(1));
+    expect(startPractice.mock.lastCall).toEqual([expect.objectContaining({ dueOnly: true })]);
+  });
+
+  it("takes the number away when the length changes", async () => {
+    const { user, finishCount } = await slowCount({ due: 10 });
+    await screen.findByRole("button", { name: "Start" });
+    finishCount();
+    expect(await screen.findByText("10 exercises")).toBeVisible();
+    await user.click(screen.getByText("Practice options"));
+    await user.click(screen.getByRole("button", { name: "5 words" }));
+    expect(screen.queryByText("10 exercises")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    finishCount({ due: 5 });
+    expect(await screen.findByText("5 exercises")).toBeVisible();
+  });
+
+  it("ends with Continue at once; it says left today only when that is all", async () => {
+    const { user, finishCount, startPractice } = await slowCount({ due: 10, more: true });
+    const e = MOCK_EXERCISES[0]!;
+    await user.click(await screen.findByRole("button", { name: "Start" }));
+    await screen.findByText(e.instruction);
+    await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    expect(await screen.findByRole("button", { name: "Continue" })).toBeEnabled();
+    finishCount();
+    const go = await screen.findByRole("button", { name: "Continue · 10 exercises" });
+    await user.click(go);
+    await waitFor(() => expect(startPractice).toHaveBeenCalledTimes(2));
+  });
+
+  it("asks for the number with the length and skills the lesson will have", async () => {
+    stubSpeech([{ lang: "en-US" }]);
+    const base = createMockServices({ latencyMs: 0 });
+    const practiceOverview = vi.fn(async (ask?: { size?: number }) => ({
+      ...(await base.practiceOverview()),
+      due: ask?.size === 5 ? 5 : 6,
+      dueBySkill: { recognition: ask?.size === 5 ? 5 : 6 },
+      dueSkillOff: 2,
+    }));
+    const services: AppServices = { ...base, practiceOverview };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    expect(await screen.findByText("6 exercises")).toBeInTheDocument();
+    // Without a Dutch voice there is no listening in the lesson, so none in the number.
+    await waitFor(() =>
+      expect(practiceOverview.mock.lastCall![0]).toEqual({
+        size: 10,
+        skills: ["recognition", "recall", "form", "gender"],
+        noVoice: true,
+      }),
+    );
+    expect(
+      await screen.findByText(/^2 more exercises need a skill that’s off/),
+    ).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByText("Practice options"));
+    await user.click(screen.getByRole("button", { name: "5 words" }));
+    expect(await screen.findByText("5 exercises")).toBeInTheDocument();
   });
 
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
@@ -334,6 +483,34 @@ describe("Practice session", () => {
       expect.objectContaining({ dueOnly: true, noVoice: true }),
     ]);
   });
+  it("a lesson left for a grammar page goes on without a Dutch voice, as it was counted", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const e = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
+    const startPractice = vi.fn<AppServices["startPractice"]>(async () => [e]);
+    const practiceOverview = vi.fn<AppServices["practiceOverview"]>(async () => ({
+      ...(await base.practiceOverview()),
+      due: 1,
+      dueBySkill: { recognition: 1 },
+    }));
+    const history = createMemoryHistory({ initialEntries: ["/practice"] });
+    render(<App services={{ ...base, startPractice, practiceOverview }} history={history} />);
+    const user = userEvent.setup();
+    await begin(user);
+    await screen.findByText("1 of 1");
+    await history.push("/grammar");
+    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
+    await history.push("/practice");
+    await screen.findByText("1 of 1");
+    await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
+    await user.click(await screen.findByRole("button", { name: "Finish" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
+    );
+    expect(startPractice).toHaveBeenCalledTimes(2);
+    const { size, skills, noVoice } = practiceOverview.mock.lastCall![0]!;
+    expect(noVoice).toBe(true);
+    expect(startPractice.mock.lastCall![0]).toMatchObject({ size, skills, noVoice, dueOnly: true });
+  });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
     stubSpeech([{ lang: "nl-NL" }]);
@@ -394,6 +571,68 @@ describe("Practice session", () => {
     };
     return { base, services };
   };
+
+  it("counts again by itself when a sync brings due words while the page is open", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let synced = false;
+    const services: AppServices = {
+      ...base,
+      practiceOverview: async () => {
+        const due = synced ? 9 : 5;
+        return { ...(await base.practiceOverview()), due, dueBySkill: { recognition: due } };
+      },
+      autoSync: async (why) => why === "focus" && (synced = true),
+    };
+    delete services.lessonSources;
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const lesson = () => screen.getByRole("heading", { name: "Today’s exercises" }).parentElement!;
+    await screen.findByRole("heading", { name: "Today’s exercises" });
+    await waitFor(() => expect(lesson()).toHaveTextContent("5 exercises"));
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(lesson()).toHaveTextContent("9 exercises"));
+  });
+
+  it("a lesson that can't be made gives the error and another try, and no empty lesson", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let fails = true;
+    const services: AppServices = {
+      ...base,
+      // Without the day's list the number is not known: the count ends with an error.
+      practiceOverview: async (_ask, watch) => {
+        const o = await base.practiceOverview();
+        if (!fails) return o;
+        const part = { ...o, counting: true, waitingBySkill: { recognition: 5 } };
+        for (const k of ["due", "dueBySkill", "tomorrow"] as const)
+          delete (part as Partial<PracticeOverview>)[k];
+        watch?.onPart?.(part);
+        throw new Error("The day's list could not be made.");
+      },
+      startPractice: vi.fn(async () => {
+        if (fails) throw new Error("The day's list could not be made.");
+        return MOCK_EXERCISES;
+      }),
+    };
+    delete services.lessonSources;
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    );
+    const user = userEvent.setup();
+    await begin(user);
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    fails = false;
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() =>
+      expect(screen.queryByText("The lesson could not be prepared.")).not.toBeInTheDocument(),
+    );
+    expect(services.startPractice).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dueOnly: true }),
+    );
+    expect(services.startPractice).toHaveBeenCalledTimes(2);
+  });
 
   it("an empty Practice points to the next story to read", async () => {
     const { base, services } = emptyServices(true);

@@ -6,13 +6,15 @@ import { BackLink, backFor, Summary } from "./lesson/Summary.js";
 import { BackTomorrow } from "./practice/BackTomorrow.js";
 import { NamedWords } from "./practice/NamedWords.js";
 import { PracticeEmpty } from "./practice/PracticeEmpty.js";
+import { PracticeOptions } from "./practice/PracticeOptions.js";
+import { dueFor, hasDue, NumberPlace, Place, PracticeToday, sumOf } from "./practice/overview.js";
 import {
-  OPTIONS_KEY,
-  PracticeOptions,
   readStartOptions,
+  saveStartOptions,
+  SKILLS,
   type StartOptions,
-} from "./practice/PracticeOptions.js";
-import { dueFor, PracticeToday, usePracticeOverview } from "./practice/overview.js";
+} from "./practiceOptions.js";
+import { usePracticeOverview } from "./practiceOverview.js";
 import { plural } from "../format.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -31,7 +33,6 @@ import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
-import { writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
 import { type Answered } from "./practiceSession.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
@@ -229,8 +230,13 @@ function PracticeSession({
             onContinueDue={() => {
               if (focus) void navigate({ to: "/practice", search: { start: "1" } });
               else {
-                const { size, skills, ai, noVoice } = lastOptions;
-                void start(size, skills, ai, true, noVoice);
+                const { size, skills, ai } = lastOptions;
+                // As it was counted: the options of a lesson that was left do not say it.
+                const noVoice =
+                  lastOptions.noVoice ||
+                  voiceNow(client.getQueryData<boolean>(["dutch-voice"])) === false;
+                const asked = noVoice ? skills.filter((s) => s !== "listening") : skills;
+                void start(size, asked, ai, true, noVoice);
               }
             }}
             {...(focus
@@ -285,7 +291,9 @@ function StartView({
   const aiReady = useAIReady();
   const [initial] = useState(readStartOptions);
   const [aiFill, setAIFill] = useState(initial.ai);
-  const overview = usePracticeOverview();
+  const [skills, setSkills] = useState<Skill[]>(initial.skills);
+  const [size, setSize] = useState(initial.size);
+  const overview = usePracticeOverview({ options: { size, skills }, live: true });
   const review = useQuery({
     queryKey: ["review", "overview"],
     queryFn: () => services.reviewOverview(),
@@ -297,10 +305,8 @@ function StartView({
     queryFn: () => services.lessonSources?.(readLastText()) ?? null,
     enabled: !focus,
   });
-  const [skills, setSkills] = useState<Skill[]>(initial.skills);
-  const [size, setSize] = useState(initial.size);
   useEffect(() => {
-    writeLocalJSON(OPTIONS_KEY, { skills, size, ai: aiFill });
+    saveStartOptions({ skills, size, ai: aiFill });
   }, [skills, size, aiFill]);
   const o = overview.data;
   const stories = useStoryShelf();
@@ -309,12 +315,20 @@ function StartView({
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
+  // Undefined while the lesson is still made: Start works all the same.
   const due = dueFor(o, effective);
-  const startReviews = !focus && due > 0;
+  const startReviews = !focus && hasDue(o, effective);
+  const offCounted = !o?.counting || o.dueSkillOff !== undefined;
+  const skillOff = offCounted
+    ? (o?.dueSkillOff ?? 0)
+    : sumOf(
+        o?.waitingBySkill ?? {},
+        SKILLS.map((s) => s.skill).filter((s) => !effective.includes(s)),
+      );
 
   // ?start=1 (the command palette's "Start practice"): start once, then drop the flag so
   // "Practise again" from the summary shows this view instead of starting by itself.
-  const canStart = !!o && (due > 0 || o.newAvailable > 0);
+  const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -363,6 +377,7 @@ function StartView({
   if (
     o &&
     o.due === 0 &&
+    !skillOff &&
     o.newAvailable === 0 &&
     !focus &&
     sourcesKnown &&
@@ -387,6 +402,7 @@ function StartView({
       setAIFill={setAIFill}
     />
   );
+  const skillOffLine = `${plural(skillOff, "more exercise")} ${skillOff === 1 ? "needs" : "need"} a skill that’s off or a Dutch voice.`;
   const startLabel = loading
     ? "Preparing…"
     : focus
@@ -410,10 +426,9 @@ function StartView({
                 of exercise today.
               </p>
             ) : null}
-            {o && o.due > due ? (
+            {skillOff ? (
               <p className="k-hint practice-note">
-                {plural(o.due - due, "more exercise")} {o.due - due === 1 ? "needs" : "need"} a
-                skill that’s off or a Dutch voice.
+                {offCounted ? skillOffLine : <Place>{skillOffLine}</Place>}
               </p>
             ) : null}
             {error ? (
@@ -435,28 +450,36 @@ function StartView({
                   Done for today
                 </h2>
                 <span className="lesson-hero-sub">
-                  {o.tomorrow
-                    ? `${plural(o.tomorrow, "exercise")} tomorrow.`
-                    : "Nothing is due tomorrow."}
+                  {o.counting && o.tomorrow === undefined ? (
+                    <NumberPlace />
+                  ) : o.tomorrow ? (
+                    `${plural(o.tomorrow, "exercise")} tomorrow.`
+                  ) : (
+                    "Nothing is due tomorrow."
+                  )}
                 </span>
               </section>
-            ) : o && (o.due > 0 || o.newAvailable > 0) ? (
+            ) : o && (o.due !== 0 || o.newAvailable > 0) ? (
               <LessonHero
                 title={startReviews ? "Today’s exercises" : "Your new words"}
                 sub={
-                  loading
-                    ? "Preparing…"
-                    : startReviews
-                      ? // A lesson holds at most `size` of them (algorithms.md 5.7.8).
-                        plural(Math.min(due, size), "exercise")
-                      : `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  loading ? (
+                    "Preparing…"
+                  ) : !startReviews ? (
+                    `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  ) : due === undefined ? (
+                    <NumberPlace />
+                  ) : (
+                    // A lesson holds at most `size` of them (algorithms.md 5.7.8).
+                    plural(Math.min(due, size), "exercise")
+                  )
                 }
                 label={startLabel}
                 disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
             ) : null}
-            {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
+            {(src?.page && o && (o.due !== 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
             weak ||
@@ -481,11 +504,11 @@ function StartView({
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
                   />
-                ) : src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
+                ) : src?.page && o && (o.due !== 0 || o.newAvailable > 0) ? (
                   <LessonCard
                     icon={<Dumbbell size={18} aria-hidden />}
                     title="Your new words"
-                    sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
+                    sub={loading ? "Preparing…" : `${o.due ?? 0} due · ${o.newAvailable} new`}
                     label={startLabel}
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
@@ -603,7 +626,7 @@ function LessonHero({
   onClick,
 }: {
   title: string;
-  sub: string;
+  sub: ReactNode;
   label: string;
   disabled?: boolean;
   onClick: () => void;

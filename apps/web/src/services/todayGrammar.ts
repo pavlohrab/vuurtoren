@@ -6,7 +6,7 @@
 import type { DayPlan, Exercise, ItemRef, PlanStep } from "@app/core";
 import type { GivenAnswer } from "@app/db";
 import type { GrammarAhead } from "./livePractice.js";
-import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit } from "./timeLimit.js";
 
 /** How long a lesson that lacks the server's sentences waits for the next try. */
 const SERVER_AGAIN_MS = 60_000;
@@ -45,6 +45,8 @@ export function createTodayGrammar(deps: {
     ((refs: ItemRef[], plan: DayPlan, avoid: Set<string>) => Promise<GrammarAhead>) | undefined;
   /** The refs of a day that this device found no exercise for, also before the app started. */
   notAsked: (day: number) => ReadonlySet<ItemRef>;
+  /** A limit for a wait on the server. */
+  limit: (ms: number) => TimeLimit;
 }) {
   const made = new Map<string, Made>();
   const keyOf = (plan: DayPlan, step: PlanStep) => `${plan.day} ${step.items.join(" ")}`;
@@ -130,6 +132,7 @@ export function createTodayGrammar(deps: {
               return none;
             }),
           none,
+          (late) => !late.unreachable,
         )
       : { ...none, unreachable: false };
     const lesson: Made = {
@@ -150,7 +153,7 @@ export function createTodayGrammar(deps: {
 
   async function makeAll(): Promise<void> {
     // One for all lessons: a server that is silent for one is silent for the next.
-    const limit = timeLimit(SILENT_MS);
+    const limit = deps.limit(SILENT_MS);
     for (;;) {
       // Read again after each lesson: the day or its topics may have changed.
       const now = await deps.day();

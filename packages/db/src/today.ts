@@ -61,7 +61,7 @@ async function movedOf(driver: SqlDriver, lang: string): Promise<Moved> {
 
 /**
  * A ref of a plan from before a merge, as the card or word that stayed. Two refs of a plan can
- * become the same one; both stay, so the day keeps its size, and one answer does both.
+ * become the same one; both stay, so each lesson keeps its place, and they count as one item.
  */
 function followed(r: ItemRef, { cards, words }: Moved): ItemRef {
   if (!isItemRef(r)) return r;
@@ -240,7 +240,11 @@ export async function planAt(
       WHERE rowid > (SELECT max(rowid) FROM events WHERE hlc = ?) AND created_at < ?`,
     [held.hlc, held.plan.day],
   );
-  return { plan: held.plan, late: late?.["seq"] == null ? null : Number(late["seq"]) };
+  return {
+    plan: held.plan,
+    id: held.hlc,
+    late: late?.["seq"] == null ? null : Number(late["seq"]),
+  };
 }
 
 /** The study days with an answer before `before`, newest first, at most `n`. */
