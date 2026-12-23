@@ -64,7 +64,14 @@ export function closeTopmost(): boolean {
         ? document.activeElement
         : (layer.querySelector("[data-state='open']") ?? layer);
     from.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
+      // Cancelable, as a real key: the layer that takes it prevents its default, and that tells
+      // the page under it to leave the key alone.
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
     return true;
   }

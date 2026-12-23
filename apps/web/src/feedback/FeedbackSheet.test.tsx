@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LessonFrame, Sheet } from "@app/ui";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { setReadingFacts } from "./readingFacts.js";
@@ -65,6 +66,36 @@ describe("the feedback button", () => {
     expect(await log.text()).toMatch(/^Reading\ntext: t1\nanalyzer: 3\.8\.0\+x\nhighlighted: 4/);
     setReadingFacts(null);
   }, 10_000);
+
+  it("Esc closes the panel and nothing under it, and a sheet over the panel first", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    const leave = vi.fn();
+    const { user } = setup("/settings?section=data");
+    render(
+      <LessonFrame label="A lesson" top={null} onLeave={leave}>
+        <p>The task</p>
+      </LessonFrame>,
+    );
+    const section = await screen.findByRole("region", { name: "Feedback" });
+    await user.click(within(section).getByRole("button", { name: "Send feedback" }));
+    await screen.findByRole("dialog", { name: /Feedback/ });
+    const panel = () => document.querySelector("[data-feedback-skip][role=dialog], .fb-sheet");
+    const close = vi.fn();
+    const over = render(
+      <Sheet kind="menu" open onOpenChange={close} label="A word">
+        <button type="button">One</button>
+      </Sheet>,
+    );
+    await user.keyboard("{Escape}");
+    expect(close).toHaveBeenCalledWith(false);
+    expect(panel()).not.toBeNull();
+    over.unmount();
+    await user.keyboard("{Escape}");
+    expect(panel()).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(leave).toHaveBeenCalledOnce();
+  });
 
   it("says what's missing when there's nothing to send", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");

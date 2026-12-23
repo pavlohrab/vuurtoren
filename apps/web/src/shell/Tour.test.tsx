@@ -56,6 +56,21 @@ describe("the walkthrough", () => {
     expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 20_000);
 
+  it("stays when Esc closes the command palette over it, and ends at the next Esc", async () => {
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Read" });
+    act(() => startTour());
+    await screen.findByText("1 of 10", {}, { timeout: 20000 });
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).not.toBeNull());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).not.toBe("done");
+    await user.keyboard("{Escape}");
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 20_000);
+
   it("takes taps outside the bubble: the page under it never sees them", async () => {
     renderApp();
     expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();

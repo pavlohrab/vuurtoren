@@ -1,7 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Dialog, LessonFrame, Sheet } from "@app/ui";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { rememberReader, takeReaderReturn } from "../screens/reader/readerReturn.js";
@@ -69,6 +71,32 @@ describe("Back, overlay first", () => {
     expect(closeTopmost()).toBe(false);
   });
 
+  it.each(["a sheet", "a dialog"])("over a lesson it closes %s and stays in the lesson", (what) => {
+    const leave = vi.fn();
+    function Lesson() {
+      const [open, setOpen] = useState(true);
+      return (
+        <LessonFrame label="A lesson" top={null} onLeave={leave}>
+          <p>The task</p>
+          {what === "a sheet" ? (
+            <Sheet kind="menu" open={open} onOpenChange={setOpen} label="A word">
+              <button type="button">One</button>
+            </Sheet>
+          ) : (
+            <Dialog open={open} onOpenChange={setOpen} title="A word">
+              <button type="button">One</button>
+            </Dialog>
+          )}
+        </LessonFrame>
+      );
+    }
+    render(<Lesson />);
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-state", "open");
+    act(() => void expect(closeTopmost()).toBe(true));
+    expect(document.querySelector("[role=dialog][data-state=open]")).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it("listens to Android Back through the app bridge while mounted", async () => {
     let fire: ((e: { canGoBack: boolean }) => void) | null = null;
     const unlisten = vi.fn();
@@ -121,6 +149,25 @@ describe("the More sheet", () => {
     act(() => history.back());
     await waitFor(() => expect(history.location.pathname).toBe("/"));
     expect(screen.queryByRole("menu", { name: "More" })).toBeNull();
+  });
+
+  it("stays when Back or Esc closes the command palette over it", async () => {
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "More" }));
+    const palette = () => document.querySelector("[role=dialog][data-state=open]");
+    for (const close of [() => act(() => void closeTopmost()), () => user.keyboard("{Escape}")]) {
+      await user.keyboard("{Control>}k{/Control}");
+      await waitFor(() => expect(palette()).not.toBeNull());
+      await close();
+      expect(palette()).toBeNull();
+      expect(document.querySelector("[role=menu][aria-label=More]")).not.toBeNull();
+    }
   });
 
   it("goes one level up before the tab's start: a Settings section to the list", () => {

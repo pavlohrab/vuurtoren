@@ -427,7 +427,8 @@ export function Tour() {
   useEffect(() => {
     if (!on) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // A dialog over the tour took the key.
+      if (e.key === "Escape" && !e.defaultPrevented) {
         writeLocal(STATE, "done");
         setOn(false);
       }

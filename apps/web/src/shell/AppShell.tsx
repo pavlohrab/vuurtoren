@@ -187,7 +187,8 @@ export function AppShell() {
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismissMore();
+      // The command palette over it took the key.
+      if (e.key === "Escape" && !e.defaultPrevented) dismissMore();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -308,17 +308,19 @@ function FeedbackForm({
     else onClose();
   });
 
-  // Esc closes (not while pointing: there it stops pointing).
+  // Esc closes (not while pointing: there it stops pointing). The document hears the key after a
+  // menu or dialog over the panel and before the window, where the page under it listens.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       // Esc closes the innermost thing: the drawing, then pointing, then the panel.
       if (drawing) return; // the drawing handles its own Esc (it keeps what was drawn)
+      e.preventDefault();
       if (picking) setPicking(false);
       else onClose();
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
   }, [picking, drawing, onClose]);
 
   const textLength = text.trim().length;
