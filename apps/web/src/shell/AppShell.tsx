@@ -138,6 +138,11 @@ export function AppShell() {
     setMenuHolds((n) => n + 1);
     return () => setMenuHolds((n) => n - 1);
   }, []);
+  const [menuShows, setMenuShows] = useState(0);
+  const showMenus = useCallback(() => {
+    setMenuShows((n) => n + 1);
+    return () => setMenuShows((n) => n - 1);
+  }, []);
   const left = useTodayLeft(menuHolds === 0);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
@@ -264,6 +269,7 @@ export function AppShell() {
     () => ({
       setHeader,
       holdMenusOff,
+      showMenus,
       mode,
       setMode,
       toolbarEl,
@@ -274,7 +280,7 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [holdMenusOff, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [holdMenusOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
   );
 
   const title =
@@ -409,7 +415,7 @@ export function AppShell() {
 
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
-  const menus = menuHolds === 0 && !NO_MENUS.includes(path);
+  const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
   const bare = MOVED.includes(path);
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;

@@ -147,6 +147,30 @@ describe("Review's empty page", () => {
   });
 });
 
+describe("Review goes on", () => {
+  it.each(["new", "learning"])("Continue with %s words reads again the second time", async (kind) => {
+    const reviewQueue = vi.fn(nothing());
+    const { user } = review({ reviewQueue, moreDueCards: async () => [] });
+    const name = `Continue with ${kind} words`;
+    await user.click(await screen.findByRole("link", { name }));
+    await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
+    await user.click(await screen.findByRole("link", { name }));
+    await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(3));
+  });
+
+  it("Try again after an undo that failed takes the message away", async () => {
+    const undoReview = () => Promise.reject(new Error("no"));
+    const { user } = review({ ...(await cardsThen(1)), undoReview });
+    await answerAll(user, 1);
+    await screen.findByRole("heading", { name: "Done for today" });
+    await user.keyboard("z");
+    await screen.findByText("The review could not be saved.");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(screen.queryByText("The review could not be saved.")).toBeNull();
+  });
+});
+
 describe("words that are due after the list", () => {
   const due = "Practice 2 more words that are due";
 

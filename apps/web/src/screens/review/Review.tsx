@@ -39,6 +39,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
+import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
@@ -344,6 +345,10 @@ export function Review() {
       if (!last) return;
       await services.undoReview(last.cardId, last.reviewId);
       refreshAfterAnswer(qc);
+      const day = studyDayStart(Date.now());
+      const ids = retries.current?.day === day ? retries.current.ids : [];
+      if (!ids.includes(last.cardId))
+        keepRetries((retries.current = { day, ids: [...ids, last.cardId] }));
       if (own) {
         setUndo((u) => u.slice(0, -1));
         setAnswerCount((n) => Math.max(0, n - 1));
@@ -466,6 +471,7 @@ export function Review() {
     !error;
   const empty = ended && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
+  useMenus(empty);
   // With words in Anki there is nothing to review here. Only the answer itself says so: an
   // overview that failed to load sends nobody away.
   const overview = useQuery({
@@ -484,8 +490,16 @@ export function Review() {
       dueIds.current = ids;
       setRound((r) => r + 1);
     },
-    onNew: () => setExtraLeft(MORE.new),
-    onLearning: () => setExtraLeft(MORE.learning),
+    onNew: () => {
+      setExtraLeft(MORE.new);
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "new") setRound((r) => r + 1);
+    },
+    onLearning: () => {
+      setExtraLeft(MORE.learning);
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "learning") setRound((r) => r + 1);
+    },
   };
   const lean = swipe.direction ? LEAN[swipe.direction] : undefined;
 
@@ -598,7 +612,10 @@ export function Review() {
         <ErrorNotice
           title="The review could not be saved."
           error={error}
-          onRetry={() => void refresh()}
+          onRetry={() => {
+            setError(null);
+            void refresh();
+          }}
         />
       ) : (
         <ReviewEnd {...ways} answers={answerCount} waiting={waiting} />

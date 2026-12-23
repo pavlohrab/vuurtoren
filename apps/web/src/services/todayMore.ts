@@ -102,8 +102,17 @@ export function createTodayMore(
       const now = await read();
       if (!now || now.due.length === 0) return [];
       const facts = await repo.nativeCardFacts(await deps.lang());
-      const cardOf = new Map(facts.filter((c) => !c.suspended).map((c) => [c.key, c.id]));
-      return now.due.flatMap((e) => cardOf.get(e.key) ?? []).slice(0, MORE);
+      const cardOf = new Map(
+        facts
+          .filter((c) => !c.suspended)
+          // The one that came due first stays.
+          .sort((a, b) => b.schedule!.due - a.schedule!.due)
+          .map((c) => [c.key, c.id]),
+      );
+      // The card that is due, where the word names one: a word can have a second card.
+      return now.due
+        .flatMap((e) => (e.ref.startsWith("c:") ? Number(e.ref.slice(2)) : (cardOf.get(e.key) ?? [])))
+        .slice(0, MORE);
     },
     startMoreDue: (opts) =>
       (making ??= lesson(opts).finally(() => {
