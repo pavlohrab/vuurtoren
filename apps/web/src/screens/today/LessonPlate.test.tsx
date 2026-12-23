@@ -1,5 +1,5 @@
 /** The lesson card in each of its states. */
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TodayView } from "../../services/types.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -50,6 +50,15 @@ describe("the lesson card", () => {
     renderApp("/", demo({ day: "first" }));
     expect(await screen.findByText("10 new words from A1")).toBeVisible();
     expect(screen.getByText("On your way to A1")).toBeVisible();
+  });
+
+  it("on a day back it says how long you were away, above the button", async () => {
+    const view = await viewOf("normal");
+    show({ ...view, plan: { ...view.plan, away: { days: 16 } } });
+    const plate = await card(view.stepNames[0]!);
+    const line = within(plate).getByText(/^You were away for 16 days\./);
+    const start = within(plate).getByRole("link", { name: "Start lesson" });
+    expect(line.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("only cards for Review are left: the button opens Review", async () => {
@@ -171,6 +180,98 @@ describe("while the numbers are counted", () => {
     view = known;
     ready();
     expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
+  });
+});
+
+describe("Start on a card that is being read again", () => {
+  /** Today with a card that is old: from now on the day is read with `read`. */
+  async function oldCard(read: () => Promise<TodayView | null>) {
+    const known = await viewOf("normal");
+    let now: () => Promise<TodayView | null> = async () => known;
+    const app = renderApp("/", { ...demo({ day: "normal" }), today: () => now() });
+    const start = await screen.findByRole("link", { name: "Start lesson" });
+    now = read;
+    await app.hideAndShow();
+    return { ...app, known, start, at: () => app.history.location.pathname };
+  }
+  /** A read that takes until `done`. */
+  function held() {
+    let done!: (view: TodayView | null) => void;
+    const view = new Promise<TodayView | null>((r) => (done = r));
+    return { read: () => view, done };
+  }
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("waits for the new card, says so on the button, and opens one lesson", async () => {
+    const day = held();
+    const { history, known, start, at } = await oldCard(day.read);
+    const push = vi.spyOn(history, "push");
+    fireEvent.click(start);
+    expect(start).toHaveAttribute("aria-busy", "true");
+    expect(start.querySelector(".k-spinner")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(start);
+    await pause(100);
+    expect(at()).toBe("/");
+    day.done({ ...known, next: { index: 2, of: 4, left: 8, done: 0 } });
+    await waitFor(() => expect(at()).toBe("/lesson"));
+    expect(push).toHaveBeenCalledOnce();
+  });
+
+  it("goes on when the read fails", async () => {
+    const { start, at } = await oldCard(async () => {
+      throw new Error("no");
+    });
+    fireEvent.click(start);
+    await waitFor(() => expect(at()).toBe("/lesson"));
+  });
+
+  it("goes on after 2 s when the read hangs", async () => {
+    const { start, at } = await oldCard(held().read);
+    fireEvent.click(start);
+    await pause(1700);
+    expect(at()).toBe("/");
+    await waitFor(() => expect(at()).toBe("/lesson"), { timeout: 1500 });
+  });
+
+  it("stays on Today when the day turns out to be done", async () => {
+    const day = held();
+    const { start, at } = await oldCard(day.read);
+    fireEvent.click(start);
+    day.done(await viewOf("done"));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Start lesson" })).toBeNull());
+    await pause(50);
+    expect(at()).toBe("/");
+  });
+
+  it("stays on Today, ready again, when only Review is left", async () => {
+    const day = held();
+    const { known, start, at } = await oldCard(day.read);
+    fireEvent.click(start);
+    day.done({ ...known, next: { review: 3 } });
+    expect(await screen.findByRole("link", { name: "Start" })).not.toHaveAttribute("aria-busy");
+    expect(at()).toBe("/");
+  });
+
+  it("opens nothing once the learner went to another page", async () => {
+    const day = held();
+    const { history, known, start, at } = await oldCard(day.read);
+    fireEvent.click(start);
+    act(() => history.push("/words"));
+    await waitFor(() => expect(start).not.toBeInTheDocument());
+    day.done(known);
+    await pause(50);
+    expect(at()).toBe("/words");
+  });
+
+  it("a card that is not old opens its lesson at once", async () => {
+    const today = vi.fn(async () => await viewOf("normal"));
+    const { history } = renderApp("/", { ...demo({ day: "normal" }), today });
+    const start = await screen.findByRole("link", { name: "Start lesson" });
+    const reads = today.mock.calls.length;
+    fireEvent.click(start);
+    expect(start).not.toHaveAttribute("aria-busy");
+    await waitFor(() => expect(history.location.pathname).toBe("/lesson"));
+    expect(today).toHaveBeenCalledTimes(reads);
   });
 });
 

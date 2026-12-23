@@ -1,8 +1,12 @@
 /** The lesson card: the next lesson of the day, how long it takes, what it holds, and Start. */
-import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { holdsLine } from "@app/core";
 import type { TodayView } from "../../services/types.js";
-import { nextLine } from "../../todayText.js";
+import { TODAY_KEY } from "../../todayQuery.js";
+import { awayLine, nextLine } from "../../todayText.js";
+import { answersSaved, isSaving } from "../answerSaves.js";
 import { Bar, PlateRows } from "./PlateRows.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
 
@@ -17,8 +21,51 @@ function stepName(view: TodayView, index: number): string | null {
   return view.stepNames[view.plan.steps.findIndex((s) => s.kind === kind)] ?? null;
 }
 
+/** Start waits this long for the new card (ms), and then opens the lesson as it is. */
+const CARD_WAIT = 2000;
+
+/**
+ * Start opens the lesson that the card says. When the card is known to be old, it waits until the
+ * day is read again; `waiting` is true meanwhile.
+ */
+function useStart() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [waiting, setWaiting] = useState(false);
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const readAgain = async () => {
+    await answersSaved();
+    await qc.refetchQueries({ queryKey: TODAY_KEY }, { cancelRefetch: false });
+  };
+  const open = async () => {
+    await Promise.race([readAgain(), new Promise((r) => setTimeout(r, CARD_WAIT))]);
+    if (!here.current) return;
+    const now = qc.getQueryData<TodayView | null>(TODAY_KEY);
+    if (now?.counting || (now?.next && !("review" in now.next)))
+      await navigate({ to: "/lesson", search: { from: "today" } });
+    if (here.current) setWaiting(false);
+  };
+  const onClick = (e: MouseEvent) => {
+    // A new tab or window reads the day itself.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (!waiting && !isSaving() && !qc.getQueryState(TODAY_KEY)?.isInvalidated) return;
+    e.preventDefault();
+    if (waiting) return;
+    setWaiting(true);
+    void open();
+  };
+  return { waiting, onClick };
+}
+
 export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: boolean }) {
   const { next, progress } = view;
+  const { waiting, onClick } = useStart();
   // Nothing is known of a list that is still made.
   if (!next) return <TodaySkeleton />;
   const button = `k-btn k-btn--lg k-btn--${quiet ? "secondary" : "primary"}`;
@@ -29,6 +76,7 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
         view={view}
         title="Review"
         line={capital(holdsLine({ ...holds, from: null }))}
+        note={awayLine(view)}
         action={
           <Link to="/review" search={{ from: "today" }} className={button}>
             Start
@@ -52,6 +100,7 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
     <PlateRows
       view={view}
       title={stepName(view, index)}
+      note={awayLine(view)}
       line={
         <>
           <span>{nextLine(view) ?? <Bar width="60%" />}</span>
@@ -59,7 +108,14 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
         </>
       }
       action={
-        <Link to="/lesson" search={{ from: "today" }} className={button}>
+        <Link
+          to="/lesson"
+          search={{ from: "today" }}
+          className={button}
+          aria-busy={waiting || undefined}
+          onClick={onClick}
+        >
+          {waiting ? <span className="k-spinner" aria-hidden="true" /> : null}
           {begun ? "Go on" : "Start lesson"}
         </Link>
       }

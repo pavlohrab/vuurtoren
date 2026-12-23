@@ -42,6 +42,7 @@ import type {
   AppEvent,
   GeneratedSentence,
   GeneratedSentenceSet,
+  HeldPlan,
   NativeCardFacts,
   NativeKeyCard,
   StoredText,
@@ -51,12 +52,14 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
+import { serverAnswered } from "./liveDictionary.js";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
 import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
+  neverCounted,
   rememberServerExamples,
   rememberUsed,
   serverExamples,
@@ -67,7 +70,7 @@ import { startedWords } from "./startedWords.js";
 import { markVariety, rememberSentence } from "./sentenceVariety.js";
 import { sentencesForMeaning } from "./meaningSentences.js";
 import { createStudyDayPlan } from "./studyDayPlan.js";
-import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, serverLimits, timeLimit } from "./timeLimit.js";
 import { topicOrder } from "./topicOrder.js";
 import { type PlanRead, checkWaits, lastAnswers } from "./todayInput.js";
 import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
@@ -117,6 +120,9 @@ import { fetchTexts } from "./textBatch.js";
 import { AICheckError, ServerUnreachableError } from "./errors.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type {
+  CountedOverview,
+  CountWatch,
+  LessonAsk,
   AnswerResult,
   AttemptInput,
   PracticeOptions,
@@ -187,6 +193,13 @@ export interface LivePracticeDeps {
     words: () => Promise<readonly StarterWord[]>;
     stop: () => Promise<StopLevel>;
   };
+  /** Resolves when nothing of the day's list is being counted. */
+  dayCounted?: () => Promise<void>;
+  /**
+   * Makes the day's list when there is none. Waits for no count, and for a sync only a moment. With
+   * `again` also when a sync brought something since, as a look at Today does.
+   */
+  dayListed?: (o?: { again?: boolean }) => Promise<void>;
   now?: () => number;
   /**
    * The bundled stories' analysis: forms seen there fill in where the language server gives none
@@ -291,8 +304,24 @@ interface PlanWords {
   noVoice?: boolean;
 }
 
+/** What a lesson of due words is made from, and what it gives besides its exercises. */
+interface Ahead {
+  /** The due items, for today or for tomorrow. */
+  items: ItemState[];
+  /** The plan whose rules it goes by. */
+  plan: DayPlan | null;
+  /** The words it was made for, and the input for a second go (not with some skills only). */
+  words: WordData[];
+  input?: LessonAgain;
+  /** The time limits of its questions to the server. */
+  limits: TimeLimit[];
+}
+type LessonAgain = Omit<LessonInput, "size" | "only">;
+
 /** What a lesson holds to besides the learner's options. */
 interface LessonRules {
+  /** It is made before it is opened, so it does not become the running lesson yet. */
+  ahead?: Ahead;
   plan?: PlanWords;
   named?: NamedWords;
   /** Words that were found to have nothing to ask: the ones after them get their place. */
@@ -306,6 +335,14 @@ interface NamedWords {
   avoid: ReadonlySet<Skill>;
   /** The screen found no Dutch voice. */
   noVoice: boolean;
+}
+
+/** A question to the server that has no answer yet. */
+export interface OpenQuestion {
+  /** Resolves with its answer, or shortly after it was asked. */
+  soon: Promise<void>;
+  /** It has a word in it that was not asked about before. */
+  isFirst: boolean;
 }
 
 /** What is known about the words and cards of a list. */
@@ -352,8 +389,6 @@ const SHORT: ReadonlySet<ExerciseKind> = new Set(["scramble", "listen-build", "d
 const SHORT_WORDS = 8;
 /** Words whose English is asked for at a time in a lesson of chosen kinds. */
 const TRANSLATE_WORDS = 20;
-/** At most this many tapped words make the "this text" lesson. */
-const PAGE_WORDS = 15;
 /** The grammar topic that also asks the starter nouns. */
 const GENDER_TOPIC = "de-het";
 /** The grammar page of each grammar point (for "practise the one you miss most"). */
@@ -416,6 +451,8 @@ const LOOKUP_BATCH = 500;
 const CHOICES_MS = 5000;
 /** How long the server is not asked again for the English of a word it gave none for. */
 const ENGLISH_AGAIN_MS = 60_000;
+/** A server that is away says so within this time. */
+const AT_ONCE_MS = 1000;
 /** How long the first look for the words of a lesson waits for the server in all. */
 const FIRST_LOOK_MS = 15_000;
 
@@ -454,7 +491,12 @@ interface Occurrence {
   pos: string;
   zipf: number;
   sentences: ExampleSentence[];
+  /** The title of the text that the sentence on the word's card is from. */
+  cardTitle?: string;
 }
+
+/** A sentence as a card has it: its spaces and line ends are single spaces. */
+const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 /** Surface forms a word is known to take: lemma, server forms and regular suffixes. */
 function surfaceForms(lemma: string, pos: string, forms: WordForms | undefined): Set<string> {
@@ -510,12 +552,13 @@ const isShort = (text: string, short: number | undefined): boolean =>
  * With `short`, three of at most that many words and three longer ones.
  */
 function sentencesFromTexts(
-  tokens: AnalyzedToken[],
-  content: string,
+  { tokens, content, title }: AnalysedText,
   model: LearnerModel,
   wanted: Set<string>,
   into: Map<string, Occurrence>,
   short?: number,
+  /** The sentence on a word's card, by key. */
+  onCards?: ReadonlyMap<string, string>,
 ): void {
   const spans = new Map<number, { start: number; end: number; words: number }>();
   for (const t of tokens) {
@@ -533,6 +576,8 @@ function sentencesFromTexts(
     const occ = into.get(key) ?? { lemma: t.lemma, pos: t.pos, zipf: t.zipf, sentences: [] };
     into.set(key, occ);
     const s = spans.get(t.sent);
+    const onCard = occ.cardTitle === undefined ? onCards?.get(key) : undefined;
+    if (s && onCard && oneLine(content.slice(s.start, s.end)) === onCard) occ.cardTitle = title;
     if (!s || s.words < MIN_SENTENCE_WORDS || s.words > MAX_SENTENCE_WORDS) continue;
     const text = content.slice(s.start, s.end);
     if (text.includes("\n") || occ.sentences.some((x) => x.text === text)) continue;
@@ -542,6 +587,7 @@ function sentencesFromTexts(
       text,
       target: [t.start - s.start, t.end - s.start],
       source: "text",
+      title,
     };
     // Which form the word has here ("jij bakt"), so a blank's options take the same one.
     const slot = slotOf(t.i);
@@ -554,6 +600,7 @@ function sentencesFromTexts(
 interface AnalysedText {
   tokens: AnalyzedToken[];
   content: string;
+  title: string;
   version: string;
 }
 
@@ -561,6 +608,11 @@ const textVersion = (t: StoredText): string =>
   [t.id, t.analyzerVersion ?? "", t.analyzedAt ?? 0, t.content.length, t.tokens?.length ?? 0].join(
     ":",
   );
+
+/** This device said in full once that a word moves up. */
+const MOVED_UP_KEY = "vuurtoren.movedUp";
+/** The result of an answer waits this long to know whether its word moves up. */
+const MOVED_UP_MS = 200;
 
 /** The practice skills are tuned this long after the start, or when a lesson opens. */
 const TUNE_AFTER_MS = 20_000;
@@ -577,10 +629,44 @@ export interface GrammarAhead {
   opened: () => void;
 }
 
+/** A lesson and what it was made from. */
+interface Built {
+  exercises: Exercise[];
+  words: WordData[];
+  input?: LessonAgain;
+}
+const NO_LESSON: Built = { exercises: [], words: [] };
+
+/** A lesson of due words, made once: when it is first run. */
+interface DueLesson {
+  run: () => Promise<Built>;
+  /** Set when it is made. */
+  built?: Built;
+  running?: Promise<Built>;
+  /** Made without the server's answers. */
+  degraded: boolean;
+}
+const NOTHING_DUE: DueLesson = {
+  run: () => Promise.resolve(NO_LESSON),
+  built: NO_LESSON,
+  degraded: false,
+};
+/** A due lesson prepared while the language server was away is tried again after this long. */
+const DEGRADED_MS = 10 * 60_000;
+
+/** The skills of a lesson when the learner limited them, else null. */
+function limited({ skills, noVoice }: LessonAsk): Skill[] | null {
+  if (!skills) return null;
+  // Without a Dutch voice the screen leaves Listening out by itself: not the learner's choice.
+  const off = ALL_SKILLS.filter((sk) => !skills.includes(sk));
+  return off.some((sk) => sk !== "listening" || !noVoice) ? skills : null;
+}
+const isGraded = (e: Exercise) => !UNGRADED.has(e.kind);
+
 /** Create the practice part of AppServices. */
 export function createLivePractice(deps: LivePracticeDeps) {
   /** The running lesson's input, for a missed word's second go. */
-  let lastLesson: Omit<LessonInput, "size" | "only"> | null = null;
+  let lastLesson: LessonAgain | null = null;
   /**
    * The running topic session: what it was made of, its exercises, and the English of its starter
    * nouns (they have no sentence to say what they mean).
@@ -592,6 +678,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   } | null = null;
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
+  const serverLimit = serverLimits(clock);
+  /** Without the server its data is empty, which is no answer. */
+  const dataCame = () => !deps.data.degraded();
   const tuning = createPracticeTuning({
     repo,
     ...(deps.optimizer ? { optimizer: deps.optimizer } : {}),
@@ -685,12 +774,25 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { infos: moved.size ? all.filter((w) => !moved.has(w.key)) : all, moved };
   }
 
-  async function plannedItems(lang: string, items: ItemState[], now: number) {
+  /** The day's list is still to be made. */
+  const listComes = async (held: HeldPlan | null): Promise<boolean> =>
+    !held && deps.dayListed !== undefined && ((await deps.nativeMode?.()) ?? false);
+
+  /** The items due today and not answered. They stay for the day, or until its list is made again. */
+  async function plannedItems(
+    lang: string,
+    items: ItemState[],
+    now: number,
+    held: HeldPlan | null,
+  ) {
     const day = studyDayStart(now);
     const end = nextStudyDayStart(now);
-    const unanswered = items.filter((i) => (i.lastReview ?? -Infinity) < day);
-    const kept = await dayPlan(lang, day, async () =>
-      unanswered.filter((i) => i.due < end).map((i) => itemId(i.key, i.skill)),
+    const open = items.filter((i) => (i.lastReview ?? -Infinity) < day && i.due < end);
+    const kept = await dayPlan(
+      lang,
+      day,
+      async () => open.map((i) => itemId(i.key, i.skill)),
+      (await listComes(held)) ? null : held?.id,
     );
     // A merge since then: the word that stayed has the items.
     const moved = await repo.nativeWordsNow(lang);
@@ -700,10 +802,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
         return itemId(moved.get(key) ?? key, skill);
       }),
     );
-    return unanswered
-      .filter((i) => ids.has(itemId(i.key, i.skill)) && i.due < end)
+    const planned = open
+      .filter((i) => ids.has(itemId(i.key, i.skill)))
       .map((i) => ({ ...i, due: Math.min(i.due, now) }));
+    // The others came with a sync since then.
+    return { planned, late: open.length > planned.length };
   }
+
+  const dueNow = async (lang: string, items: ItemState[], now: number) =>
+    (await plannedItems(lang, items, now, await repo.planAt(lang, now))).planned;
+
+  const noList = () => new Error("The day's list could not be made.");
 
   function tomorrowItems(items: ItemState[], planned: ItemState[], now: number) {
     const [, afterTomorrow] = practiceDayLimits(now);
@@ -718,29 +827,149 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return items;
   }
 
-  async function practiceOverview(): Promise<PracticeOverview> {
-    const lang = await deps.lang();
-    const now = clock();
+  /** The items of now, and those due in the lessons of today. */
+  async function readDue(lang: string, now: number) {
     const loaded = loadItems(lang);
-    const [items, { infos }, lastAnswer, { carded, out }] = await Promise.all([
+    const [items, { infos }, { carded, out }] = await Promise.all([
       loaded,
-      // Keys and states are all the overview needs: no notes' text (3.7 MB on 5,000 words).
+      // Keys and states are all the counts need: no notes' text (3.7 MB on 5,000 words).
       practiceWords(lang, { statesOnly: true }),
-      repo.lastAnswerAt(lang),
       keptOut(lang, loaded),
     ]);
-    tuneLater(lang);
     const live = scheduledItems(items, infos, out);
-    const planned = await plannedItems(lang, live, now);
+    const held = await repo.planAt(lang, now);
+    const { planned, late } = await plannedItems(lang, live, now, held);
+    return { items, infos, carded, live, planned, late, held, plan: held?.plan ?? null };
+  }
+  type Due = Pick<Awaited<ReturnType<typeof readDue>>, "infos" | "planned" | "plan">;
+
+  /**
+   * The lessons of due words as counted, so the lesson that starts is the one that was announced.
+   * One for each use (today, tomorrow, the skills left out), kept until its items change.
+   */
+  const dueLessons = new Map<string, { of: string; at: number; lesson: DueLesson }>();
+
+  /** The lesson of these due items at `now`; the same one as long as the items are the same. */
+  async function dueLesson(
+    use: "today" | "tomorrow" | "off",
+    ask: LessonAsk,
+    lang: string,
+    { planned, infos, plan }: Due,
+    now: number,
+    retry = false,
+  ): Promise<DueLesson> {
+    const skills = limited(ask);
+    if (!planned.some((i) => (ask.skills ?? ALL_SKILLS).includes(i.skill))) return NOTHING_DUE;
+    const state = new Map(infos.map((w) => [w.key, w.state]));
+    const of = JSON.stringify([
+      lang,
+      studyDayStart(now),
+      ask.size ?? null,
+      ALL_SKILLS.filter((sk) => (ask.skills ?? ALL_SKILLS).includes(sk)),
+      skills !== null,
+      // Its rules: the day's list can be there since the last count.
+      plan && [plan.day, plan.stop],
+      // "Say it" and "use it" go when the phone's speech or the AI does.
+      await canSpeak(),
+      deps.aiUse?.ready() ?? false,
+      planned.map((i) => [i.key, i.skill, state.get(i.key)]),
+    ]);
+    const had = dueLessons.get(use);
+    if (had?.of === of && !(retry && had.lesson.degraded && clock() - had.at > DEGRADED_MS))
+      return had.lesson;
+    const lesson: DueLesson = {
+      degraded: false,
+      run: () => (lesson.running ??= make()),
+    };
+    const entry = { of, at: clock(), lesson };
+    const make = async () => {
+      const ahead: Ahead = { items: planned, plan, words: [], limits: [] };
+      const opts = { ...ask, dueOnly: true };
+      try {
+        const exercises = await (skills
+          ? lessonOfSkills(opts, skills, lang, now, { ahead })
+          : startLesson(opts, lang, now, { ahead }));
+        lesson.degraded = ahead.limits.some((l) => l.over()) || deps.data.degraded();
+        entry.at = clock();
+        const { words, input } = ahead;
+        return (lesson.built = { exercises, words, ...(input ? { input } : {}) });
+      } catch (e) {
+        if (dueLessons.get(use) === entry) dueLessons.delete(use);
+        throw e;
+      }
+    };
+    dueLessons.set(use, entry);
+    return lesson;
+  }
+
+  /** Lessons waiting to be counted: one is made at a time, today's before the others. */
+  const queue: (() => Promise<void>)[] = [];
+  let working = false;
+  /** The lesson being made for a count now. */
+  let making: Promise<unknown> | null = null;
+  function inBackground(
+    lesson: DueLesson,
+    first: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<Built> {
+    return new Promise((resolve, reject) => {
+      const job = async () => {
+        try {
+          signal?.throwIfAborted();
+          // The day's own count goes first: never two at the same time.
+          await deps.dayCounted?.().catch(() => undefined);
+          signal?.throwIfAborted();
+          const run = lesson.run();
+          making = run.catch(() => undefined).then(() => (making = null));
+          resolve(await run);
+        } catch (e) {
+          reject(e as Error);
+        }
+      };
+      if (first) queue.unshift(job);
+      else queue.push(job);
+      void work();
+    });
+  }
+  async function work(): Promise<void> {
+    if (working) return;
+    working = true;
+    for (let job = queue.shift(); job; job = queue.shift()) await job();
+    working = false;
+  }
+
+  /**
+   * The counts. The numbers of exercises come from the lessons themselves, which are made in the
+   * background; `watch.onPart` gets what is known before each of them.
+   */
+  async function practiceOverview(
+    ask: LessonAsk = {},
+    watch: CountWatch = {},
+  ): Promise<PracticeOverview> {
+    const lang = await deps.lang();
+    const now = clock();
+    const [first, lastAnswer] = await Promise.all([readDue(lang, now), repo.lastAnswerAt(lang)]);
+    let read = first;
+    /** The day's list was made, or made again, since the due words were read. */
+    const isOther = async () => (await repo.planAt(lang, now))?.id !== read.held?.id;
+    if (read.held && read.late && deps.dayListed) {
+      await deps.dayListed({ again: true }).catch(() => undefined);
+      watch.signal?.throwIfAborted();
+      if (await isOther()) read = await readDue(lang, now);
+    }
+    const { items, carded } = read;
+    let { infos, live, planned, plan } = read;
+    tuneLater(lang);
     // What was learned in practice stays learned when the word has a card.
     const stats = practiceStats(scheduledItems(items, infos, NO_WORDS), now);
-    const dueBySkill: Partial<Record<Skill, number>> = {};
-    for (const item of planned) dueBySkill[item.skill] = (dueBySkill[item.skill] ?? 0) + 1;
     const practised = new Set(items.map((i) => i.key));
-    return {
-      due: planned.length,
-      dueBySkill,
-      tomorrow: tomorrowItems(live, planned, now).length,
+    const bySkill = (xs: readonly { skill: Skill }[]) => {
+      const out: Partial<Record<Skill, number>> = {};
+      for (const { skill } of xs) out[skill] = (out[skill] ?? 0) + 1;
+      return out;
+    };
+    let part: CountedOverview = {
+      waitingBySkill: bySkill(planned),
       learned: stats.learned,
       bySkill: stats.bySkill,
       newAvailable: infos.filter(
@@ -750,6 +979,67 @@ export function createLivePractice(deps: LivePracticeDeps) {
       lastSession: lastAnswer,
       degraded: deps.data.degraded(),
     };
+    let drawn = false;
+    // The day's list may still be made, after a sync that runs. The lesson goes by its rules.
+    if (!plan && deps.dayCounted && (planned.length > 0 || (await listComes(null)))) {
+      watch.onPart?.({ ...part, counting: true });
+      await watch.when?.();
+      drawn = true;
+      await deps.dayCounted().catch(() => undefined);
+      watch.signal?.throwIfAborted();
+      read = await readDue(lang, now);
+      ({ infos, live, planned, plan } = read);
+    }
+    const made = async (lesson: DueLesson, first = false): Promise<Exercise[]> => {
+      if (!lesson.built) {
+        watch.onPart?.({ ...part, counting: true });
+        if (!drawn && !lesson.running) await watch.when?.();
+        drawn = true;
+        await inBackground(lesson, first, watch.signal);
+        watch.signal?.throwIfAborted();
+      }
+      return lesson.built!.exercises.filter(isGraded);
+    };
+
+    const skills = limited(ask);
+    const inLesson = skills ? planned.filter((i) => skills.includes(i.skill)) : planned;
+    const lesson = await dueLesson("today", ask, lang, read, now, true);
+    const today = await made(lesson, true);
+    if (await isOther()) return practiceOverview(ask, watch);
+    const due = today.length;
+    // Without the list a lesson can be empty that is not with it: the number is not known.
+    if (due === 0 && inLesson.length > 0 && (await listComes(read.held))) throw noList();
+    part = {
+      ...part,
+      due,
+      dueBySkill: bySkill(today),
+      more: due >= (ask.size ?? LESSON_WORDS) && inLesson.length > due,
+      degraded: lesson.degraded || deps.data.degraded(),
+    };
+    if (skills) {
+      const off = planned.filter((i) => !skills.includes(i.skill));
+      const rest = {
+        size: off.length,
+        skills: ALL_SKILLS.filter((sk) => !skills.includes(sk)),
+      };
+      const others = await made(
+        await dueLesson("off", rest, lang, { ...read, planned: off }, now, true),
+      );
+      part = { ...part, dueSkillOff: others.length };
+    }
+    // With nothing left to do today, what has no exercise now is tried again tomorrow.
+    const [morning, dayEnd] = practiceDayLimits(now);
+    const next = {
+      infos,
+      planned: tomorrowItems(live, due ? planned : [], now).map((i) => ({
+        ...i,
+        due: Math.min(i.due, morning),
+      })),
+      plan: plan && { ...plan, day: morning, dayEnd },
+    };
+    const then = await made(await dueLesson("tomorrow", ask, lang, next, morning, true));
+    if (await isOther()) return practiceOverview(ask, watch);
+    return { ...part, due, tomorrow: then.length };
   }
 
   /**
@@ -912,7 +1202,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   // Batched reads: one call per ~150k words instead of one per text.
   const readTexts = async (texts: Parameters<typeof fetchTexts>[1]): Promise<AnalysedText[]> =>
     (await fetchTexts(repo, texts)).flatMap((t) =>
-      t.tokens ? [{ tokens: t.tokens, content: t.content, version: textVersion(t) }] : [],
+      t.tokens
+        ? [{ tokens: t.tokens, content: t.content, title: t.title, version: textVersion(t) }]
+        : [],
     );
 
   /** The seen forms of the last set of texts: kept while the texts and their analysis stay. */
@@ -940,10 +1232,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
     model: LearnerModel,
     texts: readonly AnalysedText[],
     short?: number,
+    onCards?: ReadonlyMap<string, string>,
   ): Promise<Map<string, Occurrence>> {
     const out = new Map<string, Occurrence>();
-    for (const text of texts)
-      sentencesFromTexts(text.tokens, text.content, model, keys, out, short);
+    let since = performance.now();
+    for (const text of texts) {
+      sentencesFromTexts(text, model, keys, out, short, onCards);
+      // Long texts take a while, and the screen is in use meanwhile: let it draw in between.
+      if (performance.now() - since < 12) continue;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      since = performance.now();
+    }
     return out;
   }
 
@@ -969,7 +1268,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** The dictionary within `limit`. When it is over, only what is on the device. */
   const lookWithin = (limit: TimeLimit) => async (lemmas: string[]) =>
-    (await limit.wait<Record<string, DictEntries> | null>(() => deps.dictionary(lemmas), null)) ??
+    (await limit.wait<Record<string, DictEntries> | null>(
+      () => deps.dictionary(lemmas),
+      null,
+      serverAnswered,
+    )) ??
     (await deps.dictionaryHere?.(lemmas))?.found ??
     {};
 
@@ -1019,11 +1322,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       /** The server is not waited for, and what the texts say is known already. */
       here?: Pick<TextWords, "occ" | "seen">;
     } = {},
-  ): Promise<{ words: WordData[]; aiByKey: Map<string, GeneratedSentenceSet> }> {
+  ): Promise<{ words: WordData[] }> {
     const learner = model ?? (await deps.model());
     const texts = here ? [] : (read ?? (await analysedTexts()));
-    const occ =
-      here?.occ ?? (await occurrences(new Set(entries.map((e) => e.key)), learner, texts, short));
+    const onCards = new Map(
+      entries.flatMap(({ key, info }) =>
+        info?.sentence ? [[key, oneLine(info.sentence)] as const] : [],
+      ),
+    );
+    const keys = new Set(entries.map((e) => e.key));
+    const occ = here?.occ ?? (await occurrences(keys, learner, texts, short, onCards));
     // The word's other meanings with a card of their own take their sentences.
     const meanings = new Map<string, string[]>();
     for (const k of learner.keys()) {
@@ -1037,7 +1345,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const base = await describeWords(entries, occ, look);
     const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
       if (bare || here) return {} as T;
-      return limit ? limit.wait(request, {} as T) : request();
+      return limit ? limit.wait(request, {} as T, dataCame) : request();
     };
     const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
       ask(() =>
@@ -1075,6 +1383,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
             text: info.sentence,
             target,
             source: "anki",
+            ...(o?.cardTitle ? { title: o.cardTitle } : {}),
             ...(info.sentenceTranslation ? { translation: info.sentenceTranslation } : {}),
           });
         }
@@ -1101,11 +1410,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (f) word.forms = f;
       return word;
     });
-    return { words, aiByKey };
+    return { words };
   }
 
   /** A question to the server that no screen waits for: one at a time. */
-  let askingEnglish: Promise<unknown> | null = null;
+  let askingEnglish: OpenQuestion | null = null;
   /** When the server was last asked for the English of a word. */
   const englishAskedAt = new Map<string, number>();
   /** The question that has a word in it for the first time, for as long as the numbers wait for it. */
@@ -1125,14 +1434,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (missing.length === 0) return found;
     const isFirst = missing.some((l) => !englishAskedAt.has(l));
     for (const l of missing) englishAskedAt.set(l, now);
-    const asked = deps.searchDictionary(missing).then(
-      () => undefined,
-      () => undefined,
-    );
-    askingEnglish = asked.finally(() => (askingEnglish = null));
+    const end = () => void (askingEnglish = null);
+    const question = deps.searchDictionary(missing);
+    const asked = question.then(end, end);
+    askingEnglish = { soon: timeLimit(AT_ONCE_MS).wait(() => asked, undefined), isFirst };
     if (isFirst)
-      firstEnglish = timeLimit(SILENT_MS)
-        .wait(() => asked, undefined)
+      firstEnglish = serverLimit(SILENT_MS)
+        .wait<Record<string, DictEntries> | null>(() => question, null, serverAnswered)
+        .then(
+          () => undefined,
+          () => undefined,
+        )
         .finally(() => (firstEnglish = null));
     return found;
   }
@@ -1207,8 +1519,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       hears: () => Promise<boolean>;
       /** Kinds that a word cannot get. */
       cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
-      /** The text the words were tapped in. */
-      textId?: string | undefined;
+      /** The text the words were tapped in. With null only what needs no text and no voice counts. */
+      textId?: string | null | undefined;
       /** The merged names, when they were read already. */
       moved?: ReadonlyMap<string, string>;
     },
@@ -1233,7 +1545,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
     if (take(await described(async () => ({})), { cannot: silent })) return found;
     const words = await described(englishHere);
-    if (take(words, { cannot: silent })) return found;
+    if (take(words, { cannot: silent }) || o.textId === null) return found;
     const heard = await o.hears();
     if (heard && take(words, { cannot })) return found;
     if (
@@ -1276,15 +1588,34 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /**
    * The words of `keys` that this device can ask now; a lesson that names them has an exercise for
-   * each. `textId` is the text they were tapped in. The switches do not count, as a named word is asked
-   * whatever is off.
+   * each. `textId` is the text they were tapped in; with null no text is read, and a word that can
+   * only be heard is left out. The switches do not count, as a named word is asked whatever is off.
    */
-  async function askableKeys(keys: readonly string[], textId?: string): Promise<Set<string>> {
+  async function askableKeys(
+    keys: readonly string[],
+    textId?: string | null,
+    { noVoice = false }: Pick<TodayOptions, "noVoice"> = {},
+  ): Promise<Set<string>> {
     const lang = await deps.lang();
     const moved = await repo.nativeWordsNow(lang);
     const infos = await repo.wordsByKeys(lang, [...namedWords(keys, moved)]);
-    const can = await askableHere(lang, infos, { hears: canHear, textId });
+    const hears = async () => !noVoice && (await canHear());
+    const can = await askableHere(lang, infos, { hears, textId });
     return new Set(keys.filter((key) => can.has(moved.get(key) ?? key)));
+  }
+
+  /** The words of `keys` as a slip shows them: a noun with its article, as far as this device knows. */
+  async function wordNames(keys: readonly string[]): Promise<string[]> {
+    const infos = await repo.wordsByKeys(await deps.lang(), [...keys]);
+    const infoOf = new Map(infos.map((w) => [w.key, w]));
+    const described = await describeWords(
+      keys.map((key) => ({ key, info: infoOf.get(key) ?? null })),
+      new Map(),
+      async (lemmas) => (await deps.dictionaryHere?.(lemmas))?.found ?? {},
+    );
+    return described.map(({ lemma, pos, article }) =>
+      article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+    );
   }
 
   /**
@@ -1351,7 +1682,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const describe = async (from: readonly WordInfo[], occ: ReadonlyMap<string, Occurrence>) => {
       const entries = from.map((info) => ({ key: info.key, info }));
       const described = await describeWords(entries, occ, (lemmas) =>
-        limit.wait(() => look(lemmas), {}),
+        limit.wait(() => look(lemmas), {}, serverAnswered),
       );
       return described.map(wordAlone);
     };
@@ -1396,7 +1727,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const inflected = added.filter((w) => sorts.has(w.pos));
     if (inflected.length > 0) {
       const items = inflected.map((w) => ({ lemma: w.lemma, pos: w.pos }));
-      const serverForms = await limit.wait(() => deps.data.forms(lang, items), {});
+      const serverForms = await limit.wait(() => deps.data.forms(lang, items), {}, dataCame);
       const seen = await seenForms(texts);
       for (const w of inflected) {
         const forms = withObserved(serverForms[w.lemma], seen.get(w.lemma.toLowerCase()));
@@ -1415,7 +1746,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     opts: PracticeOptions,
     lang: string,
     now: number,
-    { plan, named: byName, skip = NO_WORDS, later }: LessonRules = {},
+    { plan, named: byName, skip = NO_WORDS, later, ahead }: LessonRules = {},
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? LESSON_WORDS);
     const rng = createRng(now);
@@ -1446,7 +1777,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : out;
     const checks = plan?.checks ?? new Set([...(focus ?? [])].filter((k) => waiting.has(k)));
     const live = scheduledItems(items, infos, out);
-    const planned = await plannedItems(lang, live, now);
+    const planned = ahead?.items ?? (await dueNow(lang, live, now));
     const heard = byName
       ? !byName.noVoice && (await canHear())
       : !opts.skills || opts.skills.includes("listening");
@@ -1455,11 +1786,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
       (i) => (heard || i.skill !== "listening") && !(opts.dueOnly && focus && !focus.has(i.key)),
     );
     if (opts.dueOnly && states.length === 0) return [];
-    const held = plan ? null : await repo.planAt(lang, now);
+    const held = plan ? null : ahead ? ahead.plan : ((await repo.planAt(lang, now))?.plan ?? null);
     // On a day with a plan due words go by its rules, so every one the screen counts is asked. In
     // its own skill alone a word can have no exercise at its open rung.
     if (opts.dueOnly && held) {
-      forgetOtherDays(held.plan.day);
+      if (!ahead) forgetOtherDays(held.day);
       // A pool, not the size: a word with no exercise here must not hold up the ones after it. When
       // the pool does not fill the lesson, the next words come in too.
       const waiting = states.sort((a, b) => a.due - b.due);
@@ -1469,15 +1800,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       for (let left = waiting, pool = poolSize; ; pool *= 2) {
         const first = left.slice(0, pool);
         const keys = first.map((i) => i.key);
-        const below = await wordsBelow(lang, keys, held.plan);
+        const below = await wordsBelow(lang, keys, held);
         const words = { items: first, checks: NO_WORDS, fresh: NO_WORDS, below, startDay };
         const lesson = await startLesson({ ...opts, dueOnly: false, keys, size }, lang, now, {
           plan: words,
           ...(more ? { later: more } : {}),
+          ...(ahead ? { ahead } : {}),
         });
-        const asked = lesson.filter((e) => !UNGRADED.has(e.kind));
+        const asked = lesson.filter(isGraded);
         if (asked.length >= size || left.length <= pool) return lesson;
-        more ??= timeLimit(CHOICES_MS);
+        more ??= serverLimit(CHOICES_MS);
         // The others of this pool have nothing to ask.
         const had = new Set(asked.map((e) => itemId(e.key, e.skill)));
         left = left.filter((i, at) => at >= pool || had.has(itemId(i.key, i.skill)));
@@ -1521,10 +1853,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     if (pool.every((key) => others.has(key))) return [];
     const byKey = new Map(infos.map((w) => [w.key, w]));
     const texts = await analysedTexts();
-    const look = later ?? timeLimit(FIRST_LOOK_MS);
+    const look = later ?? serverLimit(FIRST_LOOK_MS);
+    ahead?.limits.push(look);
     // After named words the others come later, within a time limit (moreChoices).
     const isAlong = (key: string) => focus !== null && others.has(key);
-    const { words, aiByKey } = await buildWordData(
+    const { words } = await buildWordData(
       lang,
       pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
@@ -1533,7 +1866,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));
-      const report = await fillWithAI(lang, own, aiByKey, size);
+      const report = await fillWithAI(lang, own, size);
       opts.onAISentences?.(report);
     }
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
@@ -1601,7 +1934,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const again = new Set(nothing().flatMap((w) => (handed?.allowAgain(w.key) ? [w.key] : [])));
     if (again.size > 0) await lookAgain(nothing().filter((w) => again.has(w.key)));
     const own = words.filter((w) => !others.has(w.key));
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    const limit = later ?? (focus ? serverLimit(CHOICES_MS) : look);
     if (focus) {
       const along = pool.filter(isAlong).map((key) => byKey.get(key)!);
       // They have no signals, so the lesson does not ask them.
@@ -1609,7 +1942,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
       );
     }
-    lastLesson = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
+    const input = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
+    if (ahead) Object.assign(ahead, { words: own, input });
+    else lastLesson = input;
     const exercises = buildLesson(
       {
         words,
@@ -1635,7 +1970,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       },
       rng,
     );
-    const gradedOnes = exercises.filter((e) => !UNGRADED.has(e.kind));
+    const gradedOnes = exercises.filter(isGraded);
     const asked = new Set(gradedOnes.map((e) => e.key));
     if (!plan && gradedOnes.length < size) {
       // Too short: words without an exercise took the places of others that may have one.
@@ -1653,7 +1988,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         return startLesson(opts, lang, now, {
           ...(byName ? { named: byName } : {}),
           skip: past,
-          later: later ?? timeLimit(CHOICES_MS),
+          later: later ?? serverLimit(CHOICES_MS),
+          ...(ahead ? { ahead } : {}),
         });
       }
     }
@@ -1896,7 +2232,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ]);
     let begun: string | undefined;
     for (const a of await repo.answersBetween(lang, plan.day, plan.dayEnd)) {
-      if (!a.topic || !a.planRefs?.length) continue;
+      // A word of a more-due lesson asked as a grammar kind has both, and is no grammar lesson.
+      if (!a.fromTopic || !a.topic || !a.planRefs?.length) continue;
       if (a.planRefs.some((r) => topicOfRef(r) === own)) begun ??= a.topic;
       else others.add(a.topic);
     }
@@ -1964,33 +2301,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
       }
   }
 
-  /** The lessons to start from: this text's words, the week's mistakes, a weak grammar point. */
-  async function lessonSources(lastText: string | null): Promise<LessonSources> {
+  /** What Practice shows besides its lessons: a weak grammar point, and tomorrow's words. */
+  async function lessonSources(): Promise<LessonSources> {
     const lang = await deps.lang();
     const now = clock();
     const week = now - 7 * DAY_MS;
     const loaded = loadItems(lang);
-    const [rows, texts, { infos, moved }, items, { out }] = await Promise.all([
+    const [rows, { infos }, items, { out }] = await Promise.all([
       repo.practiceAnswers(lang),
-      lastText ? repo.listTexts() : Promise.resolve([]),
       practiceWords(lang),
       loaded,
       keptOut(lang, loaded),
     ]);
-    const ignored = new Set(infos.filter((w) => w.state === "ignored").map((w) => w.key));
-    let page: LessonSources["page"] = null;
-    const text = texts.find((t) => t.id === lastText);
-    if (text) {
-      const tapped = namedWords(await repo.lookedUpKeys(lang, text.id), moved);
-      const keys = [...tapped].filter((k) => !ignored.has(k));
-      if (keys.length) page = { textId: text.id, title: text.title, keys: keys.slice(-PAGE_WORDS) };
-    }
     // Grammar topic answers count for the topic only: no mistakes pile, no weak point.
     const answers = toEloAnswers(rows, KNOWN_KINDS).filter((a) => !a.fromTopic);
-    // Words whose newest answer this week was wrong.
-    const newest = new Map<string, number>();
-    for (const a of answers) if (a.at >= week) newest.set(a.key, a.result);
-    const mistakes = [...newest].filter(([k, r]) => r < 0.5 && !ignored.has(k)).map(([k]) => k);
     const [point, misses] = [...missesByPoint(answers, week)].sort((a, b) => b[1] - a[1])[0] ?? [];
     const weak =
       point && misses !== undefined && misses >= 2
@@ -1998,9 +2322,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : null;
     const live = scheduledItems(items, infos, out);
     const tomorrow = [
-      ...new Set(tomorrowItems(live, await plannedItems(lang, live, now), now).map((i) => i.key)),
+      ...new Set(tomorrowItems(live, await dueNow(lang, live, now), now).map((i) => i.key)),
     ];
-    return { page, mistakes, weak, tomorrow };
+    return { weak, tomorrow };
   }
 
   /** A missed exercise's second go, from the lesson or the topic session that is running. */
@@ -2143,7 +2467,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
    * exercises name no card and no plan item. A word that fits no exercise gives its place to the next
    * one, until the lesson is full or every started word was tried. Among the words looked up, those with
    * a sentence that fits the learner come first. All that it asks the server stays
-   * within one time limit; after it the lesson is made from what is on the device.
+   * within one time limit; after it the lesson is made from what is on the device. It is empty only
+   * when these words have no such exercise: with the server away nobody knows, and it throws.
    */
   async function lessonOfKinds(
     asked: readonly ExerciseKind[],
@@ -2161,11 +2486,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       repo.staircase(lang).catch(() => null),
     ]);
     const rng = createRng(now);
-    const limit = timeLimit(CHOICES_MS);
+    const limit = serverLimit(CHOICES_MS);
+    /** Whether something can be missing here that the server has. */
+    const away = () => order.length > 0 && (limit.over() || deps.data.degraded());
     const session = { size, kinds, newItems: 0, now };
     // Pairs grade nothing, so a word whose check waits may be on a card.
-    if (kinds.every((k) => k === "pairs"))
-      return pairsLesson(limit, wordBatches(order, size), size, model, texts, now);
+    if (kinds.every((k) => k === "pairs")) {
+      const pairs = await pairsLesson(limit, wordBatches(order, size), size, model, texts, now);
+      if (pairs.length === 0 && away()) throw new ServerUnreachableError();
+      return pairs;
+    }
     const batches = wordBatches(
       order.filter((w) => !waiting.has(w.key)),
       size,
@@ -2192,7 +2522,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const batch of batches) {
       const built = await buildWordData(lang, batch, model, texts, { short, limit, bare });
       if (opts.aiSentences && words.length === 0 && !bare)
-        opts.onAISentences?.(await fillWithAI(lang, built.words, built.aiByKey, size));
+        opts.onAISentences?.(await fillWithAI(lang, built.words, size));
       markVariety(deps.storage, lang, built.words);
       markSentences(built.words, model, practised);
       words.push(...built.words);
@@ -2207,6 +2537,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (exercises.length + rest.length === size) break;
     }
     exercises.push(...rest);
+    if (exercises.length === 0 && away()) throw new ServerUnreachableError();
     for (const e of exercises) ofKinds.add(e.id);
     return limit.wait(() => padWordChoices(exercises, words, lang), exercises);
   }
@@ -2215,9 +2546,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const lang = await deps.lang();
     const now = clock();
     if (opts.kinds) return lessonOfKinds(opts.kinds, opts, lang, now);
-    const skills = opts.skills;
-    const left = skills ? ALL_SKILLS.filter((sk) => !skills.includes(sk)) : [];
+    if (opts.dueOnly && !opts.keys) return openDueLesson(opts, lang);
     if (opts.keys && !opts.dueOnly) {
+      const { skills } = opts;
+      const left = skills ? ALL_SKILLS.filter((sk) => !skills.includes(sk)) : [];
       // A named word is asked when it has any exercise here, in a kind that is on when it has one.
       const noVoice = opts.noVoice ?? false;
       const size = opts.size ?? Math.max(LESSON_WORDS, new Set(opts.keys).size);
@@ -2225,10 +2557,36 @@ export function createLivePractice(deps: LivePracticeDeps) {
       delete rest.skills;
       return startLesson(rest, lang, now, { named: { avoid: new Set(left), noVoice } });
     }
-    // Without a Dutch voice the screen leaves Listening out by itself: not the learner's choice.
-    const choice = left.some((sk) => sk !== "listening" || !opts.noVoice);
-    if (!skills || !choice) return startLesson(opts, lang, now);
-    return lessonOfSkills(opts, skills, lang, now);
+    const some = limited(opts);
+    return some ? lessonOfSkills(opts, some, lang, now) : startLesson(opts, lang, now);
+  }
+
+  /** The lesson of due words that was counted, or a new one when they changed since. */
+  async function openDueLesson(opts: PracticeOptions, lang: string): Promise<Exercise[]> {
+    // The lesson goes by the rules of the day's list. Without them it can be empty.
+    let failed: unknown;
+    if (deps.dayListed && !(await repo.planAt(lang, clock())))
+      await deps.dayListed().catch((e: unknown) => {
+        console.warn("The lesson starts without the day's list:", e);
+        failed = e ?? noList();
+      });
+    const now = clock();
+    const ask: LessonAsk = {
+      ...(opts.size !== undefined ? { size: opts.size } : {}),
+      ...(opts.skills ? { skills: opts.skills } : {}),
+      ...(opts.noVoice ? { noVoice: true } : {}),
+    };
+    const read = await readDue(lang, now);
+    const lesson = await dueLesson("today", ask, lang, read, now);
+    const { exercises, words, input } = await lesson.run();
+    if (!exercises.some(isGraded) && (await listComes(read.held))) throw failed ?? noList();
+    if (input) lastLesson = input;
+    if (opts.aiSentences && words.length > 0) {
+      const size = Math.max(1, opts.size ?? (input ? LESSON_WORDS : DEFAULT_SIZE));
+      const report = await fillWithAI(lang, words, size);
+      opts.onAISentences?.(report);
+    }
+    return exercises;
   }
 
   /** A lesson in some skills only: the due words in them, or any. `skip`, `later` as in startLesson. */
@@ -2237,7 +2595,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     skills: Skill[],
     lang: string,
     now: number,
-    { skip = NO_WORDS, later }: Pick<LessonRules, "skip" | "later"> = {},
+    { skip = NO_WORDS, later, ahead }: Pick<LessonRules, "skip" | "later" | "ahead"> = {},
   ): Promise<Exercise[]> {
     const size = Math.max(1, opts.size ?? DEFAULT_SIZE);
     const rng = createRng(now);
@@ -2249,7 +2607,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       keptOut(lang, loaded),
     ]);
     const kept = withoutCards(items, out);
-    const planned = await plannedItems(lang, scheduledItems(items, infos, out), now);
+    const planned = ahead?.items ?? (await dueNow(lang, scheduledItems(items, infos, out), now));
     const sessionStates = opts.dueOnly ? planned : kept;
     if (opts.dueOnly && !sessionStates.some((i) => skills.includes(i.skill))) return [];
     // "Practise these words": only the given words, due or not (scheduling is unchanged: the
@@ -2280,10 +2638,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
         : sessionStates;
 
     const texts = await analysedTexts();
-    const look = later ?? timeLimit(FIRST_LOOK_MS);
+    const look = later ?? serverLimit(FIRST_LOOK_MS);
+    ahead?.limits.push(look);
     // As in a lesson: after named words the others come later, within a time limit.
     const isAlong = (w: WordInfo) => focus !== null && others.has(w.key);
-    const { words, aiByKey } = await buildWordData(
+    const { words } = await buildWordData(
       lang,
       chosen.filter((w) => !isAlong(w)).map((info) => ({ key: info.key, info })),
       model,
@@ -2293,12 +2652,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
     if (opts.aiSentences) {
       const asked = words.filter((w) => !others.has(w.key));
-      const report = await fillWithAI(lang, asked, aiByKey, size);
+      const report = await fillWithAI(lang, asked, size);
       opts.onAISentences?.(report);
     }
+    if (ahead) ahead.words = words.filter((w) => !others.has(w.key));
     // Which sentence each word shows: fresh after an unaided success, familiar after a miss.
     markVariety(deps.storage, lang, words);
-    const limit = later ?? (focus ? timeLimit(CHOICES_MS) : look);
+    const limit = later ?? (focus ? serverLimit(CHOICES_MS) : look);
     if (focus) {
       const along = chosen.filter(isAlong);
       words.push(
@@ -2333,12 +2693,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if (none.length > 0 && own.some((w) => isDue.has(w.key) && !tried.has(w.key)))
         return lessonOfSkills(opts, skills, lang, now, {
           skip: new Set([...skip, ...none]),
-          later: later ?? timeLimit(CHOICES_MS),
+          later: later ?? serverLimit(CHOICES_MS),
+          ...(ahead ? { ahead } : {}),
         });
     }
     const padded = () => padWordChoices(exercises, words, lang);
     return limit.wait(padded, exercises);
   }
+
+  /** Words the AI is making sentences for now. */
+  const aiAsking = new Set<string>();
 
   /**
    * "Fill gaps with AI sentences": words near the front of the session with fewer than
@@ -2348,31 +2712,41 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function fillWithAI(
     lang: string,
     words: WordData[],
-    aiByKey: Map<string, GeneratedSentenceSet>,
     size: number,
   ): Promise<AISentenceReport> {
     const reused = words.filter((w) => w.sentences.some((x) => x.source === "ai")).length;
     const report: AISentenceReport = { requested: 0, accepted: 0, rejected: 0, reused };
     if (!deps.aiSentences?.ready()) return report;
+    // Read again: the lesson was made when it was counted, and the AI may have answered since.
+    const asked = new Set(
+      (await repo.generatedSentences(lang)).flatMap((x) => (x.topic ? [] : [x.key])),
+    );
     const needy = words
       .slice(0, Math.max(size, 20))
       .filter(
         (w) =>
-          !aiByKey.has(w.key) &&
+          !asked.has(w.key) &&
+          !aiAsking.has(w.key) &&
           !/\s/.test(w.key) &&
           goodSentences(w.sentences) < AI_GOOD_SENTENCES,
       )
       .slice(0, AI_WORDS_PER_SESSION);
     if (needy.length === 0) return report;
-    const asked = deps.aiSentences.fill(
+    const keys = needy.map((w) => w.key);
+    for (const key of keys) aiAsking.add(key);
+    const answer = deps.aiSentences.fill(
       lang,
       needy.map((w) => ({ key: w.key, lemma: w.lemma, existing: w.sentences.map((x) => x.text) })),
-      needy.map((w) => w.key),
+      keys,
     );
     // The lesson doesn't wait (it once waited 21 s, then 3): it starts with the sentences on the
     // device, and the AI goes on and saves its sentences (SentencesGenerated), so the
     // next lesson has them.
-    asked.catch(() => undefined);
+    void answer
+      .catch(() => undefined)
+      .finally(() => {
+        for (const key of keys) aiAsking.delete(key);
+      });
     return { ...report, requested: needy.length };
   }
 
@@ -2544,6 +2918,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
       there += nouns.known.length + nouns.open.length;
     }
     return Math.max(0, there - (answered.get(topicId) ?? 0));
+  }
+
+  /**
+   * Whether there is nothing left to ask the server for the count of a topic. A device that never
+   * had a count of any topic has no server to ask.
+   */
+  function topicCounted(topicId: string): boolean {
+    const kinds = (grammarTopic(topicId)?.practice ?? []) as ExerciseKind[];
+    return (
+      !kinds.some((k) => SENTENCE_KINDS.has(k)) ||
+      countedAt(deps.storage, topicId) !== null ||
+      neverCounted(deps.storage)
+    );
   }
 
   /**
@@ -2812,20 +3199,87 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { asks, wouldAsk };
   }
 
+  /** The floor the lesson has for a word: a known one, or one asked at Build from the start. */
+  async function floorOf(lang: string, key: string, answers: readonly EloAnswer[]): Promise<0 | 1> {
+    const [infos, held] = await Promise.all([
+      repo.wordsByKeys(lang, [key]),
+      repo.planAt(lang, clock()),
+    ]);
+    const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
+    return infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
+  }
+
+  /**
+   * The rung that the right answer of `at`, saved already, opened for its word. Null when it opened
+   * none, or when the word or another meaning of it has that rung: the screen names the word, so it
+   * would say the same twice.
+   */
+  async function rungOpened(
+    lang: string,
+    key: string,
+    kind: ExerciseKind,
+    at: number,
+  ): Promise<2 | 3 | null> {
+    const [rows, startDay] = await Promise.all([
+      repo.practiceAnswers(lang, key),
+      repo.startDay(lang),
+    ]);
+    const after = toEloAnswers(rows, KNOWN_KINDS);
+    const mine = after.findLastIndex((a) => a.at === at && a.kind === kind && !a.fromTopic);
+    if (mine < 0) return null;
+    const before = after.filter((_, i) => i !== mine);
+    const opened = (floor: 0 | 1) => {
+      const rung = openRung(after, key, startDay, floor);
+      return rung > 1 && rung > openRung(before, key, startDay, floor) ? (rung as 2 | 3) : null;
+    };
+    // Most answers open nothing, and need no more reads.
+    if (!opened(0) && !opened(1)) return null;
+    const rung = opened(await floorOf(lang, key, before));
+    if (!rung) return null;
+    const { lemma } = splitMeaningKey(key);
+    const meanings = await repo.meaningWords(lang, [lemma]);
+    for (const other of [lemma, ...meanings.map((w) => w.key)]) {
+      if (other === key) continue;
+      const of = toEloAnswers(await repo.practiceAnswers(lang, other), KNOWN_KINDS);
+      if (openRung(of, other, startDay, await floorOf(lang, other, of)) >= rung) return null;
+    }
+    return rung;
+  }
+
+  /** What an answer says of its word moving up. All is saved by now, so it waits a moment only. */
+  async function movedUp(
+    lang: string,
+    key: string,
+    { id, kind, repeat, knownCheck }: Exercise,
+    at: number,
+  ): Promise<Pick<AnswerResult, "movedUp">> {
+    // On a day without a plan a second go and another example are told by their id only.
+    if (repeat || knownCheck || /-(?:again|more)$/.test(id)) return {};
+    const rung = await timeLimit(MOVED_UP_MS)
+      .wait(() => rungOpened(lang, key, kind, at), null)
+      .catch(() => null);
+    if (!rung) return {};
+    let first = true;
+    try {
+      first = !deps.storage?.getItem(MOVED_UP_KEY);
+      if (first) deps.storage?.setItem(MOVED_UP_KEY, "1");
+    } catch {
+      // Full storage: the next word says it in full again.
+    }
+    return { movedUp: { rung, first } };
+  }
+
   /**
    * The rung a word has passed, for the grade of its card: every rung below the open one counts
    * (S9). With the floor the lesson had for a known word and for one asked at Build from the start.
    */
   async function passedForCard(lang: string, key: string): Promise<Rung> {
-    const [rows, infos, startDay, held] = await Promise.all([
+    const [rows, startDay] = await Promise.all([
       repo.practiceAnswers(lang, key),
-      repo.wordsByKeys(lang, [key]),
       repo.startDay(lang),
-      repo.planAt(lang, clock()),
     ]);
     const answers = toEloAnswers(rows, KNOWN_KINDS);
-    const below = held ? await wordsBelow(lang, [key], held.plan) : new Set<string>();
-    const floor = infos[0]?.state === "known" || begunAtBuild(below, answers).has(key) ? 1 : 0;
+    const floor = await floorOf(lang, key, answers);
     return Math.max(
       passedRung(answers, key, floor),
       openRung(answers, key, startDay, floor) - 1,
@@ -3094,6 +3548,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       at: now,
       state: next,
       ...extra,
+      // The refs of a lesson of more due words. A second go names none.
+      ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
     };
     // A missed check and its answer in one write: the app may close between two.
     const { id } = missed.length
@@ -3121,11 +3577,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(checked.note ? { note: checked.note } : {}),
       ...(used?.better ? { better: used.better } : {}),
       next,
+      ...(checked.correct ? await movedUp(lang, key, exercise, now) : {}),
     };
   }
 
   return {
     practiceOverview,
+    /** Until the lesson that is being made for a count is there. */
+    counting: async (): Promise<void> => void (await making),
     practiceLadder,
     wordRungs: () => rungRows(),
     creditRung: wordRung,
@@ -3134,10 +3593,19 @@ export function createLivePractice(deps: LivePracticeDeps) {
     topicPracticeReady,
     freshCount,
     countTopics,
+    topicCounted,
     askableKeys,
+    wordNames,
     askableRefs,
     /** Until the server said, or did not say in time, what words it is asked about for the first time mean. */
     englishAsked: () => firstEnglish,
+    /** A limit for a wait on the server, short after a silence. */
+    serverLimit,
+    /**
+     * The question to the server that has no answer yet, also when nothing waits for it any more. One
+     * that only asks again is not given: it is sent at most looks, and the day would never end.
+     */
+    englishOpen: () => (askingEnglish?.isFirst ? askingEnglish : null),
     grammarAhead,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),
@@ -3149,6 +3617,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     /** Forget the cached practice items and parameters (another device answered or tuned). */
     invalidate: () => {
       itemCache.clear();
+      dueLessons.clear();
       ladderCache = null;
       keptWords.clear();
       textWords.clear();

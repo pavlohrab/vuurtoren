@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ToastProvider, TooltipProvider } from "@app/ui";
+import { watchLearner } from "./learnerData.js";
 import { createAppRouter } from "./router.js";
 import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
@@ -19,7 +20,15 @@ export interface AppProps extends AppInfo {
 }
 
 /** Root component: wires services, async state, toasts and the router. */
-export function App({ services, history, notice, demo, onLeaveDemo, data, desktop }: AppProps) {
+export function App({
+  services: given,
+  history,
+  notice,
+  demo,
+  onLeaveDemo,
+  data,
+  desktop,
+}: AppProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -41,6 +50,7 @@ export function App({ services, history, notice, demo, onLeaveDemo, data, deskto
         },
       }),
   );
+  const services = useMemo(() => watchLearner(given, queryClient), [given, queryClient]);
   const [router] = useState(() => createAppRouter(history));
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);

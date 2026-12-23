@@ -19,9 +19,7 @@
   animation: sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
 }
 .reader-turn .k-tok.k-tok--spot[data-pressing] {
-  background-image:
-    linear-gradient(var(--accent), var(--accent)),
-    radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
+  background-image: linear-gradient(var(--accent), var(--accent)), var(--gdots);
   background-repeat: no-repeat, repeat-x;
   background-position:
     left calc(100% - var(--gpad)),
@@ -30,10 +28,33 @@
     var(--hold-w) 2.5px,
     4px 3px;
 }
-.reader-turn .k-tok.k-tok--spot-current[data-pressing] {
-  background-image:
-    linear-gradient(var(--accent), var(--accent)),
-    radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
+/* A word to learn keeps its line beside the hold line. Its draw-in stays named, so it does not play
+   again when the finger lifts. */
+.reader-turn .k-tok[data-label="introduce"][data-pressing] {
+  background-image: var(--learn-line), linear-gradient(var(--accent), var(--accent));
+  background-position:
+    var(--learn-at),
+    left calc(100% - 1px);
+  background-size:
+    var(--learn-size),
+    var(--hold-w) 2.5px;
+}
+.reader-turn .k-tok[data-label="introduce"]:not([data-repeat])[data-pressing] {
+  animation:
+    k-learn-line var(--dur-slow) var(--ease-out) both,
+    sel-hold-line calc(var(--dur-hold) - 80ms) linear 80ms both;
+}
+.reader-turn .k-tok.k-tok--spot[data-label="introduce"][data-pressing] {
+  background-image: var(--learn-line), linear-gradient(var(--accent), var(--accent)), var(--gdots);
+  background-repeat: no-repeat, no-repeat, repeat-x;
+  background-position:
+    var(--learn-at),
+    left calc(100% - var(--gpad)),
+    1px 100%;
+  background-size:
+    var(--learn-size),
+    var(--hold-w) 2.5px,
+    4px 3px;
 }
 @keyframes sel-hold-line {
   to {

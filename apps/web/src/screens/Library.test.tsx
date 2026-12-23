@@ -364,60 +364,26 @@ describe("A newer Vuurtoren synced to this device", () => {
   });
 });
 
-describe("The day's story and news in Library", () => {
-  /** The Daily section, named apart from the Today region of Continue. */
-  const findDaily = () => screen.findByRole("region", { name: "Today's story and news" });
-  const noDaily = () => screen.queryByRole("region", { name: "Today's story and news" });
+describe("The earlier days of stories and news in Library", () => {
+  /** Today's own story and news are on Today (Optional.test.tsx). */
+  const findDaily = () => screen.findByRole("region", { name: "Earlier days" });
+  const noDaily = () => screen.queryByRole("region", { name: "Earlier days" });
+  const openEarlier = async (user: ReturnType<typeof userEvent.setup>) => {
+    const earlier = within(await findDaily())
+      .getByText("Earlier days")
+      .closest("details")!;
+    await user.click(within(earlier).getByText("Earlier days"));
+    return earlier;
+  };
   afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
 
-  it("shows Today above Stories for you: the story at the learner's level and the news", async () => {
-    const { user, history } = setup("/library");
-    const daily = await findDaily();
-    const stories = screen.getByRole("heading", { name: "Stories for you" });
-    expect(daily.compareDocumentPosition(stories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The demo learner knows about 2650 words: B1, so the B1 story.
-    const story = await within(daily).findByRole("button", { name: "Een kat onder de auto" });
-    expect(within(story).getByText(/^about B1 · \d+ words · \d+ new$/)).toBeInTheDocument();
-    expect(within(daily).queryByText("De kat van Sem")).toBeNull();
-    // No label over the story (No Kicker Rule); the list has its own heading.
-    expect(within(daily).queryByText("Story of the day")).toBeNull();
-    expect(
-      within(daily).getByRole("heading", { level: 3, name: "News in easy Dutch" }),
-    ).toBeVisible();
-    const list = within(daily).getByRole("list", { name: "News in easy Dutch" });
-    const bridge = within(list).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
-    expect(within(bridge).getByText(/^\d+ words · \d+ new$/)).toBeInTheDocument();
-    expect(within(bridge).getByText("NU.nl")).toBeInTheDocument();
-    await user.click(story);
-    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-  });
-
-  it("gives an A2 learner the A2 story", async () => {
+  it("gives an A2 learner the A2 story of an earlier day", async () => {
     const services = createMockServices({ latencyMs: 0 });
     const summary = await services.learnerSummary();
     services.learnerSummary = async () => ({ ...summary, vocabEstimate: 900 });
-    setup("/library", services);
-    const daily = await findDaily();
-    expect(await within(daily).findByRole("button", { name: "De kat van Sem" })).toBeVisible();
-  });
-
-  it("opens a news item from the list in the reader", async () => {
-    const { user, history } = setup("/library");
-    const daily = await findDaily();
-    await user.click(await within(daily).findByRole("button", { name: /Koud weer dit weekend/ }));
-    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-  });
-
-  it("shows the story alone on a day without news", async () => {
-    const services = createMockServices({ latencyMs: 0 });
-    const shelf = services.newsShelf.bind(services);
-    services.newsShelf = async () => (await shelf()).map((d) => ({ ...d, news: [] }));
-    setup("/library", services);
-    const daily = await findDaily();
-    expect(
-      await within(daily).findByRole("button", { name: "Een kat onder de auto" }),
-    ).toBeVisible();
-    expect(within(daily).queryByRole("list", { name: "News in easy Dutch" })).toBeNull();
+    const { user } = setup("/library", services);
+    const earlier = await openEarlier(user);
+    expect(within(earlier).getByRole("button", { name: /Soep voor de buren/ })).toBeVisible();
   });
 
   it("shows nothing to a learner of Ukrainian", async () => {
@@ -428,7 +394,7 @@ describe("The day's story and news in Library", () => {
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(shelf).toHaveResolved());
     expect(noDaily()).toBeNull();
-    expect(screen.queryByText("News in easy Dutch")).toBeNull();
+    expect(screen.queryByText("Earlier days")).toBeNull();
   });
 
   it("goes when Daily is switched off and comes back when it is on, without a reload", async () => {
@@ -440,7 +406,7 @@ describe("The day's story and news in Library", () => {
     expect(await findDaily()).toBeVisible();
   });
 
-  it("switched off on an earlier visit, it asks for the day and shows Today once on", async () => {
+  it("switched off on an earlier visit, it asks for the days only once on", async () => {
     writePrefs({ ...readPrefs(), daily: false });
     const services = createMockServices({ latencyMs: 0 });
     const shelf = vi.spyOn(services, "newsShelf");
@@ -452,6 +418,7 @@ describe("The day's story and news in Library", () => {
     expect(await findDaily()).toBeVisible();
     expect(shelf).toHaveBeenCalled();
   });
+
   it("lists the earlier days in a closed disclosure, newest first, each with its story and news", async () => {
     const { user, history } = setup("/library");
     const daily = await findDaily();
@@ -465,8 +432,8 @@ describe("The day's story and news in Library", () => {
     expect(within(earlier).queryByRole("button", { name: /Soep voor de buren/ })).toBeNull();
     const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
     expect(within(train).getByText("RTL Nieuws")).toBeInTheDocument();
-    // Today's items stay out of the disclosure.
-    expect(within(earlier).queryByRole("button", { name: /Koud weer/ })).toBeNull();
+    // Today's items stay out.
+    expect(within(daily).queryByRole("button", { name: /Koud weer/ })).toBeNull();
     await user.click(train);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
@@ -475,52 +442,23 @@ describe("The day's story and news in Library", () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = services.newsShelf.bind(services);
     services.newsShelf = async () => (await shelf()).slice(0, 1);
+    const asked = vi.spyOn(services, "newsShelf");
     setup("/library", services);
-    const daily = await findDaily();
-    await within(daily).findByRole("button", { name: "Een kat onder de auto" });
-    expect(within(daily).queryByText("Earlier days")).toBeNull();
+    await screen.findByRole("heading", { name: "Stories for you" });
+    await waitFor(() => expect(asked).toHaveResolved());
+    expect(screen.queryByText("Earlier days")).toBeNull();
   });
 
   it("marks the items the learner has opened: In your texts", async () => {
     const services = createMockServices({ latencyMs: 0 });
-    const today = localDate(Date.now());
     const yesterday = localDate(Date.now() - 864e5);
-    await services.openNews(today, "koud-weer-dit-weekend");
-    await services.openNews(today, `verhaal-${today}-b1`);
     await services.openNews(yesterday, "meer-mensen-met-de-trein");
-    setup("/library", services);
-    const daily = await findDaily();
-    const story = await within(daily).findByRole("button", { name: /Een kat onder de auto/ });
-    expect(within(story).getByText("In your texts")).toBeInTheDocument();
-    const cold = within(daily).getByRole("button", { name: /Koud weer dit weekend/ });
-    expect(within(cold).getByText("In your texts")).toBeInTheDocument();
-    const bridge = within(daily).getByRole("button", { name: /Nieuwe brug in Utrecht/ });
-    expect(within(bridge).queryByText("In your texts")).toBeNull();
-    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    const { user } = setup("/library", services);
+    const earlier = await openEarlier(user);
     const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
     expect(within(train).getByText("In your texts")).toBeInTheDocument();
     const soup = within(earlier).getByRole("button", { name: /Een pan vol soep/ });
     expect(within(soup).queryByText("In your texts")).toBeNull();
-  });
-
-  it("decides what Today is when it draws, not when the day was fetched", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      vi.setSystemTime(new Date(2026, 11, 3, 23, 58));
-      const services = createMockServices({ latencyMs: 0 });
-      const shelf = services.newsShelf.bind(services);
-      const fetched = await shelf();
-      services.newsShelf = async () => fetched;
-      setup("/library", services);
-      await findDaily();
-      // Past midnight the same fetched day is yesterday: its date becomes the heading.
-      vi.setSystemTime(new Date(2026, 11, 4, 0, 2));
-      act(() => writePrefs({ ...readPrefs(), clozeMeaning: !readPrefs().clozeMeaning }));
-      expect(await screen.findByRole("heading", { level: 2, name: "3 December" })).toBeVisible();
-      expect(noDaily()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });
 

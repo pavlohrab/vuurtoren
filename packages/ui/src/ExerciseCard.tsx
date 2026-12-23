@@ -8,9 +8,16 @@
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
 import { Snail, Volume2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type { Exercise } from "@app/core";
-import { Button } from "./Button.js";
 import type { MicPlace } from "./microphone.js";
 import { SayIt } from "./SayIt.js";
 import { cn } from "./cn.js";
@@ -18,10 +25,10 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
+import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
-import { AnswerFoot, Typed } from "./exercise/Typed.js";
+import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
 
@@ -38,6 +45,10 @@ export interface ExerciseFeedback {
   note?: string;
   /** "Use it": the learner's sentence put right, when it wasn't. */
   better?: string;
+  /** A wrong choice: one line with both words and their meanings. */
+  line?: string;
+  /** The answer moved the word up a rung; `first` when this device says so for the first time. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 export interface ExerciseCardProps {
@@ -45,11 +56,11 @@ export interface ExerciseCardProps {
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
   checking?: boolean;
-  /** Said under a typed answer that could not be checked, with what the learner can do. */
-  notice?: ReactNode;
   /** The answer that was submitted (kept for colouring the choice buttons). */
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
+  /** The typed text or the tiles changed. */
+  onEdit?: () => void;
   onContinue: () => void;
   /** A new word's card: "I know it" before "Got it". */
   onKnown?: () => void;
@@ -72,6 +83,11 @@ export interface ExerciseCardProps {
   onSkipSpeaking?: () => void;
   /** "Say this sentence" was misheard: count it as right. */
   onSaidRight?: () => void;
+  /** "Say this sentence": leave out this one, or all speaking of the lesson. */
+  onSkip?: () => void;
+  onSkipAll?: () => void;
+  /** Said when speaking needs a server that is not there. */
+  serverLine?: string;
   /** "Say this sentence" missed: the mic again, for the same sentence. */
   onTryAgain?: () => void;
   /** Say Dutch by itself: the word when it appears, the right answer after answering. */
@@ -80,6 +96,12 @@ export interface ExerciseCardProps {
   onTick?: () => void;
   /** The not-quite sound, for a pair that doesn't match. */
   onMiss?: () => void;
+  /** Said after a miss that comes back, for an exercise about a grammar topic. */
+  topicBack?: string;
+  /** "I said it right" was not saved: the panel says so, and the miss stays. */
+  saveError?: string;
+  /** Said the first time a word moves up to Write. */
+  toWrite?: (word: string) => string;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
   comesBack?: boolean;
   /** Tiles fly between the pool and the sentence (Practice's Movement; never with reduced motion). */
@@ -94,6 +116,14 @@ export interface ExerciseCardProps {
   listenLive?: { start: () => Promise<string>; stop: () => void };
   /** Where the app runs, for the line that says how to allow the microphone. */
   micPlace?: MicPlace;
+  /** False: the card's own keys do nothing. Tab, Enter and typing stay as the browser has them. */
+  keys?: boolean;
+  /**
+   * Takes the main button of a kind to the lesson's bottom bar; null when the card goes. It keeps
+   * its identity from render to render. Without it the button stands under the answers. With
+   * `result` it is the panel after an answer, which stands in the bar's place.
+   */
+  onFoot?: (foot: ReactNode, result?: boolean) => void;
 }
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
@@ -122,16 +152,53 @@ function resultSpoken(e: Exercise, dutch: string): { text: string; sentence: boo
   return { text, sentence };
 }
 
-/** The prompt, with the "____" blank drawn as a hairline gap. */
-function PromptText({ text, dutch }: { text: string; dutch: boolean }) {
+/**
+ * The prompt, with its "____" as a line. The line is as wide as the longest choice, so the picked
+ * word that fills it moves nothing.
+ */
+function PromptText({
+  text,
+  dutch,
+  word,
+  choices = [],
+  filled,
+  article = false,
+  field,
+}: {
+  /** The answer's field, which stands for the blank. */
+  field?: ReactNode;
+  /** de or het is asked: "…" stands where the article goes. */
+  article?: boolean;
+  text: string;
+  dutch: boolean;
+  /** The prompt is one word, which is set larger than a sentence. */
+  word: boolean;
+  choices?: readonly string[] | undefined;
+  filled?: { word: string; right: boolean } | undefined;
+}) {
+  const wide = Math.max(0, ...choices.map((c) => c.length));
   const parts = text.split("____");
   return (
-    <p className={cn("ex-prompt", dutch && "ex-dutch")} lang={dutch ? "nl" : undefined}>
+    <p
+      className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
+      lang={dutch ? "nl" : undefined}
+    >
+      {article ? <span aria-hidden>… </span> : null}
       {parts.map((p, i) => (
         <span key={i}>
           {p}
-          {i < parts.length - 1 ? (
-            <span className="ex-blank" role="img" aria-label="blank" />
+          {i < parts.length - 1 && field ? (
+            field
+          ) : i < parts.length - 1 ? (
+            <span
+              className="ex-blank"
+              style={wide ? ({ "--blank": `${wide}ch` } as CSSProperties) : undefined}
+              {...(filled
+                ? { "data-s": filled.right ? "right" : "wrong" }
+                : { role: "img", "aria-label": "blank" })}
+            >
+              {filled ? <span className="ex-filled">{filled.word}</span> : null}
+            </span>
           ) : null}
         </span>
       ))}
@@ -144,7 +211,9 @@ export function ExerciseCard({
   exercise: e,
   feedback,
   checking = false,
-  notice,
+  topicBack,
+  saveError,
+  onEdit,
   submitted,
   onSubmit,
   onContinue,
@@ -160,14 +229,20 @@ export function ExerciseCard({
   onSaidRight,
   onSkipSpeaking,
   onTryAgain,
+  onSkip,
+  onSkipAll,
+  serverLine,
   sayDutch = false,
   onTick,
   onMiss,
+  toWrite,
   comesBack = false,
   again = false,
   onAnother,
   streak = 0,
   motion = true,
+  keys = true,
+  onFoot,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
   const answered = feedback !== null;
@@ -189,29 +264,13 @@ export function ExerciseCard({
     sayTimer.current = window.setTimeout(() => setSaying(false), 1200);
   };
   useEffect(() => () => window.clearTimeout(sayTimer.current), []);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const writingFeedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (e.kind === "use" && answered)
       writingFeedback.current?.scrollIntoView?.({ block: "nearest" });
   }, [e.kind, answered]);
   const cardRef = useRef<HTMLElement>(null);
-  // The focus follows "I know it" to Continue, and its Undo back.
-  const wasKnown = useRef(!!known);
-  useEffect(() => {
-    if (wasKnown.current === !!known) return;
-    wasKnown.current = !!known;
-    cardRef.current?.querySelector<HTMLElement>(known ? ".ex-check" : ".ex-known")?.focus();
-  }, [!!known]);
-  // Not saved: the focus, which the button lost while it was off, goes back to it.
-  const pressed = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (checking) return;
-    const button = pressed.current;
-    pressed.current = null;
-    const at = document.activeElement;
-    if (button?.isConnected && (!at || at === document.body)) button.focus();
-  }, [checking]);
 
   const choices = mode === "gender" ? (e.choices ?? ["de", "het"]) : (e.choices ?? []);
   const pieces = e.pieces ?? [];
@@ -274,13 +333,16 @@ export function ExerciseCard({
     if (!answered && (mode === "typed" || mode === "dictation")) inputRef.current?.focus();
   }, [e.id, answered, mode]);
 
+  const edited = useEffectEvent(() => onEdit?.());
+  useEffect(() => edited(), [text, picked]);
+
   // A check that ended without a result leaves the learner in the field (sending blurred it).
   const wasChecking = useRef(checking);
   useEffect(() => {
     if (wasChecking.current && !checking && !answered)
-      inputRef.current?.focus({ preventScroll: !!notice });
+      inputRef.current?.focus({ preventScroll: true });
     wasChecking.current = checking;
-  }, [checking, answered, notice]);
+  }, [checking, answered]);
 
   // The Dutch that is shown after answering: the whole sentence when there is one.
   const resultDutch =
@@ -296,6 +358,7 @@ export function ExerciseCard({
   const spoken = resultSpoken(e, resultDutch);
   const resultSpeech = spoken.text;
   useExerciseKeys({
+    on: keys,
     e,
     mode,
     answered,
@@ -325,15 +388,26 @@ export function ExerciseCard({
   };
 
   const dutchPrompt = !ENGLISH_PROMPT.has(e.kind);
+  // One blank takes the field. Two words (the perfect tense) are typed in one field under them.
+  // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
+  const inSentence =
+    !!onFoot && mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
+  // In your own sentence `?` is punctuation: that exercise has no hint on the key.
+  const fieldProps = {
+    inputRef,
+    text,
+    setText,
+    answered,
+    checking,
+    keys: keys && e.kind !== "use",
+    revealHint,
+  };
   const hintText =
     hints > 0 ? `${e.answer.slice(0, hints)}${hints < e.answer.length ? "…" : ""}` : "";
-  const hintLabel = lastStep ? "Show answer" : "Hint";
   // A Dutch word on its own can be heard before answering; a sentence only after (it would
   // give the answer away).
   const sayFirst =
     (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say") && onSpeak;
-  // "Use it" with something to put right: the word was right, the sentence almost.
-  const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Cards and new words → Practice).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
@@ -359,9 +433,9 @@ export function ExerciseCard({
         onSpeak={onSpeak}
         known={known}
         checking={checking}
-        pressed={pressed}
         onKnown={onKnown}
         onContinue={onContinue}
+        onFoot={onFoot}
       />
     );
   if (mode === "pairs")
@@ -378,6 +452,7 @@ export function ExerciseCard({
           onSay={sayDutch ? onSpeak : undefined}
           onTick={onTick}
           onMiss={onMiss}
+          onFoot={onFoot}
         />
       </section>
     );
@@ -389,17 +464,28 @@ export function ExerciseCard({
       ref={cardRef}
     >
       {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
-      <h2 className="ex-ask">{e.instruction}</h2>
-      {e.kind === "listen-build" ? (
+      <h2 className="ex-ask">
+        {e.instruction === "de or het?" ? (
+          <>
+            <span lang="nl">de</span> or <span lang="nl">het</span>?
+          </>
+        ) : (
+          e.instruction
+        )}
+      </h2>
+      {e.kind === "listen-build" || mode === "dictation" ? (
         <div className="ex-hear">
           <button
             type="button"
-            className="ex-say ex-say--big"
+            className="ex-say"
             onClick={() => say(e.prompt.speak ?? e.answer)}
             aria-label="Play the sentence"
           >
-            <Volume2 size={24} aria-hidden />
+            <Volume2 size={18} aria-hidden />
           </button>
+          {mode === "dictation" ? (
+            <span className="ex-hear-line">Press the speaker to hear it again.</span>
+          ) : null}
           <button
             type="button"
             className="ex-say ex-say--slow"
@@ -413,7 +499,12 @@ export function ExerciseCard({
             Space
           </kbd>
         </div>
-      ) : mode !== "dictation" ? (
+      ) : e.kind === "scramble" ? (
+        // The English to build from, as small as under any other question.
+        e.prompt.text ? (
+          <p className="ex-en">{e.prompt.text}</p>
+        ) : null
+      ) : (
         <div className="ex-prompt-row">
           {sayFirst ? (
             <SpeakButton
@@ -421,28 +512,40 @@ export function ExerciseCard({
               {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
             />
           ) : null}
-          <PromptText text={e.prompt.text} dutch={dutchPrompt} />
+          <PromptText
+            text={e.prompt.text}
+            dutch={dutchPrompt}
+            article={mode === "gender"}
+            field={
+              inSentence ? (
+                <AnswerField
+                  {...fieldProps}
+                  form={`ex-form-${e.id}`}
+                  className="ex-blank-field"
+                  // As wide as what is typed, never as the answer, which would give it away.
+                  style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
+                  label="The missing word"
+                  state={feedback ? (feedback.correct ? "right" : "wrong") : undefined}
+                />
+              ) : undefined
+            }
+            word={e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"}
+            choices={e.choices}
+            filled={
+              mode === "choice" && feedback && submitted
+                ? { word: submitted, right: feedback.correct }
+                : undefined
+            }
+          />
           {sayFirst ? (
             <kbd className="ex-key ex-space-key" aria-hidden>
               Space
             </kbd>
           ) : null}
         </div>
-      ) : null}
+      )}
       {englishLine ? <p className="ex-en">{englishLine}</p> : null}
       {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
-
-      {mode === "dictation" ? (
-        <div className="ex-listen">
-          <Button
-            variant="secondary"
-            onClick={() => say(e.prompt.speak ?? e.answer)}
-            aria-label="Play audio"
-          >
-            <Volume2 size={16} aria-hidden /> Play
-          </Button>
-        </div>
-      ) : null}
 
       {mode === "choice" || mode === "gender" ? (
         <Choices
@@ -454,6 +557,7 @@ export function ExerciseCard({
           submit={submit}
           onSpeak={onSpeak}
           say={say}
+          motion={motion}
         />
       ) : null}
 
@@ -466,6 +570,7 @@ export function ExerciseCard({
           pieces={pieces}
           missed={missed}
           answered={answered}
+          motion={motion}
           takeBack={takeBack}
           moveTiles={moveTiles}
           onTick={onTick}
@@ -477,113 +582,86 @@ export function ExerciseCard({
       ) : null}
 
       {mode === "say" && !answered ? (
-        <>
-          <SayIt
-            onHear={onHear}
-            live={listenLive}
-            onHeard={(heard) => submit(heard)}
-            micPlace={micPlace}
-          />
-          {onSkipSpeaking ? (
-            <div className="ex-foot">
-              <Button variant="ghost" onClick={onSkipSpeaking}>
-                I can&rsquo;t talk now <kbd className="ex-key">S</kbd>
-              </Button>
-            </div>
-          ) : null}
-        </>
+        <SayIt
+          onHear={onHear}
+          live={listenLive}
+          onHeard={(heard) => submit(heard)}
+          micPlace={micPlace}
+          {...(onSkip ? { onSkip } : {})}
+          {...((onSkipAll ?? onSkipSpeaking) ? { onSkipAll: onSkipAll ?? onSkipSpeaking! } : {})}
+          {...(serverLine ? { serverLine } : {})}
+          {...(onFoot ? { onFoot } : {})}
+        />
       ) : null}
 
       {mode === "typed" || mode === "dictation" ? (
         <Typed
+          {...fieldProps}
           e={e}
           onTypedSubmit={onTypedSubmit}
           hintText={hintText}
           blocksShown={blocksShown}
-          inputRef={inputRef}
-          text={text}
-          setText={setText}
-          answered={answered}
-          checking={checking}
-          revealHint={revealHint}
+          inSentence={inSentence}
         />
       ) : null}
-      {!answered ? notice : null}
-
       {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
-        <AnswerFoot
-          e={e}
-          mode={mode}
-          nextTile={nextTile}
-          revealHint={revealHint}
-          lastStep={lastStep}
-          hintLabel={hintLabel}
-          blocksShown={blocksShown}
-          starterUsed={starterUsed}
-          setBlocksShown={setBlocksShown}
-          setStarterUsed={setStarterUsed}
-          setHints={setHints}
-          setText={setText}
-          inputRef={inputRef}
-          picked={picked}
-          submit={submit}
-          scrambleAnswer={scrambleAnswer}
-          checking={checking}
-          text={text}
-        />
+        <>
+          <HelpLink
+            e={e}
+            mode={mode}
+            nextTile={nextTile}
+            revealHint={revealHint}
+            lastStep={lastStep}
+            blocksShown={blocksShown}
+            starterUsed={starterUsed}
+            setBlocksShown={setBlocksShown}
+            setStarterUsed={setStarterUsed}
+            setHints={setHints}
+            setText={setText}
+            inputRef={inputRef}
+          />
+          <AnswerFoot
+            e={e}
+            mode={mode}
+            picked={picked}
+            submit={submit}
+            scrambleAnswer={scrambleAnswer}
+            checking={checking}
+            text={text}
+            onFoot={onFoot}
+          />
+        </>
       ) : null}
 
       {feedback ? (
-        <Result
-          e={e}
-          feedback={feedback}
-          mode={mode}
-          streak={streak}
-          missed={missed}
-          submitted={submitted}
-          betterSentence={betterSentence}
-          writingFeedback={writingFeedback}
-          onSpeak={onSpeak}
-          say={say}
-          resultSpeech={resultSpeech}
-          spoken={spoken}
-          resultDutch={resultDutch}
-          onWord={onWord}
-          comesBack={comesBack}
-          topic={topic}
-          onTryAgain={onTryAgain}
-          onSaidRight={onSaidRight}
-          onAnother={onAnother}
-          onContinue={onContinue}
-          continueLabel={continueLabel}
-        />
+        <ResultPlace onFoot={onFoot}>
+          <Result
+            e={e}
+            feedback={feedback}
+            mode={mode}
+            streak={streak}
+            submitted={submitted}
+            writingFeedback={writingFeedback}
+            onSpeak={onSpeak}
+            say={say}
+            spoken={spoken}
+            resultDutch={resultDutch}
+            onWord={onWord}
+            comesBack={comesBack}
+            topic={topic}
+            topicBack={topicBack}
+            toWrite={toWrite}
+            saveError={saveError}
+            onTryAgain={onTryAgain}
+            onSaidRight={onSaidRight}
+            onAnother={onAnother}
+            onContinue={onContinue}
+            continueLabel={continueLabel}
+            motion={motion}
+            keys={keys}
+          />
+        </ResultPlace>
       ) : null}
     </section>
-  );
-}
-
-export interface ExerciseProgressProps {
-  done: number;
-  /** The exercise the learner is on, from 1, as the count beside the bar says it. */
-  at: number;
-  total: number;
-}
-
-/** Thin session progress bar with an accessible label. */
-export function ExerciseProgress({ done, at, total }: ExerciseProgressProps) {
-  const share = total > 0 ? Math.min(1, done / total) : 0;
-  return (
-    <div
-      className="ex-progress"
-      role="progressbar"
-      aria-label="Session progress"
-      aria-valuemin={0}
-      aria-valuemax={total}
-      aria-valuenow={done}
-      aria-valuetext={`${at} of ${total}`}
-    >
-      {/* The bar is drawn by scale (--p, 0 to 1), so it moves without laying out the page. */}
-      <div className="ex-progress-bar" style={{ "--p": String(share) } as React.CSSProperties} />
-    </div>
   );
 }

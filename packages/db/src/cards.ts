@@ -16,6 +16,7 @@ import {
   type NativeNotetype,
   type WordKnowledge,
   answerCard,
+  studyDaysBetween,
   cardNotBefore,
   retryDue,
   classifyCard,
@@ -500,6 +501,8 @@ export async function applyNativeEvent(
           ],
         );
       const cards = new Map(e.cards.map((c) => [c.id, c]));
+      // The + here and above keeps SQLite off the indexes that start with `lang`. With one of them
+      // it reads the whole JSON list again for each row of the language, not each row by its id.
       if (cards.size)
         await driver.exec(
           `UPDATE native_cards SET deck = c.deck, position = c.position
@@ -866,7 +869,7 @@ async function views(
 }
 
 function dueText(due: number, now: number): string {
-  const days = Math.ceil((due - now) / DAY_MS);
+  const days = studyDaysBetween(now, due);
   if (days <= 0) return "due today";
   return days === 1 ? "due tomorrow" : `due in ${days} days`;
 }
@@ -1324,6 +1327,17 @@ export function nativeQueries(driver: SqlDriver) {
         if (d >= 0 && d < out.length) out[d] = Number(r["n"]);
       }
       return out;
+    },
+
+    async nativeDueTomorrow(lang: string, now: number): Promise<number> {
+      // A study day has 23 or 25 hours when the clock changes: its ends, not blocks of 24 hours.
+      const from = nextStudyDayStart(now);
+      const [r] = await driver.exec(
+        `SELECT count(*) AS n FROM native_cards
+          WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due >= ? AND due < ?`,
+        [lang, from, nextStudyDayStart(from)],
+      );
+      return Number(r?.["n"] ?? 0);
     },
 
     async nativeDueKeys(

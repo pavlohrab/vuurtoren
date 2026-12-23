@@ -9,7 +9,7 @@ import {
   nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
@@ -77,6 +77,54 @@ const imported: Extract<AppEvent, { type: "NativeNotesAdded" }> = {
 /** The same with one new card. */
 const oneNew = { ...imported, cards: imported.cards.filter((c) => c.id !== 103) };
 
+describe("when a review card is due", () => {
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "Europe/Amsterdam";
+  });
+  afterAll(() => {
+    process.env.TZ = zone;
+  });
+
+  async function dueText(due: Date, now: Date) {
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    const [status] = await repo.nativeNoteStatus("nl", [11], now.getTime());
+    return status?.cards[0]?.dueText;
+  }
+
+  it("counts study days, which begin at 4:00 in the morning", async () => {
+    const due = new Date(2026, 11, 25, 14);
+    expect(await dueText(due, new Date(2026, 11, 23, 9))).toBe("due in 2 days");
+    expect(await dueText(due, new Date(2026, 11, 24, 23, 59))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 1))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 4))).toBe("due today");
+    expect(await dueText(due, new Date(2026, 11, 26, 1))).toBe("due today");
+  });
+
+  it.each([
+    // The study day of 27 March has 23 hours, the one of 30 October 25.
+    ["starts", new Date(2027, 2, 27, 4), new Date(2027, 2, 28, 4, 30), 1],
+    ["ends", new Date(2027, 9, 30, 4), new Date(2027, 9, 31, 3, 30), 0],
+  ])("counts tomorrow's cards when summer time %s", async (_how, today, due, count) => {
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    expect(await repo.nativeDueTomorrow("nl", today.getTime())).toBe(count);
+  });
+
+  it("counts study days across a change of the clock", async () => {
+    // Summer time starts on 28 March 2027 and ends on 31 October 2027.
+    const spring = new Date(2027, 2, 29, 0, 30);
+    expect(await dueText(spring, new Date(2027, 2, 27, 12))).toBe("due tomorrow");
+    const autumn = new Date(2027, 10, 1, 23, 30);
+    expect(await dueText(autumn, new Date(2027, 9, 31, 0, 30))).toBe("due in 2 days");
+  });
+});
+
 describe("native card store", () => {
   it("Undo after Add: a removed note takes its card and reviews with it, the rest stays", async () => {
     const { repo } = await newRepo();
@@ -90,6 +138,35 @@ describe("native card store", () => {
     expect((await repo.nativeCard("nl", 102))?.card.id).toBe(102);
     expect((await repo.nativeCard("nl", 102))?.origin).toBe("apkg");
     expect((await repo.nativeDecks("nl", T0)).map((d) => d.name)).toContain("Dutch");
+  });
+
+  it("making imported words ordinary finds each note and card by its id, not by reading the list for each one", async () => {
+    const driver = await createNodeDriver();
+    const plans: string[] = [];
+    const repo = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/^UPDATE native_(notes SET notetype_id|cards SET deck)/.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    await repo.append(imported);
+    if (imported.type !== "NativeNotesAdded") throw new Error("not reached");
+    await repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [WORD],
+      decks: [],
+      notes: imported.notes,
+      cards: [{ id: 101, deck: "A1", position: 5 }],
+    });
+    expect((await repo.nativeCard("nl", 101))?.card.deck).toBe("A1");
+    expect(plans.filter((p) => p.includes("native_"))).toEqual([
+      "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
+      "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
+    ]);
   });
 
   it("Undo after I know it: the cards get their earlier state back (new again, or as they were)", async () => {

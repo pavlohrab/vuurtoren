@@ -29,8 +29,11 @@ export function refreshAfterAnswer(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: TODAY_KEY });
 }
 
-/** How many items are left today, or null. Read again as the learner moves from page to page. */
-export function useTodayLeft(): number | null {
+/**
+ * How many items are left today, or null. Read again as the learner moves from page to page.
+ * `menus` is false while a lesson runs on a page that has them.
+ */
+export function useTodayLeft(menus = true): number | null {
   const services = useServices();
   const qc = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -38,7 +41,7 @@ export function useTodayLeft(): number | null {
   // A lesson and a review have no menus, so no badge: nothing is read for their cards.
   const view = useQuery({
     ...todayQuery(services, qc),
-    enabled: !NO_MENUS.includes(pathname),
+    enabled: menus && !NO_MENUS.includes(pathname),
   });
   useEffect(() => {
     const from = last.current;

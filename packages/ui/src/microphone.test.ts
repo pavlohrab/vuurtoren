@@ -25,7 +25,9 @@ describe("micLine", () => {
 
   it.each(["phone", "desktop", "linux", "browser"] as const)("the other causes on %s", (place) => {
     expect(micLine("none", place)).toBe(
-      "No microphone was found on this device. You can skip this one.",
+      place === "linux"
+        ? "Vuurtoren can't use a microphone on this computer. Check that a microphone is connected, or skip this exercise."
+        : "No microphone was found on this device. You can skip this one.",
     );
     expect(micLine("stt", place)).toBe(
       "This device cannot turn speech into text. You can skip this one.",

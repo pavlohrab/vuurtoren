@@ -265,9 +265,15 @@ export function createLiveServices(
     buildWordData,
     lessonFromRefs,
     grammarAhead,
+    askableKeys,
+    wordNames,
     askableRefs,
     englishAsked,
+    englishOpen,
+    serverLimit,
+    counting,
     countTopics,
+    topicCounted,
     invalidate: invalidatePractice,
     ...practice
   } = createLivePractice({
@@ -296,6 +302,8 @@ export function createLiveServices(
     aiUse: { ready: ai.aiReady, check: ai.checkUse },
     optimizer: workerOptimizer,
     evidence,
+    dayCounted: () => today.dayCounted(),
+    dayListed: (o) => today.dayListed(o),
     // Forms seen in the bundled stories, for blanks without the language server.
     storyTokens: async () => (await loadStories()).map((s) => s.tokens),
   });
@@ -354,9 +362,15 @@ export function createLiveServices(
     practice: {
       lessonFromRefs,
       grammarAhead,
+      askableKeys,
+      wordNames,
       askableRefs,
       englishAsked,
+      englishOpen,
+      serverLimit,
+      counting,
       countTopics,
+      topicCounted,
       freshCount: practice.freshCount,
     },
     starterWords: loadStarterWords,

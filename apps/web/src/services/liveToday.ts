@@ -40,7 +40,7 @@ import {
   type VuurtorenRepository,
   takeTurn,
 } from "@app/db";
-import type { GrammarAhead, RefFacts } from "./livePractice.js";
+import type { GrammarAhead, OpenQuestion, RefFacts } from "./livePractice.js";
 import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
@@ -52,7 +52,7 @@ import {
 } from "./todayInput.js";
 import { type GrammarLesson, createTodayGrammar } from "./todayGrammar.js";
 import { topicOrder } from "./topicOrder.js";
-import { SILENT_MS, timeLimit } from "./timeLimit.js";
+import { SILENT_MS, type TimeLimit, timeLimit } from "./timeLimit.js";
 import { type Practiced, answersOnDay, withoutGone, withoutStuck } from "./todayDone.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type { Settings, TodayServices, TodayView } from "./types.js";
@@ -78,6 +78,8 @@ export interface LiveTodayDeps {
       opts?: TodayOptions,
     ): Promise<Exercise[]>;
     freshCount: PlanSources["freshCount"];
+    /** False while `freshCount` still lacks what the server has for the topic. */
+    topicCounted?(topicId: string): boolean;
     /** A grammar lesson of the plan, made before it is opened. Without it the day has none. */
     grammarAhead?(
       refs: readonly ItemRef[],
@@ -89,8 +91,22 @@ export interface LiveTodayDeps {
       refs: readonly ItemRef[],
       opts: { noVoice: boolean; read?: RefFacts },
     ): Promise<Set<ItemRef>>;
+    /** The same for named words, with the text they were tapped in; null reads no text. */
+    askableKeys?(
+      keys: readonly string[],
+      textId?: string | null,
+      opts?: Pick<TodayOptions, "noVoice">,
+    ): Promise<Set<string>>;
+    /** The words with their article, as far as this device knows. Without it the words alone. */
+    wordNames?(keys: readonly string[]): Promise<string[]>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
+    /** That question for as long as it has no answer, also when no number waits for it any more. */
+    englishOpen?(): OpenQuestion | null;
+    /** A limit for a wait on the server, short when it was silent less than a minute ago. */
+    serverLimit?(ms: number): TimeLimit;
+    /** Resolves when the lesson that Practice makes for its own count is there. */
+    counting?(): Promise<void>;
     /** Asks the server how many sentences the first few of `topics` have; true when it answered. */
     countTopics?(topics: readonly string[]): Promise<boolean>;
   };
@@ -160,6 +176,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }
   }
   const clock = deps.now ?? Date.now;
+  const serverLimit = deps.practice.serverLimit ?? timeLimit;
 
   /** The answers, reviews and marks "I know it" in the plan's window, by what they do. */
   async function givenFacts(lang: string, plan: DayPlan) {
@@ -262,6 +279,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
         : null;
     },
     ahead: deps.practice.grammarAhead,
+    limit: serverLimit,
     notAsked: notAskedOn,
   });
   type GrammarLessons = ReadonlyMap<PlanStep, GrammarLesson>;
@@ -272,14 +290,27 @@ export function createLiveToday(deps: LiveTodayDeps) {
       if (exercises) noteNotAsked(plan.day, [...asks, ...out], new Set(asks));
   }
 
+  /** The new words whose word has a card on the list too, as after a merge: the card stands for both. */
+  function onCard(plan: DayPlan, { listCards }: Pick<Given, "listCards">): Set<ItemRef> {
+    const items = new Set(itemsOf(plan));
+    const keys = new Set(listCards.flatMap((c) => (items.has(ref.card(c.id)) ? [c.key] : [])));
+    return new Set(
+      [...items].filter((r) => {
+        const p = parseRef(r);
+        return p.type === "n" && keys.has(p.key);
+      }),
+    );
+  }
+
   /**
-   * What no lesson asks: grammar past a lesson's length, the words in `cannot`, and the cards that only
-   * Review can ask, which are those without a word and those in `cannot`.
+   * What no lesson asks: grammar past a lesson's length, the words in `cannot`, those of `onCard`, and
+   * the cards that only Review can ask, which are those without a word and those in `cannot`.
    */
   function notInLessons(
     plan: DayPlan,
     lessons: GrammarLessons,
     cannot: ReadonlySet<ItemRef>,
+    given: Pick<Given, "listCards">,
   ): { out: Set<ItemRef>; review: Set<ItemRef> } {
     const isCard = (r: ItemRef) => parseRef(r).type === "c";
     const none = [...cannot];
@@ -287,6 +318,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       out: new Set([
         ...[...lessons.values()].flatMap((l) => l.out),
         ...none.filter((r) => !isCard(r)),
+        ...onCard(plan, given),
       ]),
       review: new Set([...wordlessOn(plan.day), ...none.filter(isCard)]),
     };
@@ -305,13 +337,21 @@ export function createLiveToday(deps: LiveTodayDeps) {
     read: RefFacts | undefined,
   ): Promise<Set<ItemRef>> {
     const wordless = wordlessOn(plan.day);
-    const open = [...new Set(itemsOf(plan))].filter(
-      (r) => parseRef(r).type !== "g" && !wordless.has(r) && !isDone(r, done),
-    );
+    const left = [...new Set(itemsOf(plan))].filter((r) => !wordless.has(r) && !isDone(r, done));
+    const open = left.filter((r) => parseRef(r).type !== "g");
     if (open.length === 0) return new Set();
     const none = notAskedOn(plan.day);
-    const can = await deps.practice.askableRefs?.(open, { noVoice, ...(read ? { read } : {}) });
-    return new Set(open.filter((r) => none.has(r) || (can !== undefined && !can.has(r))));
+    const look = async () => {
+      const can = await deps.practice.askableRefs?.(open, { noVoice, ...(read ? { read } : {}) });
+      return new Set(open.filter((r) => none.has(r) || (can !== undefined && !can.has(r))));
+    };
+    const cannot = await look();
+    const question = englishOpen();
+    if (cannot.size < left.length || !question || englishAsked()) return cannot;
+    // Only these are left, and an open question keeps the day open: an answer that comes at once
+    // is taken along.
+    await question.soon;
+    return look();
   }
 
   /** What was answered of the plan: a mark "I know it" is no answer. */
@@ -404,6 +444,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
               of: slots.length,
               left: slots[at]!.counted ? slots[at]!.open.length : null,
               done: slots[at]!.had.length,
+              ...(slots[at]!.had.length > 0 && { cards: lessonHolds(slots[at]!.open).cards }),
             },
     };
   }
@@ -488,11 +529,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
   ): Promise<{ done: DoneFacts; cannot: ReadonlySet<ItemRef> }> {
     const { done, read } = await withGone(lang, plan, given);
     const cannot = await cannotAsk(plan, done, read);
-    if (cannot.size > 0 && englishAsked()) return { done, cannot };
+    if (cannot.size > 0 && englishOpen()) return { done, cannot };
     const stuck = new Set([...notAskedOn(plan.day), ...cannot]);
     return { done: withoutStuck(plan, done, stuck), cannot };
   }
   const englishAsked = () => deps.practice.englishAsked?.() ?? null;
+  const englishOpen = () => deps.practice.englishOpen?.() ?? null;
 
   async function doneFacts(lang: string, plan: DayPlan): Promise<DoneFacts> {
     return (await finishedFacts(lang, plan, await givenFacts(lang, plan))).done;
@@ -547,8 +589,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const lang = await deps.lang();
     const plan = (await repo.planAt(lang, clock()))?.plan;
     if (!plan) return null;
-    const all = itemsOf(plan);
     const given = await givenFacts(lang, plan);
+    const twice = onCard(plan, given);
+    const all = [...new Set(itemsOf(plan))].filter((r) => !twice.has(r));
     if (await cardsLeft(lang, plan, given)) return { plan, total: all.length, finished: false };
     const { done, cannot } = await finishedFacts(lang, plan, given);
     const total = all.filter((r) => !cannot.has(r) || parseRef(r).type === "c").length;
@@ -736,14 +779,17 @@ export function createLiveToday(deps: LiveTodayDeps) {
     countLater(lang, plan);
     const changes = getsGrammar(plan, facts);
     // Words the server is asked about stay in their lesson, whose number is not known yet.
-    const not = notInLessons(plan, lessons, asked ? new Set() : cannot);
+    const not = notInLessons(plan, lessons, asked ? new Set() : cannot, given);
     said = changes
       ? null
       : { plan: JSON.stringify(plan), size, out: not.out, review: not.review, asked };
-    const progress = planProgress(plan, stand.done, size, not);
+    const counts = planProgress(plan, stand.done, size, not);
+    // The server may still give English for what is left, however long it takes.
+    const mayGrow = cannot.size > 0 && englishOpen() !== null;
+    const progress = { ...counts, finished: counts.finished && !mayGrow };
     const counting = changes || asked || [...lessons.values()].some((l) => l.exercises === null);
     // After this look: nobody waits for a lesson to see the page.
-    if (waiting) setTimeout(() => void grammar.make().catch(() => undefined), 0);
+    if (waiting) setTimeout(() => void makeLessons().catch(() => undefined), 0);
     if (progress.finished && progress.total > 0)
       void noteFinished(lang, plan).catch(() => undefined);
     return {
@@ -794,7 +840,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       await asked;
       return nextLesson(opts);
     }
-    const not = notInLessons(plan, lessons, cannot);
+    const not = notInLessons(plan, lessons, cannot, given);
     // What was in no lesson then is in none now.
     for (const r of before?.out ?? []) if (!isDone(r, done)) not.out.add(r);
     for (const r of before?.review ?? []) not.review.add(r);
@@ -829,11 +875,34 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return null;
   };
 
-  /** Resolves when nothing of the day is being counted: a look then has all numbers. */
-  async function todayCounted(): Promise<void> {
+  /** Makes the day's lessons, after the one that Practice is making for its count. */
+  async function makeLessons(): Promise<void> {
+    await deps.practice.counting?.();
+    await grammar.make();
+  }
+
+  /**
+   * The day's list is there. Start on Practice waits for it, as the one on Today does. With `again`
+   * it is made again when a look at Today would do that, for the count of Practice.
+   */
+  async function dayListed({ again = false } = {}): Promise<void> {
+    if (again) await waitingFor("normal", () => currentPlan("today"));
+    else await waitingFor("first", () => currentPlan("start"));
+  }
+
+  /** The day's count is over. Practice waits for it before it makes a lesson for its own count. */
+  async function dayCounted(): Promise<void> {
+    // The first look of a day may still be making the list.
+    await currentPlan("other").catch(() => undefined);
     await countingTopics;
     await grammar.make();
     await englishAsked();
+  }
+
+  /** Resolves when nothing of the day is being counted: a look then has all numbers. */
+  async function todayCounted(): Promise<void> {
+    await deps.practice.counting?.();
+    await dayCounted();
   }
 
   /** The plan and its refs not done yet, for Review; null without a plan. */
@@ -872,10 +941,11 @@ export function createLiveToday(deps: LiveTodayDeps) {
       const { order } = await topicOrder(repo, lang, plan.stop, plan.day);
       const asked = countTopics(order).then((got) => {
         if (got) counted = true;
+        return got;
       });
       // An answer that comes later is for the next look, as this list has its numbers by then.
       asked.catch(() => undefined);
-      await timeLimit(SILENT_MS).wait(() => asked, undefined);
+      await serverLimit(SILENT_MS).wait(() => asked, false);
       if (counted) await currentPlan("other");
     };
     const mine = count()
@@ -893,10 +963,16 @@ export function createLiveToday(deps: LiveTodayDeps) {
     today: (opts?: Pick<TodayOptions, "noVoice">) => waitingFor("first", () => today(opts)),
     startToday,
     todayCounted,
+    dayCounted,
+    dayListed,
     doneFacts,
     listNow: () => waitingFor("normal", listNow),
     doneDays,
     noteDone,
+    notAskedOn,
+    noteNotAsked,
+    /** The screen found no Dutch voice at its last look or Start. */
+    voiceOff: () => noVoice,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
       opts?.later ? openRefs() : waitingFor("normal", openRefs),

@@ -105,7 +105,7 @@ describe("the phone's tab bar", () => {
       "Support",
       "Feedback",
       "Progress",
-      "Open command palette",
+      "Command menu",
     ])
       expect(sheet).toHaveTextContent(name);
     vi.unstubAllEnvs();
@@ -192,9 +192,12 @@ describe("the sidebar", () => {
     await screen.findByRole("heading", { level: 1, name: "Today" });
     const nav = await main();
     expect(document.querySelector(".topbar")).toBeNull();
-    await userEvent.click(within(nav).getByRole("button", { name: "Collapse sidebar" }));
+    await userEvent.click(within(nav).getByRole("button", { name: "Collapse the sidebar" }));
     expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
-    expect(within(nav).getByRole("button", { name: "Open command palette" })).toBeVisible();
+    const palette = within(nav).getByRole("button", { name: "Command menu (Ctrl K)" });
+    expect(palette).toBeVisible();
+    // Only the key: ⌘ means nothing beside Ctrl.
+    expect(palette.querySelector("svg.lucide-command")).toBeNull();
     expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
   });
 
@@ -232,7 +235,7 @@ it("a lesson that could not be prepared still has a way out, without menus", asy
   layout("phone");
   renderApp("/lesson?from=library", {
     ...demo({ day: "normal" }),
-    startPractice: async () => {
+    startToday: async () => {
       throw new Error("no lesson");
     },
   });
@@ -291,6 +294,13 @@ function held<A extends unknown[], R>(save: (...a: A) => Promise<R>, day: { left
   return { call, open: () => act(async () => open()) };
 }
 
+/** A lesson's question once it takes taps, 300 ms after it came. */
+async function choice(name: RegExp) {
+  const button = await screen.findByRole("button", { name });
+  await act(() => new Promise((r) => setTimeout(r, 310)));
+  return button;
+}
+
 describe("the badge after an answer", () => {
   it("is read again after a lesson, a review or practice", async () => {
     computer();
@@ -339,9 +349,10 @@ describe("the badge after an answer", () => {
       const history = renderApp(url, {
         ...services,
         startPractice: async () => MOCK_EXERCISES,
+        startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
         answerExercise: save.call,
       });
-      await userEvent.click(await screen.findByRole("button", { name: /canal/ }));
+      await userEvent.click(await choice(/canal/));
       await waitFor(() => expect(save.call).toHaveBeenCalled());
       act(() => history.push("/library"));
       await screen.findByLabelText("40 left today");
@@ -359,7 +370,7 @@ describe("the badge after an answer", () => {
       ...services,
       answerReview,
       answerExercise,
-      startPractice: async () => MOCK_EXERCISES,
+      startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
     });
     const user = userEvent.setup();
     if (url === "/review") {
@@ -367,7 +378,7 @@ describe("the badge after an answer", () => {
       await user.keyboard(" ");
       await user.keyboard("2");
       await screen.findByText("gezellig");
-    } else await user.click(await screen.findByRole("button", { name: /canal/ }));
+    } else await user.click(await choice(/canal/));
     await waitFor(() =>
       expect(url === "/review" ? answerReview : answerExercise).toHaveBeenCalled(),
     );

@@ -36,6 +36,7 @@ describe("the order of the page", () => {
     expect(sectionsOf("lesson", null, true)).toEqual([
       "TodayNotes",
       "ContinueReading",
+      "MoveWords",
       "Coast",
       "Optional",
     ]);
@@ -59,7 +60,7 @@ describe("the page", () => {
     expect(await start()).toHaveClass("k-btn--primary");
     expect(screen.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(screen.getByText("On your way to A2")).toBeVisible();
-    const reading = await screen.findByRole("region", { name: "Continue reading" });
+    const reading = await screen.findByRole("region", { name: "Next to read" });
     await within(reading).findByRole("link", { name: /^(Continue|Start reading)/ });
     expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
   });
@@ -122,7 +123,8 @@ describe("the page", () => {
     expect(more).toEqual([]);
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-plate"));
     expect(main).toContainElement(document.querySelector<HTMLElement>(".td-reading"));
-    expect(side).toBeEmptyDOMElement();
+    const optional = await screen.findByRole("region", { name: "Optional" });
+    expect([...side!.children]).toEqual([optional]);
   });
 
   it("does not wait for what is asked apart", async () => {
@@ -167,6 +169,18 @@ describe("the page", () => {
     await screen.findByRole("region", { name: "Continue reading" });
     expect(document.querySelector(".td-plate")).toBeNull();
     expect(first.history).toBeDefined();
+  });
+
+  it("words in Anki at the last start: no lesson card while their mode is asked", async () => {
+    localStorage.setItem(NONE_KEY, "1");
+    const never = () => new Promise<never>(() => {});
+    const services = { ...demo({ mode: "connected" }), reviewOverview: never, todayFirst: never };
+    renderApp("/", services);
+    await screen.findByRole("region", { name: "Continue reading" });
+    // today() has answered that there is no list.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(document.querySelector(".td-plate")).toBeNull();
+    expect(screen.queryByText("Loading Today")).toBeNull();
   });
 
   it("a day with a list forgets that the last one had none", async () => {
@@ -214,6 +228,30 @@ describe("the page", () => {
     act(() => app.history.push("/"));
     await start();
     await waitFor(() => expect(cards()).toEqual(["lesson", "reading"]));
+  });
+
+  it("today() and the review count both fail: still the line and Try again", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail, reviewOverview: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("today() fails: the line under the title comes from the route, and no bar stays", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    expect(await screen.findByText("On your way to A2")).toBeVisible();
+    expect(document.querySelector(".k-pagehead .k-skeleton")).toBeNull();
+  });
+
+  it("today() and the route fail: no line under the title, and no bar", async () => {
+    const fail = async () => Promise.reject(new Error("x"));
+    renderApp("/", { ...demo({ day: "normal" }), today: fail, route: fail });
+    expect(await screen.findByText(NEW_TEXTS.todayFailed, {}, { timeout: 4000 })).toBeVisible();
+    await waitFor(() => expect(document.querySelector(".k-pagehead-line")).toBeNull(), {
+      timeout: 4000,
+    });
   });
 
   it("today() fails: the page says so and offers another try", async () => {

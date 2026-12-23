@@ -24,6 +24,8 @@ export interface ReviewCard {
   article?: string;
   gloss?: string;
   sentence?: string;
+  /** Where the word starts and ends in `sentence`, when the card marks it. */
+  sentenceHighlight?: [number, number];
   sentenceTranslation?: string;
   /**
    * What the word's clip says ("het huis"), for the system voice too: vocabulary notes, and

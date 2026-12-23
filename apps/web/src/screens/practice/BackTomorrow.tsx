@@ -1,21 +1,18 @@
-import type { AppServices } from "../../services/types.js";
-
-type LessonSources = Awaited<ReturnType<NonNullable<AppServices["lessonSources"]>>>;
-
-export function BackTomorrow({ src }: { src: LessonSources | null | undefined }) {
-  return src?.tomorrow.length ? (
-    <section className="practice-box">
-      <h2 className="practice-box-h">Back tomorrow</h2>
-      <div className="lesson-chips" lang="nl">
-        {src.tomorrow.slice(0, 8).map((k) => (
-          <span key={k} className="lesson-chip">
-            {k}
-          </span>
-        ))}
-        {src.tomorrow.length > 8 ? (
-          <span className="lesson-chip">+{src.tomorrow.length - 8}</span>
+/** The words whose practice comes back tomorrow: eight of them, and how many more. */
+export function BackTomorrow({ words }: { words: string[] }) {
+  const more = words.length - 8;
+  return words.length ? (
+    <div className="pg-back">
+      <h3 className="pg-back-h">Back tomorrow</h3>
+      <p>
+        <span lang="nl">{words.slice(0, 8).join(", ")}</span>
+        {more > 0 ? (
+          <>
+            {" "}
+            <span className="pg-back-more">and {more} more</span>
+          </>
         ) : null}
-      </div>
-    </section>
+      </p>
+    </div>
   ) : null;
 }

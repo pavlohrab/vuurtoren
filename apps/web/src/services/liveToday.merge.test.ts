@@ -1,6 +1,6 @@
 /**
  * Two cards of one word become one (NativeCardsMerged) while a day's plan names them: the day
- * keeps its size, the word is asked once and every device shows the same (spec S2, S3, S65).
+ * keeps its lessons, the word is one item and every device shows the same (spec S2, S3, S65).
  */
 import {
   DEFAULT_DECK_OPTIONS,
@@ -89,7 +89,7 @@ describe("a merge on a day with a plan", () => {
     const m = await joinWords(laptop.repo, "fiets", "fietsen");
     const stays = ref.card(m.cards[0]!.card);
     const view = await agree(phone, laptop);
-    expect(view.progress).toMatchObject({ total: 3, done: 0, lessons: 1 });
+    expect(view.progress).toMatchObject({ total: 2, done: 0, lessons: 1 });
     expect(await open(phone)).toEqual([stays, "c:3"]);
     // Review has the word once too.
     const queue = await phone.services.reviewQueue();
@@ -97,9 +97,9 @@ describe("a merge on a day with a plan", () => {
     expect((await phone.services.startToday())!.lesson.refs).toEqual([stays, "c:3"]);
 
     await answerRef(phone, stays);
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2, left: 1 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 1, left: 1 });
     expect(await finish(laptop)).toEqual(["c:3"]);
-    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 3, finished: true });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 2, finished: true });
     expect(await plansMade(phone.repo)).toHaveLength(1);
   });
 
@@ -108,7 +108,7 @@ describe("a merge on a day with a plan", () => {
     await answerRef(phone, ref.card(id));
     await sync(phone, laptop);
     await joinWords(laptop.repo, "fiets", "fietsen");
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 1 });
     expect(await finish(phone)).toEqual(["c:3"]);
     // S3: the merged card waits for the next day.
     const [card] = await phone.repo.nativeKeyCards("nl", ["fiets"], DAY0);
@@ -136,7 +136,7 @@ describe("a merge on a day with a plan", () => {
         fuzz: false,
       }),
     });
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 1 });
     expect(await finish(laptop)).toEqual(["c:3"]);
   });
 
@@ -150,10 +150,10 @@ describe("a merge on a day with a plan", () => {
     ]);
     expect(refsOf((await look(phone)).plan, "n").sort()).toEqual(["fiets", "fietsen", "hond"]);
     await joinWords(phone.repo, "fiets", "fietsen");
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 0 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 0 });
     expect((await phone.services.reviewQueue()).cards).toHaveLength(2);
     expect(await finish(laptop)).toHaveLength(2);
-    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 3, finished: true });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 2, finished: true });
   });
 
   it("an exercise of a word that becomes a due card is asked on the card only", async () => {
@@ -234,7 +234,7 @@ describe("a merge on a day with a plan", () => {
       changes: [{ cardId: 2, schedule: knownSchedule(undefined, laptop.clock.now(), () => 0.5) }],
     });
     await joinWords(phone.repo, "fiets", "fietsen");
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 2 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 1, done: 1 });
     expect((await phone.repo.knownMarks("nl")).map((m) => m.key)).toEqual(["fiets"]);
   });
 
@@ -281,7 +281,7 @@ describe("a merge while a lesson or Review is open", () => {
     await sync(phone, laptop);
 
     const { reviewId } = await phone.services.answerReview(gone, 3, 2000);
-    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 2 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ done: 1 });
     const [card] = await laptop.repo.nativeKeyCards("nl", ["fiets"], DAY0);
     expect(card!.card.schedule!.due).toBeGreaterThanOrEqual(nextStudyDayStart(AT_9));
 
@@ -330,7 +330,7 @@ describe("a merge while a lesson or Review is open", () => {
       } as never,
       { exerciseId: "e", answer: "fietsen", hintsUsed: 0, ms: 3000 },
     );
-    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 3, done: 2 });
+    expect((await agree(phone, laptop)).progress).toMatchObject({ total: 2, done: 1 });
   });
 });
 

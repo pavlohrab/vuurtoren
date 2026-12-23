@@ -452,27 +452,22 @@ describe("Topic exercises", () => {
     expect(screen.getByRole("button", { name: "Practice again" })).toBeInTheDocument();
   });
 
-  it("a topic session left early says how many exercises were left", async () => {
-    const boek2 = { ...topicGender("boek"), id: "boek-again" };
-    for (const [list, line] of [
-      [[topicGender("schuur"), topicGender("boek")], "You stopped with 1 exercise left."],
-      [[topicGender("schuur"), topicGender("boek"), boek2], "You stopped with 2 exercises left."],
-    ] as const) {
-      setup("/grammar/de-het/practice", (s) => ({
-        ...s,
-        startTopicPractice: async () => [...list],
-      }));
-      await screen.findByText("schuur");
-      // Right, so no second go is added.
-      await userEvent.keyboard("d");
-      await userEvent.keyboard("{Enter}");
-      await screen.findByText("boek");
-      await userEvent.keyboard("{Escape}");
-      await userEvent.keyboard("{Enter}");
-      expect(await screen.findByText(line)).toBeInTheDocument();
-      expect(screen.queryByText(/left in this lesson/)).toBeNull();
-      cleanup();
-    }
+  it("a topic session left early goes back to its topic, without a summary", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    // Right, so no second go is added.
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    expect(
+      await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(/You stopped with|Practice done/)).toBeNull();
   });
 
   it("ends a topic session without the word-practice lines and the lesson count", async () => {
@@ -866,8 +861,6 @@ describe("Practice shows only with 5 items", () => {
       (s: AppServices): AppServices => ({
         ...s,
         lessonSources: async () => ({
-          page: null,
-          mistakes: [],
           weak: { topic: "de-het", misses: 3 },
           tomorrow: [],
         }),
@@ -875,8 +868,8 @@ describe("Practice shows only with 5 items", () => {
       });
     setup("/practice", weak(true));
     // The card itself, not the invisible copy that holds its place while the check runs.
-    const card = { name: /Grammar · 3 misses this week/ };
-    expect(await screen.findByRole("button", card)).toBeVisible();
+    const card = { name: /3 misses this week/ };
+    expect(await screen.findByRole("link", card, { timeout: 5000 })).toBeVisible();
     cleanup();
     const ready = vi.fn(async () => false);
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
@@ -893,8 +886,7 @@ describe("Practice shows only with 5 items", () => {
     await act(async () => {
       await ready.mock.results[0]!.value;
     });
-    expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
-    expect(screen.queryByRole("button", card)).toBeNull();
+    expect(screen.queryByRole("link", card)).toBeNull();
   });
 });
 
@@ -903,24 +895,25 @@ describe("Practice: the weak-topic card", () => {
     setup("/practice", (s) => ({
       ...s,
       lessonSources: async () => ({
-        page: null,
-        mistakes: [],
         weak: { topic: "de-het", misses: 3 },
         tomorrow: [],
       }),
       topicPracticeReady: () => new Promise<boolean>(() => undefined),
     }));
-    const also = await screen.findByRole("group", { name: "Also" });
-    const wait = await waitFor(() => {
-      const w = also.querySelector(".lesson-card-wait");
-      expect(w).not.toBeNull();
-      return w as HTMLElement;
-    });
-    // An invisible copy of the card, out of reach for keyboard and screen reader.
+    const group = await screen.findByRole("region", { name: "Grammar" });
+    const wait = await waitFor(
+      () => {
+        const w = group.querySelector<HTMLElement>(".pg-wait");
+        expect(w).not.toBeNull();
+        return w!;
+      },
+      { timeout: 5000 },
+    );
+    // An invisible copy of the slip, out of reach for keyboard and screen reader.
     expect(wait).toHaveAttribute("aria-hidden", "true");
     expect(wait.style.visibility).toBe("hidden");
-    expect(wait.querySelector(".lesson-card")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /Grammar · 3 misses this week/ })).toBeNull();
+    expect(wait.querySelector(".k-slip")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /3 misses this week/ })).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cssRules } from "../../../packages/ui/src/test-fixtures.js";
+import { PHONE } from "./shell/isComputer.js";
 
 /** Every file under `dir` whose name ends with `ext`, tests left out. */
 function files(dir: string, ext: string): string[] {
@@ -81,7 +82,7 @@ describe("the tab bar (B3)", () => {
   });
   it("the phone's pill stays round", () => {
     const round = cssRules(siteLookCss).find(
-      (r) => r.at.includes("@media (max-width: 699px)") && r.body.includes("999px"),
+      (r) => r.at.includes(`@media ${PHONE}`) && r.body.includes("999px"),
     )!;
     expect(round.selector).toContain(".nav-link .nav-icon::before");
     expect(round.selector).toContain(".nav-more .nav-icon::before");
@@ -174,15 +175,6 @@ describe("bars move by scale (I3, I5)", () => {
 });
 
 describe("one lesson step (G5, G6, G9)", () => {
-  it("the lesson's top bar moves only with Movement on", () => {
-    const rules = cssRules(indexCss);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="on"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*none/);
-  });
   it("a card slides in only after Continue, never the first one", () => {
     const rules = cssRules(indexCss);
     expect(rules.find((r) => r.selector === ".practice-move .ex-card")).toBeUndefined();
@@ -190,11 +182,10 @@ describe("one lesson step (G5, G6, G9)", () => {
       rules.find((r) => r.selector === ".practice-move:not(.practice-first) .ex-card")!.body,
     ).toMatch(/animation:\s*practice-in var\(--dur\) var\(--ease-out\)/);
   });
-  it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
+  // The panel's own way in, k-result-in, is in packages/ui/src/motionCss.test.ts.
+  it("the band has no movement of its own, and the speaker pulses twice in --dur-slow", () => {
     const rules = cssRules(indexCss);
-    expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
-      /animation:\s*practice-rise var\(--dur\) var\(--ease-out\)/,
-    );
+    expect(rules.filter((r) => /ex-strip|k-result/.test(r.selector))).toEqual([]);
     expect(
       rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
         .body,
@@ -224,9 +215,7 @@ describe("pairs and a miss (G7, G8)", () => {
     );
   });
   it("lesson motion uses tokens only", () => {
-    const move = cssRules(indexCss).filter(
-      (r) => r.selector.includes(".practice-move") || r.selector.includes(".practice-top["),
-    );
+    const move = cssRules(indexCss).filter((r) => r.selector.includes(".practice-move"));
     expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
   });
 });

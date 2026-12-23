@@ -1,4 +1,4 @@
-import type { Exercise } from "@app/core";
+import { type Exercise, UNGRADED } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "./mock.js";
 
@@ -105,6 +105,24 @@ describe("the data of Today in demo mode", () => {
     expect((await s.slips("today")).more!.usedToday).toBe(false);
   });
 
+  it("the finished day has two lessons of due words more, and then none", async () => {
+    const s = demo({ day: "done" });
+    const sizes: number[] = [];
+    for (let more = await s.moreDue(); more; more = await s.moreDue()) {
+      const lesson = await s.startMoreDue();
+      expect(lesson.map((e) => `x:${e.key}\u0000${e.skill}`)).toEqual(more.refs);
+      for (const e of lesson) await answerWith(s, e);
+      sizes.push(lesson.length);
+    }
+    expect(sizes).toEqual([10, 3]);
+    expect((await s.today())!.progress.finished).toBe(true);
+    expect(await s.startMoreDue()).toEqual([]);
+    expect([
+      await demo().moreDue(),
+      await demo({ mode: "connected", day: "done" }).moreDue(),
+    ]).toEqual([null, null]);
+  });
+
   it.each([
     ["half", 40, 22],
     ["done", 40, 40],
@@ -116,6 +134,19 @@ describe("the data of Today in demo mode", () => {
     expect((await s.today())!.progress).toMatchObject({ total, done });
     expect((await s.startToday()) === null).toBe(total === done);
   });
+
+  it.each(["normal", "half", "first", "back"] as const)(
+    "the lesson of the day %s has as many exercises as its card says",
+    async (day) => {
+      const s = demo({ day });
+      const { next } = (await s.today())!;
+      const { exercises, before } = (await s.startToday({ noVoice: true }))!;
+      const asked = exercises.filter((e) => !UNGRADED.has(e.kind));
+      expect(next).toMatchObject({ left: asked.length, done: before.done });
+      expect(new Set(asked.map((e) => e.id)).size).toBe(asked.length);
+      expect(asked.map((e) => e.kind)).not.toContain("dictation");
+    },
+  );
 
   it("a day back has the days away and the weathered lighthouse", async () => {
     const s = demo({ day: "back" });
@@ -129,4 +160,16 @@ describe("the data of Today in demo mode", () => {
     vi.stubGlobal("location", { search: "?day=done" });
     expect((await demo().today())!.progress).toMatchObject({ total: 40, done: 40 });
   });
+});
+
+it("the lesson of kinds has one exercise of each kind", async () => {
+  const { KINDS } = await import("./mockToday.js");
+  const kinds = KINDS.map((e) => e.kind);
+  expect(new Set(kinds).size).toBe(kinds.length);
+  expect(kinds).toEqual(
+    expect.arrayContaining(["meet", "meaning-choice", "gender", "pairs", "scramble"]),
+  );
+  expect(kinds).toEqual(
+    expect.arrayContaining(["cloze-typed", "dictation", "listen-build", "use", "say"]),
+  );
 });

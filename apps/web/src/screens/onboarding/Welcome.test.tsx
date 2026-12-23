@@ -232,10 +232,10 @@ describe("onboarding", () => {
       );
       const check = screen.queryByRole("button", { name: "Check" });
       if (check) await user.click(check);
-      // A miss says "Got it" instead of Continue.
-      await user.click(
-        await screen.findByRole("button", { name: i < 2 ? /^(Continue|Got it)/ : /^Next/ }),
-      );
+      const go = await screen.findByRole("button", { name: i < 2 ? /^Continue/ : /^Next/ });
+      // The panel takes no press in its first 400 ms.
+      await new Promise((r) => setTimeout(r, 410));
+      await user.click(go);
     }
     // The lesson done: how it went, then back to the story; Check your level from there.
     expect(await screen.findByText(/^\d of 3 right$/)).toBeVisible();
@@ -269,6 +269,7 @@ describe("onboarding", () => {
       level,
       words: 100,
       summary: "A story.",
+      line: "Een zin.",
       kind: "original" as const,
       coverage: 0.5,
       newWords: 20,
@@ -311,6 +312,7 @@ describe("onboarding", () => {
       level,
       words: 100,
       summary: "A story.",
+      line: "Een zin.",
       kind: "original" as const,
       coverage: 0.5,
       newWords: 20,

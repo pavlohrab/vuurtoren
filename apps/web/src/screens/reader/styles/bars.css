@@ -81,7 +81,7 @@
   position: absolute;
   left: 50%;
   /* Just under the word's line (the to-learn line sits 1px into the gpad below the word). */
-  top: calc(100% + 0.35em);
+  top: calc(100% + 0.35em - var(--under, 0px));
   transform: translateX(-50%);
   font: 0.55em/1.2 var(--font-ui);
   color: var(--state-gloss-line);

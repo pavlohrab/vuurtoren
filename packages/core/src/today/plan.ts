@@ -127,7 +127,7 @@ function wordsStep(items: ItemRef[]): PlanStep[] {
 }
 
 /** Earliest due first, ties by ref, so every device gets the same order. */
-function byDue(a: DueEntry, b: DueEntry): number {
+export function byDue(a: DueEntry, b: DueEntry): number {
   return a.due - b.due || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0);
 }
 

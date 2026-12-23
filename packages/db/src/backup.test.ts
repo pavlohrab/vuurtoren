@@ -38,11 +38,10 @@ describe("prepareImported", () => {
     db.close();
     const repo = await reopened(file);
     expect(repo.deviceId).toBe("newnewnewnew");
-    // The new id sends from where the old one stopped: just the third word.
-    expect((await repo.exportEvents(ids[1])).map((e) => e.id)).toEqual([ids[2]]);
+    // The new id has just the third word, and has sent nothing yet (no `sent`).
+    expect((await repo.exportEvents()).map((e) => e.id)).toEqual([ids[2]]);
     expect(await repo.syncState()).toEqual({
       vault: "v",
-      sent: ids[1],
       received: { other: "x", oldoldoldold: ids[1] },
     });
     // Nothing is lost: every word is still known.

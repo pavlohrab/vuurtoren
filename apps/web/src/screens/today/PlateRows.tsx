@@ -3,7 +3,7 @@
  * and the day's count. They never change place, so nothing moves under the thumb after a lesson.
  */
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Plate, Skeleton } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
 import { countLine } from "../../todayText.js";
@@ -20,9 +20,11 @@ export function Bar({ width }: { width: string }) {
   );
 }
 
-/** The day's count with its number in bold. It will open the day's list (Task 8). */
+/** The day's count with its number in bold. It opens the day's list. */
 function CountRow({ view }: { view: TodayView }) {
   const line = countLine(view);
+  const id = useId();
+  const [open, setOpen] = useState(false);
   if (line === null)
     return (
       <div className="td-count">
@@ -31,13 +33,22 @@ function CountRow({ view }: { view: TodayView }) {
     );
   const [, number, words] = /^(\d+(?: of \d+)?)(.*)$/.exec(line)!;
   return (
-    <button type="button" className="td-count" aria-expanded={false}>
-      <span>
-        <b>{number}</b>
-        {words}
-      </span>
-      <ChevronDown size={16} aria-hidden />
-    </button>
+    <>
+      <button
+        type="button"
+        className="td-count"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <span>
+          <b>{number}</b>
+          {words}
+        </span>
+        <ChevronDown size={16} aria-hidden />
+      </button>
+      <DayList view={view} id={id} open={open} />
+    </>
   );
 }
 
@@ -45,6 +56,8 @@ export function PlateRows({
   view,
   title,
   line,
+  oneLine = false,
+  note,
   action,
   beam,
   busy = false,
@@ -53,6 +66,10 @@ export function PlateRows({
   view: TodayView | null;
   title: string | null;
   line: ReactNode;
+  /** The line is one line at most, and the button moves up to it. */
+  oneLine?: boolean;
+  /** A line of its own above the button, under a thin rule. */
+  note?: string | null;
   action: ReactNode;
   beam: { lessons: number; done: number; lit: boolean };
   busy?: boolean;
@@ -75,7 +92,8 @@ export function PlateRows({
             <Bar width="62%" />
           </div>
         )}
-        <div className="td-line">{line}</div>
+        <div className={oneLine ? "td-line td-line--one" : "td-line"}>{line}</div>
+        {note ? <p className="td-note">{note}</p> : null}
         {view ? <Lighthouse view={view} /> : null}
         {action ? <div className="td-act">{action}</div> : null}
         {view ? (
@@ -85,7 +103,6 @@ export function PlateRows({
             <Bar width="170px" />
           </div>
         )}
-        {view ? <DayList view={view} /> : null}
       </Plate>
     </section>
   );

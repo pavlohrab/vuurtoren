@@ -449,7 +449,7 @@
 }
 
 /* ---------- Computer ---------- */
-@media (min-width: 700px) {
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
   :root [data-look="0.5"] :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title) {
     font-size: 15px;
   }

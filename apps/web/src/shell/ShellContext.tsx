@@ -17,6 +17,8 @@ export interface PageHeader {
 
 export interface ShellState {
   setHeader(header: PageHeader | null): void;
+  /** No tab bar, top bar or sidebar until the returned function is called. */
+  holdMenusOff(): () => void;
   mode: ReaderMode;
   setMode(mode: ReaderMode): void;
   /** The computer's sidebar, for the button in the reader's bar. */

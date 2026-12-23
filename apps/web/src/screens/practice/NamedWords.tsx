@@ -1,9 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { Skill } from "@app/core";
 import { Button } from "@app/ui";
 import { plural } from "../../format.js";
-import type { PracticeOverview } from "../../services/types.js";
+import type { CountedOverview } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 
@@ -26,9 +25,8 @@ function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean
 
 interface NamedWordsProps {
   focus: string[] | null;
-  o: PracticeOverview | undefined;
+  o: CountedOverview | undefined;
   loading: boolean;
-  effective: Skill[];
   go: () => void;
   startLabel: string;
   quiet: boolean;
@@ -43,7 +41,6 @@ export function NamedWords({
   focus,
   o,
   loading,
-  effective,
   go,
   startLabel,
   quiet,
@@ -62,7 +59,7 @@ export function NamedWords({
               {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
               {focus.length > 8 ? "…" : ""}
             </>
-          ) : o ? (
+          ) : o?.due !== undefined ? (
             `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
           ) : (
             "Short exercises from words you are learning."
@@ -75,11 +72,7 @@ export function NamedWords({
                 All due exercises
               </Link>
             ) : null}
-            <Button
-              variant="primary"
-              disabled={loading || effective.length === 0 || (!o && !focus)}
-              onClick={go}
-            >
+            <Button variant="primary" disabled={loading || (!o && !focus)} onClick={go}>
               {startLabel}
             </Button>
           </>
@@ -93,7 +86,7 @@ export function NamedWords({
           </p>
         ) : null}
         {error ? (
-          <ErrorNotice error={error} title="The session could not be prepared." onRetry={go} />
+          <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
         ) : null}
         {noVoice ? (
           <p className="k-hint practice-note" role="note">

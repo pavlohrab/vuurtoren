@@ -253,11 +253,13 @@ describe("presses and hovers (E3, E4, E5, E7)", () => {
 
 describe("the lesson's progress bar (G9, G10)", () => {
   it("draws its share by scale from the left, with no shine", () => {
-    const bar = cssRules(css).filter((r) => r.selector === ".ex-progress-bar" && r.at.length === 0);
+    const bar = cssRules(read("src/lessonFrame.css")).filter(
+      (r) => /^\.k-lesson-bar(\[data-motion="on"\])?::before$/.test(r.selector) && !r.at.length,
+    );
     const body = bar.map((r) => r.body).join("\n");
-    expect(body).toMatch(/transform:\s*scaleX\(var\(--p, 0\)\)/);
+    expect(body).toMatch(/transform:\s*scaleX\(var\(--share\)\)/);
     expect(body).toMatch(/transform-origin:\s*left/);
-    expect(body).toMatch(/transition:\s*transform var\(--dur\) var\(--ease-out\)/);
+    expect(body).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
     expect(body).not.toMatch(/width var/);
     expect(css).not.toMatch(/ex-shine|ex-progress-shine/);
   });
@@ -272,6 +274,61 @@ describe("pairs (G8)", () => {
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
       /^animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
+  });
+});
+
+describe("the panel after an answer (G5)", () => {
+  it("rises in --dur, and only fades with Movement off", () => {
+    const rules = cssRules(read("src/lessonFrame.css"));
+    const way = (on: string) =>
+      rules.find((r) => r.selector === `.k-result[data-motion="${on}"]`)!.body;
+    expect(way("on")).toMatch(/animation:\s*k-result-in var\(--dur\) var\(--ease-out\)/);
+    expect(way("off")).toMatch(/animation:\s*k-appear var\(--dur-fast\)/);
+  });
+  it("the round tick grows and draws itself only where the panel moves", () => {
+    const tick = cssRules(css).filter((r) => /ex-tick-(grow|draw)/.test(r.body));
+    expect(tick.map((r) => r.selector)).toEqual([
+      '.k-result[data-motion="on"] .ex-tick circle',
+      '.k-result[data-motion="on"] .ex-tick path',
+    ]);
+  });
+});
+
+describe("the chosen answer (G12, G13, G15)", () => {
+  const rules = () => cssRules(read("src/exercise/exercise.css"));
+  const body = (selector: string) => rules().find((r) => r.selector === selector)!.body;
+
+  it("right: the tick draws at 150 ms, and one ring of 3 px leaves the answer in 300 ms", () => {
+    expect(body(".practice-move .ex-mark--right path")).toMatch(
+      /animation:\s*ex-mark-draw var\(--dur\) var\(--ease-out\) var\(--mark-delay, 150ms\) backwards/,
+    );
+    expect(body(".practice-move .ex-card:not(.ex-card--missed) .ex-choice--right::after")).toMatch(
+      /animation:\s*ex-ring var\(--dur-slow\) var\(--ease-out\) 150ms/,
+    );
+    const ring = rules().filter((r) => r.at.includes("@keyframes ex-ring"));
+    expect(ring.at(-1)!.body).toMatch(/0 0 0 3px/);
+  });
+  it("the sparks leave as the tick finishes, and end gone", () => {
+    expect(body(".practice-move .ex-sparks i")).toMatch(
+      /ex-spark-fly var\(--dur-slow\) var\(--ease-out\) calc\(300ms \+ var\(--d\)\) both/,
+    );
+    expect(
+      rules()
+        .filter((r) => r.at.includes("@keyframes ex-spark-fade"))
+        .at(-1)!.body,
+    ).toMatch(/opacity:\s*0/);
+  });
+  it("wrong: the right answer turns green after the shake has begun, and nothing leaves it", () => {
+    expect(body(".practice-move .ex-card--missed .ex-choice--right")).toMatch(
+      /transition-delay:\s*200ms/,
+    );
+    expect(css + read("src/exercise/exercise.css")).not.toMatch(
+      /ex-card--missed \.ex-choice--right[^{]*\{[^}]*animation/,
+    );
+  });
+  it("all of it waits for a system that allows movement", () => {
+    for (const r of rules().filter((r) => r.selector.includes(".practice-move")))
+      expect(r.at, r.selector).toContain("@media (prefers-reduced-motion: no-preference)");
   });
 });
 
@@ -514,11 +571,18 @@ describe("switches and checkboxes (R7)", () => {
   });
 });
 
+/** isComputer.ts in the app has the same words. */
+const COMPUTER = "@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine))";
+
 describe("the page head (R8)", () => {
   const rules = () => cssRules(read("src/pageHead.css"));
   const rule = (selector: string, wide = false) =>
     rules()
-      .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
+      // A computer's sizes hang on the app's frame, which holds when a tablet's keyboard opens.
+      .filter(
+        (r) =>
+          r.selector === (wide ? `:where(.shell[data-frame="computer"]) ${selector}` : selector),
+      )
       .map((r) => r.body)
       .join(" ");
   it("the back link lies over the title, whose letters reach up out of its short line", () => {
@@ -730,7 +794,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   it("on a computer the error box and the empty state are 15 px, as the text beside them", () => {
     const small = body(
       `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title)`,
-      "@media (min-width: 700px)",
+      COMPUTER,
     );
     expect(small).toContain("font-size: 15px");
   });

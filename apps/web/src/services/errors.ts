@@ -6,6 +6,7 @@
  */
 
 import type { AIError } from "@app/ai";
+import { lostConnection } from "@app/core";
 import { DEMO_SITE } from "../platform/demoSite.js";
 
 type ErrorSource = "nlp" | "anki" | "network" | "other";
@@ -368,7 +369,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
       next: "Check Anki for a message, then try again.",
     });
   }
-  if (/Failed to fetch|NetworkError|Load failed|network error/i.test(raw)) {
+  if (lostConnection(raw)) {
     return withDetails({
       source: "network",
       message: "Vuurtoren could not reach its server.",
