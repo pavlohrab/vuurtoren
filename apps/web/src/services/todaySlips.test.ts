@@ -20,6 +20,7 @@ import {
   cards,
   closeAll,
   dueCards,
+  dueItems,
   itemsOf,
   joinWords,
   neverAsked,
@@ -424,6 +425,34 @@ describe("Your mistakes this week", () => {
       await kit.services.answerReview(7000, rating, 2000);
       expect((await mistakes(kit))?.keys ?? null).toEqual(left);
     }
+  });
+
+  it("a word missed in a lesson of more due words is a mistake from tomorrow on", async () => {
+    const kit = await todaySetup({
+      deviceId: "a",
+      starter: [],
+      settings: { minutesPerDay: 5 },
+      events: [...usedApp(), dueCards(20), ...dueItems(4, DAY0 - HOUR)],
+    });
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    const missed: string[] = [];
+    while (await kit.services.moreDue())
+      for (const e of await kit.services.startMoreDue())
+        if (!UNGRADED.has(e.kind)) {
+          await answer(kit, e, false);
+          missed.push(e.key);
+        }
+    expect(missed.length).toBeGreaterThan(5);
+    expect(missed.some((k) => k.startsWith("item"))).toBe(true);
+    expect(await mistakes(kit, "today")).toBeNull();
+    expect(await mistakes(kit)).toBeNull();
+    const other = await todaySetup({ deviceId: "b", starter: [] });
+    await sync(kit, other);
+    expect(await mistakes(other)).toBeNull();
+    kit.clock.set(nextStudyDayStart(AT_9) + HOUR);
+    vi.spyOn(kit.repo, "planAt").mockResolvedValue(null);
+    vi.spyOn(kit.today, "reviewPlan").mockResolvedValue(null);
+    expect((await mistakes(kit))!.keys.sort()).toEqual(missed.sort());
   });
 
   it("I know it under a name that was merged is for the word that stayed", async () => {

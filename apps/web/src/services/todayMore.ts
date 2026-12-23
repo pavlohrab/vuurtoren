@@ -49,6 +49,15 @@ export function createTodayMore(
     return found.slice(0, most);
   }
 
+  /** Each answer names its ref, so that every device knows it was asked as more due. */
+  function marked(exercises: readonly Exercise[], words: readonly DueEntry[]): Exercise[] {
+    const refOf = new Map(words.map((e) => [e.key, e.ref]));
+    return exercises.map((e) => {
+      const of = UNGRADED.has(e.kind) ? undefined : refOf.get(e.key);
+      return of ? { ...e, planRefs: [of] } : e;
+    });
+  }
+
   /** What the last look named. The lesson after it has as many words, also when more can be asked. */
   let said: { day: number; refs: readonly ItemRef[] } | null = null;
 
@@ -71,7 +80,7 @@ export function createTodayMore(
       const asked = new Set(words.filter((e) => keys.has(e.key)).map((e) => e.ref));
       list.noteNotAsked(plan.day, refs, asked);
       // A word without an exercise is not looked at again today, and the next one takes its place.
-      if (asked.size === refs.length) return exercises;
+      if (asked.size === refs.length) return marked(exercises, words);
     }
   }
   /** The lesson that is being made. */

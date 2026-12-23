@@ -3456,6 +3456,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       at: now,
       state: next,
       ...extra,
+      // The refs of a lesson of more due words. A second go names none.
+      ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
     };
     // A missed check and its answer in one write: the app may close between two.
     const { id } = missed.length

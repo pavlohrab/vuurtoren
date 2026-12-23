@@ -11,6 +11,7 @@ import {
   metExtra,
   mistakesExtra,
   mondayFirst,
+  nextStudyDayStart,
   parseRef,
   ref,
   splitMeaningKey,
@@ -223,6 +224,12 @@ export function createTodaySlips(
     const week = mondayOf(now);
     const misses = w.answers.filter((a) => a.at >= week && a.result < 0.5);
     if (misses.length === 0) return null;
+    // Asked today as more due (S28b): like the words of the day's list, not asked here again today.
+    const day = studyDayStart(now);
+    const more = (await repo.answersBetween(lang, day, nextStudyDayStart(now))).filter((a) =>
+      a.planRefs?.some((r) => parseRef(r).type !== "g"),
+    );
+    const asMore = new Set(more.map((a) => w.wordOf(a.key)));
     // A card answered right on Review counts too. In a lesson the exercise said it already.
     const keyOf = new Map(w.cards.map((c) => [c.id, c.key]));
     const reviews = (await repo.cardAnswers(lang, week, now + 1)).flatMap((r) => {
@@ -242,7 +249,7 @@ export function createTodaySlips(
     const open = missesLeft(misses, rights).filter((m) => {
       // Both by the word.
       const word = w.wordOf(m.key);
-      return !w.ignored.has(word) && !w.planned.has(word);
+      return !w.ignored.has(word) && !w.planned.has(word) && !asMore.has(word);
     });
     if (!mistakesExtra(open, NONE, week, least)) return null;
     const can = await askable([...new Set(open.map((m) => m.key))], undefined, voice);
