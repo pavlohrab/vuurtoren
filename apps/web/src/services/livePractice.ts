@@ -517,12 +517,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /** Lessons waiting to be counted: one is made at a time, today's before the others. */
   const queue: (() => Promise<void>)[] = [];
   let working = false;
-  function inBackground(lesson: DueLesson, first: boolean, watch: CountWatch): Promise<Built> {
+  function inBackground(
+    lesson: DueLesson,
+    first: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<Built> {
     return new Promise((resolve, reject) => {
       const job = async () => {
         try {
-          if (first && !lesson.running) await watch.when?.();
-          watch.signal?.throwIfAborted();
+          signal?.throwIfAborted();
           resolve(await lesson.run());
         } catch (e) {
           reject(e as Error);
@@ -576,10 +579,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       lastSession: log[0]?.at ?? null,
       degraded: deps.data.degraded(),
     };
+    let drawn = false;
     const made = async (lesson: DueLesson, first = false): Promise<Exercise[]> => {
       if (!lesson.built) {
         watch.onPart?.({ ...part, counting: true });
-        await inBackground(lesson, first, watch);
+        if (!drawn && !lesson.running) await watch.when?.();
+        drawn = true;
+        await inBackground(lesson, first, watch.signal);
         watch.signal?.throwIfAborted();
       }
       return lesson.built!.exercises;

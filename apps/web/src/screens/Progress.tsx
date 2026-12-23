@@ -456,7 +456,15 @@ function PracticeSection() {
       <SectionHeader id="progress-practice-h" title="Practice" />
       <div className="stat-grid">
         <Link to="/practice" className="stat stat--link">
-          <div className="stat-value">{fmt(p.due)}</div>
+          <div className="stat-value">
+            {p.due === undefined ? (
+              <span className="k-skeleton" style={{ width: "1.5em" }}>
+                {"\u00a0"}
+              </span>
+            ) : (
+              fmt(p.due)
+            )}
+          </div>
           <div className="stat-label">
             Exercises due <ArrowRight size={12} aria-hidden />
           </div>

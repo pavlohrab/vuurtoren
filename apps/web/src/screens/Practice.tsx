@@ -51,7 +51,7 @@ import {
   androidStopListening,
 } from "../platform/androidListen.js";
 import { useServices } from "../services/context.js";
-import type { PracticeOverview } from "../services/types.js";
+import type { CountedOverview } from "../services/types.js";
 import { usePageHeader } from "../shell/ShellContext.js";
 import { useBackClose } from "../shell/backStack.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
@@ -60,7 +60,6 @@ import { useAIReady } from "./StoryForm.js";
 import { PageHeader } from "../shell/PageHeader.js";
 import { writePracticeAgain } from "../lastPractice.js";
 import { readLastText } from "../lastText.js";
-import { writeLocalJSON } from "../storage/local.js";
 import { countLessonToday, readToday } from "./lessonToday.js";
 import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "./practiceSession.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
@@ -69,19 +68,44 @@ import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { pickContinue } from "../textPages.js";
 import { useToday } from "../today.js";
-import { OPTIONS_KEY, readStartOptions, SIZES, SKILLS } from "./practiceOptions.js";
+import { readStartOptions, saveStartOptions, SIZES, SKILLS } from "./practiceOptions.js";
 import { usePracticeOverview } from "./practiceOverview.js";
 import { useWideDesk } from "./words/WordsHome.js";
 import { UpLink } from "../shell/UpLink.js";
 
 export { countLessonToday, readStartOptions };
 
-function dueFor(overview: PracticeOverview | undefined, skills: Skill[]): number {
-  const bySkill = overview?.dueBySkill;
-  return bySkill ? skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0) : (overview?.due ?? 0);
+const sumOf = (bySkill: Partial<Record<Skill, number>>, skills: Skill[]) =>
+  skills.reduce((n, skill) => n + (bySkill[skill] ?? 0), 0);
+
+/** Exercises in the lesson of due words; undefined until it is counted. */
+function dueFor(overview: CountedOverview | undefined, skills: Skill[]): number | undefined {
+  if (overview?.due === undefined) return undefined;
+  return overview.dueBySkill ? sumOf(overview.dueBySkill, skills) : overview.due;
+}
+/** Is there a lesson of due words? Before it is counted: is anything due? */
+function hasDue(overview: CountedOverview | undefined, skills: Skill[]): boolean {
+  return (dueFor(overview, skills) ?? sumOf(overview?.waitingBySkill ?? {}, skills)) > 0;
 }
 
-function practiceForecast(overview: PracticeOverview, head?: string): string {
+/** The place of a line that is still being counted, so nothing below it moves when it comes. */
+function Place({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden="true" style={{ visibility: "hidden" }}>
+      {children}
+    </span>
+  );
+}
+/** The place of a number that is still being counted. */
+function NumberPlace() {
+  return (
+    <span className="k-skeleton" style={{ width: "6rem" }} aria-hidden>
+      {"\u00a0"}
+    </span>
+  );
+}
+
+function practiceForecast(overview: CountedOverview, head?: string): string {
   const today =
     head ?? (overview.due ? `${plural(overview.due, "exercise")} ready` : "No exercises ready");
   const only = head === "";
@@ -95,11 +119,12 @@ function practiceForecast(overview: PracticeOverview, head?: string): string {
 
 /** Before starting: what comes later and the daily limit. The card above says today's count, and
  * the Done card says tomorrow's, so `done` drops it here. */
-function PracticeToday({ overview, done = false }: { overview: PracticeOverview; done?: boolean }) {
+function PracticeToday({ overview, done = false }: { overview: CountedOverview; done?: boolean }) {
   const today = useToday();
-  const shown: PracticeOverview = { ...overview };
+  const shown: CountedOverview = { ...overview };
   if (done) delete shown.tomorrow;
-  const later = practiceForecast(shown, "");
+  const waits = !done && overview.counting && overview.tomorrow === undefined;
+  const later = waits ? <Place>10 exercises tomorrow</Place> : practiceForecast(shown, "");
   if (!later && !today.limit) return null;
   return (
     <p className="k-hint practice-note">
@@ -410,7 +435,7 @@ function StartView({
     enabled: !focus,
   });
   useEffect(() => {
-    writeLocalJSON(OPTIONS_KEY, { skills, size, ai: aiFill });
+    saveStartOptions({ skills, size, ai: aiFill });
   }, [skills, size, aiFill]);
   const o = overview.data;
   const stories = useStoryShelf();
@@ -419,13 +444,20 @@ function StartView({
   // Listening needs a Dutch voice; while the check runs it stays available.
   const noVoice = voice === false;
   const effective = skills.filter((s) => !(s === "listening" && noVoice));
+  // Undefined while the lesson is still made: Start works all the same.
   const due = dueFor(o, effective);
-  const startReviews = !focus && due > 0;
-  const skillOff = o?.dueSkillOff ?? 0;
+  const startReviews = !focus && hasDue(o, effective);
+  const offCounted = !o?.counting || o.dueSkillOff !== undefined;
+  const skillOff = offCounted
+    ? (o?.dueSkillOff ?? 0)
+    : sumOf(
+        o?.waitingBySkill ?? {},
+        SKILLS.map((s) => s.skill).filter((s) => !effective.includes(s)),
+      );
 
   // ?start=1 (the command palette's "Start practice"): start once, then drop the flag so
   // "Practise again" from the summary shows this view instead of starting by itself.
-  const canStart = !!o && !overview.isPlaceholderData && (due > 0 || o.newAvailable > 0);
+  const canStart = !!o && (hasDue(o, effective) || o.newAvailable > 0);
   const ready = voice !== undefined && (canStart || !!focus);
   const autoStarted = useRef(false);
   useEffect(() => {
@@ -588,6 +620,7 @@ function StartView({
       </div>
     </details>
   );
+  const skillOffLine = `${plural(skillOff, "more exercise")} ${skillOff === 1 ? "needs" : "need"} a skill that’s off or a Dutch voice.`;
   const startLabel = loading
     ? "Preparing…"
     : focus
@@ -613,8 +646,7 @@ function StartView({
             ) : null}
             {skillOff ? (
               <p className="k-hint practice-note">
-                {plural(skillOff, "more exercise")} {skillOff === 1 ? "needs" : "need"} a skill
-                that’s off or a Dutch voice.
+                {offCounted ? skillOffLine : <Place>{skillOffLine}</Place>}
               </p>
             ) : null}
             {error ? (
@@ -636,28 +668,36 @@ function StartView({
                   Done for today
                 </h2>
                 <span className="lesson-hero-sub">
-                  {o.tomorrow
-                    ? `${plural(o.tomorrow, "exercise")} tomorrow.`
-                    : "Nothing is due tomorrow."}
+                  {o.counting && o.tomorrow === undefined ? (
+                    <NumberPlace />
+                  ) : o.tomorrow ? (
+                    `${plural(o.tomorrow, "exercise")} tomorrow.`
+                  ) : (
+                    "Nothing is due tomorrow."
+                  )}
                 </span>
               </section>
-            ) : o && (o.due > 0 || o.newAvailable > 0) ? (
+            ) : o && (o.due !== 0 || o.newAvailable > 0) ? (
               <LessonHero
                 title={startReviews ? "Today’s exercises" : "Your new words"}
                 sub={
-                  loading
-                    ? "Preparing…"
-                    : startReviews
-                      ? // A lesson holds at most `size` of them (algorithms.md 5.7.8).
-                        plural(Math.min(due, size), "exercise")
-                      : `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  loading ? (
+                    "Preparing…"
+                  ) : !startReviews ? (
+                    `${plural(o.newAvailable, "word")} you haven’t practiced yet`
+                  ) : due === undefined ? (
+                    <NumberPlace />
+                  ) : (
+                    // A lesson holds at most `size` of them (algorithms.md 5.7.8).
+                    plural(Math.min(due, size), "exercise")
+                  )
                 }
                 label={startLabel}
                 disabled={loading || !canStart || effective.length === 0}
                 onClick={go}
               />
             ) : null}
-            {(src?.page && o && (o.due > 0 || o.newAvailable > 0)) ||
+            {(src?.page && o && (o.due !== 0 || o.newAvailable > 0)) ||
             (!src?.page && o && due === 0 && readToday() > 0 && o.newAvailable > 0) ||
             src?.mistakes.length ||
             weak ||
@@ -682,11 +722,11 @@ function StartView({
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
                   />
-                ) : src?.page && o && (o.due > 0 || o.newAvailable > 0) ? (
+                ) : src?.page && o && (o.due !== 0 || o.newAvailable > 0) ? (
                   <LessonCard
                     icon={<Dumbbell size={18} aria-hidden />}
                     title="Your new words"
-                    sub={loading ? "Preparing…" : `${o.due} due · ${o.newAvailable} new`}
+                    sub={loading ? "Preparing…" : `${o.due ?? 0} due · ${o.newAvailable} new`}
                     label={startLabel}
                     disabled={loading || !canStart || effective.length === 0}
                     onClick={go}
@@ -802,7 +842,7 @@ function StartView({
               {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
               {focus.length > 8 ? "…" : ""}
             </>
-          ) : o ? (
+          ) : o?.due !== undefined ? (
             `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
           ) : (
             "Short exercises from words you are learning."
@@ -1224,7 +1264,7 @@ function LessonHero({
   onClick,
 }: {
   title: string;
-  sub: string;
+  sub: ReactNode;
   label: string;
   disabled?: boolean;
   onClick: () => void;
@@ -1520,15 +1560,20 @@ function NextSteps({
 }) {
   const services = useServices();
   const overview = usePracticeOverview({ live: true });
-  const plan = overview.isFetching ? undefined : overview.data;
-  const remaining = dueFor(plan, reviewSkills ?? SKILLS.map(({ skill }) => skill));
-  const continueDue = remaining > 0 ? onContinueDue : undefined;
+  // Counted after this lesson: the parts of the new count, not the number from before it.
+  const plan = overview.isFetching && !overview.data?.counting ? undefined : overview.data;
+  const asked = reviewSkills ?? SKILLS.map(({ skill }) => skill);
+  const remaining = dueFor(plan, asked);
+  const continueDue = hasDue(plan, asked) ? onContinueDue : undefined;
+  const waits = plan?.counting && plan.tomorrow === undefined;
   // The Continue button says what is ready; the line keeps only what comes later.
   const status = !plan
     ? ""
-    : plan.due === 0 && !plan.laterToday
-      ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
-      : practiceForecast(plan, continueDue ? "" : undefined);
+    : waits && plan.due !== 0
+      ? ""
+      : plan.due === 0 && !plan.laterToday
+        ? `You are done for today.${plan.tomorrow === undefined ? "" : ` ${plural(plan.tomorrow, "exercise")} tomorrow.`}`
+        : practiceForecast(plan, continueDue ? "" : undefined);
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const next = texts.data ? pickContinue(texts.data, readLastText()) : null;
   const talkWords = (again.length ? again : practised).slice(0, 6);
@@ -1558,10 +1603,17 @@ function NextSteps({
         <p className="k-hint practice-note" role="status">
           {status}
         </p>
+      ) : waits ? (
+        <p className="k-hint practice-note">
+          <Place>10 exercises tomorrow</Place>
+        </p>
       ) : null}
       {continueDue ? (
         <Button variant="primary" onClick={continueDue}>
-          Continue · {plural(remaining, "exercise")} left today
+          Continue
+          {remaining === undefined
+            ? null
+            : ` · ${plural(remaining, "exercise")}${plan?.more ? "" : " left today"}`}
         </Button>
       ) : null}
       <Button variant={next || continueDue ? "secondary" : "primary"} onClick={onAgain}>

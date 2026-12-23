@@ -1,6 +1,7 @@
 /** The options of a practice lesson, as last used on this device. */
+import { useSyncExternalStore } from "react";
 import type { Skill } from "@app/core";
-import { readLocalJSON } from "../storage/local.js";
+import { readLocal, readLocalJSON, writeLocalJSON } from "../storage/local.js";
 
 export const SKILLS: { skill: Skill; label: string; long: string }[] = [
   { skill: "recognition", label: "Recognition", long: "Recognize a word" },
@@ -12,7 +13,7 @@ export const SKILLS: { skill: Skill; label: string; long: string }[] = [
 /** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
 export const SIZES = [5, 10, 15];
 
-export const OPTIONS_KEY = "vuurtoren.practice.options";
+const OPTIONS_KEY = "vuurtoren.practice.options";
 
 interface StartOptions {
   skills: Skill[];
@@ -35,4 +36,24 @@ export function readStartOptions(): StartOptions {
     size: typeof r.size === "number" && SIZES.includes(r.size) ? r.size : fallback.size,
     ai: typeof r.ai === "boolean" ? r.ai : fallback.ai,
   };
+}
+
+const listeners = new Set<() => void>();
+
+/** Remembers the options, and tells every place that counts with them. */
+export function saveStartOptions(options: StartOptions): void {
+  writeLocalJSON(OPTIONS_KEY, options);
+  for (const tell of listeners) tell();
+}
+
+/** The options last used, also when Practice changes them while this place is on screen. */
+export function useStartOptions(): StartOptions {
+  useSyncExternalStore(
+    (tell) => {
+      listeners.add(tell);
+      return () => listeners.delete(tell);
+    },
+    () => readLocal(OPTIONS_KEY),
+  );
+  return readStartOptions();
 }

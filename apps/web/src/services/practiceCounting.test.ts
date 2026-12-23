@@ -199,6 +199,17 @@ describe("counting in the background", () => {
     expect(forms).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the screen with tomorrow's lesson too, when nothing is due today", async () => {
+    let drawn = () => {};
+    const when = vi.fn(() => new Promise<void>((resolve) => (drawn = resolve)));
+    const { practice, forms } = await make([{ key: WORDS[0]!, dueTomorrow: ["gender"] }]);
+    const counted = practice.practiceOverview(ALL, { when });
+    await vi.waitFor(() => expect(when).toHaveBeenCalled());
+    expect(forms).not.toHaveBeenCalled();
+    drawn();
+    expect((await counted).tomorrow).toBe(1);
+  });
+
   it("makes one lesson at a time", async () => {
     let running = 0;
     let most = 0;
