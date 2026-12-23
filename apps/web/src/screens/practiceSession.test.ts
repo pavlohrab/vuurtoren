@@ -557,55 +557,50 @@ describe("I know it on a new word", () => {
     ...ex(id, "pairs", words[0]),
     pairs: words.map((nl) => ({ nl, en: `${nl}-en` })),
   });
-  const known = (key: string, step = 0): SessionEvent => ({ type: "known", step, key });
-  const undone = (key: string): SessionEvent => ({ type: "known-undone", key });
+  const UNDO = { cards: [] };
+  const known = (key: string, step = 0): SessionEvent => ({
+    type: "known",
+    step,
+    key,
+    undo: UNDO,
+  });
+  const undone: SessionEvent = { type: "known-undone" };
   const go: SessionEvent = { type: "continue", moving: false };
   const from = (s: SessionState, at = s.index) => s.exercises.slice(at).map((e) => [e.kind, e.key]);
   const words = (s: SessionState, i = s.index) => s.exercises[i]!.pairs?.map((p) => p.nl);
   const lesson = [meet("kat"), choice("huis"), choice("kat"), choice("brug")];
 
-  it("takes the word out and goes on", () => {
-    const s = run(initSession(lesson), known("kat"));
+  it("the card stays, and nothing leaves the lesson yet", () => {
+    const s = run(initSession(lesson), { type: "answer-sent" }, known("kat"));
+    expect([s.marked, s.busy, s.index, s.step]).toEqual([{ undo: UNDO }, false, 0, 0]);
+    expect(s.exercises).toEqual(lesson);
+  });
+
+  it("Continue takes the word out and goes on", () => {
+    const s = run(initSession(lesson), known("kat"), go);
     expect(from(s)).toEqual([
       ["word-choice", "huis"],
       ["word-choice", "brug"],
     ]);
-    expect(s.step).toBe(1);
+    expect([s.marked, s.step, s.index]).toEqual([null, 1, 0]);
   });
 
-  it("Undo brings the word and its exercises back", () => {
-    const s = run(initSession(lesson), known("kat"), undone("kat"));
-    expect(from(s)).toEqual([
-      ["meet", "kat"],
+  it("Continue with the slide takes the word out when the card has left", () => {
+    const sliding = run(initSession(lesson), known("kat"), { type: "continue", moving: true });
+    expect([sliding.leaving, sliding.exercises.length]).toEqual([true, 4]);
+    const s = run(sliding, { type: "left", step: sliding.step });
+    expect([s.leaving, s.exercises.map((e) => e.key)]).toEqual([false, ["huis", "brug"]]);
+  });
+
+  it("Undo leaves the lesson as it was, and the word can be marked again", () => {
+    const s = run(initSession(lesson), known("kat"), { type: "answer-sent" }, undone);
+    expect([s.marked, s.busy, s.step]).toEqual([null, false, 0]);
+    expect(s.exercises).toEqual(lesson);
+    expect(from(run(s, known("kat"), go))).toEqual([
       ["word-choice", "huis"],
-      ["word-choice", "kat"],
       ["word-choice", "brug"],
     ]);
-    // Once: a second Undo of the same mark does nothing.
-    expect(run(s, undone("kat"))).toBe(s);
-    // And the word can be marked again.
-    expect(from(run(s, known("kat", s.step)))).toEqual([
-      ["word-choice", "huis"],
-      ["word-choice", "brug"],
-    ]);
-  });
-
-  it("Undo after the next answer: the answer stays, and the word comes next", () => {
-    const s = run(answer(run(initSession(lesson), known("kat")), true), undone("kat"));
-    expect(s.answered.map((a) => a.exercise.key)).toEqual(["huis"]);
-    expect(s.feedback).toEqual({ correct: true });
-    expect(from(s, s.index + 1)).toEqual([
-      ["meet", "kat"],
-      ["word-choice", "kat"],
-      ["word-choice", "brug"],
-    ]);
-  });
-
-  it("Undo while an answer is saved leaves the exercise, and its answer counts", () => {
-    const sent = run(initSession(lesson), known("kat"), { type: "answer-sent" });
-    const s = run(sent, undone("kat"));
-    expect([s.step, s.busy, s.exercises[s.index]!.key]).toEqual([sent.step, true, "huis"]);
-    expect(from(s, s.index + 1)[0]).toEqual(["meet", "kat"]);
+    expect(from(run(s, go))[0]).toEqual(["word-choice", "huis"]);
   });
 
   it("the warm-up loses the known word and keeps the others, also when it has that word's key", () => {
@@ -615,32 +610,13 @@ describe("I know it on a new word", () => {
       choice("kat"),
       choice("huis"),
     ];
-    const s = run(initSession(four), known("kat"));
+    const s = run(initSession(four), known("kat"), go);
     expect([s.exercises[s.index]!.kind, words(s)]).toEqual(["pairs", ["huis", "brug", "boom"]]);
     const three = [meet("kat"), pairs(["kat", "huis", "brug"]), choice("huis")];
-    expect(from(run(initSession(three), known("kat")))).toEqual([["word-choice", "huis"]]);
+    expect(from(run(initSession(three), known("kat"), go))).toEqual([["word-choice", "huis"]]);
   });
 
-  it("Undo gives the warm-up back as it was, while it is still ahead", () => {
-    const four = [
-      meet("kat"),
-      pairs(["kat", "huis", "brug", "boom"]),
-      choice("kat"),
-      choice("huis"),
-    ];
-    const back = run(initSession(four), known("kat"), undone("kat"));
-    expect(back.exercises).toEqual(four);
-    const three = [meet("kat"), pairs(["kat", "huis", "brug"]), choice("huis"), choice("kat")];
-    const gone = run(initSession(three), known("kat"));
-    expect(run(gone, undone("kat")).exercises).toEqual(three);
-    // An exercise that came after it was answered: its place has passed.
-    expect(from(run(answer(gone, true), undone("kat")), 1)).toEqual([
-      ["meet", "kat"],
-      ["word-choice", "kat"],
-    ]);
-  });
-
-  it("two known words: each Undo gives its own word back", () => {
+  it("two known words leave a warm-up of four together", () => {
     const five = [
       meet("kat"),
       meet("huis"),
@@ -649,44 +625,25 @@ describe("I know it on a new word", () => {
       choice("kat"),
       choice("brug"),
     ];
-    const both = run(initSession(five), known("kat"), known("huis", 1));
-    expect(from(both)).toEqual([["word-choice", "brug"]]);
-    const one = run(both, undone("kat"));
-    expect(from(one)).toEqual([
-      ["meet", "kat"],
-      ["pairs", "kat"],
-      ["word-choice", "kat"],
-      ["word-choice", "brug"],
-    ]);
-    expect(words(one, one.index + 1)).toEqual(["kat", "brug", "boom"]);
-    expect(run(one, undone("huis")).exercises).toEqual([five[1], five[0], ...five.slice(2)]);
+    const s = run(initSession(five), known("kat"), go, known("huis", 1), go);
+    expect(from(s)).toEqual([["word-choice", "brug"]]);
   });
 
-  it("Undo brings no speaking back after I can't talk now", () => {
-    const say = (key: string) => ex(`say-${key}`, "say", key);
-    const s = run(
-      initSession([meet("kat"), say("huis"), say("kat"), choice("kat"), choice("brug")]),
-      known("kat"),
-      { type: "skip-speaking" },
-      undone("kat"),
-    );
-    expect(from(s)).toEqual([
-      ["meet", "kat"],
-      ["word-choice", "kat"],
-      ["word-choice", "brug"],
-    ]);
+  it("the only word: Continue ends the lesson", () => {
+    const marked = run(initSession([meet("kat"), choice("kat")]), known("kat"));
+    expect(marked.ended).toBeNull();
+    expect(run(marked, go).ended).toEqual({ answered: [], skipped: 0, left: 0 });
   });
 
-  it("the only word: the lesson ends, and Undo then changes nothing", () => {
-    const s = run(initSession([meet("kat"), choice("kat")]), known("kat"));
-    expect(s.ended).toEqual({ answered: [], skipped: 0, left: 0 });
-    expect(run(s, undone("kat"))).toBe(s);
+  it("a lesson ended on the marked card does not count the word as left", () => {
+    const s = run(initSession(lesson), known("kat"), { type: "end-asked" });
+    expect(s.ended).toEqual({ answered: [], skipped: 0, left: 2 });
   });
 
   it("a mark that settles after the word was passed only takes its exercises out", () => {
     const s = run(initSession(lesson), { type: "answer-sent" }, go, known("kat"));
     expect(s.exercises[s.index]!.key).toBe("huis");
-    expect([s.step, s.busy]).toEqual([1, false]);
+    expect([s.step, s.busy, s.marked]).toEqual([1, false, null]);
     expect(from(s)).toEqual([
       ["word-choice", "huis"],
       ["word-choice", "brug"],
@@ -698,12 +655,29 @@ describe("I know it on a new word", () => {
     expect(s.ended).toEqual({ answered: [], skipped: 0, left: 2 });
   });
 
+  it("ends when the end was asked for while Undo was saved, with the word open", () => {
+    const s = run(
+      initSession(lesson),
+      known("kat"),
+      { type: "answer-sent" },
+      { type: "end" },
+      undone,
+    );
+    expect(s.ended).toEqual({ answered: [], skipped: 0, left: 4 });
+  });
+
   it("a mark that fails keeps the card, without a line under it", () => {
     const s = run(
       initSession(lesson),
       { type: "answer-sent" },
       { type: "answer-failed", step: 0, message: null },
     );
-    expect([s.busy, s.error, s.index, s.exercises.length]).toEqual([false, null, 0, 4]);
+    expect([s.busy, s.error, s.index, s.exercises.length, s.marked]).toEqual([
+      false,
+      null,
+      0,
+      4,
+      null,
+    ]);
   });
 });

@@ -11,7 +11,7 @@ import { countLessonToday, readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
 import { storyToStart } from "../services/stories.js";
-import type { AppServices, AttemptInput, InspectorEntry, KnownUndo } from "../services/types.js";
+import type { AppServices, AttemptInput, InspectorEntry } from "../services/types.js";
 
 vi.mock("../practice/feel.js", async (load) => {
   const real = await load<typeof import("../practice/feel.js")>();
@@ -1166,28 +1166,123 @@ describe("I know it on a new word", () => {
   }
   const known = () => screen.findByRole("button", { name: "I know it" });
 
-  it("I know it, then Undo", async () => {
+  const LINE = ", marked just now";
+  const line = () => screen.getAllByRole("status").find((el) => el.textContent === `Known${LINE}`);
+  const button = (name: RegExp | string) => screen.getByRole("button", { name });
+  const absent = (name: RegExp | string) => screen.queryByRole("button", { name });
+  /** A save that settles when the test says so. */
+  function held<T>(value: T) {
+    let done = () => {};
+    let fail = () => {};
+    const run = vi.fn(
+      () =>
+        new Promise<T>((ok, no) => {
+          done = () => ok(value);
+          fail = () => no(new Error("full"));
+        }),
+    );
+    return { run, done: () => act(async () => done()), fail: () => act(async () => fail()) };
+  }
+
+  it("I know it: the card stays with the line, Undo and Continue, and no toast", async () => {
     const { services } = await lessonOf([meet("kat"), choice("huis"), choice("kat")]);
     await userEvent.click(await known());
-    expect(await screen.findByText("Marked as known")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull();
-    expect(screen.getByText("1 of 1")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(await screen.findByRole("button", { name: /Got it/ })).toBeVisible();
+    expect(line()).toBeInTheDocument();
+    expect(screen.getByText("kat-en")).toBeVisible();
+    expect(absent("I know it")).toBeNull();
+    expect(absent(/Got it/)).toBeNull();
+    expect(button("Undo")).toBeEnabled();
+    expect(button(/Continue/)).toHaveFocus();
     expect(screen.getByText("1 of 3")).toBeInTheDocument();
-    expect(services.undoKnown).toHaveBeenCalledWith(UNDO);
+    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(services.markKnown).toHaveBeenCalledTimes(1);
   });
 
-  it("two taps mark once", async () => {
-    const { services } = await lessonOf([meet("kat"), meet("huis"), choice("kat")]);
-    const button = await known();
-    act(() => {
-      button.click();
-      button.click();
-    });
-    expect(await screen.findByText("Marked as known")).toBeVisible();
+  it("Undo gives the two buttons back, and I know it works again", async () => {
+    const { services } = await lessonOf([meet("kat"), choice("huis"), choice("kat")]);
+    await userEvent.click(await known());
+    await userEvent.click(button("Undo"));
+    expect(await known()).toHaveFocus();
+    expect(button(/Got it/)).toBeEnabled();
+    expect(line()).toBeUndefined();
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(screen.queryByText("Not marked as known anymore")).toBeNull();
+    expect(services.undoKnown).toHaveBeenCalledWith(UNDO);
+    await userEvent.click(await known());
+    expect(line()).toBeInTheDocument();
+    expect(services.markKnown).toHaveBeenCalledTimes(2);
+  });
+
+  it("Continue goes to the next card, and the word leaves the count then", async () => {
+    await lessonOf([meet("kat"), meet("huis"), choice("kat"), choice("huis")]);
+    await userEvent.click(await known());
+    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    await userEvent.click(button(/Continue/));
+    expect(await screen.findByText("huis-en")).toBeVisible();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(await known()).toBeEnabled();
+    expect(button(/Got it/)).toBeEnabled();
+    expect(line()).toBeUndefined();
+  });
+
+  it("Enter is Continue after the mark", async () => {
+    await lessonOf([meet("kat"), meet("huis"), choice("huis")]);
+    await userEvent.click(await known());
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText("huis-en")).toBeVisible();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+  });
+
+  it("by keyboard: Tab to I know it, Enter marks, Enter continues", async () => {
+    const user = userEvent.setup();
+    const { services } = await lessonOf([meet("kat"), meet("huis"), choice("huis")]);
+    const mark = await known();
+    await user.tab();
+    while (document.activeElement !== mark) await user.tab();
+    await user.keyboard("{Enter}");
+    expect(line()).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("huis-en")).toBeVisible();
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(services.markKnown).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("huis-en")).toBeVisible();
+  });
+
+  it("two quick presses mark once, and nothing else can be pressed meanwhile", async () => {
+    const mark = held({ undo: UNDO });
+    await lessonOf([meet("kat"), meet("huis"), choice("kat")], { markKnown: mark.run });
+    const first = await known();
+    act(() => {
+      first.click();
+      first.click();
+      button(/Got it/).click();
+    });
+    await waitFor(() => expect(mark.run).toHaveBeenCalledTimes(1));
+    expect(button("I know it")).toBeDisabled();
+    expect(button(/Got it/)).toBeDisabled();
+    await mark.done();
+    expect(line()).toBeInTheDocument();
+    expect(screen.getByText("kat-en")).toBeVisible();
+    expect(mark.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("while Undo is saved, neither Undo nor Continue does a second thing", async () => {
+    const undo = held<void>(undefined);
+    await lessonOf([meet("kat"), meet("huis"), choice("kat")], { undoKnown: undo.run });
+    await userEvent.click(await known());
+    const back = button("Undo");
+    act(() => {
+      back.click();
+      back.click();
+      button(/Continue/).click();
+    });
+    expect(button("Undo")).toBeDisabled();
+    expect(button(/Continue/)).toBeDisabled();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByText("kat-en")).toBeVisible();
+    await undo.done();
+    expect(undo.run).toHaveBeenCalledTimes(1);
+    expect(button(/Got it/)).toBeEnabled();
+    expect(screen.getByText("1 of 3")).toBeInTheDocument();
   });
 
   it("a mark that fails keeps the card", async () => {
@@ -1197,33 +1292,73 @@ describe("I know it on a new word", () => {
     await userEvent.click(await known());
     expect(await screen.findByText("Could not mark the word as known")).toBeVisible();
     expect(screen.getByText("full")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Got it/ })).toBeEnabled();
+    expect(button(/Got it/)).toBeEnabled();
+    expect(button("I know it")).toBeEnabled();
+    expect(line()).toBeUndefined();
   });
 
-  it("an Undo that fails says so, and the word stays out", async () => {
+  it("an Undo that fails says so, and the word stays marked", async () => {
     await lessonOf([meet("kat"), choice("huis")], {
       undoKnown: () => Promise.reject(new Error("full")),
     });
     await userEvent.click(await known());
-    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await userEvent.click(button("Undo"));
     expect(await screen.findByText("Could not undo")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull();
+    expect(line()).toBeInTheDocument();
+    expect(button("Undo")).toBeEnabled();
+    expect(button(/Continue/)).toBeEnabled();
   });
 
-  it("a mark saved after the lesson was left still holds, with its Undo", async () => {
-    let save = () => {};
-    const { services, history } = await lessonOf([meet("kat"), choice("kat")], {
-      markKnown: vi.fn(
-        () => new Promise<{ undo: KnownUndo }>((done) => (save = () => done({ undo: UNDO }))),
-      ),
+  /** Leaves for Words and comes back: the kept lesson. */
+  async function leaveAndReturn(history: ReturnType<typeof createMemoryHistory>) {
+    act(() => history.push("/words"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    act(() => history.push("/practice?words=kat"));
+    await screen.findByRole("region", { name: "Exercise" });
+  }
+
+  it("left after the mark, the lesson goes on without the word", async () => {
+    const { services, history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")]);
+    await userEvent.click(await known());
+    await leaveAndReturn(history);
+    expect(screen.getByText("huis-en")).toBeVisible();
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(services.undoKnown).not.toHaveBeenCalled();
+  });
+
+  it("left while the mark is saved, the lesson goes on without the word", async () => {
+    const mark = held({ undo: UNDO });
+    const { history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")], {
+      markKnown: mark.run,
     });
     await userEvent.click(await known());
-    await waitFor(() => expect(services.markKnown).toHaveBeenCalled());
+    await waitFor(() => expect(mark.run).toHaveBeenCalled());
     act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("button", { name: /Got it/ })).toBeNull());
-    act(() => save());
-    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(services.undoKnown).toHaveBeenCalledWith(UNDO));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    await mark.done();
+    act(() => history.push("/practice?words=kat"));
+    await screen.findByRole("region", { name: "Exercise" });
+    expect(screen.getByText("huis-en")).toBeVisible();
+    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["saved", "kat-en", "1 of 3"],
+    ["failed", "huis-en", "1 of 1"],
+  ])("left while Undo is saved, and it %s: the lesson agrees", async (how, meaning, count) => {
+    const undo = held<void>(undefined);
+    const { history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")], {
+      undoKnown: undo.run,
+    });
+    await userEvent.click(await known());
+    await userEvent.click(button("Undo"));
+    act(() => history.push("/words"));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    await (how === "saved" ? undo.done() : undo.fail());
+    act(() => history.push("/practice?words=kat"));
+    await screen.findByRole("region", { name: "Exercise" });
+    expect(screen.getByText(meaning)).toBeVisible();
+    expect(screen.getByText(count)).toBeInTheDocument();
   });
 
   it("no I know it with words in Anki", async () => {

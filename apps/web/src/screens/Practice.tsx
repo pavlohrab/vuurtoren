@@ -958,6 +958,7 @@ function Session({
       checkFailed,
       confirmEnd,
       askedAnother,
+      marked,
     },
     current,
     skipDictation,
@@ -966,6 +967,7 @@ function Session({
     goNext,
     goOnUnchecked,
     markKnown,
+    undoKnown,
     another,
     tryAgain,
     skipSpeaking,
@@ -1104,6 +1106,7 @@ function Session({
           onSubmit={(s) => void submit(s)}
           onContinue={goNext}
           {...(native && services.undoKnown ? { onKnown: () => void markKnown() } : {})}
+          {...(marked ? { known: marked.undo ? { onUndo: () => void undoKnown() } : {} } : {})}
           {...(error && checkFailed
             ? {
                 notice: (

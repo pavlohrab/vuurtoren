@@ -892,7 +892,7 @@ A text in which you looked up two or more words ends with those words and "Pract
 
 A word without a card that you never practiced is shown first as a "new word" card, with its sound, meaning and sentence. When three or more such words start at the first step, a short match-pairs round comes before the exercises. Neither is graded.
 
-With words in Vuurtoren, the "new word" card also has **I know it**. It marks the word known, as its word card does, and takes the word's exercises out of the lesson. Undo brings them back.
+With words in Vuurtoren, the "new word" card also has **I know it**. It marks the word known, as its word card does, and the card stays with Undo and **Continue**. Continue takes the word's exercises out of the lesson.
 
 #### 5.7.8 The lesson
 

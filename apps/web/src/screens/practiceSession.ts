@@ -26,7 +26,7 @@ import {
 } from "../services/errors.js";
 import type { AnswerResult, KnownUndo } from "../services/types.js";
 import { countLessonToday } from "./lessonToday.js";
-import { rememberLesson } from "./practiceReturn.js";
+import { clearLesson, liveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
 
 /** How long the old exercise takes to leave; the card's CSS reads it too. */
@@ -81,12 +81,13 @@ export interface SessionState {
    * the cause is fixed. */
   checkFailed: CheckFailed | null;
   ended: null | { answered: Answered[]; skipped: number; left: number };
-  /** The lesson as it began: the order and the pairs that Undo of "I know it" goes back to. */
-  planned: readonly Exercise[];
-  /** The new-word cards of the words marked "I know it" here. */
-  known: readonly Exercise[];
-  /** The exercises that those marks took out. */
-  out: readonly Exercise[];
+  /** The new word on the screen is marked "I know it": Continue takes it out of the lesson. */
+  marked: Mark | null;
+}
+
+/** A saved "I know it", with what takes it back. */
+interface Mark {
+  undo: KnownUndo | null;
 }
 
 export type SessionEvent =
@@ -103,10 +104,10 @@ export type SessionEvent =
     }
   /** No message: a toast says it. `check` says it was the AI check that failed, not the save. */
   | { type: "answer-failed"; step: number; message: string | null; check?: CheckFailed }
-  /** "I know it" on a new word is saved: its exercises leave the lesson. */
-  | { type: "known"; step: number; key: string }
-  /** Its Undo is saved: the word comes back. */
-  | { type: "known-undone"; key: string }
+  /** "I know it" on a new word is saved. The card stays until Continue. */
+  | { type: "known"; step: number; key: string; undo: KnownUndo | null }
+  /** Its Undo is saved: the card is as before. */
+  | { type: "known-undone" }
   /** Continue after a failed check: on without grading the sentence. */
   | { type: "skip-unchecked"; moving: boolean }
   | { type: "said-right"; step: number; exercise: Exercise; result: AnswerResult }
@@ -141,16 +142,15 @@ export function initSession(planned: Exercise[], resume?: Resume): SessionState 
     error: null,
     checkFailed: null,
     ended: null,
-    planned,
-    known: [],
-    out: [],
+    marked: null,
   };
 }
 
 const isAgain = (x: Exercise) => x.id.endsWith("-again");
 
 /** The lesson ends. Ended early, `left` counts what was still open. */
-function finish(s: SessionState, early: boolean): SessionState {
+function finish(from: SessionState, early: boolean): SessionState {
+  const s = withoutMarked(from);
   // The exercises after this one, and this one unless it was answered.
   const current = s.exercises[s.index];
   const done = s.answered.some((a) => a.exercise.id === current?.id);
@@ -166,8 +166,12 @@ function finish(s: SessionState, early: boolean): SessionState {
   };
 }
 
-/** The next exercise, or the end after the last. */
+/** The next exercise, or the end after the last. A marked word's card goes with its word. */
 function advance(s: SessionState): SessionState {
+  if (s.marked) {
+    const gone = withoutMarked(s);
+    return gone.index < gone.exercises.length ? show(gone) : finish(gone, false);
+  }
   if (s.index + 1 >= s.exercises.length) return finish(s, false);
   return moveTo(s, s.exercises);
 }
@@ -180,6 +184,7 @@ function moveTo(s: SessionState, exercises: Exercise[]): SessionState {
 function show(s: SessionState): SessionState {
   return {
     ...s,
+    marked: null,
     step: s.step + 1,
     feedback: null,
     submitted: null,
@@ -198,63 +203,29 @@ function withoutSecondGo(s: SessionState, word: Exercise): Exercise[] {
 /** Fewer pairs than this are no warm-up. */
 const MIN_PAIRS = 3;
 
-/** A warm-up as planned, without the pairs of the known words. Null when too few are left. */
-function warmUp(s: SessionState, card: Exercise): Exercise | null {
-  const known = new Set(s.known.map((m) => m.prompt.text));
-  const whole = s.planned.find((x) => x.id === card.id) ?? card;
-  const pairs = whole.pairs?.filter((p) => !known.has(p.nl)) ?? [];
-  if (pairs.length === (whole.pairs?.length ?? 0)) return whole;
-  return pairs.length < MIN_PAIRS ? null : { ...whole, pairs };
+/** A warm-up without the pair of a known word. Null when too few are left. */
+function warmUp(card: Exercise, word: string): Exercise | null {
+  const pairs = card.pairs?.filter((p) => p.nl !== word) ?? [];
+  if (pairs.length === (card.pairs?.length ?? 0)) return card;
+  return pairs.length < MIN_PAIRS ? null : { ...card, pairs };
 }
-
-/** An exercise's place in the lesson as planned; -1 for one that was added later. */
-const placeOf = (s: SessionState, x: Exercise) => s.planned.findIndex((p) => p.id === x.id);
 
 /** The exercises of a word marked "I know it" go out from `at` on, and its pair of a warm-up. */
 function takeOut(s: SessionState, key: string, at: number): SessionState {
   const card = s.exercises.find((x) => x.kind === "meet" && x.key === key);
   if (!card) return s;
-  const marked = { ...s, known: [...s.known, card] };
-  const out: Exercise[] = [];
   const ahead = s.exercises.slice(at).flatMap((x) => {
     if (x.id === card.id) return [];
-    const kept = x.kind === "pairs" ? warmUp(marked, x) : x.key === key ? null : x;
-    if (!kept) out.push(x);
-    return kept ?? [];
+    if (x.kind === "pairs") return warmUp(x, card.prompt.text) ?? [];
+    return x.key === key ? [] : x;
   });
-  return {
-    ...marked,
-    exercises: [...s.exercises.slice(0, at), ...ahead],
-    out: [...s.out, ...out],
-  };
+  return { ...s, exercises: [...s.exercises.slice(0, at), ...ahead] };
 }
 
-/** Undo of "I know it": the word's card stands at `at`, its exercises after it in their old order. */
-function putBack(s: SessionState, card: Exercise, at: number): SessionState {
-  const back = { ...s, known: s.known.filter((m) => m.id !== card.id) };
-  const before = s.exercises.slice(0, at);
-  const reached = Math.max(-1, ...before.map((x) => placeOf(s, x)));
-  const ahead = s.exercises.slice(at).map((x) => (x.kind === "pairs" ? (warmUp(back, x) ?? x) : x));
-  const out: Exercise[] = [];
-  for (const x of s.out) {
-    const place = placeOf(s, x);
-    // A warm-up whose place has passed stays out.
-    const again =
-      x.kind === "pairs"
-        ? place > reached
-          ? warmUp(back, x)
-          : null
-        : x.key === card.key
-          ? x
-          : null;
-    if (!again) {
-      out.push(x);
-      continue;
-    }
-    const after = ahead.findLastIndex((y) => place < 0 || placeOf(s, y) < place);
-    ahead.splice(after + 1, 0, again);
-  }
-  return { ...back, out, exercises: [...before, card, ...ahead] };
+/** The lesson without the marked word on the screen, as Continue leaves it. */
+function withoutMarked(s: SessionState): SessionState {
+  const card = s.exercises[s.index];
+  return s.marked && card ? { ...takeOut(s, card.key, s.index), marked: null } : s;
 }
 
 /** Its answers settled: end now if Esc asked for it while saving. */
@@ -329,22 +300,11 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
     case "known": {
       // Passed meanwhile: only what is still ahead goes.
       if (e.step !== s.step) return settled({ ...takeOut(s, e.key, s.index + 1), busy: false });
-      const gone = { ...takeOut(s, e.key, s.index), busy: false };
-      if (s.endWhenSaved) return finish(gone, true);
-      return s.index < gone.exercises.length ? show(gone) : finish(gone, false);
+      return settled({ ...s, busy: false, marked: { undo: e.undo } });
     }
 
-    case "known-undone": {
-      const card = s.known.find((m) => m.key === e.key);
-      if (!card || !current) return s;
-      // An exercise that is answered, or whose answer is being saved, stays on the screen.
-      const stays =
-        s.busy ||
-        s.leaving ||
-        s.feedback !== null ||
-        s.answered.some((a) => a.exercise.id === current.id);
-      return stays ? putBack(s, card, s.index + 1) : show(putBack(s, card, s.index));
-    }
+    case "known-undone":
+      return settled({ ...s, busy: false, marked: null });
 
     case "said-right": {
       const answered = [
@@ -427,7 +387,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       // No more speaking in this lesson; this one goes by unanswered. The shorter lesson
       // decides whether there is a next one.
       const exercises = s.exercises.filter((x, i) => i <= s.index || x.kind !== "say");
-      return advance({ ...s, exercises, out: s.out.filter((x) => x.kind !== "say") });
+      return advance({ ...s, exercises });
     }
 
     case "skip-unheard": {
@@ -496,7 +456,7 @@ export function usePracticeSession(
   const client = useQueryClient();
   const [s, dispatch] = useReducer(practiceSession, undefined, () => initSession(planned, resume));
   const current = s.exercises[s.index];
-  // The place and the exercise: "I know it" and its Undo change the exercise at the same place.
+  // The place and the exercise: Continue after "I know it" changes the exercise at the same place.
   const shown = `${s.index} ${current?.id ?? ""}`;
   const latest = useLatest(s);
   const finishRef = useLatest(onFinish);
@@ -552,16 +512,23 @@ export function usePracticeSession(
 
   // The lesson as it is, for coming back from a grammar page. An exercise already answered (its
   // feedback showing) counts as done: the lesson resumes at the next one.
-  useEffect(() => {
-    if (s.ended || s.endWhenSaved || focusKey === undefined) return;
+  /** Keeps the lesson for coming back: a marked word is out, as after Continue. */
+  const keep = (state: SessionState) => {
+    if (focusKey === undefined) return;
+    const { exercises, index, feedback, answered, skipped } = withoutMarked(state);
+    // Nothing left: coming back starts from the day as it is now.
+    if (index >= exercises.length) return clearLesson();
     rememberLesson({
       focusKey,
-      exercises: s.exercises,
-      index: s.feedback !== null ? Math.min(s.index + 1, s.exercises.length - 1) : s.index,
-      answered: s.answered,
-      skipped: s.skipped,
+      exercises,
+      index: feedback !== null ? Math.min(index + 1, exercises.length - 1) : index,
+      answered,
+      skipped,
       listening,
     });
+  };
+  useEffect(() => {
+    if (!s.ended && !s.endWhenSaved) keep(s);
   });
 
   // Dictation needs a Dutch voice: without one the exercise is skipped and counted once.
@@ -637,9 +604,12 @@ export function usePracticeSession(
     return true;
   };
 
+  // "I know it" or its Undo being saved: a second press does nothing.
+  const saving = useRef(false);
+
   /** Continue: the old exercise slides out, then the next slides in. */
   const goNext = () => {
-    if (s.leaving || !once()) return;
+    if (saving.current || s.leaving || !once()) return;
     dispatch({ type: "continue", moving: moving(feel) });
   };
 
@@ -648,38 +618,53 @@ export function usePracticeSession(
       void client.invalidateQueries({ queryKey: [k] });
   };
 
-  /** Undo of one mark, from its toast. The lesson may be over or left by then. */
-  const undoKnown = async (key: string, undo: KnownUndo) => {
-    try {
-      await services.undoKnown!(undo);
-      dispatch({ type: "known-undone", key });
-      toast("Not marked as known anymore");
-      wordChanged();
-    } catch (e) {
-      toast("Could not undo", errorText(e));
-    }
+  /**
+   * The mark or its Undo is saved. A lesson left meanwhile is kept without what the save just
+   * changed, so it is put right here.
+   */
+  const saved = (event: SessionEvent) => {
+    saving.current = false;
+    dispatch(event);
+    if (!left.current?.signal.aborted) return;
+    const now = latest.current;
+    // Another lesson may be the kept one by now.
+    if (!now.ended && focusKey !== undefined && liveLesson(focusKey))
+      keep(practiceSession({ ...now, busy: true }, event));
   };
 
-  /** "I know it" on a new word: marked as its word card does, and out of the lesson. */
+  /** "I know it" on a new word: marked as its word card does. The card stays. */
   const markKnown = async () => {
-    if (!current || s.busy || s.leaving || !once()) return;
+    if (!current || saving.current || s.busy || s.leaving || s.marked) return;
+    saving.current = true;
     const { step } = s;
     const { key } = current;
     dispatch({ type: "answer-sent" });
     try {
       const { undo } = await services.markKnown(await services.inspectWord(key));
-      dispatch({ type: "known", step, key });
-      toast(
-        "Marked as known",
-        undefined,
-        undo ? { label: "Undo", onAct: () => void undoKnown(key, undo) } : undefined,
-      );
+      saved({ type: "known", step, key, undo: undo ?? null });
       wordChanged();
     } catch (e) {
       // The card stays, and both buttons work again.
-      movedAt.current = -1;
+      saving.current = false;
       dispatch({ type: "answer-failed", step, message: null });
       toast("Could not mark the word as known", errorText(e));
+    }
+  };
+
+  const undoKnown = async () => {
+    const undo = s.marked?.undo;
+    if (!undo || saving.current || s.busy || s.leaving) return;
+    saving.current = true;
+    const { step } = s;
+    dispatch({ type: "answer-sent" });
+    try {
+      await services.undoKnown!(undo);
+      saved({ type: "known-undone" });
+      wordChanged();
+    } catch (e) {
+      saving.current = false;
+      dispatch({ type: "answer-failed", step, message: null });
+      toast("Could not undo", errorText(e));
     }
   };
 
@@ -727,6 +712,7 @@ export function usePracticeSession(
     goNext,
     goOnUnchecked,
     markKnown,
+    undoKnown,
     another,
     tryAgain,
     skipSpeaking,
