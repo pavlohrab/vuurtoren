@@ -7,7 +7,7 @@
  * continues, Backspace takes the last tile back, ? reveals a letter or places the next tile.
  * Holding a tile (or right-clicking it) shows what the word means; that counts as help.
  */
-import { Snail, Undo2, Volume2 } from "lucide-react";
+import { Snail, Volume2 } from "lucide-react";
 import {
   type FormEvent,
   type ReactNode,
@@ -24,7 +24,18 @@ import { SayIt } from "./SayIt.js";
 import { flipFrom as flyFrom } from "./motion.js";
 import { WordText } from "./WordText.js";
 import { cn } from "./cn.js";
-import { usePlayName } from "./usePlayName.js";
+import { Meet } from "./exercise/Meet.js";
+import { Pairs } from "./exercise/Pairs.js";
+import {
+  bare,
+  fold,
+  type Mode,
+  shortcutBlocked,
+  SpeakButton,
+  useTabbed,
+} from "./exercise/shared.js";
+
+export { shortcutBlocked };
 
 /** What the learner did, reported on submit. */
 export interface ExerciseSubmit {
@@ -97,57 +108,8 @@ export interface ExerciseCardProps {
   micPlace?: MicPlace;
 }
 
-/** Elements that mean another layer (dialog, command palette) owns the keyboard. */
-const OVERLAY = '[role="dialog"],[role="alertdialog"],[cmdk-root],[data-shortcuts-blocked]';
-
-/**
- * True when a window-level shortcut must not fire for `ev`: it was already handled, it comes
- * from an editable element outside `scope` (e.g. the command palette's search box), or a dialog
- * or palette is open. Register shortcut listeners in the capture phase so a dialog that closes
- * on this very key press is still seen as open.
- */
-export function shortcutBlocked(ev: KeyboardEvent, scope?: Element | null): boolean {
-  if (ev.defaultPrevented) return true;
-  const t = ev.target instanceof Element ? ev.target : null;
-  if (t?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')) {
-    if (!scope || !scope.contains(t)) return true;
-  }
-  return document.querySelector(OVERLAY) !== null;
-}
-
-/**
- * Whether the learner moved focus with Tab since their last click. A button that only kept
- * focus after a click (a speaker, a tile, an answer) must not take Enter away from Check and
- * Continue; one reached with Tab keeps it.
- */
-function useTabbed() {
-  const tabbed = useRef(false);
-  useEffect(() => {
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Tab") tabbed.current = true;
-    };
-    const point = () => {
-      tabbed.current = false;
-    };
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerdown", point, true);
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerdown", point, true);
-    };
-  }, []);
-  /** The focused control handles Enter itself (it was reached with Tab and still works). */
-  return (ev: KeyboardEvent): boolean => {
-    if (!tabbed.current || !(ev.target instanceof Element)) return false;
-    const control = ev.target.closest("button,a,summary,[data-word]");
-    return !!control && !(control instanceof HTMLButtonElement && control.disabled);
-  };
-}
-
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
 const ENGLISH_PROMPT = new Set(["word-choice", "scramble", "write"]);
-
-type Mode = "choice" | "gender" | "scramble" | "typed" | "dictation" | "say" | "meet" | "pairs";
 
 /** Which interaction an exercise needs (derived from its data, so new kinds degrade sensibly). */
 function exerciseMode(e: Exercise): Mode {
@@ -608,71 +570,18 @@ export function ExerciseCard({
 
   if (mode === "meet")
     return (
-      <section
-        className={cn("ex-card", saying && "ex-card--saying", missed && "ex-card--missed")}
-        aria-label="Exercise"
-        ref={cardRef}
-      >
-        <h2 className="ex-ask ex-tag">{e.instruction}</h2>
-        <div className="ex-meet">
-          <p className="ex-prompt-row">
-            {onSpeak ? (
-              <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
-            ) : null}
-            <span className="ex-meet-word ex-dutch" lang="nl">
-              {e.prompt.text}
-            </span>
-          </p>
-          {e.prompt.hint ? <p className="ex-meet-meaning">{e.prompt.hint}</p> : null}
-          {e.prompt.sentence ? (
-            <p className="ex-dutch ex-meet-sentence" lang="nl">
-              {e.prompt.sentence}
-            </p>
-          ) : null}
-          {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
-        </div>
-        <div className={cn("ex-foot ex-foot--meet", known && "ex-foot--known")}>
-          {/* Always here, so a screen reader hears the line when it is filled. */}
-          <div className="ex-marked">
-            <p role="status">
-              {known ? (
-                <>
-                  <span className="ex-marked-word">Known</span>, marked just now
-                </>
-              ) : null}
-            </p>
-            {known?.onUndo ? (
-              <button
-                type="button"
-                className="ex-undo"
-                disabled={checking}
-                onClick={(ev) => {
-                  pressed.current = ev.currentTarget;
-                  known.onUndo?.();
-                }}
-              >
-                <Undo2 size={14} aria-hidden />
-                Undo
-              </button>
-            ) : null}
-          </div>
-          {onKnown && !known ? (
-            <Button
-              className="ex-known"
-              disabled={checking}
-              onClick={(ev) => {
-                pressed.current = ev.currentTarget;
-                onKnown();
-              }}
-            >
-              I know it
-            </Button>
-          ) : null}
-          <Button variant="primary" className="ex-check" disabled={checking} onClick={onContinue}>
-            {known ? "Continue" : "Got it"} <kbd className="ex-key">Enter</kbd>
-          </Button>
-        </div>
-      </section>
+      <Meet
+        e={e}
+        saying={saying}
+        missed={missed}
+        cardRef={cardRef}
+        onSpeak={onSpeak}
+        known={known}
+        checking={checking}
+        pressed={pressed}
+        onKnown={onKnown}
+        onContinue={onContinue}
+      />
     );
   if (mode === "pairs")
     return (
@@ -1188,155 +1097,6 @@ export function ExerciseCard({
   );
 }
 
-/** Match pairs: tap a Dutch word, then its meaning. A warm-up, so misses only flash. */
-function Pairs({
-  pairs,
-  onDone,
-  onSay,
-  onTick,
-  onMiss,
-}: {
-  pairs: readonly { nl: string; en: string }[];
-  onDone: () => void;
-  /** Say a Dutch word when it's tapped. */
-  onSay?: ((text: string) => void) | undefined;
-  /** A small sound on a match. */
-  onTick?: (() => void) | undefined;
-  /** The not-quite sound on a pair that doesn't match. */
-  onMiss?: (() => void) | undefined;
-}) {
-  // The meanings in a fixed shuffled order (by length, then text), so they don't line up.
-  const [meanings] = useState(() =>
-    [...pairs].sort((a, b) => a.en.length - b.en.length || a.en.localeCompare(b.en)),
-  );
-  const [picked, setPicked] = useState<string | null>(null);
-  const [done, setDone] = useState<Set<string>>(new Set());
-  const [miss, setMiss] = useState<string | null>(null);
-  const [missNl, setMissNl] = useState<string | null>(null);
-  const all = done.size === pairs.length;
-  const boxRef = useRef<HTMLDivElement | null>(null);
-  // Enter goes on once every pair is matched, like Continue anywhere else.
-  const ownsEnter = useTabbed();
-  useEffect(() => {
-    if (!all) return;
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key !== "Enter" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
-      if (shortcutBlocked(ev) || ownsEnter(ev)) return;
-      ev.preventDefault();
-      onDone();
-    };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  });
-  const linkTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(linkTimer.current), []);
-  /** A match being shown: a thin line joins the two, then they pop away. */
-  const [link, setLink] = useState<{ nl: string; line: [number, number, number, number] } | null>(
-    null,
-  );
-  const tryMeaning = (en: string, enEl?: HTMLElement) => {
-    if (!picked) return;
-    const right = pairs.find((p) => p.nl === picked)?.en === en;
-    if (right) {
-      const box = boxRef.current?.getBoundingClientRect();
-      const nlEl = boxRef.current?.querySelector<HTMLElement>(`[data-nl="${CSS.escape(picked)}"]`);
-      const a = nlEl?.getBoundingClientRect();
-      const b = enEl?.getBoundingClientRect();
-      const nl = picked;
-      setPicked(null);
-      onTick?.();
-      // The match counts at once (the next tap is never held up); the line plays over it.
-      setDone((d) => new Set(d).add(nl));
-      if (box && a && b) {
-        setLink({
-          nl,
-          line: [
-            a.right - box.left,
-            a.top + a.height / 2 - box.top,
-            b.left - box.left,
-            b.top + b.height / 2 - box.top,
-          ],
-        });
-        window.clearTimeout(linkTimer.current);
-        linkTimer.current = window.setTimeout(() => setLink(null), 420);
-      }
-    } else {
-      setMiss(en);
-      setMissNl(picked);
-      onMiss?.();
-      window.setTimeout(() => {
-        setMiss(null);
-        setMissNl(null);
-      }, 500);
-    }
-  };
-  return (
-    <>
-      <div className="ex-pairs" ref={boxRef}>
-        {link ? (
-          <svg className="ex-pair-link" aria-hidden>
-            <line x1={link.line[0]} y1={link.line[1]} x2={link.line[2]} y2={link.line[3]} />
-          </svg>
-        ) : null}
-        <div role="group" aria-label="Dutch">
-          {pairs.map((p) => (
-            <button
-              key={p.nl}
-              data-nl={p.nl}
-              type="button"
-              lang="nl"
-              className={cn(
-                "ex-pair ex-dutch",
-                picked === p.nl && "ex-pair--on",
-                link?.nl === p.nl && "ex-pair--match",
-                done.has(p.nl) && "ex-pair--done",
-                missNl === p.nl && "ex-pair--miss",
-              )}
-              disabled={done.has(p.nl)}
-              aria-pressed={picked === p.nl}
-              onClick={() => {
-                setPicked(p.nl);
-                onSay?.(p.nl);
-              }}
-            >
-              {p.nl}
-            </button>
-          ))}
-        </div>
-        <div role="group" aria-label="Meanings">
-          {meanings.map((p) => (
-            <button
-              key={p.en}
-              type="button"
-              className={cn(
-                "ex-pair",
-                done.has(p.nl) && "ex-pair--done",
-                miss === p.en && "ex-pair--miss",
-                link && pairs.find((q) => q.nl === link.nl)?.en === p.en && "ex-pair--match",
-              )}
-              disabled={done.has(p.nl) || !picked}
-              onClick={(ev) => tryMeaning(p.en, ev.currentTarget)}
-            >
-              {p.en}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="ex-foot">
-        <Button variant="primary" className="ex-check" disabled={!all} onClick={onDone}>
-          Continue{" "}
-          <kbd className="ex-key" aria-hidden>
-            Enter
-          </kbd>
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/** Fold a word for comparing: lower case, no punctuation at the edges. */
-const fold = (w: string) => w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-
 /** The right sentence with the words that differ from the learner's underlined, place by place. */
 function MarkedSentence({ answer, given }: { answer: string; given: string }) {
   const theirs = given.split(/\s+/).filter(Boolean).map(fold);
@@ -1377,9 +1137,6 @@ function LetterDiff({ answer, given }: { answer: string; given: string }) {
   );
 }
 
-/** A tile's word without its punctuation, for comparing with the answer ("rood." is "rood"). */
-const bare = (w: string) => w.replace(/[.,!?;:"'«»]/g, "").toLowerCase();
-
 /** Lower case, no spaces at the ends: for "how far off" a typed answer is. */
 const norm = (x: string | null | undefined) => (x ?? "").trim().toLowerCase();
 
@@ -1399,26 +1156,6 @@ function editDistance(a: string, b: string): number {
 }
 
 const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;
-
-/** The round speaker button next to Dutch text. */
-function SpeakButton({
-  onClick,
-  label,
-  word,
-}: {
-  onClick: () => void;
-  label?: string;
-  /** The Dutch word it says, which names it. */
-  word?: string;
-}) {
-  const name = usePlayName(word);
-  return (
-    <button type="button" className="ex-say" onClick={onClick} aria-label={label} {...name.props}>
-      <Volume2 size={15} aria-hidden />
-      {name.parts}
-    </button>
-  );
-}
 
 /** Choices are Dutch words for the reverse and cloze exercises; English meanings otherwise. */
 function dutchChoice(e: Exercise): boolean {
