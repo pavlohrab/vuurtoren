@@ -1,4 +1,4 @@
-import type { Exercise } from "@app/core";
+import { type Exercise, isNoun, withThe } from "@app/core";
 import type { ExerciseFeedback } from "../ExerciseCard.js";
 
 /** What the result of an answer is made of: the check's own answer and the lesson's part. */
@@ -48,7 +48,11 @@ function titleOf(ex: Exercise, given: string, r: ResultFacts): string {
     // A different word now and then.
     return PRAISE[(ex.id.length + ex.id.charCodeAt(ex.id.length - 1)) % PRAISE.length]!;
   }
-  if (isChoice(ex)) return `Not quite. The answer is ${ex.answer.replace(/\.$/, "")}.`;
+  if (isChoice(ex)) {
+    const nl = ex.kind === "meaning-choice" ? ex.pairOf?.[ex.answer]?.nl : undefined;
+    const answer = withThe(ex.answer.replace(/\.$/, ""), !!nl && isNoun(nl));
+    return `Not quite. The answer is ${answer}.`;
+  }
   // A typed answer a letter or two off is "Almost".
   const off = typedMiss(ex, given, r) ? editDistance(norm(given), norm(ex.answer)) : 0;
   return off > 0 && off <= 2 ? "Almost" : "Not quite";

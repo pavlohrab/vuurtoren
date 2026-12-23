@@ -30,6 +30,22 @@ describe("meaning-choice", () => {
   });
 });
 
+describe("the word of each choice", () => {
+  const withArticles = pool.map((w) => ({ ...w, article: "de" as const }));
+  const hond = word("hond", { article: "de", glosses: ["dog", "hound"] });
+
+  it.each(["meaning-choice", "word-choice"] as const)("%s has it for all", (kind) => {
+    const e = generate(kind, hond, withArticles, rng())!;
+    expect(Object.keys(e.pairOf!).sort()).toEqual([...e.choices!].sort());
+    expect(e.pairOf![e.answer]).toEqual({ nl: "de hond", en: "dog" });
+  });
+
+  it("a noun without its article has none", () => {
+    const e = generate("meaning-choice", hond, pool, rng())!;
+    expect(Object.keys(e.pairOf!)).toEqual(["dog"]);
+  });
+});
+
 describe("meaning-choice in a sentence (S63)", () => {
   const hond = (sentences: WordData["sentences"]) => word("hond", { glosses: ["dog"], sentences });
   const inSentence = (w: WordData) =>

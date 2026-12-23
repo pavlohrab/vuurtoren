@@ -23,6 +23,7 @@ import {
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
+import { MOCK_MEANINGS } from "./mockPractice.js";
 import type { Slips, TodayDataServices } from "./todayTypes.js";
 import type { AppServices, TodayServices } from "./types.js";
 
@@ -73,6 +74,7 @@ export const KINDS: readonly Exercise[] = [
     prompt: { text: "de brug" },
     choices: ["canal", "garden", "bridge", "shed"],
     answer: "bridge",
+    pairOf: MOCK_MEANINGS,
   }),
   kind("gender", "schuur", "de or het?", {
     prompt: { text: "schuur" },

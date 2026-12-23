@@ -189,6 +189,11 @@ export interface Exercise {
   choices?: string[];
   /** For scramble: the shuffled tokens to reorder. */
   pieces?: string[];
+  /**
+   * For each choice of a meaning or a word, the word it belongs to: `nl` with its article, `en` its
+   * first meaning. A noun without a known article and a choice added later have none.
+   */
+  pairOf?: Record<string, { nl: string; en: string }>;
   /** The canonical correct answer. */
   answer: string;
   /** Other accepted answers (typed exercises). */

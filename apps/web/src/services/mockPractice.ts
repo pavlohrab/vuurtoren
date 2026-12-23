@@ -25,12 +25,21 @@ function ex(
   return { id: `mock-${key}-${kind}`, kind, skill: SKILL_OF[kind], key, instruction, ...rest };
 }
 
+/** The words of the demo's meaning choices. */
+export const MOCK_MEANINGS = {
+  canal: { nl: "de gracht", en: "canal" },
+  garden: { nl: "de tuin", en: "garden" },
+  bridge: { nl: "de brug", en: "bridge" },
+  shed: { nl: "de schuur", en: "shed" },
+};
+
 /** One of every kind first, then more of the common ones. */
 export const MOCK_EXERCISES: Exercise[] = [
   ex("meaning-choice", "gracht", "Choose the meaning", {
     prompt: { text: "de gracht" },
     choices: ["canal", "garden", "bridge", "shed"],
     answer: "canal",
+    pairOf: MOCK_MEANINGS,
   }),
   ex("cloze-typed", "brug", "Type the missing word", {
     prompt: {
@@ -112,6 +121,12 @@ export const MOCK_EXERCISES: Exercise[] = [
     prompt: { text: "nemen" },
     choices: ["to take", "to name", "to give", "to need"],
     answer: "to take",
+    pairOf: {
+      "to take": { nl: "nemen", en: "to take" },
+      "to name": { nl: "noemen", en: "to name" },
+      "to give": { nl: "geven", en: "to give" },
+      "to need": { nl: "nodig hebben", en: "to need" },
+    },
   }),
 ];
 

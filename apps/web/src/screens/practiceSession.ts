@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type MutableRefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Exercise } from "@app/core";
+import { type Exercise, correctionLine } from "@app/core";
 import type { Before } from "../services/todayTypes.js";
 import { type ExerciseFeedback, type ExerciseSubmit, useToast } from "@app/ui";
 import { stopSaying } from "../audio/play.js";
@@ -263,6 +263,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
         comesBack = true;
         if (!exercises.some((x) => x.id === again.id)) exercises = [...exercises, again];
       }
+      const line = e.result.correct ? null : correctionLine(current, e.answer);
       return {
         ...s,
         exercises,
@@ -275,6 +276,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
           correct: e.result.correct,
           ...(e.result.note ? { note: e.result.note } : {}),
           ...(e.result.better ? { better: e.result.better } : {}),
+          ...(line ? { line } : {}),
         },
         busy: false,
       };
