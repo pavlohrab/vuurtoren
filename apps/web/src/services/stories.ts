@@ -287,7 +287,7 @@ export function storyGrammar(
 }
 
 /** Share of the story's words the learner knows (the reader's coverage rule). */
-function storyCoverage(story: Pick<BundledStory, "tokens">, model: LearnerModel): number {
+export function storyCoverage(story: Pick<BundledStory, "tokens">, model: LearnerModel): number {
   return coverageOf(classifyTokens(story.tokens, model), story.tokens);
 }
 

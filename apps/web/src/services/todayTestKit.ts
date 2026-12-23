@@ -349,9 +349,11 @@ export async function todaySetup(o: Kit = {}) {
       ...todayDeps,
       storage,
       services: () => all.services!,
+      coverageOf: async () => 0,
     }),
     today: today.today,
     startToday: today.startToday,
+    newsShelf: async () => [],
     saveSettings: async (p: Partial<Settings>) => void (settings = { ...settings, ...p }),
   };
   all.services = services as unknown as AppServices;
