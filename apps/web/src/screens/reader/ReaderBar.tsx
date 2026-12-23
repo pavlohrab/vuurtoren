@@ -1,5 +1,5 @@
 import { ChevronLeft, Maximize2, MoreHorizontal, PanelLeft, TableOfContents } from "lucide-react";
-import type { ComponentProps, RefObject } from "react";
+import type { ComponentProps, MouseEvent, RefObject } from "react";
 import { type HelpLevel, helpLevel } from "@app/core";
 import { Button, type ReaderMode, Tabs } from "@app/ui";
 import type { AppServices } from "../../services/types.js";
@@ -122,7 +122,8 @@ export function ReaderBar({
     onStep: (dir: 1 | -1) => void;
   };
   readingFocus: boolean;
-  onReadingFocus: (v: boolean | ((on: boolean) => boolean)) => void;
+  /** Null on a phone, which has no focus mode. */
+  onReadingFocus: ((v: boolean | ((on: boolean) => boolean)) => void) | null;
   prefs: ReaderPrefs;
   onPrefs: (patch: Partial<ReaderPrefs>) => void;
   /** The help dial, from 0 to 1, and its place while it is dragged. */
@@ -214,17 +215,19 @@ export function ReaderBar({
       {showContents ? contentsButton("phone") : null}
       <span className="rbar-tools">
         {/* Focus mode (full screen), easy to find. */}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon
-          className="rbar-focus"
-          aria-label="Focus mode (F)"
-          title="Focus mode (F)"
-          onClick={() => onReadingFocus(true)}
-        >
-          <Maximize2 size={16} aria-hidden />
-        </Button>
+        {onReadingFocus ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon
+            className="rbar-focus"
+            aria-label="Focus mode (F)"
+            title="Focus mode (F)"
+            onClick={() => onReadingFocus(true)}
+          >
+            <Maximize2 size={16} aria-hidden />
+          </Button>
+        ) : null}
         <ReadingSettings
           prefs={prefs}
           onChange={onPrefs}
@@ -270,7 +273,7 @@ export function ReaderBar({
           about={about}
           grammar={grammar}
           readingFocus={readingFocus}
-          onFocusMode={() => onReadingFocus((v) => !v)}
+          onFocusMode={onReadingFocus ? () => onReadingFocus((v) => !v) : undefined}
           onShowAnswers={onShowAnswers}
           onSimplify={onSimplify}
           onEditDetails={onEditDetails}
@@ -290,12 +293,13 @@ export function ReaderBar({
   );
 }
 
-/** What shows while the bar is hidden: the way back, the title, ⋯ and the ribbon. */
+/** What shows while the bar is hidden: ⋯ and the ribbon, the title, and a phone's way back. */
 export function ReaderFloats({
   marginRef,
   bare,
   floatAt,
   title,
+  lang,
   onControls,
   ribbon,
 }: {
@@ -303,7 +307,8 @@ export function ReaderFloats({
   bare: boolean;
   floatAt: Record<string, string> | null;
   title: string;
-  onControls: () => void;
+  lang: string;
+  onControls: (e: MouseEvent<HTMLButtonElement>) => void;
   ribbon: RibbonState | null;
 }) {
   return (
@@ -317,7 +322,9 @@ export function ReaderFloats({
       <UpLink to="/library" className="book-margin-back" tabIndex={bare ? 0 : -1}>
         <span aria-hidden>‹</span> Library
       </UpLink>
-      <span className="book-margin-title">{title}</span>
+      <span className="book-margin-title" lang={lang} dir="auto">
+        {title}
+      </span>
       <button
         type="button"
         className="book-margin-more"
@@ -326,7 +333,7 @@ export function ReaderFloats({
         tabIndex={bare ? 0 : -1}
         onClick={onControls}
       >
-        <MoreHorizontal size={18} aria-hidden />
+        <MoreHorizontal size={17} aria-hidden />
       </button>
       {ribbon ? (
         <Ribbon
@@ -342,11 +349,23 @@ export function ReaderFloats({
 }
 
 /** Focus mode's two ways out. */
-export function FocusExits({ onLeave }: { onLeave: () => void }) {
+export function FocusExits({
+  ref,
+  onLeave,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  onLeave: () => void;
+}) {
   return (
-    <div className="reader-focus-exits">
+    <div
+      ref={ref}
+      className="reader-focus-exits"
+      // Whether one of them had the focus when they went (useFocusMode).
+      onFocus={(e) => (e.currentTarget.dataset["focused"] = "")}
+      onBlur={(e) => delete e.currentTarget.dataset["focused"]}
+    >
       <UpLink to="/library" className="reader-focus-exit">
-        Back to library
+        Back to Library
       </UpLink>
       <button type="button" className="reader-focus-exit" onClick={onLeave}>
         Leave focus mode <kbd>Esc</kbd>

@@ -11,32 +11,42 @@
 :root[data-reading-focus] .main {
   padding-bottom: var(--safe-bottom);
 }
+/* Two quiet buttons in the corner. They fade in, and are whole under the mouse or with the focus. */
 .reader-focus-exits {
   position: fixed;
-  top: calc(var(--s-3) + var(--safe-top));
-  right: calc(var(--s-4) + var(--safe-right));
+  top: calc(10px + var(--safe-top));
+  right: calc(16px + var(--safe-right));
   z-index: 20;
   display: flex;
-  gap: var(--s-2);
+  gap: 8px;
+  animation: k-fade-in var(--dur-fast) var(--ease-out);
 }
 .reader-focus-exit {
+  position: relative;
   display: inline-flex;
-  text-decoration: none;
   align-items: center;
   gap: var(--s-2);
-  padding: 4px 10px;
+  min-height: 32px;
+  padding: 0 10px;
   border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 12px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink);
+  font: 400 12px/1 var(--font-ui);
+  text-decoration: none;
   cursor: pointer;
   opacity: 0.6;
-  transition: opacity var(--dur) var(--ease);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+/* 44 px high for a finger. */
+.reader-focus-exit::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 .reader-focus-exit:focus-visible {
   opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 @media (hover: hover) {
   .reader-focus-exit:hover {
@@ -54,9 +64,11 @@
   font-size: 11px;
   padding: 0 4px;
   border: 1px solid var(--hairline);
-  border-radius: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .reader-focus-exits {
+    animation: none;
+  }
   .reader-focus-exit {
     transition: none;
   }

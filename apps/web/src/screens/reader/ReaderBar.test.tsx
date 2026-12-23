@@ -1,5 +1,6 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
+  act,
   cleanup,
   configure,
   fireEvent,
@@ -170,5 +171,129 @@ describe("the reader's own bar", () => {
       "Collapse sidebar",
       "Een dag in Utrecht",
     ]);
+  });
+});
+
+/** The bars go down, or come back, on a tap beside the words. */
+const tapMiddle = () => fireEvent.click(document.querySelector(".scroll-lift")!);
+const html = document.documentElement;
+
+describe("the bars down", () => {
+  it("the title has the text's language, and ⋯ is Reading controls", async () => {
+    phone();
+    await open();
+    const row = document.querySelector<HTMLElement>(".book-margin")!;
+    const title = within(row).getByText("Een dag in Utrecht");
+    expect(title).toHaveAttribute("lang", "nl");
+    expect(title).toHaveAttribute("dir", "auto");
+    expect(within(row).getByRole("button", { name: "Reading controls" })).toBeInTheDocument();
+  });
+
+  it("a tap in the middle hides and shows them on a computer too", async () => {
+    await open();
+    expect(html).not.toHaveAttribute("data-book-bare");
+    tapMiddle();
+    expect(html).toHaveAttribute("data-book-bare");
+    tapMiddle();
+    expect(html).not.toHaveAttribute("data-book-bare");
+  });
+
+  it("the focus goes from the bar to Reading controls, and with the keyboard back to ⋯", async () => {
+    await open();
+    screen.getByRole("button", { name: "Reading settings" }).focus();
+    tapMiddle();
+    const controls = screen.getByRole("button", { name: "Reading controls" });
+    expect(controls).toHaveFocus();
+    // Enter on a focused button is a click with no pointer.
+    fireEvent.click(controls, { detail: 0 });
+    expect(html).not.toHaveAttribute("data-book-bare");
+    expect(screen.getByRole("button", { name: "More reading options" })).toHaveFocus();
+  });
+
+  it("on a phone the bar stays while it holds the focus, and goes 4 s after it lost it", async () => {
+    phone();
+    await open();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Reading controls" }));
+      const aa = screen.getByRole("button", { name: "Reading settings" });
+      act(() => aa.focus());
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(html).not.toHaveAttribute("data-book-bare");
+      act(() => aa.blur());
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      expect(html).toHaveAttribute("data-book-bare");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("focus mode", () => {
+  /** A browser's full screen; `leave` is the browser's own Esc. */
+  const browserFullScreen = () => {
+    let on: Element | null = null;
+    const set = (el: Element | null) => {
+      on = el;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => on });
+    html.requestFullscreen = async () => set(html);
+    document.exitFullscreen = async () => set(null);
+    return { leave: () => act(() => set(null)), on: () => on !== null };
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+    Reflect.deleteProperty(html, "requestFullscreen");
+  });
+
+  it("no focus mode on a phone: no button and F does nothing", async () => {
+    phone();
+    await open();
+    expect(screen.queryByRole("button", { name: "Focus mode (F)", hidden: true })).toBeNull();
+    fireEvent.keyDown(document.body, { key: "f" });
+    expect(html).not.toHaveAttribute("data-reading-focus");
+    fireEvent.click(screen.getByRole("button", { name: "More reading options" }));
+    await screen.findByRole("menuitem", { name: "Edit details…" });
+    expect(screen.queryByRole("menuitem", { name: /ocus mode/ })).toBeNull();
+  });
+
+  it("leaving full screen ends focus mode", async () => {
+    const full = browserFullScreen();
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Focus mode (F)" }));
+    await waitFor(() => expect(full.on()).toBe(true));
+    expect(html).toHaveAttribute("data-reading-focus");
+    await act(async () => {});
+    full.leave();
+    await waitFor(() => expect(html).not.toHaveAttribute("data-reading-focus"));
+  });
+
+  it("ends when the window becomes a phone's, and does not come back with a wide one", async () => {
+    await open();
+    fireEvent.keyDown(document.body, { key: "f" });
+    expect(html).toHaveAttribute("data-reading-focus");
+    phone();
+    fireEvent(window, new Event("resize"));
+    expect(html).not.toHaveAttribute("data-reading-focus");
+    vi.unstubAllGlobals();
+    fireEvent(window, new Event("resize"));
+    expect(html).not.toHaveAttribute("data-reading-focus");
+    expect(screen.getByRole("button", { name: "Focus mode (F)" })).toBeInTheDocument();
+  });
+
+  it("the focus goes from the bar to Leave focus mode, and back to the bar", async () => {
+    await open();
+    const button = screen.getByRole("button", { name: "Focus mode (F)" });
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    const leave = screen.getByRole("button", { name: /^Leave focus mode/ });
+    expect(leave).toHaveFocus();
+    const exits = within(document.querySelector<HTMLElement>(".reader-focus-exits")!);
+    expect(exits.getByRole("link", { name: "Back to Library" })).toBeInTheDocument();
+    fireEvent.click(leave, { detail: 0 });
+    await waitFor(() => expect(html).not.toHaveAttribute("data-reading-focus"));
+    expect(screen.getByRole("button", { name: "Focus mode (F)" })).toHaveFocus();
   });
 });

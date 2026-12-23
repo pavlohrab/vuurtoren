@@ -977,11 +977,11 @@ for (const size of SIZES) {
       expect(line).toBe(32);
       expect(lines, "one line").toBeLessThan(line * 1.5);
       await shot(page, SHOTS, `book-row-${size.width}`);
-      // Focus mode hides the row.
+      // A phone has no focus mode: F leaves the row as it is.
       await page.keyboard.press("f");
-      await expect(page.locator(".reader-page")).toHaveAttribute("data-focus", "");
-      await expect(back).toBeHidden();
-      await expect(title).toBeHidden();
+      await expect(page.locator(".reader-page")).not.toHaveAttribute("data-focus", "");
+      await expect(back).toBeVisible();
+      await expect(title).toBeVisible();
     });
   });
 }

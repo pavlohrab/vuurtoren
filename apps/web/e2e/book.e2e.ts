@@ -377,6 +377,60 @@ test.describe("computer 1440px", () => {
     await expect(tools).toHaveCSS("opacity", "1");
   });
 
+  test("a tap in the middle hides and shows the bars, and the text and the two buttons stay", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const html = page.locator("html");
+    const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+    const words = () =>
+      page
+        .locator(".book .k-tok")
+        .evaluateAll((els) => els.slice(0, 200).map((el) => el.getBoundingClientRect().toJSON()));
+    const before = await words();
+    const more = await box('.rbar [aria-label="More reading options"]');
+    const ribbon = await box(".rbar .ribbon");
+    const spot = await emptyMiddle(page);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await expect(page.locator(".rbar")).toHaveCSS("opacity", "0");
+    expect(await words()).toEqual(before);
+    expect(await box(".book-margin-more")).toEqual(more);
+    expect(await box(".book-margin-ribbon")).toEqual(ribbon);
+    // The title stands in the bar's row, also under a notice.
+    const title = await box(".book-margin-title");
+    expect(Math.abs(title.y + title.height / 2 - (more.y + more.height / 2))).toBeLessThanOrEqual(
+      1,
+    );
+    // A word still opens its card, with the bars down.
+    await page.locator(".book .k-tok[data-i]").nth(8).click();
+    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await page.keyboard.press("Escape");
+    // The keyboard's way back.
+    await page.locator(".book-margin-more").focus();
+    await page.keyboard.press("Enter");
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await expect(page.locator('.rbar [aria-label="More reading options"]')).toBeFocused();
+  });
+
+  test("focus mode: the whole screen, its two buttons clear of the page, and Enter leaves it", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    await page.locator(".rbar-focus").focus();
+    await page.keyboard.press("Enter");
+    const leave = page.getByRole("button", { name: "Leave focus mode" });
+    await expect(leave).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+    const row = (await page.locator(".reader-focus-exits").boundingBox())!;
+    expect(row.y + row.height).toBeLessThanOrEqual((await page.locator(".book").boundingBox())!.y);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).not.toHaveAttribute("data-reading-focus", "");
+    await expect(page.locator(".rbar-focus")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+  });
+
   test("a page is a two-page spread, turned as one", async ({ page }) => {
     await openDemoStory(page);
     await expect(page.locator(".book")).toHaveAttribute("data-spread", "");

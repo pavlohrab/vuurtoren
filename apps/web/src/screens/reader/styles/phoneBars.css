@@ -19,7 +19,6 @@
     min-height: calc(44px + var(--safe-top, 0px));
     padding: var(--safe-top, 0px) calc(4px + var(--safe-right, 0px)) 0 var(--safe-left, 0px);
   }
-  .rbar .rbar-focus,
   .rbar-library,
   .rbar-known,
   .rbar-modes {
@@ -79,62 +78,6 @@
   }
   :root[data-book]:not([data-book-bare]) .book-chrome {
     background: var(--bg);
-  }
-  /* While reading, the top row is the camera's band (or 40 px without one): only Reading
-     controls (⋯) in its corner, no title (the bar shows it), the text right under it. */
-  :root[data-book-bare] .book-margin {
-    top: 0;
-    height: max(var(--safe-top, 0px), 40px);
-    /* ⋯ at the band's foot, just above the text, away from the camera. */
-    align-items: flex-end;
-    padding-bottom: 2px;
-  }
-  /* One minimal row: ‹ Library and the title, in the page count's small gray type.
-     Focus mode hides it. */
-  :root[data-book-bare] .book-margin {
-    justify-content: flex-start;
-    gap: 12px;
-    padding-left: 16px;
-    padding-right: 52px;
-  }
-  :root[data-book-bare] .book-margin-back,
-  :root[data-book-bare] .book-margin-title {
-    color: var(--ink-muted);
-    font-size: 12px;
-    line-height: 32px;
-    opacity: 0.7;
-  }
-  :root[data-book-bare] .book-margin-back {
-    display: block;
-    flex: none;
-    position: relative;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  /* A 44 px finger target around the link's 32 px line, without moving anything. */
-  .book-margin-back::after {
-    content: "";
-    position: absolute;
-    inset: -6px -10px;
-  }
-  :root[data-book-bare] .book-margin-title {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  :root[data-reading-focus] .book-margin-back,
-  :root[data-reading-focus] .book-margin-title {
-    display: none;
-  }
-  :root[data-book-bare] .book-margin-more {
-    width: 34px;
-    height: 32px;
-    border-radius: 10px;
-  }
-  /* A 44 px finger target around the small button, without moving anything. */
-  .book-margin-more::after {
-    content: "";
-    position: absolute;
-    inset: -6px -5px;
   }
   /* The paper fills the whole screen, under the camera too; the text sits inside it, right
      under the camera's band (or 40 px) and above the page numbers. */

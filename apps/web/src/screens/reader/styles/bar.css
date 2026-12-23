@@ -59,6 +59,17 @@
 .content > .reader-page[data-book] {
   min-height: 0;
 }
+/* On a computer the page goes on under the bar's row, so its paper is there when the bar is not.
+   The text starts under the row either way, also in focus mode, which has its two buttons in it. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .rbar--text + .reader-page[data-book] {
+    margin-top: -52px;
+    padding-top: calc(52px + 14px);
+  }
+  :root[data-reading-focus] .rbar--text + .reader-page[data-book] {
+    margin-top: 0;
+  }
+}
 /* The bar's button folds the sidebar, so the sidebar's own steps back. Under 1200 px the sidebar
    is always icons. */
 .shell:has(.rbar) .side-collapse {

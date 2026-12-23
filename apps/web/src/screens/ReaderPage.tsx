@@ -199,7 +199,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   // The end of a text plays the chime: wake the sound on the reader's first tap or key, as
   // Practice does (browsers keep audio asleep until a gesture).
   useSoundUnlock();
-  const { readingFocus, setReadingFocus } = useFocusMode();
+  const { readingFocus, setReadingFocus, canFocus } = useFocusMode();
   // Both page modes show the text as one flow: Book turns it (BookPages.tsx), Scroll scrolls it
   // (ScrollFlow.tsx). While the analysis runs the text shows plain instead (below).
   const flow = !data?.analysisPending;
@@ -274,7 +274,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
-  const { bare, setBare, floatAt, marginRef, barRefs } = useBars({
+  const { bare, setBare, showBars, floatAt, marginRef, barRefs } = useBars({
     flow,
     book,
     complete,
@@ -290,7 +290,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [simplifyAt, setSimplifyAt] = useState<number | null>(null);
   useBackClose(simplifyAt !== null, () => setSimplifyAt(null));
-  useFullScreen({ readingFocus, setReadingFocus, flow });
+  const { barRef } = barRefs;
+  const exitsRef = useFullScreen({ readingFocus, setReadingFocus, flow, barRef });
 
   /** The word chosen, as the page last showed it. */
   const selectedRef = useRef(selected);
@@ -691,7 +692,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           onStep: grammar.stepHit,
         }}
         readingFocus={readingFocus}
-        onReadingFocus={setReadingFocus}
+        onReadingFocus={canFocus ? setReadingFocus : null}
         prefs={prefs}
         onPrefs={setPrefs}
         help={help}
@@ -744,7 +745,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           text={detailsOpen ? data.text : null}
           onClose={() => setDetailsOpen(false)}
         />
-        {readingFocus ? <FocusExits onLeave={() => setReadingFocus(false)} /> : null}
+        {readingFocus ? <FocusExits ref={exitsRef} onLeave={() => setReadingFocus(false)} /> : null}
         {book || flowStart ? helpNote : null}
         {book ? (
           <BookPages
@@ -822,10 +823,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {flow ? (
           <ReaderFloats
             marginRef={marginRef}
-            bare={bare}
+            bare={bare && !readingFocus}
             floatAt={floatAt}
             title={data.text.title}
-            onControls={() => setBare(false)}
+            lang={data.text.lang}
+            onControls={showBars}
             ribbon={ribbon}
           />
         ) : null}

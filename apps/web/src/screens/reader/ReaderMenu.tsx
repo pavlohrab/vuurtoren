@@ -92,7 +92,8 @@ export function ReaderMenu({
     unavailable: boolean;
   };
   readingFocus: boolean;
-  onFocusMode: () => void;
+  /** Not on a phone, which has no focus mode. */
+  onFocusMode: (() => void) | undefined;
   /** Open the blanks on screen (only while some are hidden). */
   onShowAnswers?: (() => void) | undefined;
   /** Only with an AI provider. */
@@ -173,9 +174,11 @@ export function ReaderMenu({
               <span className="rmenu-label">Show grammar</span>
               <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
             </button>
-            <Item onSelect={close(onFocusMode)} kbd="F">
-              {readingFocus ? "Leave focus mode" : "Focus mode"}
-            </Item>
+            {onFocusMode ? (
+              <Item onSelect={close(onFocusMode)} kbd="F">
+                {readingFocus ? "Leave focus mode" : "Focus mode"}
+              </Item>
+            ) : null}
             {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
             {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
             <Link

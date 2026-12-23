@@ -1,4 +1,11 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { SegmentPlan } from "@app/core";
 import { pageShift } from "./heldPage.js";
 
@@ -47,6 +54,7 @@ export function useBars({
   pageRef: RefObject<HTMLDivElement | null>;
 }) {
   const barRef = useRef<HTMLElement>(null);
+  const marginRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const ribbonRef = useRef<HTMLButtonElement>(null);
   /** A menu or a sheet is open, so the bar stays. */
@@ -68,7 +76,14 @@ export function useBars({
     if (!flow || complete) return;
     const root = document.documentElement;
     root.dataset["book"] = "";
-    if (bare) root.dataset["bookBare"] = "";
+    if (bare) {
+      root.dataset["bookBare"] = "";
+      // The bar goes with the button that had the focus: Reading controls (⋯) has it then.
+      if (barRef.current?.contains(document.activeElement))
+        marginRef.current
+          ?.querySelector<HTMLElement>(".book-margin-more")
+          ?.focus({ preventScroll: true });
+    }
     return () => {
       delete root.dataset["book"];
       delete root.dataset["bookBare"];
@@ -77,10 +92,10 @@ export function useBars({
   // Bars down: ⋯ and the ribbon float where the bar has them, so nothing moves (on a phone
   // reader.css moves them up into the camera band). The bar keeps its layout while it is slid away,
   // so its buttons are measured there, its slide taken off.
-  const marginRef = useRef<HTMLDivElement>(null);
   const [floatAt, setFloatAt] = useState<Record<string, string> | null>(null);
   useEffect(() => {
-    if (!flow || !bare || complete) return;
+    // Focus mode takes the bar away: the floats fade out where they stand.
+    if (!flow || !bare || complete || readingFocus) return;
     /** How far an element is moved by its slide or fade-in right now. */
     const shift = (el: Element) => {
       const t = getComputedStyle(el).transform;
@@ -105,7 +120,7 @@ export function useBars({
         // No ribbon without bookmarks on this device.
         if (!button) continue;
         const r = button.getBoundingClientRect();
-        // Not laid out (focus mode, no layout): the float keeps its own corner.
+        // Not laid out (no layout yet): the float keeps its own corner.
         if (!r.width) {
           setFloatAt(null);
           return;
@@ -116,6 +131,10 @@ export function useBars({
         vars[`--float-${name}-h`] = `${r.height}px`;
         leftmost = Math.min(leftmost, r.left - slide.x - margin.left);
       }
+      // On a computer the title stands in the bar's row, right of the sidebar and under a notice.
+      const row = bar.getBoundingClientRect();
+      vars["--float-bar-x"] = `${row.left - slide.x - margin.left}px`;
+      vars["--float-bar-y"] = `${row.top - slide.y - margin.top}px`;
       // The title's room ends 8 px before the float's first button.
       vars["--float-reserve"] = `${box.width - leftmost + 8}px`;
       setFloatAt(vars);
@@ -135,14 +154,14 @@ export function useBars({
     };
   }, [flow, bare, complete, book, readingFocus, canBookmark, plan, pageRef]);
   // On a phone the controls go again after a few seconds without a touch on them, unless a menu
-  // or a sheet of theirs is open.
+  // or a sheet of theirs is open, or one of them has the focus.
   useEffect(() => {
     if (!flow || bare || !phoneWide()) return;
     let timer = 0;
     const later = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (toolsInUse()) later();
+        if (toolsInUse() || barRef.current?.contains(document.activeElement)) later();
         else setBare(true);
       }, CONTROLS_IDLE_MS);
     };
@@ -188,9 +207,21 @@ export function useBars({
       delete root.dataset["readerCalm"];
     };
   }, [toolsInUse]);
+  const focusMore = useRef(false);
+  /** Reading controls (⋯). Pressed with the keyboard, the focus goes on to the bar's own ⋯. */
+  const showBars = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    focusMore.current = e.detail === 0 && document.activeElement === e.currentTarget;
+    setBare(false);
+  };
+  useEffect(() => {
+    if (bare || !focusMore.current) return;
+    focusMore.current = false;
+    moreRef.current?.focus({ preventScroll: true });
+  }, [bare]);
   return {
     bare,
     setBare,
+    showBars,
     floatAt,
     marginRef,
     barRefs: { barRef, moreRef, ribbonRef } satisfies BarRefs,

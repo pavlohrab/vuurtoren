@@ -184,17 +184,24 @@ for (const viewport of [
           await shot(page, SHOTS, `${name}-${theme}-down`);
         }
 
-        // The band fades in, and not under reduced motion.
+        // The frame of ⋯ fades in, 150 ms, and not under reduced motion. The buttons do not fade.
         await page.emulateMedia({ reducedMotion: "reduce" });
         await barsUp();
         await barsDown();
-        const animation = () =>
-          page.locator(".book-margin").evaluate((el) => getComputedStyle(el).animationName);
-        expect(await animation()).toBe("none");
+        const fade = () =>
+          page.locator(".book-margin-more").evaluate((el) => {
+            const frame = getComputedStyle(el, "::before");
+            return [
+              frame.transitionProperty,
+              frame.transitionDuration,
+              getComputedStyle(el).opacity,
+            ];
+          });
+        expect((await fade())[0]).toBe("none");
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await barsUp();
         await barsDown();
-        expect(await animation()).toBe("k-fade-in");
+        expect(await fade()).toEqual(["opacity", "0.15s", "1"]);
       });
     });
   }

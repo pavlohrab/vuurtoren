@@ -23,9 +23,27 @@
   -webkit-backdrop-filter: none;
   pointer-events: none;
 }
-/* The line keeps its height while hidden: the page's height never changes, so no line moves. */
+/* The line keeps its height while hidden: the page's height never changes, so no line moves. It
+   goes down and fades with the bar (foot.css), and turns around from where it is. */
+.book-chrome .book-scrub {
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
 :root[data-book-bare] .book-chrome .book-scrub {
+  transform: translateY(30%);
+  opacity: 0;
   visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur);
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-chrome .book-scrub,
+  :root[data-book-bare] .book-chrome .book-scrub {
+    transition: none;
+  }
 }
 :root[data-book-bare] .book-left {
   opacity: 0.7;
@@ -91,71 +109,8 @@
   }
 }
 
-/* The paper's margin rows while the controls are hidden: the title with Reading controls
-   (⋯) on top, where the bar was; "2 of 11 · 2 min left" at the bottom. Nothing moves. */
-.book-margin {
-  display: none;
-}
-:root[data-book-bare] .book-margin {
-  position: fixed;
-  top: var(--safe-top);
-  left: var(--safe-left);
-  right: var(--safe-right);
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 54px;
-  padding: 0 52px;
-  animation: k-fade-in var(--dur) var(--ease);
-}
-/* On a computer it lies over the sidebar and the word card: only its buttons take the mouse. */
-@media (min-width: 700px) and (min-height: 560px) {
-  .book-margin {
-    pointer-events: none;
-  }
-  .book-margin > :is(a, button) {
-    pointer-events: auto;
-  }
-}
-.book-margin-back {
-  display: none;
-}
-.book-margin-title {
-  overflow: hidden;
-  color: var(--ink-muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.book-margin-more {
-  position: absolute;
-  right: 8px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-.book-margin-more:focus-visible {
-  color: var(--ink);
-}
-@media (hover: hover) {
-  .book-margin-more:hover {
-    color: var(--ink);
-  }
-}
 :root[data-book-bare] .book-left-page {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  :root[data-book-bare] .book-margin {
-    animation: none;
-  }
 }
 
 /* A thin progress line: 2 px, a 28 px touch area, the numbers apart from it in small gray
@@ -184,7 +139,8 @@
     opacity: 0.15;
   }
   :root[data-reader-calm] .rbar .rbar-tools:focus-within,
-  :root[data-reader-calm] .rbar .rbar-modes:focus-within {
+  :root[data-reader-calm] .rbar .rbar-modes:focus-within,
+  :root[data-reader-calm] .rbar .rbar-mode:focus-visible {
     opacity: 1;
   }
 }
