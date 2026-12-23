@@ -24,7 +24,9 @@ interface ResultProps {
   onWord: ExerciseCardProps["onWord"];
   comesBack: boolean;
   topic: ExerciseCardProps["topic"];
+  topicBack: ExerciseCardProps["topicBack"];
   toWrite: ExerciseCardProps["toWrite"];
+  saveError: ExerciseCardProps["saveError"];
   onTryAgain: ExerciseCardProps["onTryAgain"];
   onSaidRight: ExerciseCardProps["onSaidRight"];
   onAnother: ExerciseCardProps["onAnother"];
@@ -55,7 +57,9 @@ export function Result({
   onWord,
   comesBack,
   topic,
+  topicBack,
   toWrite,
+  saveError,
   onTryAgain,
   onSaidRight,
   onAnother,
@@ -73,6 +77,7 @@ export function Result({
     ...feedback,
     streak,
     comesBack,
+    topicBack,
     toWrite,
   });
   const typed = typedMiss(e, given, feedback);
@@ -145,7 +150,20 @@ export function Result({
         </>
       }
     >
-      {line ? <p className="ex-line">{line}</p> : null}
+      {saveError ? (
+        <p className="ex-line error-text" role="alert">
+          {saveError}
+        </p>
+      ) : null}
+      {line ? (
+        <p className="ex-line">
+          <CorrectingLine
+            text={line}
+            right={e.pairOf?.[e.answer]?.nl}
+            wrong={e.pairOf?.[given]?.nl}
+          />
+        </p>
+      ) : null}
       {showDutch ? (
         <p className="ex-strip-dutch ex-dutch" lang="nl">
           {onSpeak ? (
@@ -204,7 +222,11 @@ export function Result({
       ) : null}
       {e.prompt.translation ? <p className="ex-translation">{e.prompt.translation}</p> : null}
       {feedback.note ? <p className="ex-note">{feedback.note}</p> : null}
-      {e.explanation ? <p className="ex-explanation">{e.explanation}</p> : null}
+      {e.explanation ? (
+        <p className="ex-explanation">
+          <QuotedDutch text={e.explanation} />
+        </p>
+      ) : null}
       {topic && !right ? (
         <p>
           <button type="button" className="k-link k-link--sm" onClick={topic.onOpen}>
@@ -212,7 +234,7 @@ export function Result({
           </button>
         </p>
       ) : null}
-      {e.metIn ? (
+      {e.metIn && !e.fromTopic ? (
         <p className="ex-metin">
           Where you met it: <i lang="nl">{words(e.metIn.text, e.metIn.text)}</i>
           {e.metIn.title ? (
@@ -242,13 +264,47 @@ function WithDutch({ text, dutch }: { text: string; dutch: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <span className="ex-dutch" lang="nl">
-        {dutch}
-      </span>
+      <Dutch>{dutch}</Dutch>
       {text.slice(at + dutch.length)}
     </>
   );
 }
+
+/** "de gracht is the canal. The garden is de tuin.": it starts and ends with the Dutch words. */
+function CorrectingLine({
+  text,
+  right = "",
+  wrong = "",
+}: {
+  text: string;
+  right: string | undefined;
+  wrong: string | undefined;
+}) {
+  const from = right && text.startsWith(right) ? right.length : 0;
+  const to = wrong && text.endsWith(`${wrong}.`) ? text.length - wrong.length - 1 : text.length;
+  return (
+    <>
+      {from ? <Dutch>{right}</Dutch> : null}
+      {text.slice(from, to)}
+      {to < text.length ? (
+        <>
+          <Dutch>{wrong}</Dutch>.
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** A note with its Dutch between « and ». */
+function QuotedDutch({ text }: { text: string }) {
+  return text.split(/(«[^»]*»)/).map((part, i) => (i % 2 ? <Dutch key={i}>{part}</Dutch> : part));
+}
+
+const Dutch = ({ children }: { children: ReactNode }) => (
+  <span className="ex-dutch" lang="nl">
+    {children}
+  </span>
+);
 
 /** The right sentence with the words that differ from the learner's underlined, place by place. */
 function MarkedSentence({ answer, given }: { answer: string; given: string }) {

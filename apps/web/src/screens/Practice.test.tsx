@@ -80,6 +80,9 @@ function arrived() {
   vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
 }
 
+/** This browser has no Dutch voice: a dictation is not in the lesson's number. */
+const PLAYABLE = MOCK_EXERCISES.filter((e) => e.kind !== "dictation").length;
+
 /** Presses a button on the panel after an answer, once it takes presses (400 ms). */
 async function onPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
   const button = await screen.findByRole("button", { name });
@@ -233,7 +236,7 @@ describe("Practice start view", () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
     const { user } = setup();
     await begin(user);
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     expect(document.querySelector(".k-lesson-counts .k-count")).toHaveAttribute(
       "data-motion",
       "off",
@@ -244,11 +247,11 @@ describe("Practice start view", () => {
   it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     await history.push("/grammar");
     await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
     await history.push("/practice");
-    await place(`1 of ${MOCK_EXERCISES.length}`);
+    await place(`1 of ${PLAYABLE}`);
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     expect(services.startPractice).toHaveBeenCalledTimes(1);
   });
@@ -1466,7 +1469,9 @@ describe("a sentence the AI can't check", () => {
       "Ik fiets.{Enter}",
     );
     const alert = await screen.findByRole("alert");
-    arrived();
+    // The panel takes presses 400 ms after it came.
+    later += 401;
+    vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
     return alert;
   }
 
@@ -1479,7 +1484,11 @@ describe("a sentence the AI can't check", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(field()).toHaveValue("Ik fiets.");
     expect(field()).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    // Reached with Tab between the field and Check.
+    const on = screen.getByRole("button", { name: "Continue" });
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(field().compareDocumentPosition(on)).toBe(after);
+    expect(on.compareDocumentPosition(screen.getByRole("button", { name: "Check" }))).toBe(after);
     // Nothing to fix in Settings for this cause.
     expect(screen.queryByRole("link", { name: "AI settings →" })).not.toBeInTheDocument();
     // While it checks again, the error and Continue are gone.

@@ -78,7 +78,10 @@ describe("a lesson without a server", () => {
     );
     await user.type(screen.getByRole("textbox"), "Mijn reis was lang.");
     await user.click(screen.getByRole("button", { name: /^Check/ }));
-    await user.click(await screen.findByRole("button", { name: /^Continue/ }));
+    const on = await screen.findByRole("button", { name: /^Continue/ });
+    // The panel takes presses 400 ms after it came.
+    await new Promise((ok) => setTimeout(ok, 410));
+    await user.click(on);
     expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
   });
 });

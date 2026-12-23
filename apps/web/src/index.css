@@ -1752,28 +1752,26 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     right: var(--inspector-w);
   }
 }
-/* A sentence the AI could not check: the reason and the way on, under the field. The margins
-   keep the field above it and the Check band below it in sight when it is scrolled to. */
+/* The panel for a sentence that the AI could not check: the way on and the AI settings in one row,
+   and Check over the full width. */
+/* Over a phone's keyboard the reason is read whole, and the exercise scrolls instead. */
+@media (max-width: 559px), (min-height: 560px) {
+  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
+    flex: none;
+  }
+}
 .practice-unchecked {
-  scroll-margin-block: 72px 96px;
-  overflow-wrap: anywhere;
-}
-.practice-unchecked p {
-  margin: 0 0 8px;
-}
-.practice-unchecked-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
-.practice-unchecked-actions .k-btn {
+:root .practice-unchecked .k-btn {
+  flex: 1 1 8rem;
   height: auto;
-  min-height: 32px;
+  min-height: 44px;
 }
-@media (pointer: coarse) {
-  .practice-unchecked-actions .k-btn {
-    min-height: 44px;
-  }
+:root .practice-unchecked .k-btn--primary {
+  flex-basis: 100%;
 }
 /* A phone on its side: the answers stand two by two, and the task, the question and the main button
    stand closer together, so that the question fits over the bar. × stands beside the column

@@ -94,6 +94,52 @@ describe("what the panel holds", () => {
     expect(within(sheet()).queryByRole("button", { name: /Play/ })).toBeNull();
   });
 
+  it("the Dutch words of the correcting line are marked as Dutch", () => {
+    const line = "de gracht is the canal. The garden is de tuin.";
+    const pairOf = {
+      canal: { nl: "de gracht", en: "canal" },
+      garden: { nl: "de tuin", en: "garden" },
+    };
+    const exercise = { ...gracht, pairOf };
+    render(<InFrame given="garden" exercise={exercise} feedback={{ correct: false, line }} />);
+    const p = sheet().querySelector(".ex-line")!;
+    expect(p).toHaveTextContent(line);
+    expect([...p.querySelectorAll('[lang="nl"]')].map((n) => n.textContent)).toEqual([
+      "de gracht",
+      "de tuin",
+    ]);
+  });
+
+  it("a topic's exercise: its note in the place of Where you met it, and its own line", () => {
+    const exercise: Exercise = {
+      ...gracht,
+      fromTopic: true,
+      metIn: { text: "Ze woont aan een gracht." },
+      explanation: "«grachten» is the plural of «gracht» (-en).",
+    };
+    const back = "This exercise comes back at the end of the lesson.";
+    const { rerender } = render(
+      <InFrame given="garden" exercise={exercise} comesBack topicBack={back} />,
+    );
+    const lines = () => [...sheet().querySelectorAll(".k-result-text > p")];
+    expect(sheet()).not.toHaveTextContent("Where you met it");
+    expect(sheet()).toHaveTextContent(back);
+    expect(sheet()).not.toHaveTextContent("This word comes back");
+    expect(lines().at(-1)).toHaveTextContent("«grachten» is the plural of «gracht» (-en).");
+    expect([...lines().at(-1)!.querySelectorAll('[lang="nl"]')].map((n) => n.textContent)).toEqual([
+      "«grachten»",
+      "«gracht»",
+    ]);
+    rerender(<InFrame given="canal" exercise={exercise} topicBack={back} />);
+    expect(lines().at(-1)).toHaveTextContent(/^«grachten»/);
+    expect(sheet()).not.toHaveTextContent("Where you met it");
+  });
+
+  it("a right answer that could not be saved after a miss says so in the panel", () => {
+    render(<InFrame given="garden" saveError="The answer could not be saved." />);
+    expect(within(sheet()).getByRole("alert")).toHaveTextContent("The answer could not be saved.");
+  });
+
   it("a right answer has the tick and no second speaker", () => {
     render(<InFrame given="canal" />);
     expect(sheet()).toHaveAttribute("data-tone", "right");

@@ -42,7 +42,7 @@ describe("ExerciseCard feedback", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("after a check that gave nothing back, shows the notice by the field and focuses it", () => {
+  it("after a check that gave nothing back, the field has its words and the focus again", () => {
     const exercise: Exercise = { ...cloze, kind: "use", prompt: { text: "brug" } };
     const props = { exercise, onSubmit: vi.fn(), onContinue: vi.fn(), feedback: null };
     const { rerender } = render(<ExerciseCard {...props} />);
@@ -51,15 +51,9 @@ describe("ExerciseCard feedback", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     rerender(<ExerciseCard {...props} checking />);
     expect(answer).not.toHaveFocus();
-    rerender(<ExerciseCard {...props} notice={<button type="button">Continue</button>} />);
+    rerender(<ExerciseCard {...props} />);
     expect(answer).toHaveFocus();
     expect(answer).toHaveValue("Ik loop over de brug.");
-    // Drawn, and reached with Tab, between the field and Check.
-    const on = screen.getByRole("button", { name: "Continue" });
-    expect(answer.compareDocumentPosition(on)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(on.compareDocumentPosition(screen.getByRole("button", { name: "Check" }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
   });
 
   it("Give me some words shows words to build with first, then Help me start", () => {

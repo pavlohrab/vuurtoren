@@ -38,7 +38,11 @@ type DayPhase =
   | { name: "session"; exercises: Exercise[]; before: Before; resume?: Kept; noVoice?: boolean }
   | { name: "summary"; answered: Answered[]; skipped: number; ms: number };
 
-const openOf = ({ exercises, index }: Kept) => exercises.slice(index).filter(isPlanned);
+/** Its own exercises without an answer. One that is open for Try again has had its answer. */
+const openOf = ({ exercises, index, answered }: Kept) =>
+  exercises
+    .slice(index)
+    .filter((x) => isPlanned(x) && !answered.some((a) => a.exercise.id === x.id));
 
 /** Whether the lesson kept in memory has open what the day has open, and as much of it done. */
 function sameLesson(kept: Kept, { exercises, before }: TodayLesson): boolean {

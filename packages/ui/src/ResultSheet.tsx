@@ -24,6 +24,8 @@ export interface ResultSheetProps extends DivProps {
   heading?: ReactNode;
   /** What a screen reader hears, when it is more than the title. */
   say?: string;
+  /** Its words are an alert, read at once. The frame's live region then says nothing. */
+  alert?: boolean;
   ref?: Ref<HTMLDivElement> | undefined;
   children?: ReactNode;
   /** Continue and what stands beside it. They stay in view while the rest scrolls. */
@@ -50,6 +52,7 @@ export function ResultSheet({
   title,
   heading,
   say: said = title,
+  alert = false,
   children,
   actions,
   arrivedAt,
@@ -60,7 +63,7 @@ export function ResultSheet({
   const armed = useArmed(arrivedAt + ARRIVES);
   const moves = useMotion(motion);
   const say = useContext(SayResult);
-  useEffect(() => say?.(said), [say, said]);
+  useEffect(() => (alert ? undefined : say?.(said)), [say, said, alert]);
   // How high it is with all of its words, for CSS that lets it shrink (exercise/result.css).
   const text = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -89,9 +92,8 @@ export function ResultSheet({
         e.stopPropagation();
       }}
     >
-      <div className="k-result-text" ref={text}>
-        <p className="k-result-title">{heading ?? title}</p>
-        {children}
+      <div className="k-result-text" ref={text} role={alert ? "alert" : undefined}>
+        <p className="k-result-title">{heading ?? title}</p> {children}
       </div>
       <div className="k-result-actions">{actions}</div>
     </div>

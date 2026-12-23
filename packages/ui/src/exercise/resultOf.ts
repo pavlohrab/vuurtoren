@@ -7,6 +7,8 @@ export interface ResultFacts extends ExerciseFeedback {
   streak?: number;
   /** A missed word gets a second go at the end of the lesson. */
   comesBack?: boolean;
+  /** The same for an exercise about a grammar topic. */
+  topicBack?: string | undefined;
   /** The line for a word that moves up to Write. */
   toWrite?: ((word: string) => string) | undefined;
 }
@@ -31,7 +33,12 @@ export function resultOf(
   return {
     title: titleOf(ex, given, r),
     line: (!r.correct && r.line) || null,
-    back: !r.correct && r.comesBack ? "This word comes back at the end of the lesson." : null,
+    back:
+      r.correct || !r.comesBack
+        ? null
+        : ex.fromTopic && r.topicBack
+          ? r.topicBack
+          : "This word comes back at the end of the lesson.",
     moved: !up
       ? null
       : up.rung === 2

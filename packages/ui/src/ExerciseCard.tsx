@@ -13,6 +13,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -55,11 +56,11 @@ export interface ExerciseCardProps {
   /** null while the learner is answering. */
   feedback: ExerciseFeedback | null;
   checking?: boolean;
-  /** Said under a typed answer that could not be checked, with what the learner can do. */
-  notice?: ReactNode;
   /** The answer that was submitted (kept for colouring the choice buttons). */
   submitted?: string | null;
   onSubmit: (s: ExerciseSubmit) => void;
+  /** The typed text or the tiles changed. */
+  onEdit?: () => void;
   onContinue: () => void;
   /** A new word's card: "I know it" before "Got it". */
   onKnown?: () => void;
@@ -95,6 +96,10 @@ export interface ExerciseCardProps {
   onTick?: () => void;
   /** The not-quite sound, for a pair that doesn't match. */
   onMiss?: () => void;
+  /** Said after a miss that comes back, for an exercise about a grammar topic. */
+  topicBack?: string;
+  /** "I said it right" was not saved: the panel says so, and the miss stays. */
+  saveError?: string;
   /** Said the first time a word moves up to Write. */
   toWrite?: (word: string) => string;
   /** After a miss: the word comes back at the end of the lesson (Practice's comeBack). */
@@ -206,7 +211,9 @@ export function ExerciseCard({
   exercise: e,
   feedback,
   checking = false,
-  notice,
+  topicBack,
+  saveError,
+  onEdit,
   submitted,
   onSubmit,
   onContinue,
@@ -326,13 +333,16 @@ export function ExerciseCard({
     if (!answered && (mode === "typed" || mode === "dictation")) inputRef.current?.focus();
   }, [e.id, answered, mode]);
 
+  const edited = useEffectEvent(() => onEdit?.());
+  useEffect(() => edited(), [text, picked]);
+
   // A check that ended without a result leaves the learner in the field (sending blurred it).
   const wasChecking = useRef(checking);
   useEffect(() => {
     if (wasChecking.current && !checking && !answered)
-      inputRef.current?.focus({ preventScroll: !!notice });
+      inputRef.current?.focus({ preventScroll: true });
     wasChecking.current = checking;
-  }, [checking, answered, notice]);
+  }, [checking, answered]);
 
   // The Dutch that is shown after answering: the whole sentence when there is one.
   const resultDutch =
@@ -610,7 +620,6 @@ export function ExerciseCard({
             setText={setText}
             inputRef={inputRef}
           />
-          {notice}
           <AnswerFoot
             e={e}
             mode={mode}
@@ -622,8 +631,6 @@ export function ExerciseCard({
             onFoot={onFoot}
           />
         </>
-      ) : !answered ? (
-        notice
       ) : null}
 
       {feedback ? (
@@ -642,7 +649,9 @@ export function ExerciseCard({
             onWord={onWord}
             comesBack={comesBack}
             topic={topic}
+            topicBack={topicBack}
             toWrite={toWrite}
+            saveError={saveError}
             onTryAgain={onTryAgain}
             onSaidRight={onSaidRight}
             onAnother={onAnother}

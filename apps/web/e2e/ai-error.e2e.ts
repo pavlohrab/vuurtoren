@@ -111,6 +111,9 @@ const CASES = [
   },
 ] as const;
 
+/** The panel with the reason takes no press in its first 400 ms. */
+const panelTakesTaps = (page: Page) => page.waitForTimeout(450);
+
 const box = async (l: Locator) => (await l.boundingBox())!;
 
 /** True when the middle of `l` is what a finger would hit there (nothing covers it). */
@@ -164,6 +167,7 @@ for (const [device, use] of [
           }
           await page.screenshot({ path: info.outputPath("error.png") });
 
+          await panelTakesTaps(page);
           await on.click();
           await expect(page.getByText("No exercises were answered.")).toBeVisible();
           await expect(page.locator(".done-ring")).toHaveCount(0);
@@ -179,7 +183,10 @@ for (const [device, use] of [
         await takesTaps(page, field);
         await field.fill(SENTENCE);
         await field.press("Enter");
-        await page.getByRole("link", { name: "AI settings →" }).click();
+        const settings = page.getByRole("link", { name: "AI settings →" });
+        await expect(settings).toBeVisible();
+        await panelTakesTaps(page);
+        await settings.click();
         await expect(page.getByRole("button", { name: "Test connection" })).toBeVisible();
         await page.goBack();
         await expect(page.getByRole("progressbar", { name: "This lesson" })).toHaveAttribute(
