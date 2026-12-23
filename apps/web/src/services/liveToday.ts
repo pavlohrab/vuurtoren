@@ -414,7 +414,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
 
   return {
     today: () => waitingFor("first", today),
-    startToday: (opts?: { aiSentences?: boolean }) => waitingFor("first", () => startToday(opts)),
+    startToday: ((opts) =>
+      waitingFor("first", () => startToday(opts))) as TodayServices["startToday"],
     doneFacts,
     /** With `later` nobody waits for it: the plan is read after what the open screen needs. */
     reviewPlan: (opts?: { later?: boolean | undefined }) =>
