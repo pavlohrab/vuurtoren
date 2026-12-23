@@ -222,7 +222,9 @@
   padding-top: var(--s-5);
   border-top: 1px solid var(--hairline);
 }
-/* The first heading of a panel sits under the panel's own hairline: no second one. */
+/* The first heading of a panel sits under the panel's own hairline: no second one. A welcome
+   step without a title (its name is for screen readers) has nothing to divide it from. */
+.ob-card h1.k-sr + section > .settings-h3:first-child,
 .settings-panel-head + * > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;

@@ -676,10 +676,8 @@ describe("a phone that joined in its first visit (S67)", () => {
 
   it("keeps the account's profile when it goes back to the Anki question", async () => {
     vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
-    const account: LanguageProfile = {
-      ...defaultProfile("nl", [{ deck: "Dutch::Core 2k" }], "connected"),
-      starterFrom: 3,
-    };
+    // Words in Vuurtoren: beside words in Anki no starter words are added at all.
+    const account: LanguageProfile = { ...defaultProfile("nl"), starterFrom: 3 };
     const base = createMockServices({ latencyMs: 0 });
     const saveLanguageProfile = vi.fn(async () => {});
     const addStarterLevels = vi.fn(async () => ({ added: 0, skipped: 5000 }));
@@ -733,6 +731,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     const join = () => phone.sync.setUpSync(PLACE, "join", PASS, "Phone");
     // Joined in an earlier run of the app.
     if (joined) await join();
+    const addStarterLevels = vi.fn(async () => base.addStarterLevels({ levels: [1] }));
     const view = setup({
       languageProfile: phone.profile,
       saveLanguageProfile: phone.save,
@@ -741,31 +740,40 @@ describe("a phone that joins in its first visit, with the real sync and profile 
       pendingConnectLink: async () => (computer ? LINK : null),
       // What a scanned code of the computer does: the phone joins at once.
       connectServer: join,
-      addStarterLevels: async () => base.addStarterLevels({ levels: [1] }),
+      addStarterLevels,
     });
-    return { ...view, profile: phone.profile };
+    return { ...view, profile: phone.profile, addStarterLevels };
   }
 
   const heading = (name: string) => screen.findByRole("heading", { name });
+  const WORDS = "You start with the 500 most common words";
+  // Beside words in Anki the step only gets the dictionary: no title, a name for screen readers.
+  const DICTIONARY = "Dictionary on this phone";
   type View = Awaited<ReturnType<typeof phoneBeside>>;
   async function connect({ user }: View) {
     await user.click(await screen.findByRole("button", { name: "Connect" }));
     await screen.findByText(/Sync is on/);
     await user.click(cont());
   }
-  async function startReading({ user, history }: View) {
-    await heading("You start with the 500 most common words");
+  async function startReading({ user, history }: View, step = WORDS) {
+    await heading(step);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(await screen.findByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(history.location.pathname).not.toBe("/welcome"));
   }
 
   /** The whole first visit of a phone without Anki that joins the computer. */
-  async function joinAsPhone({ computer }: { computer: Partial<LanguageProfile> }) {
+  async function joinAsPhone({
+    computer,
+    step = WORDS,
+  }: {
+    computer: Partial<LanguageProfile>;
+    step?: string;
+  }) {
     const view = await phoneBeside(computer);
     await view.user.click(await screen.findByRole("button", { name: "No" }));
     await connect(view);
-    await startReading(view);
+    await startReading(view, step);
     return view;
   }
 
@@ -779,7 +787,10 @@ describe("a phone that joins in its first visit, with the real sync and profile 
   }
 
   it("a phone that joins a computer with words in Anki does not move them", async () => {
-    const { profile } = await joinAsPhone({ computer: { mode: "connected", sources: [SOURCE] } });
+    const { profile } = await joinAsPhone({
+      computer: { mode: "connected", sources: [SOURCE] },
+      step: DICTIONARY,
+    });
     expect(await profile()).toMatchObject({ mode: "connected", sources: [SOURCE] });
   });
 
@@ -788,12 +799,33 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     expect((await profile())!.mode).toBe("native");
   });
 
+  // Anki brings the new words there (197): cards made here would be sent and never shown.
+  it.each([
+    ["", { mode: "connected" }],
+    [", also with a profile from before the two modes", { mode: undefined }],
+  ])("beside words in Anki the step adds no starter words and promises none%s", async (_, says) => {
+    const view = await phoneBeside({ ...(says as Partial<LanguageProfile>), sources: [SOURCE] });
+    await view.user.click(await screen.findByRole("button", { name: "No" }));
+    await connect(view);
+    expect(await heading(DICTIONARY)).toHaveClass("k-sr");
+    expect(screen.queryByRole("heading", { name: WORDS })).toBeNull();
+    expect(screen.queryByText(/They come to Words as cards/)).toBeNull();
+    expect(screen.getByTestId("dictionary-pack")).toBeInTheDocument();
+    await startReading(view, DICTIONARY);
+    expect(view.addStarterLevels).not.toHaveBeenCalled();
+  });
+
+  it("beside words in Vuurtoren the step adds the starter words", async () => {
+    const view = await joinAsPhone({ computer: { mode: "native" } });
+    expect(view.addStarterLevels).toHaveBeenCalledTimes(1);
+  });
+
   // A file imported here would say that the words live in Vuurtoren, on every device.
   it("Yes to Anki beside a computer with words in Anki: no deck file to import", async () => {
     const view = await phoneBeside({ mode: "connected", sources: [SOURCE] });
     await view.user.click(await screen.findByRole("button", { name: "Yes" }));
     await connect(view);
-    expect(await heading("You start with the 500 most common words")).toBeVisible();
+    expect(await heading(DICTIONARY)).toBeInTheDocument();
     expect(screen.queryByLabelText("Choose a file")).toBeNull();
     // Back passes it too. A joined phone has no Connect your phone step to go back to.
     await view.user.click(screen.getByRole("button", { name: "Back" }));
@@ -803,7 +835,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
   it("left at the deck file after joining: coming back goes on past it", async () => {
     localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "apkg", usesAnki: true }));
     await phoneBeside({ mode: "connected", sources: [SOURCE] }, true);
-    expect(await heading("You start with the 500 most common words")).toBeVisible();
+    expect(await heading(DICTIONARY)).toBeInTheDocument();
     expect(screen.queryByLabelText("Choose a file")).toBeNull();
   });
 

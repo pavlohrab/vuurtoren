@@ -28,6 +28,7 @@ import {
   PROFILE_LANGUAGES,
   type ProfileSource,
   defaultProfile,
+  profileMode,
   rootDeck,
 } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
@@ -46,6 +47,7 @@ import { DictionaryPack } from "../settings/DictionaryPack.js";
 import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
+import { packPlace } from "../../dictionary/device.js";
 import {
   type StoryLevel,
   firstStoryFor,
@@ -212,14 +214,15 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const askServer = phone && (draft.step === "server" || (!!sync.data && !sync.data.place));
-  // A phone that joined a computer with words in Anki takes them from there. A deck file
+  // A phone that joined a computer with words in Anki takes them from there, and Anki brings the
+  // new ones, so no starter words are added. A deck file
   // imported here would say that they live in Vuurtoren, on every device, so none is offered.
   const account = useQuery({
     queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
     queryFn: () => services.languageProfile(),
     enabled: phone && !!sync.data?.place,
   });
-  const joinedAnki = phone && account.data?.mode === "connected";
+  const joinedAnki = phone && !!account.data && profileMode(account.data) === "connected";
   const start: Step[] = [
     ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
     ...(askServer ? (["server"] as const) : []),
@@ -372,11 +375,14 @@ export function Welcome() {
           services.syncNow().catch(() => {}),
           new Promise((done) => setTimeout(done, 15_000)),
         ]);
+      const profile = await services.languageProfile();
+      // Words in Anki: cards made here would be sent there and never shown.
+      if (phone && profile && profileMode(profile) === "connected") return null;
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
           // A synced profile keeps its first new level (S67).
-          from: (await services.languageProfile())?.starterFrom ?? 1,
+          from: profile?.starterFrom ?? 1,
         },
         (done, total) => setAdded({ done, total }),
       );
@@ -815,11 +821,20 @@ export function Welcome() {
 
             {draft.step === "starter" ? (
               <>
-                <h1 ref={heading} tabIndex={-1}>
-                  You start with the 500 most common words
-                </h1>
-                <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
-                {starter.isPending ? (
+                {joinedAnki ? (
+                  // No words are added: only the dictionary and the recordings are offered.
+                  <h1 ref={heading} tabIndex={-1} className="k-sr">
+                    Dictionary {packPlace()}
+                  </h1>
+                ) : (
+                  <>
+                    <h1 ref={heading} tabIndex={-1}>
+                      You start with the 500 most common words
+                    </h1>
+                    <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
+                  </>
+                )}
+                {starter.isPending && !joinedAnki ? (
                   <p role="status">
                     <Spinner label="Adding words" />{" "}
                     {added
