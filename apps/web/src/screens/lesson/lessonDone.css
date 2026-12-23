@@ -92,3 +92,11 @@
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
 }
+/* Room for what has not been read yet. */
+.ld .ld-room {
+  visibility: hidden;
+}
+.ld-acts > .ld-place {
+  flex: 1 1 9rem;
+  min-height: 48px;
+}

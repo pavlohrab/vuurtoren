@@ -43,6 +43,8 @@ interface Began {
   day: TodayLesson;
   counted: boolean;
 }
+/** How long the end waits for the day before it shows without it (ms). */
+const SOON = 300;
 /** Kept with the lesson in memory, for coming back to its second goes, which no list knows of. */
 let began: Began | null = null;
 
@@ -63,7 +65,9 @@ type DayPhase =
       name: "day-done";
       state: SessionState;
       lesson: TodayLesson;
-      view: TodayView | null;
+      /** Undefined while it is read; null when it could not be. */
+      view: TodayView | null | undefined;
+      counted: boolean;
       countedNow: boolean;
     }
   | { name: "summary"; answered: Answered[]; skipped: number; ms: number };
@@ -106,6 +110,8 @@ function Lesson({ which }: { which: Which }) {
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
+  /** The day as read while the lesson runs, for the room its end will need. */
+  const ahead = useRef<TodayView | null>(null);
   const cameBack = useRef(cameBackToLesson(entry));
   // Once, as on Practice.
   useEffect(() => rememberLessonEntry(undefined), []);
@@ -177,9 +183,21 @@ function Lesson({ which }: { which: Which }) {
           !off.includes("listening"),
       };
     };
+    /** What the end needs, read while the lesson runs so that the end has it. */
+    const readAhead = () => {
+      void client.prefetchQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
+      void client.prefetchQuery({ queryKey: ["firstWeek"], queryFn: () => services.firstWeek() });
+      void services.today({ noVoice: noVoiceNow() }).then(
+        (view) => {
+          if (here) ahead.current = view;
+        },
+        () => {},
+      );
+    };
     read().then(
       (next) => {
         if (!here) return;
+        if (next?.name === "session" && which === "day") readAhead();
         startedAt.current = Date.now();
         if (next) setPhase(next);
         else if (byChoice && which === "day")
@@ -212,18 +230,27 @@ function Lesson({ which }: { which: Which }) {
     setPhase({ name: "ending" });
     await answersSaved();
     const read = () => services.today({ noVoice: noVoiceNow() }).catch(() => null);
-    const [view, counts] = await Promise.all([read(), dayCounts(services)]);
     const done = {
       name: "day-done",
       state,
       lesson: day,
-      countedNow: !counted && counts,
+      counted,
     } as const;
-    setPhase({ ...done, view });
+    let shown = false;
+    const show = (view: TodayView | null | undefined, counts: boolean) => {
+      const next = { ...done, view, countedNow: !counted && counts };
+      if (!shown) setPhase(next);
+      else setPhase((p) => (p.name === "day-done" && p.state === state ? next : p));
+      shown = true;
+    };
+    const first = Promise.all([read(), dayCounts(services)]);
+    const late = setTimeout(() => show(undefined, false), SOON);
+    const [view, counts] = await first;
+    clearTimeout(late);
+    show(view, counts);
     if (!view?.counting) return;
     await services.todayCounted().catch(() => {});
-    const after = await read();
-    setPhase((p) => (p.name === "day-done" && p.state === state ? { ...done, view: after } : p));
+    show(await read(), counts);
   };
 
   if (phase.name === "ending") return <div className="page page--list practice" aria-busy />;
@@ -286,6 +313,8 @@ function Lesson({ which }: { which: Which }) {
             state={phase.state}
             lesson={phase.lesson}
             view={phase.view}
+            ahead={ahead.current}
+            counted={phase.counted}
             countedNow={phase.countedNow}
             onNext={make}
           />

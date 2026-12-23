@@ -27,48 +27,109 @@ writeLocalJSON("vuurtoren.practice.today", null);
 
 /** From here on a press or a key counts, after the lesson's last Continue (ms). */
 const RESTS = 300;
+/** After this the page stops waiting for the day and the next story (ms). */
+const GIVES_UP = 2000;
 
 interface DaySummaryProps {
   state: SessionState;
   lesson: TodayLesson;
-  /** The day after the lesson; null when it could not be read. */
-  view: TodayView | null;
+  /** The day after the lesson; undefined while it is read, null when it could not be. */
+  view: TodayView | null | undefined;
+  /** The day as read while the lesson ran: only the room its lines need. */
+  ahead: TodayView | null;
+  /** The day had counted before this lesson. */
+  counted: boolean;
   /** The day began to count in this lesson. */
   countedNow: boolean;
   onNext: () => void;
 }
 
-export function DaySummary({ state, lesson, view, countedNow, onNext }: DaySummaryProps) {
+export function DaySummary({
+  state,
+  lesson,
+  view,
+  ahead,
+  counted,
+  countedNow,
+  onNext,
+}: DaySummaryProps) {
   const services = useServices();
   const feel = useFeel();
   const goUp = useGoUp();
   const words = lessonCounts(state).answered;
   const right = rightFirst(state);
 
+  const firstWeek = useFirstWeek();
+  // The same query, for whether it is still out.
+  const week = useQuery({ queryKey: ["firstWeek"], queryFn: () => services.firstWeek() });
+  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   // While something is still being counted, nothing is said about the rest of the day.
-  const day = view && !view.counting ? view : null;
+  const read = view && !view.counting ? view : null;
+  const tomorrow = useQuery({
+    queryKey: ["tomorrowDue", "end"],
+    queryFn: () => answersSaved().then(() => services.tomorrowDue()),
+    enabled: !!read?.progress.finished && firstWeek,
+    gcTime: 0,
+  });
+  const readIsLast = !!read?.progress.finished;
+  const waits =
+    view === undefined ||
+    !!view?.counting ||
+    (readIsLast && (texts.isPending || week.isPending || (firstWeek && tomorrow.isPending)));
+
+  // What the page says about the rest of the day is settled once, when it is all there or after
+  // two seconds. After that no button changes or comes in.
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setGaveUp(true), GIVES_UP);
+    return () => clearTimeout(t);
+  }, []);
+  const [settled, setSettled] = useState<{
+    day: TodayView | null;
+    reading: ReturnType<typeof pickContinue>;
+    tomorrow: string | null;
+  } | null>(null);
+  if (!settled && (gaveUp || !waits)) {
+    const day = waits ? null : read;
+    const ends = !!day?.progress.finished;
+    setSettled({
+      day,
+      reading: ends && texts.data ? pickContinue(texts.data, readLastText()) : null,
+      tomorrow: ends && firstWeek && tomorrow.data ? tomorrowLine(tomorrow.data, true) : null,
+    });
+  }
+  const day = settled?.day ?? null;
+  const reading = settled?.reading ?? null;
+  const tomorrowSays = settled?.tomorrow;
   const next = day?.next && "index" in day.next ? day.next : null;
   const last = !!day?.progress.finished;
   const { index } = lesson.lesson;
   const of = Math.max(index, day ? day.progress.lessons : lesson.lesson.of);
   const holds = next ? day!.holds[next.index - 1] : null;
+  // A page that came before the day keeps the places it came with.
+  const [waited] = useState(waits);
 
-  const firstWeek = useFirstWeek();
-  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
-  const reading = last && texts.data ? pickContinue(texts.data, readLastText()) : null;
+  // The room for lines that are not there yet, from the day as it was during the lesson.
+  const expectsLast = index >= (ahead?.progress.lessons ?? lesson.lesson.of);
+  const expected = ahead?.holds[index];
+  const room = !waited
+    ? null
+    : expectsLast
+      ? `Done for today, ${ahead ? doneLine(ahead) : `${of} lessons, 20 minutes`}`
+      : `Next is lesson ${index + 1}, with ${
+          expected ? holdsLine({ ...expected, from: null }) : "10 cards that are due"
+        }.`;
+  const line = next
+    ? `Next is lesson ${next.index}${holds ? `, with ${holdsLine({ ...holds, from: null })}` : ""}.`
+    : last
+      ? `Done for today, ${doneLine(day!)}`
+      : null;
+
   const ai = useQuery({
     queryKey: ["ai-status"],
     queryFn: () => services.aiStatus(),
     enabled: last,
   });
-  const tomorrow = useQuery({
-    queryKey: ["tomorrowDue", "end"],
-    queryFn: () => answersSaved().then(() => services.tomorrowDue()),
-    enabled: last && firstWeek,
-    gcTime: 0,
-  });
-  const tomorrowSays = last && firstWeek && tomorrow.data && tomorrowLine(tomorrow.data, true);
-
   const missed = state.answered.filter((a) => !a.result.correct).map((a) => a.exercise.key);
   const talk = [...new Set([...missed, ...state.answered.map((a) => a.exercise.key)])].slice(0, 6);
   // A grammar point missed twice or more in this lesson: its page.
@@ -128,25 +189,30 @@ export function DaySummary({ state, lesson, view, countedNow, onNext }: DaySumma
       <h1 className="page-title" tabIndex={-1} ref={headRef}>
         Lesson {index} of {of} is done
       </h1>
-      {countedNow && next ? <p className="ld-count">Today counts, even if you stop here.</p> : null}
+      {countedNow && next ? (
+        <p className="ld-count">Today counts, even if you stop here.</p>
+      ) : waited && !counted && !expectsLast && !next ? (
+        <p className="ld-count ld-room" aria-hidden>
+          Today counts, even if you stop here.
+        </p>
+      ) : null}
       <div className="ld-nums">
         {number(words, 0, lesson.lesson.step === "grammar" ? "exercises done" : "words practiced")}
         {number(right, 80, "right the first time")}
       </div>
-      {next ? (
-        <p>
-          Next is lesson {next.index}
-          {holds ? `, with ${holdsLine({ ...holds, from: null })}` : ""}.
-        </p>
-      ) : last ? (
-        <p>Done for today, {doneLine(day!)}</p>
-      ) : null}
+      {line ? <p>{line}</p> : room ? <p className="ld-room" aria-hidden>{room}</p> : null}
       {state.unchecked > 0 && right === words ? (
         <p>
           You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
         </p>
       ) : null}
-      {tomorrowSays ? <p className="ld-small">{tomorrowSays}</p> : null}
+      {tomorrowSays ? (
+        <p className="ld-small">{tomorrowSays}</p>
+      ) : !settled?.day && waited && expectsLast && firstWeek ? (
+        <p className="ld-small ld-room" aria-hidden>
+          Tomorrow: 8 words come back, and a new story.
+        </p>
+      ) : null}
       {state.skipped > 0 ? (
         <p className="ld-small">
           {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
@@ -154,41 +220,35 @@ export function DaySummary({ state, lesson, view, countedNow, onNext }: DaySumma
         </p>
       ) : null}
       <div className="ld-acts" ref={actions}>
+        {/* One element in every state, so that it stays where it is. */}
+        <UpLink to="/" className={button(!!settled && !next && !reading)}>
+          {next ? "Stop here" : "Back to Today"} {settled && !next && !reading ? enter : null}
+        </UpLink>
         {next ? (
-          <>
-            <UpLink to="/" className={button(false)}>
-              Stop here
-            </UpLink>
-            <Link
-              to="/lesson"
-              search={{}}
-              replace
-              className={button(true)}
-              onClick={(e) => {
-                e.preventDefault();
-                onNext();
-              }}
-            >
-              Next lesson {enter}
-            </Link>
-          </>
-        ) : (
-          <>
-            <UpLink to="/" className={button(!reading)}>
-              Back to Today {reading ? null : enter}
-            </UpLink>
-            {reading ? (
-              <Link
-                to="/read/$textId"
-                params={{ textId: reading.text.id }}
-                replace
-                className={button(true)}
-              >
-                {reading.started ? "Continue reading" : "Start reading"} {enter}
-              </Link>
-            ) : null}
-          </>
-        )}
+          <Link
+            to="/lesson"
+            search={{}}
+            replace
+            className={button(true)}
+            onClick={(e) => {
+              e.preventDefault();
+              onNext();
+            }}
+          >
+            Next lesson {enter}
+          </Link>
+        ) : reading ? (
+          <Link
+            to="/read/$textId"
+            params={{ textId: reading.text.id }}
+            replace
+            className={button(true)}
+          >
+            {reading.started ? "Continue reading" : "Start reading"} {enter}
+          </Link>
+        ) : waited ? (
+          <span className="ld-place" aria-hidden />
+        ) : null}
       </div>
       <ul className="k-list">
         {weak ? (

@@ -314,7 +314,7 @@ describe("Practice start view", () => {
     });
     look.observe(document.body, { subtree: true, childList: true, attributes: true });
     // Pressed before the check is done, which takes a second here.
-    const start = await screen.findByRole("button", { name: "Start · 1 word" });
+    const start = await screen.findByRole("button", { name: "Start, 1 word" });
     await userEvent.setup().click(start);
     expect(start).toBeDisabled();
     expect(start.querySelector(".k-spinner")).not.toBeNull();
