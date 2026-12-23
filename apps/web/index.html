@@ -11,10 +11,11 @@
       name="description"
       content="Read Dutch with the words you know: Vuurtoren uses your Anki decks as the record of your vocabulary."
     />
-    <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml" />
-    <link rel="icon" href="/favicon-32.png?v=4" type="image/png" sizes="32x32" />
-    <link rel="icon" href="/favicon-16.png?v=4" type="image/png" sizes="16x16" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
+    <link rel="icon" href="/favicon.svg?v=5" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png?v=5" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/favicon-16.png?v=5" type="image/png" sizes="16x16" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=5" />
+    <link rel="preload" as="image" href="/boot-beam.webp" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- iPhone and iPad: from the Home Screen it opens full screen, drawn under the status bar
          (the layout keeps to the safe areas), named Vuurtoren. -->
@@ -32,154 +33,262 @@
         margin: 0;
         background: #ece5d9;
       }
-      /* The logo draws itself over the app as it starts: base, tower, lamp, beam, then the lines.
-         Once the app is on screen it drifts into the sidebar's logo, or fades on a phone
-         (src/bootSplash.ts). */
+      /* The lighthouse draws itself, its lamp lights, and it goes once the app is on screen
+         (src/bootSplash.ts). It is the first picture of the intro, in the same place, since the
+         intro takes over from it: src/screens/intro/ has the same rules and numbers, and
+         src/bootSplash.test.ts compares them. */
+      /* The two words, with only their letters: the app's own fonts are not there yet. */
+      @font-face {
+        font-family: "Boot Title";
+        font-weight: 700;
+        font-display: block;
+        src: url("data:font/woff2;base64,d09GMgABAAAAAAOEAA4AAAAABigAAAMzAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbgi4cKgZgAFQRCAqENINkATYCJAMgCxIABCAFBgcgG80EIC4G7Bb51CY2sRhbHIq8+TLzfixuw3jof03eO7MbOMlnohIpBHZ1NYpJVQHQM2Bc3kMeKCX3rTIuwSGJafFF6PN/7u+ezipBbEabjobVPzDreBVFFcD/0DX1I61K6Mj+gV8kKUr0KRJAci02gbXYfGA63eahj+AxzLUKpFsW6AFIIbSEQMcE8+SGkKgkcM/Ib6oBVw3lLxCnFzfUgI5AqKW21HEAwQA1GkaZY5kNghCFSgu1CpIcUib9Bm6g8dV0HjKuMIeWFmhoqMsEjGXLWMauXPp/lM3R8YM+QPmVnyg//aF8y4fy0HMQseV0jUpqaAoabEihEnE9MPMkU0h5CofrHJrHaJC3kSOA7XazcTwcwpPsNht1nbJGAMDaA1EJOHdIc7X9u1PfQt0DArJnPgDG6IlEhQEqgQFqa0APbal2SLFaDZpLCLgGavqsvPjJD77/fQKaIcpf7wZsgz6AvAR+4jA1IISQdkl76hA+TzpcwcphZbNyWVn5EzMwce2c6d4+vfjAiYTCqJ3ZZee2zr1rpqzbI9cSD27VRLNbRVf3eWkJ2amuncmgQeAO231/wzWT+0O395/i2sijOol8VDj8gZVwJxiTI0J0DrMOXLVuo6vjmoS+PRK90E6+bZZBPv/nZ95cF6zUic4zk/tvP7n/SUvuuSU//umihT39iwxDAg0L/HwMywKi8s19vLNMvKM1daTwDbI7lGh6mirAT99kbPR2t6TwWG9Nzegp5nJlk8XGHli3+vKiJ9mXZ+8IM3LIzOkdZ+7JA/ZRtuZxynj7X7N7xrT5BHZmZgW1t3lFx7R5B3VkZQd3tHuGVJgGKsOcXNVR7ZbGiapQl+TAVAT83/uSI7YVYJwYYurE8LttPLJx6ml2nkFg3r+6eyQhq+R5R9Y6XX++uBuR0DxkvjYabSByvbjpK2e/9Dw2u6vPuLfnDusIO/XEu7x1tM+7F310wQvsdzN2BRkBrkZAWPfM9u3venv91q6qL+Gzntt3gC/2vHGHXuWe95AHQFOC4GNm+ZyA0odG8AChnfdi6w/tl8EwzlYEZD6M4xDrYhq98ix4CLRNlSBAb6pYFds8")
+          format("woff2");
+      }
+      @font-face {
+        font-family: "Boot Sub";
+        font-weight: 600;
+        font-display: block;
+        src: url("data:font/woff2;base64,d09GMgABAAAAAARIAA8AAAAAB4gAAAP0AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhwbgiYcKgZgAFQRCAqGaIVwATYCJAMwCxoABCAFBgcgDAcb7gUojsQ4FvIPlYkQPBCe9W/SSTdrqSeoPZP9Atv/ALCcDy6nv3k0dUyjTO+awxZNemsOS4sSLpA9KJDAoizxBALw3nSEPjEKQcScE9tAdkU/FQHYAQAKCgKJQI8NAgHYkEdHZFlFXRs+fSaNHkrEgNH9hhAxtNfY4UQgASyWBKI1gjKk3+jhOFyWboAAWvmKAomChkBDwYgElrMfDSvI+gFcAKTl2wDLD34uTkPKxQrWqCjoAGHSVqMCmwi60UvqHbvSRRCF4nfYD+fVM/2o/E/piApqqnwCbBQWyhOOKNtKUXWAMqWbntTSWt/Kdfoxzur6/y6gvaesBgSA7K6+BIKw23KjDnBDh4BGSRFgh5Z+Rz8GMZQRjLMI+jEAjRjzsdlko/XWJMBSICyWHGUCO9LLZ9+Q6ZYAdq6IXwn5hXTANBEV4eQppZNTnBRT7YYtfP1tYXrnDdtFr9FWcBLObabXX7dZaDaDUYfH6jfeSGw3m82jFmLS0OGArhbC5jBpA3H6jdp4W2GrGc3m7kMhkYJYPETaTbGXNr0S0k41dZjZWttrUyZ1rzDWWxjfNBvAP+xtB3pMss9wJ9rbTnoRI+3t5z0YzeYpOIgu9prxhe2ie5Htp5f0iRRJqPbSWAZlSrPpbDvgW5iGiOH/PsHjwM9LZopjR4y6b1du73++eOmCJvOqlpUnnCelds9eOrrRYJjQVDC3dfLgyhWmakN216DSIofvk3w6meberGHIhbl3S6eP9a1+pyGgoHhgTPOkFSMnvvKIrG6bmt3L+Hzi5J/Onp/y3/NZpj4zimu7ZjpcsPRaM+/mN91Xr2sf15S/YcjgvK3jOho6ju+au7X/gLwN49tYsnSZRH3JfN+E5WeWLxhzuFf3S/PuqdtGjpnRv3xIbv5oFnaX3fH67CXqS/+24R67flg+Uzl8dKb8Ydmu3QxE5OhhFYzqXS+7TOyVs6f/AACIdekyXuF3D+wPx7uQ5GG6Uz19iUvfn+M9WsY29eg5si47qbqgzulq1JbgTZumDBy17mHr3BlnK0ca3Q1fxMf0aerSOrwqO7m6sM35SuTW4A1rxg+etP3NzkT92v3xlMdbrWV8flauy37XqPuHO9lE7zi0bTWafQH15bn3JD32kbwxTcvU7n8orm4JK84tw7nvvwUdW3PyOrYUFLJIbi68JvoIVECP7e9oAONA7NZ7T/gRAUhKtv/4Zpcejnm/aToNgI/Hz1sO8EXTk6W4/V8h5+q9AR0KAAK+aVQt8hAtwzTIY2ffIKrkJTqpgk7ycxYqXoxj1MKo/MDI70dH5RVujhww45/WZKDgNCAglyrTo5uI/89wBMo/LyxzLpcAAA==")
+          format("woff2");
+      }
       .boot {
+        --tower-h: 36%;
+        --foot: 60%;
+        --name-gap: 30px;
+        --boot-paper: #ece5d9;
+        --ink: #2e2721;
+        --accent: #8f5a1f;
+        --sheet: #f7f2ea;
+        --tower: #5b4636;
+        --surface-2: #e5ddcf;
+        --glass: #ded6cd;
         position: fixed;
         inset: 0;
         z-index: 1000;
+        overflow: hidden;
         pointer-events: none;
-        display: grid;
-        place-items: center;
       }
-      /* The background is its own layer: fading its opacity (not the colour) stays smooth while
+      @media (min-width: 761px) and (min-aspect-ratio: 1001/1000) {
+        .boot {
+          --tower-h: 50%;
+          --foot: 68%;
+          --name-gap: 26px;
+        }
+      }
+      /* The background is its own layer: fading its opacity (not the color) stays smooth while
          the app renders under it. */
-      .boot-bg {
+      .boot-bg,
+      .boot-pic {
         position: absolute;
         inset: 0;
-        background: #ece5d9;
+      }
+      .boot-bg {
+        background: var(--boot-paper);
         will-change: opacity;
       }
-      /* The drawing waits for the first frame (public/boot.js adds .boot-go). */
-      html:not(.boot-go) .boot .p {
-        animation-play-state: paused;
-      }
-      /* The logo is drawn from plain boxes, not SVG shapes: browsers animate the transform and
-         opacity of boxes on the GPU, so the drawing stays smooth while the app starts on the
-         main thread (SVG shapes would wait for it and stutter). One unit = 1/64 of the logo. */
-      .boot .logo {
-        --u: calc(min(56vmin, 360px) / 64);
-        position: relative;
-        width: calc(var(--u) * 64);
-        height: calc(var(--u) * 64);
-      }
-      .boot .p {
+      /* The drawing is 40 x 72 units, its foot at 71.5 and the center of its lamp at 16.9. */
+      .boot-stand {
         position: absolute;
-        will-change: transform, opacity;
-        animation: boot-draw 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+        left: 0;
+        right: 0;
+        top: calc(var(--foot) - var(--tower-h) * 71.5 / 72);
+        height: var(--tower-h);
+        display: flex;
+        justify-content: center;
       }
-      .boot .base {
-        left: calc(var(--u) * 3);
-        top: calc(var(--u) * 57);
-        width: calc(var(--u) * 26);
-        height: calc(var(--u) * 3.5);
-        border-radius: calc(var(--u) * 1.2);
-        transform-origin: center;
-        --from: scaleX(0);
-        animation-delay: 70ms;
+      .boot .logo {
+        position: relative;
+        flex: none;
+        height: 100%;
+        aspect-ratio: 40 / 72;
+        will-change: transform;
       }
-      .boot .tower {
-        left: calc(var(--u) * 5.5);
-        top: calc(var(--u) * 24);
-        width: calc(var(--u) * 21);
-        height: calc(var(--u) * 33);
-        border-radius: calc(var(--u) * 0);
-        transform-origin: bottom;
-        --from: scaleY(0);
-        animation-delay: 270ms;
-        animation-duration: 860ms;
+      .boot .tw-d {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        overflow: visible;
       }
-      .boot .house {
-        left: calc(var(--u) * 10);
-        top: calc(var(--u) * 8);
-        width: calc(var(--u) * 12);
-        height: calc(var(--u) * 13);
-        border-radius: calc(var(--u) * 2.5);
-        transform-origin: bottom;
-        --from: scaleY(0);
-        animation-delay: 960ms;
+      /* boot-beam.webp is the picture that beamPicture() in src/screens/intro/paint.ts makes,
+         without its noise. */
+      .boot-beam {
+        position: absolute;
+        left: 50%;
+        top: calc(var(--foot) - var(--tower-h) * 54.6 / 72);
+        width: 80%;
+        max-width: none;
+        height: auto;
+        aspect-ratio: 640 / 400;
+        transform: translateY(-50%);
+        opacity: 0.8;
       }
-      .boot .lamp {
-        left: calc(var(--u) * 13);
-        top: calc(var(--u) * 11);
-        width: calc(var(--u) * 6);
-        height: calc(var(--u) * 7);
-        border-radius: calc(var(--u) * 1.2);
-        transform-origin: center;
-        --from: scale(0);
-        animation-delay: 1300ms;
+      /* The light around the lamp, 30 units across. */
+      .boot-glow {
+        position: absolute;
+        left: 12.5%;
+        top: calc(100% * 1.9 / 72);
+        width: 75%;
+        height: calc(100% * 30 / 72);
+        opacity: 0.5;
+        background: radial-gradient(
+          closest-side,
+          rgb(255 226 170 / 0.95),
+          rgb(255 206 122 / 0.5) 22%,
+          rgb(255 196 106 / 0.16) 55%,
+          transparent
+        );
       }
-      .boot .beam {
-        left: calc(var(--u) * 25);
-        top: calc(var(--u) * 11.5);
-        width: calc(var(--u) * 35);
-        height: calc(var(--u) * 6);
-        border-radius: calc(var(--u) * 3);
-        transform-origin: left;
-        --from: scaleX(0);
-        /* Drawn, and when the start takes long the light goes slowly down and up until it is done. */
-        animation-name: boot-draw, boot-light;
-        animation-delay: 1570ms, 3600ms;
-        animation-duration: 740ms, 3200ms;
-        animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1), ease-in-out;
-        animation-iteration-count: 1, infinite;
+      .boot-name {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc(var(--foot) + var(--name-gap));
+        margin: 0;
+        text-align: center;
       }
-      .boot .l1 {
-        left: calc(var(--u) * 32);
-        top: calc(var(--u) * 28);
-        width: calc(var(--u) * 28);
-        height: calc(var(--u) * 3.5);
-        border-radius: calc(var(--u) * 1.75);
-        transform-origin: left;
-        --from: scaleX(0);
-        animation-delay: 2050ms;
+      .boot-name b {
+        display: block;
+        font:
+          700 30px/1 "Boot Title",
+          sans-serif;
+        letter-spacing: -0.02em;
+        color: var(--ink);
       }
-      .boot .l2 {
-        left: calc(var(--u) * 32);
-        top: calc(var(--u) * 37);
-        width: calc(var(--u) * 10);
-        height: calc(var(--u) * 3.5);
-        border-radius: calc(var(--u) * 1.75);
-        transform-origin: left;
-        --from: scaleX(0);
-        animation-delay: 2210ms;
+      .boot-name i {
+        display: block;
+        margin-top: 10px;
+        font:
+          600 12px/1.2 "Boot Sub",
+          sans-serif;
+        letter-spacing: normal;
+        color: var(--accent);
       }
-      .boot .l3 {
-        left: calc(var(--u) * 44.5);
-        top: calc(var(--u) * 36);
-        width: calc(var(--u) * 15.5);
-        height: calc(var(--u) * 5.5);
-        border-radius: calc(var(--u) * 2.75);
-        transform-origin: left;
-        --from: scaleX(0);
-        animation-delay: 2350ms;
+      .boot .lh-rock {
+        fill: var(--surface-2);
+        stroke: var(--tower);
+        stroke-width: 1.2;
+        stroke-linejoin: round;
       }
-      .boot .l4 {
-        left: calc(var(--u) * 32);
-        top: calc(var(--u) * 46);
-        width: calc(var(--u) * 23);
-        height: calc(var(--u) * 3.5);
-        border-radius: calc(var(--u) * 1.75);
-        transform-origin: left;
-        --from: scaleX(0);
-        animation-delay: 2480ms;
+      .boot .lh-hatch {
+        fill: none;
+        stroke: var(--tower);
+        stroke-width: 0.8;
+        opacity: 0.55;
+        stroke-linecap: round;
       }
-      /* The tower narrows to the top: x 9–23 at the top, 5.5–26.5 at the bottom. */
-      .boot .tower {
-        clip-path: polygon(16.667% 0, 83.333% 0, 100% 100%, 0 100%);
+      .boot .lh-body {
+        fill: var(--sheet);
+        stroke: var(--tower);
+        stroke-width: 1.4;
+        stroke-linejoin: round;
       }
-      /* A later start: every part lands on its last frame at once, and the logo fades in. */
-      html.boot-seen .boot .p {
-        animation-duration: 1ms !important;
-        animation-delay: 0s !important;
+      .boot .lh-band,
+      .boot .lh-ink {
+        fill: var(--tower);
       }
-      html.boot-seen .boot .beam {
-        animation-duration: 1ms, 3200ms !important;
-        animation-delay: 0s, 1000ms !important;
+      .boot .lh-line {
+        fill: none;
+        stroke: var(--tower);
+        stroke-width: 1.2;
+        stroke-linecap: round;
       }
-      html.boot-seen .boot .logo {
-        animation: boot-in 220ms ease-out both;
+      .boot .lh-rail {
+        fill: none;
+        stroke: var(--tower);
+        stroke-width: 1;
+        stroke-linecap: square;
+      }
+      .boot .lh-fire {
+        fill: #f0a848;
+      }
+      .boot .lh-core {
+        fill: #fff3d4;
+      }
+      /* First the lines, then the fills. --a is when a line or a fill begins. */
+      .boot .ln {
+        stroke-dasharray: 1;
+        animation:
+          boot-line 720ms cubic-bezier(0.5, 0, 0.2, 1) both,
+          boot-fill 400ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        animation-delay: var(--a), calc(var(--a) + 430ms);
+      }
+      .boot .fl {
+        animation: boot-wipe 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both;
+      }
+      .boot .up {
+        animation: boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both;
+      }
+      .boot-name b {
+        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 600ms both;
+      }
+      .boot-name i {
+        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 1150ms both;
+      }
+      /* The lamp lights. The curve of the light is the intro's spring. */
+      .boot .lh-fire {
+        animation:
+          boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both,
+          boot-lamp 450ms ease 1100ms both;
+      }
+      .boot .lh-core {
+        animation: boot-light 260ms ease 1100ms both;
+      }
+      .boot-beam,
+      .boot-glow {
+        /* When the start takes long, the light goes slowly down and up until the app is there. */
+        animation:
+          boot-light 800ms cubic-bezier(0.28, 0.24, 0.2, 0.8) 1100ms both,
+          boot-wait 3200ms ease-in-out 3600ms infinite;
+      }
+      @keyframes boot-line {
+        from {
+          stroke-dashoffset: 1;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes boot-fill {
+        from {
+          fill-opacity: 0;
+        }
+      }
+      @keyframes boot-wipe {
+        from {
+          clip-path: inset(0 100% 0 0);
+        }
+        to {
+          clip-path: inset(0);
+        }
+      }
+      @keyframes boot-up {
+        from {
+          opacity: 0;
+          transform: translateY(1.6px);
+        }
+      }
+      @keyframes boot-show {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+      }
+      @keyframes boot-lamp {
+        from {
+          fill: var(--glass);
+        }
+      }
+      @keyframes boot-light {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes boot-wait {
+        50% {
+          opacity: 0.25;
+        }
       }
       @keyframes boot-in {
         from {
@@ -187,55 +296,41 @@
           transform: scale(0.97);
         }
       }
-      @keyframes boot-draw {
-        from {
-          transform: var(--from);
-          opacity: 0;
-        }
+      /* The drawing waits for the first frame (public/boot.js adds .boot-go). */
+      html:not(.boot-go) .boot-pic * {
+        animation-play-state: paused;
       }
-      @keyframes boot-light {
-        50% {
-          opacity: 0.25;
-        }
+      /* A later start: the finished picture, which fades in. */
+      html.boot-seen .boot-pic * {
+        animation: none;
+        stroke-dasharray: none;
       }
-      .boot .r {
-        background: #8f5a1f;
+      html.boot-seen .boot-pic .boot-beam,
+      html.boot-seen .boot-pic .boot-glow {
+        animation: boot-wait 3200ms ease-in-out 1000ms infinite;
       }
-      .boot .k {
-        background: #2e2721;
-      }
-      .boot .faint {
-        opacity: 0.3;
-      }
-      @keyframes boot-draw-faint {
-        from {
-          transform: var(--from);
-          opacity: 0;
-        }
-        to {
-          opacity: 0.3;
-        }
-      }
-      .boot .faint.p {
-        animation-name: boot-draw-faint;
+      html.boot-seen .boot-pic {
+        animation: boot-in 220ms ease-out both;
       }
       @media (prefers-color-scheme: dark) {
         :where(html:not([data-theme="light"]), html:not([data-theme="light"]) body) {
           background: #151210;
         }
-        html:not([data-theme="light"]) .boot-bg {
-          background: #151210;
-        }
-        html:not([data-theme="light"]) .boot .r {
-          background: #c99a5b;
-        }
-        html:not([data-theme="light"]) .boot .k {
-          background: #d6cdbf;
+        html:not([data-theme="light"]) .boot {
+          --boot-paper: #151210;
+          --ink: #ece2d1;
+          --accent: #d9a55f;
+          --sheet: #d3c3a9;
+          --tower: #735744;
+          --surface-2: #a8947b;
+          --glass: #6b594a;
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot .p {
-          animation: none;
+        .boot .boot-pic,
+        .boot .boot-pic * {
+          animation: none !important;
+          stroke-dasharray: none;
         }
       }
     </style>
@@ -243,20 +338,19 @@
   <body>
     <div class="boot" id="boot" role="status" aria-label="Vuurtoren is loading">
       <div class="boot-bg" aria-hidden="true"></div>
-      <div class="logo" aria-hidden="true">
-        <i class="k p base"></i>
-        <i class="k p tower"></i>
-        <i class="k p house"></i>
-        <i class="r p lamp"></i>
-        <i class="r p beam"></i>
-        <i class="k faint p l1"></i>
-        <i class="k faint p l2"></i>
-        <i class="r p l3"></i>
-        <i class="k faint p l4"></i>
+      <div class="boot-pic" aria-hidden="true">
+        <img class="boot-beam" src="/boot-beam.webp" alt="" />
+        <div class="boot-stand">
+          <div class="logo">
+            <!-- TOWER_DAY of src/screens/intro/art.ts (vite.config.ts) -->
+            <div class="boot-glow"></div>
+          </div>
+        </div>
+        <p class="boot-name"><b lang="nl">Vuurtoren</b><i>lighthouse</i></p>
       </div>
     </div>
     <div id="root"></div>
     <script src="/boot.js"></script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/start.ts"></script>
   </body>
 </html>

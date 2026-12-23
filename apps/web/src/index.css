@@ -1834,9 +1834,6 @@
   text-align: center;
   margin-bottom: 12px;
 }
-.signin-brand .k-logo-mark {
-  color: var(--ink);
-}
 .signin-card {
   background: var(--surface);
   border: 1px solid var(--hairline);

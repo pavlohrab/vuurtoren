@@ -145,11 +145,13 @@ Decided for the Today and route redesign and not built yet.
 
 ## Logo
 
-The **lighthouse**: a small tower whose beam is an `--accent` highlight bar, beside three lines of text in which one word is lit the same way. The reader does the same thing: it lights up the few words worth learning now.
+The **lighthouse**: a striped tower with a lit lantern under a small roof, on a base, and a beam to the right. It is the icon everywhere and the mark inside the app.
 
-- Component: `Logo` (mark + "vuurtoren" wordmark, Literata 500, as outlined paths) and `LogoMark` from `@app/ui`. `variant="mark"` for the mark alone. The tower and text lines use `currentColor` (`--ink`), the lantern, beam and lit word `--accent`; the plain text lines are `--ink` at 30% opacity.
-- One 64 grid for every size (paths in `Logo.tsx`): lantern x 10–22, y 8–21; beam x 25–60, y 11.5–17.5; tower x 5.5–26.5, y 24–57 on a base at y 57–60.5; text lines at y 28, 37 and 46, the lit word x 44.5–60, y 36–41.5.
-- Icons (favicon, PWA, desktop) put the mark on a `#f6f0e6` paper tile, which stays readable at 16px on light and dark tab bars.
+- One drawing, `scripts/icons/art.mjs`, on a 108 grid as Android's adaptive icon. Everything but the beam is inside the circle of 66 in its middle, so no launcher cuts the tower.
+- `node scripts/icons/make.mjs` draws every icon file from it, `packages/ui/src/logoArt.ts` included, and writes their hashes to `made.json`, which `iconFiles.test.ts` checks. `--check` draws again and compares, and `--play <folder>` makes the store page's image. Never run `tauri icon` or `tauri android init`, because they write their own icons over ours.
+- Component: `Logo` (mark + "vuurtoren" wordmark, Literata 500, as outlined paths) and `LogoMark` from `@app/ui`. `variant="mark"` for the mark alone. The wordmark uses `currentColor`.
+- Colors, as ink, wall, fire and beam: paper `#4a382b`, `#fffaf0`, `#e79a3c`, `#e79a3c`, and night `#8a6a50`, `#f3e9d8`, `#ffcc76`, `#f0aa4c`. In the app they are `--logo-*` in `logo.css`, with the night ones where the app is dark.
+- Icons put the mark on a paper tile (`#f3ead9`). The paper icon is the main one. The browser tab has its own drawing on a 16 grid, so it stays sharp at 16 px.
 - `ProgressRing` (12 o'clock, counter-clockwise, round caps) is for data, not branding: its fill is `--known`.
 
 ## Layout & composition

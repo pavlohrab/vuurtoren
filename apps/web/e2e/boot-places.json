@@ -1,0 +1,117 @@
+{
+  "412x892": {
+    "lamp": {
+      "x": 206,
+      "y": 291.68
+    },
+    "foot": {
+      "left": 123.49,
+      "right": 288.51,
+      "y": 535.2
+    },
+    "vuurtoren": {
+      "left": 133.69,
+      "top": 562.19,
+      "width": 144.61,
+      "height": 36
+    },
+    "lighthouse": {
+      "left": 176,
+      "top": 604.19,
+      "width": 60,
+      "height": 15
+    }
+  },
+  "360x780": {
+    "lamp": {
+      "x": 180,
+      "y": 255.06
+    },
+    "foot": {
+      "left": 107.85,
+      "right": 252.15,
+      "y": 468
+    },
+    "vuurtoren": {
+      "left": 107.69,
+      "top": 495,
+      "width": 144.61,
+      "height": 36
+    },
+    "lighthouse": {
+      "left": 150,
+      "top": 537,
+      "width": 60,
+      "height": 15
+    }
+  },
+  "320x640": {
+    "lamp": {
+      "x": 160,
+      "y": 209.28
+    },
+    "foot": {
+      "left": 100.8,
+      "right": 219.2,
+      "y": 384
+    },
+    "vuurtoren": {
+      "left": 87.69,
+      "top": 411,
+      "width": 144.61,
+      "height": 36
+    },
+    "lighthouse": {
+      "left": 130,
+      "top": 453,
+      "width": 60,
+      "height": 15
+    }
+  },
+  "915x412": {
+    "lamp": {
+      "x": 457.5,
+      "y": 123.94
+    },
+    "foot": {
+      "left": 404.57,
+      "right": 510.43,
+      "y": 280.16
+    },
+    "vuurtoren": {
+      "left": 385.19,
+      "top": 303.16,
+      "width": 144.61,
+      "height": 36
+    },
+    "lighthouse": {
+      "left": 427.5,
+      "top": 345.16,
+      "width": 60,
+      "height": 15
+    }
+  },
+  "1280x760": {
+    "lamp": {
+      "x": 640,
+      "y": 228.63
+    },
+    "foot": {
+      "left": 542.36,
+      "right": 737.64,
+      "y": 516.8
+    },
+    "vuurtoren": {
+      "left": 567.69,
+      "top": 539.8,
+      "width": 144.61,
+      "height": 36
+    },
+    "lighthouse": {
+      "left": 610,
+      "top": 581.8,
+      "width": 60,
+      "height": 15
+    }
+  }
+}

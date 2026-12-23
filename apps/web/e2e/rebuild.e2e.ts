@@ -91,7 +91,7 @@ test("the page goes on while the tables are made again, and its light moves", as
   await inTheMiddle(page);
   const seen = await page.evaluate(async () => {
     const w = window as unknown as TestWindow;
-    const beam = document.querySelector("#boot .beam")!;
+    const beam = document.querySelector("#boot .boot-beam")!;
     const light: number[] = [];
     while (w.replay === "running") {
       await new Promise(requestAnimationFrame);
@@ -100,8 +100,9 @@ test("the page goes on while the tables are made again, and its light moves", as
     return { frames: light.length, low: Math.min(...light), high: Math.max(...light) };
   });
   expect(seen.frames).toBeGreaterThan(20);
-  expect(seen.high).toBeGreaterThan(0.9);
-  expect(seen.low).toBeLessThan(0.7);
+  // The beam's full light is 0.8 in the mock.
+  expect(seen.high).toBeGreaterThan(0.9 * 0.8);
+  expect(seen.low).toBeLessThan(0.7 * 0.8);
   await expectWhole(page);
 });
 
