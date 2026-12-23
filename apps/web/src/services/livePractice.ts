@@ -48,6 +48,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
+import { withoutMerged } from "./liveLearner.js";
 import { knownCredit, missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
@@ -1168,7 +1169,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // A beginner gets no perfect or past-tense exercises (fewer than 800 words known). A word
     // counts once, by its strongest meaning.
     let knownCount = 0;
-    for (const k of wordKnowledge(model).values()) if (k.state === "known") knownCount++;
+    for (const k of wordKnowledge(withoutMerged(model, await repo.nativeWordsNow(lang))).values())
+      if (k.state === "known") knownCount++;
     const beginner = knownCount < BEGINNER_KNOWN;
     // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
     const planDay = plan !== undefined || held !== null;

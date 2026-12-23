@@ -25,6 +25,14 @@ interface Cached<T> {
   value: Promise<T>;
 }
 
+/**
+ * The model to count words in: without the names that were merged into another word. The model
+ * itself keeps both, since the reader colors the old name too.
+ */
+export function withoutMerged(m: LearnerModel, moved: ReadonlyMap<string, string>): LearnerModel {
+  return moved.size ? new Map([...m].filter(([key]) => !moved.has(key))) : m;
+}
+
 export function createLearnerCache(repo: VuurtorenRepository, lang: () => Promise<string>) {
   // Bumped whenever the learner model changes, so cached plans are recomputed.
   let version = 0;
@@ -56,9 +64,14 @@ export function createLearnerCache(repo: VuurtorenRepository, lang: () => Promis
     return staircaseCache.value;
   }
 
+  async function counted(): Promise<LearnerModel> {
+    const l = await lang();
+    return withoutMerged(await model(), await repo.nativeWordsNow(l));
+  }
+
   async function summary(): Promise<LearnerSummary> {
     const l = await lang();
-    const m = await model();
+    const m = await counted();
     const counts = summarizeModel(m);
     const snap = await repo.lastSnapshot(l);
     const native = profileMode(await repo.languageProfile(l)) === "native";
@@ -76,6 +89,7 @@ export function createLearnerCache(repo: VuurtorenRepository, lang: () => Promis
 
   return {
     model,
+    counted,
     staircase,
     summary,
     /** The current version; a plan computed with an older one is stale. */

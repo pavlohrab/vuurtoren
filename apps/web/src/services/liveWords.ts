@@ -1069,7 +1069,14 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     async words(opts = {}) {
       const l = await lang();
-      if (!opts.keys) return repo.words(l, opts);
+      // A merged word is one row, under the name that stayed.
+      const moved = await repo.nativeWordsNow(l);
+      if (!opts.keys) {
+        if (!moved.size) return repo.words(l, opts);
+        const { limit, offset = 0, ...q } = opts;
+        const all = (await repo.words(l, q)).filter((w) => !moved.has(w.key));
+        return all.slice(offset, limit === undefined ? undefined : offset + limit);
+      }
       // Read only these words, not the whole table (Words' level progress asked for ~5,000 starter
       // keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
@@ -1077,7 +1084,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const found = await repo.wordsByKeys(l, keys);
       if (opts.withMeanings) found.push(...(await repo.meaningWords(l, keys)));
       const rows = found.filter(
-        (w) => (!state || w.state === state) && (!prefix || w.key.toLowerCase().startsWith(prefix)),
+        (w) =>
+          !moved.has(w.key) &&
+          (!state || w.state === state) &&
+          (!prefix || w.key.toLowerCase().startsWith(prefix)),
       );
       return rows.slice(offset, limit === undefined ? undefined : offset + limit);
     },
@@ -1111,7 +1121,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const rows = await repo.words(await lang());
+      const l = await lang();
+      const [all, moved] = await Promise.all([repo.words(l), repo.nativeWordsNow(l)]);
+      const rows = all.filter((w) => !moved.has(w.key));
       return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
     },
 
