@@ -276,7 +276,7 @@
   text-align: center;
   vertical-align: baseline;
 }
-:root .k-lesson /* With the focus, a 2 px frame stands in place of the line, so the field keeps its size. */
+/* With the focus, a 2 px frame stands in place of the line, so the field keeps its size. */
 :root .k-lesson .ex-input.ex-blank-field:focus {
   border-bottom-color: transparent;
   outline: 2px solid var(--accent);
