@@ -48,6 +48,7 @@ import type {
 import type { GlossEntry } from "@app/nlp-client";
 import type { KeyValueStorage } from "@app/ai";
 import { grammarTopic } from "@app/content";
+import { missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
@@ -2216,6 +2217,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     });
     itemCache.get(lang)!.set(itemId(key, exercise.skill), next);
     ladderCache = null;
+    if (exercise.knownCheck && !exercise.repeat && !checked.correct)
+      await missedCheck(repo, lang, key);
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
     await gradeCard?.().catch((e: unknown) => console.warn("Could not update the card:", e));

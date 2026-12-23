@@ -83,6 +83,20 @@ interface Practiced {
 const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items);
 const topicTitle = (id: string | undefined): string => (id && grammarTopic(id)?.title) || "Grammar";
 
+/** The words marked I know it: each counts as Understand from the mark on (S20). */
+async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+  return new Set((await repo.knownMarks(lang)).map((m) => m.key));
+}
+
+/** A missed check sets the word back to Learning (R14.6). Its card stays as it is. */
+export async function missedCheck(
+  repo: VuurtorenRepository,
+  lang: string,
+  key: string,
+): Promise<void> {
+  await repo.append({ type: "WordStateSet", lang, key, state: "learning" });
+}
+
 export function createLiveToday(deps: LiveTodayDeps) {
   const { repo } = deps;
   const clock = deps.now ?? Date.now;
@@ -206,6 +220,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
           out.items.add(`${p.key}\u0000${p.skill}`);
         const did = [...mine, ...(cardsOf.get(p.key) ?? [])].some(notDue);
         if (did || state.get(p.key) === "ignored") out.items.add(`${p.key}\u0000${p.skill}`);
+      } else if (p.type === "k") {
+        if (state.get(p.key) === "ignored") out.keys.add(p.key);
       } else if (p.type === "n") {
         const did = [...(itemsOfWord.get(p.key) ?? []), ...(cardsOf.get(p.key) ?? [])].some(
           started,
@@ -390,7 +406,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     }, 0);
   }
 
-  return { today, startToday, doneFacts, reviewPlan };
+  return {
+    today,
+    startToday,
+    doneFacts,
+    reviewPlan,
+    knownCredit: (lang: string) => knownCredit(repo, lang),
+  };
 }
 
 /** `p` or the time is up, whichever comes first. A failure is as good as an end. */

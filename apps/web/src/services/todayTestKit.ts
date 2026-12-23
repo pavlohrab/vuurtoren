@@ -374,9 +374,12 @@ export async function answer(
 /** Does one ref of the plan: a word through its lesson, a card or a new word on Review. */
 export async function answerRef(kit: TodayKit, r: ItemRef, correct = true): Promise<void> {
   const p = parseRef(r);
-  if (p.type === "x") {
+  if (p.type === "x" || p.type === "k") {
     const ex = (await kit.services.startToday())!.exercises.find(
-      (e) => !UNGRADED.has(e.kind) && e.key === p.key && e.skill === p.skill,
+      (e) =>
+        !UNGRADED.has(e.kind) &&
+        e.key === p.key &&
+        (p.type === "x" ? e.skill === p.skill : e.knownCheck),
     );
     if (!ex) throw new Error(`No exercise for ${r}`);
     await answer(kit, ex, correct);
