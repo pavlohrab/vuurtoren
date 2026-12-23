@@ -1,5 +1,5 @@
 /** The page and the lesson under the word card's sheet: where they stand while it is open and after. */
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockServices } from "../services/mock.js";
 import { open, word } from "../screens/wordcard/wordCardTestKit.js";
