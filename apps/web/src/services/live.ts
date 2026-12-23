@@ -6,6 +6,7 @@
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
 import { noteSync } from "./syncSeen.js";
+import { carryOver050 } from "./carryOver.js";
 import { type VuurtorenRepository, ensureStartDay } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { normalizeKey, profileMode } from "@app/core";
@@ -411,6 +412,38 @@ export function createLiveServices(
     lanMoved: device.bridge?.lan?.moved ? () => device.bridge!.lan!.moved!() : undefined,
   });
 
+  // 0.4.x's settings are carried over once (carryOver.ts), when the learner is set up and what
+  // the other devices wrote is here. A sync of an earlier run doesn't count: since then another
+  // device may have carried over, and this one writes nothing on top of it.
+  const openedAt = Date.now();
+  let arrive!: () => void;
+  const arrived = new Promise<void>((done) => (arrive = done));
+  let carriedSomething = false;
+  const carrying = carryOver050({
+    settings,
+    stored: config.stored,
+    save: async (s) => {
+      await config.keep050(s);
+      carriedSomething = true;
+    },
+    // localStorage itself where it can be read: 0.4.x's options are there when it is full, too.
+    storage: (options.platform?.storage ?? browserStorage() ?? platform.storage) as Storage,
+    synced: () => arrived,
+  }).catch((e: unknown) => console.warn("Could not carry the settings over:", e));
+  let carried = false;
+  /** True when this call wrote the settings. */
+  const carryOver = async (): Promise<boolean> => {
+    if (carried || !(await studyReady())) return false;
+    if (sync.configured()) {
+      const last = (await sync.services.syncStatus()).last;
+      if (!last || last.at < openedAt) return false;
+    }
+    carried = true;
+    arrive();
+    await carrying;
+    return carriedSomething;
+  };
+
   const services: AppServices = {
     ...profile.services,
     ...library,
@@ -473,7 +506,8 @@ export function createLiveServices(
       if (r.ran && !r.error) noteSync(r.applied);
       // The start day, on the first open. A joining device may get an earlier one by sync first.
       if (!sync.firstSyncPending()) await ensureStartDay(repo, await lang(), Date.now());
-      return r.changed;
+      const wrote = await carryOver();
+      return r.changed || wrote;
     },
   };
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.

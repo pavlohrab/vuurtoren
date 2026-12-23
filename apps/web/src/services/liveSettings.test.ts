@@ -779,24 +779,86 @@ describe("English from AI", () => {
   });
 });
 
+/** A device's settings as the data holds them, by key. */
+function device(data: Record<string, unknown> = {}) {
+  const appended: string[] = [];
+  const repo = {
+    setting: async (key: string) => data[key],
+    append: async (e: { key: string; value: unknown }) => {
+      appended.push(e.key);
+      data[e.key] = e.value;
+    },
+  };
+  const config = createLiveSettings({
+    repo: repo as unknown as VuurtorenRepository,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  return { config, data, appended };
+}
+
 describe("the limits of 0.4.x", () => {
   it("a save keeps them in the data", async () => {
-    let stored: unknown = { reviewsPerDay: 60, newWordsPerDay: 15 };
-    const config = createLiveSettings({
-      repo: {
-        setting: async () => stored,
-        append: async (e: { key: string; value: unknown }) => {
-          if (e.key === "settings") stored = e.value;
-        },
-      } as unknown as VuurtorenRepository,
-      platform: {
-        fetch: (async () => new Response("{}")) as unknown as typeof fetch,
-        storage: { getItem: () => null, setItem: () => undefined } as never,
-      },
-      changed: () => undefined,
+    const d = device({ settings: { reviewsPerDay: 60, newWordsPerDay: 15 } });
+    await d.config.services.saveSettings({ lessonSize: 15, help: 0.5 });
+    expect(d.data.settings).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15 });
+    expect(d.data.settings050).toEqual({ lessonSize: 15 });
+  });
+
+  it("a save makes up no number of new words", async () => {
+    const d = device();
+    // Settings saves the whole object, defaults and all.
+    await d.config.services.saveSettings({ ...(await d.config.settings()), theme: "dark" });
+    expect(d.data.settings).not.toHaveProperty("newWordsPerDay");
+    expect(d.data.settings).not.toHaveProperty("minutesPerDay");
+    expect(d.data).not.toHaveProperty("settings050");
+  });
+
+  it("a number of new words that was chosen is kept", async () => {
+    const d = device();
+    await d.config.services.saveSettings({ newWordsPerDay: 5 });
+    await d.config.services.saveSettings({ help: 0.5 });
+    expect(d.data.settings).toMatchObject({ newWordsPerDay: 5, help: 0.5 });
+  });
+});
+
+describe("what 0.5.0 keeps apart from 0.4.x", () => {
+  it("a 0.4.x save with a copy from before the update leaves the 45 minutes", async () => {
+    const d = device({ settings: { newWordsPerDay: 20 } });
+    const copy = { newWordsPerDay: 20, theme: "dark" };
+    await d.config.services.saveSettings({ minutesPerDay: 45, daysInARow: false });
+    expect(d.appended).toEqual(["settings050"]);
+    d.data.settings = copy;
+    d.config.invalidate();
+    expect(await d.config.settings()).toMatchObject({
+      minutesPerDay: 45,
+      daysInARow: false,
+      theme: "dark",
     });
-    await config.services.saveSettings({ lessonSize: 15 });
-    expect(stored).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15, lessonSize: 15 });
+  });
+
+  it("one change keeps the others", async () => {
+    const d = device({ settings050: { minutesPerDay: 45 } });
+    await d.config.services.saveSettings({ lessonSize: 5 });
+    expect(d.data.settings050).toEqual({ minutesPerDay: 45, lessonSize: 5 });
+  });
+
+  it("gives what is in the data without the defaults", async () => {
+    const d = device({ settings: { newWordsPerDay: 5 }, settings050: { lessonSize: 15 } });
+    expect(await d.config.stored()).toEqual({ newWordsPerDay: 5, lessonSize: 15 });
+    expect(await device().config.stored()).toEqual({});
+  });
+
+  it("the note about the minutes shows until it is seen", async () => {
+    const d = device();
+    await d.config.keep050({ minutesPerDay: 45, minutesNotice: "open" });
+    expect(await d.config.services.minutesNotice()).toBe(45);
+    await d.config.services.minutesNoticeSeen();
+    expect(await d.config.services.minutesNotice()).toBeNull();
+    expect(d.data.settings050).toEqual({ minutesPerDay: 45, minutesNotice: "seen" });
   });
 });
 

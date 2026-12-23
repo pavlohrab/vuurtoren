@@ -4028,3 +4028,49 @@ describe("the start day on the first open (S29b)", () => {
     expect(await repo.startDay("nl")).toBeNull();
   });
 });
+
+describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
+  const open = async (stored: Record<string, string> = {}) => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "d" });
+    repoToClose = repo;
+    await repo.append({ type: "SettingChanged", key: "settings", value: { newWordsPerDay: 20 } });
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "native"),
+    });
+    const m = new Map(Object.entries({ "vuurtoren.practice.options": '{"size":15}', ...stored }));
+    const services = createLiveServices(repo, {
+      platform: {
+        fetch: () => Promise.reject(new TypeError("offline")),
+        storage: {
+          getItem: (k) => m.get(k) ?? null,
+          setItem: (k, v) => void m.set(k, v),
+          removeItem: (k) => void m.delete(k),
+        },
+      },
+    });
+    return { repo, services };
+  };
+
+  it("writes them once, and says the data changed", async () => {
+    const { repo, services } = await open();
+    expect(await services.autoSync!("start")).toBe(true);
+    expect(await services.getSettings()).toMatchObject({ minutesPerDay: 45, lessonSize: 15 });
+    expect(await services.minutesNotice()).toBe(45);
+    expect(await services.autoSync!("timer")).toBe(false);
+    expect(await repo.setting("settings")).toEqual({ newWordsPerDay: 20 });
+  });
+
+  it("waits for a sync of this run, also on a device that synced before", async () => {
+    const saved = {
+      place: { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" },
+      deviceName: "Phone",
+      last: { at: 1000, sent: 0, received: 0 },
+      error: null,
+      devices: [],
+    };
+    const { repo, services } = await open({ "vuurtoren.sync": JSON.stringify(saved) });
+    await services.autoSync!("start");
+    expect(await repo.setting("settings050")).toBeUndefined();
+  });
+});

@@ -26,6 +26,7 @@ import {
   SCAN_WORDS_NO_SCANS_COMPUTER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
+import { minutesOf } from "./todayInput.js";
 import type {
   AnkiStatus,
   AppServices,
@@ -39,6 +40,13 @@ import type {
 import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
+
+/**
+ * The settings 0.5.0 added are under a key of their own: 0.4.x writes the whole `settings` object
+ * from the copy it holds, which would take them away.
+ */
+const KEY_050 = "settings050";
+const KEYS_050 = ["lessonSize", "minutesPerDay", "daysInARow", "minutesNotice"] as const;
 
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
@@ -259,7 +267,8 @@ export function createLiveSettings({
       if (rest.grammarMarks === undefined && rest.grammarSpotlights === true)
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
-      cache = { ...DEFAULT_SETTINGS, ...rest };
+      const own = await repo.setting<Partial<Settings>>(KEY_050);
+      cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
     }
@@ -267,6 +276,19 @@ export function createLiveSettings({
   }
 
   const lang = async () => (await settings()).lang;
+
+  /** The settings as the data holds them, without defaults. */
+  const stored = async (): Promise<Partial<Settings>> => ({
+    ...(await repo.setting<Partial<Settings>>("settings")),
+    ...(await repo.setting<Partial<Settings>>(KEY_050)),
+  });
+
+  /** Writes these of 0.5.0's own settings and keeps the others. */
+  async function keep050(patch: Partial<Settings>): Promise<void> {
+    const before = await repo.setting<Partial<Settings>>(KEY_050);
+    await repo.append({ type: "SettingChanged", key: KEY_050, value: { ...before, ...patch } });
+    if (cache) cache = { ...cache, ...patch };
+  }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
   const connection = async (): Promise<LanguageConnection> => {
@@ -476,8 +498,13 @@ export function createLiveSettings({
   > = {
     getSettings: settings,
 
-    minutesNotice: async () => null,
-    minutesNoticeSeen: async () => {},
+    async minutesNotice() {
+      const s = await settings();
+      return s.minutesNotice === "open" ? minutesOf(s) : null;
+    },
+    async minutesNoticeSeen() {
+      if ((await settings()).minutesNotice === "open") await keep050({ minutesNotice: "seen" });
+    },
 
     async analysisPlace() {
       const c = await connection();
@@ -508,9 +535,21 @@ export function createLiveSettings({
           // storage full or blocked: the key lasts for this session only
         }
       }
-      const persisted: Partial<Settings> = { ...next };
-      delete persisted.ankiKey;
-      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+      // A screen may save the whole object: only what changed is a choice.
+      const own = KEYS_050.filter((k) => k in patch && patch[k] !== before[k]);
+      if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
+      if (Object.keys(patch).some((k) => !(KEYS_050 as readonly string[]).includes(k))) {
+        const persisted: Partial<Settings> = { ...next };
+        delete persisted.ankiKey;
+        for (const k of KEYS_050) delete persisted[k];
+        // 0.5.0 makes up no number of new words: it would be turned into minutes (carryOver.ts).
+        if (
+          next.newWordsPerDay === before.newWordsPerDay &&
+          (await stored()).newWordsPerDay === undefined
+        )
+          delete persisted.newWordsPerDay;
+        await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+      }
       cache = next;
       if ("newWords" in patch || "lang" in patch) changed();
     },
@@ -612,6 +651,8 @@ export function createLiveSettings({
     invalidate: () => {
       cache = null;
     },
+    stored,
+    keep050,
     services,
   };
 }
