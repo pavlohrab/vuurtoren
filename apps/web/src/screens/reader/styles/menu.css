@@ -63,12 +63,12 @@
   white-space: nowrap;
 }
 .rmenu-kbd {
-  font-family: var(--font-ui);
-  font-size: 11px;
+  font: 500 12px/1 var(--font-ui);
   color: var(--ink-muted);
-  padding: 0 5px;
-  border: 1px solid var(--hairline);
-  border-radius: 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
 }
 .rmenu-sep {
   margin: var(--s-1) 0;
