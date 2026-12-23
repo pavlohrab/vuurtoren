@@ -376,6 +376,43 @@ describe("a question nobody could have read", () => {
     fireEvent.click(choice("twee"));
     expect(app.services.answerExercise).toHaveBeenCalledTimes(2);
   });
+
+  it("a second quick Enter does not pass a new word's card, a later one does", async () => {
+    const card = {
+      id: "meet-vier",
+      kind: "meet",
+      skill: "recognition",
+      key: "vier",
+      instruction: "New word",
+      prompt: { text: "vier" },
+      answer: "vier",
+    } as Exercise;
+    const [first, last] = lesson(2) as [Exercise, Exercise];
+    const app = await held([first, card, last]);
+    await app.user.keyboard("1");
+    await next();
+    await app.user.keyboard("{Enter}");
+    const word = () => document.querySelector(".ex-meet-word");
+    await waitFor(() => expect(word()).toHaveTextContent("vier"));
+    app.after(200);
+    await app.user.keyboard("{Enter}");
+    expect(word()).toHaveTextContent("vier");
+    app.after(301);
+    await app.user.keyboard("{Enter}");
+    await asked("twee");
+  });
+});
+
+it("× pressed twice at once goes back once", async () => {
+  const app = await run("/practice?words=een&start=1", { before: "/exam" });
+  const back = vi.spyOn(app.history, "back");
+  const close = screen.getByRole("button", { name: "Close the lesson" });
+  act(() => {
+    close.click();
+    close.click();
+  });
+  await waitFor(() => expect(app.at()).toBe("/exam"));
+  expect(back).toHaveBeenCalledOnce();
 });
 
 it("a new question opens at its top", async () => {

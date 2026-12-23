@@ -10,7 +10,15 @@ import {
 } from "react";
 import type { Exercise } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { Button, ExerciseCard, LessonFrame, LessonTop, useArmed, useNativeMode } from "@app/ui";
+import {
+  Button,
+  ExerciseCard,
+  GESTURE,
+  LessonFrame,
+  LessonTop,
+  useArmed,
+  useNativeMode,
+} from "@app/ui";
 import { clipId } from "@app/anki";
 import { claimSay } from "../../audio/play.js";
 import { useSay } from "../../audio/useSay.js";
@@ -159,7 +167,11 @@ export function Session({
 
   const shell = useShell();
   const panelOpen = shell.inspectorOpen && inspector.current !== null;
+  const left = useRef(false);
   const leave = () => {
+    // × pressed twice at once goes back once.
+    if (left.current) return;
+    left.current = true;
     shell.setInspectorOpen(false);
     onLeft(state.answered);
     onLeave();
@@ -240,6 +252,7 @@ export function Session({
     >
       <Arriving
         key={current.id}
+        meet={current.kind === "meet"}
         ref={cardRef}
         className={`practice-card${moving(feel) ? " practice-move" : ""}${current.id === firstCard ? " practice-first" : ""}${leaving ? " practice-leaving" : ""}`}
         style={{ "--leave-ms": `${LEAVE_MS}ms` } as React.CSSProperties}
@@ -338,13 +351,29 @@ function CheckFailedNotice({
 
 /**
  * The place of one question. It takes no tap until `ARRIVES` ms (and useArmed's own) after it came,
- * and no tap that began before it. Keys and a screen reader's press answer at once.
+ * and no tap that began before it. Keys and a screen reader's press answer at once, but Enter
+ * passes a new word's card (`meet`) only after the same rest.
  */
-function Arriving(rest: Omit<ComponentProps<"div">, "onPointerDownCapture" | "onClickCapture">) {
+function Arriving({
+  meet,
+  ...rest
+}: Omit<ComponentProps<"div">, "onPointerDownCapture" | "onClickCapture"> & {
+  meet: boolean;
+}) {
   const [cameAt] = useState(() => performance.now());
   const armed = useArmed(cameAt + ARRIVES);
   /** A press began on this question. */
   const pressed = useRef(false);
+  // A layout effect: this must hear the key before the card, which listens on the window too.
+  useLayoutEffect(() => {
+    if (!meet) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && performance.now() <= cameAt + ARRIVES + GESTURE.armMs)
+        e.preventDefault();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [meet, cameAt]);
   return (
     <div
       {...rest}

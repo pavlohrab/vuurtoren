@@ -16,17 +16,18 @@ export function lessonCounts(state: SessionState): {
   // A word marked "I know it" is out of every count, also before Continue.
   const s = withoutMarked(state);
   const answeredIds = new Set(s.answered.map((a) => a.exercise.id));
-  // What is behind without an answer was passed over.
+  // What is behind without an answer was passed over: it is in no count.
   const over = s.ended !== null;
   const open = s.exercises.filter((x, i) => !over && i >= s.index && !answeredIds.has(x.id));
   const planned = s.exercises.filter(isPlanned);
   const answered = s.before.done + planned.filter((x) => answeredIds.has(x.id)).length;
-  const total = s.before.done + planned.length;
+  const toGo = open.filter(isPlanned).length;
+  const total = answered + toGo;
   const toRetry = open.filter(isAgain).length;
   return {
     answered,
     toRetry,
-    toGo: open.filter(isPlanned).length,
+    toGo,
     total,
     share: total ? answered / (total + toRetry) : 0,
   };

@@ -293,6 +293,31 @@ describe("what Today's card says is what the lesson asks", () => {
     expect(counts()).toMatch(/^1 answered, .*4 exercises to go$/);
   }, 60_000);
 
+  it("a save that never ends keeps no later lesson closed", async () => {
+    const kit = await day();
+    let hung = false;
+    const app = open(kit, {
+      at: "/lesson?from=today",
+      more: {
+        answerExercise: async (...a) => {
+          if (UNGRADED.has(a[0].kind)) return kit.services.answerExercise(...a);
+          hung = true;
+          return new Promise(() => {});
+        },
+      },
+    });
+    await inLesson();
+    const field = document.querySelector<HTMLInputElement>(".practice-card input");
+    if (field) await app.user.type(field, "fout{Enter}");
+    else await app.user.keyboard("1");
+    await waitFor(() => expect(hung).toBe(true));
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/"));
+    await app.user.click((await card()).start);
+    await screen.findByRole("region", { name: "Exercise" }, { timeout: 8000 });
+    expect(counts()).toBe("5 exercises to go");
+  }, 60_000);
+
   it("an answer still being saved is waited for, and not asked again", async () => {
     const kit = await day();
     let save!: () => void;

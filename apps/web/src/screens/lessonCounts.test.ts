@@ -113,11 +113,28 @@ describe("the counts of a lesson", () => {
     expect(rightFirst(answerAll(s, {}))).toBe(9);
   });
 
+  it("an exercise passed over leaves the total, and the bar ends full", () => {
+    const say = practiceSession(initSession([ex("s", "say"), ...words(2)]), {
+      type: "skip-speaking",
+    });
+    expect(lessonCounts(say)).toMatchObject({ answered: 0, toGo: 2, total: 2 });
+    expect(lessonCounts(answerAll(say, {}))).toMatchObject({ answered: 2, total: 2, share: 1 });
+    const failed = practiceSession(
+      { ...initSession([ex("u", "use"), ...words(2)]), checkFailed: {} },
+      { type: "skip-unchecked", moving: false },
+    );
+    expect(lessonCounts(answerNext(failed, true))).toMatchObject({
+      answered: 1,
+      toGo: 1,
+      total: 2,
+    });
+  });
+
   it("an exercise passed over is not to go", () => {
     const s = practiceSession(initSession([ex("d", "dictation"), ...words(2)]), {
       type: "skip-unheard",
     });
-    expect(lessonCounts(s)).toMatchObject({ answered: 0, toGo: 2, total: 3 });
+    expect(lessonCounts(s)).toMatchObject({ answered: 0, toGo: 2, total: 2 });
     const last = practiceSession(initSession([ex("d", "dictation")]), { type: "skip-unheard" });
     expect(lessonCounts(last).toGo).toBe(0);
   });
