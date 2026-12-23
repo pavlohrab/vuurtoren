@@ -18,8 +18,9 @@ import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
-import { type Mode, shortcutBlocked, SpeakButton, useTabbed } from "./exercise/shared.js";
+import { type Mode, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
+import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerFoot, Typed } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
@@ -281,106 +282,38 @@ export function ExerciseCard({
     wasChecking.current = checking;
   }, [checking, answered, notice]);
 
-  const ownsEnter = useTabbed();
-  // Keyboard: window-level so it works without focusing a control first.
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      // A held Enter would click the button that gets the focus after "I know it" or Undo.
-      if (
-        ev.repeat &&
-        ev.key === "Enter" &&
-        mode === "meet" &&
-        cardRef.current?.contains(ev.target as Node)
-      )
-        ev.preventDefault();
-      if (ev.repeat) return;
-      if (shortcutBlocked(ev, cardRef.current)) return;
-      if (checking) return;
-      if (mode === "meet") {
-        if (ev.key === "Enter" && !ownsEnter(ev)) {
-          ev.preventDefault();
-          onContinue();
-        }
-        return;
-      }
-      if (mode === "pairs") return;
-      const typingNow = ev.target instanceof HTMLInputElement;
-      // Space hears the Dutch again: the sentence after answering, the word or sentence before.
-      // (A focused button keeps Space as its click.)
-      if (ev.key === " " && !typingNow && onSpeak && !(ev.target instanceof HTMLButtonElement)) {
-        const before =
-          e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say"
-            ? e.prompt.text
-            : e.kind === "listen-build" || e.kind === "dictation"
-              ? (e.prompt.speak ?? e.answer)
-              : null;
-        const text = answered ? resultSpeech : before;
-        if (text) {
-          ev.preventDefault();
-          onSpeak(text);
-          return;
-        }
-      }
-      if (mode === "say" && !answered && /^s$/i.test(ev.key) && onSkipSpeaking) {
-        ev.preventDefault();
-        onSkipSpeaking();
-        return;
-      }
-      if (answered) {
-        // A button or word reached with Tab handles Enter itself (its click would otherwise
-        // fire a second time, or a word would open and the card move on at once). One that
-        // only kept focus after a click, or went disabled, leaves Enter to Continue.
-        if (ev.key === "Enter" && !ownsEnter(ev)) {
-          ev.preventDefault();
-          onContinue();
-        }
-        return;
-      }
-      // Enter checks a typed answer from anywhere, not only from the field (after Hint, say).
-      if (
-        (mode === "typed" || mode === "dictation") &&
-        ev.key === "Enter" &&
-        !(ev.target instanceof HTMLInputElement) &&
-        !ownsEnter(ev)
-      ) {
-        if (text.trim()) {
-          ev.preventDefault();
-          submit(text.trim());
-        }
-        return;
-      }
-      const typing = ev.target instanceof HTMLInputElement;
-      if ((mode === "choice" || mode === "gender") && /^[1-9]$/.test(ev.key)) {
-        const c = choices[Number(ev.key) - 1];
-        if (c !== undefined) {
-          ev.preventDefault();
-          submit(c);
-        }
-      } else if (mode === "gender" && !typing && /^[dh]$/i.test(ev.key)) {
-        ev.preventDefault();
-        submit(ev.key.toLowerCase() === "d" ? "de" : "het");
-      } else if (mode === "scramble") {
-        if (/^[1-9]$/.test(ev.key)) {
-          const i = Number(ev.key) - 1;
-          if (i < pieces.length && !picked.includes(i)) {
-            ev.preventDefault();
-            moveTiles((p) => [...p, i]);
-          }
-        } else if (ev.key === "?") {
-          ev.preventDefault();
-          nextTile();
-        } else if (ev.key === "Backspace") {
-          ev.preventDefault();
-          takeBack("last");
-        } else if (ev.key === "Enter" && picked.length > 0 && !ownsEnter(ev)) {
-          ev.preventDefault();
-          submit(scrambleAnswer());
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+  // The Dutch that is shown after answering: the whole sentence when there is one.
+  const resultDutch =
+    e.kind === "scramble" || e.kind === "dictation" || e.kind === "listen-build"
+      ? e.answer
+      : e.kind === "meaning-choice"
+        ? e.prompt.text
+        : e.kind === "use"
+          ? (feedback?.better ?? submitted ?? e.answer)
+          : e.kind === "gender"
+            ? `${e.answer} ${e.prompt.text}`
+            : (e.prompt.sentence ?? e.answer);
+  const spoken = resultSpoken(e, resultDutch);
+  const resultSpeech = spoken.text;
+  useExerciseKeys({
+    e,
+    mode,
+    answered,
+    checking,
+    cardRef,
+    onContinue,
+    onSpeak,
+    onSkipSpeaking,
+    resultSpeech,
+    text,
+    submit,
+    choices,
+    pieces,
+    picked,
+    moveTiles,
+    nextTile,
+    takeBack,
+    scrambleAnswer,
   });
 
   const onTypedSubmit = (ev: FormEvent) => {
@@ -399,19 +332,6 @@ export function ExerciseCard({
   // give the answer away).
   const sayFirst =
     (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say") && onSpeak;
-  // The Dutch that is shown after answering: the whole sentence when there is one.
-  const resultDutch =
-    e.kind === "scramble" || e.kind === "dictation" || e.kind === "listen-build"
-      ? e.answer
-      : e.kind === "meaning-choice"
-        ? e.prompt.text
-        : e.kind === "use"
-          ? (feedback?.better ?? submitted ?? e.answer)
-          : e.kind === "gender"
-            ? `${e.answer} ${e.prompt.text}`
-            : (e.prompt.sentence ?? e.answer);
-  const spoken = resultSpoken(e, resultDutch);
-  const resultSpeech = spoken.text;
   // "Use it" with something to put right: the word was right, the sentence almost.
   const betterSentence = e.kind === "use" && !!feedback?.better;
   // After answering, the right Dutch is said (Settings → Cards and new words → Practice).
