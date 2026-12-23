@@ -16,14 +16,19 @@ export function dutchVoice(): SpeechSynthesisVoice | null {
   return s?.getVoices().find((v) => v.lang.toLowerCase().startsWith("nl")) ?? null;
 }
 
+/** How long the voices of the browser were waited for already. */
+const waitedFor = new WeakMap<SpeechSynthesis, number>();
+
 /**
  * Whether a Dutch voice is available. Browsers often load voices asynchronously, so this waits
- * up to `timeoutMs` for the first `voiceschanged` event when the list is still empty.
+ * up to `timeoutMs` for the first `voiceschanged` event when the list is still empty. It waits that
+ * long once: after it, a voice that comes later is in the list.
  */
 export async function dutchVoiceAvailable(timeoutMs = 1000): Promise<boolean> {
   const s = synth();
   if (!s) return false;
   if (dutchVoice()) return true;
+  if ((waitedFor.get(s) ?? 0) >= timeoutMs) return false;
   await new Promise<void>((resolve) => {
     const done = () => {
       s.removeEventListener?.("voiceschanged", done);
@@ -32,6 +37,7 @@ export async function dutchVoiceAvailable(timeoutMs = 1000): Promise<boolean> {
     s.addEventListener?.("voiceschanged", done);
     setTimeout(done, timeoutMs);
   });
+  waitedFor.set(s, Math.max(timeoutMs, waitedFor.get(s) ?? 0));
   return dutchVoice() !== null;
 }
 

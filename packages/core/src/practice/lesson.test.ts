@@ -5,6 +5,7 @@ import {
   anotherExample,
   askAt,
   buildLesson,
+  canAsk,
   comeBack,
   extraTile,
   pairsCard,
@@ -1195,5 +1196,122 @@ describe("kinds that are switched off (`avoid`)", () => {
       comeBack(missed, { ...input, avoid: new Set(avoid) }, createRng(1));
     expect(SKILL_OF[back(["recognition"])!.kind]).not.toBe("recognition");
     expect(back(ALL_SKILLS)).not.toBeNull();
+  });
+});
+
+describe("which words can be asked", () => {
+  const bare = word("markt", { glosses: [], sentences: [] });
+  const deaf = { cannot: () => new Set(["dictation", "listen-build"] as const) };
+  const easy = sentence("De markt is vandaag open.", "markt", { unknown: 0 });
+
+  it.each<[string, WordData, Parameters<typeof canAsk>[2], boolean]>([
+    ["with English: it can be written", { ...bare, glosses: ["market"] }, deaf, true],
+    ["a noun with its article", { ...bare, article: "de" }, deaf, true],
+    ["with a voice: it can be heard", bare, {}, true],
+    ["with nothing", bare, deaf, false],
+    ["with nothing, and an AI", bare, { ...deaf, writing: true }, false],
+    ["with a sentence that fits", { ...bare, sentences: [easy] }, deaf, true],
+    ["with a hard sentence only", { ...bare, sentences: [{ ...easy, unknown: 2 }] }, deaf, false],
+    [
+      "with a long sentence only",
+      {
+        ...bare,
+        sentences: [
+          sentence(
+            "Toen wij daar nog woonden zagen wij elke dag de markt bij de oude haven.",
+            "markt",
+          ),
+        ],
+      },
+      deaf,
+      false,
+    ],
+  ])("%s", (_name, w, input, can) => {
+    expect(canAsk(w, [], input)).toBe(can);
+  });
+
+  it("a beginner's verb with past and present forms is asked in the present, on every try", () => {
+    const lopen = {
+      ...bare,
+      pos: "VERB",
+      forms: { past: ["liep", "liepen"], present: { ik: "loop" } },
+    };
+    expect(canAsk(lopen as WordData, [], { ...deaf, beginner: true })).toBe(true);
+    for (let seed = 1; seed < 20; seed++) {
+      const [made] = buildLesson(
+        {
+          words: [lopen as WordData],
+          signals: [sig("markt")],
+          states: [],
+          answers: [],
+          now: NOW,
+          startDay: 0,
+          beginner: true,
+          only: new Set(["markt"]),
+          ...deaf,
+        },
+        createRng(seed),
+      );
+      expect(made).toMatchObject({ kind: "verb-form", answer: "loop" });
+    }
+  });
+});
+
+describe("a lesson of named words", () => {
+  const input = { words, signals, states: [], answers: [], now: NOW };
+  const graded = (made: Exercise[]) => made.filter((e) => !UNGRADED.has(e.kind));
+
+  it("has each word once before one of them a second time", () => {
+    const states = (["gender", "recall", "form"] as const).map((skill, i) =>
+      itemState("huis", skill, { due: NOW - 10 + i }),
+    );
+    const only = new Set(["huis", "fiets"]);
+    const keys = (size: number) =>
+      graded(buildLesson({ ...input, states, only, size }, createRng(1)))
+        .map((e) => e.key)
+        .sort();
+    expect(keys(2)).toEqual(["fiets", "huis"]);
+    expect(keys(3)).toEqual(["fiets", "huis", "huis"]);
+  });
+
+  it("looks past the words that cannot be asked", () => {
+    const empty = Array.from({ length: 9 }, (_, i) =>
+      word(`leeg${i}`, { glosses: [], state: "learning" }),
+    );
+    const made = buildLesson(
+      {
+        ...input,
+        words: [...words, ...empty],
+        signals: [...empty.map((w) => sig(w.key, { taps: 5 })), sig("huis", { pKnown: 0.99 })],
+        only: new Set([...empty.map((w) => w.key), "huis"]),
+        size: 2,
+        cannot: () => new Set(["dictation", "listen-build"] as const),
+      },
+      createRng(1),
+    );
+    expect(graded(made).map((e) => e.key)).toEqual(["huis"]);
+  });
+
+  it("asks a word whose kinds are all switched off", () => {
+    const [made] = graded(
+      buildLesson({ ...input, only: new Set(["huis"]), avoid: new Set(ALL_SKILLS) }, createRng(1)),
+    );
+    expect(made!.key).toBe("huis");
+  });
+
+  it("a check that has no kind at Understand gets the easiest one above it", () => {
+    const en = word("en", { pos: "CCONJ", glosses: ["and"], state: "known" });
+    const made = buildLesson(
+      {
+        ...input,
+        words: [en],
+        signals: [sig("en", { state: "known" })],
+        knownChecks: new Set(["en"]),
+        cannot: () => new Set(["dictation", "listen-build"] as const),
+        startDay: 0,
+      },
+      createRng(1),
+    );
+    expect(made).toMatchObject([{ key: "en", kind: "write", knownCheck: true }]);
   });
 });

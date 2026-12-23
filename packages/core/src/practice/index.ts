@@ -64,6 +64,7 @@ export {
   LESSON_SIZE,
   LESSON_SIZES,
   buildLesson,
+  canAsk,
   UNGRADED,
   anotherExample,
   askAt,

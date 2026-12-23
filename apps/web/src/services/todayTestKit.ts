@@ -27,7 +27,13 @@ import {
   profileMode,
   studyDayStart,
 } from "@app/core";
-import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import {
+  type AppEvent,
+  type SqlDriver,
+  type VuurtorenRepository,
+  contentHash,
+  createRepository,
+} from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { grammarTopic } from "@app/content";
 import type { PracticeData } from "@app/nlp-client";
@@ -194,6 +200,88 @@ export const usedApp = (at = DAY0 - DAY): AppEvent[] => [
   answered("ooit", at, { due: at + 90 * DAY }),
 ];
 
+export const stateSet = (key: string, state: "learning" | "known" | "ignored"): AppEvent => ({
+  type: "WordStateSet",
+  lang: "nl",
+  key,
+  state,
+});
+
+/** An analyzed text of these sentences; each word is its own lemma, `pos` for those it names. */
+export function storyText(id: string, text: string, pos: Record<string, string> = {}): AppEvent[] {
+  const starts = [...text.matchAll(/[^.]+\.?\s*/g)].map((m) => m.index);
+  const tokens = [...text.matchAll(/\p{L}+/gu)].map((m, i) => {
+    const lemma = m[0].toLowerCase();
+    return {
+      i,
+      text: m[0],
+      lemma,
+      alt_lemmas: [],
+      pos: pos[lemma] ?? "X",
+      morph: "",
+      dep: "",
+      head: i,
+      sent: starts.filter((s) => s <= m.index).length,
+      start: m.index,
+      end: m.index + m[0].length,
+      is_word: true,
+      particle_of: null,
+      zipf: 4,
+    };
+  });
+  return [
+    {
+      type: "TextImported",
+      textId: id,
+      title: id,
+      lang: "nl",
+      content: text,
+      source: { kind: "paste" },
+    },
+    { type: "TextAnalyzed", textId: id, contentHash: contentHash(text), tokens },
+  ] as unknown as AppEvent[];
+}
+
+/** Four words tapped in the text "t1". */
+export const FOUR = ["gracht", "brug", "fiets", "haven"];
+export const tappedFour = (at = AT_9 - HOUR): AppEvent[] => [
+  ...usedApp(),
+  ...storyText("t1", "Hier is een gracht. Daar is een brug. Een fiets. De haven."),
+  ...FOUR.map((key) => ({ type: "WordLookedUp", lang: "nl", key, textId: "t1", at }) as AppEvent),
+];
+
+/** Practice data of a server that is away. */
+export function neverAsked(): PracticeData {
+  const asked = () => Promise.reject(new Error("asked"));
+  return {
+    degraded: () => true,
+    forms: asked,
+    similar: asked,
+    sentences: asked,
+  } as unknown as PracticeData;
+}
+
+/** No dictionary entry and no sentence for these words, and no Dutch voice. */
+export function bare(keys: readonly string[]): Partial<LivePracticeDeps> {
+  const dictionary: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(
+      lemmas
+        .filter((l) => !keys.includes(l))
+        .map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+    );
+  return {
+    dictionary,
+    dictionaryHere: async (lemmas) => ({ found: await dictionary(lemmas), pack: true }),
+    data: {
+      degraded: () => false,
+      forms: async () => ({}),
+      similar: async () => ({}),
+      sentences: async () => ({}),
+    } as unknown as PracticeData,
+    canHear: async () => false,
+  };
+}
+
 export interface Kit {
   /** Default: AT_9. */
   now?: number;
@@ -257,16 +345,21 @@ export async function todaySetup(o: Kit = {}) {
   const counts = { ...o.topicCounts };
   const sentences = { ...o.topicSentences };
   const storage = o.storage ?? memoryStorage();
+  const pack: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(
+      lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
+    );
   const practice = createLivePractice({
     repo,
     storage,
     now: clock.now,
     lang: async () => "nl",
     model: () => repo.learnerModel("nl"),
-    dictionary: async (lemmas) =>
-      Object.fromEntries(
-        lemmas.map((l) => [l, [{ pos: "noun", glosses: [`${l}-en`], article: null }]]),
-      ),
+    dictionary: pack,
+    // A test with a dictionary of its own says what of it is on the device.
+    ...(o.practice?.dictionary
+      ? {}
+      : { dictionaryHere: async (lemmas) => ({ found: await pack(lemmas), pack: true }) }),
     composeGlosses,
     data: {
       degraded: () => false,
