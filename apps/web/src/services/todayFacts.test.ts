@@ -75,6 +75,25 @@ describe("reading first or the lesson first", () => {
     ).toBe("lesson");
   });
 
+  it("answers alone are no reading", async () => {
+    const answers = [2, 5, 9].flatMap((n) => answersOn(1, DAY0 - n * DAY));
+    expect(await firstWith([...startDayOn(DAY0 - 40 * DAY), ...answers])).toBe("lesson");
+  });
+
+  it("a page of an app without ranges is reading, a page passed unseen is none", async () => {
+    const pages = (unseen: boolean) => [
+      ...startDayOn(DAY0 - 40 * DAY),
+      ...textOf("oud", 1000),
+      ...[2, 5, 9].map((n, segment) => {
+        const at = DAY0 - n * DAY + 5 * HOUR;
+        const page = { type: "ReadingProgress", textId: "oud", segment, unseen, at };
+        return page as unknown as AppEvent;
+      }),
+    ];
+    expect(await firstWith(pages(false))).toBe("reading");
+    expect(await firstWith(pages(true))).toBe("lesson");
+  });
+
   it("reading 15 days ago, or today, is none of the 14 days", async () => {
     const days = (...ns: number[]) => [
       ...startDayOn(DAY0 - 40 * DAY),

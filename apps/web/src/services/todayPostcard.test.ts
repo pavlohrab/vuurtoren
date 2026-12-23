@@ -293,6 +293,16 @@ describe("the sentence of the postcard", () => {
     expect(await sentence(events)).toMatchObject({ text: "Een heel lange eerste zin staat hier." });
   });
 
+  it("is never of the week before, also in a text read again this week", async () => {
+    const events = [
+      ownText("a", TWO),
+      ...seen("a", [[0, 30]], SAT1 - 7 * DAY),
+      // No sentence starts in what was read this week.
+      ...seen("a", [[5, 30]], SAT1),
+    ];
+    expect(await sentence(events)).toBeNull();
+  });
+
   it("never comes from a deleted text", async () => {
     const events = [
       ownText("a", "Deze tekst is weg."),
