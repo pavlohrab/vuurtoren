@@ -123,3 +123,24 @@ it("an answer starts no read of what is only shown, and a tap makes nothing else
   expect(queryFn).toHaveBeenCalledTimes(1);
   stop();
 });
+
+it("the step on the word card is a read: it ends, and makes nothing old", async () => {
+  const kit = await todaySetup({ events: tappedFour(), starter: [] });
+  const qc = new QueryClient();
+  const services = watchLearner(kit.services as unknown as AppServices, qc);
+  qc.setQueryData(SLIPS, 5);
+  // A read that makes itself old would never end.
+  const queryFn = vi.fn(() => {
+    if (queryFn.mock.calls.length > 5) throw new Error("read again and again");
+    return services.creditRung("brug");
+  });
+  const queryKey = ["practice", "rung", "brug"];
+  const stop = new QueryObserver(qc, { queryKey, queryFn, retry: false }).subscribe(() => {});
+  try {
+    await vi.waitFor(() => expect(qc.getQueryState(queryKey)!.status).toBe("success"));
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(qc.getQueryState(SLIPS)!.isInvalidated).toBe(false);
+  } finally {
+    stop();
+  }
+});
