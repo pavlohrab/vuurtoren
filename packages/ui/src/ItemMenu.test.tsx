@@ -171,7 +171,11 @@ describe("ItemMenu", () => {
     const user = userEvent.setup();
     const turn = screenOf(412);
     render(
-      <ItemMenu label="Menu of Het weer" items={ENTRIES} trigger={<button type="button">M</button>} />,
+      <ItemMenu
+        label="Menu of Het weer"
+        items={ENTRIES}
+        trigger={<button type="button">M</button>}
+      />,
     );
     await user.click(screen.getByRole("button", { name: "M" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
