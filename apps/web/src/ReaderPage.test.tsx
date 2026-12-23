@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App, type AppProps } from "./App.js";
 import { recentErrors } from "./feedback/feedback.js";
+import { readLastText } from "./lastText.js";
 import { createMockServices } from "./services/mock.js";
 import {
   LINE,
@@ -2602,5 +2603,68 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
     await screen.findAllByRole("button", { name: /^Grammar: / }, { timeout: 4000 });
     await waitFor(() => expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3])));
     await countMatches(1);
+  });
+});
+
+describe("ReaderPage: the keys, the empty states and the last text", () => {
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+  });
+
+  it("Ctrl with + and − moves the text size a step, and with 0 puts it back", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    const size = () => readPrefs().size;
+    const press = (key: string, extra: KeyboardEventInit = { ctrlKey: true }) =>
+      fireEvent.keyDown(document.body, { key, ...extra });
+    expect(size()).toBe(2);
+    // Each step starts from the size of the one before.
+    press("+");
+    await waitFor(() => expect(size()).toBe(3));
+    press("=", { metaKey: true });
+    await waitFor(() => expect(size()).toBe(4));
+    press("-");
+    await waitFor(() => expect(size()).toBe(3));
+    // The browser's own zoom does not run too.
+    expect(press("0")).toBe(false);
+    await waitFor(() => expect(size()).toBe(2));
+    // Without Ctrl the keys do nothing here.
+    press("+", {});
+    expect(size()).toBe(2);
+  });
+
+  it("says that a text without words has nothing to read, with the way back", async () => {
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const r = await s.getReading(id);
+        return r && { ...r, plans: [] };
+      },
+    }));
+    expect(await screen.findByText("There is nothing to read here yet")).toBeVisible();
+    expect(screen.getByText("The text has no readable words.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
+  });
+
+  it("says that a deleted text was not found, with the way back", async () => {
+    setup("/read/t-utrecht", (s) => ({ ...s, getReading: async () => null }));
+    expect(await screen.findByText("This text was not found")).toBeVisible();
+    expect(screen.getByText("It may have been deleted.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
+  });
+
+  it("keeps the text opened last, for Continue reading", async () => {
+    const { history } = setup("/read/t-utrecht");
+    await screen.findByText("trein");
+    expect(readLastText()).toBe("t-utrecht");
+    await act(async () => history.push("/read/t-markt"));
+    await screen.findByText("buurvrouw");
+    expect(readLastText()).toBe("t-markt");
   });
 });
