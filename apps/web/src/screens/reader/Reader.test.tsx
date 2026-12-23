@@ -279,6 +279,38 @@ describe("grammar margin marks", () => {
     scrollToWord("omdat");
     await waitFor(() => expect(within(focus).getByRole("status")).toHaveTextContent("1 on screen"));
   });
+
+  it("the topics chosen last come first in Suggested, also when the text opens again", async () => {
+    const openPicker = async () => {
+      await screen.findAllByRole("button", { name: "More reading options" }, SLOW);
+      await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /^Show grammar/ }));
+      return screen.findByRole("dialog", { name: "Choose a grammar topic" });
+    };
+    /** The titles under Suggested, in their order. */
+    const suggested = (pop: HTMLElement) => {
+      const out: string[] = [];
+      let el = within(pop).getByText("Suggested").nextElementSibling;
+      while (el?.getAttribute("role") === "option") {
+        out.push(el.querySelector(".gpick-item-title")!.textContent!);
+        el = el.nextElementSibling;
+      }
+      return out;
+    };
+    setup();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    const pop = await openPicker();
+    const before = suggested(pop);
+    expect(before.length).toBeGreaterThan(1);
+    const last = before.at(-1)!;
+    await userEvent.click(within(pop).getAllByRole("option", { name: new RegExp(last) })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(suggested(await openPicker())[0]).toBe(last);
+    cleanup();
+    setup();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    expect(suggested(await openPicker())[0]).toBe(last);
+  });
 });
 
 describe("reading comforts", () => {
