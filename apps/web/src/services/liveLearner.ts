@@ -10,6 +10,7 @@ import {
   estimateVocabulary,
   profileMode,
   summarizeModel,
+  wordKnowledge,
 } from "@app/core";
 import type { VuurtorenRepository } from "@app/db";
 import type { LearnerSummary } from "./types.js";
@@ -26,11 +27,16 @@ interface Cached<T> {
 }
 
 /**
- * The model to count words in: without the names that were merged into another word. The model
- * itself keeps both, since the reader colors the old name too.
+ * The model to count words in: without the names that were merged into another word, and with each
+ * word that is read from its meanings read from the ones it still has. The model itself keeps both
+ * names, since the reader colors the old name too.
  */
 export function withoutMerged(m: LearnerModel, moved: ReadonlyMap<string, string>): LearnerModel {
-  return moved.size ? new Map([...m].filter(([key]) => !moved.has(key))) : m;
+  if (!moved.size) return m;
+  const out: LearnerModel = new Map([...m].filter(([key, k]) => !moved.has(key) && !k.fromMeaning));
+  for (const [word, k] of wordKnowledge(out))
+    if (!out.has(word)) out.set(word, { ...k, fromMeaning: true });
+  return out;
 }
 
 export function createLearnerCache(repo: VuurtorenRepository, lang: () => Promise<string>) {

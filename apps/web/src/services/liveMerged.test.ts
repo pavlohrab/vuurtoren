@@ -52,4 +52,28 @@ describe("two words merged into one", () => {
     const levels = levelProgress(index, await after.words({ keys, withMeanings: true }));
     expect(levels.reduce((n, l) => n + l.known, 0)).toBe(1);
   });
+
+  it.each([
+    { what: "its only meaning", others: [], count: 1 },
+    { what: "one of its two meanings", others: ["kat~whip"], count: 2 },
+  ])("Known words and the chart agree when a word loses $what", async ({ others, count }) => {
+    const { repo } = await known(["huis", "kat~pet", ...others]);
+    await joinWords(repo, "huis", "kat~pet");
+    expect((await repo.nativeWordsNow("nl")).get("kat~pet")).toBe("huis");
+    const after = createLiveServices(repo);
+    expect((await after.learnerSummary()).known).toBe(count);
+    expect((await after.knownOverTime(2)).at(-1)!.known).toBe(count);
+  });
+
+  it("a word whose known meaning went counts by the meaning it still has", async () => {
+    const { repo } = await known(["huis", "kat~pet"]);
+    const now = Date.now();
+    await repo.append(
+      cards([{ key: "kat~whip", id: 7010, due: now + DAY, lastReview: now - DAY, stability: 2 }]),
+    );
+    await joinWords(repo, "huis", "kat~pet");
+    const after = createLiveServices(repo);
+    expect(await after.learnerSummary()).toMatchObject({ known: 1, learning: 1 });
+    expect((await after.knownOverTime(2)).at(-1)!.known).toBe(1);
+  });
 });
