@@ -8,6 +8,11 @@
  * phone's keyboard. `READER_CONTENTS_SHOTS=<dir>` also saves screenshots there.
  */
 import { type Page, expect, test } from "@playwright/test";
+import { createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import { fakeAnki } from "./fakeAnki.js";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 import {
   type Box,
   PARA,
@@ -852,4 +857,155 @@ test.describe("computer 1440px: a column opens or closes", () => {
     await expect(cardColumn(page)).toHaveCount(0);
     await expect(word).toBeFocused();
   });
+});
+
+/** Where each word of LONG starts, by its number (cut as fakeNlp cuts it). */
+const CHARS = [...LONG.matchAll(/\p{L}+|\d+|[^\s\p{L}\d]/gu)].map((m) => m.index);
+
+/** Paste LONG as `title` and open it; its id. */
+async function openAs(page: Page, title: string): Promise<string> {
+  await page.goto("/import");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await page.waitForURL(/\/read\//, { timeout: 30_000 });
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(800);
+  return decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
+}
+
+/** Longer than the 2 s after which what is on screen counts. */
+const stay = (page: Page) => page.waitForTimeout(2600);
+
+const contentsAndBack = async (page: Page, between?: () => Promise<void>) => {
+  await openContents(page);
+  await stay(page);
+  await between?.();
+  await page.getByRole("button", { name: "Close Contents" }).click();
+};
+const windowAndBack = async (page: Page, width: number, height: number) => {
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width, height });
+  await stay(page);
+  await page.setViewportSize(was);
+};
+/** The card of a word well inside the page, by keyboard: no line or fold is in the way of a tap. */
+async function cardByKey(page: Page): Promise<void> {
+  const from = await firstWord(page);
+  const i = await page.evaluate((n) => {
+    const words = document.querySelectorAll<HTMLElement>(
+      ":is(.book > .book-inner, .scroll-flow) .k-tok[data-i]",
+    );
+    return [...words].map((w) => Number(w.dataset["i"])).find((k) => k >= n + 20)!;
+  }, from);
+  await page.locator(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${i}"]`).press("Enter");
+  await expect(cardColumn(page)).toBeVisible();
+  await page.waitForTimeout(500);
+}
+/** Another width, or another cut, and back again; each stays long enough to count. */
+const CUTS: [string, (page: Page) => Promise<void>][] = [
+  ["Contents", (page) => contentsAndBack(page)],
+  [
+    "the word card",
+    async (page) => {
+      await cardByKey(page);
+      await stay(page);
+      await closeCard(page).click();
+    },
+  ],
+  [
+    "both, and the card pulled",
+    async (page) => {
+      await cardByKey(page);
+      await contentsAndBack(page, async () => {
+        await page.getByRole("separator", { name: "Word panel width" }).focus();
+        await page.keyboard.press("Shift+ArrowLeft");
+        await page.keyboard.press("Shift+ArrowLeft");
+        await stay(page);
+      });
+      await stay(page);
+      await closeCard(page).click();
+    },
+  ],
+  [
+    "larger letters",
+    async (page) => {
+      await page.getByRole("button", { name: "Reading settings" }).click();
+      for (const name of ["Larger text", "Smaller text"]) {
+        for (let k = 0; k < 2; k++) await page.getByRole("button", { name }).click();
+        await stay(page);
+      }
+      await page.keyboard.press("Escape");
+    },
+  ],
+  [
+    "Book and Scroll switched",
+    async (page) => {
+      const other = (await page.locator(".book-vp").count()) > 0 ? "Scroll" : "Book";
+      await page.getByRole("button", { name: "Reading settings" }).click();
+      for (const name of [other, other === "Book" ? "Scroll" : "Book"]) {
+        await page.getByRole("radio", { name, exact: true }).click();
+        await stay(page);
+      }
+      await page.keyboard.press("Escape");
+    },
+  ],
+  ["a narrower window", (page) => windowAndBack(page, 1000, 900)],
+  ["a tablet turned", (page) => windowAndBack(page, 900, 1440)],
+];
+
+test.describe("a new cut of the pages counts nothing as read", () => {
+  test.use(COMPUTER);
+  test.setTimeout(400_000);
+
+  for (const pages of ["turn", "scroll"] as const)
+    test(`${pages === "turn" ? "Book" : "Scroll"}: what the database keeps`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.evaluate(
+        (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
+        { pages, turn: "none", size: 2 },
+      );
+      const read: { name: string; id: string; opened: number; from: number }[] = [];
+      for (const [name, cut] of CUTS) {
+        const id = await openAs(page, name);
+        // The first screen may stay 2 s while the text opens, and its words then count.
+        await page.keyboard.press(pages === "turn" ? "ArrowRight" : "PageDown");
+        await page.waitForTimeout(250);
+        const opened = CHARS[await firstWord(page)]!;
+        // On at once: none of these screens stays 2 s.
+        for (let k = 0; k < 5; k++) {
+          await page.keyboard.press(pages === "turn" ? "ArrowRight" : "PageDown");
+          await page.waitForTimeout(250);
+        }
+        read.push({ name, id, opened, from: CHARS[await firstWord(page)]! });
+        await stay(page);
+        await cut(page);
+        await stay(page);
+        // The text is left, so the last range is stored.
+        await page.getByRole("link", { name: "Library" }).first().click();
+        await expect(page.locator(".k-reader")).toHaveCount(0);
+        await page.waitForTimeout(500);
+      }
+      await page.goto("/settings?section=data");
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+      const repo = await createRepository(await createNodeDriver(await (await download).path()));
+      for (const { name, id, opened, from } of read) {
+        const ranges = (await repo.seenRanges(id))
+          .map(({ start, end }) => ({ start, end }))
+          .sort((a, b) => a.start - b.start)
+          // Past the first screen; a line of it can also stand at the top of the second.
+          .filter((r) => r.end > opened + 200);
+        expect(from, name).toBeGreaterThan(0);
+        // The word the person was at is the first one stored, and each word is stored once.
+        expect.soft(ranges[0]?.start, name).toBe(from);
+        for (const [k, r] of ranges.entries())
+          if (k > 0) expect.soft(r.start, name).toBeGreaterThanOrEqual(ranges[k - 1]!.end);
+      }
+      await repo.close();
+    });
 });
