@@ -52,7 +52,7 @@ function SourceNote({ item }: { item: ExerciseItem }) {
   const text = "This answer comes from the book and may be wrong. Fix it if it is.";
   return (
     <Tooltip content={text}>
-      <button type="button" className="cs-info k-press" aria-label={text}>
+      <button type="button" className="cs-info k-press" lang="en" aria-label={text}>
         <Info size={14} aria-hidden />
       </button>
     </Tooltip>
@@ -127,6 +127,11 @@ function Item({
     result ?? (prior?.answer !== undefined ? { correct: prior.correct ?? null } : null);
   // The mark stands on what was checked, not on what is typed or chosen since.
   const right = answer === (result?.answer ?? prior?.answer) ? verdict?.correct : undefined;
+  // The note stays on the line of the sentence's last word. A sentence that ends in its blank, one
+  // to build and one with choices have it after them.
+  const gaps = !building && !(exercise.type === "choice" && item.options);
+  const from = gaps ? blanks.at(-1)!.search(/\S+\s*$/) : -1;
+  const lastWord = { at: from < 0 ? -1 : blanks.length - 1, from };
   const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
   return (
@@ -198,7 +203,13 @@ function Item({
       ) : (
         blanks.map((part, i) => (
           <span key={i} lang="nl">
-            {part}
+            {i === lastWord.at ? part.slice(0, lastWord.from) : part}
+            {i === lastWord.at ? (
+              <span className="cs-last">
+                {part.slice(lastWord.from)}
+                <SourceNote item={item} />
+              </span>
+            ) : null}
             {i < blanks.length - 1 ? (
               <input
                 className="k-input ex-input ex-blank-field ex-dutch"
@@ -245,7 +256,7 @@ function Item({
           </button>
         </span>
       ) : null}
-      <SourceNote item={item} />
+      {lastWord.at < 0 ? <SourceNote item={item} /> : null}
       <MenuButton
         className="cs-item-menu"
         label={`Menu of item ${index + 1}`}
