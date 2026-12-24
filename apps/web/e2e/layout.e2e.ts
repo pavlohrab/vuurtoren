@@ -6,6 +6,9 @@
  * window is resized.
  */
 import { type Page, expect, test } from "@playwright/test";
+import { fakeAnki } from "./fakeAnki.js";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -354,4 +357,32 @@ test("a sidebar that was collapsed on a wide window stays so after it was over t
   await expect(page.locator(".shell")).toHaveAttribute("data-sidebar", "collapsed");
   await expect(page.locator(".shell")).not.toHaveAttribute("data-over");
   expect((await page.locator(".sidebar").boundingBox())!.width).toBe(56);
+});
+
+test("five tabs at 320 px without a second row", async ({ page }) => {
+  await fakeNlp(page);
+  await fakeAnki(page);
+  // All five: Photo shows only when the server reads photos.
+  await page.route("**/nlp/health", (route) =>
+    route.fulfill({ json: { status: "ok", version: "e2e", ocr: true } }),
+  );
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await finishOnboarding(page);
+  // AI shows only with a provider: Ollama needs no key, so nothing is asked of anyone.
+  await page.goto("/settings?section=ai");
+  await page.getByLabel("Provider", { exact: true }).click();
+  await page.getByRole("option", { name: /Ollama/ }).click();
+  await page.goto("/import");
+  const tabs = page.getByRole("tablist", { name: "Add text from" }).getByRole("tab");
+  await expect(tabs).toHaveText(["Paste", "Link", "PDF", "Photo", "AI"]);
+  const boxes = await tabs.evaluateAll((all) =>
+    all.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, left: r.left, right: r.right };
+    }),
+  );
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
+  expect(Math.min(...boxes.map((b) => b.left))).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(320);
 });
