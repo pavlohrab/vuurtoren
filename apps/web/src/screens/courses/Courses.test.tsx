@@ -6,6 +6,8 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 
+const COURSE = "Nederlands voor beginners";
+
 function setup(path: string, patch: Partial<AppServices> = {}) {
   const base = createMockServices({ latencyMs: 0 });
   const services: AppServices = { ...base, ...patch };
@@ -22,9 +24,12 @@ describe("Courses", () => {
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await user.click(within(nav).getByRole("link", { name: "Courses" }));
     expect(history.location.pathname).toBe("/courses");
-    expect(await screen.findByRole("link", { name: "Nederlands voor beginners" })).toBeVisible();
-    expect(screen.getByText(/4 units · \d+% of the words known/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute(
+    expect(await screen.findByRole("heading", { name: COURSE })).toBeVisible();
+    expect(await screen.findByText(/^\d+% of the words known$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Unit 1 of 4,/)).toBeInTheDocument();
+    const go = screen.getByRole("link", { name: "Continue with Thema 1 Kennismaken" });
+    expect(go).toHaveClass("k-btn--primary");
+    expect(go).toHaveAttribute(
       "href",
       "/courses/demo-course/1",
     );
@@ -37,17 +42,60 @@ describe("Courses", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/Courses\s*Beta/);
   });
 
-  it("deletes a course from its … menu after a confirmation", async () => {
-    const { user } = setup("/courses");
-    await screen.findByRole("link", { name: "Nederlands voor beginners" });
-    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Menu of Nederlands voor beginners" }));
-    await user.click(screen.getByRole("menuitem", { name: "Delete course…" }));
-    const dialog = await screen.findByRole("alertdialog", { name: "Delete this course" });
+  it("Delete asks and the menu row stands last", async () => {
+    const { user, history } = setup("/courses/demo-course");
+    await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
+    const items = screen.getAllByRole("menuitem");
+    expect(items.at(-1)).toHaveTextContent("Delete course");
+    await user.click(items.at(-1)!);
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete this course?" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Nederlands voor beginners" })).toBeNull(),
+    await waitFor(() => expect(history.location.pathname).toBe("/courses"));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: COURSE })).toBeNull());
+  });
+
+  it("Continue opens the unit that was open last, and the first one before that", async () => {
+    localStorage.clear();
+    const { user, history } = setup("/courses/demo-course");
+    const first = await screen.findByRole("link", { name: "Continue with Thema 1 Kennismaken" });
+    expect(first).toHaveAttribute("href", "/courses/demo-course/1");
+    await user.click(screen.getByRole("link", { name: /^Thema 3 Wonen/ }));
+    await screen.findByRole("heading", { level: 1, name: "Thema 3 Wonen" });
+    act(() => history.push("/courses/demo-course"));
+    expect(
+      await screen.findByRole("link", { name: "Continue with Thema 3 Wonen" }),
+    ).toHaveAttribute("href", "/courses/demo-course/3");
+    localStorage.clear();
+  });
+
+  it("a unit's row says how much is known and done", async () => {
+    setup("/courses/demo-course");
+    expect(
+      await screen.findByText(
+        "Progress counts the words you know in each unit and the exercises you have done.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: /^Thema 1 Kennismaken/ })).toHaveTextContent(
+      /\d+% known, \d+ of \d+ exercises?/,
     );
+  });
+
+  it("with words in Anki the menu names Anki", async () => {
+    const { user } = setup("/courses/demo-course");
+    await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
+    expect(screen.getByRole("menuitem", { name: "Add all course words to Anki" })).toBeVisible();
+  });
+
+  it("an empty tab is not shown with a 0 and says what is missing", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const unit: AppServices["unit"] = async (c, n) => {
+      const u = await base.unit(c, n);
+      return u && { ...u, words: [] };
+    };
+    const { user } = setup("/courses/demo-course/1", { unit });
+    const tab = await screen.findByRole("tab", { name: "Words" });
+    await user.click(tab);
+    expect(screen.getByText(/This unit has no word list yet/)).toBeVisible();
   });
 
   it("leads with one primary; the unit's Anki actions sit with its words, which open the inspector", async () => {
@@ -56,23 +104,19 @@ describe("Courses", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Thema 1 Kennismaken" }),
     ).toBeVisible();
-    // The top bar names the unit (not "Courses") but is not a second h1.
+    // No top bar in the new look: one h1, and the back link leads to the course.
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(document.querySelector(".topbar-title")).toHaveTextContent("Thema 1 Kennismaken");
-    expect(document.querySelector(".topbar-crumb")).toHaveAttribute("href", "/courses/demo-course");
-    // The back link (and the top bar's crumb) lead to the course.
+    expect(document.querySelector(".topbar-title")).toBeNull();
     const back = screen.getAllByRole("link", { name: /Nederlands voor beginners/ });
     expect(back.map((a) => a.getAttribute("href"))).toEqual(back.map(() => "/courses/demo-course"));
     expect(screen.getByText("33% of the words known, 1 learning, 3 new.")).toBeInTheDocument();
-    // One primary in the header; Talk (and a story) in its menu; no Anki buttons up there.
+    // One primary at the top; Talk (and a story) as quiet links; no Anki buttons up there.
     // This unit's texts are not in Your texts: the primary opens its exercises.
-    await user.click(screen.getByRole("tab", { name: "Grammar" }));
+    await user.click(screen.getByRole("tab", { name: /^Grammar/ }));
     await user.click(screen.getByRole("button", { name: "Continue the unit" }));
     expect(screen.getByRole("tab", { name: /Exercises/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: /Learn next in Anki/ })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Menu of this unit" }));
-    expect(await screen.findByRole("menuitem", { name: "Talk about this unit" })).toBeVisible();
-    await user.keyboard("{Escape}");
+    expect(screen.getByRole("link", { name: "Talk about this unit" })).toBeVisible();
     // No Practice tab: practice is one link away from the words and the exercises.
     expect(screen.queryByRole("tab", { name: "Practice" })).toBeNull();
 
@@ -97,11 +141,11 @@ describe("Courses", () => {
     const addUnitWords = vi.fn(async () => ({ added: 1, failed: 0, deck: "Vuurtoren::Dutch" }));
     const { user } = setup("/courses/demo-course/1", { addUnitWords });
     await user.click(await screen.findByRole("tab", { name: /Words/ }));
-    await user.click(await screen.findByRole("button", { name: "Add 1 word to Anki…" }));
+    await user.click(await screen.findByRole("button", { name: "Add this unit's new words" }));
     const dialog = await screen.findByRole("dialog", { name: "Add this unit's words to Anki" });
     expect(await within(dialog).findByText("Anne woont in een kleine stad.")).toBeVisible();
     expect(
-      within(dialog).getByText(/^1 new word · \d+ already in Anki · \d+ known$/),
+      within(dialog).getByText(/^1 new word, \d+ already in Anki, \d+ known$/),
     ).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: /^Add 1 to/ }));
     expect(addUnitWords).toHaveBeenCalledWith("demo-course", 1, { keys: ["stad"] });
@@ -136,7 +180,7 @@ describe("Courses", () => {
     expect(
       await screen.findByRole("heading", { name: "Made for this unit", level: 2 }),
     ).toBeVisible();
-    await user.click(screen.getByRole("tab", { name: "Grammar" }));
+    await user.click(screen.getByRole("tab", { name: /^Grammar/ }));
     expect(await screen.findByRole("link", { name: "Inversion" })).toHaveAttribute(
       "href",
       "/grammar/inversion",
@@ -147,7 +191,7 @@ describe("Courses", () => {
     const ready = vi.fn(async (o: { topicId: string }) => o.topicId === "inversion");
     const { user } = setup("/courses/demo-course/1", { topicPracticeReady: ready });
     await screen.findByRole("heading", { level: 1, name: "Thema 1 Kennismaken" });
-    await user.click(screen.getByRole("tab", { name: "Grammar" }));
+    await user.click(screen.getByRole("tab", { name: /^Grammar/ }));
     const practice = (id: string) =>
       screen
         .queryAllByRole("link", { name: "Practice" })
@@ -233,7 +277,8 @@ describe("Courses", () => {
     const base = createMockServices({ latencyMs: 0 });
     const exportCoursePack = vi.fn(base.exportCoursePack);
     const { user } = setup("/courses/demo-course", { exportCoursePack });
-    await user.click(await screen.findByRole("button", { name: "Export course pack…" }));
+    await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
+    await user.click(screen.getByRole("menuitem", { name: "Export course pack" }));
     let dialog = await screen.findByRole("dialog", { name: "Export course pack" });
     await user.click(within(dialog).getByRole("radio", { name: /Full/ }));
     expect(within(dialog).getByText(/has the book.s text in it/)).toBeVisible();
@@ -275,7 +320,12 @@ describe("Courses", () => {
 
   it("shows the way to add a course while there is none", async () => {
     const { user, history } = setup("/courses", { courseList: async () => [] });
-    await user.click(await screen.findByRole("button", { name: "Add a course book" }));
+    expect(
+      await screen.findByText(
+        "You have no course yet. Press Add a course to add your course book or a course pack from your teacher.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "Add a course" }));
     expect(history.location.pathname).toBe("/courses/import");
   });
 
@@ -283,10 +333,9 @@ describe("Courses", () => {
     const base = createMockServices({ latencyMs: 0 });
     const aiStatus = async () => ({ ...(await base.aiStatus()), configured });
     const { user } = setup("/courses/demo-course/1", { aiStatus });
-    await user.click(await screen.findByRole("button", { name: "Menu of this unit" }));
-    expect(await screen.findByRole("menuitem", { name: "Talk about this unit" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Talk about this unit" })).toBeVisible();
     await waitFor(() =>
-      expect(screen.queryByRole("menuitem", { name: "Write a story" }) !== null).toBe(configured),
+      expect(screen.queryByRole("link", { name: "Write a story" }) !== null).toBe(configured),
     );
   });
 });

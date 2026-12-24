@@ -66,7 +66,7 @@ describe("the browser app without a server", () => {
   it("Courses says a course book needs the desktop app or a server", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Add a course book" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add a course" })).toBeNull();
   });
 
   it("Settings says the same next to the language server address", async () => {
@@ -199,7 +199,10 @@ describe("the browser app without a server", () => {
 
   it("with a server address set, Courses offers the course book", async () => {
     setup("/courses", "https://my.server/nlp");
-    expect(await screen.findByRole("link", { name: "Nederlands voor beginners" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Nederlands voor beginners" }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Add a course" })).toBeVisible();
     expect(screen.queryByText(COURSE)).toBeNull();
   });
 });

@@ -90,8 +90,8 @@ export function AddWordsDialog({
         <>
           <p className="cs-meta" role="status">
             {fresh.length} new {fresh.length === 1 ? "word" : "words"}
-            {existing ? ` · ${existing} already ${inCards}` : ""}
-            {known ? ` · ${known} known` : ""}
+            {existing ? `, ${existing} already ${inCards}` : ""}
+            {known ? `, ${known} known` : ""}
           </p>
           {fresh.length === 0 ? (
             <p className="cs-note">Every word is {inCards} already.</p>
