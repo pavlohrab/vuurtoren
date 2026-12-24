@@ -89,6 +89,7 @@ describe("the sheet", () => {
     ["×", async () => userEvent.click((await sheet()).querySelector(".gd-x")!)],
     ["Esc", () => userEvent.keyboard("{Escape}")],
     ["Android's Back", () => act(() => void closeTopmost())],
+    ["a tap outside", () => userEvent.click(document.querySelector(".k-sheet-scrim")!)],
   ])("closing it with %s does not move on, and the focus is on the page", async (_, close) => {
     const services = await reached();
     const moveOn = vi.fn(async () => {});
@@ -116,6 +117,47 @@ describe("the sheet", () => {
     expect(moveOn).toHaveBeenCalledExactlyOnceWith("A2");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("stays, with its question, when moving on can't be saved", async () => {
+    const services = await reached();
+    const moveOn = vi.fn(async () => {});
+    moveOn.mockRejectedValueOnce(new Error("The disk is full"));
+    renderApp("/route", { ...services, moveOn });
+    await userEvent.click(within(await sheet()).getByRole("button", { name: "Go on to B1" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Go on to B1?" });
+    const yes = within(ask).getByRole("button", { name: "Go on to B1" });
+    await userEvent.click(yes);
+    expect(await within(ask).findByRole("alert")).toBeVisible();
+    // Two presses before the button is drawn as busy are one move.
+    act(() => {
+      yes.click();
+      yes.click();
+    });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(moveOn).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes when a sync brings the move, but a question that is open stays", async () => {
+    const services = await reached();
+    const before = await services.route();
+    const moved: RouteView = {
+      ...before,
+      sheet: null,
+      state: { ...before.state, place: "B1" },
+      current: before.state.stops[2]!.goals,
+    };
+    let view = before;
+    const app = renderApp("/", { ...services, route: async () => view });
+    await userEvent.click(within(await sheet()).getByRole("button", { name: "Go on to B1" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Go on to B1?" });
+    view = moved;
+    await app.hideAndShow();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(ask).toBeVisible();
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("is a dialog on a computer", async () => {
@@ -409,6 +451,15 @@ describe("once, on the learner's own data", () => {
     await start(kit);
     await sheet("The three goals are done, and B2 is open to you.");
     await waitFor(async () => expect(await told(kit)).toEqual(["A2", "B1"]));
+  });
+
+  it("not for a level that the person left in Settings before it showed", async () => {
+    const kit = await person("A2", "A2");
+    await kit.services.route();
+    await kit.saveProfile({ ...kit.profile(), starterFrom: firstLevelOf("B1") });
+    await start(kit);
+    await none();
+    expect(await told(kit)).toEqual([]);
   });
 
   it("never with words in Anki", async () => {
