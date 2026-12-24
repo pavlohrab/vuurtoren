@@ -116,6 +116,8 @@ describe.each([
       }),
       addToAnki,
       addConversationWord,
+      // Own words only: the card can take an added one out again.
+      removeWord: () => Promise.resolve(),
       startConversation: async (input) => {
         const c = await ai.startConversation(input);
         return { ...c, messages: [{ ...c.messages[0]!, text, newWords: [NEW] }] };
@@ -150,6 +152,21 @@ describe.each([
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull(),
     );
+  });
+
+  it.runIf(native)("is one of the new words again after Undo on its card", async () => {
+    const { user } = await talk("Hoi! Het is hier knus.");
+    await user.click(screen.getByRole("button", { name: "knus" }));
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    await user.click(await within(panel).findByRole("button", { name: add }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull(),
+    );
+    const undo = await within(panel).findByRole("button", { name: "Undo" });
+    // A second press right after the first one counts as a double tap.
+    await new Promise((r) => setTimeout(r, 700));
+    await user.click(undo);
+    expect(await screen.findByRole("button", { name: "Add the new words" })).toBeInTheDocument();
   });
 
   it("stands under the bubble when the answer has another form of it", async () => {

@@ -215,10 +215,17 @@ export function Converse() {
   const setDraft = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }));
   const [added, setAdded] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
-  // A word added or marked known on its card is not one of the new words any more.
+  // A word added or marked known on its card is not one of the new words any more; Undo there
+  // makes it one again.
   const inspector = useWordInspector("converse", (act, key) => {
-    if (act === "add" || act === "know")
-      setAdded((s) => new Set(s).add(splitMeaningKey(key).lemma));
+    if (act !== "add" && act !== "know" && act !== "undo") return;
+    const { lemma } = splitMeaningKey(key);
+    setAdded((s) => {
+      const next = new Set(s);
+      if (act === "undo") next.delete(lemma);
+      else next.add(lemma);
+      return next;
+    });
   });
   const native = useNativeMode();
   const waits = useAIWaits();
