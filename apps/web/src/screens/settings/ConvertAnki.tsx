@@ -183,7 +183,7 @@ export function ConvertAnki() {
             <li>A backup of your decks is saved first.</li>
           </ul>
           <div className="convert-actions">
-            <Button variant="primary" onClick={() => run.mutate()} disabled={run.isPending}>
+            <Button variant="primary" onClick={() => run.mutate()} busy={run.isPending}>
               {run.isPending ? <Spinner label="Converting" /> : null}
               {run.isPending && progress ? progress : `Convert ${fmt(c.words)} words`}
             </Button>

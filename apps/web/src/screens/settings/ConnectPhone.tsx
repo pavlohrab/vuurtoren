@@ -179,7 +179,7 @@ export function ConnectPhone({
                   ? "That phone got nothing. Show a new code to try again."
                   : "This code expired."}
               </span>
-              <Button onClick={() => again.mutate()} disabled={again.isPending || waits}>
+              <Button onClick={() => again.mutate()} busy={again.isPending} disabled={waits}>
                 New code
               </Button>
             </div>
@@ -198,7 +198,7 @@ export function ConnectPhone({
                   : "This computer's firewall is blocking your phone. Allow Vuurtoren in the firewall?"}
               </p>
               <div className="row">
-                <Button onClick={() => allow.mutate()} disabled={allow.isPending}>
+                <Button onClick={() => allow.mutate()} busy={allow.isPending}>
                   Allow Vuurtoren
                 </Button>
               </div>
@@ -225,7 +225,7 @@ export function ConnectPhone({
             Your phone gets your words and texts from this computer when both are on the same Wi-Fi.
           </p>
           <div className="row">
-            <Button onClick={() => show.mutate()} disabled={show.isPending || waits}>
+            <Button onClick={() => show.mutate()} busy={show.isPending} disabled={waits}>
               Show the QR code
             </Button>
           </div>

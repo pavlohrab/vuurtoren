@@ -382,7 +382,7 @@ function TaskBlock({
 
           {status.data?.configured ? (
             <div className="exam-ai">
-              <Button size="sm" onClick={() => ai.mutate()} disabled={ai.isPending}>
+              <Button size="sm" onClick={() => ai.mutate()} busy={ai.isPending}>
                 <Sparkles size={14} aria-hidden />{" "}
                 {ai.isPending ? "Asking…" : feedback ? "Ask again" : "Get AI feedback"}
               </Button>

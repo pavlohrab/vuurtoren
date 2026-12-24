@@ -105,7 +105,7 @@ export function ExportPackage({ decks }: { decks: string[] }) {
             ]}
           />
         ) : null}
-        <Button disabled={run.isPending} onClick={() => run.mutate()}>
+        <Button busy={run.isPending} onClick={() => run.mutate()}>
           {run.isPending ? <Spinner label="Exporting" /> : null}
           Export to .apkg
         </Button>
@@ -211,7 +211,8 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
           <div className="row">
             <Button
               variant="primary"
-              disabled={chosen.size === 0 || run.isPending}
+              busy={run.isPending}
+              disabled={chosen.size === 0}
               onClick={() => run.mutate()}
             >
               {run.isPending ? <Spinner label="Importing" /> : null}

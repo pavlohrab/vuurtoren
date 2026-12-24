@@ -75,7 +75,7 @@ export function NamedWords({
                 Open Today
               </Link>
             ) : null}
-            <Button variant="primary" disabled={loading || (!o && !focus)} onClick={go}>
+            <Button variant="primary" busy={loading} disabled={!o && !focus} onClick={go}>
               {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
               {startLabel}
             </Button>

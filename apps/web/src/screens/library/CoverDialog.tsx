@@ -160,7 +160,7 @@ function CoverForm({ text, onClose }: { text: TextListItem; onClose: () => void 
           <Button
             variant="ghost"
             className="lib-form-reset"
-            disabled={save.isPending}
+            busy={save.isPending}
             onClick={() => save.mutate(null)}
           >
             Use default cover
@@ -172,7 +172,7 @@ function CoverForm({ text, onClose }: { text: TextListItem; onClose: () => void 
         {img && crop ? (
           <Button
             variant="primary"
-            disabled={save.isPending}
+            busy={save.isPending}
             onClick={() =>
               void renderCover(img, crop).then(
                 (b) => save.mutate(b),

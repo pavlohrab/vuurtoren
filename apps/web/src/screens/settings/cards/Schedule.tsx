@@ -221,7 +221,7 @@ export function Tuning() {
         label="Tuned to you"
         line="Vuurtoren learns how quickly you forget from your past reviews. It does this by itself every 30 days."
         control={
-          <Button disabled={run.isPending} onClick={() => run.mutate()}>
+          <Button busy={run.isPending} onClick={() => run.mutate()}>
             {run.isPending ? <Spinner label="Optimizing" /> : null}
             Optimize now
           </Button>

@@ -91,7 +91,7 @@ export function ExportPackDialog({
       ) : null}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
         <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void run()}>
+        <Button variant="primary" busy={busy} onClick={() => void run()}>
           {busy ? "Exporting…" : "Download"}
         </Button>
       </div>
@@ -304,7 +304,8 @@ export function ImportPackDialog({
             </Button>
             <Button
               variant="primary"
-              disabled={!pack || busy || (pack.mode === "structure" && book.length === 0)}
+              busy={busy}
+              disabled={!pack || (pack.mode === "structure" && book.length === 0)}
               onClick={() => void run()}
             >
               {busy ? "Importing…" : "Import"}

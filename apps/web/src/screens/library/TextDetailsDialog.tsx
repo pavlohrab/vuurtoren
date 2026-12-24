@@ -116,7 +116,7 @@ function DetailsForm({ text, onClose }: { text: EditableText; onClose: () => voi
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={save.isPending}>
+        <Button variant="primary" type="submit" busy={save.isPending}>
           Save
         </Button>
       </div>

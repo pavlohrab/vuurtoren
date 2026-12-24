@@ -64,6 +64,14 @@ export async function packedRows(
   return JSON.parse(String(row?.["list"] ?? "[]")) as unknown[][];
 }
 
+/** The page let go of the database: a write that was under way did not arrive. */
+export class DatabaseTerminatedError extends Error {
+  override readonly name = "DatabaseTerminatedError";
+  constructor() {
+    super("Driver terminated");
+  }
+}
+
 /** Wrap a synchronous engine as an async driver. */
 export function driverFromSync(db: SyncDb): SqlDriver {
   return makeDriver(

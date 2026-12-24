@@ -56,7 +56,7 @@ export function MoveToAnki() {
         it runs.
       </p>
       <div className="row">
-        <Button variant="primary" disabled={move.isPending} onClick={() => move.mutate()}>
+        <Button variant="primary" busy={move.isPending} onClick={() => move.mutate()}>
           {move.isPending ? <Spinner label="Moving" /> : null}
           Move to Anki
         </Button>

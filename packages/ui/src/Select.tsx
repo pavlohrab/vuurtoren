@@ -1,6 +1,6 @@
 import * as RSelect from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { cn } from "./cn.js";
 
 export interface SelectOption {
@@ -15,6 +15,8 @@ export interface SelectProps {
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Its choice is on the way: it keeps the focus, says so, and takes no other until then. */
+  busy?: boolean;
   /** What the closed field reads, when that is shorter than the chosen option's label. */
   shown?: string;
   /** Set for the select of a setting row, which the row's label names. */
@@ -31,11 +33,13 @@ export function Select({
   label,
   placeholder,
   disabled,
+  busy = false,
   shown,
   "aria-labelledby": labelledBy,
   "aria-label": fullName,
 }: SelectProps) {
   const id = useId();
+  const [open, setOpen] = useState(false);
   return (
     <div className="k-field">
       {label ? (
@@ -43,11 +47,21 @@ export function Select({
           {label}
         </label>
       ) : null}
-      <RSelect.Root value={value} onValueChange={onValueChange} disabled={disabled ?? false}>
+      <RSelect.Root
+        value={value}
+        onValueChange={(v) => {
+          if (!busy) onValueChange(v);
+        }}
+        open={open}
+        onOpenChange={(o) => setOpen(o && !busy)}
+        // A browser takes the focus from a list that is turned off.
+        disabled={(disabled ?? false) && !busy}
+      >
         <RSelect.Trigger
           id={id}
           aria-labelledby={labelledBy}
           aria-label={fullName}
+          {...(busy ? { "aria-disabled": true, "aria-busy": true } : {})}
           className={cn("k-select-trigger", labelledBy && "k-select-trigger--row")}
         >
           <RSelect.Value {...(placeholder ? { placeholder } : {})}>{shown}</RSelect.Value>

@@ -75,6 +75,36 @@ test("a setting changed on each page is there after a reload", async ({ page }) 
   await expect(server).toHaveValue("https://nlp.example.test/nlp");
 });
 
+test("a setting changed while the data is slow is there after a reload", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Each call to the database waits: the page is gone before the setting is written.
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage as (this: Worker, ...args: unknown[]) => void;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      if ("slowData" in window) setTimeout(() => send.apply(this, args), 1000);
+      else send.apply(this, args);
+    };
+  });
+  await start(page);
+  await page.goto("/settings?section=reading");
+  const grammar = page.getByRole("switch", { name: "Grammar marks" });
+  const blanks = page.getByRole("switch", { name: "Fill-in blanks while you read" });
+  const marks = await grammar.isChecked();
+  const filled = await blanks.isChecked();
+  await page.evaluate(() => Object.assign(window, { slowData: true }));
+  await grammar.click();
+  await blanks.click();
+  await expect(grammar).toBeChecked({ checked: !marks });
+  await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(grammar).toBeChecked({ checked: !marks });
+  await expect(blanks).toBeChecked({ checked: !filled });
+  // Written now, not only remembered.
+  await page.reload();
+  await expect(grammar).toBeChecked({ checked: !marks });
+});
+
 test("the keyboard alone: from the list to Your devices → Advanced and back", async ({ page }) => {
   await page.goto("/settings?demo");
   await expect(title(page, "Cards and new words")).toBeVisible();

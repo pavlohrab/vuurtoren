@@ -558,7 +558,8 @@ export function Converse() {
           icon
           className="cv-send"
           aria-label="Send"
-          disabled={waits || send.isPending || !draft.trim()}
+          busy={send.isPending}
+          disabled={waits || !draft.trim()}
         >
           <SendHorizontal size={20} aria-hidden />
         </Button>

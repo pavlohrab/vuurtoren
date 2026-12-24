@@ -107,12 +107,12 @@ export function AnkiConnection() {
               : "Anki is not connected"}
         </strong>
         {connected ? (
-          <Button variant="primary" onClick={() => sync.mutate()} disabled={syncing}>
+          <Button variant="primary" onClick={() => sync.mutate()} busy={syncing}>
             {syncing ? <Spinner label="Syncing" /> : null}
             Sync from Anki
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => connect.mutate()} disabled={connect.isPending}>
+          <Button variant="primary" onClick={() => connect.mutate()} busy={connect.isPending}>
             {connect.isPending ? <Spinner label="Waiting for Anki" /> : null}
             Connect to Anki
           </Button>

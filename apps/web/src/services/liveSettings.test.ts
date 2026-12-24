@@ -1093,3 +1093,58 @@ describe("the browser app without a server sends no word and no sentence", () =>
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("the recordings an export takes along", () => {
+  const clips = (o: { computer?: boolean; pack?: boolean; nlpUrl?: string }) => {
+    const asked: string[] = [];
+    const fetch = (async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      return new Response("own");
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" && o.nlpUrl ? { nlpUrl: o.nlpUrl } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+      ...(o.computer
+        ? {
+            serverLanguageServer: async () => ({
+              url: "https://srv.example/nlp",
+              token: "t",
+              fetch,
+            }),
+          }
+        : {}),
+      ...(o.pack
+        ? {
+            localClip: async (_: string, id: string) => (id === "huis" ? new Blob(["pack"]) : null),
+          }
+        : {}),
+    });
+    return { asked, clip: async (id: string) => (await config.clipHere(id))?.text() };
+  };
+
+  it("are those of the phone's pack, and no server is asked for the others", async () => {
+    const d = clips({ pack: true });
+    expect(await d.clip("huis")).toBe("pack");
+    expect(await d.clip("boom")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are none in a browser, which has them from a server", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp" });
+    expect(await d.clip("huis")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are those of the computer app's own language server, also when it syncs", async () => {
+    const d = clips({ computer: true, nlpUrl: "http://127.0.0.1:9000" });
+    expect(await d.clip("huis")).toBe("own");
+    expect(d.asked).toEqual(["http://127.0.0.1:9000/audio/female/huis.mp3"]);
+    const away = clips({ computer: true, nlpUrl: "https://elsewhere.example/nlp" });
+    expect(await away.clip("huis")).toBeUndefined();
+    expect(away.asked).toEqual([]);
+  });
+});

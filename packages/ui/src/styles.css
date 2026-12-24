@@ -504,7 +504,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
     border-color var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
-.k-btn:active:not(:disabled) {
+.k-btn:active:not(:disabled, [aria-busy="true"]) {
   transform: translateY(1px);
 }
 .k-btn:disabled,
@@ -517,7 +517,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--accent-ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--primary:hover:not(:disabled) {
+  .k-btn--primary:hover:not(:disabled, [aria-busy="true"]) {
     background: color-mix(in srgb, var(--accent) 88%, var(--ink));
   }
 }
@@ -527,7 +527,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   border-color: var(--line);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--secondary:hover:not(:disabled) {
+  .k-btn--secondary:hover:not(:disabled, [aria-busy="true"]) {
     background: var(--surface-2);
   }
 }
@@ -536,7 +536,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--ghost:hover:not(:disabled) {
+  .k-btn--ghost:hover:not(:disabled, [aria-busy="true"]) {
     background: var(--surface-2);
   }
 }
@@ -545,7 +545,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--surface);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--danger:hover:not(:disabled) {
+  .k-btn--danger:hover:not(:disabled, [aria-busy="true"]) {
     background: color-mix(in srgb, var(--danger) 88%, var(--ink));
   }
 }

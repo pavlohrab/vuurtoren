@@ -103,7 +103,7 @@ export function LanguageDecksSettings({
             <p style={{ margin: 0 }}>No decks chosen. Detect your decks to see suggestions.</p>
           )}
           <div className="row">
-            <Button onClick={() => detect.mutate()} disabled={detect.isPending}>
+            <Button onClick={() => detect.mutate()} busy={detect.isPending}>
               {detect.isPending ? <Spinner label="Looking at your decks" /> : null}
               {detect.data ? "Detect again" : "Detect decks"}
             </Button>

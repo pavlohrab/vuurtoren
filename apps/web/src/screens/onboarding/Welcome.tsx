@@ -592,7 +592,7 @@ export function Welcome() {
                 {/* The answer is the button: Yes or No, low on the screen. */}
                 <div className="ob-answers">
                   <Button
-                    disabled={save.isPending}
+                    busy={save.isPending}
                     onClick={() => {
                       if (phone) {
                         // A phone brings Anki decks in as a file: its cards are Vuurtoren's.
@@ -605,7 +605,7 @@ export function Welcome() {
                   </Button>
                   <Button
                     variant="primary"
-                    disabled={save.isPending}
+                    busy={save.isPending}
                     onClick={() => {
                       setDraft({ usesAnki: false, sources: [], noAnki: false });
                       save.mutate({ native: true });
@@ -884,7 +884,7 @@ export function Welcome() {
                     <div className="ob-first-actions">
                       <Button
                         variant="primary"
-                        disabled={convert.isPending}
+                        busy={convert.isPending}
                         onClick={() => convert.mutate(undefined, { onSuccess: () => go("known") })}
                       >
                         {convert.isPending ? <Spinner label="Converting" /> : null}
@@ -1057,7 +1057,7 @@ export function Welcome() {
                 <div className="ob-first-actions">
                   <Button
                     variant="primary"
-                    disabled={story.isPending || startReading.isPending}
+                    busy={story.isPending || startReading.isPending}
                     onClick={() => startReading.mutate()}
                   >
                     {startReading.isPending ? <Spinner label="Opening the story" /> : null}
@@ -1123,12 +1123,14 @@ export function Welcome() {
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={
+                  busy={
                     save.isPending ||
                     placement.isPending ||
                     starter.isPending ||
                     startReading.isPending ||
-                    move.isPending ||
+                    move.isPending
+                  }
+                  disabled={
                     (draft.step === "decks" &&
                       connected &&
                       !draft.noAnki &&
@@ -1218,12 +1220,12 @@ function AnkiStep({
       {status && !status.connected ? (
         <div className="row">
           {status.state === "not-allowed" ? (
-            <Button variant="primary" disabled={connecting} onClick={onConnect}>
+            <Button variant="primary" busy={connecting} onClick={onConnect}>
               {connecting ? <Spinner label="Waiting for Anki" /> : null}
               Allow Vuurtoren in Anki
             </Button>
           ) : null}
-          <Button disabled={checking} onClick={onCheck}>
+          <Button busy={checking} onClick={onCheck}>
             {checking ? <Spinner label="Checking" /> : null}
             Check again
           </Button>

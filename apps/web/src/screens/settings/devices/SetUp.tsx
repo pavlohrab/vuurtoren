@@ -120,7 +120,7 @@ export function ChangeServer({ host }: { host: string }) {
           type="button"
           variant="primary"
           onClick={() => forget.mutate()}
-          disabled={forget.isPending}
+          busy={forget.isPending}
         >
           Forget and change server
         </Button>
@@ -365,7 +365,7 @@ export function SetUp({
         <div className="row">
           <Button
             variant="primary"
-            disabled={replace.isPending}
+            busy={replace.isPending}
             onClick={() => (passphrase ? replace.mutate() : again())}
           >
             Replace it
@@ -597,7 +597,7 @@ export function SetUp({
             </div>
           </details>
           <div className="row" style={{ alignItems: "center" }}>
-            <Button type="button" onClick={() => pick.mutate()} disabled={pick.isPending}>
+            <Button type="button" onClick={() => pick.mutate()} busy={pick.isPending}>
               Choose a folder
             </Button>
             <span className="k-hint">{f("path") || "No folder chosen"}</span>
@@ -665,7 +665,7 @@ export function SetUp({
           </Button>
         ) : null}
         {step === "lock" ? (
-          <Button type="submit" variant="primary" disabled={start.isPending}>
+          <Button type="submit" variant="primary" busy={start.isPending}>
             {start.isPending ? <Spinner label="Starting" /> : null}
             {how === "join" ? "Join and sync" : "Start syncing"}
           </Button>
@@ -814,7 +814,7 @@ export function JoinSynced({
         <Button type="button" variant="ghost" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" variant="primary" disabled={join.isPending}>
+        <Button type="submit" variant="primary" busy={join.isPending}>
           {join.isPending ? <Spinner label="Starting" /> : null}
           Join and sync
         </Button>

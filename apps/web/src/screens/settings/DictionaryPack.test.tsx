@@ -119,6 +119,12 @@ describe("DictionaryPack", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  it("the keyboard goes from Download to how far it is", async () => {
+    onPhone({ connection: "cellular", install: () => new Promise(() => undefined) });
+    await userEvent.click(await screen.findByRole("button", { name: /^Download now/ }));
+    expect((await screen.findByText(/^Starting the download/)).parentElement).toHaveFocus();
+  });
+
   it("onlyProblems: nothing once it is installed", async () => {
     onPhone({ installed: true, onlyProblems: true });
     await vi.waitFor(() => expect(currentDevice().bridge?.dictionary?.status).toHaveBeenCalled());

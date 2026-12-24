@@ -148,6 +148,7 @@ export function AISettings() {
       {st?.locked ? (
         <form
           className="row"
+          style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
             if (unlockPass && !unlock.isPending) unlock.mutate();
@@ -161,7 +162,7 @@ export function AISettings() {
               onChange={(e) => setUnlockPass(e.target.value)}
             />
           </div>
-          <Button type="submit" disabled={unlock.isPending || !unlockPass}>
+          <Button type="submit" busy={unlock.isPending} disabled={!unlockPass}>
             Unlock
           </Button>
         </form>
@@ -180,7 +181,7 @@ export function AISettings() {
       />
       <div className="row">
         {key.trim() ? (
-          <Button variant="primary" onClick={() => saveKey.mutate()} disabled={saveKey.isPending}>
+          <Button variant="primary" onClick={() => saveKey.mutate()} busy={saveKey.isPending}>
             Save key
           </Button>
         ) : null}
@@ -190,7 +191,7 @@ export function AISettings() {
             setTestedFor(`${form.provider}|${form.model}`);
             test.mutate();
           }}
-          disabled={test.isPending}
+          busy={test.isPending}
         >
           {test.isPending ? <Spinner label="Testing" /> : null}
           Test connection

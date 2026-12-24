@@ -399,7 +399,8 @@ export function TextWords({ textId }: { textId: string }) {
               className="k-btn--lg k-btn--block"
               // Back on the page the rows of before show until they are read again: a word that
               // was added by then would be added twice.
-              disabled={running || jobs.length === 0 || words.isFetching}
+              busy={running}
+              disabled={jobs.length === 0 || words.isFetching}
               onClick={() => void apply()}
             >
               {running

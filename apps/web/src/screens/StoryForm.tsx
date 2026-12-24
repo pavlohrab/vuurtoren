@@ -486,7 +486,8 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             type="submit"
             variant="primary"
             size="lg"
-            disabled={writing || waits || (focus === "grammar" && !topicPage)}
+            busy={writing}
+            disabled={waits || (focus === "grammar" && !topicPage)}
           >
             {writing ? <Spinner label="Writing" /> : null}
             Write the {WRITE_WHAT[style]}

@@ -64,7 +64,8 @@ export function OtherDevices({
           <Button
             variant="ghost"
             onClick={() => replace.mutate(d.id)}
-            disabled={!current || replace.isPending}
+            busy={replace.isPending}
+            disabled={!current}
           >
             Yes, it was this device
           </Button>

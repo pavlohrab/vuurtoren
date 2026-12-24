@@ -260,7 +260,7 @@ function GenerateButton({
   if (!ready) return null;
   return (
     <div className="cs-actions">
-      <Button disabled={gen.isPending} onClick={() => gen.mutate()}>
+      <Button busy={gen.isPending} onClick={() => gen.mutate()}>
         <Sparkles size={16} aria-hidden />
         {gen.isPending ? (progress ?? "Working…") : "Generate exercises like this unit"}
       </Button>
@@ -373,7 +373,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
           <Tooltip content={learnNextHint}>
             <Button
               size="sm"
-              disabled={learn.isPending}
+              busy={learn.isPending}
               title={learnNextHint}
               onClick={() => learn.mutate()}
             >

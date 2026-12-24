@@ -53,7 +53,7 @@ export function DesktopDataFile({ file }: { file: DataFile }) {
       </p>
       <div className="row">
         <Button onClick={() => void file.reveal().catch(fail)}>Show in folder</Button>
-        <Button onClick={() => void move()} disabled={busy}>
+        <Button onClick={() => void move()} busy={busy}>
           Move…
         </Button>
       </div>

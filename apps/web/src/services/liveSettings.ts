@@ -9,7 +9,7 @@ import {
   type AnkiConnectionState,
 } from "@app/anki";
 import { LESSON_SIZE, MINUTES_DEFAULT } from "@app/core";
-import type { VuurtorenRepository } from "@app/db";
+import { DatabaseTerminatedError, type VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
@@ -26,6 +26,7 @@ import {
   SCAN_WORDS_NO_SCANS_COMPUTER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
+import { keepOnTheWay, leftOnTheWay } from "./settingsOnTheWay.js";
 import { minutesOf } from "./todayInput.js";
 import type {
   AnkiStatus,
@@ -263,9 +264,18 @@ export function createLiveSettings({
   localClip,
 }: LiveSettingsDeps) {
   let cache: Settings | null = null;
+  /** Counts what makes a copy that is being read an old one. */
+  let version = 0;
 
+  /** The settings, after what an earlier page could not write is in the data. */
   async function settings(): Promise<Settings> {
-    if (!cache) {
+    await begun;
+    return load();
+  }
+
+  async function load(): Promise<Settings> {
+    while (!cache) {
+      const reading = version;
       const saved = await repo.setting<Partial<Settings>>("settings");
       // Older versions stored the key in the event log; ignore it there.
       const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...saved };
@@ -276,6 +286,7 @@ export function createLiveSettings({
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
       const own = await read050();
+      if (reading !== version) continue;
       cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
@@ -308,16 +319,16 @@ export function createLiveSettings({
         value,
       })),
     );
+    version++;
     if (cache) cache = { ...cache, ...patch };
   }
 
-  let lastSave: Promise<unknown> = Promise.resolve();
   async function save(given: Partial<Settings>): Promise<void> {
     // The note about the minutes is not a setting to choose: the carry-over opens it and
     // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
     const patch = { ...given };
     delete patch.minutesNotice;
-    const before = await settings();
+    const before = await load();
     // A screen may save the whole object: only what changed is a choice.
     for (const k of Object.keys(patch) as (keyof Settings)[])
       if (patch[k] === before[k]) delete patch[k];
@@ -349,8 +360,35 @@ export function createLiveSettings({
       await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
     }
     // What a sync or another save brought meanwhile stays: only this change is laid over it.
+    version++;
     if (cache) cache = lay(cache);
     if ("newWords" in patch || "lang" in patch) changed();
+  }
+
+  /** What was changed just before the app closed is written first, and read by nobody before. */
+  const left = leftOnTheWay(platform.storage);
+  const begun: Promise<void> = left
+    ? save(left)
+        // Until then it stays kept, for the start after this one.
+        .then(keepOnTheWay(platform.storage, left))
+        .catch((e: unknown) => console.warn("Could not save the last settings:", e))
+    : Promise.resolve();
+  let lastSave: Promise<unknown> = begun;
+  /** Runs after the saves before it: what it reads is not changed by one under way. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = lastSave.then(work);
+    lastSave = turn.catch(() => undefined);
+    return turn;
+  }
+
+  /** Saves, and keeps the change in the device's storage until it is in the data. */
+  function saveKept(given: Partial<Settings>): Promise<void> {
+    const ended = keepOnTheWay(platform.storage, given);
+    return inTurn(() => save(given)).then(ended, (e: unknown) => {
+      // The page is going: the next start saves it. Any other failure is said on the page.
+      if (!(e instanceof DatabaseTerminatedError)) ended();
+      throw e;
+    });
   }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
@@ -544,6 +582,18 @@ export function createLiveSettings({
   // would otherwise stay silent (or in the phone's own voice) until the app restarts.
   const clips = new Map<string, Promise<Blob | null>>();
 
+  /**
+   * A recording that is on this device, or null: the phone's pack, or the language server inside
+   * the computer app. A server elsewhere is not asked: an export wants thousands of them.
+   */
+  const clipHere = async (id: string): Promise<Blob | null> => {
+    const { voice = DEFAULT_SETTINGS.voice, nlpUrl } = await settings();
+    const kept = await localClip?.(voice, id).catch(() => null);
+    if (kept) return kept;
+    const own = serverLanguageServer && (nlpUrl === DEFAULT_SETTINGS.nlpUrl || isLoopback(nlpUrl));
+    return own ? new NlpClient({ url: nlpUrl, fetch: platform.fetch }).audioClip(voice, id) : null;
+  };
+
   const services: Pick<
     AppServices,
     | "getSettings"
@@ -587,12 +637,10 @@ export function createLiveSettings({
 
     languageHealth,
 
-    saveSettings(given: Partial<Settings>): Promise<void> {
+    async saveSettings(given: Partial<Settings>): Promise<void> {
       // One after another: two parts of a page save at once when it is left, and each lays its
       // change over what the other wrote.
-      const saving = lastSave.then(() => save(given));
-      lastSave = saving.catch(() => undefined);
-      return saving;
+      return saveKept(given);
     },
 
     async ankiStatus(): Promise<AnkiStatus> {
@@ -688,12 +736,18 @@ export function createLiveSettings({
     connection,
     alone,
     anki,
+    clipHere,
     /** Another device changed the settings: read them again. */
     invalidate: () => {
+      version++;
       cache = null;
     },
-    stored,
+    stored: async () => {
+      await begun;
+      return stored();
+    },
     keep050,
+    inTurn,
     services,
   };
 }

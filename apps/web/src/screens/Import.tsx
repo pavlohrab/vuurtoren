@@ -817,7 +817,8 @@ export function ImportScreen() {
                 variant="primary"
                 size="lg"
                 className="import-submit"
-                disabled={!ready || busy}
+                busy={busy}
+                disabled={!ready}
                 aria-describedby={noticed ? NOTICE_ID : why ? "add-why" : undefined}
               >
                 {busy ? <Spinner label="Adding" /> : null}

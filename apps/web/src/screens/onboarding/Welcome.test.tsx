@@ -422,7 +422,7 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Adding words… 1,500 of 4,930")).toBeVisible();
     expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Next" })).toHaveAttribute("aria-disabled", "true");
     act(() => finish());
     expect(await screen.findByRole("heading", { name: "Your first story is ready" })).toBeVisible();
   });
