@@ -8,7 +8,7 @@ const GROUP =
   "If you join the testers' group on Google, we can see the name and email address of your Google account.";
 const step = (n, t, p, b) =>
   `<li><span class="v-num" aria-hidden="true">${n}</span><div><h3>${t}</h3>${p ? `<p>${p}</p>` : ""}</div>${b}</li>`;
-// Google Play stands first (decision 229). Until the app is public there it works only for testers, so every button for
+// Google Play stands first. Until the app is public there it works only for testers, so every button for
 // Google Play on the site leads to these steps (PLAY in parts.mjs). One filled button: the first step.
 const get = `<section class="v-bt" aria-labelledby="play-h"><div class="v-in"><div class="v-bt-t"><h1>Android&nbsp;beta</h1><p class="v-lead">Vuurtoren for Android is in testing on Google Play. You can also download the <a href="#apk-h">APK</a> from GitHub.</p><p class="v-bt-i">On an iPhone, Vuurtoren runs in the browser. See the <a href="#iph-h">iPhone guide</a>.</p></div>
 <div class="v-bt-s"><h2 id="play-h">Three steps on Google&nbsp;Play.</h2><p>Do the steps in this order on your phone, with the Google account you use in Google Play. Please keep the app for at least two weeks.</p>

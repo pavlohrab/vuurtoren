@@ -1,5 +1,5 @@
 /**
- * Today in demo mode. The normal day is the mock's (spec 4.1), 4 lessons and nothing done yet;
+ * Today in demo mode. The normal day is the mock's, 4 lessons and nothing done yet;
  * the other days are the rows of the spec's table of states.
  */
 import {

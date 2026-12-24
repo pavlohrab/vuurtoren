@@ -165,7 +165,7 @@ describe("Write a story", () => {
       const card = screen
         .getAllByRole("listitem")
         .find((a) => within(a).queryByText(MOCK_STORY.title));
-      // The story has a drawn cover: picture and title, the kind only in its data (element 20).
+      // The story has a drawn cover: picture and title, the kind only in its data.
       expect(card?.querySelector('.k-cover[data-picture][data-kind="ai"]')).not.toBeNull();
     });
   });

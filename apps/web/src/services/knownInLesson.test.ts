@@ -1,4 +1,4 @@
-/** "I know it" on a new word of the day's lesson, with its Undo (decision 193). */
+/** "I know it" on a new word of the day's lesson, with its Undo. */
 import { type ItemRef, parseRef, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

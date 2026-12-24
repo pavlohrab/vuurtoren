@@ -1,0 +1,7 @@
+# The dialog's sentence is in ink.
+delete-dialog-412-light the dialog's sentence is in ink
+delete-dialog-412-dark the dialog's sentence is in ink
+delete-dialog-1440-light the dialog's sentence is in ink
+delete-dialog-1440-dark the dialog's sentence is in ink
+delete-dialog-window-412-light the dialog's sentence is in ink
+delete-dialog-window-412-dark the dialog's sentence is in ink

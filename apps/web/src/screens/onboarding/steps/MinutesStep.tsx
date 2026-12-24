@@ -7,7 +7,7 @@ import { MinutesSlider } from "../../settings/MinutesPerDay.js";
 import type { StepProps } from "../unfinished.js";
 import { NotSaved } from "./NotSaved.js";
 
-/** The most minutes a day, asked once (decision 173). */
+/** The most minutes a day, asked once. */
 export function MinutesStep({ draft, set, next }: StepProps) {
   const services = useServices();
   const qc = useQueryClient();

@@ -376,7 +376,7 @@ describe("a word on the list that was answered in Anki this morning", () => {
   });
 });
 
-describe("another meaning of a word has a card of its own (decisions 68 and 69)", () => {
+describe("another meaning of a word has a card of its own", () => {
   const overview = async (carded: string, practiced: string) => {
     const kit = await todaySetup({
       starter: [],

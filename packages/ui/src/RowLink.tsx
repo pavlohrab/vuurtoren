@@ -27,7 +27,7 @@ export type RowLinkProps = RowContent &
     | { link: LinkElement; onOpen?: never; busy?: never; disabled?: never }
   );
 
-/** A row that opens something (element 5). It stands in a `li` of a `.k-list`. */
+/** A row that opens something. It stands in a `li` of a `.k-list`. */
 export function RowLink(p: RowLinkProps) {
   const { icon, label, line, end, go, onOpen, link, busy, disabled } = p;
   const Go = go === "angle" ? ChevronRight : ArrowRight;

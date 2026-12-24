@@ -15,7 +15,7 @@ export interface DayRecord {
 
 export type WeekMark = { day: number; mark: DayMark | "today" };
 
-/** Words read in a day that make it count (decision 180). */
+/** Words read in a day that make it count. */
 export const READ_WORDS_DAY = 500;
 
 const HOUR = 3_600_000;
@@ -87,7 +87,7 @@ export function daysInRow(
 
 /**
  * The seven study days that end today, oldest first. On a day back only the days that counted and
- * today (decision 181).
+ * today.
  */
 export function weekMarks(
   marks: ReadonlyMap<number, DayMark>,
@@ -104,7 +104,7 @@ export function weekMarks(
 }
 
 /**
- * Whether a day counts (decision 180): as many answers as one lesson has, a list that is done
+ * Whether a day counts: as many answers as one lesson has, a list that is done
  * with at least one answer, a finished text, or 500 words read.
  */
 export function dayCounts(o: {

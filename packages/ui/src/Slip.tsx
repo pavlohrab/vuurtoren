@@ -31,7 +31,7 @@ export type SlipProps = SlipContent &
     | { held: "shown" | "hidden"; onOpen?: never; link?: never; busy?: never }
   );
 
-/** A small framed button or link (element 10). Slips stand in a `.k-slips` box, two in a row. */
+/** A small framed button or link. Slips stand in a `.k-slips` box, two in a row. */
 export function Slip(p: SlipProps) {
   const { title, big, words, missed, line, onOpen, link, busy, error, meter } = p;
   const held = "held" in p ? p.held : undefined;

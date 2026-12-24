@@ -16,7 +16,7 @@ export interface NoticeLineProps {
   onClose?: () => void;
 }
 
-/** One line that says what happened or what still works (element 13), said politely. */
+/** One line that says what happened or what still works, said politely. */
 export function NoticeLine({
   tone = "plain",
   children,

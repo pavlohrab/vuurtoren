@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** The one mounted card on a page (element 10). With `as="div"` a `label` makes it a named group. */
+/** The one mounted card on a page. With `as="div"` a `label` makes it a named group. */
 export function Plate({
   children,
   as: Tag = "section",

@@ -15,7 +15,7 @@ export function todayBadge(view: TodayView | null): { left: number } | null {
 
 /**
  * At 4:00 and when the app comes back: all that Today shows is old. Nothing on screen changes; it
- * is read again at the next show (decision 22).
+ * is read again at the next show.
  */
 /** The words' rungs as the word card reads them, under "practice", which a lesson's end marks old. */
 export const RUNGS = ["practice", "rungs"];

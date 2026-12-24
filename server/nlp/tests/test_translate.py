@@ -91,7 +91,7 @@ def test_real_model_translates_dutch() -> None:
     assert "bike" in out[2] or "bicycle" in out[2]
 
 
-# Pavlo's two sentences of the Vuurtoren article: the only test-set sentences allowed in tests.
+# Two sentences of the Vuurtoren article: the only test-set sentences allowed in tests.
 # He saw the first loop and the second come back empty (the AMD OpenMP limit, fixed in 0.4.6).
 PAVLO_SENTENCES = (
     "Op deze toren werd in de oudheid hout verbrand (vandaar de naam 'vuurtoren') en het "

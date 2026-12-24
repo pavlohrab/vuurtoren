@@ -1,5 +1,5 @@
 /**
- * The grammar lessons of the day, made ahead (Task 43). The plan counts sentences, and not each of
+ * The grammar lessons of the day, made ahead. The plan counts sentences, and not each of
  * them makes an exercise, so how many a lesson asks is known only when it is made. It is made in the
  * background after a look at Today, and Start opens that same lesson.
  */

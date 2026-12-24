@@ -73,7 +73,7 @@ const from = (v: string | undefined) =>
   (v === undefined ? {} : { "--sheet-from": v }) as CSSProperties;
 
 /**
- * A sheet from the bottom edge (elements 7 and 8). Radix gives the dialog's role, name, layer and
+ * A sheet from the bottom edge. Radix gives the dialog's role, name, layer and
  * Esc. The sheet itself does the rest of what a modal dialog does, because the tab bar stays live
  * under More and the text under the word card's peek: the scrim, `inert` and the focus.
  *

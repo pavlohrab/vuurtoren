@@ -44,7 +44,7 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     );
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
     expect(within(pop).getByRole("button", { name: "Try again" })).toBeVisible();
-    // Decision 204: no dots between facts.
+    // No dots between facts.
     expect(within(pop).getByText(/^since \d\d:\d\d$/)).toBeVisible();
     expect(within(pop).queryByRole("button", { name: "Open Your devices" })).toBeNull();
   });

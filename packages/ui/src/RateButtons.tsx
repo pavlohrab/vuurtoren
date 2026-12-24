@@ -27,7 +27,7 @@ const RATES = [
 /** Review's answer side comes in over 200 ms. */
 const ARRIVES = 200;
 
-/** Review's four answers, each in its color with the arrow of its swipe (decision 206). */
+/** Review's four answers, each in its color with the arrow of its swipe. */
 export function RateButtons({ rates, onRate, keys, lean, arrivedAt, off }: RateButtonsProps) {
   return (
     <div className="k-rates" role="group" aria-label="How well did you know it?">

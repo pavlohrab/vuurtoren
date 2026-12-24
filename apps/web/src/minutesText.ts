@@ -1,6 +1,6 @@
 /**
- * The line under Minutes a day, at most (spec 4.10): how long the next goals take. The texts are
- * kept word for word (decision 198).
+ * The line under Minutes a day, at most: how long the next goals take. The texts are
+ * kept word for word.
  */
 import type { Minutes, StopLevel } from "@app/core";
 
@@ -10,7 +10,7 @@ export type MinutesStart = "zero" | "A2" | "B1" | "B2";
 type Months = readonly [goals: StopLevel, from: number, to: number];
 
 /**
- * Months at 5 study days a week, from the simulation of the minutes (spec 4.10, decision 233).
+ * Months at 5 study days a week, from the simulation of the minutes.
  * A step that is not here has no estimate.
  */
 const MONTHS: Record<MinutesStart, Partial<Record<Minutes, readonly Months[]>>> = {

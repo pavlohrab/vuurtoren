@@ -85,7 +85,7 @@ export interface TextCoverProps {
    */
   progress?: number | null;
   /**
-   * The cover of 0.5.0 (element 20), for a screen with `data-look="0.5"`: a mounted card without
+   * The cover of 0.5.0, for a screen with `data-look="0.5"`: a mounted card without
    * a tint, or the picture over its title. It takes no `coverage`, `tone` or `hue`, its line is
    * `progress`, and `size`, `showPercent` and `showLabel` do not change it. Children are a
    * drawn picture.

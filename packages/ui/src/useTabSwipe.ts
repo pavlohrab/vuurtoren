@@ -75,7 +75,7 @@ export interface TabSwipe {
 }
 
 /**
- * The swipe between the panes of a card (element 8), side by side in `track`. The first 10 px pick
+ * The swipe between the panes of a card, side by side in `track`. The first 10 px pick
  * the axis for the whole press: sideways the panes and the rule under the tabs follow the finger,
  * and up or down is left to the pane's scroll and the sheet. It is a finger's or a pen's: a mouse
  * selects text there.

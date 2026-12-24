@@ -1,5 +1,5 @@
 /**
- * The motion pass (.plan/notes/motion-pass/plan.md): what each moment does now, with stills at
+ * The motion pass: what each moment does now, with stills at
  * 412 and 1440 in the report.
  */
 import { expect, type Locator, type Page, test } from "@playwright/test";

@@ -2,7 +2,7 @@
 
 Run locally with the pages and the dictionary (both stay outside git)::
 
-    VUURTOREN_SCAN_REF=<.plan/notes/mlkit/compare-2-data> \\
+    VUURTOREN_SCAN_REF=<the folder with the pages> \\
     VUURTOREN_DICT_PATH=<dictionary-nl.sqlite> uv run pytest tests/test_scan_regression.py -q -s
 """
 
@@ -37,7 +37,7 @@ from vuurtoren_nlp.scan_layout import core
 from vuurtoren_nlp.scan_pages import PageResult, read_layout
 from vuurtoren_nlp.scan_read import reader
 
-# the prototype's names for what Task 24 maps onto OcrFlag.reason
+# the prototype's names for what the engine maps onto OcrFlag.reason
 REASONS = {"number": "low", "digit in a word": "unknown", "low": "low", "unknown": "unknown",
            "hyphen": "hyphen"}  # fmt: skip
 FURNITURE = {"running head or page number": "head"}
@@ -110,7 +110,7 @@ def test_mlkit_words_score_as_in_compare_2() -> None:
 
 
 def measured_cuts() -> tuple[Thresholds, list[str]]:
-    """The engine's thresholds from the derivation pages only (Task 29's rules).
+    """The engine's thresholds from the derivation pages only.
 
     ``low``: the highest cut below which at most 1% of the right words lie; ``number`` the same
     over the right words with a digit; ``repair``: the lowest cut at which at least 95% of the

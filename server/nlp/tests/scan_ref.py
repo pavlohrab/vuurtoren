@@ -1,7 +1,7 @@
-"""The nine reference pages of compare-2 and their scoring (port of ``c2lib.py`` and ``score.py``).
+"""The nine reference pages of the scan rules and their scoring.
 
 The pages stay outside git (copyrighted pages, a private address): ``VUURTOREN_SCAN_REF`` is the
-path of ``.plan/notes/mlkit/compare-2-data/``. Tests that need them are skipped without it or
+path of the folder with them. Tests that need them are skipped without it or
 without the Kaikki dictionary (``VUURTOREN_DICT_PATH``).
 
 Scores: "found" is the share of reference words in the output anywhere, "right" the share of

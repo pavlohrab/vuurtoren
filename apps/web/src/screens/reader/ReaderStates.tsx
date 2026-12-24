@@ -6,7 +6,7 @@ import { errorText } from "../../services/errors.js";
 import type { ReadingView } from "../../services/types.js";
 import { UpLink } from "../../shell/UpLink.js";
 
-/** A state in place of the text (element 13): the page head, one sentence, the way on. */
+/** A state in place of the text: the page head, one sentence, the way on. */
 function StatePage({
   title,
   children,

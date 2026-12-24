@@ -77,7 +77,7 @@ export function visitSteps(f: VisitFacts): StepId[] {
   // The other device has answered the rest.
   if (f.joined) return [...steps, ...(f.phone ? (["phone"] as const) : []), "ready"];
   steps.push("level");
-  // With words in Anki there are no lessons, so no minutes and no new words (decision 197).
+  // With words in Anki there are no lessons, so no minutes and no new words.
   if (!(f.anki && f.keepsAnki && !f.phone)) steps.push("minutes", "starter");
   return [...steps, "ready"];
 }
