@@ -231,7 +231,7 @@ export function Tuning() {
       />
       {run.isPending && progress ? <p className="k-hint">{progress}</p> : null}
       {t ? (
-        <p style={{ margin: 0 }} role="status">
+        <p className="k-hint" style={{ margin: 0 }} role="status">
           {t.tuned
             ? `Tuned on ${plural(t.reviewsUsed, "review")}${t.at ? `, ${relativeTime(t.at)}` : ""}.`
             : "Using the standard settings."}{" "}

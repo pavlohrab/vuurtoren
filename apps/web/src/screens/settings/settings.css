@@ -686,7 +686,8 @@
 }
 .cards-count h2 {
   margin: 0;
-  font: 500 1rem/1.4 var(--font-ui);
+  font: inherit;
+  font-weight: 500;
 }
 .cards-count p {
   max-width: 44ch;
@@ -699,5 +700,14 @@
   border-bottom: 1px solid var(--hairline);
 }
 .cards-rows .mins-head h3 {
+  font: inherit;
   font-weight: 500;
+}
+/* The weekdays belong to Review days: the line comes after them. */
+[data-setting="reviewWeek"] {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+[data-setting="reviewWeek"] > .k-setting {
+  border-bottom: 0;
 }
