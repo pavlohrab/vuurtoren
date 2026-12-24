@@ -1230,14 +1230,19 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   padding: 6px 16px;
 }
 /* Desktop app, offline mode: language tools starting / data packs downloading */
-.desktop-setup-sub {
-  color: var(--ink-subtle, var(--ink-muted));
+/* A notice line draws its own rules, so the strip's ground and edge go. */
+.shell-notices.desktop-setup {
+  padding: 0 var(--s-5);
+  border-bottom: 0;
+  background: none;
 }
-.desktop-setup--error {
-  color: var(--ink);
+.desktop-setup-sub {
+  color: var(--ink-muted);
 }
 .desktop-setup-bar {
-  flex: 0 0 140px;
+  display: block;
+  width: 140px;
+  margin-top: 6px;
   height: 4px;
   border-radius: 2px;
   background: var(--hairline);
@@ -2487,10 +2492,14 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   right: calc(16px + var(--safe-right));
   bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + 16px);
   z-index: 85;
-  display: flex;
-  align-items: center;
-  gap: 12px;
   max-width: calc(100vw - 32px);
+}
+/* It floats over the page, so the line has its own ground. */
+.pwa-update .k-noteline {
+  min-width: 260px;
+  padding-inline: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2, 0 4px 16px rgb(0 0 0 / 18%));
 }
 
 /* ---------- First-run walkthrough (shell/Tour.tsx) ---------- */

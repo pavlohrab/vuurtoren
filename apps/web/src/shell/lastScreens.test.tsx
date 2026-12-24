@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@app/ui";
 import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { LockedScreen } from "../desktop/LockedScreen.js";
+import { UpdateBanner } from "../pwa/PwaControls.js";
 import { CrashBoundary, RouteError } from "./CrashScreens.js";
 import {
   BlockedScreen,
@@ -32,6 +33,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const update = vi.hoisted(() => vi.fn());
+vi.mock("../pwa/pwa.js", async (original) => ({
+  ...(await original<typeof import("../pwa/pwa.js")>()),
+  usePwa: () => ({ updateReady: true, canInstall: false }),
+  applyUpdate: update,
+}));
 
 function Broken(): never {
   throw new Error("l is not a function");
@@ -153,5 +161,15 @@ describe("the screens draw without services", () => {
     expect(container.querySelector(".signin-card")).toBeNull();
     // While the last page closes there is nothing to press.
     expect(container.querySelectorAll(".k-btn--primary")).toHaveLength(name === "closing" ? 0 : 1);
+  });
+});
+
+describe("a new version in the browser", () => {
+  it("is a notice line, and Reload takes it", async () => {
+    render(<UpdateBanner />);
+    expect(screen.getByRole("status")).toHaveClass("k-noteline");
+    expect(screen.getByRole("status")).toHaveTextContent("A new version is ready");
+    await userEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(update).toHaveBeenCalledOnce();
   });
 });

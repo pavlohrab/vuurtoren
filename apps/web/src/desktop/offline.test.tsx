@@ -251,7 +251,9 @@ describe("offline app screens", () => {
       },
     });
     expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
-    expect(await screen.findByText(/Could not download the translation model/)).toBeVisible();
+    const card = await screen.findByText(/Could not download the translation model/);
+    expect(card).toBeVisible();
+    expect(card.closest(".k-noteline")).toHaveAttribute("data-tone", "problem");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(nlp.retryPacks).toHaveBeenCalled();
   });
