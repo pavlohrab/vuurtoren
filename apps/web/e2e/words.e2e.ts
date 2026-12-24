@@ -69,11 +69,11 @@ test("the list keeps its place when the window's width goes over a border", asyn
   await page.evaluate(() => {
     const el = document.getElementById("content")!;
     const top = el.getBoundingClientRect().top;
-    const rows = [...document.querySelectorAll<HTMLElement>(".wl-row")].map((r) =>
-      r.getBoundingClientRect(),
-    );
+    const rows = [...document.querySelectorAll<HTMLElement>(".wl-row")]
+      .map((r) => r.getBoundingClientRect())
+      .filter((r) => r.top >= top && r.height > 0);
     const line = Math.min(...rows.map((r) => r.height));
-    el.scrollTop += rows.find((r) => r.top >= top && r.height <= line + 1)!.top - top;
+    el.scrollTop += rows.find((r) => r.height <= line + 1)!.top - top;
   });
   await frames(page);
   // The word at the top edge, also when only a part of it shows.
