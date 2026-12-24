@@ -327,6 +327,31 @@ test("without its script the form of About sends nothing, and the address stays"
   }
 });
 
+test("after Send the focus is where it was, and the browser's own words don't show", async (t) => {
+  const { page } = await open(t, "about.html");
+  const button = page.locator("[data-contact] button");
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  let answer;
+  // Nothing leaves the browser: every message is answered here.
+  await page.route("https://issue.vuurtoren.app/**", (route) => answer(route));
+  await page.locator("#c-email").fill("a@example.nl");
+  for (const [act, says] of [
+    [(r) => r.abort(), "It didn't go through. You can also email me."],
+    [
+      (r) => r.fulfill({ status: 200, headers: cors, json: {} }),
+      "Sent. Thank you, I'll answer by email.",
+    ],
+  ]) {
+    answer = act;
+    await page.locator("#c-email").fill("a@example.nl");
+    await page.locator("#c-message").fill("Hallo");
+    await press(page, button);
+    await page.waitForFunction("!document.querySelector('[data-contact] button').disabled");
+    assert.equal(await text(page, "#c-note"), says);
+    assert.ok(await button.evaluate((b) => b === document.activeElement));
+  }
+});
+
 // A made-up code. It opens nothing.
 const CODE = "server=https%3A%2F%2Fsync.example.nl&code=TESTC-0DE00";
 const LINK = "https://vuurtoren.app/connect#" + CODE;
