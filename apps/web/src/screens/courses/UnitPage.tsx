@@ -93,9 +93,7 @@ function WordsTab({
     return (
       <p className="cs-note">
         This unit has no word list yet.
-        {native
-          ? null
-          : " Map it to an Anki deck and its notes become the unit\u2019s words."}
+        {native ? null : " Map it to an Anki deck and its notes become the unit\u2019s words."}
       </p>
     );
   }

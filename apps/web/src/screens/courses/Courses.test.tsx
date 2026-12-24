@@ -127,7 +127,11 @@ describe("Courses", () => {
     const { user } = setup("/courses/demo-course/1", { unit });
     const tab = await screen.findByRole("tab", { name: "Words" });
     await user.click(tab);
-    expect(screen.getByText(/This unit has no word list yet\. Map it to an Anki deck and its notes become/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /This unit has no word list yet\. Map it to an Anki deck and its notes become/,
+      ),
+    ).toBeVisible();
   });
 
   it("leads with one primary; the unit's Anki actions sit with its words, which open the inspector", async () => {
