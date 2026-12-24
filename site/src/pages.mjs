@@ -12,7 +12,12 @@ import { privacyPage } from "./privacy.mjs";
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
 // today alone. alone: a page that search and shared links must not get, such as Connect.
+// asks: the only address elsewhere that the page may ask for, and the file that answers in check.mjs.
 // maxKB: the most that the page may load, when that is more than the 500 KB of check.mjs.
+const TODAY = {
+  url: "https://data.vuurtoren.app/news/nl/today.json",
+  example: "src/today.example.json",
+};
 export const PAGES = [
   {
     key: "home",
@@ -20,7 +25,8 @@ export const PAGES = [
     title: "Vuurtoren · Read Dutch at your level",
     description:
       "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
-    scripts: ["home.js", "deck.js"],
+    scripts: ["home.js", "deck.js", "today.js"],
+    asks: TODAY,
     html: home,
   },
   {
@@ -29,7 +35,8 @@ export const PAGES = [
     title: "How Vuurtoren works",
     description:
       "How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it.",
-    scripts: ["how.js", "order.js"],
+    scripts: ["how.js", "order.js", "today.js"],
+    asks: TODAY,
     html: howPage,
   },
   {

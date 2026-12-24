@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-20",
+  "lang": "nl",
+  "story": {
+    "title": "Een pakje voor nummer acht",
+    "start": [
+      "Op vrijdag komt Amir laat thuis van zijn werk.",
+      "Het is november en in Deventer is het al donker.",
+      "Voor zijn deur ligt een klein pakje."
+    ],
+    "words": 367,
+    "cover": 11
+  },
+  "news": {
+    "title": "Online winkels waarschuwen hun klanten",
+    "start": [
+      "Bij een aanval via internet op het bedrijf Yotpo zijn gegevens van klanten in verkeerde handen gekomen."
+    ],
+    "words": 115,
+    "cover": 29,
+    "source": {
+      "name": "NU.nl",
+      "url": "https://www.nu.nl/tech/6420435/ikea-patagonia-en-diverse-andere-bedrijven-waarschuwen-voor-datalek-na-hack.html"
+    }
+  }
+}
