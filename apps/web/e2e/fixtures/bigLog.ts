@@ -16,7 +16,7 @@ import {
   ref,
   studyDayStart,
 } from "@app/core";
-import { type AppEvent, SCHEMA_VERSION, createRepository } from "@app/db";
+import { type AppEvent, MIGRATIONS, SCHEMA_VERSION, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import {
   existsSync,
@@ -47,7 +47,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // Not under test-results/, which Playwright empties before each run.
 const CACHE = join(HERE, "../../node_modules/.cache/big-log");
 /** Raise it when `write` makes another database from the same options. */
-const FIXTURE = 4;
+const FIXTURE = 5;
 const STARTER = join(HERE, "../../../../content/starter/nl-5000.json");
 
 const MIN = 60_000;
@@ -73,35 +73,29 @@ const KINDS: readonly ExerciseKind[] = [
   "dictation",
   "verb-form",
 ];
-/** The schema of 0.4.9, and what takes a database of today back to it. */
+/** The schema of 0.4.9. */
 const SCHEMA_049 = 23;
-const BACK_TO_049 = [
-  ...[
-    "today_plans",
-    "known_marks",
-    "last_active",
-    "talk_langs",
-    "start_days",
-    "word_rung",
-    "topic_score",
-    "study_day",
-    "native_note_moves",
-    "native_card_moves",
-  ].map((t) => `DROP TABLE ${t}`),
-  ...["practice_items_due", "practice_answers_key", "practice_answers_topic", "events_type"].map(
-    (i) => `DROP INDEX ${i}`,
-  ),
-  "ALTER TABLE practice_answers DROP COLUMN plan_refs",
-  "ALTER TABLE native_reviews DROP COLUMN not_before",
-  ...["held", "joined", "again_at", "in_anki"].map(
-    (c) => `ALTER TABLE native_cards DROP COLUMN ${c}`,
-  ),
-  "ALTER TABLE practice_items DROP COLUMN due",
-  "ALTER TABLE practice_items DROP COLUMN last_review",
-  "ALTER TABLE practice_items DROP COLUMN stability",
-  "UPDATE meta SET value = '18' WHERE key = 'projection_version'",
-  `PRAGMA user_version = ${SCHEMA_049}`,
-];
+
+/** What takes a database of today back to it: all that the migrations since then add, goes. */
+function backTo049(): string[] {
+  const added = MIGRATIONS.slice(SCHEMA_049).flat();
+  const drops = (find: RegExp, drop: (m: RegExpExecArray) => string) =>
+    added.flatMap((sql) => {
+      const m = find.exec(sql);
+      return m ? [drop(m)] : [];
+    });
+  return [
+    // The indexes first: a column in one cannot go.
+    ...drops(/^CREATE INDEX (\w+)/, (m) => `DROP INDEX ${m[1]}`),
+    ...drops(/^CREATE TABLE (\w+)/, (m) => `DROP TABLE ${m[1]}`),
+    ...drops(
+      /^ALTER TABLE (\w+) ADD COLUMN (\w+)/,
+      (m) => `ALTER TABLE ${m[1]} DROP COLUMN ${m[2]}`,
+    ),
+    "UPDATE meta SET value = '18' WHERE key = 'projection_version'",
+    `PRAGMA user_version = ${SCHEMA_049}`,
+  ];
+}
 
 /** Numbers from 0 to 1, the same for the same seed (mulberry32). */
 function randomFrom(seed: number): () => number {
@@ -426,7 +420,7 @@ async function write(path: string, days: readonly number[], o: BigLogOptions): P
     });
 
   if (o.projectionVersion === 18) {
-    for (const sql of BACK_TO_049) await driver.exec(sql);
+    for (const sql of backTo049()) await driver.exec(sql);
   }
   await repo.close();
 }
