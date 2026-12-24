@@ -490,7 +490,7 @@ test("reduced motion: only short fades, and no frames after the last step", asyn
 test("after it, nothing is left", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/settings?demo&section=reading");
-  await expect(page.locator(".settings-panel h2")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Reading" })).toBeVisible();
   const cdp = await page.context().newCDPSession(page);
   const left = async () => {
     for (let i = 0; i < 3; i++) await cdp.send("HeapProfiler.collectGarbage");
