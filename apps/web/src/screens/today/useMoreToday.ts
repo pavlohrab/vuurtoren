@@ -5,7 +5,7 @@ import { noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { AppServices } from "../../services/types.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
-import { todayQuery } from "../../todayQuery.js";
+import { MORE_KEY, todayQuery } from "../../todayQuery.js";
 
 type Tomorrow = NonNullable<Awaited<ReturnType<AppServices["tomorrowDue"]>>>;
 type MoreToday =
@@ -26,7 +26,7 @@ export function useMoreToday(enabled = true) {
   const qc = useQueryClient();
   const { dataUpdatedAt } = useQuery({ ...todayQuery(services, qc), enabled: false });
   const ask = <T>(name: string, queryFn: () => Promise<T>) => ({
-    queryKey: ["moreToday", dataUpdatedAt, name],
+    queryKey: [MORE_KEY, dataUpdatedAt, name],
     queryFn,
     enabled: enabled && dataUpdatedAt > 0,
     staleTime: Infinity,
