@@ -318,7 +318,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   if (unit.isPending) {
     return (
       <div className="page page--list courses" data-look="0.5">
-        <Skeleton style={{ height: 120, borderRadius: 10 }} />
+        <Skeleton style={{ height: 120 }} />
       </div>
     );
   }
