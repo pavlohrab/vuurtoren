@@ -257,8 +257,15 @@
   outline-offset: 2px;
 }
 /* The "…" of a book exercise item sits quietly at the end of its line. */
+/* At one place at the right edge, however long the sentence is. */
+.courses .cs-item:has(.cs-item-menu) {
+  position: relative;
+  padding-right: 48px;
+}
 .cs-item .cs-item-menu {
-  align-self: center;
+  position: absolute;
+  top: var(--s-3);
+  right: 0;
 }
 
 /* Grammar of the unit, exercises made for it, passages. */
