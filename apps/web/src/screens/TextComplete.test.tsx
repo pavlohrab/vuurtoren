@@ -7,11 +7,14 @@ import {
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import { ToastProvider } from "@app/ui";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ServicesProvider } from "../services/context.js";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices, TextListItem, TextWordItem } from "../services/types.js";
 import { TextComplete } from "./TextComplete.js";
+import { play } from "../practice/feel.js";
+
+vi.mock("../practice/feel.js", async (actual) => ({ ...(await actual()), play: vi.fn() }));
 
 function row(key: string, status: string) {
   return { key, lemma: key, entry: { anki: { status } } } as unknown as TextWordItem;
@@ -139,6 +142,16 @@ describe("TextComplete", () => {
       client,
     );
     expect(await screen.findByText("You read all 120 words.")).toBeVisible();
+  });
+});
+
+describe("TextComplete, the chime", () => {
+  it("plays once", async () => {
+    vi.mocked(play).mockClear();
+    show();
+    await screen.findByText("Still to sort");
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith("done");
   });
 });
 
