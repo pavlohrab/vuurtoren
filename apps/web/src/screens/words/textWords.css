@@ -20,6 +20,7 @@
   list-style: none;
   margin: 0 0 18px;
   padding: 0;
+  border-top: 1px solid var(--hairline);
 }
 .tw-row {
   display: grid;
@@ -52,9 +53,7 @@
 }
 .tw-sentence {
   margin: 2px 0 0;
-  font-family: var(--font-reading);
-  font-size: 15px;
-  line-height: 1.55;
+  font: italic 400 15px/1.45 var(--font-reading);
 }
 .tw-sentence mark {
   background: none;
@@ -79,8 +78,6 @@
 .tw-action [role="combobox"] {
   justify-content: space-between;
   width: 100%;
-  height: auto;
-  min-height: 40px;
   text-align: start;
   white-space: normal;
 }
@@ -115,7 +112,7 @@
 .tw-apply .k-add-anki-deck {
   width: 100%;
 }
-.tw-apply .k-add-anki-deck {
+.tw-apply .k-add-anki .k-add-anki-deck {
   position: relative;
   height: auto;
   min-height: 44px;
@@ -132,14 +129,19 @@
   gap: 4px 12px;
   font-size: 13px;
   font-weight: 400;
+  text-align: start;
+  white-space: normal;
 }
 .tw-apply .k-add-anki-deckname {
-  min-height: 40px;
-  padding: 8px 34px 8px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 15px;
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+  padding: 10px 34px 10px 12px;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font-size: 16px;
 }
 .tw-apply .k-add-anki-deck > svg {
   position: absolute;
