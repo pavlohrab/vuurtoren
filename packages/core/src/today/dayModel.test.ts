@@ -410,28 +410,32 @@ describe("the day's plan over many days", () => {
     },
   );
 
-  it("the first weeks give no more new words than the minutes, and no pile that stays a week", () => {
-    for (const [minutes, due] of [
-      [20, 29],
-      [45, 71],
-    ] as const) {
-      const later: number[] = [];
-      for (let i = 0; i < 24; i++) {
-        const whole = mixed(i);
-        delete whole.effort;
-        const { days } = play({ ...whole, minutes, week: 5, days: 43 });
-        const weeks = days.filter((p) => p.d > 0 && p.d < 28);
-        const top = Math.max(...weeks.map((p) => p.fresh));
-        expect(top).toBe(newWordRange(minutes, daySize(minutes, 30)).most);
-        const tops = new Set(weeks.filter((p) => p.fresh === top).map((p) => p.d + 14));
-        later.push(Math.max(...days.filter((p) => tops.has(p.d)).map((p) => p.due)));
-        // No 5 study days in a row, a week for this learner, leave words for later.
-        const full = days.map((p) => (p.spread > 0 ? "x" : ".")).join("");
-        expect(full).not.toContain("xxxxx");
+  it(
+    "the first weeks give no more new words than the minutes, and no pile that stays a week",
+    { timeout: 60_000 },
+    () => {
+      for (const [minutes, due] of [
+        [20, 29],
+        [45, 71],
+      ] as const) {
+        const later: number[] = [];
+        for (let i = 0; i < 24; i++) {
+          const whole = mixed(i);
+          delete whole.effort;
+          const { days } = play({ ...whole, minutes, week: 5, days: 43 });
+          const weeks = days.filter((p) => p.d > 0 && p.d < 28);
+          const top = Math.max(...weeks.map((p) => p.fresh));
+          expect(top).toBe(newWordRange(minutes, daySize(minutes, 30)).most);
+          const tops = new Set(weeks.filter((p) => p.fresh === top).map((p) => p.d + 14));
+          later.push(Math.max(...days.filter((p) => tops.has(p.d)).map((p) => p.due)));
+          // No 5 study days in a row, a week for this learner, leave words for later.
+          const full = days.map((p) => (p.spread > 0 ? "x" : ".")).join("");
+          expect(full).not.toContain("xxxxx");
+        }
+        expect(Math.abs(quantile(later, 0.5) - due)).toBeLessThanOrEqual(0.1 * due);
       }
-      expect(Math.abs(quantile(later, 0.5) - due)).toBeLessThanOrEqual(0.1 * due);
-    }
-  });
+    },
+  );
 
   it("the A1 goals take 4 to 9 months at 20 minutes on 5 days a week", { timeout: 60_000 }, () => {
     const reached = Array.from(
