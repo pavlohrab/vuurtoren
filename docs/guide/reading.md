@@ -59,8 +59,9 @@ and press **Show the tour**.
 ## The end of a text
 
 Turn the last page, or press **Finish** in Scroll. You can then start a lesson with the words you
-tapped, with a button like **Practice these 5 words**. **Read next** opens another text, and **Read
-it again** starts this one from the beginning. On a day you finish a text, the day counts (see
+tapped, or with new words from the text if you tapped none. The button says, for example, **Practice
+these 5 words**. **Read next** opens another text, and **Read it again** starts this one from the
+beginning. On a day you finish a text, the day counts (see
 [Days in a row](your-day.md#days-in-a-row)).
 
 ## Add a text
