@@ -43,8 +43,9 @@
   scrollbar-width: none;
 }
 :root .import-page[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
-  flex: 1 0 auto;
-  min-width: 44px;
+  flex: 1 0 0;
+  min-width: max-content;
+  padding-inline: 8px;
   overflow-wrap: normal;
   white-space: nowrap;
 }

@@ -32,14 +32,18 @@ let left: { entry: string | undefined; draft: Draft } | null = null;
 export function useDraft() {
   const router = useRouter();
   const at = router.history.location;
-  const entry = useRef(at.state.key);
-  if (at.pathname === "/import") entry.current = at.state.key;
+  const here = at.pathname === "/import" ? at.state.key : undefined;
   const [draft, setDraft] = useState<Draft>(() =>
-    left && left.entry === entry.current ? left.draft : EMPTY,
+    left && left.entry === at.state.key ? left.draft : EMPTY,
   );
+  // Kept up to date for the moment the page is left, when the address is already another one.
+  const entry = useRef(at.state.key);
   const latest = useRef(draft);
-  latest.current = draft;
   const dropped = useRef(false);
+  useEffect(() => {
+    if (here !== undefined) entry.current = here;
+    latest.current = draft;
+  });
   useEffect(() => {
     dropped.current = false;
     return () => {
