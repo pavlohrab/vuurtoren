@@ -401,6 +401,19 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect((await services.languageProfile())?.mode).toBe("connected");
   });
 
+  it.each([
+    [undefined, /^350 words added\.$/],
+    [1, /^350 words added, 1 picture or sound could not be sent to Anki\.$/],
+    [3, /^350 words added, 3 pictures or sounds could not be sent to Anki\.$/],
+  ])("a move to Anki says how many pictures and sounds stayed behind: %s", async (left, said) => {
+    const { user, services } = setup(true);
+    const r = { added: 350, existing: 0, skipped: 0, scheduled: 0, reviews: 0 };
+    services.moveToAnki = () => Promise.resolve(left ? { ...r, mediaLeft: left } : r);
+    await user.click(await screen.findByRole("heading", { name: "Move to Anki" }));
+    await user.click(screen.getByRole("button", { name: "Move to Anki" }));
+    expect(await screen.findByText(said)).toBeVisible();
+  });
+
   it.each([false, true])("the history goes to Anki only when it is ticked: %s", async (history) => {
     const { user, services } = setup(true);
     const move = vi.spyOn(services, "moveToAnki");
