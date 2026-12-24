@@ -67,7 +67,9 @@ export function useWordActions(
     changed?.(key, change);
   };
   const deckChoice = useDeckChoice(source);
-  const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
+  // Talk's words go to Talk's deck: the add itself only tells a story from another text.
+  const deck = source === "converse" ? deckChoice.deck : deckChoice.chosen;
+  const deckOpts = deck ? { deck } : undefined;
 
   const done = async (act: CardAct, key: string, change?: WordChange) => {
     card.onDone?.(key, act);
