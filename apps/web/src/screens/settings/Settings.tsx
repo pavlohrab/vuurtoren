@@ -124,7 +124,7 @@ function SettingsList({ current }: { current: SettingsSection | null }) {
         {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
         {import.meta.env.VITE_ELEMENTS === "1" ? (
           <li>
-            <RowLink label="Elements" link={<Link to={"/elements" as "/"} />} />
+            <RowLink label="Elements" go="angle" link={<Link to={"/elements" as "/"} />} />
           </li>
         ) : null}
       </ul>
