@@ -18,6 +18,7 @@ import { errorText } from "../../services/errors.js";
 import type { KnownUndo } from "../../services/types.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { plural } from "../../format.js";
+import { RUNGS } from "../../shell/todayBadge.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { ALL_WORDS } from "./WordsRoom.js";
 import type { WordRow } from "./wordsList.js";
@@ -137,8 +138,10 @@ export function WordSelection({
   useEsc(() => onDone());
 
   const refresh = () => {
-    for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords"])
+    for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords", "review"])
       void qc.invalidateQueries({ queryKey: [k] });
+    // The rungs say which words count as known: the list, the levels and the counts go by them.
+    void qc.invalidateQueries({ queryKey: RUNGS });
   };
 
   // Words that have a card already are counted and left as they are.

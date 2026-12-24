@@ -369,6 +369,21 @@ describe("choosing several", () => {
     expect(await screen.findByText("Not marked as known anymore")).toBeInTheDocument();
   });
 
+  it("I know them shows in the rows and the counts", async () => {
+    const { user } = setup(`${PAGE}&state=learning`);
+    const l = await list("Learning");
+    const views = screen.getByRole("group", { name: "Your words" });
+    const learning = () => within(views).getByRole("button", { name: /^Learning/ }).textContent;
+    await waitFor(() => expect(learning()).toMatch(/\d$/));
+    const before = Number(learning()!.replace(/\D/g, ""));
+    const keys = [keyOf(l, 0), keyOf(l, 1)];
+    await user.click(within(rowOf(l, 0)).getByRole("checkbox"));
+    await user.click(within(rowOf(l, 1)).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "I know them" }));
+    await waitFor(() => expect(learning()).toBe(`Learning ${before - 2}`));
+    for (const key of keys) expect(document.querySelector(`.wl-row[data-key="${key}"]`)).toBeNull();
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;
