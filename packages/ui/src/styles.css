@@ -2128,6 +2128,11 @@ svg.lucide {
   margin: -8px 0 0;
   color: var(--ink-muted);
 }
+.ex-card > .ex-note {
+  max-width: 60ch;
+  margin: 0;
+  text-wrap: balance;
+}
 .ex-choices {
   display: grid;
   gap: 8px;

@@ -23,6 +23,16 @@ describe("SelectBar", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("says its height while it is there, for what stands above it", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(141);
+    const height = () => document.documentElement.style.getPropertyValue("--selectbar-h");
+    const { unmount } = render(<SelectBar count="2 texts" onCancel={() => {}} children={null} />);
+    expect(height()).toBe("141px");
+    unmount();
+    expect(height()).toBe("");
+    vi.restoreAllMocks();
+  });
+
   it("Esc in the bar ends it, but not the Esc that closes its own menu", async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();

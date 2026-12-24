@@ -1328,3 +1328,68 @@ describe("ExerciseCard: the exercises as the mock has them", () => {
     vi.useRealTimers();
   });
 });
+
+describe("another word with the same English in a blank", () => {
+  const TRY = "That word can mean the same. Try another one.";
+  const spring: Exercise = {
+    ...cloze,
+    id: "e-lente",
+    key: "lente",
+    prompt: { text: "De ____ komt eraan!", sentence: "De lente komt eraan!", hint: "spring" },
+    answer: "lente",
+    accept: ["veer", "voorjaar"],
+  };
+  const setup = (over: Partial<Parameters<typeof ExerciseCard>[0]> = {}) => {
+    const onSubmit = vi.fn();
+    const props = { exercise: spring, onSubmit, onContinue: vi.fn(), feedback: null, ...over };
+    const view = render(<ExerciseCard {...props} />);
+    const field = () => screen.getByRole<HTMLInputElement>("textbox");
+    const type = (word: string) => fireEvent.change(field(), { target: { value: word } });
+    return { ...view, props, onSubmit, field, type };
+  };
+
+  it("sends nothing, says so under the field, and selects what was typed", () => {
+    const { onSubmit, field, type } = setup();
+    expect(screen.queryByText(TRY)).toBeNull();
+    type("veer");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue("veer");
+    expect(field()).not.toHaveAttribute("readonly");
+    expect(field()).toHaveFocus();
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 4]);
+    expect(document.querySelector("p.ex-note")).toHaveTextContent(TRY);
+    expect(screen.getByRole("status")).toHaveTextContent(TRY);
+  });
+
+  it("the field has the focus again after a press on Check", async () => {
+    const { onSubmit, field, type } = setup();
+    type("veer");
+    await userEvent.setup().click(screen.getByRole("button", { name: /Check/ }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(field()).toHaveFocus();
+  });
+
+  it("the next answer is sent as always, and the line goes with the result", () => {
+    const { rerender, props, onSubmit, field, type } = setup();
+    type("veer");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    type("lente");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onSubmit.mock.calls).toEqual([[{ answer: "lente", hintsUsed: 0 }]]);
+    rerender(<ExerciseCard {...props} feedback={{ correct: true }} submitted="lente" />);
+    expect(screen.queryByText(TRY)).toBeNull();
+  });
+
+  it("the same word a second time is sent, another such word is not", () => {
+    const { onSubmit, field, type } = setup();
+    for (const word of ["veer", "voorjaar"]) {
+      type(word);
+      fireEvent.keyDown(field(), { key: "Enter" });
+    }
+    expect(onSubmit).not.toHaveBeenCalled();
+    type("Veer ");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onSubmit.mock.calls).toEqual([[{ answer: "Veer", hintsUsed: 0 }]]);
+  });
+});

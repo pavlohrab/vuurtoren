@@ -270,6 +270,19 @@ describe("the panel's place and its presses", () => {
     expect(said).toEqual(["Not quite. Ik woon aan de gracht."]);
   });
 
+  it("a screen reader hears the note too, after a right answer and after a miss", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const note = "Also right. The word here was de.";
+    const heard = () => document.querySelector('[aria-live="polite"]')!.textContent;
+    const { unmount } = render(<InFrame given="canal" feedback={{ correct: true, note }} />);
+    act(() => void vi.advanceTimersByTime(150));
+    expect(heard()).toMatch(/^[\w ]+\. Also right\. The word here was de\.$/);
+    unmount();
+    render(<InFrame given="garden" feedback={{ correct: false, note: "Heard: tuin" }} />);
+    act(() => void vi.advanceTimersByTime(150));
+    expect(heard()).toBe("Not quite. The answer is canal. Heard: tuin");
+  });
+
   it("outside a lesson the panel itself is read", () => {
     render(card({ given: "garden" }));
     expect(screen.getAllByRole("status")).toEqual([sheet()]);
