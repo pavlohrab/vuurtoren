@@ -200,22 +200,15 @@ describe("the More sheet", () => {
     const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={services} history={history} />);
     await screen.findAllByRole("link");
-    let router!: Parameters<typeof routerBackNav>[0];
+    const router = {
+      history,
+      navigate: async (o: { to: string }) => history.replace(o.to),
+    } as unknown as Parameters<typeof routerBackNav>[0];
     const press = () => {
       const { pathname, search } = new URL(history.location.href, "http://app");
-      const nav = routerBackNav(router, vi.fn());
-      act(
-        () =>
-          void systemBack(
-            { pathname, search: Object.fromEntries(new URLSearchParams(search)) },
-            nav,
-          ),
-      );
+      const at = { pathname, search: Object.fromEntries(new URLSearchParams(search)) };
+      act(() => void systemBack(at, routerBackNav(router, vi.fn())));
     };
-    router = {
-      history,
-      navigate: (async (o: { to: string }) => history.replace(o.to)) as never,
-    } as never;
     act(() => history.push("/settings"));
     act(() => history.push("/settings?section=data"));
     press();

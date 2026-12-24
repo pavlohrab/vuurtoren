@@ -1,7 +1,7 @@
 /* Settings: the list with This app under it, and one page at a time. A computer has both. */
 .settings-layout {
   display: grid;
-  grid-template-columns: minmax(200px, 300px) minmax(0, 760px);
+  grid-template-columns: clamp(200px, 30%, 300px) minmax(0, 760px);
   gap: clamp(24px, 4vw, 56px);
   align-items: start;
 }
@@ -30,6 +30,10 @@
 .settings-app {
   margin-top: 32px;
 }
+/* The list draws the line between its rows. */
+.settings-app .k-setting {
+  border-bottom: 0;
+}
 .settings-version {
   margin: 12px 0 0;
 }
@@ -43,6 +47,16 @@
 }
 .settings-fold > summary {
   min-height: 44px;
+}
+/* What a fold saves is said at its right edge, beside the first label, so it holds no empty line. */
+.settings-fold > .k-disclosure-body {
+  position: relative;
+}
+.settings-fold .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: var(--s-4);
+  right: 0;
+  margin: 0;
 }
 .settings-panel > .settings-fold {
   margin-top: 16px;
@@ -136,8 +150,8 @@
   display: flex;
   gap: 8px;
 }
-/* A form that opens the page (Set up sync): no blank band and second hairline under the head. */
-.k-pagehead + * > form:first-child > .settings-h3:first-child {
+/* A phone: a form that opens the page (Set up sync): no blank band and second hairline under the head. */
+.shell[data-frame="phone"] .k-pagehead + * > form:first-child > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;

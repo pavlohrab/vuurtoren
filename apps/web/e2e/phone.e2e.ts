@@ -934,7 +934,8 @@ for (const size of SIZES) {
       ]) {
         await page.goto(path);
         await page.waitForTimeout(300);
-        if (path.startsWith("/settings")) expect(await fontOf(".k-hint")).toBe(14);
+        // The new look has its lines at 13 px.
+        if (path.startsWith("/settings")) expect(await fontOf(".k-hint")).toBe(13);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );

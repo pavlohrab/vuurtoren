@@ -12,7 +12,8 @@ async function openWordCard(page: Page): Promise<void> {
 
 async function openSettings(page: Page, phone: boolean, section: string | null): Promise<void> {
   await nav(page, phone, "Settings");
-  await h1(page, "Settings");
+  // A computer opens the list with its first page beside it.
+  await h1(page, phone ? "Settings" : "Cards and new words");
   if (section) {
     await page
       .locator("#content")
