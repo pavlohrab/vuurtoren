@@ -14,7 +14,14 @@ import { starterNote } from "@app/anki";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NativeWordNote, WordMerge } from "@app/db";
 import { loadStarterWords } from "./starterWords.js";
-import { fillFrom, mergeGroup, mergeWords, mergedEvents, nearPairs } from "./mergeWords.js";
+import {
+  fillFrom,
+  mergeGroup,
+  mergeWords,
+  mergedEvents,
+  englishWords,
+  nearPairs,
+} from "./mergeWords.js";
 
 const word = (
   id: number,
@@ -109,6 +116,22 @@ describe("one card per word", () => {
     expect(pairs("deken", "dekens", "Decken")).toBe(1);
     expect(pairs("deken", "dekens", "ковдри")).toBe(1);
     expect(pairs("deken", "denken", "to think")).toBe(0);
+  });
+
+  it("small words that English has too don't make a meaning English", async () => {
+    const english = englishWords((await loadStarterWords()).map((w) => w.gloss));
+    const pairs = (gloss: string) =>
+      nearPairs(
+        [
+          word(1, "deken", "vuurtoren", 0, { gloss: "blanket" }),
+          word(2, "dekens", "apkg", 3, { gloss }),
+        ],
+        new Set(),
+        english,
+      ).length;
+    expect(pairs("die Decken")).toBe(1);
+    expect(pairs("was man in das Bett legt")).toBe(1);
+    expect(pairs("the deans of a church")).toBe(0);
   });
 
   it("an alias links a word to its form", () => {

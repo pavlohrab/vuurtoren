@@ -212,10 +212,16 @@ const wordsOf = (gloss: string): string[] => gloss.toLowerCase().match(/\p{L}{3,
 export const englishWords = (glosses: readonly string[]): ReadonlySet<string> =>
   new Set(glosses.flatMap(wordsOf));
 
+/** More than half of its words: "die", "was" and "man" are words of other languages too. */
+function isEnglish(gloss: string, english: ReadonlySet<string>): boolean {
+  const words = wordsOf(gloss);
+  return words.filter((w) => english.has(w)).length > words.length / 2;
+}
+
 /**
  * Two cards whose words only look alike hold two words when both are our own, one card for each
  * word already, or when their English says two things. Without English it is for the learner, also
- * when an imported card has its meaning in another language: none of its words is in `english`.
+ * when an imported card has its meaning in another language.
  */
 function twoWords(
   a: NativeWordNote,
@@ -225,7 +231,7 @@ function twoWords(
   if (isStarter(a) && isStarter(b)) return true;
   const [ga, gb] = [a.note.gloss, b.note.gloss];
   if (!ga || !gb) return false;
-  if (english && [ga, gb].some((g) => !wordsOf(g).some((w) => english.has(w)))) return false;
+  if (english && ![ga, gb].every((g) => isEnglish(g, english))) return false;
   const said = (own: string, other: string) =>
     own.split(/[,;]/).some((part) => senseInSentence(part, [other]) !== null);
   return !said(ga, gb) && !said(gb, ga);
