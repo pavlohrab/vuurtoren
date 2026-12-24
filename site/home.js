@@ -7,6 +7,13 @@
   if (location.hash === "#roadmap") location.replace("about.html#roadmap");
 
   // The first screen: a word opens its card and lights up in the drawing.
+  for (const word of $$("span.w")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    for (const { name, value } of word.attributes) button.setAttribute(name, value);
+    button.textContent = word.textContent;
+    word.replaceWith(button);
+  }
   const pick = (word) => {
     for (const b of $$(".w")) b.setAttribute("aria-pressed", String(b.dataset.w === word));
     for (const c of $$(".v-wc")) c.toggleAttribute("data-on", c.dataset.card === word);

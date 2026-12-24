@@ -1,4 +1,4 @@
-// Uses the exercises of Home and How it works in a browser, each to its end. The pages come from the
+// Uses the exercises and the buttons of the pages in a browser, each to its end. The pages come from the
 // build itself, at an address that exists only here:  node --test site/use.test.mjs
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +27,9 @@ async function open(t, path, options = {}) {
   });
   t.after(() => context.close());
   const asked = [];
+  const urls = [];
   await context.route("**/*", (route) => {
+    urls.push(route.request().url());
     const file = new URL(route.request().url()).pathname.slice(1);
     asked.push(file);
     if (!built.has(file) && !existsSync(join(here, file))) return route.abort();
@@ -36,7 +38,7 @@ async function open(t, path, options = {}) {
   });
   const page = await context.newPage();
   await page.goto(HOST + path);
-  return { page, asked };
+  return { page, asked, urls, context };
 }
 const text = (page, selector) => page.locator(selector).textContent();
 const press = async (page, target) => {
@@ -136,13 +138,154 @@ test("the covers wait until they come near", async (t) => {
 
 test("without JavaScript no button of an exercise shows, and the answers do", async (t) => {
   const home = (await open(t, "index.html", { javaScriptEnabled: false })).page;
-  for (const s of ["[data-learn]", "[data-show]", ".v-deck .rv-b", ".v-tabs"])
+  for (const s of ["[data-learn]", "[data-show]", ".v-deck .rv-b", ".v-tabs", "button.w"])
     assert.ok(!(await home.locator(s).first().isVisible()), s);
   assert.ok(await home.locator(".v-deck .v-ans").isVisible());
+  assert.equal(await home.locator("span.w").count(), 5);
   assert.ok(await home.locator("#w-sbs").isVisible());
   assert.ok(await home.locator('[data-rest] [data-os="Linux"]').isVisible());
   const how = (await open(t, "how.html", { javaScriptEnabled: false })).page;
   for (const s of ["[data-ord-go]", ".v-tile", ".v-refs button"])
     assert.ok(!(await how.locator(s).first().isVisible()), s);
   assert.ok(await how.locator(".v-refs-l").first().isVisible());
+});
+
+test("the review cards and the words in order also work on Phone and Desktop", async (t) => {
+  const phone = (await open(t, "phone.html")).page;
+  await press(phone, phone.locator("[data-show]"));
+  await press(phone, phone.locator(".v-deck [data-rv-b=right]"));
+  assert.equal(await phone.locator(".v-deck [data-c]:not([data-back])").count(), 1);
+  assert.notEqual(await phone.locator(".v-deck [data-c]").first().getAttribute("data-back"), null);
+  for (const [page, words] of [
+    [phone, ["verhuizen", "volgende", "maand"]],
+    [(await open(t, "desktop.html")).page, ["zit", "vaak", "in", "de", "kroeg"]],
+  ]) {
+    for (const word of words)
+      await press(page, page.locator(`.v-ord-p .v-tile[data-w="${word}"]`).first());
+    await press(page, page.locator("[data-ord-go]"));
+    assert.equal(await text(page, "[data-ord] .v-ord-r"), "Well done");
+  }
+});
+
+test("About keeps the mail address out of the page and opens it on a press", async (t) => {
+  assert.doesNotMatch(built.get("about.html"), /pavlo@|mailto:/);
+  const { page } = await open(t, "about.html");
+  const mails = page.locator("[data-mail]");
+  assert.deepEqual(await mails.allTextContents(), Array(2).fill("pavlo [at] vuurtoren.app"));
+  const client = await page.context().newCDPSession(page);
+  await client.send("Page.enable");
+  const asked = new Promise((r) => client.on("Page.frameRequestedNavigation", (e) => r(e.url)));
+  await mails.first().click();
+  assert.equal(await asked, "mailto:pavlo@vuurtoren.app");
+});
+
+// A made-up code. It opens nothing.
+const CODE = "server=https%3A%2F%2Fsync.example.nl&code=TESTC-0DE00";
+const LINK = "https://vuurtoren.app/connect#" + CODE;
+const IPHONE = "Mozilla/5.0 (iPhone; like Mac OS X)";
+const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)";
+const ANDROID = "Mozilla/5.0 (Linux; Android 15)";
+const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
+const MAKE_COPY = (works) => {
+  const writeText = async (words) => {
+    if (!works) throw new Error("refused");
+    window.copied = words;
+  };
+  Object.defineProperty(navigator, "clipboard", { value: { writeText } });
+};
+const connect = async (t, userAgent, works = true) => {
+  const opened = await open(t, "404.html", { userAgent, hasTouch: userAgent !== COMPUTER });
+  await opened.page.addInitScript(MAKE_COPY, works);
+  // An iPad says that it is a Mac, and only its touch screen tells.
+  if (userAgent === IPAD)
+    await opened.page.addInitScript(() =>
+      Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }),
+    );
+  opened.urls.length = 0;
+  await opened.page.goto(HOST + "connect.html#" + CODE);
+  return opened;
+};
+
+test("Connect puts the code of its address in the field, and the button copies it", async (t) => {
+  for (const [userAgent, device] of [
+    [IPHONE, "ios"],
+    [IPAD, "ios"],
+    [COMPUTER, "computer"],
+  ]) {
+    const { page } = await connect(t, userAgent);
+    assert.equal(await page.locator("[data-co-link]").inputValue(), LINK);
+    assert.ok(!(await page.locator("#co-p").isVisible()));
+    assert.equal(await page.locator(".v-co-pc").isVisible(), device === "computer");
+    await page.locator("[data-co-copy]").click();
+    assert.equal(await page.evaluate("copied"), LINK);
+    assert.equal(await text(page, "[data-co-say]"), "Copied.");
+    assert.equal(await page.locator("#connect").getAttribute("data-state"), device + "-copied");
+  }
+});
+
+test("when the browser refuses to copy, the link is selected and the page says what to do", async (t) => {
+  for (const [userAgent, says] of [
+    [IPHONE, "The link was not copied. Hold your finger on it and choose Copy."],
+    [COMPUTER, "The link was not copied. It is selected, so press Ctrl+C, or Cmd+C on a Mac."],
+  ]) {
+    const { page } = await connect(t, userAgent, false);
+    await page.locator("[data-co-copy]").click();
+    assert.equal(await text(page, "[data-co-say]"), says);
+    const field = page.locator("[data-co-link]");
+    assert.equal(
+      await field.evaluate((f) => f.value.slice(f.selectionStart, f.selectionEnd)),
+      LINK,
+    );
+    assert.ok(await field.evaluate((f) => f === document.activeElement));
+  }
+});
+
+test("Android stays on Connect, with the ways to install", async (t) => {
+  for (const options of [{}, { javaScriptEnabled: false }]) {
+    const { page } = await open(t, "connect.html#" + CODE, { userAgent: ANDROID, ...options });
+    await page.waitForTimeout(300);
+    assert.equal(page.url(), HOST + "connect.html#" + CODE);
+    assert.ok(await page.locator("#co-p").isVisible());
+    assert.ok(!(await page.locator("[data-co-link]").isVisible()));
+  }
+});
+
+test("the code stays in the address, the field and the clipboard", async (t) => {
+  const { page, urls, context } = await connect(t, COMPUTER);
+  await page.locator(".v-skip").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.evaluate("document.activeElement.id"), "connect-main");
+  assert.equal(page.url(), HOST + "connect.html#" + CODE);
+  await page.locator("[data-co-copy]").click();
+  await page.waitForLoadState("networkidle");
+  for (const url of urls) {
+    assert.ok(url.startsWith(HOST), url);
+    assert.doesNotMatch(url.replace(/^[^#]*connect\.html#.*$/, ""), /TESTC|sync\.example/);
+  }
+  const kept = await page.evaluate(() => ({
+    links: [...document.links].map((a) => a.href),
+    title: document.title,
+    stored: { ...localStorage, ...sessionStorage },
+    cookie: document.cookie,
+    html: document.documentElement.outerHTML,
+  }));
+  assert.doesNotMatch(JSON.stringify(kept), /TESTC/);
+  assert.deepEqual(kept.stored, {});
+  // The next page doesn't get to know where the visitor came from.
+  const next = context.waitForEvent("request", (r) => r.url().includes("desktop.html"));
+  await page.locator(".v-co-pc a").click();
+  assert.equal((await next).headers().referer, undefined);
+  await page.waitForURL(/desktop/);
+  assert.equal(await page.evaluate("document.referrer"), "");
+});
+
+test("a new code in the same tab replaces the old one", async (t) => {
+  const { page } = await connect(t, IPHONE);
+  await page.locator("[data-co-copy]").click();
+  await page.evaluate("location.hash = 'code=TEST2'");
+  await page.waitForFunction("document.querySelector('[data-co-say]').textContent === ''");
+  assert.equal(
+    await page.locator("[data-co-link]").inputValue(),
+    "https://vuurtoren.app/connect#code=TEST2",
+  );
 });

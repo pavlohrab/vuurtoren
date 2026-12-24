@@ -87,7 +87,7 @@ const own = `<section class="v-sec" id="own" aria-labelledby="own-h"><div class=
 
 const st = (n, t, p, x = "") =>
   `<li><h3><span class="v-num">${n}</span>${t}</h3><p>${p}</p>${x}</li>`;
-const install = `<section class="v-sec" id="install" aria-labelledby="ins-h"><div class="v-in">${head("Three steps on Android.", "ins-h")}<ol class="v-steps">${st(1, "Download", "Download the .apk file on your phone.", `<div class="v-act">${btn("Google Play (beta)", PLAY, "p")}${btn("Get the APK", REL + "Vuurtoren-android.apk")}</div>`)}${st(2, "Install", "Open the file. Android asks once to allow installs from your browser: allow it.")}${st(3, `Connect <span class="v-tag">Optional</span>`, "To read the texts from your computer, scan the QR code it shows in Settings → Your devices → Connect a phone. Both need the same Wi-Fi.")}</ol></div></section>`;
+const install = `<section class="v-sec" id="install" aria-labelledby="ins-h"><div class="v-in">${head("Three steps on Android.", "ins-h")}<ol class="v-steps">${st(1, "Download", "Get Vuurtoren from Google Play, or download the APK from GitHub.", `<div class="v-act">${btn("Google Play (beta)", PLAY, "p")}${btn("Get the APK", REL + "Vuurtoren-android.apk")}</div>`)}${st(2, "Install", "If you downloaded the APK, open the file. Android asks if your browser may install apps. Allow it.")}${st(3, `Connect <span class="v-tag">Optional</span>`, "To read the texts from your computer, scan the QR code it shows in Settings → Your devices → Connect a phone. Both need the same Wi-Fi.")}</ol></div></section>`;
 const it = (ic, t) => `<li>${icon(ic, 30)}<span>${t}</span></li>`;
 const iphoneBand = band(
   "iphone",

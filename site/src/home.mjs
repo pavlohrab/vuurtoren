@@ -48,8 +48,9 @@ const card = ([
 ]) => `<div class="v-wc" data-card="${k}"${k === "beklimt" ? " data-on" : ""}><p class="v-wc-hw" lang="nl">${art ? `<span>${art}</span> ` : ""}${w}</p><p class="v-wc-f">${form}</p><p class="v-wc-m">${en}</p>
 ${k === "beklimt" ? `<p class="v-wc-g">The verb comes second: <i lang="nl">Elke avond</i> is the first part.</p><div class="v-parts" lang="nl"><span>Elke avond<small lang="en">first</small></span><span data-v>beklimt<small lang="en">verb</small></span><span>Jan<small lang="en">who</small></span><span>de trap<small lang="en">what</small></span></div>` : `<p class="v-wc-s" lang="nl">${s}</p>`}
 <div class="v-wc-b"><p class="v-wc-st">Not in your words</p><button type="button" class="v-btn v-btn--p" data-learn>Learn “${en}”</button></div></div>`;
+// home.js makes a button of it. Without JavaScript it is text, and the lighthouse shows the meaning.
 const w = (t, k = t) =>
-  `<button type="button" class="w" data-w="${k}"${k === "beklimt" ? ' data-k="new" aria-pressed="true"' : ' aria-pressed="false"'}>${t}</button>`;
+  `<span class="w" data-w="${k}"${k === "beklimt" ? ' data-k="new"' : ""}>${t}</span>`;
 const plat = (c) =>
   `<p class="v-plat${c}">Vuurtoren works on Windows, macOS, Linux and Android, and on an iPhone in the browser. It is free and open source.</p>`;
 const hero = `<section class="v-hero"><div class="v-hero-in"><div class="v-hero-w"><div class="v-in"><div class="v-hero-t"><h1>Read Dutch at your level.</h1>
