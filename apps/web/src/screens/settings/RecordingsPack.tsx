@@ -53,7 +53,7 @@ export function VoiceTest({ rate }: { rate: number }) {
     }
   };
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="stack" style={{ gap: 6, marginTop: 12 }}>
       <div className="row">
         <Button onClick={() => void test()} disabled={busy}>
           Test the voice

@@ -523,8 +523,8 @@
   color: var(--ink-muted);
 }
 .sync-problems ul {
-  margin: var(--s-2) 0 0;
-  padding-left: var(--s-4);
+  margin: 0;
+  padding: 0;
   overflow-wrap: anywhere;
 }
 
@@ -564,8 +564,9 @@
   color: var(--ink-muted);
 }
 .sync-help ol {
-  margin: var(--s-2) 0 0;
+  margin: 0;
   padding-left: 20px;
+  list-style: decimal;
   display: grid;
   gap: 4px;
 }
