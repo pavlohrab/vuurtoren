@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileUp, GraduationCap, Plus } from "lucide-react";
 import { useState } from "react";
-import { Button, EmptyState, Meter, PageHead, RowLink, Skeleton } from "@app/ui";
+import { Button, EmptyState, Meter, PageHead, RowLink, Skeleton, TextCover } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
 import { ImportPackDialog } from "./CoursePacks.js";
@@ -102,35 +102,43 @@ function CourseBlock({ item, first }: { item: CourseListItem; first: boolean }) 
   const next = view.data ? unitToContinue(id, view.data.units) : undefined;
   return (
     <section className="cs-course" aria-labelledby={`course-${id}`}>
-      <h2 id={`course-${id}`} className="cs-course-title" dir="auto">
-        {title}
-      </h2>
-      <p className="cs-meta">
-        {next ? (
-          <>
-            Unit {next.unit.n} of {item.unitCount}, <span dir="auto">{next.unit.title}</span>
-          </>
-        ) : (
-          plural(item.unitCount, "unit")
-        )}
-      </p>
-      {item.knownRatio !== null ? (
-        <p className="cs-share">
-          <Meter value={item.knownRatio * 100} label="Words known" />
-          <span className="cs-meta">{pct(item.knownRatio)} of the words known</span>
-        </p>
-      ) : null}
-      {next ? (
-        <Link
-          to="/courses/$courseId/$unit"
-          params={{ courseId: id, unit: String(next.unit.n) }}
-          className={`k-btn k-btn--${first ? "primary" : "secondary"}`}
-        >
-          <span>
-            Continue with <span dir="auto">{next.unit.title}</span>
-          </span>
-        </Link>
-      ) : null}
+      <div className="cs-course-top">
+        {/* A drawing: the heading beside it says the title. */}
+        <div aria-hidden="true">
+          <TextCover title={title} kind="course" size="sm" showLabel={false} />
+        </div>
+        <div>
+          <h2 id={`course-${id}`} className="cs-course-title" dir="auto">
+            {title}
+          </h2>
+          <p className="cs-meta">
+            {next ? (
+              <>
+                Unit {next.unit.n} of {item.unitCount}, <span dir="auto">{next.unit.title}</span>
+              </>
+            ) : (
+              plural(item.unitCount, "unit")
+            )}
+          </p>
+          {item.knownRatio !== null ? (
+            <p className="cs-share">
+              <Meter value={item.knownRatio * 100} label="Words known" />
+              <span className="cs-meta">{pct(item.knownRatio)} of the words known</span>
+            </p>
+          ) : null}
+          {next ? (
+            <Link
+              to="/courses/$courseId/$unit"
+              params={{ courseId: id, unit: String(next.unit.n) }}
+              className={`k-btn k-btn--${first ? "primary" : "secondary"}`}
+            >
+              <span>
+                Continue with <span dir="auto">{next.unit.title}</span>
+              </span>
+            </Link>
+          ) : null}
+        </div>
+      </div>
       <ul className="k-list">
         <li>
           <RowLink

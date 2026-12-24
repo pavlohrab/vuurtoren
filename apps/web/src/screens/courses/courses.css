@@ -514,10 +514,24 @@
   font: 500 20px/1.3 var(--font-reading);
   overflow-wrap: anywhere;
 }
-.cs-course > p {
+/* The cover at the left, as the mock. With large text it takes its own row. */
+.cs-course-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+.cs-course-top > :first-child {
+  flex: 0 0 92px;
+}
+.cs-course-top > :last-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.cs-course-top p {
   margin: var(--s-1) 0 0;
 }
-.cs-course > .cs-share {
+.cs-course-top .cs-share {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -527,7 +541,7 @@
 .cs-share > .k-share {
   flex: 1 1 8rem;
 }
-.cs-course > .k-btn,
+.cs-course-top .k-btn,
 .courses > .k-btn {
   height: auto;
   min-height: 40px;
@@ -566,6 +580,7 @@
   flex: 1 0 auto;
   justify-content: center;
   min-height: 44px;
+  border: 0;
   border-radius: 0;
 }
 .courses .cs-tabs .k-tabs-trigger[data-state="active"] {
@@ -594,4 +609,10 @@
   justify-self: start;
   font: 500 17px/1.3 var(--font-reading);
   overflow-wrap: anywhere;
+}
+.courses .cs-words:not([style]) .cs-word-link * {
+  font-family: inherit;
+}
+.courses .cs-words[style] li {
+  flex-wrap: wrap;
 }
