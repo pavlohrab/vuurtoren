@@ -1261,7 +1261,7 @@ The code is in `packages/db/src/sync/`.
 
 ### 9.1 What travels
 
-Every change is an event in the append-only log, and the events are what sync carries. A device sends **its own** events, oldest first, in segments of at most 2,000 events and 4 MiB of JSON (a larger single event goes alone). It imports the other devices' files. Images and sounds the events refer to (covers, card media) travel as blobs. Per-device bookkeeping (what was sent, what was received from each device, blobs known to be in the place, files set aside) stays on the device.
+Every change is an event in the append-only log, and the events are what sync carries. A device sends **its own** events, oldest first, in segments of at most 2,000 events and 4 MiB of JSON (a larger single event goes alone). It imports the other devices' files. Images and sounds the events refer to (covers, card media) travel as blobs. A text's analysis, its grammar hits and the English of its sentences are not events, so they travel as [text bundles](architecture.md#a-vuurtoren-server). Per-device bookkeeping (what was sent, what was received from each device, blobs known to be in the place, files set aside) stays on the device.
 
 ### 9.2 Where the devices meet
 
@@ -1285,6 +1285,7 @@ Every place holds the same files:
 | `vuurtoren/devices/<device>/<lastId>.base.kev`    | a part: older events of the device merged into one file (Folding, below), up to `lastId` |
 | `vuurtoren/devices/<device>/<lastId>.refused.kev` | events the other devices refused after a restore with 0.4.9 or older, sent again         |
 | `vuurtoren/devices/<device>/device.kev`           | the device's name and when it last wrote it                                              |
+| `vuurtoren/devices/<device>/analyses/<hmac>.kan`  | a text bundle: a text's analysis, as this device made it                                 |
 | `vuurtoren/blobs/<hmac>.kbl`                      | an image or sound                                                                        |
 
 Apart from Start (9.6), a device writes only its own folder and blobs (named by content), so services that copy files around (Syncthing, Dropbox, iCloud Drive) never see two devices write one file. Each file names the range it holds (`after`, `last`). A reader checks it against the file's name and takes its cursor from it. A file whose earlier neighbor has not arrived yet waits, and after a day it is taken anyway.
