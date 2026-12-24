@@ -2,11 +2,12 @@
 
 How to install and use Vuurtoren. The same pages are on the docs website, vuurtoren.app/docs.
 
-Vuurtoren is still in beta, so some things will change. If something doesn't work, tell me through
-the feedback button in the app or on [vuurtoren.app/about](https://vuurtoren.app/about.html).
+Vuurtoren is still in beta, so some things will change. If something doesn't work, tell us through
+**Send feedback** in the app or on [vuurtoren.app/about](https://vuurtoren.app/about.html).
 
 Start with the [Quick start](guide/quick-start.md), which takes you from installing to your first
-text in five steps. How to install on each computer and on a phone is on [Install](guide/install.md).
+lesson in four steps. How to install on each computer and on a phone is on
+[Install Vuurtoren](guide/install.md).
 
 Using it: [Reading](guide/reading.md), [Your words](guide/words.md), [Practice](guide/practice.md)
 and [Anki](guide/anki.md).

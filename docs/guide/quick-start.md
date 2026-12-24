@@ -8,8 +8,8 @@ Open one of the stories that come with Vuurtoren and look up a word as you read.
    The [install guide](install.md#the-first-start) says more about the questions. At the end, press
    **Open Today**.
 3. **Open a story.** On **Today**, press **Start reading** at your first story. Tap a word in the
-   text to see what it means in that sentence. If you want to study it later, press the **Learn**
-   button. It names the meaning, like **Learn “bench”**.
+   text to see what it means in that sentence. If you want to study it later, press the button with
+   its meaning, for example **Learn “bench”**.
 
    <figure class="clip-fig"><video class="clip" src="../clips/tap-a-word.webm" poster="../clips/tap-a-word.png" autoplay muted loop playsinline aria-label="Tap a word to see what it means in this sentence."></video><figcaption>Tap a word to see what it means in this sentence.</figcaption></figure>
 
