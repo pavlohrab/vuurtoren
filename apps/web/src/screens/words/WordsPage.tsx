@@ -9,6 +9,7 @@ import { Meter, NoticeLine, PageHead, RowLink, useNativeMode, useNativeModeKnown
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
 import { useStoppedSync } from "../../shell/DegradedIndicator.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { useHadNoList } from "../today/useHadNoList.js";
 import { currentLevel } from "./levels.js";
 import { WordFilters } from "./WordFilters.js";
@@ -55,6 +56,7 @@ export function WordsPage() {
   const hadNone = useHadNoList();
   const anki = known ? !native : hadNone;
   const stopped = useStoppedSync();
+  const computer = useIsComputer(false);
 
   const [columns, setColumns] = useState(readColumns);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
@@ -96,6 +98,8 @@ export function WordsPage() {
       <WordsColumns>
         <WordFilters {...parts} />
         <CheckLevel {...parts} />
+        {/* A person has thousands of words, so on a phone the levels stand over them. */}
+        {computer ? null : <WordLevels {...parts} as="folds" />}
         <WordMenu
           {...parts}
           rows={rows}
@@ -122,7 +126,7 @@ export function WordsPage() {
           onOpen={(word) => setSearch({ word })}
           onRows={setRows}
         />
-        <WordLevels {...parts} as="folds" />
+        {computer ? <WordLevels {...parts} as="folds" /> : null}
         <WordTexts {...parts} as="folds" />
         {selected ? (
           <WordSelection

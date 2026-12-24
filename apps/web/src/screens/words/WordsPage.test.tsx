@@ -160,6 +160,22 @@ describe("Words, the new page", () => {
     expect(screen.getByRole("heading", { name: "Levels" })).toBeVisible();
   });
 
+  it("on a phone the levels stand under Check your level, over the list, closed", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    setup(PAGE);
+    const fold = await screen.findByRole("button", { name: /^Levels/ }, { timeout: 8000 });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    const check = await row(/^Check your level/);
+    const menu = await screen.findByRole("button", { name: "Menu of the word list" });
+    expect(check.compareDocumentPosition(fold)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(fold.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("no words has one button", async () => {
     setup(PAGE, { words: async () => [], wordsToDecide: async () => [] });
     expect(
