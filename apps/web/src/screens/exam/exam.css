@@ -104,6 +104,116 @@
 }
 
 /* ---------- Session ---------- */
+/* Lezen, Luisteren and KNM run in a lesson's frame, with no room kept over the text. */
+.k-lesson-column:has(.exam-screen) .k-lesson-head {
+  min-height: 0;
+  padding-bottom: 14px;
+}
+.exam-screen:focus {
+  outline: none;
+}
+.k-lesson-line:has(.exam-hand) .k-lesson-bar {
+  min-width: 24px;
+}
+.exam-place {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.exam-place,
+.exam-hand {
+  white-space: nowrap;
+}
+:root [data-look="0.5"] .k-link.k-link--sm.exam-hand {
+  flex: none;
+  min-height: 44px;
+}
+.exam-time {
+  margin-top: 6px;
+}
+.k-lesson .exam-clock {
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+}
+.k-lesson .exam-clock[data-low] {
+  color: var(--danger);
+}
+/* Text so large that the line has no room: Hand in goes under it. */
+@media (max-width: 699px) {
+  .k-lesson-line:has(.exam-hand) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+.k-lesson .exam-q {
+  margin: 18px 0 0;
+}
+.k-lesson .exam-q-text {
+  margin-bottom: 8px;
+  font: 600 17px/1.3 var(--font-display);
+}
+.k-lesson .exam-option[data-chosen]:not(.ex-choice--right, .ex-choice--wrong) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.exam-option:has(input:disabled) {
+  cursor: default;
+}
+.exam-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.exam-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.exam-letter {
+  flex: none;
+  min-width: 16px;
+  font: 600 13px/1 var(--font-ui);
+  color: var(--ink-muted);
+}
+.exam-option[data-chosen] .exam-letter {
+  color: var(--ink);
+}
+@media (forced-colors: active) {
+  .exam-option[data-chosen] {
+    outline: 2px solid Highlight;
+  }
+}
+.k-lesson .exam-nav {
+  margin: 14px 0 8px;
+}
+/* The text at the left, its questions at the right, as in the official exam. The questions stay in
+   view beside a long text, and a long list of them scrolls by itself. */
+@media (min-width: 900px) {
+  .k-lesson-column:has(.exam-paper, .exam-listen) {
+    max-width: calc(62ch + 380px + 32px + var(--lesson-side-l) + var(--lesson-side-r));
+  }
+  .exam-screen:has(.exam-paper, .exam-listen) {
+    display: grid;
+    grid-template-columns: minmax(0, 62ch) 380px;
+    column-gap: 32px;
+    align-items: start;
+  }
+  .exam-screen:has(.exam-paper, .exam-listen) .exam-nav {
+    grid-column: 1 / -1;
+  }
+  .exam-screen:has(.exam-paper, .exam-listen) .exam-questions {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    /* Room for the focus ring, which the scroll would cut off. */
+    margin: -5px;
+    padding: 5px;
+  }
+  .exam-screen:has(.exam-paper, .exam-listen) .exam-q:first-child {
+    margin-top: 0;
+  }
+}
+
 .exam-session {
   scroll-margin-top: 72px;
 }
@@ -142,25 +252,14 @@
 .exam-clock[data-low] {
   color: var(--danger);
 }
-.exam-toggle {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 14px;
-  margin-left: auto;
-}
 .exam-paper {
-  padding: 20px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--bg);
-  box-shadow: var(--shadow-lift);
-  margin-bottom: 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
 }
 .exam-paper-title {
-  font-family: var(--font-reading);
-  font-size: 18px;
-  margin: 0 0 12px;
+  font: 600 17px/1.3 var(--font-reading);
+  margin: 0 0 6px;
 }
 .exam-paper-body {
   font-family: var(--font-reading);
@@ -174,82 +273,11 @@
 }
 .exam-q {
   border: 0;
-  margin: 0 0 24px;
   padding: 0;
   min-width: 0;
 }
 .exam-q-text {
-  font-weight: 600;
-  font-size: 16px;
-  margin-bottom: 10px;
   padding: 0;
-}
-.exam-q-n {
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.exam-options {
-  display: grid;
-  gap: 8px;
-}
-.exam-option {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  cursor: pointer;
-  transition:
-    border-color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
-}
-@media (hover: hover) {
-  .exam-option:hover {
-    border-color: var(--line-strong);
-  }
-}
-.exam-option input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.exam-option:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.exam-option[data-chosen] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.exam-option[data-state="right"] {
-  border-color: var(--success);
-  background: color-mix(in srgb, var(--success) 12%, var(--surface));
-}
-.exam-option[data-state="wrong"] {
-  border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
-}
-.exam-option:has(input:disabled) {
-  cursor: default;
-}
-.exam-option-letter {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-muted);
-}
-.exam-option[data-chosen] .exam-option-letter {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
 }
 .exam-explain {
   margin: 10px 0 0;
@@ -266,11 +294,9 @@
 
 /* Listening */
 .exam-listen {
-  padding: 16px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  margin-bottom: 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
 }
 .exam-listen-context {
   font-weight: 600;
@@ -597,10 +623,8 @@
 }
 
 @media (max-width: 640px) {
-  .exam-paper,
   .exam-task,
   .exam-prompt,
-  .exam-listen,
   .exam-score {
     padding: 16px;
   }

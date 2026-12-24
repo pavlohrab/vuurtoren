@@ -11,13 +11,26 @@ import { AddToAnki, Button, Chip, useNativeMode, useToast } from "@app/ui";
 import { normalizeKey } from "@app/core";
 import { useServices } from "../../services/context.js";
 import type { ExamAttemptInput } from "../../services/examTypes.js";
+import type { AppServices } from "../../services/types.js";
 import { errorText } from "../../services/errors.js";
 import { formatClock } from "../../exam/timer.js";
-import { pct } from "../../format.js";
+import { pct, plural } from "../../format.js";
+import { recordKept } from "../../exam/openExam.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 
-/** The exam clock in the session bar: remaining time (exam) or elapsed time (practice). */
-export function ExamClock({ remaining, elapsed }: { remaining: number | null; elapsed: number }) {
+/**
+ * The exam clock: remaining time (exam) or elapsed time (practice, and an exam without the timer).
+ * `minutes`: elapsed time in whole minutes, "13 minutes so far".
+ */
+export function ExamClock({
+  remaining,
+  elapsed,
+  minutes = false,
+}: {
+  remaining: number | null;
+  elapsed: number;
+  minutes?: boolean;
+}) {
   const low = remaining !== null && remaining < 5 * 60_000;
   return (
     <span className="exam-clock" data-low={low || undefined} role="timer" aria-live="off">
@@ -27,12 +40,27 @@ export function ExamClock({ remaining, elapsed }: { remaining: number | null; el
           <span className="k-sr">Time left: </span>
           {formatClock(remaining)}
         </>
+      ) : minutes ? (
+        `${plural(Math.floor(elapsed / 60_000), "minute")} so far`
       ) : (
         <>
           <span className="k-sr">Time spent: </span>
           {formatClock(elapsed)}
         </>
       )}
+    </span>
+  );
+}
+
+/** Says the time to a screen reader when five minutes are left, and when one is. */
+export function TimeSaid({ remaining }: { remaining: number }) {
+  const mark = remaining <= 60_000 ? 1 : remaining <= 5 * 60_000 ? 5 : 0;
+  const [said, setSaid] = useState({ mark: 0, text: "" });
+  if (said.mark !== mark)
+    setSaid({ mark, text: mark ? `Time left: ${formatClock(remaining)}` : "" });
+  return (
+    <span className="k-sr" role="status">
+      {said.text}
     </span>
   );
 }
@@ -75,17 +103,24 @@ export function ScoreCard({
   );
 }
 
-/** Record a finished session once; refreshes the attempts list. */
-export function useRecordAttempt() {
+/** Runs a save of results, then refreshes the attempts list. */
+function useSaveResult<T>(save: (services: AppServices, input: T) => Promise<void>) {
   const services = useServices();
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (input: ExamAttemptInput) => services.recordExamAttempt(input),
+    mutationFn: (input: T) => save(services, input),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["exam", "attempts"] }),
     onError: (e) => toast("Could not save your result", errorText(e)),
   });
 }
+
+/** Record a finished session once; refreshes the attempts list. */
+export const useRecordAttempt = () =>
+  useSaveResult((services, input: ExamAttemptInput) => services.recordExamAttempt(input));
+
+/** Record the mock exam that was just handed in, and any that is still waiting for it. */
+export const useRecordKept = () => useSaveResult<void>((services) => recordKept(services));
 
 /**
  * Save a self-checked score (Writing, Speaking): "Result saved" only once the write succeeded,

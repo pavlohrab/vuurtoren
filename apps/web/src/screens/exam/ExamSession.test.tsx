@@ -1,10 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { examBank } from "@app/content";
 import { App } from "../../App.js";
+import { recordKept } from "../../exam/openExam.js";
 import { createMockServices } from "../../services/mock.js";
+import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
 
 const LIMIT = 65 * 60_000;
@@ -27,11 +29,11 @@ afterEach(() => {
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-function open(path: string, patch: Partial<AppServices> = {}, from: string[] = []) {
+function open(path: string, patch: Partial<AppServices> = {}) {
   const base = createMockServices({ latencyMs: 0 });
   const record = vi.fn(patch.recordExamAttempt ?? base.recordExamAttempt);
   const services: AppServices = { ...base, ...patch, recordExamAttempt: record };
-  const history = createMemoryHistory({ initialEntries: [...from, path] });
+  const history = createMemoryHistory({ initialEntries: [path] });
   render(<App services={services} history={history} />);
   return { user: userEvent.setup(), record, services, history };
 }
@@ -104,5 +106,259 @@ describe("a mock exam", () => {
     expect(screen.getByText(/0 of 2 plays left/)).toBeInTheDocument();
     await waitFor(() => expect(again).toBeDisabled());
     expect(speak).toHaveBeenCalledTimes(2 * luisteren[0]!.lines.length);
+  });
+});
+
+const EXAM = "/exam/lezen?mode=exam&set=1";
+const first = lezen[0]!.questions[0]!;
+const goOn = () => screen.findByRole("link", { name: "Continue the mock exam" });
+const dialog = (name = "Leave the timed exam?") => screen.findByRole("alertdialog", { name });
+const seconds = () => {
+  const [, h = "0", m, s] = /(?:(\d+):)?(\d+):(\d+)/.exec(screen.getByRole("timer").textContent)!;
+  return Number(h) * 3600 + Number(m) * 60 + Number(s);
+};
+/** The app is closed without a word, and opened again. */
+function reopen(path: string, services?: AppServices) {
+  cleanup();
+  return open(path, services);
+}
+
+describe("leaving a mock exam", () => {
+  it("a reload in the middle keeps answers, time and plays", async () => {
+    voice();
+    const { user } = open("/exam/luisteren?mode=exam&set=1");
+    const q = luisteren[0]!.questions[0]!;
+    await user.click(await screen.findByRole("radio", { name: new RegExp(escape(q.options[1]!)) }));
+    await user.click(await screen.findByRole("button", { name: "Play" }));
+    tick(60_000);
+    const letters = () => screen.getAllByRole("radio").map((r) => r.closest("label")!.textContent);
+    const order = letters();
+    const left = seconds();
+    reopen("/exam/luisteren");
+    await user.click(await goOn());
+    expect(
+      await screen.findByRole("radio", { name: new RegExp(escape(q.options[1]!)) }),
+    ).toBeChecked();
+    expect(letters()).toEqual(order);
+    expect(Math.abs(seconds() - left)).toBeLessThanOrEqual(5);
+    expect(screen.getByText(/1 of 2 plays left/)).toBeInTheDocument();
+    // The page of the session itself goes on too.
+    reopen("/exam/luisteren?mode=exam&set=1");
+    expect(
+      await screen.findByRole("radio", { name: new RegExp(escape(q.options[1]!)) }),
+    ).toBeChecked();
+  });
+
+  it("while it is closed the time does not run", async () => {
+    const { user } = open(EXAM);
+    await screen.findByRole("timer");
+    tick(60_000);
+    const left = seconds();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await dialog()).toHaveTextContent(
+      "Your answers so far are kept, and the time stops. You can go on later.",
+    );
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    await goOn();
+    tick(3_600_000);
+    await user.click(await goOn());
+    await screen.findByRole("timer");
+    expect(left - seconds()).toBeLessThan(5);
+    expect(left - seconds()).toBeGreaterThanOrEqual(0);
+  });
+
+  it("Close, Android's Back, Esc and another page ask, and Stay keeps the focus where it was", async () => {
+    const { user, history } = open("/exam");
+    await screen.findByText("About the exam");
+    act(() => history.push("/exam/lezen"));
+    await screen.findByRole("heading", { name: "Sets" });
+    act(() => history.push(EXAM));
+    await screen.findByRole("timer");
+    const radio = option(first.options[0]!);
+    for (const go of [
+      () => user.keyboard("{Escape}"),
+      () => act(() => history.push("/grammar")),
+      () => act(() => void systemBack("/exam/lezen", { toTab: () => {}, exit: () => {} })),
+    ]) {
+      act(() => radio.focus());
+      await go();
+      await user.click(within(await dialog()).getByRole("button", { name: "Stay" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(radio).toHaveFocus();
+      expect(history.location.search).toContain("mode=exam");
+    }
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
+    await goOn();
+    // The session is not one Back away.
+    act(() => history.back());
+    expect(await screen.findByText("About the exam")).toBeInTheDocument();
+  });
+
+  it("keeps the place, and there is one open exam for each set", async () => {
+    const { user } = open(EXAM);
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    expect(screen.getByText(`Text 2 of ${lezen.length}`)).toBeInTheDocument();
+    reopen("/exam/lezen");
+    expect(await screen.findAllByRole("link", { name: "Continue the mock exam" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Mock exam" })).toHaveLength(1);
+    await user.click(await goOn());
+    expect(await screen.findByText(`Text 2 of ${lezen.length}`)).toBeInTheDocument();
+  });
+
+  it("the time runs out: one attempt is recorded, and nothing is left to continue", async () => {
+    const { user, record } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[first.answer]!));
+    tick(LIMIT - 2000);
+    // Closed in the last seconds, and the time runs out after it is opened again.
+    const again = reopen(EXAM);
+    await screen.findByRole("timer");
+    tick(8000);
+    await waitFor(() => expect(again.record).toHaveBeenCalledTimes(1));
+    expect(again.record.mock.calls[0]![0].correct).toBe(1);
+    expect(record).not.toHaveBeenCalled();
+    reopen("/exam/lezen");
+    expect(await screen.findAllByRole("link", { name: "Mock exam" })).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: "Continue the mock exam" })).toBeNull();
+  });
+
+  it("Hand in twice, and as the time runs out, is one attempt", async () => {
+    const { record } = open(EXAM);
+    await screen.findByRole("timer");
+    const button = handIn();
+    act(() => {
+      button.click();
+      button.click();
+      vi.advanceTimersByTime(LIMIT);
+    });
+    await screen.findByRole("heading", { name: "Your result" });
+    tick(10_000);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it("an attempt that could not be saved is recorded at the next visit, once", async () => {
+    const { user } = open(EXAM, { recordExamAttempt: () => Promise.reject(new Error("full")) });
+    await screen.findByRole("timer");
+    await user.click(handIn());
+    expect(await screen.findByText("Could not save your result")).toBeInTheDocument();
+    const { record } = reopen("/exam/lezen");
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    reopen("/exam/lezen");
+    await screen.findByRole("heading", { name: "Sets" });
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it("without the timer: no limit, no warning, and the attempt has its time", async () => {
+    const { user } = open("/exam/lezen");
+    await user.click(await screen.findByRole("switch", { name: "Without the timer" }));
+    await user.click(screen.getAllByRole("link", { name: "Mock exam" })[0]!);
+    expect(await screen.findByRole("timer")).toHaveTextContent("Time spent: 0:0");
+    // A reload right away, before anything was answered.
+    const again = reopen(EXAM);
+    expect(await screen.findByRole("timer")).toHaveTextContent("Time spent: 0:0");
+    tick(LIMIT * 2);
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await dialog("Leave the mock exam?")).toHaveTextContent(
+      "Your answers so far are kept. You can go on later.",
+    );
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    await user.click(handIn());
+    await waitFor(() => expect(again.record).toHaveBeenCalledTimes(1));
+    expect(again.record.mock.calls[0]![0].durationMs).toBeGreaterThanOrEqual(LIMIT * 2);
+  });
+
+  it("a set whose questions changed starts again", async () => {
+    const { user } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    const before = first.q;
+    try {
+      first.q = "Een andere vraag?";
+      reopen("/exam/lezen");
+      expect(await screen.findAllByRole("link", { name: "Mock exam" })).toHaveLength(2);
+      reopen(EXAM);
+      await screen.findByRole("timer");
+      expect(option(first.options[0]!)).not.toBeChecked();
+    } finally {
+      first.q = before;
+    }
+  });
+
+  it("a blocked storage never stops the exam", async () => {
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      const { user, record } = open(EXAM);
+      await screen.findByRole("timer");
+      await user.click(option(first.options[first.answer]!));
+      tick(20_000);
+      await user.click(handIn());
+      await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+      expect(record.mock.calls[0]![0].correct).toBe(1);
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
+  it("another window that opens the exam takes it, and this one stops without an attempt", async () => {
+    const { user, record } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    const key = Object.keys(localStorage).find((k) => k.startsWith("vuurtoren.exam.open"))!;
+    const theirs = localStorage.getItem(key)!.replace(/"by":"[^"]*"/, '"by":"the other window"');
+    localStorage.setItem(key, theirs);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key, newValue: theirs })));
+    await goOn();
+    tick(LIMIT);
+    expect(record).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(theirs);
+  });
+
+  it("Try again starts with all the time and no answers", async () => {
+    const { user } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    tick(LIMIT - 500);
+    tick(1000);
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("timer");
+    expect(seconds()).toBeGreaterThan(65 * 60 - 5);
+    expect(screen.getAllByRole("radio").filter((r) => (r as HTMLInputElement).checked)).toEqual([]);
+  });
+
+  it("says the time at five minutes and at one, and not every second", async () => {
+    open(EXAM);
+    await screen.findByRole("timer");
+    const said = () => screen.getByRole("status").textContent;
+    tick(LIMIT - 310_000);
+    expect(said()).toBe("");
+    tick(11_000);
+    expect(said()).toMatch(/^Time left: (5:00|4:59)$/);
+    tick(60_000);
+    expect(said()).toMatch(/^Time left: (5:00|4:59)$/);
+    tick(180_000);
+    expect(said()).toMatch(/^Time left: (1:00|0:5\d)$/);
+  });
+
+  it("the page holds no answer before Hand in", async () => {
+    open(EXAM);
+    await screen.findByRole("timer");
+    const page = document.body.innerHTML + JSON.stringify({ ...localStorage });
+    for (const q of lezen[0]!.questions) expect(page).not.toContain(q.explain);
+    expect(page).not.toMatch(/ex-choice--|"answer"|"correct"/);
+  });
+});
+
+describe("practice", () => {
+  it("does not ask and is not kept", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("vuurtoren.exam"))).toEqual([]);
   });
 });

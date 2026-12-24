@@ -16,13 +16,18 @@ import type { ExamAttemptRecord } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { pct, plural } from "../../format.js";
+import { recordKept } from "../../exam/openExam.js";
 import "./exam.css";
 
 export function useExamAttempts() {
   const services = useServices();
   return useQuery({
     queryKey: ["exam", "attempts"],
-    queryFn: () => services.examAttempts(),
+    queryFn: async () => {
+      // One handed in as the app closed counts too. If it can't be saved now, it waits.
+      await recordKept(services).catch(() => undefined);
+      return services.examAttempts();
+    },
     staleTime: 30_000,
   });
 }

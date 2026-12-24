@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { examBank, examSets } from "@app/content";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
@@ -23,6 +23,9 @@ vi.mock("../../platform/index.js", async (load) => {
 });
 
 const bank = examBank();
+
+// A mock exam that a test leaves open would go on in the next one.
+beforeEach(() => localStorage.clear());
 
 describe("the part used last", () => {
   const kept = () => JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null") as unknown;
@@ -292,9 +295,9 @@ describe("Multiple-choice sessions", () => {
     await user.click(await screen.findByRole("button", { name: /Generate a new practice text/ }));
     expect(await screen.findByText("AI practice text")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Nieuwe openingstijden" })).toBeInTheDocument();
-    // Its address has no mode, so the page itself has the way back.
-    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Exam" }));
-    expect(await screen.findByText("About the exam")).toBeInTheDocument();
+    // Practice does not ask, and Close goes back to the part.
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
   });
 });
 

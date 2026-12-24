@@ -1,5 +1,5 @@
 import { Undo2, X } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Button } from "./Button.js";
 import { Count } from "./Count.js";
 import { motionAttr, useMotion } from "./motion.js";
@@ -26,6 +26,51 @@ const UNITS = {
   exercise: { bar: "This lesson", one: "exercise to go", other: "exercises to go" },
   card: { bar: "Review", one: "card to go", other: "cards to go" },
 } as const;
+
+export interface LessonLineProps {
+  /** The × button's name. */
+  close: string;
+  onClose: () => void;
+  /** The bar's name, "This lesson". */
+  bar: string;
+  /** How far the bar is filled, 0 to 1. */
+  share: number;
+  /** The bar in words, "6 of 10". */
+  barText: string;
+  /** `useMotion`'s answer. */
+  moves: boolean;
+  /** What stands at its end. */
+  children?: ReactNode;
+}
+
+/** The line with × and the bar, alone: an exam has no counts under it. */
+export function LessonLine(p: LessonLineProps) {
+  return (
+    <div className="k-lesson-line">
+      <Button
+        variant="ghost"
+        icon
+        className="k-lesson-close"
+        aria-label={p.close}
+        onClick={p.onClose}
+      >
+        <X size={20} strokeWidth={1.5} aria-hidden />
+      </Button>
+      <div
+        className="k-lesson-bar"
+        role="progressbar"
+        aria-label={p.bar}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(p.share * 100)}
+        aria-valuetext={p.barText}
+        style={{ "--share": p.share } as CSSProperties}
+        {...motionAttr(p.moves)}
+      />
+      {p.children}
+    </div>
+  );
+}
 
 /**
  * The top of a lesson and of Review (decision 205): ×, the bar, and one row of counts under
@@ -55,27 +100,14 @@ export function LessonTop(p: LessonTopProps) {
   );
   return (
     <>
-      <div className="k-lesson-line">
-        <Button
-          variant="ghost"
-          icon
-          className="k-lesson-close"
-          aria-label={p.close}
-          onClick={p.onClose}
-        >
-          <X size={20} strokeWidth={1.5} aria-hidden />
-        </Button>
-        <div
-          className="k-lesson-bar"
-          role="progressbar"
-          aria-label={words.bar}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(share * 100)}
-          aria-valuetext={p.barText}
-          style={{ "--share": share } as CSSProperties}
-          {...motionAttr(moves)}
-        />
+      <LessonLine
+        close={p.close}
+        onClose={p.onClose}
+        bar={words.bar}
+        share={share}
+        barText={p.barText}
+        moves={moves}
+      >
         {undo ? (
           <button
             type="button"
@@ -95,7 +127,7 @@ export function LessonTop(p: LessonTopProps) {
             ) : null}
           </button>
         ) : null}
-      </div>
+      </LessonLine>
       <div className="k-lesson-counts">
         <span className="k-sr" role="status">
           {said}

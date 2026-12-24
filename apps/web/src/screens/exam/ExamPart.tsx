@@ -4,9 +4,9 @@
  * `mode=practice|exam&set=…` (or `theme=…`): the session itself.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import {
   EXAM_PARTS,
   type ExamPart,
@@ -48,6 +48,8 @@ import { useDutchVoice } from "../../practice/speech.js";
 import { pct, plural } from "../../format.js";
 import "./exam.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { backTransition, previousHref } from "../../shell/viewTransition.js";
+import { readOpenExam } from "../../exam/openExam.js";
 
 const MODE_LABEL = { exam: "Mock exam", practice: "Practice" } as const;
 
@@ -115,60 +117,67 @@ function ExamPartScreen({
   theme?: string;
 }) {
   const info = examPartInfo(part);
-  const navigate = useNavigate();
+  const router = useRouter();
   const [timed, setTimed] = useState(true);
   usePageHeader(info.nl, { parent: { label: "Exam", to: "/exam" } });
   useEffect(() => rememberPart({ kind: "exam", part: info.nl }), [info.nl]);
   const [generated, setGenerated] = useState<{ group: McGroup } | null>(null);
   const exit = () => {
     setGenerated(null);
-    void navigate({ to: "/exam/$part", params: { part } });
+    // As a link up does: back when the part is the page before, else it takes this page's place.
+    const to = { to: "/exam/$part", params: { part }, search: {} } as const;
+    if (previousHref(router.history) === router.buildLocation(to).href) router.history.back();
+    else void router.navigate({ ...to, replace: true, viewTransition: backTransition() });
   };
   const m = mode === "exam" || mode === "practice" ? mode : null;
   const setN = Number(set ?? "1") || 1;
   const bank = examBank();
-  const limitMs = timed ? info.minutes * 60_000 : null;
+  const limitMs = info.minutes * 60_000;
 
   if (generated && (part === "lezen" || part === "luisteren")) {
     return (
-      <div className="page page--narrow exam">
-        {/* No mode in the address, so this page has no top bar with its Back. */}
-        <UpLink to="/exam" className="k-link k-link--sm exam-back">
-          <ArrowLeft size={16} aria-hidden /> Exam
-        </UpLink>
-        <McSession
-          part={part}
-          mode="practice"
-          groups={[generated.group]}
-          setId="ai"
-          title="AI practice text"
-          limitMs={limitMs}
-          onExit={exit}
-        />
-      </div>
+      <McSession
+        part={part}
+        mode="practice"
+        groups={[generated.group]}
+        setId="ai"
+        title="AI practice text"
+        label="AI practice text"
+        limitMs={limitMs}
+        timed
+        onExit={exit}
+        // No mode in the address, so this page has no top bar with its Back.
+        above={
+          <UpLink to="/exam" className="k-link k-link--sm exam-back">
+            <ArrowLeft size={16} aria-hidden /> Exam
+          </UpLink>
+        }
+      />
     );
   }
 
   if (m) {
-    const title = theme
-      ? `${MODE_LABEL[m]} · ${bank.knm.find((t) => t.id === theme)?.title ?? theme}`
-      : `${MODE_LABEL[m]} · set ${setN}`;
+    const what = theme ? (bank.knm.find((t) => t.id === theme)?.title ?? theme) : `set ${setN}`;
+    const title = `${MODE_LABEL[m]} · ${what}`;
+    let body: ReactNode = null;
     const setId = theme ? `theme:${theme}` : `set:${setN}`;
-    let body;
     if (part === "lezen" || part === "luisteren" || part === "knm") {
       const groups = mcGroups(part, theme ? { theme } : { set: setN });
-      body = groups.length ? (
-        <McSession
-          key={setId + m}
-          part={part}
-          mode={m}
-          groups={groups}
-          setId={setId}
-          title={title}
-          limitMs={limitMs}
-          onExit={exit}
-        />
-      ) : null;
+      if (groups.length)
+        return (
+          <McSession
+            key={setId + m}
+            part={part}
+            mode={m}
+            groups={groups}
+            setId={setId}
+            title={title}
+            label={`${info.nl}, ${what}, ${MODE_LABEL[m].toLowerCase()}`}
+            limitMs={limitMs}
+            timed={timed}
+            onExit={exit}
+          />
+        );
     } else if (part === "schrijven") {
       const tasks = theme
         ? bank.schrijven.tasks.filter((t) => t.id === theme)
@@ -180,7 +189,7 @@ function ExamPartScreen({
           tasks={tasks}
           setId={theme ? `task:${theme}` : setId}
           title={theme ? `${MODE_LABEL[m]} · ${tasks[0]!.title}` : title}
-          limitMs={info.minutes * 60_000}
+          limitMs={limitMs}
           onExit={exit}
         />
       ) : null;
@@ -332,7 +341,9 @@ function PartPage({
                     aria-describedby={`exam-set-${n}`}
                     onClick={start}
                   >
-                    {MODE_LABEL[mode]}
+                    {mode === "exam" && readOpenExam(part, `set:${n}`)
+                      ? "Continue the mock exam"
+                      : MODE_LABEL[mode]}
                   </Link>
                 ))}
               </span>

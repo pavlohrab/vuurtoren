@@ -1,11 +1,11 @@
 /**
  * A multiple-choice session (Lezen, Luisteren, KNM). Exam mode: timed, free navigation, no
- * feedback until you hand in. Practice mode: instant feedback with an explanation.
+ * feedback until you hand in, and you can leave it and go on later (exam/openExam.ts). Practice mode: instant feedback with an explanation.
  */
-import { ArrowLeft, ArrowRight, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
+import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
-  type ExamPart,
   type ListeningFragment,
   type McGroup,
   type McQuestion,
@@ -15,11 +15,32 @@ import {
   scoreMc,
 } from "@app/content";
 import { normalizeKey } from "@app/core";
-import { Button, Chip } from "@app/ui";
+import { Button, Chip, Dialog, LessonFrame, LessonLine, cn, useMotion } from "@app/ui";
+import {
+  type McPart,
+  type OpenExam,
+  clearOpenExam,
+  isHandedIn,
+  keepAttempt,
+  onTaken,
+  openedBy,
+  readOpenExam,
+  saveOpenExam,
+} from "../../exam/openExam.js";
 import { useExamClock } from "../../exam/timer.js";
 import { RATES, speakLines } from "../../exam/tts.js";
 import { dutchVoiceAvailable } from "../../practice/speech.js";
-import { ExamClock, ScoreCard, WordsToLearn, useRecordAttempt } from "./shared.js";
+import { useBackClose } from "../../shell/backStack.js";
+import { useIsComputer } from "../../shell/isComputer.js";
+import { useNoMenus } from "../../shell/pages.js";
+import {
+  ExamClock,
+  ScoreCard,
+  TimeSaid,
+  WordsToLearn,
+  useRecordAttempt,
+  useRecordKept,
+} from "./shared.js";
 
 /** Plays allowed per fragment in exam mode (practice: unlimited). */
 const EXAM_PLAYS = 2;
@@ -40,107 +61,220 @@ function screensOf(groups: readonly McGroup[]): Screen[] {
 }
 
 interface McSessionProps {
-  part: Extract<ExamPart, "lezen" | "luisteren" | "knm">;
+  part: McPart;
   mode: "exam" | "practice";
   groups: McGroup[];
   setId: string;
   title: string;
-  /** Exam mode time limit, null when the learner took it without the timer. */
-  limitMs: number | null;
+  /** The session's name for a screen reader, "Lezen, set 2, mock exam". */
+  label: string;
+  limitMs: number;
+  /** False: the learner took the mock exam without the timer. An open exam keeps its own choice. */
+  timed: boolean;
   onExit: () => void;
-  /** Practice mode: do not record (e.g. a single generated item is still recorded). */
-  record?: boolean;
+  /** Over the result, for a page without a way back of its own. */
+  above?: ReactNode;
 }
 
-export function McSession({
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** A session, from its start or from where a mock exam was left, and again after its result. */
+export function McSession(p: McSessionProps) {
+  const [open] = useState(() => (p.mode === "exam" ? readOpenExam(p.part, p.setId) : null));
+  const [round, setRound] = useState({ n: 0, spent: 0 });
+  return (
+    <Round
+      key={round.n}
+      {...p}
+      timed={open?.timed ?? p.timed}
+      open={round.n === 0 ? open : null}
+      // Practice counts on over its rounds.
+      startMs={round.n === 0 ? (open?.elapsedMs ?? 0) : p.mode === "practice" ? round.spent : 0}
+      onRestart={(spent) => setRound({ n: round.n + 1, spent })}
+    />
+  );
+}
+
+/** Under 5 seconds with the clock's own tick, so a closed app loses no more than that. */
+const SAVE_EVERY = 4500;
+
+function Round({
   part,
   mode,
   groups,
   setId,
   title,
+  label,
   limitMs,
+  timed,
   onExit,
-  record = true,
-}: McSessionProps) {
+  above,
+  open,
+  startMs,
+  onRestart,
+}: McSessionProps & {
+  open: OpenExam | null;
+  startMs: number;
+  onRestart: (spentMs: number) => void;
+}) {
+  const exam = mode === "exam";
   const screens = useMemo(() => screensOf(groups), [groups]);
   const questions = useMemo(() => groupQuestions(groups), [groups]);
-  const [seed, setSeed] = useState(() => String(Date.now()));
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [seed] = useState(() => open?.seed ?? newId());
+  const [at, setAt] = useState({
+    index: open?.index ?? 0,
+    answers: open?.answers ?? {},
+    plays: open?.plays ?? {},
+  });
+  // What is saved and handed in: also what was chosen since the last draw.
+  const now = useRef(at);
   const [finished, setFinished] = useState(false);
+  /** Handed in, left, or taken by another window: nothing is saved or recorded after it. */
+  const over = useRef(false);
   const recordAttempt = useRecordAttempt();
-  const clock = useExamClock(mode === "exam" ? limitMs : null, !finished, () => finish());
-  const top = useRef<HTMLDivElement>(null);
+  const recordExam = useRecordKept();
+  const clock = useExamClock(
+    exam && timed ? limitMs : null,
+    !finished,
+    () => finish(),
+    250,
+    startMs,
+  );
+
+  // One window has the exam: the one that opened it last.
+  const [me] = useState(newId);
+  const mine = useRef(false);
+  const taken = () => {
+    if (over.current) return;
+    over.current = true;
+    onExit();
+  };
+  const save = () => {
+    if (!exam || over.current) return;
+    const by = openedBy(part, setId);
+    if (isHandedIn(seed) || (mine.current && by !== null && by !== me)) return taken();
+    const { index, answers, plays } = now.current;
+    const elapsedMs = clock.elapsed;
+    saveOpenExam(
+      { part, setId, timed, seed, index, answers, plays, elapsedMs, savedAt: Date.now() },
+      me,
+    );
+    // A storage that keeps nothing says nothing about other windows.
+    mine.current = openedBy(part, setId) === me;
+  };
+  const change = (next: Partial<typeof at>) => {
+    now.current = { ...now.current, ...next };
+    setAt(now.current);
+    save();
+  };
+  const onSave = useEffectEvent(save);
+  const onTakenNow = useEffectEvent(taken);
+  const saves = Math.floor(clock.elapsed / SAVE_EVERY);
+  useEffect(() => onSave(), [saves]);
+  useEffect(() => {
+    if (!exam) return;
+    const listen = () => onSave();
+    window.addEventListener("pagehide", listen);
+    document.addEventListener("visibilitychange", listen);
+    const stop = onTaken(part, setId, me, () => onTakenNow());
+    return () => {
+      window.removeEventListener("pagehide", listen);
+      document.removeEventListener("visibilitychange", listen);
+      stop();
+    };
+  }, [exam, part, setId, me]);
 
   function finish() {
-    if (finished) return;
-    setFinished(true);
+    if (over.current) return;
+    const { answers } = now.current;
     const s = scoreMc(part, questions, answers);
-    const words = missedVocab(groups, s.wrong).map((w) => normalizeKey(w.lemma));
-    if (record) {
-      recordAttempt.mutate({
-        part,
-        mode,
-        setId,
-        correct: s.correct,
-        total: s.total,
-        passMark: s.passMark,
-        durationMs: clock.elapsed,
-        missed: s.wrong,
-        words,
-      });
-    }
+    const attempt = {
+      part,
+      mode,
+      setId,
+      correct: s.correct,
+      total: s.total,
+      passMark: s.passMark,
+      durationMs: clock.elapsed,
+      missed: s.wrong,
+      words: missedVocab(groups, s.wrong).map((w) => normalizeKey(w.lemma)),
+    };
+    if (exam) {
+      // Kept first, then no longer open: an app that closes in between records it later.
+      if (!keepAttempt(seed, attempt)) return taken();
+      clearOpenExam(part, setId);
+      recordExam.mutate();
+    } else recordAttempt.mutate(attempt);
+    over.current = true;
+    leave.reset?.();
+    setFinished(true);
   }
 
-  function restart() {
-    setSeed(String(Date.now()));
-    setAnswers({});
-    setIndex(0);
-    setFinished(false);
-  }
-
-  useEffect(() => {
-    top.current?.scrollIntoView?.({ block: "start" });
-  }, [index, finished]);
-
-  const screen = screens[index];
-  const answered = Object.keys(answers).length;
+  // Leaving a mock exam asks: Close, Esc, Android's Back and the browser's.
+  const guarded = exam && !finished;
+  const [asking, setAsking] = useState(false);
+  const leave = useBlocker({
+    shouldBlockFn: () => guarded && !over.current,
+    enableBeforeUnload: false,
+    withResolver: true,
+  });
+  const close = () => {
+    if (guarded) setAsking(true);
+    else onExit();
+  };
+  useBackClose(!finished, close);
+  const stay = () => {
+    setAsking(false);
+    leave.reset?.();
+  };
+  const go = () => {
+    save();
+    if (over.current) return;
+    over.current = true;
+    if (leave.status === "blocked") leave.proceed?.();
+    else onExit();
+  };
 
   if (finished) {
     return (
-      <div className="exam-session" ref={top}>
+      <div className="page page--narrow exam">
+        {above}
         <McResults
           part={part}
           mode={mode}
           groups={groups}
-          answers={answers}
+          answers={at.answers}
           seed={seed}
           title={title}
-          onRestart={restart}
+          onRestart={() => onRestart(clock.elapsed)}
           onExit={onExit}
         />
       </div>
     );
   }
+  const { index, answers, plays } = at;
+  const screen = screens[index];
   if (!screen) return null;
+  const answered = Object.keys(answers).length;
   const screenDone = screen.questions.every((q) => answers[q.id] !== undefined);
   const last = index === screens.length - 1;
+  const unit = part === "knm" ? "Question" : part === "lezen" ? "Text" : "Fragment";
+  // Play is the filled button of a fragment.
+  const filled = part === "luisteren" ? "secondary" : "primary";
 
   return (
-    <div className="exam-session" ref={top} data-mode={mode}>
-      <div className="exam-bar" role="region" aria-label="Session">
-        <span className="exam-bar-title">{title}</span>
-        <span className="exam-bar-progress">
-          {part === "knm" ? "Question" : part === "lezen" ? "Text" : "Fragment"} {index + 1} of{" "}
-          {screens.length}
-        </span>
-        <ExamClock remaining={clock.remaining} elapsed={clock.elapsed} />
-        <Button size="sm" variant={mode === "exam" ? "primary" : "secondary"} onClick={finish}>
-          {mode === "exam" ? `Hand in (${answered}/${questions.length})` : "Finish"}
-        </Button>
-      </div>
-
-      <div className="exam-screen">
+    <>
+      <Frame
+        label={label}
+        place={`${unit} ${index + 1} of ${screens.length}`}
+        screenKey={screen.key}
+        share={index / screens.length}
+        onClose={close}
+        onEsc={guarded ? close : undefined}
+        clock={{ ...clock, minutes: exam && !timed }}
+        handIn={exam ? `Hand in (${answered}/${questions.length})` : "Finish"}
+        onHandIn={finish}
+      >
         {screen.group.kind === "text" ? (
           <article className="exam-paper" aria-label={screen.group.item.title} lang="nl">
             <h2 className="exam-paper-title">{screen.group.item.title}</h2>
@@ -150,8 +284,12 @@ export function McSession({
           <ListeningPlayer
             key={screen.key}
             fragment={screen.group.item}
-            limit={mode === "exam" ? EXAM_PLAYS : null}
-            showTranscript={mode === "practice" && screenDone}
+            limit={exam ? EXAM_PLAYS : null}
+            played={exam ? (plays[screen.key] ?? 0) : 0}
+            onPlayed={(n) => {
+              if (exam) change({ plays: { ...now.current.plays, [screen.key]: n } });
+            }}
+            showTranscript={!exam && screenDone}
           />
         ) : (
           <p className="exam-theme">
@@ -167,34 +305,130 @@ export function McSession({
               question={q}
               order={optionOrder(q, seed)}
               chosen={answers[q.id]}
-              reveal={mode === "practice" && answers[q.id] !== undefined}
+              reveal={!exam && answers[q.id] !== undefined}
               onChoose={(opt) => {
-                if (mode === "practice" && answers[q.id] !== undefined) return;
-                setAnswers((a) => ({ ...a, [q.id]: opt }));
+                if (!exam && now.current.answers[q.id] !== undefined) return;
+                change({ answers: { ...now.current.answers, [q.id]: opt } });
               }}
             />
           ))}
         </div>
-      </div>
 
-      <div className="exam-nav">
-        <Button variant="ghost" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
-          <ArrowLeft size={16} aria-hidden /> Previous
-        </Button>
-        {last ? (
-          <Button variant="primary" onClick={finish}>
-            {mode === "exam" ? "Hand in" : "See results"}
-          </Button>
-        ) : (
+        <div className="exam-nav">
           <Button
-            variant={mode === "practice" && screenDone ? "primary" : "secondary"}
-            onClick={() => setIndex((i) => i + 1)}
+            variant="ghost"
+            disabled={index === 0}
+            onClick={() => change({ index: index - 1 })}
           >
-            Next <ArrowRight size={16} aria-hidden />
+            <ChevronLeft size={16} aria-hidden /> Previous
           </Button>
-        )}
+          {last ? (
+            <Button variant={filled} onClick={finish}>
+              {exam ? "Hand in" : "See results"}
+            </Button>
+          ) : (
+            <Button
+              variant={exam ? "ghost" : screenDone ? filled : "secondary"}
+              onClick={() => change({ index: index + 1 })}
+            >
+              Next <ChevronRight size={16} aria-hidden />
+            </Button>
+          )}
+        </div>
+      </Frame>
+
+      <Dialog
+        open={asking || leave.status === "blocked"}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) stay();
+        }}
+        alert
+        look="0.5"
+        title={timed ? "Leave the timed exam?" : "Leave the mock exam?"}
+        description={`Your answers so far are kept${timed ? ", and the time stops" : ""}. You can go on later.`}
+      >
+        <div className="k-dialog-actions">
+          <Button variant="ghost" data-dialog-cancel="" onClick={stay}>
+            Stay
+          </Button>
+          <Button variant="secondary" onClick={go}>
+            Leave
+          </Button>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+/** The session's own page, without the menus: a lesson's frame with the time and Hand in. */
+function Frame({
+  label,
+  place,
+  screenKey,
+  share,
+  onClose,
+  onEsc,
+  clock,
+  handIn,
+  onHandIn,
+  children,
+}: {
+  label: string;
+  /** "Text 2 of 8". */
+  place: string;
+  screenKey: string;
+  share: number;
+  onClose: () => void;
+  onEsc: (() => void) | undefined;
+  clock: { remaining: number | null; elapsed: number; minutes: boolean };
+  handIn: string;
+  onHandIn: () => void;
+  children: ReactNode;
+}) {
+  useNoMenus();
+  const moves = useMotion();
+  const computer = useIsComputer(false);
+  // A new text starts at its top, for the keyboard and a screen reader too.
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => content.current?.focus({ preventScroll: true }), [screenKey]);
+  const time = (
+    <ExamClock
+      remaining={clock.remaining}
+      elapsed={clock.elapsed}
+      minutes={clock.minutes && !computer}
+    />
+  );
+  return (
+    <LessonFrame
+      label={label}
+      contentKey={screenKey}
+      onLeave={() => onEsc?.()}
+      top={
+        <>
+          <h1 className="k-sr">{label}</h1>
+          <LessonLine
+            close="Close"
+            onClose={onClose}
+            bar={label}
+            share={share}
+            barText={place}
+            moves={moves}
+          >
+            <span className="exam-place">{place}</span>
+            {computer ? time : null}
+            <button type="button" className="k-link k-link--sm exam-hand" onClick={onHandIn}>
+              {handIn}
+            </button>
+          </LessonLine>
+          {computer ? null : <div className="exam-time">{time}</div>}
+          {clock.remaining === null ? null : <TimeSaid remaining={clock.remaining} />}
+        </>
+      }
+    >
+      <div className="exam-screen" ref={content} tabIndex={-1} role="group" aria-label={place}>
+        {children}
       </div>
-    </div>
+    </LessonFrame>
   );
 }
 
@@ -217,38 +451,32 @@ function QuestionBlock({
   return (
     <fieldset className="exam-q">
       <legend className="exam-q-text" lang="nl">
-        <span className="exam-q-n">{n}.</span> {question.q}
+        {n}. {question.q}
       </legend>
-      <div className="exam-options" role="radiogroup" aria-label={question.q}>
-        {order.map((opt, k) => {
-          const state = !reveal
-            ? undefined
-            : opt === question.answer
-              ? "right"
-              : opt === chosen
-                ? "wrong"
-                : undefined;
-          return (
-            <label
-              key={opt}
-              className="exam-option"
-              data-state={state}
-              data-chosen={chosen === opt || undefined}
-            >
-              <input
-                type="radio"
-                name={name}
-                checked={chosen === opt}
-                onChange={() => onChoose(opt)}
-                disabled={reveal}
-              />
-              <span className="exam-option-letter" aria-hidden>
-                {"ABCD"[k]}
-              </span>
-              <span lang="nl">{question.options[opt]}</span>
-            </label>
-          );
-        })}
+      <div className="ex-choices" role="radiogroup" aria-label={question.q}>
+        {order.map((opt, k) => (
+          <label
+            key={opt}
+            className={cn(
+              "ex-choice exam-option",
+              reveal && opt === question.answer && "ex-choice--right",
+              reveal && opt !== question.answer && opt === chosen && "ex-choice--wrong",
+            )}
+            data-chosen={chosen === opt || undefined}
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={chosen === opt}
+              onChange={() => onChoose(opt)}
+              disabled={reveal}
+            />
+            <span className="exam-letter" aria-hidden>
+              {"ABCD"[k]}
+            </span>
+            <span lang="nl">{question.options[opt]}</span>
+          </label>
+        ))}
       </div>
       {reveal ? (
         <p className="exam-explain" role="status">
@@ -263,13 +491,18 @@ function QuestionBlock({
 function ListeningPlayer({
   fragment,
   limit,
+  played,
+  onPlayed,
   showTranscript,
 }: {
   fragment: ListeningFragment;
   limit: number | null;
+  /** Plays before this one was on the screen. */
+  played: number;
+  onPlayed: (plays: number) => void;
   showTranscript: boolean;
 }) {
-  const [plays, setPlays] = useState(0);
+  const [plays, setPlays] = useState(played);
   const [playing, setPlaying] = useState(false);
   const [line, setLine] = useState(-1);
   const [rate, setRate] = useState<number>(0.9);
@@ -292,7 +525,8 @@ function ListeningPlayer({
       return;
     }
     if (left !== null && left <= 0) return;
-    setPlays((p) => p + 1);
+    setPlays(plays + 1);
+    onPlayed(plays + 1);
     setPlaying(true);
     const run = speakLines(fragment.lines, { rate, onLine: setLine });
     cancel.current = run.cancel;
@@ -346,7 +580,7 @@ function ListeningPlayer({
           </div>
           <span className="exam-muted">
             {left === null ? `Played ${plays}×` : `${left} of ${limit} plays left`}
-            {playing && line >= 0 ? ` · ${fragment.lines[line]?.who ?? ""}` : ""}
+            {playing && line >= 0 ? `, ${fragment.lines[line]?.who ?? ""}` : ""}
           </span>
         </div>
       )}
