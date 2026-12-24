@@ -19,40 +19,70 @@ import {
   sampleTransform,
   still,
 } from "./motionStills.js";
+import { SPRING } from "../../../packages/ui/src/spring.js";
+
+/** Where MOTION.easeOut, cubic-bezier(0.23, 1, 0.32, 1), is after the share `x` of its time. */
+function easeOut(x: number): number {
+  if (x >= 1) return 1;
+  const at = (s: number, a: number, b: number) =>
+    3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid, 0.23, 0.32) < x) lo = mid;
+    else hi = mid;
+  }
+  return at(lo, 1, 1);
+}
 
 test("D1: the word sheet rises on the sheet spring; fills use the old curve", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/?demo");
-  const fill = page.locator(".k-cover-meter > span, .k-meter-fill").first();
+  // Today draws no meter; the course list does.
+  await page.goto("/courses?demo");
+  const fill = page.locator(".k-meter-fill").first();
   await expect(fill).toBeAttached({ timeout: 20000 });
   expect(await fill.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toBe(
     "cubic-bezier(0.2, 0.7, 0.2, 1)",
   );
   await page.goto("/read/t-utrecht?demo");
+  await expect(page.locator(".k-tok").first()).toBeVisible();
+  // The card is moved frame by frame, so its curve is read from where it is in each frame.
+  const frames = page.evaluate(
+    () =>
+      new Promise<[number, number][]>((done) => {
+        const out: [number, number][] = [];
+        let t0 = 0;
+        const look = (now: number) => {
+          const sheet = document.querySelector('.k-sheet[data-live="page"]');
+          if (sheet) {
+            t0 ||= now;
+            out.push([now - t0, sheet.getBoundingClientRect().top]);
+          }
+          if (!t0 || now - t0 < 700) requestAnimationFrame(look);
+          else done(out);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
   await page.locator(".k-tok").first().click();
-  await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
-  const panel = page.locator(".inspector-panel");
-  // The sheet spring's own time and curve: what `var(--spring-sheet-d) var(--spring-sheet)`
-  // gives a probe in this browser (the linear() curve where it has one).
-  const [rise, spring] = await panel.evaluate((el) => {
-    const probe = document.createElement("div");
-    probe.style.transition = "transform var(--spring-sheet-d) var(--spring-sheet)";
-    document.body.append(probe);
-    const want = getComputedStyle(probe);
-    const got = getComputedStyle(el);
-    const out = [
-      [got.transitionProperty, got.transitionDuration, got.transitionTimingFunction],
-      ["transform", want.transitionDuration, want.transitionTimingFunction],
-    ];
-    probe.remove();
-    return out;
-  });
-  expect(rise).toEqual(spring);
-  expect(spring![1]).toBe("0.34s");
-  expect(spring![2]).toMatch(/^linear\(0 0%, 0\.0114 /);
-  await freezeAt(page, 100);
+  const f = await frames;
+  await expect(page.locator('.k-sheet[data-live="page"]')).toHaveAttribute("data-size", "peek");
+  const from = f[0]![1];
+  const rest = f.at(-1)![1];
+  expect(from - rest).toBeGreaterThan(100);
+  const moving = f.map(([t, y]) => [t, (from - y) / (from - rest)] as const);
+  expect(moving.filter(([, p]) => p > 0.05 && p < 0.95).length).toBeGreaterThan(3);
+  // The card is seen before its spring starts (a long first frame on a busy machine); one start
+  // must put every frame on the sheet spring's own curve.
+  const off = Array.from({ length: 401 }, (_, k) => k - 50).map((start) =>
+    Math.max(
+      ...moving.map(([t, p]) => Math.abs(p - SPRING.sheet.at(Math.max(0, t - start) / 1000))),
+    ),
+  );
+  expect(Math.min(...off)).toBeLessThan(0.06);
   await still(page, info, "d1-sheet-412");
 });
 
@@ -269,23 +299,38 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
 
   test("open and close, at their speeds", async ({ page }, info) => {
     await openDemoStory(page);
-    const shell = page.locator(".shell");
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     const words = page.locator(".book > .book-inner .k-tok");
-    await holdNext(page, ".book-vp, .scroll-lift, .inspector-panel", 150, () => words.nth(3).tap());
+    await holdNext(page, ".book-vp, .scroll-lift, .k-sheet", 150, () => words.nth(3).tap());
     await still(page, info, "sheet-open-412");
     // The text's lift keeps --dur: at --dur-slow (C5) scroll-flow's phone tests time out.
     expect(
       await page.locator(".book-vp").evaluate((el) => getComputedStyle(el).transitionDuration),
     ).toBe("0.2s");
     await finishAll(page);
-    await expect(shell).toHaveAttribute("data-inspector", "open");
-    const close = page.getByRole("button", { name: "Close the word panel (Esc)" });
-    await holdNext(page, ".inspector-panel", 150, () => close.tap());
+    await expect(panel).toHaveAttribute("data-size", "peek");
+    // The card has come to rest: its spring writes no transform any more.
+    await expect.poll(() => panel.evaluate((el) => el.style.transform)).toBe("");
+    const close = panel.getByRole("button", { name: "Close", exact: true });
+    // The exit ends on a timer and takes the card off the page: its timing is read in the page,
+    // in the frame the animation is first there.
+    const timing = panel.evaluate(
+      (el) =>
+        new Promise((done) => {
+          const look = () => {
+            const t = el.getAnimations()[0]?.effect?.getTiming();
+            if (t) done([t.duration, t.easing]);
+            else requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    await holdNext(page, ".k-sheet", 150, () => close.tap());
+    const [ms, easing] = (await timing) as [number, string];
+    expect([Math.round(ms), easing]).toEqual([200, "cubic-bezier(0.23, 1, 0.32, 1)"]);
     await still(page, info, "c3-close-412");
-    expect(await panel.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0\.2s/);
     await finishAll(page);
-    await expect(shell).toHaveAttribute("data-inspector", "closed");
+    await expect(panel).toHaveCount(0);
   });
 
   test("(a) a word tapped mid-way through the close opens the sheet from where it is", async ({
@@ -330,12 +375,16 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
       requestAnimationFrame(wait);
     });
     const f = await frames;
-    // No frame moves faster than the sheet's own curves ever do (under 7 px/ms; a restart from
-    // the peek or from the bottom would be a whole move in one frame).
+    // No frame moves further than the sheet's own curves ever do: a restart from the peek or
+    // from the bottom would be a whole move in one frame. Up, the spring stays under 7 px/ms.
+    // Down is the exit, whose ease-out starts at its fastest: in a time dt it covers at most
+    // what its first dt covers, of the way from the peek to gone (32 px of shadow below).
+    const out = bottom - f[0]![1] + 32;
     for (let k = 1; k < f.length; k++) {
       const [t, y] = f[k]!;
       const [t0, y0] = f[k - 1]!;
-      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(7 * (t - t0) + 2);
+      const limit = y > y0 ? out * easeOut((t - t0) / 200) : 7 * (t - t0);
+      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(limit + 2);
     }
     // It turned round on the way down, before the bottom.
     const ys = f.map(([, y]) => y);
