@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createLooks } from "./looks.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
 import type { AppEvent, SqlDriver } from "./types.js";
@@ -98,5 +99,106 @@ describe("one look at the database", () => {
       await marks();
     });
     expect(sent.filter((sql) => sql.includes("FROM known_marks"))).toHaveLength(1);
+  });
+});
+
+/** A database of one table, which `write` changes as another program does: past the looks. */
+async function table() {
+  const database = await createNodeDriver(":memory:");
+  await database.exec("CREATE TABLE t (a TEXT, b TEXT)");
+  const write = (a: string, b: string) => database.exec("INSERT INTO t VALUES (?, ?)", [a, b]);
+  let ms = 0;
+  let sent = 0;
+  const looks = createLooks(
+    { ...database, exec: (sql, params) => (sent++, database.exec(sql, params)) },
+    () => ms,
+  );
+  const ask = (sql: string, params?: string[]) =>
+    looks.reading(() => looks.driver.exec(sql, params));
+  return {
+    ...looks,
+    ask,
+    write,
+    pass: (by: number) => (ms += by),
+    sent: () => sent,
+    /** A look that never ends. */
+    hang: () => void looks.oneLook(() => new Promise(() => undefined)),
+  };
+}
+
+describe("the kept answers", () => {
+  it("are not changed by who got one", async () => {
+    const { oneLook, ask, write } = await table();
+    await write("huis", "1");
+    await oneLook(async () => {
+      for (let i = 0; i < 3; i++) {
+        const rows = await ask("SELECT a, b FROM t");
+        expect(rows).toEqual([{ a: "huis", b: "1" }]);
+        rows[0]!["a"] = "changed";
+        rows.push({});
+      }
+    });
+  });
+
+  it("are not mixed up when a word holds the sign between two values", async () => {
+    const { oneLook, ask, write } = await table();
+    await write("a\u0000string b", "c");
+    const sql = "SELECT count(*) AS n FROM t WHERE a = ? AND b = ?";
+    await oneLook(async () => {
+      expect(await ask(sql, ["a\u0000string b", "c"])).toEqual([{ n: 1 }]);
+      expect(await ask(sql, ["a", "b\u0000string c"])).toEqual([{ n: 0 }]);
+    });
+  });
+
+  it("go after a while when a look never ends", async () => {
+    const { hang, ask, write, pass } = await table();
+    hang();
+    const count = async () => (await ask("SELECT count(*) AS n FROM t"))[0]!["n"];
+    expect(await count()).toBe(0);
+    await write("huis", "1");
+    pass(60_000);
+    expect(await count()).toBe(1);
+    await write("boom", "2");
+    pass(60_000);
+    expect(await count()).toBe(2);
+  });
+
+  it("do not grow without end", async () => {
+    const { oneLook, ask, sent } = await table();
+    await oneLook(async () => {
+      const first = () => ask("SELECT 1 WHERE 'first' = ?", ["first"]);
+      await first();
+      for (let i = 0; i < 1_000; i++) await ask("SELECT 1 WHERE 'x' = ?", [String(i)]);
+      const before = sent();
+      await first();
+      expect(sent()).toBe(before + 1);
+    });
+  });
+
+  it("of a look that failed are gone", async () => {
+    const { oneLook, ask, write } = await table();
+    const count = async () => (await ask("SELECT count(*) AS n FROM t"))[0]!["n"];
+    const failing = oneLook(async () => {
+      await count();
+      throw new Error("half way");
+    });
+    await expect(failing).rejects.toThrow("half way");
+    await write("huis", "1");
+    expect(await count()).toBe(1);
+  });
+
+  it("are not of a transaction that is taken back", async () => {
+    const { oneLook, ask, driver } = await table();
+    const count = async () => (await ask("SELECT count(*) AS n FROM t"))[0]!["n"];
+    await oneLook(async () => {
+      expect(await count()).toBe(0);
+      const undone = driver.transaction(async () => {
+        await driver.exec("INSERT INTO t VALUES ('a', 'b')");
+        expect(await driver.exec("SELECT count(*) AS n FROM t")).toEqual([{ n: 1 }]);
+        throw new Error("taken back");
+      });
+      await expect(undone).rejects.toThrow("taken back");
+      expect(await count()).toBe(0);
+    });
   });
 });

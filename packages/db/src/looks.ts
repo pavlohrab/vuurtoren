@@ -21,8 +21,18 @@ const CHANGES = /\b(INSERT|UPDATE|DELETE|REPLACE)\b/i;
 /** The two tables that a new plan of the day writes to. No other table changes with them. */
 const PLAN_WRITE = /^\s*INSERT (?:OR REPLACE )?INTO (events|today_plans)\b/;
 
-export function createLooks(driver: SqlDriver): Looks {
+/** So that a look that hangs holds no old answers: a look asks again after this long. */
+const KEEP_MS = 30_000;
+/** The first look of a day asks about 40. */
+const MOST_KEPT = 200;
+
+/** Rows of their own for everyone who asks. */
+const copied = (rows: Rows): Rows => rows.map((row) => ({ ...row }));
+
+export function createLooks(driver: SqlDriver, clock = () => performance.now()): Looks {
   let kept: Map<string, Rows> | null = null;
+  /** When the newest look began, or its answers were last dropped for their age. */
+  let since = 0;
   let open = 0;
   let readsOnly = false;
 
@@ -37,15 +47,21 @@ export function createLooks(driver: SqlDriver): Looks {
       drop(sql);
       return driver.exec(sql, params);
     }
+    if (kept && clock() - since >= KEEP_MS) {
+      kept = new Map();
+      since = clock();
+    }
     const from = kept;
     if (!readsOnly || !from || params.some((p) => typeof p === "object" && p !== null))
       return driver.exec(sql, params);
-    const question = `${sql}\u0000${params.map((p) => `${typeof p} ${p as string}`).join("\u0000")}`;
+    const values = params.map((p) => [typeof p, String(p)]);
+    const question = `${sql}\n${JSON.stringify(values)}`;
     const known = from.get(question);
-    if (known) return known;
+    if (known) return copied(known);
     const rows = await driver.exec(sql, params);
+    if (from.size >= MOST_KEPT) from.clear();
     from.set(question, rows);
-    return rows;
+    return copied(rows);
   }
 
   const { execMany, replay } = driver;
@@ -69,6 +85,7 @@ export function createLooks(driver: SqlDriver): Looks {
     async oneLook(work) {
       open += 1;
       kept = new Map();
+      since = clock();
       try {
         return await work();
       } finally {
