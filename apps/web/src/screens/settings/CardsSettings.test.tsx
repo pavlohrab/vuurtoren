@@ -83,6 +83,53 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     );
   });
 
+  const some = {
+    notes: 3,
+    cards: 3,
+    reviews: 12,
+    vocabNotes: 3,
+    media: 0,
+    skippedMedia: 0,
+    merged: 0,
+    words: 3,
+    other: 0,
+    dueADay: 0,
+  };
+  const before = "Vuurtoren-before-joining-2026-12-22.apkg";
+  it.each([
+    [
+      "nothing new",
+      { alreadyHad: 3, changed: false },
+      "You already have all 3 cards of this file: nothing changed.",
+    ],
+    [
+      "only reviews",
+      { alreadyHad: 3, changed: true },
+      "You already have all 3 cards of this file.",
+    ],
+    [
+      "some were there",
+      { alreadyHad: 2 },
+      "Imported 1 card from 3 notes, 12 past reviews. 3 notes were added to your word list. 2 cards you already had stayed as they were.",
+    ],
+    [
+      "what is due",
+      { dueADay: 40 },
+      "Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list.",
+    ],
+    [
+      "merged",
+      { merged: 3, backup: before },
+      `Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list. 3 words you had twice are one card now. Your cards from before are saved in Downloads as ${before}.`,
+    ],
+  ])("says of an import: %s", async (_, more, says) => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "importPackage").mockResolvedValue({ ...some, ...more });
+    await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
+    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    expect((await screen.findByText(/^(Imported|You already)/)).textContent).toBe(says);
+  });
+
   it("names the saved file after the words that were joined", async () => {
     const { services, user } = setup(true);
     vi.spyOn(services, "importPackage").mockResolvedValue({
