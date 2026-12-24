@@ -68,6 +68,17 @@ describe("Write a story", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
+  it("a story that fails after you left the form says so in a toast", async () => {
+    let fail!: (e: Error) => void;
+    const gate = new Promise<never>((_, reject) => (fail = reject));
+    const { user, history } = setup("/import?tab=story", { createStory: vi.fn(() => gate) });
+    await user.click(await screen.findByRole("button", { name: "Write the story" }));
+    await history.push("/words");
+    fail(new AIError("x", "timeout"));
+    expect(await screen.findByText("The story wasn't written")).toBeInTheDocument();
+    expect(history.location.pathname).toBe("/words");
+  });
+
   it("writes a story from Add text, opens it in the reader, and marks it as an AI story", async () => {
     const { services, history, user } = setup("/import");
     await user.click(await screen.findByRole("tab", { name: "Write with AI" }));

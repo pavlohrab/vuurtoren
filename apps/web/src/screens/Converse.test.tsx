@@ -129,6 +129,20 @@ describe("Talk entry points and Your texts", () => {
   });
 });
 
+describe("Earlier talks", () => {
+  it("lists them and opens one with its messages", async () => {
+    const base = createMockAI(() => Promise.resolve(), { configured: true });
+    const c = await base.startConversation({ topic: "de markt", targetWords: [] });
+    const { user } = setup("/talk", true, {
+      listConversations: (...a) => base.listConversations(...a),
+      getConversation: (id) => base.getConversation(id),
+    });
+    await user.click(await screen.findByRole("button", { name: /De markt/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "De markt" })).toBeInTheDocument();
+    expect(await bubble(c.messages[0]!.text)).toBeInTheDocument();
+  });
+});
+
 describe("AI settings and reader helpers", () => {
   it("saves a key and tests the connection", async () => {
     const { user } = setup("/settings?section=ai", false);
