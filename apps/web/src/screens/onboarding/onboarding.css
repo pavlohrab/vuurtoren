@@ -58,19 +58,6 @@
 .ob-steps li[data-done] {
   background: var(--accent);
 }
-/* One question a page: no rule under it. */
-.ob-step .k-pagehead {
-  margin-bottom: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-/* The title starts at the same place with one line and with three. */
-.ob-step .k-pagehead-row {
-  min-height: 0;
-}
-.ob-step .k-pagehead-line {
-  font-size: 16px;
-}
 .ob-step > * + *,
 .ob-form > * + * {
   margin-top: 20px;
@@ -381,8 +368,7 @@
   .ob-shell {
     padding-top: calc(96px + var(--safe-top));
   }
-  .ob-card h1,
-  .ob-card .k-pagehead .k-pagehead-title {
+  .ob-card h1 {
     font-size: 44px;
   }
 }

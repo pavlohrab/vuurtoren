@@ -744,7 +744,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   });
   it("in forced colors a disabled field is dimmed once, by the system's own gray", () => {
     const forced = body(
-      `${IN} :is(.k-input, .k-textarea, .k-select-trigger):disabled`,
+      `${IN} :is(.k-input, .k-textarea, .k-select-trigger):is(:disabled, [aria-busy="true"])`,
       "@media (forced-colors: active)",
     );
     expect(forced).toContain("opacity: 1");

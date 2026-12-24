@@ -111,3 +111,21 @@
     font-size: 34px;
   }
 }
+/* The first visit, one question a page: no rule under the head, and the title starts at the same
+   place with one line and with three. */
+.ob-step .k-pagehead {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ob-step .k-pagehead-row {
+  min-height: 0;
+}
+.ob-step .k-pagehead .k-pagehead-line {
+  font-size: 16px;
+}
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .ob-card .k-pagehead .k-pagehead-title {
+    font-size: 44px;
+  }
+}

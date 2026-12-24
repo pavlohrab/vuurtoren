@@ -198,7 +198,7 @@ describe("a toast that just came", () => {
     });
     watch.observe(document.body, { subtree: true, childList: true });
     // As in the page, where nothing waits for React's effects.
-    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined };
     const was = env.IS_REACT_ACT_ENVIRONMENT;
     env.IS_REACT_ACT_ENVIRONMENT = false;
     try {
