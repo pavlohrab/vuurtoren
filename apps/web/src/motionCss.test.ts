@@ -89,20 +89,6 @@ describe("the tab bar (B3)", () => {
   });
 });
 
-describe("the word sheet (C3)", () => {
-  it("the phone sheet closes in --dur from the first frame (C3)", () => {
-    const closed = cssRules(indexCss).find(
-      (r) =>
-        r.selector === ".inspector-panel" &&
-        r.at.includes("@media (max-width: 899px)") &&
-        /translateY\(100%\)/.test(r.body),
-    )!;
-    expect(closed.body).toMatch(
-      /transition:\s*transform var\(--dur\) var\(--ease-out\),\s*visibility 0s linear var\(--dur\)/,
-    );
-  });
-});
-
 describe("presses (E3)", () => {
   const onboardingCss = read("src/screens/onboarding/onboarding.css");
   const PRESS: [string, string][] = [

@@ -646,7 +646,13 @@ describe("reader word focus", () => {
 });
 
 describe("the 0.5.0 look (Task 19)", () => {
-  const rules = () => cssRules(read("src/look050.css"));
+  // The buttons' rules leave out the reader's text and the book's page, at no specificity.
+  const NOT_THE_TEXT = /:not\( ?:where\(:is\(\.book-flow, \.scroll-flow\) \*\) ?\)/g;
+  const rules = () =>
+    cssRules(read("src/look050.css")).map((r) => ({
+      ...r,
+      selector: r.selector.replace(NOT_THE_TEXT, ""),
+    }));
   const IN = ':root [data-look="0.5"]';
   const HAS = ':root:has([data-look="0.5"])';
   const MOUSE = "@media (min-width: 700px) and (hover: hover) and (pointer: fine)";
@@ -656,6 +662,13 @@ describe("the 0.5.0 look (Task 19)", () => {
       .map((r) => r.body)
       .join(" ");
 
+  it("no button's rule reaches the reader's text or the book's page", () => {
+    const button = cssRules(read("src/look050.css")).filter((r) =>
+      r.selector.startsWith(`${IN} .k-btn`),
+    );
+    expect(button.length).toBeGreaterThan(10);
+    for (const r of button) expect(r.selector.search(NOT_THE_TEXT), r.selector).not.toBe(-1);
+  });
   it("every rule needs the attribute, so a screen without it cannot change", () => {
     expect(css).toMatch(/@import "\.\/look050\.css";/);
     expect(rules().length).toBeGreaterThan(40);
