@@ -155,6 +155,11 @@ test("on a phone the folds are closed, one opens at a time, and Escape closes it
   await page.keyboard.press("Escape");
   assert.deepEqual(await openFolds(page), []);
   assert.equal(await page.evaluate("document.activeElement.textContent"), "On this page");
+  // The key of the search opens its fold and closes the others too.
+  await page.locator(".v-df--c > summary").click();
+  await page.keyboard.press("/");
+  await page.waitForFunction(() => document.querySelectorAll(".v-df[open]").length === 1);
+  assert.deepEqual(await openFolds(page), ["s"]);
 });
 
 test("from 1180 px the three lists stand open, and the heading you read is marked", async (t) => {
