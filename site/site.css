@@ -1990,7 +1990,7 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v-md .v-clip{--z: var(--pz); display: grid; justify-items: start; gap: 16px;}
 .v-md .v-ph{box-shadow: var(--shadow-pop);}
 .v-md .v-clip .v-btn{width: var(--pw);}
-.v-md video.clip{width: var(--pw);}
+.v-md video.clip{width: var(--pw); width: round(down, var(--pw), 2px);}
 .v-tasks{display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; border-top: 2px solid var(--tower);}
 .v-md > .v-tasks{max-width: none; margin-top: 36px;}
 .v-tasks li{border-bottom: 1px solid var(--line-strong);}
