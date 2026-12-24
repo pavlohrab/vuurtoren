@@ -1,7 +1,7 @@
 import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Search } from "lucide-react";
+import { ArrowRight, Dumbbell, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   CEFR_LEVELS,
@@ -10,15 +10,17 @@ import {
   grammarTopic,
   topicsByGroup,
 } from "@app/content";
-import { Button, Chip, Tabs } from "@app/ui";
-import { PageHeader } from "../../shell/PageHeader.js";
+import { Button, PageHead, RowLink, SectionHead, Tabs } from "@app/ui";
+import { usePageHeader } from "../../shell/ShellContext.js";
 import type { GrammarOverview } from "../../services/types.js";
-import { FREQUENT } from "../../services/grammarLevels.js";
 import { inline } from "../Markdown.js";
 import {
-  LEVEL_LABEL,
   LEVEL_LINE,
   topicCount,
+  topicLine,
+  topicState,
+  frequent,
+  useGrammarScores,
   useFirstReady,
   PracticeWait,
   practiceOffer,
@@ -61,7 +63,6 @@ export function matchTopic(topic: GrammarTopic, query: string): boolean {
 interface Shelf {
   id: string;
   title: string;
-  code?: string;
   line?: string;
   topics: GrammarTopic[];
 }
@@ -77,8 +78,7 @@ export function topicsToPractise(
   overview: GrammarOverview | undefined,
 ): GrammarTopic[] {
   const practisable = path.filter((t) => practiceOffer(t, false) === "practise");
-  const hitsOf = (t: GrammarTopic) =>
-    t.detects.every((d) => FREQUENT.has(d)) ? 0 : (topicCount(t, overview)?.hits ?? 0);
+  const hitsOf = (t: GrammarTopic) => (frequent(t) ? 0 : (topicCount(t, overview)?.hits ?? 0));
   const seen = practisable.filter((t) => hitsOf(t) > 0).sort((a, b) => hitsOf(b) - hitsOf(a));
   return [...seen, ...practisable.filter((t) => hitsOf(t) === 0)];
 }
@@ -93,6 +93,8 @@ export function topicToPractise(
 
 /** /grammar: the learning path (by level) or the topic shelves, with search. */
 export function Grammar() {
+  usePageHeader("Grammar");
+  const scores = useGrammarScores().data;
   const overview = useGrammarOverview();
   const o = overview.data;
   const state = useBrowserAppState();
@@ -107,8 +109,7 @@ export function Grammar() {
     const path = curriculum();
     return CEFR_LEVELS.map((level) => ({
       id: level,
-      code: level,
-      title: LEVEL_LABEL[level],
+      title: level,
       line: LEVEL_LINE[level],
       topics: path.filter((t) => t.level === level),
     })).filter((s) => s.topics.length > 0);
@@ -135,25 +136,8 @@ export function Grammar() {
   const practise = practiseReady.data ? grammarTopic(practiseReady.data) : undefined;
 
   return (
-    <div className="page page--list grammar">
-      <PageHeader
-        title="Grammar"
-        actions={
-          // Checking or no topic ready: the invisible copy keeps the header's layout either way.
-          !practise ? (
-            <PracticeWait label="Practice grammar" variant="secondary" />
-          ) : (
-            <Link
-              to="/grammar/$topic/practice"
-              params={{ topic: practise.id }}
-              className="k-btn k-btn--secondary"
-              title={practise.title}
-            >
-              Practice grammar
-            </Link>
-          )
-        }
-      />
+    <div className="page page--list grammar" data-look="0.5">
+      <PageHead title="Grammar" />
       {o && o.missing > 0 && !quiet ? (
         <p className="k-hint grammar-note" role="status">
           {plural(o.missing, "text")} could not be checked. {NO_LANGUAGE_SERVER_SAID}
@@ -191,10 +175,25 @@ export function Grammar() {
           {plural(total, "topic")}
         </p>
       ) : null}
+      <div className="grammar-practise">
+        {/* Checking or no topic ready: the invisible copy keeps the button's place. */}
+        {!practise ? (
+          <PracticeWait label="Practice grammar" variant="secondary" />
+        ) : (
+          <Link
+            to="/grammar/$topic/practice"
+            params={{ topic: practise.id }}
+            className="k-btn k-btn--secondary"
+            title={practise.title}
+          >
+            <Dumbbell size={16} aria-hidden /> Practice grammar
+          </Link>
+        )}
+      </div>
 
       {shown.length === 0 ? (
         <div className="grammar-empty">
-          <p>No topic matches “{query.trim()}”.</p>
+          <p dir="auto">No topic matches “{query.trim()}”.</p>
           <Button variant="secondary" onClick={() => setQuery("")}>
             Clear search
           </Button>
@@ -202,17 +201,16 @@ export function Grammar() {
       ) : (
         shown.map((s) => (
           <section key={s.id} className="grammar-level" aria-labelledby={`shelf-${s.id}`}>
-            <h2 id={`shelf-${s.id}`} className="grammar-level-title">
-              {s.code ? <span className="grammar-level-code">{s.code}</span> : null} {s.title}
-            </h2>
+            <SectionHead id={`shelf-${s.id}`} title={s.title} />
             {s.line ? <p className="grammar-level-line">{s.line}</p> : null}
-            <ul className="grammar-list">
+            <ul className="k-list">
               {s.topics.map((t) => (
                 <TopicRow
                   key={t.id}
                   topic={t}
                   overview={o}
-                  numbered={view === "path"}
+                  state={topicState(t, scores)}
+                  level={view === "topic"}
                   next={view === "path" && t.id === nextId}
                 />
               ))}
@@ -227,38 +225,38 @@ export function Grammar() {
 function TopicRow({
   topic: t,
   overview,
-  numbered,
+  state,
+  level,
   next,
 }: {
   topic: GrammarTopic;
   overview: GrammarOverview | undefined;
-  numbered: boolean;
+  state: string;
+  /** The topic shelves mix levels, so each row says its own. */
+  level: boolean;
   next: boolean;
 }) {
-  const count = topicCount(t, overview);
+  const hits = frequent(t) ? 0 : (topicCount(t, overview)?.hits ?? 0);
+  const facts = [next ? "Next for you" : "", hits > 0 ? `Seen ${plural(hits, "time")}` : ""]
+    .filter(Boolean)
+    .join(", ");
   return (
     <li>
-      <Link to="/grammar/$topic" params={{ topic: t.id }} className="grammar-row">
-        {numbered && t.order ? (
-          <span className="grammar-row-num" aria-hidden>
-            {t.order}
-          </span>
-        ) : null}
-        <span className="grammar-row-main">
-          <span className="grammar-row-title">{t.title}</span>
-          <span className="grammar-row-summary">{inline(t.summary)}</span>
-        </span>
-        <span className="grammar-row-meta">
-          {count && count.hits > 0 ? (
-            <span className="grammar-row-seen" title={`In ${plural(count.texts, "text")} of yours`}>
-              seen {count.hits}× in your texts
-            </span>
-          ) : null}
-          {next ? <Chip tone="accent">Next</Chip> : null}
-          {numbered ? null : <Chip title={LEVEL_LABEL[t.level]}>{t.level}</Chip>}
-        </span>
-        <ChevronRight size={16} aria-hidden className="grammar-row-chevron" />
-      </Link>
+      <RowLink
+        label={<span className="grammar-row-title">{t.title}</span>}
+        line={level ? topicLine({ level: t.level, state: facts }) : facts || undefined}
+        {...(state
+          ? {
+              end: (
+                <>
+                  {state}
+                  <ArrowRight size={16} className="k-row-go" aria-hidden />
+                </>
+              ),
+            }
+          : {})}
+        link={<Link to="/grammar/$topic" params={{ topic: t.id }} />}
+      />
     </li>
   );
 }

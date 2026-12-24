@@ -63,7 +63,7 @@ import { useKeepPlace } from "./keepPlace.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, tabOf } from "./pages.js";
+import { hasNewLook, NO_MENUS, OWN_SYNC_LINE, pageOf, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -416,7 +416,7 @@ export function AppShell() {
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
-  const bare = MOVED.includes(path);
+  const bare = hasNewLook(path);
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;
   const sidebar = useRef<HTMLElement>(null);

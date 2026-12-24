@@ -2,21 +2,22 @@ import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { type GrammarTopic, curriculum, grammarTopic } from "@app/content";
-import { Chip, EmptyState, Skeleton } from "@app/ui";
+import { EmptyState, PageHead, RowLink, SectionHead, Skeleton } from "@app/ui";
 import { WriteStoryLink, useAIReady } from "../StoryForm.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { useServices } from "../../services/context.js";
 import { rememberPart } from "../../services/todayFacts.js";
 import type { TopicExamples } from "../../services/types.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { Markdown, inline } from "../Markdown.js";
 import {
-  LEVEL_LABEL,
   MarkedSentence,
-  groupTitle,
   topicCount,
+  topicLine,
+  topicState,
+  frequent,
+  useGrammarScores,
   PracticeNotReady,
   practiceOffer,
   useGrammarOverview,
@@ -93,6 +94,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
     staleTime: 60_000,
   });
   const overview = useGrammarOverview();
+  const scores = useGrammarScores().data;
   const aiReady = useAIReady();
   const offer = topic ? practiceOffer(topic, aiReady) : null;
   // Practice only when the session would have its five exercises (the AI offer is unchanged).
@@ -100,7 +102,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
 
   if (!topic) {
     return (
-      <div className="page page--narrow">
+      <div className="page page--narrow" data-look="0.5">
         <EmptyState
           title="This topic was not found"
           description="It may have been renamed."
@@ -126,79 +128,65 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   const at = path.findIndex((t) => t.id === topic.id);
   const prev = at > 0 ? path[at - 1] : undefined;
   const next = at >= 0 ? path[at + 1] : undefined;
-  const group = groupTitle(topic.group);
 
   return (
-    <div className="page page--list grammar grammar-topic">
-      <PageHeader
+    <div className="page page--list grammar grammar-topic" data-look="0.5">
+      <PageHead
         back={
           fromReader ? (
             <UpLink to="/read/$textId" params={{ textId: fromReader.textId }}>
-              <ArrowLeft size={14} aria-hidden /> Back to the text
+              <ArrowLeft size={16} aria-hidden /> Back to the text
             </UpLink>
           ) : fromPractice ? (
             <UpLink to={fromPractice.to} search={fromPractice.search as never}>
-              <ArrowLeft size={14} aria-hidden /> Back to practice
+              <ArrowLeft size={16} aria-hidden /> Back to practice
             </UpLink>
           ) : (
             <UpLink to="/grammar">
-              <ArrowLeft size={14} aria-hidden /> Grammar
+              <ArrowLeft size={16} aria-hidden /> Grammar
             </UpLink>
           )
         }
         title={topic.title}
-        lede={inline(topic.summary)}
-        actions={
-          <>
-            <WriteStoryLink preset={{ grammarTopic: topic.id }} />
-            {/* Checking: the invisible copy keeps the header's layout. Not ready: why. The slot
-                has one width in every state, so the title never wraps anew (grammar.css). */}
-            {offer ? (
-              <span className="grammar-practice-slot">
-                {offer === "practise" && ready.data !== true ? (
-                  <PracticeNotReady check={ready} label="Practice" variant="primary" />
-                ) : (
-                  <Link
-                    to="/grammar/$topic/practice"
-                    params={{ topic: topic.id }}
-                    className="k-btn k-btn--primary"
-                  >
-                    {offer === "ai" ? "Practice with AI sentences" : "Practice"}
-                  </Link>
-                )}
-              </span>
-            ) : null}
-          </>
-        }
+        line={topicLine({ level: topic.level, state: topicState(topic, scores) })}
       />
-      <p className="grammar-meta">
-        <Chip tone="accent" title={LEVEL_LABEL[topic.level]}>
-          {topic.level} · {LEVEL_LABEL[topic.level]}
-        </Chip>
-        {group ? <span>{group}</span> : null}
-        {at >= 0 && topic.order ? (
-          <span>
-            Step {at + 1} of {path.length} on the learning path
-          </span>
-        ) : null}
-        {count && count.hits > 0 ? (
-          <span>
-            Seen {plural(count.hits, "time")} in {plural(count.texts, "text")} of yours
-          </span>
-        ) : null}
-      </p>
+      {count && count.hits > 0 && !frequent(topic) ? (
+        <p className="grammar-seen">
+          Seen {plural(count.hits, "time")} in {plural(count.texts, "text")} of yours
+        </p>
+      ) : null}
+      <p className="grammar-summary">{inline(topic.summary)}</p>
 
       {explanation || topic.pattern.length ? (
         <section className="grammar-section grammar-prose" aria-labelledby="g-explanation">
-          <h2 id="g-explanation">Explanation</h2>
+          <h2 id="g-explanation" className="sr-only">
+            Explanation
+          </h2>
           <Markdown source={explanation} />
           {topic.pattern.length ? <PatternBox lines={topic.pattern} /> : null}
         </section>
       ) : null}
 
+      {/* One Practice: AI sentences fill it when the topic needs them. */}
+      {offer ? (
+        <div className="grammar-practice-slot">
+          {offer === "practise" && ready.data !== true ? (
+            <PracticeNotReady check={ready} label="Practice" variant="primary" />
+          ) : (
+            <Link
+              to="/grammar/$topic/practice"
+              params={{ topic: topic.id }}
+              className="k-btn k-btn--primary"
+            >
+              Practice
+            </Link>
+          )}
+        </div>
+      ) : null}
+
       {topic.examples.length ? (
         <section className="grammar-section" aria-labelledby="g-examples">
-          <h2 id="g-examples">Examples</h2>
+          <SectionHead id="g-examples" title="Examples" />
           <ul className="grammar-examples">
             {topic.examples.map((ex, i) => (
               <li key={i}>
@@ -223,7 +211,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
 
       {mistakes.length ? (
         <section className="grammar-section" aria-labelledby="g-mistakes">
-          <h2 id="g-mistakes">Common mistakes</h2>
+          <SectionHead id="g-mistakes" title="Common mistakes" />
           <ul className="grammar-mistakes">
             {mistakes.map((m, i) => (
               <li key={i}>
@@ -249,31 +237,34 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
 
       {related.length ? (
         <section className="grammar-section" aria-labelledby="g-related">
-          <h2 id="g-related">Related topics</h2>
-          <ul className="grammar-list">
-            {related.map((r) => (
-              <li key={r.id}>
-                <Link to="/grammar/$topic" params={{ topic: r.id }} className="grammar-row">
-                  <span className="grammar-row-main">
-                    <span className="grammar-row-title">{r.title}</span>
-                  </span>
-                  <span className="grammar-row-meta">
-                    <Chip title={LEVEL_LABEL[r.level]}>{r.level}</Chip>
-                  </span>
-                  <ChevronRight size={16} aria-hidden className="grammar-row-chevron" />
-                </Link>
-              </li>
-            ))}
+          <SectionHead id="g-related" title="Related topics" />
+          <ul className="k-list">
+            {related.map((r) => {
+              const state = topicState(r, scores);
+              return (
+                <li key={r.id}>
+                  <RowLink
+                    label={<span className="grammar-row-title">{r.title}</span>}
+                    line={topicLine({ level: r.level, state })}
+                    link={<Link to="/grammar/$topic" params={{ topic: r.id }} />}
+                  />
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
+
+      <p className="grammar-story">
+        <WriteStoryLink preset={{ grammarTopic: topic.id }} variant="link" />
+      </p>
 
       {topic.sources.length ? (
         <p className="k-hint grammar-sources">
           Sources:{" "}
           {topic.sources.map((src, i) => (
             <span key={src.url}>
-              {i > 0 ? <span aria-hidden> · </span> : null}
+              {i > 0 ? ", " : null}
               <a href={src.url} target="_blank" rel="noreferrer">
                 {src.label}
               </a>
@@ -368,7 +359,7 @@ function TopicExamplesSection({
       {/* Examples from your reading only when there are some. */}
       {!loading && !error && !data?.library.length ? null : (
         <section className="grammar-section" aria-labelledby="g-yours" aria-busy={loading}>
-          <h2 id="g-yours">Examples from your reading</h2>
+          <SectionHead id="g-yours" title="Examples from your reading" />
           {loading ? (
             <div className="stack" style={{ gap: 8 }}>
               <Skeleton style={{ height: 20 }} />
@@ -389,7 +380,6 @@ function TopicExamplesSection({
                   </p>
                   <p className="grammar-found-meta">
                     <span>{ex.note}</span>
-                    <span aria-hidden> · </span>
                     <Link to="/read/$textId" params={{ textId: ex.textId }}>
                       {ex.title}
                     </Link>
@@ -403,7 +393,7 @@ function TopicExamplesSection({
 
       {!loading && !error && data ? (
         <section className="grammar-section" aria-labelledby="g-tatoeba">
-          <h2 id="g-tatoeba">More examples</h2>
+          <SectionHead id="g-tatoeba" title="More examples" />
           {data.tatoeba.length ? (
             <>
               <ul className="grammar-found">

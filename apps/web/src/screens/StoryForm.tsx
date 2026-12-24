@@ -6,7 +6,7 @@
 import { pct } from "../format.js";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronRight, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
@@ -75,10 +75,16 @@ export function WriteStoryLink({
   variant = "secondary",
 }: {
   preset?: StoryPreset;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "link";
 }) {
   const ready = useAIReady();
   if (!ready) return null;
+  if (variant === "link")
+    return (
+      <Link to="/import" search={storySearch(preset)} className="k-link">
+        Write a story <ArrowRight size={16} aria-hidden />
+      </Link>
+    );
   return (
     <Link to="/import" search={storySearch(preset)} className={`k-btn k-btn--${variant}`}>
       <Sparkles size={16} aria-hidden /> Write a story

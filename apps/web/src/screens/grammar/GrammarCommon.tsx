@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
+import type { CefrLevel, GrammarTopic } from "@app/content";
+import type { TopicScore } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
-import { practiceOffer } from "../../services/grammarLevels.js";
+import { FREQUENT, practiceOffer } from "../../services/grammarLevels.js";
 import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
@@ -27,11 +28,6 @@ export const LEVEL_LINE: Record<CefrLevel, string> = {
   C2: "",
 };
 
-/** Title of a curriculum group ("Word order"), or undefined. */
-export function groupTitle(group: GrammarTopic["group"]): string | undefined {
-  return GRAMMAR_GROUPS.find((g) => g.id === group)?.title;
-}
-
 /** Ids of the topics whose practice was finished (synced across devices). */
 export function usePractisedTopics() {
   const services = useServices();
@@ -42,6 +38,41 @@ export function usePractisedTopics() {
 }
 
 export { practiceOffer };
+
+/** True for a topic found in nearly every sentence: it shows no "Seen N times". */
+export const frequent = (topic: GrammarTopic) =>
+  topic.detects.length > 0 && topic.detects.every((d) => FREQUENT.has(d));
+
+/** The topics' scores, read from this device. */
+export function useGrammarScores() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["grammar", "scores"],
+    queryFn: () => services.grammarScores(),
+    refetchOnMount: "always",
+  });
+}
+
+/** How far the learner is with a topic. Empty until the scores are read, and with no Practice. */
+export function topicState(
+  topic: GrammarTopic,
+  scores: Record<string, TopicScore> | undefined,
+): string {
+  if (!scores || practiceOffer(topic, false) !== "practise") return "";
+  const score = scores[topic.id];
+  if (!score?.answers) return "Not practiced yet";
+  return score.state === "mastered" ? "Mastered" : `${score.percent}% right`;
+}
+
+/** The level in bold, then the state after a comma. */
+export function topicLine(t: { level: CefrLevel; state: string }) {
+  return (
+    <>
+      <b>{t.level}</b>
+      {t.state ? `, ${t.state}` : null}
+    </>
+  );
+}
 
 /** True once the topic's session would have its five exercises (Practice shows only then). */
 export function useTopicReady(topic: GrammarTopic | undefined) {

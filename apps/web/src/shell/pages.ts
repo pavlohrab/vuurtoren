@@ -21,7 +21,11 @@ export function useMenus(on: boolean): void {
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
  */
-export const MOVED: readonly string[] = ["/", "/settings"];
+export const MOVED: readonly string[] = ["/", "/settings", "/grammar"];
+
+/** A page of MOVED, or a grammar topic. A topic's practice is a lesson and keeps its bar. */
+export const hasNewLook = (path: string): boolean =>
+  MOVED.includes(path) || /^\/grammar\/[^/]+$/.test(path);
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
 export const OWN_SYNC_LINE: readonly string[] = ["/"];
