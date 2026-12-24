@@ -359,6 +359,16 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect((await services.languageProfile())?.mode).toBe("connected");
   });
 
+  it("a move to Anki that failed shows Anki's address and key", async () => {
+    const { user, services } = setup(true);
+    services.moveToAnki = () => Promise.reject(new Error("AnkiConnect: origin not allowed"));
+    await user.click(await screen.findByRole("heading", { name: "Move to Anki" }));
+    expect(screen.queryByLabelText("AnkiConnect key")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Move to Anki" }));
+    expect(await screen.findByLabelText("AnkiConnect key")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("The move did not finish.");
+  });
+
   it("shows the load of each target recall and saves lighter review days", async () => {
     const { user, services } = setup(true);
     await openSchedule(user);

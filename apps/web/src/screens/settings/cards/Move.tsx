@@ -4,6 +4,7 @@ import { Button, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
+import { AnkiFields } from "./AnkiAdvanced.js";
 import { PartRow } from "./DeckFiles.js";
 import { AFFECTED } from "./imported.js";
 
@@ -82,6 +83,7 @@ export function MoveToAnki() {
           {failed}
         </p>
       ) : null}
+      {move.isError ? <AnkiFields /> : null}
     </PartRow>
   );
 }
