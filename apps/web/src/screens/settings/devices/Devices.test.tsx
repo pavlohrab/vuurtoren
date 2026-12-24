@@ -188,11 +188,20 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     setup({
       syncStatus: async () => ({ ...OFF, desktop: true, places: ["server", "folder", "webdav"] }),
     });
-    await user.click(await screen.findByRole("radio", { name: /WebDAV/ }));
-    expect(screen.getByRole("radio", { name: /folder you already sync/ })).toBeVisible();
-    await user.click(screen.getByRole("radio", { name: /Start syncing from this device/ }));
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByLabelText("App password")).toBeVisible();
+    // They stand under Advanced, which says so; the language server is there too.
+    const advanced = (await screen.findByText("WebDAV, a folder on this computer")).closest(
+      "details",
+    )!;
+    expect(screen.queryByRole("radio", { name: /WebDAV/ })).toBeNull();
+    await user.click(screen.getByText("Advanced"));
+    const more = within(advanced);
+    await user.click(await more.findByRole("radio", { name: /WebDAV/ }));
+    expect(more.getByRole("radio", { name: /folder you already sync/ })).toBeVisible();
+    expect(more.queryByRole("radio", { name: /Vuurtoren server/ })).toBeNull();
+    expect(more.getByLabelText("Language server address")).toBeVisible();
+    await user.click(more.getByRole("radio", { name: /Start syncing from this device/ }));
+    await user.click(more.getByRole("button", { name: "Next" }));
+    expect(more.getByLabelText("App password")).toBeVisible();
     expect(screen.queryByText(/GitHub/)).toBeNull();
   });
 

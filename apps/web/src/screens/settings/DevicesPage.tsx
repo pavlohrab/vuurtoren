@@ -22,6 +22,9 @@ import "./devices/devices.css";
 /** How often the page looks at its own state: a sync that fails by itself refetches nothing. */
 const LOOK_MS = 5_000;
 
+/** What stays on the page itself of the places to sync through. */
+const HERE = ["paired", "server"] as const;
+
 export function DevicesPage({
   sub,
   head,
@@ -62,11 +65,12 @@ export function DevicesPage({
   const away = view?.kind === "on" && view.away;
   // A pairing link from another app asks on Your devices itself.
   const pairs = !!status?.scan && !status.paired && !place && !invitation.prompt;
-  // With a connected server, the other places stand under Advanced.
+  // While there is no sync, a folder and WebDAV stand under Advanced; with a connected server, a
+  // second server too.
   const others =
-    status?.paired && !place
+    status && !place
       ? [
-          ...(status.scan ? [] : (["server"] as const)),
+          ...(status.paired && !status.scan ? (["server"] as const) : []),
           ...status.places.filter((p) => p !== "server"),
         ]
       : [];
@@ -140,7 +144,13 @@ export function DevicesPage({
           onBack={back}
           hidden={own !== "pair"}
         >
-          <NotSyncing status={status} onRecovery={setRecovery} inPage active={own === "pair"} />
+          <NotSyncing
+            status={status}
+            onRecovery={setRecovery}
+            inPage
+            active={own === "pair"}
+            places={HERE}
+          />
         </OwnPage>
       ) : null}
       {joins
@@ -251,7 +261,7 @@ export function DevicesPage({
                 </li>
               </ul>
             ) : (
-              <NotSyncing status={status} onRecovery={setRecovery} />
+              <NotSyncing status={status} onRecovery={setRecovery} places={HERE} />
             )}
             <p className="k-hint">
               Sync is encrypted with your passphrase. The server cannot read it.
@@ -259,6 +269,11 @@ export function DevicesPage({
           </>
         ) : null}
         <DevicesAdvanced
+          hint={
+            others.includes("folder") && others.includes("webdav")
+              ? "WebDAV, a folder on this computer"
+              : undefined
+          }
           other={
             others.length && !invitation.active ? (
               <SetUp key="other" status={status!} onRecovery={setRecovery} places={others} />

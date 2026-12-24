@@ -4,7 +4,7 @@
  */
 import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { type ComponentProps, useEffect, useId, useState } from "react";
 import { Button, Input, SectionHead, Skeleton, Spinner } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
@@ -144,6 +144,7 @@ export function NotSyncing({
   bare = false,
   inPage = false,
   active = true,
+  places,
 }: {
   status: SyncStatus;
   onRecovery: (key: string) => void;
@@ -152,6 +153,8 @@ export function NotSyncing({
   inPage?: boolean;
   /** False while that page is out of sight. */
   active?: boolean;
+  /** In Settings: the places offered here, where the others stand under Advanced. */
+  places?: ComponentProps<typeof SetUp>["places"];
 }) {
   const [withToken, setWithToken] = useState(false);
   const small = usePhoneWindow();
@@ -159,12 +162,14 @@ export function NotSyncing({
   // A passphrase does not outlive leaving the page.
   if (withToken && !active) setWithToken(false);
   if (status.paired) {
-    return <SetUp key={status.paired ?? ""} status={status} onRecovery={onRecovery} />;
+    return (
+      <SetUp places={places} key={status.paired ?? ""} status={status} onRecovery={onRecovery} />
+    );
   }
   if (phone && withToken) {
     return (
       <div className="stack settings-stack">
-        <SetUp key="token" status={status} onRecovery={onRecovery} />
+        <SetUp places={places} key="token" status={status} onRecovery={onRecovery} />
         <div className="row">
           <Button variant="ghost" onClick={() => setWithToken(false)}>
             Scan the QR code instead
@@ -200,7 +205,7 @@ export function NotSyncing({
   return (
     <>
       {small ? code : null}
-      <SetUp key="" status={status} onRecovery={onRecovery} needsChoice={small} />
+      <SetUp places={places} key="" status={status} onRecovery={onRecovery} needsChoice={small} />
       {small ? null : code}
     </>
   );
