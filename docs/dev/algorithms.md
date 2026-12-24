@@ -967,6 +967,32 @@ The numbers point into [References](#references).
 
 ---
 
+### 5.10 The route
+
+**Your route** has four stops, one for each level (`STOPS`, `packages/core/src/route`), each with a lighthouse (`STOP_NAMES`): Westkapelle (A1), Scheveningen (A2), Egmond aan Zee (B1) and Terschelling (B2). `liveRoute.ts` works the goals out on each look.
+
+**Where you start and where you are.** You start at the stop of the common-word level your profile starts from (`startStop`): levels 1 and 2 are A1, 3 and 4 are A2, 5 to 7 are B1 and the rest B2. You are at the highest stop you started at or moved on to (`placeOf`), so a move is never undone.
+
+**The goals of a stop** (`stopGoals`):
+
+- **Words.** In each part, 80% of the level's common words have to be at the part's rung or higher (`wordsGoal`). The earlier levels are asked again, one and two rungs further (`STAGGER`):
+
+| Stop | Understand | Build    | Write    |
+| ---- | ---------- | -------- | -------- |
+| A1   | A1 words   |          |          |
+| A2   | A2 words   | A1 words |          |
+| B1   | B1 words   | A2 words | A1 words |
+| B2   | B2 words   | B1 words | A2 words |
+
+- **Grammar.** Every topic of the level that has exercises is Mastered (`practicableTopics`).
+- **Reading.** 2,000, 5,000, 10,000 and 20,000 words read from A1 to B2 (`READING_WORDS`), in texts at or below the level of the stop. A text counts once, by the share of it that was seen, and in full from 90% on. A text without a level counts at your stop and at the stops behind you.
+
+With your words in Anki there is no words goal.
+
+**Reached, and going on.** The first time all goals of your stop, or of one you left, are full, a `RouteStopReached` event is written, and the stop stays reached when a goal drops later. The sheet for this shows once (`RouteStopSheetSeen`). You go on with a `RouteMovedOn` event. It is allowed once the stop is reached or its goals are full, or once the stop's common words have all been started (`stopListUsedUp`). A stop you left with goals open keeps them. With your words in Anki no stop is ever reached.
+
+**How long it takes** (`goalTimes`, `pace.ts`). No time is shown before 56 days of study with 20 days that counted. After a break of more than 56 days the count starts again (`paceStart`). Each goal's days come from your own pace: for words, the time to start the words still needed plus the median days a new word took to reach the rung; for grammar, the topics Mastered since the start; for reading, the words of the last 8 weeks. The range runs from 0.8 to 1.5 times the estimate (2 times for grammar) in whole months, and a goal whose range ends after 48 months has no time. The level takes as long as its slowest goal.
+
 ## 6. Worked example: "Ik bel je morgen op."
 
 Here _Ik bel je morgen op_ goes through the steps above, from the analysis to a first exercise. This is the real output of the pipeline (`analyze_texts`, with the dictionary installed; Zipf values from wordfreq 3.1.1):
