@@ -59,6 +59,40 @@ describe("Exam overview", () => {
   });
 });
 
+describe("Results and unknown addresses", () => {
+  it("shows the last 12 results, the newest first", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    for (let n = 1; n <= 13; n++) {
+      await services.recordExamAttempt({
+        part: "lezen",
+        mode: "exam",
+        setId: "set:1",
+        correct: n,
+        total: 25,
+        passMark: 18,
+        durationMs: 1000,
+      });
+    }
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/exam/lezen"] })} />,
+    );
+    const results = await screen.findByRole("region", { name: "Your results" });
+    const items = within(results).getAllByRole("listitem");
+    expect(items).toHaveLength(12);
+    expect(items[0]).toHaveTextContent("13");
+    expect(items[11]).toHaveTextContent("2");
+  });
+
+  it("says that a part or a set is not there", async () => {
+    setup("/exam/zingen");
+    expect(await screen.findByText("No such exam part")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Exam" })).toHaveAttribute("href", "/exam");
+    cleanup();
+    setup("/exam/lezen?mode=exam&set=9");
+    expect(await screen.findByText("This practice set does not exist")).toBeInTheDocument();
+  });
+});
+
 describe("Multiple-choice sessions", () => {
   it("KNM practice: instant feedback with an explanation, then a recorded result", async () => {
     const { user, record } = setup("/exam/knm?mode=practice&theme=wonen");
