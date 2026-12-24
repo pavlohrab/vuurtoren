@@ -62,6 +62,9 @@
   text-decoration: underline var(--accent);
   text-underline-offset: 3px;
 }
+.sw .word-stack-actions .swipe-arrow {
+  flex: none;
+}
 .sw .word-stack-actions .k-btn[aria-disabled="true"] {
   opacity: 0.45;
   pointer-events: none;
@@ -153,6 +156,7 @@
   .sw .word-stack-actions .k-btn {
     grid-row: 3;
     width: min(100%, 176px);
+    padding-inline: 8px;
   }
   .sw .word-stack-actions .k-btn:first-child {
     grid-column: 1;
