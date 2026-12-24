@@ -12,8 +12,7 @@ export const PAGES = [
     title: "Vuurtoren: Read Dutch at your level",
     description:
       "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
-    scripts: ["home.js"],
-    draft: true,
+    scripts: ["home.js", "deck.js"],
     html: home,
   },
 ];
