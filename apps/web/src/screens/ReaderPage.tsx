@@ -8,6 +8,7 @@ import { useCardWords, useWordCard } from "./reader/useWordCard.js";
 import { useOutline } from "./reader/useOutline.js";
 import { phoneWide, useBars, useKeptBars } from "./reader/useBars.js";
 import { useFlowPlan } from "./reader/useFlowPlan.js";
+import { useWordColors } from "./reader/useWordColors.js";
 import { useReaderSettings } from "./reader/useReaderSettings.js";
 import { useFocusMode, useFullScreen } from "./reader/useFocusMode.js";
 import { useReaderBookmarks } from "./reader/useReaderBookmarks.js";
@@ -35,7 +36,7 @@ import { ReaderSelection } from "./reader/ReaderSelection.js";
 import { ReaderStates } from "./reader/ReaderStates.js";
 import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
-import { headingMap, relabelKey, textDifficulty } from "@app/core";
+import { headingMap, textDifficulty } from "@app/core";
 import { useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
@@ -260,6 +261,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onPass,
   });
   const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
+  const colors = useWordColors(plan, setFrozen, session.replan);
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
     setHitIndex(null);
@@ -867,11 +869,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           data={data}
           selected={selected}
           card={card}
-          // Undo names no new state: the page is frozen again from the plan read after it.
-          refresh={(key, c) => session.replan(key, c).then(() => (c ? undefined : setFrozen(null)))}
-          changed={(key, change) =>
-            setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f))
-          }
+          {...colors}
           hits={hits}
           english={english}
           grammar={grammar}

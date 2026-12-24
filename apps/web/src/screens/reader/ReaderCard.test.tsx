@@ -207,6 +207,115 @@ describe("the word card over the text", () => {
     expect(pulse).not.toHaveBeenCalled();
   });
 
+  describe("the word's state on the card and in the text", () => {
+    type Label = ReturnType<typeof flowWord>["dataset"][string];
+    const label = (): Label => flowWord("grachten").dataset["label"];
+    /** The text as the service plans it: the word has the label that `now` says, when it says one. */
+    const planned = (s: AppServices, now: () => "gloss" | null): AppServices => ({
+      ...s,
+      getReading: async (id) => {
+        const v = await s.getReading(id);
+        const to = now();
+        return v && to
+          ? {
+              ...v,
+              plans: v.plans.map((p) => ({
+                ...p,
+                tokens: p.tokens.map((t) => (t.key === "gracht" ? { ...t, label: to } : t)),
+              })),
+            }
+          : v;
+      },
+    });
+    const press = async (name: RegExp) => {
+      // A press right after another counts as its double tap.
+      await wait(550);
+      await userEvent.click(await screen.findByRole("button", { name }, SLOW));
+    };
+
+    it("a word you marked says so while the app does not know yet where the cards are", async () => {
+      await open(
+        "t-utrecht",
+        (s) => ({
+          ...s,
+          reviewOverview: () => new Promise(() => {}),
+          inspect: async (id, i) => {
+            const e = await s.inspect(id, i);
+            const anki = {
+              ...e.anki,
+              status: "review" as const,
+              detail: "In review · due in 28 days",
+            };
+            return { ...e, state: "known", anki: { ...anki, knownByYou: true } };
+          },
+        }),
+        true,
+      );
+      await userEvent.click(flowWord("grachten"));
+      await cardOf(/gracht/);
+      expect(await screen.findByRole("button", { name: "Learn it again" }, SLOW)).toBeEnabled();
+      expect(screen.getByText(/, marked by you/)).toBeInTheDocument();
+    });
+
+    it("Learn it again gives the word the color of the text planned after it", async () => {
+      let again = false;
+      await open(
+        "t-utrecht",
+        (s) => ({
+          ...planned(s, () => (again ? "gloss" : null)),
+          relearnWord: async (e) => {
+            await s.relearnWord!(e);
+            again = true;
+          },
+          inspect: async (id, i) => {
+            const e = await s.inspect(id, i);
+            return e.state === "known" ? { ...e, anki: { ...e.anki, knownByYou: true } } : e;
+          },
+          markKnown: async (e, o) => {
+            await s.markKnown(e, o);
+            return {};
+          },
+        }),
+        true,
+      );
+      await userEvent.click(flowWord("grachten"));
+      await cardOf(/gracht/);
+      await press(/^I know it$/);
+      await waitFor(() => expect(label()).toBe("known"));
+      await press(/^Learn it again$/);
+      await screen.findByRole("button", { name: "I know it" }, SLOW);
+      await waitFor(() => expect(label()).toBe("gloss"));
+      await wait(100);
+      expect(label()).toBe("gloss");
+    });
+
+    it("Undo gives the word its color back when the text can't be planned again", async () => {
+      let broken = false;
+      await open(
+        "t-utrecht",
+        (s) => ({
+          ...s,
+          undoKnown: async (u) => {
+            await s.undoKnown!(u);
+            broken = true;
+          },
+          getReading: (id) => (broken ? Promise.reject(new Error("busy")) : s.getReading(id)),
+        }),
+        true,
+      );
+      const before = label();
+      await userEvent.click(flowWord("grachten"));
+      await cardOf(/gracht/);
+      await press(/^I know it$/);
+      await waitFor(() => expect(label()).toBe("known"));
+      await press(/^Undo$/);
+      await screen.findByRole("button", { name: "I know it" }, SLOW);
+      await waitFor(() => expect(label()).toBe(before));
+      await wait(100);
+      expect(label()).toBe(before);
+    });
+  });
+
   it("Ctrl and a click on a word of Side by side opens the Sentence tab; its English colors the pair", async () => {
     await open("t-regen");
     await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }, SLOW));
