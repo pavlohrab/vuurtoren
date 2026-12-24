@@ -38,13 +38,17 @@
 }
 
 /* ---------- The list and a part ---------- */
-.exam-parts,
-.exam-set,
+.exam-parts {
+  border-top: 0;
+}
 .exam-about > summary {
   border-bottom: 1px solid var(--hairline);
 }
-.exam-parts > li + li {
-  border-top: 1px solid var(--hairline);
+.exam .k-notice.k-noteline {
+  margin-bottom: var(--s-4);
+}
+.exam-section > p.k-hint {
+  margin: 0 0 var(--s-3);
 }
 .exam-voice {
   display: block;
@@ -73,6 +77,9 @@
 }
 .exam-about a {
   color: var(--accent);
+}
+.exam-about a svg {
+  display: inline;
 }
 .exam-format {
   max-width: 68ch;

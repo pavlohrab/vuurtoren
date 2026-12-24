@@ -292,6 +292,9 @@ describe("Multiple-choice sessions", () => {
     await user.click(await screen.findByRole("button", { name: /Generate a new practice text/ }));
     expect(await screen.findByText("AI practice text")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Nieuwe openingstijden" })).toBeInTheDocument();
+    // Its address has no mode, so the page itself has the way back.
+    await user.click(within(screen.getByRole("main")).getByRole("link", { name: "Exam" }));
+    expect(await screen.findByText("About the exam")).toBeInTheDocument();
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Sparkles, Timer } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   EXAM_PARTS,

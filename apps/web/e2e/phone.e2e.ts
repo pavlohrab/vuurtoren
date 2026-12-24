@@ -219,7 +219,7 @@ for (const size of SIZES) {
         "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
       );
       await expect(line).toBeVisible({ timeout: 20_000 });
-      expect(await overflowing(page, ".exam-part, .exam-part *")).toEqual([]);
+      expect(await overflowing(page, ".exam-parts, .exam-parts *")).toEqual([]);
     });
 
     test("Library, the reader bar and the word sheet fit the screen", async ({ page }) => {
