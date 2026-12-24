@@ -350,6 +350,8 @@ function FeedbackForm({
     }
     const pointed = mode === "point" ? (picked?.crop ?? null) : null;
     const window_ = mode === "window";
+    // Read now: in the time for Undo another text can be opened.
+    const reading = overText && withReading ? readingFacts() : null;
     onUndoable(async () => {
       try {
         // Sent before the picture was ready: it waits for it.
@@ -363,7 +365,6 @@ function FeedbackForm({
           : pointed;
         // From a text: what the reader showed goes in the log too, on a phone as well.
         const server = nlpLog && withLog ? await nlpLog().catch(() => null) : null;
-        const reading = overText && withReading ? readingFacts() : null;
         const logText = [reading ? `Reading\n${reading}` : null, server]
           .filter(Boolean)
           .join("\n\n");

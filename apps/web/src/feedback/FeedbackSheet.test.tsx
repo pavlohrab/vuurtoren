@@ -282,4 +282,19 @@ describe("the feedback button", () => {
     await user.keyboard("{Escape}");
     expect(panel).not.toBeInTheDocument();
   });
+
+  const messageBox = (panel: HTMLElement) =>
+    within(panel).getByRole("textbox", { name: "What happened?" });
+  it("the facts are those of the moment of Send, not of the text opened after it", async () => {
+    setReadingFacts({ text: "t42" });
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "Hi");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    setReadingFacts({ text: "t43" });
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    setReadingFacts(null);
+    const log = await (sent[0]!.get("log") as Blob).text();
+    expect(log).toContain("t42");
+    expect(log).not.toContain("t43");
+  }, 15_000);
 });
