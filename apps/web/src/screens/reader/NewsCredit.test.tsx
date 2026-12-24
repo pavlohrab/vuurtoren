@@ -40,18 +40,18 @@ describe("NewsCredit", () => {
     show("news:2026-12-03:koud-weer-dit-weekend");
     expect(
       await screen.findByText(
-        "Written for Vuurtoren from reports by NU.nl and RTL Nieuws, 3 December.",
+        "Written for Vuurtoren from reports by Polderkrant and Radio Duinwijk, 3 December.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Read the full article on NU.nl" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Read the full article on Polderkrant" })).toHaveAttribute(
       "href",
-      `/import?tab=web&url=${encodeURIComponent("https://example.com/nieuws/koud-weekend")}`,
+      `/import?tab=web&url=${encodeURIComponent("https://example.nl/nieuws/koud-weekend")}`,
     );
     expect(
-      screen.getByRole("link", { name: "Read the full article on RTL Nieuws" }),
+      screen.getByRole("link", { name: "Read the full article on Radio Duinwijk" }),
     ).toHaveAttribute(
       "href",
-      `/import?tab=web&url=${encodeURIComponent("https://example.com/rtl/koud-weekend")}`,
+      `/import?tab=web&url=${encodeURIComponent("https://example.nl/radio/koud-weekend")}`,
     );
   });
 

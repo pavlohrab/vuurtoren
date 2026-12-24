@@ -283,9 +283,9 @@ const MOCK_NEWS = [
       "Met de brug zijn ze vijf minuten sneller.",
     sources: [
       {
-        name: "NU.nl",
+        name: "Polderkrant",
         title: "Nieuwe fietsbrug in Utrecht open",
-        url: "https://example.com/nieuws/brug-utrecht",
+        url: "https://example.nl/nieuws/brug-utrecht",
       },
     ],
   },
@@ -300,14 +300,14 @@ const MOCK_NEWS = [
       "Mensen moeten op de weg goed opletten.",
     sources: [
       {
-        name: "NU.nl",
+        name: "Polderkrant",
         title: "Weekend wordt koud, kans op sneeuw",
-        url: "https://example.com/nieuws/koud-weekend",
+        url: "https://example.nl/nieuws/koud-weekend",
       },
       {
-        name: "RTL Nieuws",
+        name: "Radio Duinwijk",
         title: "Vorst en sneeuw in het oosten",
-        url: "https://example.com/rtl/koud-weekend",
+        url: "https://example.nl/radio/koud-weekend",
       },
     ],
   },
@@ -351,9 +351,9 @@ const MOCK_NEWS_EARLIER = [
       "Veel mensen gaan met de trein naar een andere stad om te winkelen of familie te bezoeken.",
     sources: [
       {
-        name: "RTL Nieuws",
+        name: "Radio Duinwijk",
         title: "Drukte in de trein neemt toe",
-        url: "https://example.com/rtl/trein-drukte",
+        url: "https://example.nl/radio/trein-drukte",
       },
     ],
   },

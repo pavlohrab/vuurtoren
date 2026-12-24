@@ -57,7 +57,7 @@ afterEach(() => {
 
 describe("Add text from a link", () => {
   it("fills the web address from ?url", async () => {
-    const url = "https://example.com/nieuws/koud-weekend";
+    const url = "https://example.nl/nieuws/koud-weekend";
     setup(`/import?tab=web&url=${encodeURIComponent(url)}`);
     expect(await screen.findByLabelText("Web address")).toHaveValue(url);
   });
