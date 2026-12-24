@@ -1,9 +1,11 @@
 /* The 0.5.0 look of Button, links, Field, Select, Chip, Tabs, the rows, the toast, the menu, the
    dialog and the notices (elements 4, 5, 6, 13, 16, 17 and 18). It applies inside
-   data-look="0.5", which a screen puts on its outermost element when it moves to 0.5.0. `:root` makes these rules win over siteLook.css. */
+   data-look="0.5", which a screen puts on its outermost element when it moves to 0.5.0. `:root` makes these rules win over siteLook.css.
+   A button inside the reader's text or the book's page (.book-flow, .scroll-flow) is not reached:
+   the text is set by the reader alone, and a larger button moved the lines and the pages. */
 
 /* ---------- Buttons ---------- */
-:root [data-look="0.5"] .k-btn {
+:root [data-look="0.5"] .k-btn:not(:where(:is(.book-flow, .scroll-flow) *)) {
   height: auto;
   min-height: 44px;
   padding: 8px 18px;
@@ -13,70 +15,86 @@
   line-height: 1.3;
   text-align: center;
 }
-:root [data-look="0.5"] .k-btn--secondary {
+:root [data-look="0.5"] .k-btn--secondary:not(:where(:is(.book-flow, .scroll-flow) *)) {
   border-color: var(--ink);
 }
-:root [data-look="0.5"] .k-btn--danger {
+:root [data-look="0.5"] .k-btn--danger:not(:where(:is(.book-flow, .scroll-flow) *)) {
   color: var(--sheet);
 }
-:root [data-look="0.5"] .k-btn--ghost {
+:root [data-look="0.5"] .k-btn--ghost:not(:where(:is(.book-flow, .scroll-flow) *)) {
   min-width: 44px;
   padding-inline: 0;
 }
 :root .k-dialog[data-look="0.5"] .k-btn--ghost {
   padding-inline: 12px;
 }
-:root [data-look="0.5"] .k-btn.k-btn--lg {
+:root [data-look="0.5"] .k-btn.k-btn--lg:not(:where(:is(.book-flow, .scroll-flow) *)) {
   min-height: 48px;
   padding-inline: 22px;
 }
-:root [data-look="0.5"] .k-btn--block {
+:root [data-look="0.5"] .k-btn--block:not(:where(:is(.book-flow, .scroll-flow) *)) {
   width: 100%;
 }
-:root [data-look="0.5"] .k-btn.k-btn--icon {
+:root [data-look="0.5"] .k-btn.k-btn--icon:not(:where(:is(.book-flow, .scroll-flow) *)) {
   position: relative;
   width: 44px;
   min-height: 44px;
   padding: 0;
 }
-:root [data-look="0.5"] .k-btn--icon:is(.k-btn--secondary, .k-btn--ghost):not(.play-btn) {
+:root
+  [data-look="0.5"]
+  .k-btn--icon:is(.k-btn--secondary, .k-btn--ghost):not(.play-btn):not(
+    :where(:is(.book-flow, .scroll-flow) *)
+  ) {
   border-color: transparent;
   color: var(--ink-muted);
 }
 /* A play button keeps its edge. A small one inside a sentence will need its own class. */
-:root [data-look="0.5"] .play-btn.k-btn--icon {
+:root [data-look="0.5"] .play-btn.k-btn--icon:not(:where(:is(.book-flow, .scroll-flow) *)) {
   border: 1px solid var(--line-strong);
   color: var(--accent);
 }
-:root [data-look="0.5"] .play-btn.play-btn--none.k-btn--icon {
+:root
+  [data-look="0.5"]
+  .play-btn.play-btn--none.k-btn--icon:not(:where(:is(.book-flow, .scroll-flow) *)) {
   color: var(--ink-muted);
 }
-:root [data-look="0.5"] .play-btn.k-btn--icon svg {
+:root [data-look="0.5"] .play-btn.k-btn--icon:not(:where(:is(.book-flow, .scroll-flow) *)) svg {
   width: 18px;
   height: 18px;
 }
 /* A disabled button does not answer the press or the mouse. */
-:root [data-look="0.5"] .k-btn:is(:disabled, [aria-disabled="true"]) {
+:root
+  [data-look="0.5"]
+  .k-btn:is(:disabled, [aria-disabled="true"]):not(:where(:is(.book-flow, .scroll-flow) *)) {
   opacity: 0.45;
   transform: none;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root [data-look="0.5"] .k-btn--ghost:hover:not(:disabled) {
+  :root
+    [data-look="0.5"]
+    .k-btn--ghost:hover:not(:disabled):not(:where(:is(.book-flow, .scroll-flow) *)) {
     background: transparent;
   }
-  :root [data-look="0.5"] .k-btn--primary[aria-disabled="true"]:hover {
+  :root
+    [data-look="0.5"]
+    .k-btn--primary[aria-disabled="true"]:hover:not(:where(:is(.book-flow, .scroll-flow) *)) {
     background: var(--accent);
   }
-  :root [data-look="0.5"] .k-btn--secondary[aria-disabled="true"]:hover {
+  :root
+    [data-look="0.5"]
+    .k-btn--secondary[aria-disabled="true"]:hover:not(:where(:is(.book-flow, .scroll-flow) *)) {
     background: transparent;
     color: var(--ink);
   }
-  :root [data-look="0.5"] .k-btn--danger[aria-disabled="true"]:hover {
+  :root
+    [data-look="0.5"]
+    .k-btn--danger[aria-disabled="true"]:hover:not(:where(:is(.book-flow, .scroll-flow) *)) {
     background: var(--danger);
   }
 }
 /* Busy: the spinner takes the button's own text color, so it shows on a filled one. */
-:root [data-look="0.5"] .k-btn > .k-spinner {
+:root [data-look="0.5"] .k-btn:not(:where(:is(.book-flow, .scroll-flow) *)) > .k-spinner {
   flex: none;
   box-sizing: border-box;
   width: 18px;
@@ -295,7 +313,9 @@
 /* The 44 px a finger needs, centered on what is drawn smaller. */
 :root
   [data-look="0.5"]
-  :is(.k-link--sm, .k-fchip, .k-tabs-trigger, .k-select-trigger--row, .k-btn--icon)::before {
+  :is(.k-link--sm, .k-fchip, .k-tabs-trigger, .k-select-trigger--row, .k-btn--icon):not(
+    :where(:is(.book-flow, .scroll-flow) *)
+  )::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -464,7 +484,11 @@
 
 /* ---------- Computer ---------- */
 @media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  :root [data-look="0.5"] :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title) {
+  :root
+    [data-look="0.5"]
+    :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title):not(
+      :where(:is(.book-flow, .scroll-flow) *)
+    ) {
     font-size: 15px;
   }
   :root:has([data-look="0.5"]) .k-toast-viewport {
@@ -476,14 +500,20 @@
 }
 /* With a mouse the controls are smaller; with a finger they stay 44 px. */
 @media (min-width: 700px) and (hover: hover) and (pointer: fine) {
-  :root [data-look="0.5"] .k-btn {
+  :root [data-look="0.5"] .k-btn:not(:where(:is(.book-flow, .scroll-flow) *)) {
     min-height: 40px;
   }
-  :root [data-look="0.5"] .k-btn.k-btn--icon:not(.play-btn) {
+  :root
+    [data-look="0.5"]
+    .k-btn.k-btn--icon:not(.play-btn):not(:where(:is(.book-flow, .scroll-flow) *)) {
     width: 32px;
     min-height: 32px;
   }
-  :root [data-look="0.5"] .k-btn--icon:is(.k-btn--secondary, .k-btn--ghost):not(.play-btn) {
+  :root
+    [data-look="0.5"]
+    .k-btn--icon:is(.k-btn--secondary, .k-btn--ghost):not(.play-btn):not(
+      :where(:is(.book-flow, .scroll-flow) *)
+    ) {
     min-width: 32px;
     border: 1px solid var(--line-strong);
   }
