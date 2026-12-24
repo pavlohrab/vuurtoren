@@ -281,6 +281,7 @@ export function BookExercise(props: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
   const checks = useRef(new Map<number, () => Promise<void>>());
@@ -366,7 +367,13 @@ export function BookExercise(props: Props) {
             </Button>
           ) : null}
           {canMore ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void more()}>
+            <Button
+              ref={moreButton}
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void more()}
+            >
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}
@@ -379,10 +386,13 @@ export function BookExercise(props: Props) {
       ) : null}
       {generated ? (
         <GeneratedSession
+          label={`Exercise ${exercise.number}`}
           exercises={generated}
           onDone={(c, t) => {
             setGenerated(null);
             setSummary(`${c} of ${t} correct.`);
+            // Back where the lesson was started, once the page takes the focus again.
+            requestAnimationFrame(() => moreButton.current?.focus());
           }}
         />
       ) : null}

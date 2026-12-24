@@ -435,7 +435,7 @@ interface LessonFoot {
  * answer. Only the bottom draws again when it changes: the exercise gives it at every render, and
  * with a state of Session that would not end.
  */
-function footPlace() {
+export function footPlace() {
   let foot: LessonFoot = { node: null, result: false };
   const listeners = new Set<() => void>();
   return {

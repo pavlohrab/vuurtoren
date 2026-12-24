@@ -202,6 +202,49 @@ describe("Courses", () => {
     expect(first).not.toHaveAttribute("data-s");
   });
 
+  it("runs more practice as a lesson, records an answer once, and gives the focus back", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const answerExercise = vi.fn(async () => ({ correct: true }));
+    const moreLikeThis = async () => [
+      {
+        id: "g1",
+        kind: "meaning-choice" as const,
+        noteId: 1,
+        lemma: "stad",
+        prompt: { text: "stad" },
+        choices: ["city", "house"],
+        answer: "city",
+        skill: "recognize" as const,
+      },
+    ];
+    const { user } = setup("/courses/demo-course/1", {
+      moreLikeThis: moreLikeThis as unknown as typeof base.moreLikeThis,
+      answerExercise: answerExercise as unknown as typeof base.answerExercise,
+    });
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    const more = within(ex).getByRole("button", { name: "More practice like this" });
+    await user.click(more);
+    const lesson = await screen.findByRole("region", { name: "Exercise 1" });
+    expect(lesson).toHaveClass("k-lesson");
+    expect(within(lesson).getByRole("progressbar", { name: "This lesson" })).toBeVisible();
+    // Nothing behind the lesson takes the keys or a tap.
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(nav.closest("[inert]")).not.toBeNull();
+    await user.click(within(lesson).getByRole("button", { name: /city/ }));
+    const go = await within(lesson).findByRole("button", { name: /^Finish/ });
+    await waitFor(() => expect(go).toHaveFocus());
+    // The panel takes no tap that came with the answer.
+    await act(() => new Promise((r) => setTimeout(r, 600)));
+    await user.click(go);
+    const end = await within(lesson).findByRole("heading", { name: "Practice done" });
+    expect(end).toHaveFocus();
+    expect(answerExercise).toHaveBeenCalledTimes(1);
+    await user.click(within(lesson).getByRole("button", { name: "Continue" }));
+    expect(await within(ex).findByText("1 of 1 correct.")).toBeInTheDocument();
+    await waitFor(() => expect(more).toHaveFocus());
+    expect(nav.closest("[inert]")).toBeNull();
+  });
+
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
     const { user } = setup("/courses/demo-course/1");
     expect(

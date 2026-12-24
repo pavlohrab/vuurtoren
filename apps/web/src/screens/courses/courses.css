@@ -192,10 +192,6 @@
   color: var(--ink-muted);
   font-size: 14px;
 }
-.cs-practice-card {
-  max-width: 40rem;
-  margin-top: 12px;
-}
 @media (max-width: 640px) {
   .cs-deck-row {
     grid-template-columns: 1fr;
