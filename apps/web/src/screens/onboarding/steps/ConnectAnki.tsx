@@ -27,7 +27,10 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
         title="Connect Anki"
         line="Vuurtoren reads your decks through AnkiConnect while Anki is open."
       />
-      {status.data ? (
+      {status.data?.state === "not-allowed" && connect.isIdle ? (
+        // The way by hand follows once Allow has been tried.
+        <p role="alert">Anki is running, but this site is not allowed yet.</p>
+      ) : status.data ? (
         <AnkiConnectionHelp status={status.data} denied={denied} />
       ) : (
         <p role="status">
@@ -38,7 +41,7 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
         <p className="k-hint">Switch to Anki: it asks whether to allow this site. Click Yes.</p>
       ) : null}
       {connected ? (
-        <Button variant="primary" size="lg" onClick={onNext}>
+        <Button className="ob-go" variant="primary" size="lg" onClick={onNext}>
           Continue
         </Button>
       ) : (

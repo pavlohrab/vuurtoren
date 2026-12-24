@@ -495,6 +495,19 @@
 .ob-form .ob-pick > p {
   margin: 0;
 }
-.ob-form > .k-btn {
+/* A step's one button is as wide as the column. */
+:root .ob-step .k-btn.ob-go {
   display: flex;
+  width: 100%;
+  justify-content: center;
+}
+.ob-form > .ob-picks {
+  margin-top: 20px;
+}
+.ob-picks {
+  border-top: 1px solid var(--hairline);
+}
+/* The page's own line says what the file is. */
+.ob-form section[aria-labelledby="import-deck-h"] > :is(h3, .k-hint) {
+  display: none;
 }

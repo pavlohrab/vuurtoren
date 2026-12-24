@@ -1259,6 +1259,20 @@ describe("the steps of Task 15", () => {
     expect(await screen.findByText(/Imported 20 cards/)).toHaveTextContent(mergedText(3, backup));
   });
 
+  it("Anki not allowed yet: one sentence, and the way by hand after a try", async () => {
+    at({ step: "anki", usesAnki: true });
+    const notAllowed = { connected: false, state: "not-allowed" } as const;
+    const { user } = setup({
+      ankiStatus: async () => notAllowed,
+      connectAnki: async () => ({ denied: false, status: notAllowed }),
+    });
+    const said = await screen.findByText("Anki is running, but this site is not allowed yet.");
+    expect(said).toBeVisible();
+    expect(screen.queryByText(/webCorsOriginList/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Allow Vuurtoren in Anki" }));
+    expect(await screen.findByText(/webCorsOriginList/)).toBeVisible();
+  });
+
   it("the three questions lead back to You are ready", async () => {
     at({ step: "practise", usesAnki: false });
     const { user } = setup({ languageProfile: async () => defaultProfile("nl") });

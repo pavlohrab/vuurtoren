@@ -22,7 +22,7 @@ export function StepForm({
       }}
     >
       {children}
-      <Button type="submit" variant="primary" size="lg" disabled={disabled}>
+      <Button className="ob-go" type="submit" variant="primary" size="lg" disabled={disabled}>
         {label}
       </Button>
     </form>

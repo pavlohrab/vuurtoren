@@ -23,6 +23,7 @@ export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
             <li>Pictures stay.</li>
           </ul>
           <Button
+            className="ob-go"
             variant="primary"
             size="lg"
             disabled={convert.isPending}

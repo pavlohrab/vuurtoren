@@ -12,7 +12,12 @@ export function Server({ onNext }: { onNext: () => void }) {
         line="Your phone needs a computer or a server to read new texts."
       />
       <ConnectYourServer onState={setServer} />
-      <Button variant={server === "on" ? "primary" : "secondary"} size="lg" onClick={onNext}>
+      <Button
+        className="ob-go"
+        variant={server === "on" ? "primary" : "secondary"}
+        size="lg"
+        onClick={onNext}
+      >
         {server === "on" ? "Continue" : "Not now"}
       </Button>
     </>
