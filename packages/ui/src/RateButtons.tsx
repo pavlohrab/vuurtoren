@@ -4,8 +4,8 @@ import { ArmedButton } from "./ArmedButton.js";
 export type Rate = "again" | "hard" | "good" | "easy";
 
 export interface RateButtonsProps {
-  /** When the card comes back for each answer, "5 days". */
-  rates: Record<Rate, { interval: string }>;
+  /** When the card comes back for each answer, "5 days"; `spoken` where the word says less. */
+  rates: Record<Rate, { interval: string; spoken?: string }>;
   onRate: (r: Rate) => void;
   /** The keys 1 to 4 answer: with a mouse each button shows its key in place of its arrow. */
   keys: boolean;
@@ -54,7 +54,10 @@ export function RateButtons({ rates, onRate, keys, lean, arrivedAt, off }: RateB
             <Arrow size={16} strokeWidth={1.5} aria-hidden />
             {label}
           </span>{" "}
-          <span className="k-rate-interval">{rates[rate].interval}</span>
+          <span className="k-rate-interval" aria-hidden={rates[rate].spoken ? true : undefined}>
+            {rates[rate].interval}
+          </span>
+          {rates[rate].spoken ? <span className="k-sr">{rates[rate].spoken}</span> : null}
         </ArmedButton>
       ))}
     </div>

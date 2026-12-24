@@ -65,3 +65,24 @@ export const dayMonth = (date: string): string =>
     month: "long",
     timeZone: "UTC",
   });
+
+const UNITS: Record<string, [string, string]> = {
+  m: ["min", "min"],
+  h: ["hour", "hours"],
+  d: ["day", "days"],
+  mo: ["month", "months"],
+  y: ["year", "years"],
+};
+
+/** "6d" as "6 days": the words of an interval (`formatInterval`). */
+export function intervalWords(interval: string): string {
+  const [, n, unit] = /^([\d.]+)\s?(mo|m|h|d|y)$/.exec(interval) ?? [];
+  const name = unit ? UNITS[unit] : undefined;
+  return name ? `${n} ${name[Number(n) === 1 ? 0 : 1]}` : interval;
+}
+
+/** What a Review button shows and says for when a card comes back: under a day is "today". */
+export function comesBack(interval: string): { interval: string; spoken?: string } {
+  const words = intervalWords(interval);
+  return /\d(m|h)$/.test(interval) ? { interval: "today", spoken: words } : { interval: words };
+}

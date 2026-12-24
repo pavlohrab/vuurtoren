@@ -36,6 +36,7 @@ import {
   useToast,
 } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
+import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
@@ -619,10 +620,10 @@ export function Review() {
   const leave = () => void navigate({ to: home.to });
   const counts = reviewCounts({ answered: answerCount, retries: waiting, left: toGo });
   const rates = card && {
-    again: { interval: card.intervals[1] },
-    hard: { interval: card.intervals[2] },
-    good: { interval: card.intervals[3] },
-    easy: { interval: card.intervals[4] },
+    again: comesBack(card.intervals[1]),
+    hard: comesBack(card.intervals[2]),
+    good: comesBack(card.intervals[3]),
+    easy: comesBack(card.intervals[4]),
   };
   // No card, and none on its way.
   const ended =
