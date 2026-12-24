@@ -201,6 +201,21 @@ describe("TextComplete, the end of a text", () => {
     expect(screen.queryByText(/today counts/)).toBeNull();
   });
 
+  it("an end reached without reading says nothing about today", async () => {
+    at({ countedAtOpen: false, counts: true }, async () => [
+      item({ seenShare: 0.2, rangesRecorded: true }),
+    ]);
+    await screen.findByText(/Some parts of the text are still unread/);
+    await screen.findByText("Still to sort");
+    expect(screen.queryByText(/today counts/)).toBeNull();
+  });
+
+  it("a day that the reading of this visit made count still gets the line of a finished text", async () => {
+    // 500 words read while the text was open: it did not count when the text opened.
+    at({ countedAtOpen: false, counts: true });
+    expect(await screen.findByText("You finished a text, so today counts.")).toBeVisible();
+  });
+
   it("the line about Check your level shows once", async () => {
     const seen = vi.fn(async () => {});
     at({ seen, end: { knows90: false, levelLine: true } });

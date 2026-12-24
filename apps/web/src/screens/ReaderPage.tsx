@@ -261,7 +261,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onPass,
   });
   const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
-  const countedAtOpen = useCountedAtOpen();
+  const today = useCountedAtOpen();
   const colors = useWordColors(plan, setFrozen, session.replan);
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
@@ -594,7 +594,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         book={book}
         known={known}
         pageTaps={session.pageTaps}
-        countedAtOpen={countedAtOpen}
+        {...today}
         onReadAgain={() => {
           setComplete(false);
           // From the first word: not where this visit opened, nor where it ended.

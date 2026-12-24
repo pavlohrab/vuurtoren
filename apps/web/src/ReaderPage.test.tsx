@@ -2253,6 +2253,29 @@ describe("ReaderPage: the place in Scroll", () => {
     });
   }
 
+  it("Read it again and a second Finish do not say again that today counts", async () => {
+    let finished = false;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      todayCounts: async () => ({ counts: finished, answers: 0, size: 10 }),
+      listTexts: async () =>
+        (await s.listTexts()).map((t) =>
+          t.id === "t-utrecht"
+            ? { ...t, finishedAt: 1, seenShare: 0.95, rangesRecorded: true }
+            : t,
+        ),
+    }));
+    await screen.findByText("trein");
+    finished = true;
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    expect(await screen.findByText("You finished a text, so today counts.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Read it again" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByText("You finished the text.");
+    await passTime(300);
+    expect(screen.queryByText(/today counts/)).toBeNull();
+  });
+
   it("Read again without a scroll saves the start, not the place it opened at", async () => {
     const save = vi.fn();
     setup("/read/t-utrecht", (s) => ({

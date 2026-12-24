@@ -34,6 +34,7 @@ export function TextComplete({
   share,
   tapped,
   countedAtOpen,
+  onDaySaid,
   sidebar,
   credit,
   onReadAgain,
@@ -48,6 +49,8 @@ export function TextComplete({
   tapped: readonly string[];
   /** Whether the day already counted when the text opened. */
   countedAtOpen: Promise<boolean>;
+  /** The line about the day stands on the page. */
+  onDaySaid?: () => void;
   /** The sidebar's button, first in the bar. */
   sidebar?: ReactNode;
   credit?: ReactNode;
@@ -101,6 +104,11 @@ export function TextComplete({
     staleTime: Infinity,
     gcTime: 0,
   });
+  // Only for a finished text: a day can count by its reading while the end was only jumped to.
+  const daySays = finished === true && madeCount.data === true;
+  useEffect(() => {
+    if (daySays) onDaySaid?.();
+  }, [daySays, onDaySaid]);
   const levelLine = storyEnd.data?.levelLine ?? false;
   useEffect(() => {
     if (levelLine) void services.storyEndSeen();
@@ -164,7 +172,7 @@ export function TextComplete({
           </svg>
           <div className="text-done-block">
             {said ? <p className="text-done-said">{said}</p> : null}
-            {madeCount.data ? (
+            {daySays ? (
               <p className="text-done-day">You finished a text, so today counts.</p>
             ) : null}
             {levelLine ? (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@app/ui";
 import { PRACTICE_FROM, TextComplete } from "../TextComplete.js";
@@ -21,17 +21,19 @@ function Credit({ sourceRef }: { sourceRef: ReadingView["text"]["sourceRef"] }) 
 /**
  * Whether today counted already when the text opened: the end of the text reads it again and
  * says when this text made the day count. Not known counts as counted, so nothing is claimed.
+ * Once that was said it counts as counted too, so a second Finish does not say it again.
  */
-export function useCountedAtOpen(): Promise<boolean> {
+export function useCountedAtOpen() {
   const services = useServices();
-  const [counted] = useState(async () => {
+  const [countedAtOpen, setCounted] = useState(async () => {
     try {
       return (await services.todayCounts()).counts;
     } catch {
       return true;
     }
   });
-  return counted;
+  const daySaid = useCallback(() => setCounted(Promise.resolve(true)), []);
+  return { countedAtOpen, daySaid };
 }
 
 /** Each tapped word of the text once. */
@@ -51,6 +53,7 @@ export function ReaderFinish({
   known,
   pageTaps,
   countedAtOpen,
+  daySaid,
   onReadAgain,
 }: {
   textId: string;
@@ -60,6 +63,7 @@ export function ReaderFinish({
   known: number;
   pageTaps: ReadonlyMap<number, readonly string[]>;
   countedAtOpen: Promise<boolean>;
+  daySaid: () => void;
   onReadAgain: () => void;
 }) {
   return (
@@ -72,6 +76,7 @@ export function ReaderFinish({
       sidebar={<SidebarButton />}
       tapped={tappedOf(pageTaps)}
       countedAtOpen={countedAtOpen}
+      onDaySaid={daySaid}
       // In Book the credit waits for the end: under the book it took the pages' room.
       credit={book ? <Credit sourceRef={text.sourceRef} /> : null}
       onReadAgain={onReadAgain}
