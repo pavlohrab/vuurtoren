@@ -262,7 +262,7 @@ export function createTextImports({
   let resumer:
     | {
         go: ImportRun;
-        onDone: (textId: string) => void;
+        onDone: (textId: string, added: ImportInput | { title: string }) => void;
         onFailed: (e: unknown) => void;
         discardScan: (scanId: string) => void;
       }
@@ -494,6 +494,7 @@ export function createTextImports({
     jobs = merge(load());
     for (const j of jobs) {
       if (j.owner !== owner || j.state !== "preparing") continue;
+      const input = readInput(j.id);
       if (j.textId) {
         // Saved before the tab closed: it is in Your texts already, so a scan's photos go.
         const textId = j.textId;
@@ -501,7 +502,7 @@ export function createTextImports({
         // A scan job stored by an older version has no `scan`, and its input was never stored,
         // so its photos stay under Saved scans and could be added a second time.
         if (j.scan) r.discardScan(j.scan);
-        r.onDone(textId);
+        r.onDone(textId, input ?? { title: j.title });
         continue;
       }
       // A scan not added yet waits under Saved scans, where Finish adds it.
@@ -509,10 +510,9 @@ export function createTextImports({
         remove(j.id);
         continue;
       }
-      const input = readInput(j.id);
       if (input) {
         update(j.id, (x) => ({ ...x, owner: me, steps: [] }));
-        run(j.id, input, r.go).then(r.onDone, r.onFailed);
+        run(j.id, input, r.go).then((textId) => r.onDone(textId, input), r.onFailed);
       } else update(j.id, (x) => ({ ...x, owner: me, state: "failed", error: IMPORT_STOPPED }));
     }
   }
@@ -609,7 +609,7 @@ export function createTextImports({
      */
     resume(
       go: ImportRun,
-      onDone: (textId: string) => void,
+      onDone: (textId: string, added: ImportInput | { title: string }) => void,
       onFailed: (e: unknown) => void = () => {},
       discardScan: (scanId: string) => void = () => {},
     ): void {

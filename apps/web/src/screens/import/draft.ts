@@ -38,27 +38,67 @@ function without(d: Draft, added: Added): Draft {
   return next;
 }
 
+/**
+ * What was typed in the three text fields, kept on this device until it is added or cleared:
+ * per tab for a reload, and in localStorage for the next start of the app. Never a file.
+ */
+type Typed = Pick<Draft, "title" | "content" | "url">;
+const KEPT = "vuurtoren-add-text";
+const STORES = [() => sessionStorage, () => localStorage];
+
+function readTyped(store: () => Storage): Typed | null {
+  try {
+    const v = JSON.parse(store().getItem(KEPT) ?? "null") as Record<string, unknown> | null;
+    if (!v) return null;
+    const text = (k: string) => (typeof v[k] === "string" ? v[k] : "");
+    return { title: text("title"), content: text("content"), url: text("url") };
+  } catch {
+    // storage blocked or a corrupt value: nothing kept
+    return null;
+  }
+}
+
+function writeTyped(store: () => Storage, { title, content, url }: Typed): void {
+  try {
+    if (title || content || url)
+      store().setItem(KEPT, JSON.stringify({ title, content, url } satisfies Typed));
+    else store().removeItem(KEPT);
+  } catch {
+    // storage full or blocked: the form keeps it for this visit
+  }
+}
+
+const keep = (typed: Typed) => {
+  for (const store of STORES) writeTyped(store, typed);
+};
+const typedBefore = () => readTyped(STORES[0]!) ?? readTyped(STORES[1]!);
+
 /** The form on the screen, told when a text was added. */
 let open: ((added: Added) => void) | null = null;
 
 let left: { entry: string | undefined; draft: Draft } | null = null;
 
-/** The text was added: nothing of it stays in the form, here or on the way back to it. */
+/** The text was added: nothing of it stays in the form, on the way back to it or in a store. */
 export function dropDraft(added: Added): void {
   open?.(added);
   if (left) left = { ...left, draft: without(left.draft, added) };
+  // Each store by itself: localStorage may hold what is typed in another open tab.
+  for (const store of STORES) {
+    const typed = readTyped(store);
+    if (typed) writeTyped(store, without({ ...EMPTY, ...typed }, added));
+  }
 }
 
 /**
  * The form's fields. They come back with the same history entry (Back from Your devices, or the
- * page drawn again), while a new visit starts empty.
+ * page drawn again). A new visit starts with the title, text and link typed before, if any.
  */
 export function useDraft() {
   const router = useRouter();
   const at = router.history.location;
   const here = at.pathname === "/import" ? at.state.key : undefined;
   const [draft, setDraft] = useState<Draft>(() =>
-    left && left.entry === at.state.key ? left.draft : EMPTY,
+    left && left.entry === at.state.key ? left.draft : { ...EMPTY, ...typedBefore() },
   );
   // Kept up to date for the moment the page is left, when the address is already another one.
   const entry = useRef(at.state.key);
@@ -78,7 +118,15 @@ export function useDraft() {
       left = { entry: entry.current, draft: latest.current };
     };
   }, []);
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
-    setDraft((d) => ({ ...d, [key]: value }));
-  return { draft, set };
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    latest.current = { ...latest.current, [key]: value };
+    setDraft(latest.current);
+    keep(latest.current);
+  };
+  /** Fill fields while rendering (a share, a link in the address). */
+  const fill = (fields: Partial<Draft>) => setDraft((d) => ({ ...d, ...fields }));
+  useEffect(() => {
+    if (draft.sharedSeen ?? draft.urlSeen) keep(latest.current);
+  }, [draft.sharedSeen, draft.urlSeen]);
+  return { draft, set, fill };
 }

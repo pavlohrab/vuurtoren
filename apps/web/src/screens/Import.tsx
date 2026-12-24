@@ -238,23 +238,33 @@ export function ImportScreen() {
   const [careful, setCareful] = useState(false);
   // The texts whose Try again went without careful mode: each says so under its status.
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
-  const { draft, set } = useDraft();
+  const { draft, set, fill } = useDraft();
   const { title, content, url, pdfFile, imageFile } = draft;
   const setImageFile = (f: File | null) => set("imageFile", f);
   // Shared from another app (Android): fill the link or the text in, for the learner to add.
   // Each share has its own id; it fills the fields once (state set while rendering, as React
   // recommends for state that follows a prop).
   if (search.shared && search.shared !== draft.sharedSeen) {
-    set("sharedSeen", search.shared);
     const shared = sharedFor(search.shared);
-    if (shared?.kind === "url") set("url", shared.url);
-    else if (shared?.kind === "paste") set("content", shared.text);
+    fill({
+      sharedSeen: search.shared,
+      ...(shared?.kind === "url" ? { url: shared.url } : {}),
+      ...(shared?.kind === "paste" ? { content: shared.text } : {}),
+    });
   }
   // A link given in ?url (the full article of a news text) fills the field once, the same way.
   if (search.url && search.url !== draft.urlSeen) {
-    set("urlSeen", search.url);
-    set("url", search.url);
+    fill({ urlSeen: search.url, url: search.url });
   }
+  // The field has it: out of the address, so a reload keeps what the person made of it.
+  useEffect(() => {
+    if (search.url)
+      void navigate({
+        to: "/import",
+        search: ({ url: _filled, ...rest }) => rest,
+        replace: true,
+      });
+  }, [search.url, navigate]);
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
   // A text that waits for its check runs nothing: another one can be added meanwhile.

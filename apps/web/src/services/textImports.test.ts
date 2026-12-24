@@ -263,6 +263,29 @@ describe("text imports", () => {
     expect(reloaded.list()).toEqual([]);
   });
 
+  it("after a reload, says which text was added, so the form can forget it", async () => {
+    const storage = memory();
+    const t = tabs();
+    const first = manual();
+    const file = new File(["%PDF"], "krant.pdf", { type: "application/pdf" });
+    const before = createTextImports({ storage, owners: t.owners });
+    before.start(paste, manual().run);
+    before.start({ kind: "pdf", file, title: "Krant" }, first.run);
+    first.hooks().onSaved("t4");
+    t.closeAll();
+    const again = manual();
+    const added: unknown[] = [];
+    createTextImports({ storage, owners: t.owners }).resume(again.run, (id, what) =>
+      added.push([id, what]),
+    );
+    again.resolve("t5");
+    await flush();
+    expect(added).toEqual([
+      ["t4", { title: "Krant" }],
+      ["t5", paste],
+    ]);
+  });
+
   it("after a reload, a scan already added leaves the phone and is not listed under Saved scans", async () => {
     const storage = memory();
     const t = tabs();

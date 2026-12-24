@@ -9,6 +9,7 @@ import { CAREFUL_DROPPED } from "../services/errors.js";
 import type { OcrReviewDoc } from "../services/ocrReview.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { dropDraft } from "./import/draft.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}) {
   const services = { ...createMockServices({ latencyMs: 0 }), ...patch };
@@ -176,5 +177,116 @@ describe("what is typed for a second text while the first is prepared", () => {
     expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
     await user.click(screen.getByRole("tab", { name: "Link" }));
     expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl");
+  });
+});
+
+describe("a title, a text and a link that were typed", () => {
+  /** The page as after a reload: the tab keeps its own store, the screen's memory is gone. */
+  const reload = (path: string, patch: Partial<AppServices> = {}) => {
+    cleanup();
+    return setup(path, patch);
+  };
+  async function type(user: User) {
+    await user.type(await screen.findByLabelText("Dutch text"), "Mijn tekst.");
+    await user.type(screen.getByLabelText("Title (optional)"), "Mijn titel");
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    await user.type(await screen.findByLabelText("Web address"), "https://a.nl");
+  }
+  const stored = () => [...Object.values(localStorage), ...Object.values(sessionStorage)].join();
+
+  it.each([
+    ["a reload", () => localStorage.clear()],
+    ["a closed app", () => sessionStorage.clear()],
+  ])("are still there after %s, until the person clears them", async (_what, forget) => {
+    await type(setup("/import").user);
+    forget();
+    const { user } = reload("/import");
+    const box = await screen.findByLabelText("Dutch text");
+    expect(box).toHaveValue("Mijn tekst.");
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue("Mijn titel");
+    await user.clear(box);
+    await user.clear(screen.getByLabelText("Title (optional)"));
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    const link = await screen.findByLabelText("Web address");
+    expect(link).toHaveValue("https://a.nl");
+    await user.clear(link);
+    reload("/import");
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("");
+    expect(Object.keys(localStorage).filter((k) => k.includes("add-text"))).toEqual([]);
+    expect(Object.keys(sessionStorage).filter((k) => k.includes("add-text"))).toEqual([]);
+  });
+
+  it("leave nothing behind once the text was added", async () => {
+    const slow = slowImport();
+    const { user, history } = setup("/import", { importText: slow.importText });
+    await user.type(await screen.findByLabelText("Dutch text"), "Mijn tekst.");
+    await user.type(screen.getByLabelText("Title (optional)"), "Mijn titel");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    expect(stored()).toContain("Mijn tekst.");
+    await slow.finish("t1");
+    await waitFor(() => expect(history.location.pathname).toMatch(/read/));
+    expect(stored()).not.toMatch(/Mijn t/);
+    reload("/import");
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("");
+  });
+
+  it("leave another open tab's text alone when this one's was added", async () => {
+    const slow = slowImport();
+    const { user } = setup("/import", { importText: slow.importText });
+    await user.type(await screen.findByLabelText("Dutch text"), "Mijn tekst.");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const other = JSON.stringify({ title: "", content: "Uit een ander tabblad.", url: "" });
+    localStorage.setItem("vuurtoren-add-text", other);
+    await slow.finish("t1");
+    await waitFor(() => expect(sessionStorage.getItem("vuurtoren-add-text")).toBeNull());
+    expect(localStorage.getItem("vuurtoren-add-text")).toBe(other);
+  });
+
+  it("a link changed by hand is not filled in again from the address after a reload", async () => {
+    const { user, history } = setup("/import?tab=web&url=https%3A%2F%2Fa.nl%2F1");
+    const link = await screen.findByLabelText("Web address");
+    expect(link).toHaveValue("https://a.nl/1");
+    await user.type(link, "2");
+    reload(history.location.href);
+    expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl/12");
+  });
+
+  it("no file or photo is kept", async () => {
+    const { user } = setup("/import?tab=pdf");
+    await user.upload(
+      await screen.findByLabelText("Choose a PDF or drop it here"),
+      new File(["%PDF"], "geheim.pdf", { type: "application/pdf" }),
+    );
+    await user.type(screen.getByLabelText("Title (optional)"), "Titel");
+    expect(stored()).toContain("Titel");
+    expect(stored()).not.toContain("geheim");
+  });
+
+  it.each(["full", "blocked"])("a %s store does not break the page", async (how) => {
+    const no = () => {
+      throw new DOMException("no", "QuotaExceededError");
+    };
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(no);
+    if (how === "blocked") {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(no);
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(no);
+    }
+    const { user } = setup("/import");
+    await type(user);
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("Mijn tekst.");
+  });
+});
+
+describe("a text that was being prepared when Vuurtoren closed", () => {
+  it("is out of the form's store once it is added after all", () => {
+    const paste = { title: "Mijn titel", content: "Mijn tekst.", url: "https://b.nl" };
+    localStorage.setItem("vuurtoren-add-text", JSON.stringify(paste));
+    dropDraft({ kind: "paste", title: "Mijn titel", content: "Mijn tekst." });
+    expect(JSON.parse(localStorage.getItem("vuurtoren-add-text")!)).toEqual({
+      title: "",
+      content: "",
+      url: "https://b.nl",
+    });
   });
 });
