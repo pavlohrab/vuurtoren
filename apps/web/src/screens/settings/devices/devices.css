@@ -155,7 +155,9 @@
   border-top: 0;
 }
 /* On a phone, a form that opens the page needs no second rule under the head's. */
-.shell[data-frame="phone"] .dev-page > .dev-connect:first-child #sync-h {
-  padding-top: 0;
-  border-top: 0;
+@media (max-width: 699px) {
+  .dev-page > .dev-connect:first-child #sync-h {
+    padding-top: 0;
+    border-top: 0;
+  }
 }
