@@ -30,7 +30,10 @@ export interface Draft {
   /** Import the Anki decks and review in Vuurtoren (else keep using Anki). */
   move: boolean;
   profile: LanguageProfile;
-  /** "I already use Vuurtoren on another device" was pressed. */
+  /**
+   * "I already use Vuurtoren on another device" was pressed. It stays for the whole visit, also
+   * after Back: with it, a device that syncs has joined here (joined.ts).
+   */
   otherDevice?: boolean;
   /** What came in from Anki: words to convert, and reviews that say a level. */
   converts?: boolean;

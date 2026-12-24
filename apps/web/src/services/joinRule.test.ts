@@ -350,6 +350,24 @@ describe("a deck file imported while the join comes through (S67)", () => {
   );
 });
 
+describe("a device that looked for a profile before it joined", () => {
+  it("has the account's as soon as it is there, before the first sync has ended", async () => {
+    const { device } = account();
+    const computer = await device();
+    await computer.save(ANKI);
+    await computer.start();
+    const second = await device();
+    // What the first visit reads at its start, and keeps.
+    expect(await second.profile()).toBeNull();
+    const seen: (LanguageProfile | null)[] = [];
+    second.line.before = async (method) => {
+      if (method === "PUT") seen.push(await second.profile());
+    };
+    await second.join();
+    expect(seen.at(-1)).toEqual(ANKI);
+  });
+});
+
 describe("a move to Anki that another device's change comes into", () => {
   it("keeps that change in the profile", async () => {
     const { device, settle, clock } = account();

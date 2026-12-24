@@ -502,8 +502,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
             const r = await target.takeJoinedProfiles(...args);
             replaced += r.replaced;
             // At once, not after the sending: a screen that saves the profile it has cached would
-            // bring the old one back.
-            if (r.replaced > 0) deps.changed();
+            // bring the old one back, and one that cached "no profile" would save its own.
+            if (r.replaced > 0 || r.found > 0) deps.changed();
             return r;
           };
         if (prop !== "importEvents") return Reflect.get(target, prop, receiver) as unknown;

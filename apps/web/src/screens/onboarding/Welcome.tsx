@@ -13,12 +13,12 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { LogoMark } from "@app/ui";
 import { ChevronLeft } from "lucide-react";
-import { useServices } from "../../services/context.js";
+import { ServicesProvider, useServices } from "../../services/context.js";
 import { useLevelProgress } from "../words/WordsRoom.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
@@ -37,6 +37,7 @@ import {
   visitSteps,
 } from "./order.js";
 import type { LevelEstimate } from "./FirstSteps.js";
+import { joinedHere, syncFirst, visitServices } from "./joined.js";
 import { Choice } from "./steps/Choice.js";
 import { ConnectAnki } from "./steps/ConnectAnki.js";
 import { Convert } from "./steps/Convert.js";
@@ -83,14 +84,30 @@ const PART: Record<StepId, number> = {
   practise: 2,
   ready: 2,
 };
-/** What a device that joined has answered elsewhere. */
-const ANSWERED: readonly StepId[] = ["level", "minutes", "starter"];
+/** The steps that a device can stand at beside its list: it leaves them by itself. */
+const ASIDE: readonly StepId[] = ["join", "practise"];
 
 export function Welcome() {
-  const services = useServices();
+  const app = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [draft, setDraftState] = useState<Draft>(readDraft);
+  const [phone] = useState(() => currentDevice().kind === "android");
+  const visitor = { phone, otherDevice: draft.otherDevice === true };
+  const visitorNow = useRef(visitor);
+  useEffect(() => {
+    visitorNow.current = visitor;
+  });
+  // Every step gets these: after a join they keep what joined (joined.ts).
+  const services = useMemo(
+    () =>
+      visitServices(
+        app,
+        () => visitorNow.current,
+        () => qc.invalidateQueries({ queryKey: ["sync", "status"] }),
+      ),
+    [app, qc],
+  );
   const setDraft = (patch: Partial<Draft>) =>
     setDraftState((d) => {
       const next = { ...d, ...patch };
@@ -99,7 +116,6 @@ export function Welcome() {
     });
   const startFresh = draft.sources.length === 0;
   const sync = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
-  const [phone] = useState(() => currentDevice().kind === "android");
   // AnkiConnect needs Anki on a computer: a phone brings Anki decks in as a file instead, so
   // its cards are Vuurtoren's own either way.
   const phoneAnki = phone && draft.usesAnki === true;
@@ -110,12 +126,7 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const place = sync.data?.place ?? null;
-  // Only a device that took over data that was there joined. One that began the sync itself did
-  // not, whether or not its first sync finished (`began`), and neither did one that is alone there.
-  const joinedData =
-    !!place &&
-    !sync.data?.began &&
-    !(!!sync.data?.last && sync.data.devices.length === 1 && sync.data.devices[0]!.self);
+  const joinedData = joinedHere(sync.data, visitor);
   const account = useQuery({
     queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
     queryFn: () => services.languageProfile(),
@@ -132,7 +143,7 @@ export function Welcome() {
     freshDecks: startFresh,
     asksServer: phone && (draft.step === "server" || (!!sync.data && !place)),
     // Joined, or began the sync itself: past the way in either way.
-    otherDevice: draft.otherDevice === true && !place,
+    otherDevice: draft.step === "join" && !place,
     converts: draft.converts === true,
     reviewsKnown: draft.reviewsKnown === true,
   };
@@ -145,8 +156,9 @@ export function Welcome() {
   // Left at a step that joining has answered meanwhile.
   if (
     joinedData &&
-    (ANSWERED.includes(draft.step) ||
-      (draft.step === "apkg" && !account.isPending && !steps.includes("apkg")))
+    !steps.includes(draft.step) &&
+    !ASIDE.includes(draft.step) &&
+    (draft.step !== "apkg" || !account.isPending)
   )
     setDraft({ step: nextStep(draft.step, facts) });
 
@@ -165,8 +177,7 @@ export function Welcome() {
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
     mutationFn: async (opts: { native?: boolean }) => {
-      // A phone that has joined and comes back to the Anki question keeps the synced profile: a
-      // save here would be the newer one and move the words on every device (S67).
+      // A phone that began the sync itself keeps its profile too when it comes back here (S67).
       if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
         return;
       const own = opts.native ?? native;
@@ -218,18 +229,13 @@ export function Welcome() {
   });
 
   // ---- Native: the most common words, all levels, new cards from the level that was chosen
-  const syncFirst = () =>
-    Promise.race([
-      services.syncNow().catch(() => undefined),
-      new Promise((done) => setTimeout(done, 15_000)),
-    ]);
   const [added, setAdded] = useState<{ done: number; total: number } | null>(null);
   const starter = useMutation({
     mutationFn: async () => {
       // With sync set up (a phone joining a computer), bring the other devices' words in first:
       // the starter words they already have are then skipped, not added a second time.
       // At most 15 s: offline or slow, the words are added and compaction drops repeats later.
-      if (place) await syncFirst();
+      if (place) await syncFirst(services);
       const profile = await services.languageProfile();
       return services.addStarterLevels(
         {
@@ -249,7 +255,7 @@ export function Welcome() {
   });
   // ---- A phone that joined: what the computer has done meanwhile comes in first.
   const leavePhone = useMutation({
-    mutationFn: syncFirst,
+    mutationFn: () => syncFirst(services),
     onSettled: async () => {
       for (const k of ["learner", "review", "words", "home"]) {
         await qc.invalidateQueries({ queryKey: [k] });
@@ -296,7 +302,7 @@ export function Welcome() {
       // Joined, and the first sync has not finished: the app needs a profile to open. The joined
       // data's own takes its place when it comes.
       if (joinedData && !(await services.languageProfile())) {
-        await services.saveLanguageProfile(defaultProfile(draft.lang));
+        await app.saveLanguageProfile(defaultProfile(draft.lang));
         await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       }
     },
@@ -344,10 +350,10 @@ export function Welcome() {
       return next;
     });
   const answerAnki = (usesAnki: boolean) => {
-    if (usesAnki && !phone) return setDraft({ usesAnki, otherDevice: false, step: "choice" });
+    if (usesAnki && !phone) return setDraft({ usesAnki, step: "choice" });
     // Vuurtoren's cards, saved now with the default decks. A phone brings its Anki decks in as a
     // file, so its cards are Vuurtoren's too.
-    setDraft({ usesAnki, otherDevice: false, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
+    setDraft({ usesAnki, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
     save.mutate({ native: true });
   };
 
@@ -362,10 +368,15 @@ export function Welcome() {
       writeLocal(START_LEVEL_KEY, null);
       setDraft({ check: undefined, estimate: undefined, level: undefined });
     } else if (draft.step === "practise") go("ready");
-    else if (draft.step === "join") setDraft({ otherDevice: false, step: "uses" });
+    else if (draft.step === "join") go("uses");
     else back();
   };
   useBackClose(showBack, stepBack);
+  const joinOther = () => {
+    // A computer that synced before this visit has joined already. The mark is for a join here.
+    if (place && !sync.data?.began && !phone) go("ready");
+    else setDraft({ otherDevice: true, step: "join" });
+  };
 
   const step: StepProps = { draft, set: setDraft, next, back: stepBack };
 
@@ -412,92 +423,90 @@ export function Welcome() {
             </li>
           ))}
         </ol>
-        <section className="ob-step" key={draft.step}>
-          {draft.step === "uses" ? (
-            <>
-              <Uses
-                busy={save.isPending}
-                onAnswer={answerAnki}
-                onOtherDevice={() => setDraft({ otherDevice: true, step: "join" })}
+        <ServicesProvider services={services}>
+          <section className="ob-step" key={draft.step}>
+            {draft.step === "uses" ? (
+              <>
+                <Uses busy={save.isPending} onAnswer={answerAnki} onOtherDevice={joinOther} />
+                <NotSaved error={save.error} />
+              </>
+            ) : draft.step === "language" ? (
+              <Language {...step} />
+            ) : draft.step === "join" ? (
+              <Join {...step} joined={!!place} />
+            ) : draft.step === "server" ? (
+              <Server onNext={next} />
+            ) : draft.step === "choice" ? (
+              <Choice {...step} />
+            ) : draft.step === "anki" ? (
+              <ConnectAnki
+                onNext={() => {
+                  setDraft({ noAnki: false });
+                  next();
+                }}
+                onWithout={withoutAnki}
               />
-              <NotSaved error={save.error} />
-            </>
-          ) : draft.step === "language" ? (
-            <Language {...step} />
-          ) : draft.step === "join" ? (
-            <Join {...step} joined={!!place} />
-          ) : draft.step === "server" ? (
-            <Server onNext={next} />
-          ) : draft.step === "choice" ? (
-            <Choice {...step} />
-          ) : draft.step === "anki" ? (
-            <ConnectAnki
-              onNext={() => {
-                setDraft({ noAnki: false });
-                next();
-              }}
-              onWithout={withoutAnki}
-            />
-          ) : draft.step === "decks" ? (
-            <Decks {...step} onFound={tickSuggested} onContinue={leaveDecks} />
-          ) : draft.step === "apkg" ? (
-            <DeckFile leaving={leaving} onContinue={() => void leaveDeckFile()} />
-          ) : draft.step === "destinations" ? (
-            <Destinations
-              {...step}
-              saving={save.isPending}
-              error={save.error}
-              onSave={() => save.mutate({})}
-            />
-          ) : draft.step === "moving" ? (
-            <Moving
-              pending={move.isPending}
-              progress={moveMsg}
-              done={move.data}
-              error={move.error}
-              onPress={pressMove}
-            />
-          ) : draft.step === "placement" ? (
-            <Placement
-              bands={bands.data}
-              lang={draft.lang}
-              known={known}
-              setKnown={setKnown}
-              saving={placement.isPending}
-              onSave={() => placement.mutate()}
-            />
-          ) : draft.step === "phone" ? (
-            <Phone leaving={leavePhone.isPending} onNext={() => leavePhone.mutate()} />
-          ) : draft.step === "convert" ? (
-            <Convert onLeave={leaveConvert} />
-          ) : draft.step === "known" ? (
-            <Known estimate={fromReviews} counting={levels.isPending} onNext={next} />
-          ) : draft.step === "practise" ? (
-            <Practise bands={bands.data} onDone={() => go("ready")} />
-          ) : draft.step === "level" ? (
-            <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
-          ) : draft.step === "minutes" ? (
-            <MinutesStep {...step} />
-          ) : draft.step === "starter" ? (
-            <CommonWords
-              {...step}
-              adding={starter.isPending}
-              progress={added}
-              error={starter.error}
-              onAdd={() => starter.mutate()}
-            />
-          ) : (
-            <Ready
-              today={joinedData ? null : draft.words ? "lesson" : "story"}
-              asksRecordings={phone && !joinedData}
-              busy={openToday.isPending}
-              error={openToday.error}
-              onToday={() => leave("/")}
-              onAddText={() => leave("/import")}
-              onPractice={() => go("practise")}
-            />
-          )}
-        </section>
+            ) : draft.step === "decks" ? (
+              <Decks {...step} onFound={tickSuggested} onContinue={leaveDecks} />
+            ) : draft.step === "apkg" ? (
+              <DeckFile leaving={leaving} onContinue={() => void leaveDeckFile()} />
+            ) : draft.step === "destinations" ? (
+              <Destinations
+                {...step}
+                saving={save.isPending}
+                error={save.error}
+                onSave={() => save.mutate({})}
+              />
+            ) : draft.step === "moving" ? (
+              <Moving
+                pending={move.isPending}
+                progress={moveMsg}
+                done={move.data}
+                error={move.error}
+                onPress={pressMove}
+              />
+            ) : draft.step === "placement" ? (
+              <Placement
+                bands={bands.data}
+                lang={draft.lang}
+                known={known}
+                setKnown={setKnown}
+                saving={placement.isPending}
+                onSave={() => placement.mutate()}
+              />
+            ) : draft.step === "phone" ? (
+              <Phone leaving={leavePhone.isPending} onNext={() => leavePhone.mutate()} />
+            ) : draft.step === "convert" ? (
+              <Convert onLeave={leaveConvert} />
+            ) : draft.step === "known" ? (
+              <Known estimate={fromReviews} counting={levels.isPending} onNext={next} />
+            ) : draft.step === "practise" ? (
+              <Practise bands={bands.data} onDone={() => go("ready")} />
+            ) : draft.step === "level" ? (
+              <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
+            ) : draft.step === "minutes" ? (
+              <MinutesStep {...step} />
+            ) : draft.step === "starter" ? (
+              <CommonWords
+                {...step}
+                adding={starter.isPending}
+                progress={added}
+                error={starter.error}
+                onAdd={() => starter.mutate()}
+              />
+            ) : (
+              <Ready
+                today={joinedData ? null : draft.words ? "lesson" : "story"}
+                asksRecordings={phone && !joinedData}
+                busy={openToday.isPending}
+                error={openToday.error}
+                onToday={() => leave("/")}
+                onAddText={() => leave("/import")}
+                onPractice={() => go("practise")}
+              />
+            )}
+          </section>
+        </ServicesProvider>
       </main>
     </div>
   );
