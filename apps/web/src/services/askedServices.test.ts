@@ -504,6 +504,35 @@ describe("a start with a big log and an older save", () => {
     expect(known!["n"]).toBe(1);
   });
 
+  it("does not wait for a server that says nothing", async () => {
+    const { data, d, first } = await withCard();
+    const press = first.repo.press();
+    first.leave();
+    d.items.set(
+      "vuurtoren.asked",
+      JSON.stringify([{ id: "1", db: "d", name: "known", args: ["huis"], press }]),
+    );
+    let answer!: () => void;
+    const silence = new Promise<void>((done) => (answer = done));
+    const repo = await createRepository(data, { deviceId: "d", kept: d.kept });
+    const services = createLiveServices(repo, {
+      platform: {
+        storage: d.storage,
+        fetch: (async () => {
+          await silence;
+          return new Response("", { status: 404 });
+        }) as unknown as typeof fetch,
+      },
+    });
+    await services.askAgain!();
+    // Review is there, and the word is still kept.
+    await services.reviewQueue();
+    expect(d.items.get("vuurtoren.asked")).toContain('"known"');
+    answer();
+    await vi.waitFor(() => expect(d.items.get("vuurtoren.asked")).toBeUndefined());
+    await vi.waitFor(async () => expect((await repo.word("nl", "huis"))?.state).toBe("known"));
+  }, 15_000);
+
   it("does not wait longer than a moment for a question that takes long", async () => {
     const { data, d } = await older();
     const slow: SqlDriver = {

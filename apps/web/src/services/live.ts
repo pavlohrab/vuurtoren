@@ -89,6 +89,8 @@ const ASK_AGAIN_MS = 900;
  */
 const SCREEN_READ_MS = 1_500;
 const SCREEN_READ_MOST_MS = 15_000;
+/** "I know it" can ask a server for the meaning: after this long the rest goes on, and it stays kept. */
+const KNOWN_ASKS_MS = 5_000;
 
 export function createLiveServices(
   repo: VuurtorenRepository,
@@ -642,7 +644,10 @@ export function createLiveServices(
       cloze: (...blank: Parameters<typeof native.evidence.keepCloze>) =>
         native.evidence.keepCloze(...blank)(),
       known: (...asked: Parameters<NonNullable<AppServices["keepKnown"]>>) =>
-        words.services.keepKnown!(...asked)(),
+        Promise.race([
+          words.services.keepKnown!(...asked)(),
+          new Promise<void>((done) => setTimeout(done, KNOWN_ASKS_MS)),
+        ]),
       ...answersAgain,
     });
     await replay(letIn);
