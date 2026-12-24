@@ -106,7 +106,7 @@ export function BusyTabScreen({ onUseHere }: { onUseHere: () => Promise<void> })
       <div className="row">
         <Button
           variant="primary"
-          disabled={state === "waiting"}
+          busy={state === "waiting"}
           onClick={() => {
             setState("waiting");
             onUseHere().catch(() => setState("failed"));

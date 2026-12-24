@@ -81,7 +81,7 @@ export function SuggestedWords() {
                       onAdd={() => add.mutate(s.key)}
                     />
                   ) : (
-                    <Button size="sm" disabled={add.isPending} onClick={() => add.mutate(s.key)}>
+                    <Button size="sm" busy={add.isPending} onClick={() => add.mutate(s.key)}>
                       {native ? "Add to my words" : "Add to Anki"}
                     </Button>
                   )}

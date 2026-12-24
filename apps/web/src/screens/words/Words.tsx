@@ -1196,7 +1196,7 @@ function WordsList() {
                 onAdd={() => bulkAdd.mutate(chosen)}
               />
             ) : (
-              <Button size="sm" disabled={bulkAdd.isPending} onClick={() => bulkAdd.mutate(chosen)}>
+              <Button size="sm" busy={bulkAdd.isPending} onClick={() => bulkAdd.mutate(chosen)}>
                 {native ? "Add to my words" : "Add to Anki"}
               </Button>
             )}

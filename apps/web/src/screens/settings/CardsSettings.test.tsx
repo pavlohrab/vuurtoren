@@ -468,7 +468,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
     const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
     await user.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
     await user.click(button);
     expect(run).toHaveBeenCalledTimes(1);
   });

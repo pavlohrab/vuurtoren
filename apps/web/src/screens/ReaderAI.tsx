@@ -124,7 +124,7 @@ function SentenceChat({
         </section>
       ) : null}
       {!ready ? null : !explain.data ? (
-        <Button onClick={() => explain.mutate()} disabled={explain.isPending}>
+        <Button onClick={() => explain.mutate()} busy={explain.isPending}>
           {explain.isPending ? <Spinner label="Explaining" /> : <Sparkles size={16} aria-hidden />}
           Explain this sentence
         </Button>
@@ -163,7 +163,7 @@ function SentenceChat({
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
             />
-            <Button type="submit" disabled={!question.trim() || ask.isPending}>
+            <Button type="submit" busy={ask.isPending} disabled={!question.trim()}>
               Ask
             </Button>
           </form>

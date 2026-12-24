@@ -53,7 +53,7 @@ export function CommonWords() {
               aria-label="Start new words from level"
               value={String(from)}
               shown={starterBand(from)}
-              disabled={start.isPending}
+              busy={start.isPending}
               options={Array.from({ length: all }, (_, i) => ({
                 value: String(i + 1),
                 label: `${starterBand(i + 1)} (words ${range(i + 1)})`,
@@ -65,7 +65,7 @@ export function CommonWords() {
       />
       {missing.length ? (
         <div className="row">
-          <Button disabled={add.isPending} onClick={() => add.mutate(missing)}>
+          <Button busy={add.isPending} onClick={() => add.mutate(missing)}>
             {add.isPending ? <Spinner label="Adding words" /> : null}
             {held.length ? "Add the missing levels" : "Add the most common words"}
           </Button>

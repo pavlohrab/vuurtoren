@@ -201,7 +201,7 @@ function WordRow({
           onAdd={() => add.mutate()}
         />
       ) : (
-        <Button size="sm" disabled={add.isPending} onClick={() => add.mutate()}>
+        <Button size="sm" busy={add.isPending} onClick={() => add.mutate()}>
           <Plus size={14} aria-hidden /> {native ? "My words" : "Anki"}
         </Button>
       )}

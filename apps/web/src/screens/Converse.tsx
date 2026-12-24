@@ -390,7 +390,7 @@ export function Converse() {
                   onChange={(e) => setTargets(e.target.value)}
                 />
                 <div className="row">
-                  <Button type="submit" variant="primary" disabled={start.isPending}>
+                  <Button type="submit" variant="primary" busy={start.isPending}>
                     {start.isPending && starting === "own" ? <Spinner label="Starting" /> : null}
                     Start conversation
                   </Button>
@@ -461,7 +461,8 @@ export function Converse() {
             ) : (
               <Button
                 variant="secondary"
-                disabled={save.isPending || conv.messages.length === 0}
+                busy={save.isPending}
+                disabled={conv.messages.length === 0}
                 onClick={() => save.mutate(conv)}
               >
                 <BookmarkPlus size={16} aria-hidden />{" "}
@@ -512,7 +513,7 @@ export function Converse() {
           onChange={(e) => setDraft(e.target.value)}
         />
         <div className="row">
-          <Button type="submit" variant="primary" disabled={send.isPending || !draft.trim()}>
+          <Button type="submit" variant="primary" busy={send.isPending} disabled={!draft.trim()}>
             Send
           </Button>
         </div>

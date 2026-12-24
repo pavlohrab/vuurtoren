@@ -361,7 +361,8 @@ function PromptReview({
           <Button
             size="sm"
             onClick={() => ai.mutate()}
-            disabled={ai.isPending || !transcript.trim()}
+            busy={ai.isPending}
+            disabled={!transcript.trim()}
           >
             <Sparkles size={14} aria-hidden /> {ai.isPending ? "Asking…" : "Get AI feedback"}
           </Button>

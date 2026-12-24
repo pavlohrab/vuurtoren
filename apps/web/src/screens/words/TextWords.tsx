@@ -329,7 +329,8 @@ export function TextWords({ textId }: { textId: string }) {
             ) : null}
             <Button
               variant="primary"
-              disabled={running || jobs.length === 0}
+              busy={running}
+              disabled={jobs.length === 0}
               onClick={() => void apply()}
             >
               {running

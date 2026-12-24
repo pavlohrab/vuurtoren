@@ -146,7 +146,8 @@ export function AddWordsDialog({
             ) : (
               <Button
                 variant="primary"
-                disabled={add.isPending || picked.length === 0}
+                busy={add.isPending}
+                disabled={picked.length === 0}
                 onClick={() => add.mutate()}
               >
                 {add.isPending ? "Adding…" : `Add ${picked.length} words`}

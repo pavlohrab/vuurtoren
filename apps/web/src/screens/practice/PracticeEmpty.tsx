@@ -19,7 +19,7 @@ export function PracticeEmpty() {
         stories.isPending ? undefined : story ? (
           <Button
             variant="primary"
-            disabled={openStory.isPending}
+            busy={openStory.isPending}
             onClick={() => openStory.mutate(story.slug)}
           >
             Read {story.title}

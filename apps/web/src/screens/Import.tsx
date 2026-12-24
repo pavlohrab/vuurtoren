@@ -950,7 +950,7 @@ export function ImportScreen() {
               ))}
 
               <div className="row">
-                <Button type="submit" variant="primary" disabled={!ready || busy}>
+                <Button type="submit" variant="primary" busy={busy} disabled={!ready}>
                   {busy ? <Spinner label="Adding" /> : null}
                   {busy ? "Adding…" : "Add text"}
                 </Button>

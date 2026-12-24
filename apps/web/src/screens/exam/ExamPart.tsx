@@ -333,7 +333,7 @@ function GenerateItem({ part, onReady }: { part: ExamItemPart; onReady: (g: McGr
         A new practice {part === "lezen" ? "text" : "fragment"}
       </h2>
       <p className="exam-muted">Written by your AI at A2, with words you know.</p>
-      <Button onClick={() => gen.mutate()} disabled={gen.isPending}>
+      <Button onClick={() => gen.mutate()} busy={gen.isPending}>
         <Sparkles size={16} aria-hidden />{" "}
         {gen.isPending ? "Writing…" : "Generate a new practice text"}
       </Button>

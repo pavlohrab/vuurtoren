@@ -1980,7 +1980,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           <Button
             size="sm"
             variant="secondary"
-            disabled={reading.isFetching}
+            busy={reading.isFetching}
             onClick={() => void reading.refetch()}
           >
             Try word help again
@@ -2195,7 +2195,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       {book ? null : (
         <div className="scroll-end">
           {/* Only this ends the text: a fling to the bottom does not. */}
-          <Button variant="primary" disabled={finishing} onClick={() => void session.finishFlow()}>
+          <Button variant="primary" busy={finishing} onClick={() => void session.finishFlow()}>
             Finish
           </Button>
         </div>

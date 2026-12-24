@@ -314,7 +314,7 @@ describe("Practice start view", () => {
     // Pressed before the check is done, which takes a second here.
     const start = await screen.findByRole("button", { name: "Start, 1 word" });
     await userEvent.setup().click(start);
-    expect(start).toBeDisabled();
+    expect(start).toHaveAttribute("aria-disabled", "true");
     expect(start.querySelector(".k-spinner")).not.toBeNull();
     await place("1 of 1");
     look.disconnect();

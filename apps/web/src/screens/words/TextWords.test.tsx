@@ -254,7 +254,10 @@ describe("TextWords page", () => {
     await screen.findByText("vertrekken");
     await userEvent.click(screen.getByRole("button", { name: "Apply 3 actions" }));
     expect(await screen.findByText("Applying 1 of 3: vertrekken")).toBeVisible();
-    expect(screen.getByRole("button", { name: /Applying/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Applying/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     release();
     expect(await screen.findByText(/1 added to/)).toBeVisible();
   });

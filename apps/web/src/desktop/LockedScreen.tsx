@@ -45,7 +45,7 @@ export function LockedScreen({
               Try again
             </Button>
             <Button
-              disabled={busy}
+              busy={busy}
               onClick={() => {
                 setBusy(true);
                 void onOpenAnyway().finally(() => setBusy(false));

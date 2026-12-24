@@ -235,7 +235,7 @@ export function StopSyncing({
           </p>
         ) : null}
         <div className="row">
-          <Button variant="primary" onClick={() => stop.mutate()} disabled={stop.isPending}>
+          <Button variant="primary" onClick={() => stop.mutate()} busy={stop.isPending}>
             {stop.isPending ? <Spinner label="Stopping" /> : null}
             {stop.isPending ? "Stopping…" : "Stop syncing"}
           </Button>
@@ -277,7 +277,7 @@ function Unlock({ account }: { account: string }) {
         shown={shown}
         onShown={setShown}
       />
-      <Button type="submit" variant="primary" disabled={!secret.trim() || unlock.isPending}>
+      <Button type="submit" variant="primary" busy={unlock.isPending} disabled={!secret.trim()}>
         {unlock.isPending ? <Spinner label="Unlocking" /> : null}
         Unlock sync
       </Button>

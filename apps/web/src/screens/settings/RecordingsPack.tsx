@@ -18,6 +18,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readLocal } from "../../storage/local.js";
 import { ownVoiceInUse } from "../../platform/ownVoice.js";
+import { useProgressFocus } from "./useProgressFocus.js";
 
 /** The same choice as the dictionary's: "1" allows mobile data for the language data. */
 const MOBILE_DATA_KEY = "vuurtoren-packs-mobile-data";
@@ -55,7 +56,7 @@ export function VoiceTest({ rate }: { rate: number }) {
   return (
     <div className="stack" style={{ gap: 6, marginTop: 12 }}>
       <div className="row">
-        <Button onClick={() => void test()} disabled={busy}>
+        <Button onClick={() => void test()} busy={busy}>
           Test the voice
         </Button>
       </div>
@@ -118,6 +119,7 @@ export function RecordingsPack({
     enabled: autoStart && !!dictionary,
     refetchInterval: (q) => (autoStart && !q.state.data?.installed ? 2000 : false),
   });
+  const focus = useProgressFocus();
   const started = useRef(false);
   const dictReady = !dictionary || dict.data?.installed === true;
   const missing = !!status.data && !status.data.installed && !status.data.downloading;
@@ -161,13 +163,13 @@ export function RecordingsPack({
             </p>
           ) : null}
           <div className="row">
-            <Button variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            <Button variant="ghost" onClick={() => remove.mutate()} busy={remove.isPending}>
               Remove the recordings
             </Button>
           </div>
         </>
       ) : busy ? (
-        <div role="status" className="stack" style={{ gap: 4 }}>
+        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={focus.progress}>
           <span>
             {received > 0
               ? `Downloading the recordings: ${formatBytes(received)} of ${size}`
@@ -197,7 +199,12 @@ export function RecordingsPack({
             </p>
           ) : null}
           <div className="row">
-            <Button onClick={() => install.mutate()}>
+            <Button
+              onClick={() => {
+                focus.pressed();
+                install.mutate();
+              }}
+            >
               {received > 0
                 ? `Go on with the download (${formatBytes(received)} of ${size})`
                 : ask

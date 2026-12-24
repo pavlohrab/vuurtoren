@@ -144,7 +144,12 @@ export function DataSettings() {
           <Button data-dialog-cancel="" onClick={() => setPending(null)}>
             Cancel
           </Button>
-          <Button variant="danger" onClick={() => void restore()} disabled={busy || !status.data}>
+          <Button
+            variant="danger"
+            onClick={() => void restore()}
+            busy={busy}
+            disabled={!status.data}
+          >
             Replace
           </Button>
         </div>

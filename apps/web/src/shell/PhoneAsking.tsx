@@ -38,12 +38,12 @@ export function PhoneAsking() {
       description={`${ask.name}, on your Wi-Fi. Is this your phone? It gets your data and the key to it.`}
     >
       <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
-        <Button disabled={reply.isPending} onClick={() => reply.mutate({ id: ask.id, yes: false })}>
+        <Button busy={reply.isPending} onClick={() => reply.mutate({ id: ask.id, yes: false })}>
           No
         </Button>
         <Button
           variant="primary"
-          disabled={reply.isPending}
+          busy={reply.isPending}
           onClick={() => reply.mutate({ id: ask.id, yes: true })}
         >
           Yes, it&apos;s mine
