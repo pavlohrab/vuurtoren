@@ -16,9 +16,9 @@ for (const w of WIDTHS) {
     await expect(page.locator("#content h1").first()).toBeVisible();
     expect(await types(page)).toEqual([]);
     if (w === 1440) {
-      // The list is computers only; a search keystroke replaces the URL.
-      await page.goto("/words/all?layout=list&demo");
-      const search = page.getByRole("searchbox", { name: "Search" });
+      // A search keystroke replaces the URL.
+      await page.goto("/words?demo");
+      const search = page.getByRole("searchbox", { name: "Search all words or meanings" });
       await expect(search).toBeVisible({ timeout: 20000 });
       await search.fill("huis");
       await expect(page).toHaveURL(/q=huis/);

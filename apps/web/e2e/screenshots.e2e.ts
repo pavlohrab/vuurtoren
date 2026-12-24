@@ -46,7 +46,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Words");
-      await expect(page.getByRole("table")).toBeVisible();
+      await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
     },
   },
   {

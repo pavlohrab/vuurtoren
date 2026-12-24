@@ -707,13 +707,13 @@ test("I13 E6: with Movement off a finished text fades and no cover is lifted (14
 test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=all&demo");
-  await expect(page.locator(".words-row").first()).toBeVisible({ timeout: 20000 });
+  await page.goto("/words?group=none&demo");
+  await expect(page.locator(".wl-row").first()).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   await page.getByRole("searchbox").fill("huis");
-  await expect(page.locator(".words-table tbody")).not.toHaveAttribute("data-first");
-  await expect(page.locator(".words-row").first()).toBeVisible();
-  expect(await animationsOn(page, ".words-row")).toBe(0);
+  await expect(page.locator(".wl-rows")).not.toHaveAttribute("data-first");
+  await expect(page.locator(".wl-row").first()).toBeVisible();
+  expect(await animationsOn(page, ".wl-row")).toBe(0);
 });
 
 /**
@@ -839,15 +839,15 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=learning&demo");
-  const rows = page.locator(".words-row");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
+  const rows = page.locator(".wl-row");
   await expect(rows.nth(1)).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   const row = rows.first();
-  const key = await row.getAttribute("data-leave-key");
-  await row.click();
-  const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
-  await holdNext(page, ".words-table", 60, () =>
+  const key = await row.getAttribute("data-key");
+  await row.locator(".wl-open").click();
+  const leaving = page.locator(`.wl-row[data-key="${key}"]`);
+  await holdNext(page, ".wl-rows", 60, () =>
     page.getByRole("button", { name: "I know it" }).click(),
   );
   expect(await fadingOn(leaving)).toBeGreaterThan(0);
@@ -857,9 +857,9 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   await expect(leaving).toHaveCount(0);
   // A filter: the list changes, nothing animates.
   await finishAll(page);
-  await page.goto("/words/all?group=none&state=learning&demo");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
   await expect(rows.first()).toBeVisible();
-  await page.getByRole("button", { name: /Remove filter Showing: Learning/ }).click();
+  await page.getByRole("button", { name: /^All / }).click();
   await expect(page).not.toHaveURL(/state=learning/);
   await expect(rows.first()).toBeVisible();
   expect(
@@ -870,7 +870,7 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
           .filter(
             (a) =>
               a.playState === "running" &&
-              !!(a.effect as KeyframeEffect).target?.closest(".words-table"),
+              !!(a.effect as KeyframeEffect).target?.closest(".wl-rows"),
           ).length,
     ),
   ).toBe(0);

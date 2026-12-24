@@ -226,8 +226,8 @@ for (const size of SIZES) {
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
-      // The top bar on a page that has one: Library has none.
-      await page.goto("/words?demo");
+      // The top bar on a page that has one: Library and Words have none.
+      await page.goto("/practice?demo");
       await expect(page.locator(".topbar")).toBeVisible();
       expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
       await page.goto("/library?demo");
@@ -428,13 +428,11 @@ for (const size of SIZES) {
       // From feedback: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await page.goto("/words/all?state=learning&layout=list");
-      const gloss = page
-        .locator(".words-table td.words-gloss, .words-table td:nth-child(3)")
-        .first();
+      await page.goto("/words?state=learning");
+      const gloss = page.locator(".wl-row .wl-text > span").first();
       await expect(gloss).toBeVisible();
-      await gloss.evaluate((td) => {
-        td.textContent =
+      await gloss.evaluate((el) => {
+        el.textContent =
           "to look up; to be surprised, to be taken aback; to look up to someone; " +
           "verwonderingsuitdrukkingsmogelijkheden";
       });
@@ -442,9 +440,7 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      // The phone shows the word and its meaning; the other columns are hidden.
-      const lastCell = page.locator(".words-table tbody tr").first().locator("td:visible").last();
-      const box = (await lastCell.boundingBox())!;
+      const box = (await page.locator(".wl-row .wl-state").first().boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
     });
 
@@ -455,14 +451,10 @@ for (const size of SIZES) {
       await expect(page.getByText("Demo data")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
       await nav.getByRole("link", { name: /^Words/ }).click();
-      // The day's cards and the level ring only; the lists stay on the computer.
-      await expect(page.locator(".due-today")).toBeVisible();
-      const ring = page.getByRole("link", { name: /^Your level/ });
-      await expect(ring).toBeVisible();
-      await expect(ring).toContainText(/\d+ met while reading/);
-      await expect(page.getByRole("heading", { name: "Your words" })).toHaveCount(0);
-      await expect(page.getByRole("radio", { name: /^(Learning|Known)/ })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
+      // The demo's words are in Anki: the head says so, and the list is under it.
+      await expect(page.getByText(/^You study your cards in Anki\./)).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Check your level/ })).toBeVisible();
+      await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
@@ -665,23 +657,16 @@ for (const size of SIZES) {
     }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await page.goto("/words/all?layout=search");
-      const row = page
-        .locator(".words-table tbody tr:not(.words-group)")
-        .first()
-        .locator("td:visible")
-        .last();
-      const shell = page.locator(".shell");
+      await page.goto("/words");
+      const row = page.locator(".wl-row .wl-open").first();
+      const sheet = page.locator(".k-sheet");
       for (let i = 0; i < 2; i++) {
         await row.tap();
-        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await expect(sheet, `tap ${i + 1}`).toBeVisible();
         await page.waitForTimeout(300);
-        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
-          "data-inspector",
-          "open",
-        );
-        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
-        await expect(shell).toHaveAttribute("data-inspector", "closed");
+        await expect(sheet, `tap ${i + 1}, a moment later`).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveCount(0);
       }
     });
 
@@ -695,7 +680,7 @@ for (const size of SIZES) {
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: /^Words/ })
         .click();
-      await page.getByRole("link", { name: /Your level/ }).click();
+      await page.getByRole("link", { name: /^Check your level/ }).click();
       const card = page.getByRole("group", { name: /Swipe right/ });
       await expect(card).toBeVisible();
       await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
@@ -746,16 +731,14 @@ for (const size of SIZES) {
       expect(await word()).toBe(second);
     });
 
-    test("the level ring opens Check your level on its level, its chip in view", async ({
-      page,
-    }) => {
+    test("Check your level opens the cards on its level, its chip in view", async ({ page }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await page
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: /^Words/ })
         .click();
-      await page.getByRole("link", { name: /^Your level/ }).click();
+      await page.getByRole("link", { name: /^Check your level/ }).click();
       const chips = page.getByRole("radiogroup", { name: "Which words" });
       const level = chips.locator('[aria-checked="true"]');
       await expect(level).toHaveText(/^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/);
@@ -778,33 +761,27 @@ for (const size of SIZES) {
           return chip.x >= row.x - 1 && chip.x + chip.width <= row.x + row.width + 1;
         })
         .toBe(true);
-      // Cards only on the phone: no Cards/List switch.
-      await expect(page.getByRole("group", { name: "Show your words as" })).toHaveCount(0);
-      await page.goto("/words/all?layout=list");
-      await expect(page.getByRole("group", { name: /Swipe right/ })).toBeVisible();
-      await expect(page.locator(".words-table")).toHaveCount(0);
-      // Find a word still opens the list with its search.
+      // Find a word opens the list with its search.
       await page.getByRole("button", { name: "Find a word" }).click();
-      await expect(page.getByLabel("Search")).toBeFocused();
+      await expect(page.getByRole("searchbox", { name: "Search your words" })).toBeFocused();
     });
 
-    test("with Vuurtoren's own cards, Words is Today's cards and the ring", async ({ page }) => {
+    test("with Vuurtoren's own cards, Words has Review and Check your level", async ({ page }) => {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
       await finishOnboarding(page);
       // Onboarding ends in the reader, which has no tab bar.
       await page.goto("/words");
-      await expect(page.locator(".due-today").getByRole("link", { name: "Start" })).toBeVisible();
-      await expect(page.getByRole("link", { name: /^Your level/ })).toBeVisible();
-      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
+      await expect(page.locator("#content").getByRole("link", { name: /^Review / })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Check your level/ })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
       await shot(page, SHOTS, `words-home-native-${size.width}`);
-      await page.getByRole("link", { name: /^Your level/ }).click();
-      await expect(page.getByText(/^\d+ words? left in A1 · 1–500$/)).toBeVisible();
-      await expect(page.getByRole("radio", { name: "A1 · 1–500", checked: true })).toBeInViewport({
+      await page.getByRole("link", { name: /^Check your level/ }).click();
+      await expect(page.getByText(/^[\d,]+ words? to go$/)).toHaveCount(1);
+      await expect(page.getByRole("radio", { name: "A1 1 to 500", checked: true })).toBeInViewport({
         ratio: 1,
       });
       await shot(page, SHOTS, `words-level-native-${size.width}`);

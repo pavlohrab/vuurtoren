@@ -1,7 +1,7 @@
-/** The new page Words, at /words?next=1, on the demo's data. */
+/** The page Words, on the demo's data. */
 import { expect, type Page, test } from "@playwright/test";
 
-const OWN_CARDS = "/words?next=1&demo&day=normal";
+const OWN_CARDS = "/words?demo&day=normal";
 
 test("a phone: the goal, Review and Sort, and the goal opens Progress", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
@@ -33,7 +33,7 @@ test("360 px and 200% text: nothing reaches past the page", async ({ page }) => 
 });
 
 test("words in Anki: one line, and no goal, Review or Sort", async ({ page }) => {
-  await page.goto("/words?next=1&demo");
+  await page.goto("/words?demo");
   await expect(
     page.getByText("You study your cards in Anki. Words you add go to your Anki deck."),
   ).toBeVisible({ timeout: 20000 });

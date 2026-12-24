@@ -1,7 +1,7 @@
-/** Words on a computer, at /words?next=1: the columns, the card beside the list, and the keys. */
+/** Words on a computer,: the columns, the card beside the list, and the keys. */
 import { expect, type Page, test } from "@playwright/test";
 
-const PAGE = "/words?next=1&demo&day=normal&group=none";
+const PAGE = "/words?demo&day=normal&group=none";
 const MANY = `${PAGE}&many=12000`;
 const rows = (page: Page) => page.locator(".wl-row");
 const chosen = (page: Page) => page.locator(".wl-row[data-on]");

@@ -121,19 +121,18 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await expect(head).toHaveText("staan");
 });
 
-test("Words on a computer: the Inbox (folders, the words, the chosen word)", async ({ page }) => {
+test("Words on a computer: Review, the words, and the card of the chosen one", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
   await page.getByRole("link", { name: "Words" }).first().click();
-  await expect(page).toHaveURL(/\/words\/all\?layout=list/);
-  const rail = page.getByRole("navigation", { name: "Your words" });
-  await expect(rail.getByRole("link", { name: "Start" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "All words" })).toBeVisible();
-  const pane = page.getByRole("complementary", { name: "The chosen word" });
-  await expect(pane.getByRole("button", { name: "Open word details" })).toBeVisible();
+  await expect(page).toHaveURL(/\/words$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
+  await expect(page.locator("#content").getByRole("link", { name: /^Review / })).toBeVisible();
+  await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
+  await expect(page.locator(".wp-card").getByRole("tab", { name: "Your card" })).toBeVisible();
   // The three columns fit: nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
