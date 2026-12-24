@@ -227,10 +227,14 @@ for (const size of SIZES) {
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
-      // The top bar on a page that has one: Library and Words have none.
-      await page.goto("/practice?demo");
+      // The top bar on an address that has no page: the pages of the menu have none.
+      await page.goto("/nowhere?demo");
       await expect(page.locator(".topbar")).toBeVisible();
-      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
+      expect(await overflowing(page, ".topbar *")).toEqual([]);
+      await page.goto("/practice?demo");
+      await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      await expect(page.locator(".topbar")).toHaveCount(0);
+      expect(await overflowing(page, ".k-pagehead *")).toEqual([]);
       await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();

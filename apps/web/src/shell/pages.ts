@@ -34,6 +34,7 @@ const MOVED: readonly string[] = [
   TEXT_WORDS,
   "/words",
   "/words/sort",
+  "/practice",
   "/progress",
   "/route",
   "/settings",
