@@ -6,16 +6,17 @@ alone. On Android this works offline too. To look up words offline, download the
 
 To read your own texts on an Android phone, connect it to your computer or to a Vuurtoren server. The
 phone then gets the texts you added on the computer, and you can also add new ones on the phone. On
-an iPhone you can't add texts.
+an iPhone you can't add texts, and the ones from your computer come to it only through your own
+server.
 
 ## What works where
 
-| What you want to do                                    | Android alone | Android with your computer                             | Android with a Vuurtoren server | iPhone or iPad       |
-| ------------------------------------------------------ | ------------- | ------------------------------------------------------ | ------------------------------- | -------------------- |
-| Read the app's stories or texts already on the phone   | Yes           | Yes                                                    | Yes                             | Yes                  |
-| Do your lessons, review your cards, read about grammar | Yes           | Yes                                                    | Yes                             | Yes                  |
-| Get a new text from your computer                      | No            | On the same Wi-Fi                                      | When both can reach the server  | With your own server |
-| Add a new text on your phone                           | No            | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                             | No                   |
+| What you want to do                                    | Phone alone | Android with your computer                             | Android with a Vuurtoren server |
+| ------------------------------------------------------ | ----------- | ------------------------------------------------------ | ------------------------------- |
+| Read the app's stories or texts already on the phone   | Yes         | Yes                                                    | Yes                             |
+| Do your lessons, review your cards, read about grammar | Yes         | Yes                                                    | Yes                             |
+| Get a new text from your computer                      | No          | On the same Wi-Fi                                      | When both can reach the server  |
+| Add a new text on your phone                           | No          | On the same Wi-Fi, with Vuurtoren open on the computer | Yes                             |
 
 With a server or your computer, **Add text → Photo → Scan pages** scans printed pages with Google's
 scanner. The photos go to that server or computer, which reads the text and then deletes them. They
@@ -30,7 +31,9 @@ The voice recordings are an optional download of about 230 MB on Android. Get th
 Reading → Recordings on this phone**. Without them the app can use your phone's Dutch voice, if one is
 installed.
 
-## Connect an Android phone to your computer
+## Connect it to your computer
+
+This works with an Android phone.
 
 1. On the computer, open **Settings → Your devices → Connect a phone** and press **Show the QR
    code**.
