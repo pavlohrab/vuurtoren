@@ -47,36 +47,29 @@ the Home Screen.
 
 ## The first start
 
-Vuurtoren opens with a short story about the lighthouses on the Dutch coast. Press **Skip** to go
-straight to the questions.
+Vuurtoren opens with a short story about the lighthouses on the Dutch coast. Then it asks a few
+questions.
 
 **Do you use Anki?** If you say **No**, Vuurtoren keeps your words and your reviews itself, and you
-don't need anything else.
+don't need anything else. If you say **Yes** on a computer, you can move your decks into Vuurtoren
+with their review history, or keep using Anki next to it. For both, keep Anki open with the
+[AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`). If you keep
+using Anki, you review there, and Vuurtoren has no daily lessons. On a phone you bring your Anki
+cards in as a deck file.
 
-If you say **Yes** on a computer, you can move your decks into Vuurtoren with their review history,
-or keep using Anki next to it. If you keep using Anki, you review there, and Vuurtoren has no daily
-lessons. For both, keep Anki open with the
-[AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`). On an Android
-phone you bring your Anki cards in as a deck file.
+**How much Dutch do you know?** If you are not sure, press **Check my level with 20 words**.
 
-On a phone, Vuurtoren also asks you to connect it to your computer or your server. You can say
-**Not now** and do it later in **Settings → Your devices**.
+**How many minutes a day do you want to study at most?** It starts at 20, and reading is not
+counted. You can change it later in **Settings → Cards and new words → Minutes a day, at most**.
 
-**How much Dutch do you know?** Choose the answer that fits you. If you are not sure, press **Check
-my level with 20 words**.
+**Start with the most common words?** With **Yes** you get 10 new words on the first day. With **Not
+now** you learn the words you save while you read.
 
-**How many minutes a day do you want to study at most?** It starts at 20, and reading is not counted.
-You can change it later in **Settings → Cards and new words → Minutes a day, at most**.
-
-**Start with the most common words?** With **Yes** you get 10 new words on the first day. With
-**Not now** you learn only the words you save while you read. This question and the one about
-minutes are not there if you keep using Anki.
-
-Then press **Open Today**. A short tour shows you around, and you can press **Skip the tour**.
+An Android phone also asks you to connect it to your computer or your server, which it needs to
+read new texts. You can say **Not now** and do it later in **Settings → Your devices**.
 
 If you already use Vuurtoren on another device, press **I already use Vuurtoren on another device**
-under the first question. The words and settings of that device then come to this one. See
-[Sync](sync.md).
+under the first question. The words of that device then come to this one. See [Sync](sync.md).
 
 ## Use it on more devices
 
