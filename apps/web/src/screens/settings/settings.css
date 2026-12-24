@@ -279,8 +279,8 @@
 }
 .server-status-row {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
-  gap: var(--s-3);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
   padding: 10px var(--s-1);
   border-bottom: 1px solid var(--hairline);
   font-size: 14px;
@@ -293,6 +293,7 @@
 }
 .server-status-row dd {
   margin: 0;
+  padding-left: 18px;
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
@@ -314,15 +315,6 @@
 }
 .server-status-row[data-tone="error"] dd {
   color: var(--danger);
-}
-@media (max-width: 599px) {
-  .server-status-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .server-status-row dd {
-    padding-left: 18px;
-  }
 }
 
 /* Settings → AI settings model picker (ModelPicker.tsx) */
@@ -851,4 +843,10 @@
 .server-status .k-disclosure-body > .server-status-list {
   margin-top: 0;
   padding-top: 0;
+}
+
+/* A long hint wraps beside its fold's name, and goes below it only when there is no room. */
+.settings-fold > summary .k-disclosure-hint {
+  flex: 1 1 12ch;
+  min-width: 0;
 }
