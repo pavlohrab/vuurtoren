@@ -62,7 +62,9 @@ export interface LessonInput {
   beginner?: boolean;
   /**
    * For a learner at A1: a word that has nothing at its open rung is asked for its meaning before it
-   * is typed, among words of every sort when its own has too few.
+   * is typed, among words of every sort when its own has too few. A word whose sentences are too
+   * short to build with, as "de" or "ik", gets its meaning again until the learner is at A2 or a
+   * longer sentence comes.
    */
   meaningFirst?: boolean | undefined;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
