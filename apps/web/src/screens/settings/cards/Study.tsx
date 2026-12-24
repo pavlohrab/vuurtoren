@@ -32,7 +32,7 @@ export function CardsCount() {
         <p>No cards yet. Add words while you read, or import a deck.</p>
       ) : decks.data && words.data && today.data ? (
         <p>{line(words.data.known, words.data.learning, due)}</p>
-      ) : (
+      ) : decks.isError || words.isError || today.isError ? null : (
         <p style={{ visibility: "hidden" }}>{line(0, 0, 0)}</p>
       )}
     </div>
@@ -43,11 +43,12 @@ export function CardsCount() {
 const failed = (save: ReturnType<typeof useOwnSaves>["save"]) =>
   save.status === "error" ? <SavedNote status="error" error={save.error} /> : null;
 
-/** Until the settings are read, a row keeps its room, unseen. */
+/** While the settings are being read, a row keeps its room, unseen. */
 const unread = { visibility: "hidden" } as const;
 
 export function DaysInARow() {
-  const { form, set, save } = useOwnSaves();
+  const { form, pending, set, save } = useOwnSaves();
+  if (!form && !pending) return null;
   return (
     <div data-setting="daysInARow" style={form ? undefined : unread}>
       <SettingRow
@@ -72,7 +73,8 @@ const SIZES = [5, 10, 15, 20] as const;
 const SIZE_OPTIONS = SIZES.map((n) => ({ value: String(n), label: String(n) }));
 
 function LessonSize() {
-  const { form, set, save } = useOwnSaves();
+  const { form, pending, set, save } = useOwnSaves();
+  if (!form && !pending) return null;
   return (
     <div data-setting="lessonSize" style={form ? undefined : unread}>
       <SettingRow

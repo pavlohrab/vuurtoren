@@ -33,9 +33,9 @@ export function MinutesPerDay() {
     );
     setDraft((d) => (d === minutesPerDay ? null : d));
   });
-  // Until both are read the slider keeps its room, unseen, so nothing below moves.
+  // While they are being read the slider keeps its room, unseen, so nothing below moves.
   if (!settings.data || profile.data === undefined)
-    return (
+    return settings.isError || profile.isError ? null : (
       <div style={{ visibility: "hidden" }}>
         <MinutesSlider
           value={MINUTES[1]!}
