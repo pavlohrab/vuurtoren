@@ -284,6 +284,31 @@ describe("the feedback button", () => {
     expect(panel).not.toBeInTheDocument();
   });
 
+  it("Esc twice at once closes the drawing and then the sheet, and the drawing still goes", async () => {
+    camera.shot = new Blob(["x"], { type: "image/jpeg" });
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1 }));
+    HTMLCanvasElement.prototype.getContext = () => null;
+    // A browser makes the picture later, not at once.
+    let made: BlobCallback = () => undefined;
+    HTMLCanvasElement.prototype.toBlob = (done: BlobCallback) => (made = done);
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "Hi");
+    const draw = await within(panel).findByRole("button", { name: "Draw on it" });
+    await user.click(draw);
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Draw on the picture" })).toBeNull();
+    expect(draw).toHaveFocus();
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    made(new Blob(["a drawing"], { type: "image/jpeg" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    expect((sent[0]!.get("screenshot") as Blob).size).toBe("a drawing".length);
+
+    const again = await reopen(user);
+    await user.click(await within(again).findByRole("button", { name: "Draw on it" }));
+    await user.keyboard("{Escape}{Escape}");
+    expect(again).not.toBeInTheDocument();
+  }, 15_000);
+
   const messageBox = (panel: HTMLElement) =>
     within(panel).getByRole("textbox", { name: "What happened?" });
   it("an error that came after the sheet was drawn does not go unshown", async () => {
@@ -329,6 +354,32 @@ describe("the feedback button", () => {
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
     await screen.findByText("Sent. Thank you.");
     expect(messageBox(await reopen(user))).toHaveValue("");
+  }, 15_000);
+
+  it("a message taken back while another is typed waits until that one has gone", async () => {
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "First");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    const second = await reopen(user);
+    await user.type(messageBox(second), "Second");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(messageBox(second)).toHaveValue("Second");
+    await user.click(within(second).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    expect(JSON.parse(String(sent[0]!.get("report"))).text).toBe("Second");
+    expect(messageBox(await reopen(user))).toHaveValue("First");
+  }, 15_000);
+
+  it("a message taken back over an empty sheet stands in it", async () => {
+    const { user, panel } = await openSheet();
+    await user.type(messageBox(panel), "First");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await reopen(user);
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    const now = screen.getByRole("dialog", { name: /feedback/i });
+    expect(messageBox(now)).toHaveValue("First");
+    await user.click(within(now).getByRole("button", { name: "Close" }));
+    expect(messageBox(await reopen(user))).toHaveValue("First");
   }, 15_000);
 
   it("a send that was refused keeps the message", async () => {

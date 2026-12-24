@@ -115,12 +115,19 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     /** Opened over a text: the facts about it may go along. */
     overText: boolean;
     draft: Draft | null;
+    /** Counts the messages that came back into the open sheet, which begins anew with each. */
+    back?: number;
   } | null>(null);
   // Kept while the app runs: closing the sheet, Undo or a failed send loses no message.
   const draft = useRef<Draft | null>(null);
-  const keepDraft = useCallback((d: Draft | null) => {
+  /** The sheet that is open holds nothing yet, not even a recording under way. */
+  const empty = useRef(true);
+  const keepDraft = useCallback((d: Draft | null, nothing: boolean) => {
     draft.current = d;
+    empty.current = nothing;
   }, []);
+  /** Messages that came back while another one was typed: each waits for an empty sheet. */
+  const waiting = useRef<Draft[]>([]);
   const [unread, setUnread] = useState(() => savedReplies().filter((r) => !r.read).length);
   const [talk, setTalk] = useState<Message[]>(() => conversation());
   const showTab = useFeedbackTab();
@@ -138,6 +145,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       // the sheet are left out of it), and shows up when it's ready.
       const coming = new Promise<void>((ok) => setTimeout(ok, 150)).then(() => screenshot());
       setTalk(conversation());
+      draft.current ??= waiting.current.shift() ?? null;
       setState({
         shot: null,
         taking: true,
@@ -235,6 +243,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       ) : null}
       {state ? (
         <FeedbackForm
+          key={state.back}
           phone={phone}
           shot={state.shot}
           taking={state.taking}
@@ -260,7 +269,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             draft.current = null;
             // Not over a message that was begun since.
             const back = () => {
-              draft.current ??= unsent;
+              if (draft.current || (openNow.current && !empty.current)) {
+                waiting.current.push(unsent);
+                return;
+              }
+              draft.current = unsent;
+              setState((s) => s && { ...s, draft: unsent, back: (s.back ?? 0) + 1 });
             };
             let undone = false;
             toast("Sending…", undefined, {
@@ -306,7 +320,8 @@ function FeedbackForm({
   overText: boolean;
   /** The message as it was left, when it has not gone yet. */
   draft: Draft | null;
-  onDraft: (d: Draft | null) => void;
+  /** `nothing`: no message and no recording under way. */
+  onDraft: (d: Draft | null, nothing: boolean) => void;
   error?: string;
   unread: number;
   messages: Message[];
@@ -337,7 +352,10 @@ function FeedbackForm({
   const [withReading, setWithReading] = useState(draft?.withReading ?? true);
   const [name, setName] = useState(feedbackName);
   const [voice, setVoice] = useState<Blob | null>(draft?.voice ?? null);
+  const [recording, setRecording] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  /** The browser makes the drawn picture after the drawing has closed: Send waits for it. */
+  const lastDrawn = useRef<Promise<Blob | null> | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const kind = currentDevice().kind;
   const pictureUrl = useObjectUrl(
@@ -352,10 +370,14 @@ function FeedbackForm({
     () => ({ text, voice, withErrors, withLog, withReading, noScreen: chosen === "none" }),
     [text, voice, withErrors, withLog, withReading, chosen],
   );
-  useEffect(() => onDraft(now.text.trim() || now.voice ? now : null), [now, onDraft]);
+  useEffect(() => {
+    const said = !!now.text.trim() || !!now.voice;
+    onDraft(said ? now : null, !said && !recording);
+  }, [now, recording, onDraft]);
 
   // The sheet takes the focus, for the keyboard and a screen reader, and gives it back.
   const sheet = useRef<HTMLElement>(null);
+  const drawOn = useRef<HTMLButtonElement>(null);
   const before = useRef<Element | null>(null);
   useEffect(() => {
     before.current = document.activeElement;
@@ -442,7 +464,8 @@ function FeedbackForm({
         // Sent before the picture was ready: it waits for it.
         // A picture still on its way after 4 s isn't waited for: the report goes without it.
         const screenshot = window_
-          ? (drawn ??
+          ? ((await lastDrawn.current) ??
+            drawn ??
             (await Promise.race([
               shotPromise,
               new Promise<null>((ok) => setTimeout(() => ok(null), SHOT_WAIT_MS)),
@@ -570,7 +593,7 @@ function FeedbackForm({
       )}
       {mode === "window" && pictureUrl ? (
         <div className="fb-shot-tools">
-          <Button size="sm" variant="ghost" onClick={() => setDrawing(true)}>
+          <Button ref={drawOn} size="sm" variant="ghost" onClick={() => setDrawing(true)}>
             Draw on it
           </Button>
           {!phone ? (
@@ -607,6 +630,7 @@ function FeedbackForm({
       <VoiceNote
         voice={voice}
         onVoice={setVoice}
+        onRecording={setRecording}
         render={(mic, status) => (
           <>
             {status ? <div className="fb-rec">{status}</div> : null}
@@ -662,9 +686,12 @@ function FeedbackForm({
       {drawing && picture ? (
         <DrawOn
           picture={picture}
-          onDone={(b) => {
+          onDone={(coming) => {
             setDrawing(false);
-            if (b) setDrawn(b);
+            drawOn.current?.focus({ preventScroll: true });
+            if (!coming) return;
+            lastDrawn.current = coming;
+            void coming.then((b) => b && setDrawn(b));
           }}
         />
       ) : null}
@@ -748,10 +775,12 @@ function Thread({ messages, unread }: { messages: Message[]; unread: number }) {
 function VoiceNote({
   voice,
   onVoice,
+  onRecording,
   render,
 }: {
   voice: Blob | null;
   onVoice: (b: Blob | null) => void;
+  onRecording: (on: boolean) => void;
   /** Lays out the mic button (in the compose row) and what's going on (above it). */
   render: (mic: ReactNode, status: ReactNode) => ReactNode;
 }) {
@@ -776,6 +805,7 @@ function VoiceNote({
     return () => cancelAnimationFrame(raf);
   }, [on]);
   useEffect(() => () => rec.current?.cancel(), []);
+  useEffect(() => onRecording(on), [on, onRecording]);
 
   const stop = async () => {
     const r = rec.current;
@@ -887,13 +917,20 @@ function PointAtIt({ onPick, onCancel }: { onPick: (el: Element) => void; onCanc
  * Draw on the screenshot with a finger or the mouse: red lines. A bar on top says what this is,
  * with Cancel and Done; Esc is Done (it keeps what was drawn), and only closes the drawing.
  */
-function DrawOn({ picture, onDone }: { picture: Blob; onDone: (b: Blob | null) => void }) {
+function DrawOn({
+  picture,
+  onDone,
+}: {
+  picture: Blob;
+  /** Closes it at once: the picture may still be on its way. Null for Cancel. */
+  onDone: (coming: Promise<Blob | null> | null) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
-  const done = useCallback(
-    () => canvas.current?.toBlob((b) => onDone(b), "image/jpeg", 0.85),
-    [onDone],
-  );
+  const done = useCallback(() => {
+    const c = canvas.current;
+    if (c) onDone(new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85)));
+  }, [onDone]);
   useEffect(() => {
     void createImageBitmap(picture).then((img) => {
       const c = canvas.current;
