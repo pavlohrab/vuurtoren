@@ -101,7 +101,7 @@ const STEPS: Step[] = [
     title: "The sentence and its grammar",
     text: "In the next tab there is the sentence grammar (you can also chat with AI to explain it).",
     // The sentence on the card opens its tab, and at a phone's peek the whole card with it.
-    enter: { click: [[".k-wc-pane:not([inert]) .k-wc-sentence"]] },
+    enter: { click: [[".k-wc-pane:not([inert]) .k-wc-sentence", ".k-sheet .k-card-details"]] },
   },
   {
     target: "[aria-label='Reading settings']",
@@ -270,12 +270,16 @@ export function Tour() {
     if (closeCard) shell.setInspectorOpen(false);
     if (click && !(unless && document.querySelector(unless))) {
       // One after another, a moment apart, so each click's effect is on screen for the next.
-      click.forEach((choices, k) =>
-        window.setTimeout(() => {
-          const el = choices.map((c) => visible(c)).find(Boolean);
-          asTourTap(() => (el as HTMLElement | null | undefined)?.click());
-        }, k * 250),
-      );
+      // A card that is still loading has nothing to click yet: ask again for a while.
+      const press = (choices: string[], tries: number) => {
+        if (entered.current !== at) return;
+        const el = choices.map((c) => visible(c)).find(Boolean);
+        if (el) asTourTap(() => (el as HTMLElement).click());
+        // A short window's sheet shows no sentence yet: open the whole card, then ask again.
+        if (tries && (!el || el.matches(".k-card-details")))
+          window.setTimeout(() => press(choices, tries - 1), 250);
+      };
+      click.forEach((choices, k) => window.setTimeout(() => press(choices, 8), k * 250));
     }
   }, [on, at, shell]);
 
@@ -332,7 +336,11 @@ export function Tour() {
         missing = 0;
         // No text on screen: it did not load, or there is none. The tour waits.
         if (!document.querySelector(".k-reader .k-tok")) setOn(false);
-        else next();
+        else if (at + 1 < STEPS.length) setAt(at + 1);
+        else {
+          writeLocal(STATE, "done");
+          setOn(false);
+        }
       } else setSpot(null);
     };
     const first = window.requestAnimationFrame(find);
