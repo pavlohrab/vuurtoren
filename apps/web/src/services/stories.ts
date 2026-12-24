@@ -490,7 +490,7 @@ export function firstStoryFor(level: StoryLevel, covers: readonly StoryCover[]):
 }
 
 /** The level the shelf starts at: the learner's, or the level the check found when it is higher. */
-function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): StoryLevel {
+export function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): StoryLevel {
   const mine = learnerStoryLevel(covers);
   return start && STORY_LEVELS.indexOf(start) > STORY_LEVELS.indexOf(mine) ? start : mine;
 }

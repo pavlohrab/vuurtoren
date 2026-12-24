@@ -9,7 +9,7 @@ import { type CSSProperties, type ReactNode, useEffect } from "react";
 import { Button, NoticeLine, SectionHead } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
-import { nextStory, readStartLevel, storyToStart } from "../../services/stories.js";
+import { nextStory, readStartLevel, shelfLevel, storyToStart } from "../../services/stories.js";
 import type { TextListItem } from "../../services/types.js";
 import { minutesLeft, pickContinue, pickOpened, readShare, readingWpm } from "../../textPages.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
@@ -86,7 +86,13 @@ export function ContinueReading({ main, waiting }: { main: boolean; waiting: boo
       ? (storyToStart(stories.data, readStartLevel()) ?? nextStory(stories.data, readStartLevel()))
       : null;
     // With no story to show the heading stays "Continue reading".
-    if (story) title = texts.data?.length === 0 ? "Your first story" : "A story at your level";
+    if (story)
+      title =
+        texts.data?.length === 0
+          ? "Your first story"
+          : story.level === shelfLevel(stories.data!, readStartLevel())
+            ? "A story at your level"
+            : "Next to read";
     body = story ? (
       <Story story={story} main={main} />
     ) : (

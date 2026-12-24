@@ -277,6 +277,17 @@ describe("Today: Continue reading", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
+  it("a story of another level does not stand under your level", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    for (let c = storyToStart(covers); c; c = storyToStart(covers)) c.textId = "opened";
+    const next = nextStory(covers)!;
+    const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
+    setup({ listTexts: async () => [done], storyShelf: async () => covers });
+    const today = await screen.findByRole("region", { name: "Next to read" });
+    expect(within(today).getByRole("heading", { level: 3, name: next.title })).toBeVisible();
+    expect(screen.queryByText("A story at your level")).toBeNull();
+  });
+
   it("on the first day the story is the first one, with its first line", async () => {
     setup({ listTexts: async () => [] });
     const today = await screen.findByRole("region", { name: "Your first story" });
