@@ -20,6 +20,7 @@
 }
 .sw .word-stack-card {
   border: 2px solid var(--tower, var(--ink-muted));
+  background: var(--sheet);
   box-shadow: none;
   align-items: center;
   justify-content: center;

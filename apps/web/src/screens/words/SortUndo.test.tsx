@@ -254,6 +254,55 @@ describe("Undo through every answer", () => {
     expect(history.location.search).toContain("reading");
   });
 
+  it("after the last Undo the focus is on the card, and after another one on the button", async () => {
+    await setup();
+    await give(2);
+    undoButton().focus();
+    undo();
+    await act(() => wait(20));
+    expect(undoButton()).toHaveFocus();
+    undo();
+    await waitFor(() => expect(undoButton()).toBeDisabled());
+    await waitFor(async () => expect(await card()).toHaveFocus());
+  });
+
+  it("the last word answered by key: the focus is on Undo", async () => {
+    await setup();
+    const n = left.at(-1)!;
+    (await card()).focus();
+    await give(n);
+    await waitFor(() => expect(undoButton()).toHaveFocus());
+  });
+
+  it("the buttons name their keys", async () => {
+    await setup();
+    const keys = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-keyshortcuts");
+    expect([keys("Keep learning"), keys("I know it")]).toEqual(["ArrowLeft", "ArrowRight"]);
+  });
+
+  it.each(["level:0", "level:99"])("an address with %s opens the learner's level", async (pile) => {
+    await setup({ url: `/words/sort?pile=${pile}` });
+    expect(screen.queryByText("All new words are sorted.")).toBeNull();
+    expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/^(A1|A2|B1|B2)$/);
+  });
+
+  it("no set stands as chosen while the learner's level is not known yet", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const { open, opened } = gate();
+    const goal = services.wordsGoal;
+    services.wordsGoal = async () => {
+      await opened;
+      return goal();
+    };
+    const history = createMemoryHistory({ initialEntries: ["/words/sort"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("radio", { name: "Met while reading" });
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    open();
+    expect(await screen.findByRole("radio", { checked: true })).toBeVisible();
+  });
+
   it("with Anki only the unsaved answer", async () => {
     const { log } = await setup({ native: false });
     const words = await give(2);

@@ -205,6 +205,8 @@ export function WordStack({
    */
   const [enter, setEnter] = useState(false);
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
   const alive = useRef(true);
   /** The set on the screen, for an Undo that ends later. */
   const shown = useRef(choice);
@@ -279,6 +281,17 @@ export function WordStack({
   const last = given.at(-1);
   const pending = last && !last.sent ? last : null;
   const canUndo = !!last && (!last.sent || native);
+  /** The button or card that had the focus and goes: the focus moves to the other one. */
+  const leaves = useRef<"undo" | "card" | null>(null);
+  useEffect(() => {
+    const from = leaves.current;
+    if (!from || (from === "undo" ? canUndo : top)) return;
+    const to = from === "undo" ? cardRef.current : undoRef.current;
+    if (!to) return;
+    leaves.current = null;
+    const now = document.activeElement;
+    if (!now || now === document.body || now === undoRef.current) to.focus();
+  });
 
   /** The card is back, in the set where it was answered. */
   const showAgain = (g: Given) => {
@@ -288,6 +301,7 @@ export function WordStack({
     onChoose(g.pile);
   };
   const undo = () => {
+    leaves.current = document.activeElement === undoRef.current ? "undo" : null;
     // Each press takes the answer before, also while that one is being saved.
     const g = givenRef.current.at(-1);
     if (!g || (g.sent && !native)) return;
@@ -334,7 +348,6 @@ export function WordStack({
   // or a quick flick a shorter way, it answers at once and a copy of it flies off, so the card is
   // ready for the next word. A short drag springs back. The hook writes the card's transform and
   // its label's lean itself, so a drag does not render the stack on every move.
-  const cardRef = useRef<HTMLDivElement>(null);
   /** The next card rises: the answer came by a swipe or a button. */
   const riseNext = useRef(false);
   const swipe = useSwipeCard({
@@ -346,6 +359,7 @@ export function WordStack({
     onDecide(dir, via) {
       if (!top || undoing) return;
       riseNext.current = via !== "key";
+      leaves.current = via === "key" ? "card" : null;
       answer(top, dir === "right" ? "known" : "learn");
     },
     // A drag that was captured but ended near where it started is still a tap: the card's own
@@ -472,14 +486,19 @@ export function WordStack({
   return (
     <section className="word-stack" aria-label="Your words, one at a time">
       <div className="word-stack-top">
-        <div ref={chipsRef} className="word-stack-chips" role="radiogroup" aria-label="Which words">
+        <div
+          ref={chipsRef}
+          className="word-stack-chips k-fchips"
+          role="radiogroup"
+          aria-label="Which words"
+        >
           {chips.map((c) => (
             <button
               key={c.id}
               type="button"
               role="radio"
-              aria-checked={choice === c.id}
-              className="word-stack-chip"
+              aria-checked={(picked ?? opened) === c.id}
+              className="k-fchip"
               onClick={() => {
                 setEnter(false);
                 setChoice(c.id);
@@ -585,10 +604,20 @@ export function WordStack({
           </div>
           <div className="word-stack-actions">
             {/* Each button carries the arrow of its swipe, on the side the card goes. */}
-            <Button size="lg" {...button("left")} aria-disabled={done || undefined}>
+            <Button
+              size="lg"
+              {...button("left")}
+              aria-keyshortcuts="ArrowLeft"
+              aria-disabled={done || undefined}
+            >
               <ArrowLeft size={16} className="swipe-arrow" aria-hidden /> Keep learning
             </Button>
-            <Button size="lg" {...button("right")} aria-disabled={done || undefined}>
+            <Button
+              size="lg"
+              {...button("right")}
+              aria-keyshortcuts="ArrowRight"
+              aria-disabled={done || undefined}
+            >
               I know it <ArrowRight size={16} className="swipe-arrow" aria-hidden />
             </Button>
           </div>
@@ -599,6 +628,7 @@ export function WordStack({
         <div className="word-stack-foot">
           {/* It keeps its place with nothing to take back, so the count does not move. */}
           <button
+            ref={undoRef}
             type="button"
             className="k-link word-stack-undo"
             data-idle={!canUndo && !done ? "" : undefined}
