@@ -1,5 +1,14 @@
+import { useRouter } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { createContext, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { SettingsFold } from "./places.js";
 
 /** The fold that the address opens (`?fold=advanced`), or null. */
@@ -24,6 +33,13 @@ export function Fold({
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const named = useContext(OpenFold) === id;
+  // A link to the address that is open already changes nothing in it, but the router loads it.
+  const router = useRouter();
+  const [visit, setVisit] = useState(0);
+  useEffect(() => {
+    if (!named) return;
+    return router.subscribe("onBeforeLoad", () => setVisit((n) => n + 1));
+  }, [named, router]);
   useLayoutEffect(() => {
     const fold = ref.current;
     if (!named || !fold) return;
@@ -42,7 +58,7 @@ export function Fold({
     const timer = setTimeout(stop, SETTLES_MS);
     for (const e of TOUCHED) window.addEventListener(e, stop, { passive: true });
     return stop;
-  }, [named]);
+  }, [named, visit]);
   return (
     <details ref={ref} className="k-disclosure settings-fold">
       <summary>

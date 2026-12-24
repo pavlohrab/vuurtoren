@@ -1,6 +1,6 @@
 /** Cards and new words with words in Anki: the connection, the decks, moving (K1 to K9). */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -87,6 +87,34 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
     await waitFor(() => expect(advanced).toHaveAttribute("open"));
     expect(history.location.href).toContain("fold=advanced");
     expect(await screen.findByLabelText("AnkiConnect key")).toBeVisible();
+  });
+
+  it("the key's path opens Advanced again after a person closed it", async () => {
+    const { user } = setup({
+      ankiStatus: async () => ({ connected: false, state: "needs-key" }),
+    });
+    const summary = await screen.findByText("Advanced", { selector: "summary" });
+    const advanced = summary.closest("details")!;
+    const link = await screen.findByRole("link", {
+      name: "Settings → Cards and new words → Advanced",
+    });
+    await user.click(link);
+    await waitFor(() => expect(advanced).toHaveAttribute("open"));
+    await user.click(summary);
+    expect(advanced).not.toHaveAttribute("open");
+    await user.click(link);
+    await waitFor(() => expect(advanced).toHaveAttribute("open"));
+  });
+
+  it("an address that names a fold opens it each time it is asked for", async () => {
+    const { history } = setup({}, "/settings?section=devices&fold=advanced");
+    const summary = await screen.findByText("Advanced", { selector: "summary" });
+    const advanced = summary.closest("details")!;
+    await waitFor(() => expect(advanced).toHaveAttribute("open"));
+    await userEvent.click(summary);
+    expect(advanced).not.toHaveAttribute("open");
+    act(() => history.push("/settings?section=devices&fold=advanced"));
+    await waitFor(() => expect(advanced).toHaveAttribute("open"));
   });
 
   it("a deck is a switch and its card type and word field open under it", async () => {
