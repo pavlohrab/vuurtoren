@@ -228,6 +228,8 @@ export interface LiveWordsDeps {
   todayWords: () => Promise<{ key: string; due: number }[]>;
   /** The starter word list, for the second meanings it gives a card of their own. */
   starterWords?: () => Promise<StarterWord[]>;
+  /** The common words below the level the learner chose. */
+  belowLevel?: () => Promise<ReadonlySet<string>>;
   /** A bundled story's English per sentence (empty for other texts): works offline. */
   storyLines?: (
     text: { content: string; sourceRef?: string | undefined },
@@ -988,6 +990,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const dict = await dictionary.dictionaryFor([...new Set(chosen.map((c) => c.t.lemma))]);
       const ankis = await liveAnkiBatch(infos);
       const spans = sentenceSpans(v.tokens);
+      const below = await deps.belowLevel?.();
       const rows = chosen.map((c, n) => {
         const key = c.key;
         const entry = describeWord(v, c.t, spans, {
@@ -1008,6 +1011,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           ...particlePlace(v.tokens, c.tokenIndex, entry.sentenceHighlight),
           tokenIndex: entry.tokenIndex,
           source: c.source,
+          ...(below?.has(key) ? { belowLevel: true as const } : {}),
           entry,
         };
       });

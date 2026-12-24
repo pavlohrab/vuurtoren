@@ -167,6 +167,13 @@ export function createLiveServices(
   });
   // Native evidence is bound late: native mode is created after texts and practice.
   const evidence = () => native.evidence;
+  // The stored profile, read as it is: planning never migrates or saves one.
+  const belowLevel = () =>
+    assumedFamiliarKeys({
+      starterFrom: async () => (await repo.languageProfile(await lang()))?.starterFrom,
+      starterWords: loadStarterWords,
+      wordsByKeys: async (keys) => repo.wordsByKeys(await lang(), keys),
+    });
   const texts = createLiveTexts({
     repo,
     settings,
@@ -183,13 +190,7 @@ export function createLiveServices(
       options.pageScanner !== undefined ? options.pageScanner : currentDevice().pageScanner,
     // Resolved at call time: the AI services are created below.
     careful: (page, opts) => ai.carefulCorrect(page, opts),
-    // The stored profile, read as it is: planning never migrates or saves one.
-    assumedFamiliar: () =>
-      assumedFamiliarKeys({
-        starterFrom: async () => (await repo.languageProfile(await lang()))?.starterFrom,
-        starterWords: loadStarterWords,
-        wordsByKeys: async (keys) => repo.wordsByKeys(await lang(), keys),
-      }),
+    assumedFamiliar: belowLevel,
   });
   const model = learner.model;
 
@@ -241,6 +242,7 @@ export function createLiveServices(
     ankiSnapshot: profile.snapshot,
     nlp,
     starterWords: loadStarterWords,
+    belowLevel,
     // Native mode is created later: bound late, as `evidence` is.
     todayWords: () => native.todayWords(),
     storyLines: (text, tokens) => stories.storyLines(text, tokens),

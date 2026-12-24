@@ -496,6 +496,51 @@ describe("live textWords", () => {
     for (const r of rows) if (r !== row) expect(r.sentenceParticle).toBeUndefined();
   });
 
+  it("words below the chosen level are marked, and are not the next ones to learn", async () => {
+    const { repo, services } = await setup(fakeBackend({}));
+    repoToClose = repo;
+    const content = "De vrouw ziet een molen. De stad heeft een toren.";
+    const add = async (textId: string) => {
+      await repo.append({
+        type: "TextImported",
+        textId,
+        title: textId,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId,
+        contentHash: contentHash(content),
+        tokens: tokenize(content).map((t) => {
+          const lemma = { heeft: "hebben", ziet: "zien" }[t.text];
+          return lemma ? { ...t, lemma, pos: "VERB" } : t;
+        }),
+      });
+    };
+    const next = async (textId: string) =>
+      (await services.textWords(textId)).filter((w) => w.source === "introduce").map((w) => w.key);
+    await add("before");
+    expect((await services.textWords("before")).some((w) => w.belowLevel)).toBe(false);
+    const first = await next("before");
+
+    const profile = (await services.languageProfile())!;
+    await services.saveLanguageProfile({ ...profile, starterFrom: 3 });
+    await add("after");
+    const rows = await services.textWords("after");
+    const below = rows.filter((w) => w.belowLevel).map((w) => w.key);
+    expect(below).toEqual(expect.arrayContaining(["vrouw", "stad"]));
+    expect(below).not.toContain("molen");
+    expect(below).not.toContain("toren");
+    // Before, it was one of the common words.
+    expect(first.length).toBeGreaterThan(0);
+    for (const key of first) expect(below).toContain(key);
+    const chosen = await next("after");
+    expect(chosen.length).toBeGreaterThan(0);
+    for (const key of chosen) expect(below).not.toContain(key);
+  });
+
   it("lists the text's new words once; looked-up ones are marked, studied ones left out", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services, textId } = await setup(backend, KNOWN, ANKI_WORDS);

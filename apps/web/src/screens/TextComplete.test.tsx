@@ -47,11 +47,16 @@ function show(
     share = 100,
     tapped = [] as string[],
     seen = vi.fn(async () => {}),
+    below = [] as string[],
   } = {},
 ) {
   const services = {
     ...createMockServices({ latencyMs: 0 }),
-    textWords: async () => statuses.map((st, i) => row(`w${i}`, st)),
+    textWords: async () =>
+      statuses.map((st, i) => ({
+        ...row(`w${i}`, st),
+        ...(below.includes(`w${i}`) ? { belowLevel: true as const } : {}),
+      })),
     storyEnd: async () => end,
     storyEndSeen: seen,
     todayCounts: async () => ({ counts, answers: 0, size: 10 }),
@@ -263,11 +268,37 @@ describe("TextComplete, the end of a text", () => {
   });
 
   it("no tapped words: the text's new words", async () => {
-    const c = at({ tapped: ["toren"] });
+    const c = at({});
     const practice = await screen.findByRole("link", { name: "Practice these 3 words" });
     expect(practice.getAttribute("href")).toContain("words=w0%2Cw1%2Cw2");
-    expect(practice).toHaveClass("k-btn--primary");
+    expect(practice).toHaveClass("k-btn--secondary");
     expect(c.querySelector(".page-end-chips")).toBeNull();
+  });
+
+  it("one tapped word: it is the word to practice", async () => {
+    const c = at({ tapped: ["toren"] });
+    const practice = await screen.findByRole("link", { name: "Practice this word" });
+    expect(practice.getAttribute("href")).toContain("words=toren&");
+    expect(practice).toHaveClass("k-btn--primary");
+    expect(c.querySelector(".page-end-chips")).toHaveTextContent("toren");
+  });
+
+  it("nothing tapped: words below the level are not among them, nor in the number", async () => {
+    const below = ["w0", "w2"];
+    const many = Array.from({ length: 11 }, () => "absent");
+    at({ below }, finishedList, many);
+    const practice = await screen.findByRole("link", { name: "Practice these 9 words" });
+    expect(practice.getAttribute("href")).toContain("words=w1%2Cw3%2Cw4");
+    cleanup();
+    at({ below, tapped: ["w0", "w1"] }, finishedList, many);
+    const tapped = await screen.findByRole("link", { name: "Practice these 2 words" });
+    expect(tapped.getAttribute("href")).toContain("words=w0%2Cw1");
+  });
+
+  it("only words below the level: nothing to practice", async () => {
+    at({ below: ["w0"] }, finishedList, ["absent"]);
+    await screen.findByText("Still to sort");
+    expect(screen.queryByRole("link", { name: /^Practice/ })).toBeNull();
   });
 
   it("one word to practice is this word", async () => {
