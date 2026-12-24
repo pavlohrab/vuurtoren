@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
-import { TODAY_KEY, TODAY_KEYS, todayQuery, voiceChanged } from "../../todayQuery.js";
+import { TODAY_KEY, TODAY_KEYS, todayQuery, voiceTold } from "../../todayQuery.js";
 
 /** How often numbers that are not there yet are asked for in a row, and the time between, ms. */
 const LOOKS = 5;
@@ -34,7 +34,7 @@ export function useTodayView() {
   // What a lesson can ask goes by the voice, so another answer about it is another day.
   const voice = useDutchVoice();
   useEffect(() => {
-    if (voice !== undefined && voiceChanged(qc)) void qc.invalidateQueries({ queryKey: TODAY_KEY });
+    if (voice !== undefined) void voiceTold(qc);
   }, [voice, qc]);
 
   // What is not known yet comes with a new look. A look can start a question of its own, so one
