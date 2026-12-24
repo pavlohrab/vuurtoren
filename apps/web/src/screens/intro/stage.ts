@@ -117,6 +117,8 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
 
   let raf = 0;
   let last = 0;
+  /** Ticks since the last step. The browser needs long for the first frames of a step. */
+  let ticks = 0;
   /** How often frames came late: over 1.5 the canvas gets fewer pixels, for good. */
   let late = 0;
   let seen = true;
@@ -405,7 +407,9 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
 
   function loop(ms: number): void {
     raf = 0;
-    const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0.016;
+    // A long frame right after a step is no jump.
+    const most = ticks++ < 2 ? 1 / 60 : 0.1;
+    const dt = last ? Math.min(most, (ms - last) / 1000) : 0.016;
     if (last) {
       late = clamp(late + (ms - last > 24 ? 0.02 : -0.004), 0, 2);
       if (late >= 1.5 && view.density > 1.25) {
@@ -476,6 +480,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     const { step, lamp: lit } = story;
     change();
     if (story.step === step && story.lamp === lit) return;
+    ticks = 0;
     if (still && story.step !== step)
       canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
     sync();
