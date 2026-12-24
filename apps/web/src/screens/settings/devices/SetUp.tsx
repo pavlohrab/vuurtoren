@@ -686,7 +686,7 @@ function placeHost(p: SyncPlace): string {
 
 export function Connected({ host }: { host: string }) {
   return (
-    <div>
+    <div className="dev-server">
       <p style={{ margin: 0 }}>
         <b>Your Vuurtoren server</b>
       </p>

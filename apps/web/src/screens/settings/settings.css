@@ -508,7 +508,7 @@
 /* Phones: Connect manually folds the pairing code and the sync token under Scan QR code. */
 .sync-manual summary {
   cursor: pointer;
-  color: var(--ink-muted);
+  color: var(--ink);
   min-height: 44px;
   display: flex;
   align-items: center;

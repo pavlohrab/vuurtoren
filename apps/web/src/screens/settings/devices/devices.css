@@ -16,6 +16,25 @@
   border-top: 0;
   margin-top: -16px;
 }
+/* The connected server: its name, its host and a line under them, over Start and Join. */
+.dev-server {
+  align-self: stretch;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.dev-server b {
+  font-weight: 500;
+}
+/* That line is the one above the two rows. */
+.dev-join {
+  border-top: 0;
+  margin-top: -24px;
+}
+/* While its place is away, the row waits: its name and its line. */
+.dev-secrets-row [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 /* The head's rule is the line above it. */
 .dev-page > .k-noteline:first-child,
 .dev-own-page > .k-noteline {
