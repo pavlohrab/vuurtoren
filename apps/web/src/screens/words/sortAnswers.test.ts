@@ -360,6 +360,25 @@ describe("Undo of answers", () => {
     },
   );
 
+  it("a word on hold, known here and put in front there after it, is not on hold after the Undo", async () => {
+    const a = await setup();
+    const b = await device("two");
+    const word = await a.services.inspectWord("wachtend");
+    const saved = await saveAnswer(a.services, word, "known", undefined);
+    await pass(a, b);
+    await NAP();
+    await b.services.learnNext(await b.services.inspectWord("wachtend"));
+    await NAP();
+    await takeBack(a.services, saved);
+    await pass(b, a);
+    const { card } = (await a.repo.nativeCard("nl", 20))!;
+    expect([card.suspended ?? false, card.schedule, card.position < 0]).toEqual([
+      false,
+      undefined,
+      true,
+    ]);
+  });
+
   it("a word on hold that was kept for learning there is not on hold after the Undo", async () => {
     const a = await setup();
     const b = await device("two");

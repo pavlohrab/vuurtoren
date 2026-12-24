@@ -51,10 +51,10 @@ async function cardNow(driver: SqlDriver, lang: string, id: number): Promise<Car
 }
 
 /**
- * Changed after the answer. A card without a schedule has no time, so any change counts, and so
- * does one of a card that the answer itself `added`.
+ * Changed after the answer. A card without a schedule has no time, so any change counts. An
+ * answer that `placed` the card in the queue (Keep learning, a word added) has given its position.
  */
-function changedLater(now: CardNow | null, was: CardWas, added: boolean): boolean {
+function changedLater(now: CardNow | null, was: CardWas, placed: boolean): boolean {
   if (!now) return false;
   // Learn it again. A card in front of the new ones has the time it was put there as its position.
   const answered = Math.max(was.schedule?.lastReview ?? 0, -was.position);
@@ -65,7 +65,7 @@ function changedLater(now: CardNow | null, was: CardWas, added: boolean): boolea
   if (now.merged) return false;
   if (now.suspended !== was.suspended) return true;
   if (!now.schedule && was.schedule) return true;
-  return (added || !now.schedule) && now.position !== was.position;
+  return (placed || !now.schedule) && now.position !== was.position;
 }
 
 /** Another device answered or marked the card before the answer. A moved date alone is neither. */
@@ -171,8 +171,9 @@ async function undoneCard(
     return null;
   }
   const earlier = await beforeAnswer(driver, e, now.id, undo);
-  let change: NativeCardChange =
-    c.suspended && offHoldThere(earlier) ? { ...c, suspended: false } : c;
+  // Put in front there, also after the answer: kept for learning, so it does not go on hold again.
+  const kept = now.position !== c.was.position || offHoldThere(earlier);
+  let change: NativeCardChange = c.suspended && kept ? { ...c, suspended: false } : c;
   if (now.again !== null && now.again > since) {
     // Learn it again: what the card was before that does not count.
     since = now.again;
@@ -203,17 +204,16 @@ export async function undoBesideOthers<E extends AppEvent>(
 ): Promise<UndoNow<E>> {
   const was =
     e.type === "NativeNotesRemoved"
-      ? (e.was ?? [])
+      ? (e.was ?? []).map((w) => ({ ...w, placed: true }))
       : e.type === "NativeCardsChanged"
-        ? e.changes.flatMap((c) => c.was ?? [])
+        ? e.changes.flatMap((c) => (c.was ? { ...c.was, placed: c.schedule === undefined } : []))
         : [];
   if (!was.length || (e.type !== "NativeNotesRemoved" && e.type !== "NativeCardsChanged"))
     return { event: e, left: false };
   const cards = new Map<number, CardNow | null>();
   for (const w of was) cards.set(w.cardId, await cardNow(driver, e.lang, w.cardId));
   // The answer was about the word: one card that was changed since leaves all of it alone.
-  const added = e.type === "NativeNotesRemoved";
-  if (was.some((w) => changedLater(cards.get(w.cardId)!, w, added)))
+  if (was.some((w) => changedLater(cards.get(w.cardId)!, w, w.placed)))
     return {
       event: e.type === "NativeNotesRemoved" ? { ...e, noteIds: [] } : { ...e, changes: [] },
       left: true,
