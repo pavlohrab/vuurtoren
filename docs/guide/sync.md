@@ -3,12 +3,6 @@
 Sync copies changes to your words, texts, reviews and reading progress between devices. Each
 device keeps its own data, so you can keep reading while it is offline.
 
-## Your passphrase and recovery key
-
-Vuurtoren encrypts the files it sends through sync. Your server, WebDAV or the synced folder only
-stores those files and can't read them. Save the **recovery key** when you set up sync. You can use
-it in place of the passphrase to open your synced data.
-
 ## Where your data can sync through
 
 All your devices have to use the same sync option. You can choose one of these.
@@ -16,106 +10,81 @@ All your devices have to use the same sync option. You can choose one of these.
 | Sync through              | Devices                     | Good for                               |
 | ------------------------- | --------------------------- | -------------------------------------- |
 | **Your computer**         | your Android phone, at home | The easiest: one QR code, no account   |
-| Your own Vuurtoren server | computer and phone          | You [self-host](self-host.md) a server |
+| Your own server           | computer, phone and browser | You [self-host](self-host.md) a server |
 | WebDAV                    | computer and Android phone  | Nextcloud, ownCloud, a NAS             |
 | A folder you already sync | computer (desktop app)      | Syncthing, Dropbox, iCloud Drive       |
+
+An iPhone can only sync through your own server.
 
 **Vuurtoren Sync** (sync.vuurtoren.app) is planned. Then you'll just sign in, and your devices sync
 without setting anything up.
 
+## Your computer and an Android phone
+
+On the computer, open **Settings → Your devices → Connect a phone** and press **Show the QR code**.
+Scan it with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
+you once. [On your phone](../phones.md#connect-it-to-your-computer) has every step.
+
+The next sections, from the passphrase to the synced folder, are about the other three ways.
+
+## Your passphrase and recovery key
+
+Vuurtoren encrypts the files it sends through sync. Your server, WebDAV or the synced folder only
+stores those files and can't read them. You choose a passphrase on the first device and type the same
+one on the others. Save the **recovery key** you get on the first device. You can use it in place of
+the passphrase to open your synced data.
+
 ## Set it up
 
-Everything happens in **Settings → Your devices**.
+1. Connect the device: to [your own server](#your-own-server), to [WebDAV](#webdav-nextcloud) or to
+   [a synced folder](#a-synced-folder-syncthing).
+2. On your **first device**, choose **Start syncing from this device** and type a passphrase of at
+   least 8 characters. A few words you'll remember work well. Save the **recovery key** it shows you.
+3. On **every other device**, choose **Join your synced data** and type the same passphrase. Your data
+   then downloads.
 
-**Just your computer and an Android phone?** On the computer, choose Connect a phone → Show the QR
-code, and scan the QR code with the phone. There's no passphrase to make up. Keep the recovery key
-the computer shows you once.
-More on [Vuurtoren on your phone](../phones.md).
-
-For the other options:
-
-On your **first device**, which is a computer or a phone (never the server):
-
-1. Choose the sync option and fill in its details (see below).
-2. Choose **Start syncing from this device** and type a passphrase. A few words you'll remember work
-   well.
-3. Save the **recovery key** it shows you.
-
-On **every other device**:
-
-1. Choose the same sync option.
-2. Choose **Join your synced data** and type the same passphrase. Your data then downloads.
-
-Start makes new, empty sync data. If one of your devices already syncs, always choose Join.
-Start doesn't bring over the words and texts you already have. If sync data is already there,
-Start says so, for example "This server already holds Vuurtoren sync data".
+If you choose **Start syncing from this device** on a second device by mistake, Vuurtoren says so,
+for example "This server already has synced data." Then press **Join this data**.
 
 ## Your own server
 
-You can connect a device by typing the server's address, your username and your password. The
-device gets its own access, and the password itself isn't saved.
+Open your server's address in a browser and sign in. Under **Connect a device**, press **Show the QR
+code**.
 
-Open your server in a browser, sign in and press **Show the QR code** under **Connect a device**.
+- **An Android phone:** in Vuurtoren, open **Settings → Your devices → Connect with a pairing code**
+  and press **Scan the code**. You can also scan with the camera or Google Lens and tap the link.
+  Check that the server name is yours before you press **Connect**.
+- **A computer:** open the server's address on that computer and press **Copy the link**. In
+  Vuurtoren, paste it under **Settings → Your devices → Connect with a pairing code** and press
+  **Connect**.
+- **An iPhone:** do the same as on a computer, with the server's address open in Safari on the iPhone.
 
-- On Android, scan with the camera or Google Lens and tap the link. Check that the server name
-  matches yours before choosing **Connect**. If Google Play opens, install or update Vuurtoren
-  and scan again. You can also use **Settings → Your devices → Scan the code** inside Vuurtoren.
-- On a computer or an iPhone, copy the link under the code and paste it into **Connect with a
-  pairing code** in Settings → Your devices.
+The code works once and expires after 10 minutes. Keep the link and the QR code private.
 
-The code works once and expires after 10 minutes. It never holds your passphrase. Keep the link
-and the QR code private. If you prefer to keep the code inside Vuurtoren, use the app's scanner.
+You can also connect without a code. In the same place in Vuurtoren (on Android under **Connect
+manually**), type the server's address, choose **Username and password** and fill them in. The
+password itself isn't saved.
 
-You can remove a device again on the server's page.
-
-A phone that syncs with your server also uses it as the server that prepares texts, so it can
-prepare the texts you add on the phone. A phone paired with your computer uses the computer for
-that, while both are on the same Wi-Fi and Vuurtoren is open on the computer. The desktop app
-doesn't need either, because it has its own.
-
-## Start new sync
-
-Use this when you want to begin again with an empty server. Open the server's page, open **Start
-new sync** and press the button.
-
-The sync data on the server is moved aside, and you can find it under **Earlier sync data** with its
-date and size. Every device is logged out and keeps its own data. Pairing codes that were not used
-stop working.
-
-Connect every device again. On each device, open Settings → Your devices and choose **Stop
-syncing**. Your data stays on the device. Then connect it with a new pairing code, as described
-above. The first device that connects is offered **Start syncing from this device**, and the others
-are offered **Join your synced data**. The first device sends everything it holds, including the words
-and texts that came from devices you don't connect again.
-
-Next to an entry under **Earlier sync data**, **Put back** moves the current sync data aside and
-makes that earlier sync data the sync data again. Every device is logged out. Connect each one
-again with a new pairing code and the passphrase of that data.
-
-Next to an entry under **Earlier sync data**, **Delete** removes it permanently. The server never
-deletes it by itself, and it counts toward the server's sync space, so delete what you no longer
-need.
-
-With sign-in off no device is logged out. A device that finds different sync data on the server, or
-none, stops syncing and says so. Choose **Stop syncing** on it and set up sync again. If you put its
-own data back, close Vuurtoren on that device and open it again, and it goes on syncing.
+Your server also prepares the texts you add on an Android phone. The desktop app uses it when it can
+reach it, and prepares the texts itself when it can't.
 
 ## WebDAV (Nextcloud)
 
 1. In Nextcloud Files, make a folder called `Vuurtoren`.
 2. Copy the WebDAV address from Files → Files settings, and add `/Vuurtoren` at the end.
 3. Make an app password in Settings → Security → Devices & sessions → Create new app password.
-4. In Vuurtoren, choose WebDAV and fill in the address, your username and the app password.
+4. In Vuurtoren, open **Settings → Your devices → Advanced**, choose **WebDAV** and fill in the
+   address, your username and the app password.
 
 ## A synced folder (Syncthing)
 
 1. Make a folder, for example `~/Sync/Vuurtoren`, and share it in Syncthing with your other
    computers.
-2. In Vuurtoren on each computer, choose **A folder you already sync** and pick that folder. Don't
-   pick the folder where Vuurtoren keeps its own data.
+2. In Vuurtoren on each computer, open **Settings → Your devices → Advanced**, choose **A folder you
+   already sync** and pick that folder. Don't pick the folder where Vuurtoren keeps its own data.
 
-Phones can't share a folder like this, so on Android use your server or WebDAV, and on an iPhone
-use your server.
+Phones can't share a folder like this, so on Android use your own server or WebDAV, and on an iPhone
+your own server.
 
 ## When two devices change the same thing
 
@@ -130,35 +99,40 @@ arrived, open **Settings → Your devices** to see when that device last synced.
 **Sync now** to try again when the connection is available. When sync fails, the message names
 the sync option you chose: your computer, your server, the folder or the WebDAV address.
 
+## Start new sync
+
+Use this when you want to begin again with an empty server. Open the server's page, open **Start
+new sync** and press the button.
+
+The sync data on the server is moved to **Earlier sync data** on the same page. Every device is
+logged out and keeps its own data. Then connect every device again:
+
+1. On each device, open **Settings → Your devices** and choose **Stop syncing**. Your data stays on
+   the device.
+2. Connect the first device with a new pairing code and choose **Start syncing from this device**. It
+   sends everything it holds, including the words and texts that came from your other devices.
+3. Connect the others with a new pairing code each and choose **Join your synced data**.
+
+To go back to earlier sync data, press **Put back** next to it. Every device is logged out again.
+Connect each one with a new pairing code and the passphrase of that data.
+
+**Delete** removes earlier sync data permanently. The server never deletes it by itself, and it takes
+up the server's sync space.
+
+If your server runs without a password, no device is logged out. A device that finds different sync
+data on the server, or none, stops syncing and says so. Choose **Stop syncing** on it and set up
+sync again. If you put its own data back, close Vuurtoren on that device and open it again, and it
+goes on syncing.
+
 ## Good to know
 
-You can change your passphrase in Settings → Your devices, and your other devices keep syncing. On
-your server, only the device that started the sync can change the passphrase or make a new recovery
-key. After Put back, or when that device stops syncing, the next device that changes the passphrase
-takes over. If you lose your passphrase, type the recovery key where
-Vuurtoren asks for the passphrase. To stop syncing on one device, use Settings → Your devices; its
-data stays on it. If the device can reach your server when you stop syncing, the server's page no
-longer lists it.
+You can change your passphrase in **Settings → Your devices → Passphrase and recovery key**, and your
+other devices keep syncing. If you use your own server, do this on the device that started the sync.
 
-If you lose a device, press **Remove** next to it on the server's page. The
-server logs that device out, so it can't sync until you connect it again. The words and texts on
-the device stay there. With sign-in off the page has no device list, and the server can't log a
-device out.
+To stop syncing on one device, use **Settings → Your devices → Stop syncing**. Its data stays on it.
 
-When your phone connects to your computer at home (Settings → Your devices → Connect a phone), the
-computer listens on port 47120. If a firewall on the computer blocks it, the phone can't reach it,
-so allow that port. On Windows the installer asks once to let your phone in on private networks;
-say yes. On Linux, Connect a phone shows **Allow Vuurtoren** when the firewall is in the way, and it
-asks for your password. If you'd rather type it yourself, on Fedora:
+If you lose a device, press **Remove** next to it on your server's page. It can't sync until you
+connect it again, but the words and texts on it stay there. A server without a password can't do
+this.
 
-```sh
-sudo firewall-cmd --permanent --add-port=47120/tcp && sudo firewall-cmd --reload
-```
-
-and on Ubuntu or Mint:
-
-```sh
-sudo ufw allow 47120/tcp
-```
-
-And keep a backup now and then, in Settings → **Data → Download backup**.
+Make a backup now and then, in **Settings → Data → Make a backup**.
