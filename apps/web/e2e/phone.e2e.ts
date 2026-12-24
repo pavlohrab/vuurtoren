@@ -152,16 +152,16 @@ for (const size of SIZES) {
       expect(inner - last).toBeLessThanOrEqual(1);
     });
 
-    test("Add text: with Photo and AI the row of five sources scrolls on a narrow phone, and stays on the screen", async ({
+    test("Add text: with Photo and AI the row of five sources fits a phone, and stays on the screen", async ({
       page,
     }) => {
       const row = await sourcesRow(page, { ocr: true, ai: true });
       await expect(row.getByRole("tab")).toHaveCount(5);
       expect(await overflowing(page, '[role="tablist"]')).toEqual([]);
+      // Both widths fit five.
       const before = await rowEnds(row);
-      // 360 px is too narrow for five; 412 px fits them.
-      if (size.width === 360) expect(before.scroll).toBeGreaterThan(0);
-      // Scrolled to its end, the last source ends at the row's edge: nothing cut, no empty cell.
+      expect(before.scroll).toBe(0);
+      // At its end, the last source ends at the row's edge: nothing cut, no empty cell.
       await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
       await row.getByRole("tab", { name: "AI", exact: true }).click();
       await expect(row.getByRole("tab", { name: "AI", exact: true })).toHaveAttribute(
