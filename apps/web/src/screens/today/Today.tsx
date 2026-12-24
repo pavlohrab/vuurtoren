@@ -1,10 +1,12 @@
 /** Today: the page the app opens on, with the day's lesson first. */
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode, useEffect } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { NoticeLine, PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
 import { writeLocal } from "../../storage/local.js";
+import { previousHref } from "../../shell/viewTransition.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
@@ -56,6 +58,9 @@ export function sectionsOf(
 
 export function Today() {
   const services = useServices();
+  const { history } = useRouter();
+  // The app opens here: then the first Tab is the link to the page's content.
+  const [fromAnother] = useState(() => previousHref(history) !== undefined);
   const today = useTodayView();
   // Without a language profile there is no day yet, only the way back to setup.
   const unset =
@@ -137,8 +142,7 @@ export function Today() {
     <div className="page td-page" data-look="0.5">
       <PageHead
         title="Today"
-        // The app opens here: the first Tab is the link to the page's content.
-        focusOnOpen={false}
+        focusOnOpen={fromAnother}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}

@@ -78,6 +78,24 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(title).toHaveFocus();
   });
 
+  it.each([
+    ["Today", "Today"],
+    ["Words", "Words"],
+    ["Practice", "Practice"],
+    ["Grammar", "Grammar"],
+    ["Exam", "Exam"],
+    ["Courses", "Courses Beta"],
+    ["Progress", "Progress"],
+    // A computer opens Settings on its first page.
+    ["Settings", "Cards and new words"],
+  ])("after the choice of %s its title has the focus", async (link, name) => {
+    await open("/library");
+    await userEvent.click(within(nav()).getByRole("link", { name: link }));
+    const title = await screen.findByRole("heading", { level: 1, name });
+    await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
   it("closes with the browser's Back, which changes the page", async () => {
     const history = await open("/library");
     await userEvent.click(button());
@@ -139,5 +157,24 @@ describe("the sidebar over the page, under 1200 px", () => {
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     await screen.findByRole("navigation", { name: "Main" });
     expect(screen.queryByRole("button", { name: "Expand the sidebar" })).toBeNull();
+  });
+});
+
+describe("the sidebar beside the page", () => {
+  beforeEach(() => layout("computer"));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("the choice of Today gives its title the focus, and the app's start does not", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).not.toHaveFocus();
+    await userEvent.click(within(nav()).getByRole("link", { name: "Library" }));
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    await userEvent.click(within(nav()).getByRole("link", { name: "Today" }));
+    const title = await screen.findByRole("heading", { level: 1, name: "Today" });
+    await waitFor(() => expect(title).toHaveFocus());
   });
 });
