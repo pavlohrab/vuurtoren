@@ -2,8 +2,8 @@
 
 The server reads a scan's photo only through :class:`PageReader` (``reader().read_page(photo,
 layout_hint)``), so the engine can change without touching the rest. The engine is PP-OCRv5
-mobile detection with the Latin recognition model, run by RapidOCR on ONNX Runtime; its model files are in
-``scan_models``.
+mobile detection with the Latin recognition model, run by RapidOCR on ONNX Runtime; its model
+files are in ``scan_models``.
 
 A scanner page is read as the phone sends it. It is **not** straightened (``straighten_page``):
 Google's scanner has already cropped and flattened the page, and straightening would move the
