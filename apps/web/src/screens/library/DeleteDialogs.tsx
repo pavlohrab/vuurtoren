@@ -61,8 +61,8 @@ export function DeleteDialogs({
         }}
         alert
         look="0.5"
-        title="Delete this shelf"
-        description={shelf ? `"${shelf.name}" will be removed. Its texts stay in Your texts.` : ""}
+        title="Delete this shelf?"
+        description={shelf ? `“${shelf.name}” will be removed. Its texts stay in Your texts.` : ""}
       >
         <div className="k-dialog-actions">
           <Button variant="ghost" data-dialog-cancel="" onClick={onCloseShelf}>

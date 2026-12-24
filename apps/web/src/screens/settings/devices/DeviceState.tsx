@@ -144,11 +144,11 @@ function Why({
   if (view.kind === "stopped") {
     if (view.why === "logged-out")
       return alert(
-        `Your server logged ${here} out${status.errorSince ? ` at ${atTime(status.errorSince)}` : ""}. What you read and practice is saved on ${here}. To sync again, press Stop syncing, then connect ${here} again with a new pairing code from your server's page.`,
+        `Your server logged ${here} out. What you read and practice is saved on ${here}. To sync again, press Stop syncing, then connect ${here} again with a new pairing code from your server's page.`,
       );
     if (view.why === "restored")
       return alert(
-        `You restored a backup, so ${here} has to be connected again. Open Settings → Your devices, press Stop syncing, then connect ${here} again with a new pairing code.`,
+        `You restored a backup, so ${here} has to be connected again. Press Stop syncing, then connect ${here} again with a new pairing code.`,
       );
     return alert(`${status.error} Your changes stay on this device.`);
   }

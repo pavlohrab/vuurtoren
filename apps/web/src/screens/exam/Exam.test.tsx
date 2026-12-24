@@ -264,6 +264,9 @@ describe("Multiple-choice sessions", () => {
     await user.click(screen.getByRole("radio", { name: new RegExp(escape(wrong)) }));
     expect(screen.queryByText("Not quite.")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
+    const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
+    expect(ask).toHaveTextContent("24 questions have no answer yet.");
+    await user.click(within(ask).getByRole("button", { name: "Hand in" }));
     expect(await screen.findByText("Not there yet")).toBeInTheDocument();
     expect(screen.getByText("18 of 25")).toBeInTheDocument();
     const practise = screen.getByRole("link", { name: /Practice these/ });
@@ -279,6 +282,18 @@ describe("Multiple-choice sessions", () => {
         passMark: 18,
       }),
     );
+  });
+
+  it.each([
+    ["lezen", "We estimate that you pass at about 18 of 25."],
+    ["schrijven", "We estimate that you pass at about 65% of the points."],
+    [
+      "spreken",
+      "The pass mark is not published. We estimate that it is about two thirds of the points.",
+    ],
+  ])("%s says that the pass mark is our estimate", async (part, line) => {
+    setup(`/exam/${part}`);
+    expect(await screen.findByText(line, { exact: false })).toBeInTheDocument();
   });
 
   it("flags Luisteren on the overview and its page without a Dutch voice", async () => {
@@ -372,18 +387,18 @@ describe("Writing and speaking", () => {
     const [first] = await screen.findAllByRole("textbox");
     await user.type(first!, "Ik kom morgen");
     await user.click(screen.getByRole("button", { name: "Close" }));
-    const ask = await screen.findByRole("alertdialog", { name: "Leave the timed exam?" });
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
     await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(exam.location.search).toContain("mode=exam");
     // Android Back.
     act(() => void systemBack("/exam/writing", { toTab: () => {}, exit: () => {} }));
-    expect(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).toBeVisible();
+    expect(await screen.findByRole("alertdialog", { name: "Leave the mock exam?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Keep writing" }));
     // No menus beside a session: another page is reached as a link or an address does.
     act(() => exam.push("/grammar"));
     await user.click(
-      within(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).getByRole(
+      within(await screen.findByRole("alertdialog", { name: "Leave the mock exam?" })).getByRole(
         "button",
         { name: "Leave" },
       ),

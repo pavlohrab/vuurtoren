@@ -39,7 +39,7 @@ export function PracticeFeelSettings() {
       {row(
         "sayDutch",
         "Say Dutch words and sentences by themselves",
-        "You hear the Dutch without pressing the speaker.",
+        "In a lesson, you hear the Dutch without pressing the speaker.",
       )}
       {place === "vuurtoren" && form ? (
         <>

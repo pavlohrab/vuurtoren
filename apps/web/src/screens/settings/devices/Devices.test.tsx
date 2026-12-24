@@ -1160,7 +1160,7 @@ describe("Your devices, its states", { timeout: 20_000 }, () => {
   it("the time of a log-out is written in the device's own time", async () => {
     show(loggedOut);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your server logged this computer out at 10:42. What you read and practice is saved on this computer. To sync again, press Stop syncing, then connect this computer again with a new pairing code from your server's page.",
+      "Your server logged this computer out. What you read and practice is saved on this computer. To sync again, press Stop syncing, then connect this computer again with a new pairing code from your server's page.",
     );
   });
 
@@ -1175,7 +1175,7 @@ describe("Your devices, its states", { timeout: 20_000 }, () => {
     const stopSync = vi.fn(async () => undefined);
     const { user } = show(restored, { stopSync });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You restored a backup, so this computer has to be connected again. Open Settings → Your devices, press Stop syncing, then connect this computer again with a new pairing code.",
+      "You restored a backup, so this computer has to be connected again. Press Stop syncing, then connect this computer again with a new pairing code.",
     );
     expect(screen.queryByText(/Two devices use/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();

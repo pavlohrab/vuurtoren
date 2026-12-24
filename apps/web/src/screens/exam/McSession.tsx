@@ -178,6 +178,8 @@ function Round({
   // Leaving a mock exam asks: Close, Esc, Android's Back and the browser's.
   const guarded = exam && !finished && at.touched;
   const [asking, setAsking] = useState(false);
+  // Questions with no answer, while Hand in asks about them.
+  const [unanswered, setUnanswered] = useState<number | null>(null);
   const leave = useBlocker({
     shouldBlockFn: () => {
       if (!exam || finished || over.current) return false;
@@ -218,6 +220,14 @@ function Round({
     leave.reset?.();
     onResult?.(true);
     setFinished(true);
+  }
+
+  /** A mock exam with open questions asks first. When the time is up it does not. */
+  function handIn() {
+    const { answers } = now.current;
+    const open = questions.filter((q) => answers[q.id] === undefined).length;
+    if (exam && open > 0) setUnanswered(open);
+    else finish();
   }
 
   const onTimeUp = useEffectEvent(finish);
@@ -280,7 +290,7 @@ function Round({
         onEsc={guarded ? close : undefined}
         clock={{ ...clock, minutes: exam && !timed }}
         handIn={exam ? `Hand in (${answered}/${questions.length})` : "Finish"}
-        onHandIn={finish}
+        onHandIn={handIn}
       >
         {screen.group.kind === "text" ? (
           <article className="exam-paper" aria-label={screen.group.item.title} lang="nl">
@@ -330,7 +340,7 @@ function Round({
             <ChevronLeft size={16} aria-hidden /> Previous
           </Button>
           {last ? (
-            <Button variant={filled} onClick={finish}>
+            <Button variant={filled} onClick={handIn}>
               {exam ? "Hand in" : "See results"}
             </Button>
           ) : (
@@ -345,13 +355,37 @@ function Round({
       </SessionFrame>
 
       <Dialog
+        open={unanswered !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setUnanswered(null);
+        }}
+        alert
+        look="0.5"
+        title="Hand in your answers?"
+        description={
+          unanswered === 1
+            ? "1 question has no answer yet."
+            : `${unanswered} questions have no answer yet.`
+        }
+      >
+        <div className="k-dialog-actions">
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setUnanswered(null)}>
+            Keep answering
+          </Button>
+          <Button variant="secondary" onClick={finish}>
+            Hand in
+          </Button>
+        </div>
+      </Dialog>
+
+      <Dialog
         open={asking || leave.status === "blocked"}
         onOpenChange={(isOpen) => {
           if (!isOpen) stay();
         }}
         alert
         look="0.5"
-        title={timed ? "Leave the timed exam?" : "Leave the mock exam?"}
+        title="Leave the mock exam?"
         description={`Your answers so far are kept${timed ? ", and the time stops" : ""}. You can go on later.`}
       >
         <div className="k-dialog-actions">

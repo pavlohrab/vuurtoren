@@ -172,7 +172,7 @@ describe("Library screen", () => {
     await openMenu(user, "Regen in april");
     await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
     const again = await screen.findByRole("dialog", { name: "Edit details" });
-    expect(within(again).getByText('Imported as "Het weer"')).toBeInTheDocument();
+    expect(within(again).getByText("Imported as “Het weer”")).toBeInTheDocument();
   });
 
   it("prefers a saved cover and restores the automatic illustration when cleared", async () => {

@@ -14,7 +14,7 @@ export const AFFECTED = [
   "practice",
 ];
 
-export function summaryText(s: ImportSummary): string {
+export function summaryText(s: ImportSummary, fromAnki = false): string {
   const already = s.alreadyHad ?? 0;
   const added = s.cards - already;
   const lines = importLines({
@@ -27,8 +27,14 @@ export function summaryText(s: ImportSummary): string {
     merged: s.merged ?? 0,
     dueEachDay: dueEachDay(s.dueADay),
     backup: s.backup ?? null,
+    noFile: fromAnki,
   });
   if (already >= s.cards && s.cards > 0) return lines.join(" ");
+  const skipped = s.skippedMedia
+    ? [`${plural(s.skippedMedia, "media file")} could not be kept.`]
+    : [];
+  // With cards that were here, the other numbers would be of the whole file.
+  if (already) return [`Imported ${plural(added, "card")}.`, ...lines, ...skipped].join(" ");
   const parts = [
     `${plural(added, "card")} from ${plural(s.notes, "note")}`,
     `${plural(s.reviews, "past review")}`,
@@ -37,6 +43,5 @@ export function summaryText(s: ImportSummary): string {
   lines.unshift(
     `Imported ${parts.join(", ")}. ${plural(s.vocabNotes, "note")} ${s.vocabNotes === 1 ? "was" : "were"} added to your word list.`,
   );
-  if (s.skippedMedia) lines.push(`${plural(s.skippedMedia, "media file")} could not be kept.`);
-  return lines.join(" ");
+  return [...lines, ...skipped].join(" ");
 }

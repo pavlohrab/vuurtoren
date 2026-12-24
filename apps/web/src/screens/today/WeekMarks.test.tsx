@@ -37,7 +37,9 @@ it("one letter a day on the screen, and the names in full for a screen reader", 
   renderApp("/", demo({ day: "normal" }));
   const l = await screen.findByRole("link", { name: RUN });
   expect(lettersOf(l)).toEqual(week.map((d) => d[0]));
-  expect(l).toHaveAccessibleDescription(week.join(", "));
+  const said = [", a day that counts", ", your free day", "", "", "", "", ", today"];
+  said.fill(", a day that counts", 2, 6);
+  expect(l).toHaveAccessibleDescription(week.map((d, i) => d + said[i]).join(", "));
 });
 
 it("Days in a row off: no run in the name and no moon", async () => {
@@ -60,7 +62,7 @@ it("the first day: the days before it are not missed days", async () => {
   const l = await screen.findByRole("link", { name: "Open Progress" });
   await waitFor(() => expect(marksOf(l)).toEqual(["today"]));
   expect(lettersOf(l)).toEqual(["", "", "", "", "", "", weekday(0)[0]]);
-  expect(l).toHaveAccessibleDescription(weekday(0));
+  expect(l).toHaveAccessibleDescription(`${weekday(0)}, today`);
 });
 
 it("the link stands before the days are read, and today changes once the day counts", async () => {

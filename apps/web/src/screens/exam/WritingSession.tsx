@@ -212,7 +212,7 @@ export function WritingSession({
         }}
         alert
         look="0.5"
-        title="Leave the timed exam?"
+        title="Leave the mock exam?"
         description="The clock stops and this attempt ends without a score. Your answers stay here as a draft for next time."
       >
         <div className="k-dialog-actions">

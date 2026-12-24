@@ -1746,7 +1746,7 @@ describe("when Add text is off", () => {
     expect(screen.queryByText("Paste or type a text first.")).toBeNull();
     await why(null);
     await user.click(screen.getByRole("tab", { name: "Link" }));
-    expect(button()).toBeDisabled();
+    await why("Paste a link first.");
     await user.click(screen.getByRole("tab", { name: "PDF" }));
     await why("Choose a PDF first.");
     await user.upload(

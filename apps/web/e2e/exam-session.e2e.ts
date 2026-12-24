@@ -20,7 +20,7 @@ for (const width of [412, 1440]) {
 
     // The browser's Back asks, and Stay gives the focus back.
     await page.goBack();
-    const ask = page.getByRole("alertdialog", { name: "Leave the timed exam?" });
+    const ask = page.getByRole("alertdialog", { name: "Leave the mock exam?" });
     await expect(ask).toBeVisible();
     await ask.getByRole("button", { name: "Stay" }).press("Enter");
     await expect(ask).toBeHidden();
@@ -43,6 +43,10 @@ for (const width of [412, 1440]) {
 
     // Handed in: nothing is left to continue.
     await page.getByRole("button", { name: "Hand in (2/25)" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Hand in your answers?" })
+      .getByRole("button", { name: "Hand in" })
+      .click();
     await expect(page.getByRole("heading", { level: 1, name: "Not there yet" })).toBeVisible();
     await page.getByRole("button", { name: "Back to Lezen" }).click();
     await expect(page.getByRole("link", { name: "Mock exam", exact: true })).toHaveCount(2);
@@ -63,6 +67,10 @@ test("a second window takes the exam, and the first stops without an attempt", a
     .getByRole("button", { name: /^Hand in/ })
     .first()
     .click();
+  await second
+    .getByRole("alertdialog", { name: "Hand in your answers?" })
+    .getByRole("button", { name: "Hand in" })
+    .click();
   await expect(second.getByRole("heading", { level: 1, name: "Not there yet" })).toBeVisible();
   const kept = await page.evaluate(() => localStorage.getItem("vuurtoren.exam.handedIn"));
   expect((JSON.parse(kept!) as unknown[]).length).toBe(1);
@@ -76,6 +84,10 @@ test("the result: its title has the focus, the folds open by keyboard, and a rel
   await page.getByRole("link", { name: "Mock exam", exact: true }).first().click();
   await page.getByRole("radio").first().press("Space");
   await page.getByRole("button", { name: "Hand in (1/25)" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Hand in your answers?" })
+    .getByRole("button", { name: "Hand in" })
+    .click();
   const title = page.getByRole("heading", { level: 1, name: "Not there yet" });
   await expect(title).toBeFocused();
 
@@ -115,6 +127,10 @@ test("Schrijven, Spreken and Lezen stand on the same plate, and the result's row
   await page
     .getByRole("button", { name: /^Hand in/ })
     .first()
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Hand in your answers?" })
+    .getByRole("button", { name: "Hand in" })
     .click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   expect(await look(".exam-fold", "border-top-width")).toBe("1px");

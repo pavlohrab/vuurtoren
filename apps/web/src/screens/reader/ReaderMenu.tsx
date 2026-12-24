@@ -206,7 +206,7 @@ export function ReaderMenu({
 const SHORTCUTS: [string, string][] = [
   ["j k", "Move into the text, then word by word with the arrows"],
   ["Enter", "Open the selected word"],
-  ["Esc", "Close the word panel, then stop showing grammar, then leave focus mode"],
+  ["Esc", "Close what is open, one thing at a time, then leave focus mode"],
   ["F", "Focus mode"],
   ["B", "Bookmark this page or paragraph"],
   ["/", "Search this text"],

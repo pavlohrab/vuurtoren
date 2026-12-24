@@ -56,11 +56,11 @@ describe("accessibility and redraws", () => {
 /** Every dialog that confirms a loss (delete, replace, leave a timed exam). */
 const CONFIRM_DIALOGS = [
   ["screens/library/DeleteDialogs.tsx", "Delete this text?"],
-  ["screens/library/DeleteDialogs.tsx", "Delete this shelf"],
+  ["screens/library/DeleteDialogs.tsx", "Delete this shelf?"],
   ["screens/courses/CoursePage.tsx", "Delete this course?"],
   ["screens/import/SavedScans.tsx", "Delete this scan?"],
   ["screens/settings/DataSettings.tsx", "Replace your data with this backup?"],
-  ["screens/exam/WritingSession.tsx", "Leave the timed exam?"],
+  ["screens/exam/WritingSession.tsx", "Leave the mock exam?"],
 ] as const;
 
 describe("dialogs that confirm a loss", () => {
@@ -99,7 +99,7 @@ describe("dialogs that confirm a loss", () => {
 
   it.each([
     ["/library", /^Menu of /, /^Delete this text$/, "Delete this text?"],
-    ["/library", "Shelf News", "Delete shelf", "Delete this shelf"],
+    ["/library", "Shelf News", "Delete shelf", "Delete this shelf?"],
     [
       "/courses/demo-course",
       "Menu of Nederlands voor beginners",

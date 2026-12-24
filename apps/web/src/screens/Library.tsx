@@ -194,7 +194,7 @@ export function Library() {
     onSuccess: async (_r, a) => {
       await qc.invalidateQueries({ queryKey: ["shelves"] });
       toast(
-        a.add ? `Added to "${a.shelf.name}"` : `Removed from "${a.shelf.name}"`,
+        a.add ? `Added to “${a.shelf.name}”` : `Removed from “${a.shelf.name}”`,
         a.ids.length > 1 ? plural(a.ids.length, "text", "texts") : undefined,
       );
     },

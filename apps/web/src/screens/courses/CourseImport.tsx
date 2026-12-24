@@ -306,7 +306,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
           <div className="cs-restored" inert={saving}>
             {/* There before its line, so that the line is read when it comes. */}
             <p className="cs-note" role="status">
-              {restored ? "These are the changes you have not saved yet." : null}
+              {restored ? "You have not saved these changes yet." : null}
             </p>
             {restored ? (
               <Button variant="ghost" size="sm" onClick={toStored}>

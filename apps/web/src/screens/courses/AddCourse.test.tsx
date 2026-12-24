@@ -405,7 +405,7 @@ describe("Edit outline", () => {
   });
 
   it("a kept change that comes back says so and can be left for the stored outline", async () => {
-    const line = "These are the changes you have not saved yet.";
+    const line = "You have not saved these changes yet.";
     const back = { name: "Go back to the saved outline" };
     const { user, history } = outline();
     await screen.findByRole("region", { name: "Pages of the book" });

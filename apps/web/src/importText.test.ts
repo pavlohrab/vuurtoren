@@ -19,6 +19,7 @@ const old = { added: 0, already: 3 };
 describe("importLines", () => {
   it.each<[string, Partial<ImportFacts>, string[]]>([
     ["nothing new", old, ["You already have all 3 cards of this file."]],
+    ["nothing new, from Anki", { ...old, noFile: true }, ["You already have all 3 cards."]],
     [
       "only reviews are new",
       { ...old, reviews: 12 },
