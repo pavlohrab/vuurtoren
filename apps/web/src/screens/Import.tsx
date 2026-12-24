@@ -774,7 +774,7 @@ export function ImportScreen() {
     paste: "Paste or type a text first.",
     url: null,
     pdf: "Choose a PDF first.",
-    image: "Choose a photo or scan pages first.",
+    image: scansHere ? "Choose a photo or scan pages first." : "Choose a photo first.",
   };
   const noticed = noServer || needsServer;
   const why = busy || noticed || input() !== null ? null : missing[kind];
