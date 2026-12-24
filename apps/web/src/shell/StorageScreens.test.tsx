@@ -32,7 +32,7 @@ describe("the screens about storage", () => {
     const busy = render(<BusyTabScreen onUseHere={takeOver} />);
     await userEvent.click(button("Use Vuurtoren in this tab"));
     expect(takeOver).toHaveBeenCalledOnce();
-    expect(button("Use Vuurtoren in this tab")).toBeDisabled();
+    expect(button("Use Vuurtoren in this tab")).toHaveAttribute("aria-disabled", "true");
     busy.unmount();
     const elsewhere = render(<ElsewhereScreen />);
     expect(button("Use Vuurtoren in this tab")).toBeEnabled();
