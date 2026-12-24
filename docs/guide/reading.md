@@ -5,8 +5,9 @@ few words as you go so you have some to watch for.
 
 ## Stories and news
 
-**Library** has 35 stories that come with the app, from A1 to B2. The ones for your level stand
-first under **Stories for you**, and the rest are under **Other levels**.
+**Library** has 35 stories that come with the app, from A1 to B2. Under
+**Stories for you** you see the ones for your level, and the buttons above them show the other
+levels.
 
 If your level is B1 or lower, **Today** also shows the story of the day, and from A2 the news in
 easy Dutch. The daily news and stories are written and adapted by AI. You find them under
