@@ -798,7 +798,10 @@ function PointAtIt({ onPick, onCancel }: { onPick: (el: Element) => void; onCanc
           }}
         />
       ) : null}
-      <span className="fb-point-tip">Click the thing that's wrong · Esc to stop</span>
+      <span className="fb-point-tip">
+        <span>Click the thing that's wrong</span>
+        <span>Esc to stop</span>
+      </span>
     </div>
   );
 }

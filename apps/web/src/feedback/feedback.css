@@ -315,6 +315,10 @@ button.fb-chip {
   background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 .fb-point-tip {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   position: fixed;
   left: 50%;
   top: 14px;
