@@ -64,7 +64,7 @@ src/
     Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
     words/WordsPage: Words (the goal, Review, Sort new words, the list, the word's card)
     words/SortWords: Sort new words, one card at a time
-    words/WordsRoom: the counts of the levels, and the strip on Progress
+    words/levelData: the counts of the levels
   services/           everything the screens call (AppServices), see below
   storage/            tab lock, local.ts (localStorage helpers)
   desktop/            the app's bridge, setup, data file and lock screens

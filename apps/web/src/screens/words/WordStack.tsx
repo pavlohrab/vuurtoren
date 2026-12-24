@@ -57,7 +57,7 @@ import {
   takeBack,
 } from "./sortAnswers.js";
 import { type Pile, type StackCard, loadPile } from "./wordPiles.js";
-import { ALL_WORDS, loadStarterIndex, useLevelProgress } from "./WordsRoom.js";
+import { ALL_WORDS, loadStarterIndex, useLevelProgress } from "./levelData.js";
 import "./wordStack.css";
 
 export { saveAnswer };

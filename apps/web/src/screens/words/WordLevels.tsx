@@ -11,7 +11,7 @@ import { useServices } from "../../services/context.js";
 import { type LevelProgress, bandName, currentLevel, parseLevel } from "./levels.js";
 import { OWN_LEVEL } from "./wordPiles.js";
 import type { WordsPageProps } from "./WordsPage.js";
-import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
+import { loadStarterIndex, useLevelProgress, useRarerWords } from "./levelData.js";
 import "./wordLevels.css";
 
 type Shape = WordsPageProps & {

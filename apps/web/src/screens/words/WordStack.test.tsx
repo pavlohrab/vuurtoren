@@ -8,7 +8,7 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { saveAnswer } from "./WordStack.js";
-import { loadStarterIndex } from "./WordsRoom.js";
+import { loadStarterIndex } from "./levelData.js";
 
 /** Every words-left count the stack shows, in order. */
 const left = vi.hoisted(() => [] as number[]);

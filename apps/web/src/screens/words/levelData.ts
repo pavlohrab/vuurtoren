@@ -1,14 +1,7 @@
-/**
- * The Words room: everything about vocabulary. The strip on top of
- * Progress has the way back and where the learner stands (the current starter level). Shared level
- * helpers live here.
- */
+/** What Words counts by starter level: known and learning words, and the rarer words. */
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouter } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
-import { RARER_GROUPS, rarerGroupOf, starterBand } from "@app/anki";
+import { RARER_GROUPS, rarerGroupOf } from "@app/anki";
 import { type WordRungRow, splitMeaningKey } from "@app/core";
-import { Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
@@ -17,15 +10,10 @@ import {
   type LevelProgress,
   type StarterIndex,
   byCredit,
-  currentLevel,
   levelProgress,
-  progressText,
   rankOf,
   starterIndex,
 } from "./levels.js";
-import "./wordsRoom.css";
-import { OPENED } from "../../shell/pages.js";
-import { UpLink } from "../../shell/UpLink.js";
 
 /** With a level filter or grouping, every word is read and then narrowed. */
 export const ALL_WORDS = 100_000;
@@ -123,7 +111,7 @@ const knownOf = (l: Levels) => l.known;
 const creditedOf = (l: Levels) => l.credited;
 const indexOf = (l: Levels) => l.index;
 
-/** Known and learning words per starter level (shared by Words, the room strip and Read). */
+/** Known and learning words per starter level (shared by Words, Sort new words and the first start). */
 export const useLevelProgress = (enabled = true) => useLevels(levelsOf, enabled);
 
 /** The index that puts each row in the level that counts it: undefined until it is read. */
@@ -155,54 +143,4 @@ export function useRarerWords() {
     staleTime: 60_000,
     retry: false,
   });
-}
-
-/** "Level 2 · 312 of 500 known": the level the learner is working on, or null while loading. */
-function useCurrentLevel(): LevelProgress | null {
-  const q = useLevelProgress();
-  return q.data ? currentLevel(q.data) : null;
-}
-
-/** The strip on top of Progress: the way back, and where the learner stands. */
-export function WordsRoom({
-  origin,
-}: {
-  origin?: "today" | "practice" | "more" | undefined;
-} = {}) {
-  const level = useCurrentLevel();
-  const router = useRouter();
-  return (
-    <div className="words-room">
-      {origin === "more" && router.history.length > 1 ? (
-        // More is a sheet, not a page: back returns to the page it was opened over.
-        <button type="button" className="words-room-back" onClick={() => router.history.back()}>
-          <ChevronLeft size={16} aria-hidden /> Back
-        </button>
-      ) : origin === "today" ? (
-        <UpLink to="/" className="words-room-back">
-          <ChevronLeft size={16} aria-hidden /> Today
-        </UpLink>
-      ) : origin ? (
-        <UpLink to="/practice" className="words-room-back">
-          <ChevronLeft size={16} aria-hidden /> Practice
-        </UpLink>
-      ) : (
-        <UpLink to="/words" className="words-room-back">
-          <ChevronLeft size={16} aria-hidden /> Words
-        </UpLink>
-      )}
-      <p className="words-room-summary" aria-label="Where you are">
-        {level ? (
-          <Link to="/words" search={{ group: "level" }} state={OPENED} className="words-room-level">
-            {starterBand(level.level)}
-            {/* The learning part too: a word is "known" only three weeks on, like in Anki, so
-                early on "0 of 500 known" alone looked like nothing was happening. */}
-            <span className="words-room-quiet"> · {progressText(level)}</span>
-          </Link>
-        ) : (
-          <Skeleton style={{ height: 16, width: 140 }} />
-        )}
-      </p>
-    </div>
-  );
 }

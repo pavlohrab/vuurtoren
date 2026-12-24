@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  streak,
   activeDays,
   activitySince,
   firstCard,
   groupActivity,
   groupStudyDays,
-  groupWeeks,
   knownByWeek,
   knownLemmaCards,
   localDate,
@@ -41,24 +39,6 @@ describe("activity", () => {
     expect(days[3]).toMatchObject({ reviews: 2, pages: 0 });
     expect(days[0]!.date).toBe(localDate(activitySince(now, 7)));
     expect(activeDays(days)).toBe(3);
-  });
-
-  it("sums days into weeks that end today", () => {
-    const now = new Date(2026, 10, 17, 15, 0).getTime();
-    const day = 86_400_000;
-    const days = groupActivity(
-      [
-        { kind: "page", at: now },
-        { kind: "page", at: now - 6 * day },
-        { kind: "page", at: now - 7 * day },
-      ],
-      now,
-      15,
-    );
-    const weeks = groupWeeks(days);
-    expect(weeks).toHaveLength(2);
-    expect(weeks[1]).toMatchObject({ start: localDate(now - 6 * day), pages: 2 });
-    expect(weeks[0]).toMatchObject({ pages: 1 });
   });
 
   it("groups by study days, which start at 4:00", () => {
@@ -119,15 +99,5 @@ describe("knownLemmaCards", () => {
         { key: "bank~bench", noteIds: [200], state: "known" },
       ]),
     ).toEqual([200]);
-  });
-});
-
-describe("streak", () => {
-  const day = (reviews: number) => ({ date: "", pages: 0, exercises: 0, added: 0, reviews });
-  it("counts days in a row up to today, or up to yesterday while today is still empty", () => {
-    expect(streak([day(1), day(0), day(3), day(2), day(5)])).toBe(3);
-    expect(streak([day(1), day(2), day(4), day(0)])).toBe(3);
-    expect(streak([day(1), day(0), day(0)])).toBe(0);
-    expect(streak([])).toBe(0);
   });
 });

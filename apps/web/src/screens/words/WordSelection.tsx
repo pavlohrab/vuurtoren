@@ -20,7 +20,7 @@ import { useBackClose } from "../../shell/backStack.js";
 import { plural } from "../../format.js";
 import { RUNGS } from "../../shell/todayBadge.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { ALL_WORDS } from "./WordsRoom.js";
+import { ALL_WORDS } from "./levelData.js";
 import type { WordRow } from "./wordsList.js";
 
 const num = new Intl.NumberFormat("en");

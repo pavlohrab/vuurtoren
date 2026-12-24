@@ -9,7 +9,6 @@ import {
   byCredit,
   levelProgress,
   parseLevel,
-  progressText,
   starterIndex,
 } from "./levels.js";
 
@@ -72,8 +71,6 @@ describe("starter levels", () => {
       { level: 2, size: 500, known: 0, learning: 0 },
       { level: 3, size: 200, known: 0, learning: 1 },
     ]);
-    expect(progressText(p[0]!)).toBe("2 of 500 known · 1 learning");
-    expect(progressText(p[1]!)).toBe("0 of 500 known");
   });
 });
 

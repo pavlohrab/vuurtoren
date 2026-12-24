@@ -1,6 +1,5 @@
 import { lessonCounts, rightFirst } from "./lessonCounts.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
-import { LadderBlock } from "./PracticeLadder.js";
 import {
   isListening,
   makeLesson,
@@ -584,8 +583,7 @@ function StartView({
             }
             foot={
               <>
-                <LadderBlock />
-                {/* Lessons today and the stages in full are on Progress. */}
+                {/* Lessons today and the words by skill are on Progress. */}
                 <Link
                   to="/progress"
                   search={{ from: "practice" }}

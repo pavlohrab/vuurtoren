@@ -90,23 +90,6 @@ export interface ActivityWeek {
   reviews: number;
 }
 
-/** Consecutive 7-day weeks of `days` (oldest first, the last week ends today). */
-export function groupWeeks(days: readonly ActivityDay[]): ActivityWeek[] {
-  const out: ActivityWeek[] = [];
-  const offset = days.length % 7;
-  for (let i = offset; i < days.length; i += 7) {
-    const week = days.slice(i, i + 7);
-    out.push({
-      start: week[0]!.date,
-      pages: week.reduce((n, d) => n + d.pages, 0),
-      exercises: week.reduce((n, d) => n + d.exercises, 0),
-      added: week.reduce((n, d) => n + d.added, 0),
-      reviews: week.reduce((n, d) => n + d.reviews, 0),
-    });
-  }
-  return out;
-}
-
 /** Known words at the end of a week. */
 export interface KnownPoint {
   /** Local date of the week's last day, YYYY-MM-DD. */
@@ -167,16 +150,3 @@ export function knownLemmaCards(
 /** The first card of a word, from its note ids (null without one). */
 export const firstCard = (noteIds: readonly number[]): number | null =>
   noteIds.length ? Math.min(...noteIds) : null;
-
-/**
- * Days in a row with any activity, up to today: today counts once something happened today,
- * and a streak that reached yesterday is still going while today is empty.
- */
-export function streak(days: readonly ActivityDay[]): number {
-  const active = (d: ActivityDay) => d.pages + d.exercises + d.added + d.reviews > 0;
-  let i = days.length - 1;
-  if (i >= 0 && !active(days[i]!)) i--;
-  let n = 0;
-  for (; i >= 0 && active(days[i]!); i--) n++;
-  return n;
-}

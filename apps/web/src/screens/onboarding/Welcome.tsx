@@ -42,7 +42,7 @@ import { AnkiConnectionHelp } from "../settings/AnkiSettings.js";
 import { ConnectYourServer } from "../settings/SyncSettings.js";
 import { ImportPackage } from "../settings/CardsSettings.js";
 import { useAnkiConversion, useConvert } from "../settings/ConvertAnki.js";
-import { useLevelProgress } from "../words/WordsRoom.js";
+import { useLevelProgress } from "../words/levelData.js";
 import { DictionaryPack } from "../settings/DictionaryPack.js";
 import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";

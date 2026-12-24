@@ -10,7 +10,7 @@ import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
 import { levelOf, rankOf } from "./levels.js";
 import type { WordsView } from "./wordsList.js";
-import { ALL_WORDS, loadStarterIndex } from "./WordsRoom.js";
+import { ALL_WORDS, loadStarterIndex } from "./levelData.js";
 
 /**
  * `level:3` is one band of 500 words with its new and learning ones; `stop:A2` is the whole level

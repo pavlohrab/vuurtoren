@@ -6,7 +6,7 @@ import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
-import { loadStarterIndex } from "../words/WordsRoom.js";
+import { loadStarterIndex } from "../words/levelData.js";
 import type { AppServices } from "../../services/types.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 

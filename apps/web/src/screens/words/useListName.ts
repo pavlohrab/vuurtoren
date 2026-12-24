@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServices } from "../../services/context.js";
 import { bandName, parseLevel } from "./levels.js";
-import { loadStarterIndex } from "./WordsRoom.js";
+import { loadStarterIndex } from "./levelData.js";
 import { type WordsSearch, VIEWS, parseSource, parseView } from "./wordsList.js";
 
 export function useListName(params: WordsSearch) {

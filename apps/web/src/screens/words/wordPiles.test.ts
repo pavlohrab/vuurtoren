@@ -20,7 +20,7 @@ import { loadStarterWords } from "../../services/starterWords.js";
 import { answered, cards } from "../../services/todayTestKit.js";
 import type { AppServices } from "../../services/types.js";
 import { loadPile, toSort, useToSort } from "./wordPiles.js";
-import { loadLevels } from "./WordsRoom.js";
+import { loadLevels } from "./levelData.js";
 import { saveAnswer } from "./WordStack.js";
 
 const DAY = 86_400_000;

@@ -7,7 +7,7 @@ import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { later } from "../wordcard/wordCardTestKit.js";
-import { loadStarterIndex } from "./WordsRoom.js";
+import { loadStarterIndex } from "./levelData.js";
 
 /** The `autoPlay` keys that the card's play button was drawn with. */
 const autoPlayed = vi.hoisted(() => [] as string[]);

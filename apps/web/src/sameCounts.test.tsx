@@ -10,7 +10,7 @@ import { createMockServices } from "./services/mock.js";
 import type { AppServices, TextListItem } from "./services/types.js";
 import { minutesLeft } from "./textPages.js";
 import { minutesFor } from "./screens/reader/bookMath.js";
-import { loadLevels, loadStarterIndex } from "./screens/words/WordsRoom.js";
+import { loadLevels, loadStarterIndex } from "./screens/words/levelData.js";
 import { bandName } from "./screens/words/levels.js";
 
 function open(url: string, services: AppServices) {

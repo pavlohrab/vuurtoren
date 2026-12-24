@@ -19,7 +19,7 @@ import {
   useKnownWords,
   useLevelProgress,
   useRowIndex,
-} from "./WordsRoom.js";
+} from "./levelData.js";
 import {
   type WordRow,
   type WordsSearch,

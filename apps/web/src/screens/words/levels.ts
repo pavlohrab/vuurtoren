@@ -214,11 +214,6 @@ export function byCredit(
   ];
 }
 
-/** "312 of 500 known · 48 learning" (the learning part only when there are some). */
-export function progressText(p: LevelProgress): string {
-  return `${p.known} of ${p.size} known${p.learning ? ` · ${p.learning} learning` : ""}`;
-}
-
 /**
  * The level the learner is working on: the first one with fewer than 80% of its words known,
  * else the last. Null without levels.
