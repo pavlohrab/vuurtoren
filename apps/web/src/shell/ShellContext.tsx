@@ -35,6 +35,8 @@ export interface ShellState {
   /** The width of the reader's Contents column beside the text, 0 without one (columns.ts). */
   contentsWidth: number;
   setContentsColumn(open: boolean): void;
+  /** The reader's two columns can stand open together (columns.ts). */
+  bothFit: boolean;
   /** The word panel widened for a word's full entry (computers; it resets when the panel closes). */
   inspectorWide?: boolean;
   setInspectorWide?(wide: boolean): void;

@@ -514,14 +514,14 @@ test.describe("computer: Contents, the text and the word card", () => {
     await openCard(page);
     await openContents(page);
     const first = await firstWord(page);
-    // Upright the card is a sheet over the text.
+    // Upright there is no room for both: the card, opened first, closes.
     await page.setViewportSize({ width: 768, height: 1024 });
-    await expect(page.locator('.k-sheet[data-state="open"]')).toBeVisible();
+    await expect(page.locator('.k-sheet[data-state="open"]')).toHaveCount(0);
     await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
     await page.waitForTimeout(600);
     expect(await wordShows(page, first)).toBe(true);
     await page.setViewportSize({ width: 1024, height: 768 });
-    await expect(cardColumn(page)).toBeVisible();
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
     await page.waitForTimeout(600);
     expect(await firstWord(page)).toBe(first);
   });

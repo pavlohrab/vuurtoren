@@ -8,8 +8,15 @@ const NARROW = { contents: 280, card: 340 } as const;
 /** What a wide card leaves the text beside Contents: a page of 300 px and its margins. */
 const TEXT_MIN = 300 + 2 * 32;
 
-/** Contents and the word card can stand open together. In a narrower window the card is a sheet. */
-export const roomForBoth = (window: number) => window >= 900;
+/** What the text keeps at least while both columns stand open. */
+const TEXT_LEAST = 340;
+
+/**
+ * Contents and the word card can stand open together. `page` is the room for the text and both
+ * columns, so the sidebar counts; 0 is a page that was not measured yet.
+ */
+export const roomForBoth = (page: number) =>
+  page === 0 || page >= NARROW.contents + NARROW.card + TEXT_LEAST;
 
 /** The columns' widths in px (0 when closed). `page` is the room for the text and both columns. */
 export function readerColumns(p: {
@@ -25,7 +32,7 @@ export function readerColumns(p: {
   /** The widest the card can be pulled; 0 when its width is fixed. */
   cardMax: number;
 } {
-  if (!p.contents || !p.card || !roomForBoth(p.window))
+  if (!p.contents || !p.card || !roomForBoth(p.page))
     return {
       contents: p.contents ? CONTENTS_W : 0,
       card: p.card ? p.cardWidth : 0,

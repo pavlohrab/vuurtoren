@@ -44,7 +44,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
-import { readerColumns } from "../screens/reader/columns.js";
+import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
@@ -272,7 +272,8 @@ export function AppShell() {
 
   const showInspector = inspectorAvailable && inspectorOpen;
   const bodyRef = useRef<HTMLDivElement>(null);
-  const room = useRoom(bodyRef, contentsColumn);
+  const room = useRoom(bodyRef, contentsColumn || showInspector);
+  const bothFit = roomForBoth(room.page);
   const columnsWith = (card: boolean) =>
     readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
   const contentsWidth = columnsWith(showInspector).contents;
@@ -300,6 +301,7 @@ export function AppShell() {
       setInspectorOpen,
       contentsWidth,
       setContentsColumn,
+      bothFit,
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
@@ -312,6 +314,7 @@ export function AppShell() {
       inspectorEl,
       inspectorOpen,
       contentsWidth,
+      bothFit,
       inspectorWide,
     ],
   );

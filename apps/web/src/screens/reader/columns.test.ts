@@ -24,7 +24,6 @@ describe("readerColumns", () => {
     [1280, 300, 280, 340],
     [1280, 640, 280, 340],
     [1024, 340, 280, 340],
-    [900, 340, 280, 340],
   ])("%i px, a card of %i px: Contents %i and the card %i", (window, own, contents, card) => {
     expect(at(window, { contents: true, card: true }, own)).toMatchObject({ contents, card });
   });
@@ -46,7 +45,14 @@ describe("readerColumns", () => {
     expect(at(1439, { card: true }).cardMax).toBe(Infinity);
   });
 
-  it("from 900 px both can stand open", () => {
-    expect([1440, 900, 899, 700].map(roomForBoth)).toEqual([true, true, false, false]);
+  it("both stand open while the text keeps 340 px beside 280 and 340", () => {
+    expect([1208, 960, 959, 844].map(roomForBoth)).toEqual([true, true, false, false]);
+  });
+
+  it("counts the room of the page: the sidebar open or closed", () => {
+    // A window of 1100 px: 1044 beside the icons, all 1100 with the sidebar closed.
+    expect(roomForBoth(1100 - 232)).toBe(false);
+    expect(roomForBoth(1100 - 56)).toBe(true);
+    expect(roomForBoth(1100)).toBe(true);
   });
 });
