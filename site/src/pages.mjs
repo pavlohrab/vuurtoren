@@ -51,7 +51,8 @@ export const PAGES = [
     key: "about",
     file: "about.html",
     title: "About Vuurtoren",
-    description: "Vuurtoren is made by Pavlo, one person learning Dutch. You can write to Pavlo on this page.",
+    description:
+      "Vuurtoren is made by Pavlo, one person learning Dutch. You can write to Pavlo on this page.",
     scripts: ["about.js"],
     html: aboutPage,
   },
@@ -72,7 +73,13 @@ export const PAGES = [
     scripts: ["connect.js"],
     html: connectPage,
   },
-  { key: "404", file: "404.html", title: "Page not found · Vuurtoren", alone: true, html: lostPage },
+  {
+    key: "404",
+    file: "404.html",
+    title: "Page not found · Vuurtoren",
+    alone: true,
+    html: lostPage,
+  },
 ];
 
 // Where each page of the mock stands on the site. A page of the docs, docs-reading, is docs/reading.html.
