@@ -113,7 +113,7 @@
   text-wrap: balance;
 }
 /* A page's head has its own room under it. */
-.k-pagehead + .ld-acts-topic {
+.ld-acts-topic.ld-acts--under-head {
   margin-top: 0;
 }
 .ld-acts > .ld-place {

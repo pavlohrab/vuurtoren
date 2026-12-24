@@ -128,7 +128,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
         <Link
           to="/courses/$courseId/$unit"
           params={{ courseId, unit: String(next.unit.n) }}
-          className="k-btn k-btn--primary"
+          className="k-btn k-btn--primary cs-continue"
         >
           <span>
             Continue with <span dir="auto">{next.unit.title}</span>

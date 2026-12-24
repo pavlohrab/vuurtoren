@@ -127,7 +127,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
     return (
       <div className="page page--narrow practice">
         <PageHead title="Practice" line="This grammar topic was not found." />
-        <div className="ld-acts ld-acts-topic">
+        <div className="ld-acts ld-acts-topic ld-acts--under-head">
           <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
             All grammar topics
           </Link>
@@ -153,7 +153,9 @@ export function TopicPractice({ topicId }: { topicId: string }) {
     </div>
   );
   // Nothing to practice: trying again would build the same empty session.
-  const backOnly = <div className="ld-acts ld-acts-topic">{backLink("primary")}</div>;
+  const backOnly = (
+    <div className="ld-acts ld-acts-topic ld-acts--under-head">{backLink("primary")}</div>
+  );
   return (
     <div className="page page--narrow practice">
       {phase.name === "loading" ? (
