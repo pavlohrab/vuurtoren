@@ -1427,6 +1427,13 @@ button.k-word-chip {
     transform: translateX(50%);
   }
 }
+/* In the Android app the shapes stand still. While something moves without a pause, the app's main
+   thread waits for the screen in every frame, and every answer of the database needs that thread:
+   on the emulator one took about 55 ms instead of 4. */
+:root[data-app="android"] .k-skeleton::before {
+  background: var(--sk, var(--surface-2));
+  animation: none;
+}
 .k-empty {
   display: flex;
   flex-direction: column;
