@@ -426,9 +426,10 @@ from there.
 These are the checks to run before a change goes in.
 
 - `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm format:check`
-- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 34 specs: the smoke test, the reader and book
+- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 61 specs: the smoke test, the reader and book
   mode, layout, motion, the phone, the PWA, shelves, the tour and more), in demo and
   browser-storage mode, with the language server and AnkiConnect faked.
+  CI builds the app once and runs these tests in four shards. The `e2e` job fails if any shard fails.
 - `pnpm build && pnpm --filter @app/web speed`: the time of Today's first look with 20,000 answers,
   under 300 ms on a processor slowed down 4 times. For a computer with nothing else to do, so it is
   not in CI, where `today-speed.e2e.ts` checks how much is read.

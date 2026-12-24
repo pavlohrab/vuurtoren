@@ -51,10 +51,10 @@ jobs:
       - run: cargo test --locked
 
   # Browser smoke test (apps/web/e2e): demo mode and browser-storage mode against `vite preview`.
-  e2e:
+  # The app is built once, four shards test that build, and the job `e2e` sums them up.
+  e2e-build:
     runs-on: ubuntu-latest
-    # Before Scroll the tests took 9 of the 10 minutes. Scroll brings 187 tests in all.
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -63,6 +63,40 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Not the build of the `js` job: this one has the element gallery.
+      - run: pnpm e2e:build
+      # The tests import the workspace packages too, so their output goes along with the app.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-build
+          path: |
+            apps/web/dist
+            packages/*/dist
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  e2e-shard:
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    # The limit the single job had for all the tests.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-build
+          path: .
       - name: Playwright version
         id: pw
         run: echo "version=$(pnpm --filter @app/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
@@ -78,16 +112,31 @@ jobs:
       - name: Install Chromium system dependencies
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @app/web exec playwright install-deps chromium
-      - run: pnpm e2e
+      - run: pnpm --filter @app/web e2e --shard=${{ matrix.shard }}/4
         env:
           CI: "true"
       - name: Traces
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results
+          overwrite: true
           retention-days: 7
+
+  # The check that blocks a merge. `always()`: a skipped check would count as passed.
+  e2e:
+    needs: [e2e-build, e2e-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: The build and all four shards passed
+        env:
+          BUILD: ${{ needs.e2e-build.result }}
+          SHARDS: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "build: $BUILD, shards: $SHARDS"
+          [ "$BUILD" = success ] && [ "$SHARDS" = success ]
 
   python:
     runs-on: ubuntu-latest
