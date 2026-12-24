@@ -54,6 +54,8 @@ export const SCREENS: Screen[] = [
     id: "progress",
     open: async (page, phone) => {
       await nav(page, phone, "Practice");
+      // Today has links to Progress too.
+      await h1(page, "Practice");
       await page.locator("#content").getByRole("link", { name: "Progress" }).click();
       await h1(page, "Progress");
     },
