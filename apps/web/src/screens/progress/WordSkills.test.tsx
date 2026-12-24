@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { demo } from "../today/testKit.js";
 import { renderSection } from "./testRender.js";
@@ -54,8 +54,7 @@ describe("Words by skill", () => {
 
   it("is not there with words in Anki", async () => {
     const { container } = renderSection(<WordSkills />, demo({ mode: "connected" }));
-    await new Promise((r) => setTimeout(r, 50));
-    expect(container).toHaveTextContent("");
+    await waitFor(() => expect(container).toHaveTextContent(""));
   });
 
   it("each skill shows its own gain of the week", async () => {

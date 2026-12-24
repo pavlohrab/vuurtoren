@@ -114,22 +114,25 @@ function Build({ parts }: { parts: NonNullable<RouteView["current"]["words"]>["p
   if (rows.data && keys.length === 0) return null;
   const label = `Practice building ${part.level} words`;
   // Its room is kept until the words are known.
-  if (!rows.data)
-    return (
-      <span className="k-link k-link--sm pl-build pl-none" aria-hidden="true">
-        {label}
-      </span>
-    );
+  const wait = !rows.data;
   return (
     <>
-      <Link
-        to="/practice"
-        search={{ words: keys.join(","), rung: "2", start: "1" }}
-        className="k-link k-link--sm pl-build"
-      >
-        {label} <ArrowRight size={14} aria-hidden />
-      </Link>
-      <p className="k-hint">A word counts after you get it right on 2 different days.</p>
+      {wait ? (
+        <span className="k-link k-link--sm pl-build pl-none" aria-hidden="true">
+          {label}
+        </span>
+      ) : (
+        <Link
+          to="/practice"
+          search={{ words: keys.join(","), rung: "2", start: "1" }}
+          className="k-link k-link--sm pl-build"
+        >
+          {label} <ArrowRight size={14} aria-hidden />
+        </Link>
+      )}
+      <p className={wait ? "k-hint pl-none" : "k-hint"} aria-hidden={wait || undefined}>
+        A word counts after you get it right on 2 different days.
+      </p>
     </>
   );
 }

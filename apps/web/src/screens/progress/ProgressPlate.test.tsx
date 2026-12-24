@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { wordsToBuild } from "../../services/progressData.js";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WordRungRow } from "@app/core";
 import { demo, renderApp } from "../today/testKit.js";
@@ -68,6 +68,26 @@ describe("the plate of Progress", () => {
     expect(url.searchParams.get("words")!.split(",")).toHaveLength(10);
     // The router puts quotes around a text that reads as a number, as for `start`.
     expect(url.searchParams.get("rung")).toBe(`"2"`);
+  });
+
+  it("keeps the room of the link and its line while the words load", async () => {
+    let come = (_: WordRungRow[]) => {};
+    const rows = new Promise<WordRungRow[]>((r) => (come = r));
+    const { container } = renderSection(<ProgressPlate />, {
+      ...demo({ day: "normal" }),
+      wordRungs: () => rows,
+    });
+    const line = await screen.findByText(
+      "A word counts after you get it right on 2 different days.",
+    );
+    expect(line).toHaveClass("pl-none");
+    const order = () =>
+      [...container.querySelectorAll(".pl-build, .pl-build ~ .k-hint")].map((e) => e.localName);
+    expect(order()).toEqual(["span", "p"]);
+    await act(async () => come([{ key: "w1", rank: 1, credit: 1, pKnown: 0, use: false }]));
+    await screen.findByRole("link", { name: /Practice building/ });
+    expect(order()).toEqual(["a", "p"]);
+    expect(line).not.toHaveClass("pl-none");
   });
 
   it("says nothing when the route fails", async () => {

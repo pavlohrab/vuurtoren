@@ -1,10 +1,16 @@
 /* Progress: the plate and the words by skill, with the mock's numbers. */
 /* The plate's height on a phone and on a computer, on the way to a level. */
 .pl-room {
-  height: 397px;
+  height: 416px;
+}
+/* The lines under the goals wrap. */
+@media (max-width: 400px) {
+  .pl-room {
+    height: 435px;
+  }
 }
 :root :where(.shell[data-frame="computer"]) .pl-room {
-  height: 386px;
+  height: 405px;
 }
 .pl-none {
   visibility: hidden;
