@@ -1479,3 +1479,35 @@ test.describe("the movement of an answer (412)", () => {
     await expect(page.locator(".ex-sparks, .ex-choice--right")).toHaveCount(0);
   });
 });
+
+for (const { width, height } of [
+  { width: 360, height: 640 },
+  { width: 412, height: 915 },
+  { width: 1440, height: 900 },
+])
+  test.describe(`a small link as the panel's last line at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("no fade and nothing to scroll", async ({ page }) => {
+      await movement(page, false);
+      // "brug" is typed into a sentence, so a right answer offers another one.
+      await page.goto("/?demo");
+      await page.goto("/practice?words=brug&start=1&demo");
+      const field = page.locator(".practice-card input");
+      await expect(field).toBeVisible({ timeout: 20_000 });
+      await field.fill("brug");
+      await field.press("Enter");
+      const text = page.locator(".k-lesson > .ex-strip .k-result-text");
+      const spare = () => text.evaluate((el) => el.scrollHeight - el.clientHeight);
+      await expect(page.getByRole("button", { name: "Another example" })).toBeVisible();
+      expect(await spare()).toBeLessThanOrEqual(1);
+      await expect(text).not.toHaveAttribute("data-more");
+      // "More about [topic]" is the same link, and it can stand last too.
+      await text.evaluate((el) => {
+        el.lastElementChild!.querySelector("button")!.textContent = "More about word order";
+        el.appendChild(el.lastElementChild!.cloneNode(true));
+      });
+      expect(await spare()).toBeLessThanOrEqual(1);
+      await expect(text).not.toHaveAttribute("data-more");
+    });
+  });
