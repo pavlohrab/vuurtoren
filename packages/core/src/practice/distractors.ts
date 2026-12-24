@@ -1,5 +1,5 @@
 import { shuffle, type Rng } from "./rng.js";
-import type { WordData } from "./types.js";
+import type { SameWord, WordData } from "./types.js";
 
 /** Widest Zipf difference tried when the ±1 band holds too few candidates. */
 const MAX_BAND = 8;
@@ -53,20 +53,20 @@ const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
 /**
  * For a word and its shown English, the other words whose own English says all of it: "the" is
  * right for "de" and "het". What tells two words apart counts: "to work" is not "work", and
- * "you (plural)" is not every "you". `words`: as they are written, a noun with its article.
+ * "you (plural)" is not every "you".
  */
 export function sameAnswers(
-  words: Iterable<{ word: string; glosses: readonly string[] }>,
-): (word: string, shown: string) => string[] {
-  const byPart = new Map<string, Map<string, string>>();
-  for (const { word, glosses } of words)
+  words: Iterable<SameWord & { glosses: readonly string[] }>,
+): (asked: { word: string; pos?: string | undefined }, shown: string) => SameWord[] {
+  const byPart = new Map<string, Map<string, SameWord>>();
+  for (const { word, pos, glosses } of words)
     for (const part of glosses.flatMap(shownParts))
       for (const p of new Set([part, withoutBrackets(part)])) {
         let of = byPart.get(p);
         if (!of) byPart.set(p, (of = new Map()));
-        if (!of.has(nameOf(word))) of.set(nameOf(word), word);
+        if (!of.has(nameOf(word))) of.set(nameOf(word), { word, ...(pos ? { pos } : {}) });
       }
-  return (word, shown) => {
+  return ({ word }, shown) => {
     const [first, ...rest] = shownParts(shown).map((p) => byPart.get(p));
     if (!first) return [];
     return [...first]

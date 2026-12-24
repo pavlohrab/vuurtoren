@@ -454,6 +454,17 @@ const UPOS: Record<string, string> = {
   num: "NUM",
   conj: "CCONJ",
   intj: "INTJ",
+  // The names in the starter list.
+  adjective: "ADJ",
+  adverb: "ADV",
+  pronoun: "PRON",
+  preposition: "ADP",
+  numeral: "NUM",
+  conjunction: "CCONJ",
+  interjection: "INTJ",
+  determiner: "DET",
+  particle: "PART",
+  "proper noun": "PROPN",
 };
 const FORM_POS = new Set(["VERB", "ADJ", "NOUN"]);
 
@@ -2059,6 +2070,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function markSameAnswers(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
     const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
       word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
+      ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
       glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
     }));
     const own = infos.flatMap((w) =>
@@ -2066,7 +2078,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
     );
     const others = sameAnswers([...starters, ...own]);
     words.forEach((w, i) => {
-      const same = w.glosses[0] ? others(w.lemma, w.glosses[0]) : [];
+      const same = w.glosses[0] ? others({ word: w.lemma, pos: w.pos }, w.glosses[0]) : [];
       if (same.length > 0) words[i] = { ...w, sameAnswers: same };
     });
   }

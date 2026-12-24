@@ -6,36 +6,42 @@ import { buildLesson, type LessonInput } from "./lesson.js";
 import { createRng } from "./rng.js";
 import { sentence, word } from "./testutil.js";
 
-const others = sameAnswers([
-  { word: "de", glosses: ["the"] },
-  { word: "het", glosses: ["the", "it"] },
-  { word: "huis", glosses: ["house, home"] },
-  { word: "de woning", glosses: ["house, home, dwelling"] },
-  { word: "thuis", glosses: ["home"] },
-  { word: "werk", glosses: ["work"] },
-  { word: "werken", glosses: ["to work"] },
-  { word: "jij", glosses: ["you"] },
-  { word: "jullie", glosses: ["you (plural, more than one)"] },
+const same = sameAnswers([
+  { word: "de", pos: "DET", glosses: ["the"] },
+  { word: "het", pos: "DET", glosses: ["the", "it"] },
+  { word: "huis", pos: "NOUN", glosses: ["house, home"] },
+  { word: "de woning", pos: "NOUN", glosses: ["house, home, dwelling"] },
+  { word: "het tehuis", pos: "NOUN", glosses: ["home"] },
+  { word: "werk", pos: "NOUN", glosses: ["work"] },
+  { word: "werken", pos: "VERB", glosses: ["to work"] },
+  { word: "jij", pos: "PRON", glosses: ["you"] },
+  { word: "jullie", pos: "PRON", glosses: ["you (plural, more than one)"] },
 ]);
+const others = (word: string, shown: string, pos?: string) =>
+  same({ word, pos }, shown).map((x) => x.word);
 
 describe("the other words that a meaning is right for", () => {
   it("has the words whose English says all of it", () => {
-    expect(others("de", "the")).toEqual(["het"]);
-    expect(others("het", "it")).toEqual([]);
-    expect(others("huis", "house, home")).toEqual(["de woning"]);
-    expect(others("thuis", "home")).toEqual(["huis", "de woning"]);
+    expect(others("de", "the", "DET")).toEqual(["het"]);
+    expect(others("het", "it", "PRON")).toEqual([]);
+    expect(others("huis", "house, home", "NOUN")).toEqual(["de woning"]);
+    expect(others("het tehuis", "home", "NOUN")).toEqual(["huis", "de woning"]);
   });
 
   it("not a word that the shown English tells apart", () => {
-    expect(others("werk", "work")).toEqual([]);
-    expect(others("werken", "to work")).toEqual([]);
-    expect(others("jullie", "you (plural, more than one)")).toEqual([]);
-    expect(others("jij", "you")).toEqual(["jullie"]);
+    expect(others("werk", "work", "NOUN")).toEqual([]);
+    expect(others("werken", "to work", "VERB")).toEqual([]);
+    expect(others("jullie", "you (plural, more than one)", "PRON")).toEqual([]);
+    expect(others("jij", "you", "PRON")).toEqual(["jullie"]);
   });
 });
 
 describe("Write it in Dutch", () => {
-  const de = word("de", { pos: "DET", glosses: ["the"], sameAnswers: ["het"] });
+  const de = word("de", {
+    pos: "DET",
+    glosses: ["the"],
+    sameAnswers: [{ word: "het", pos: "DET" }],
+  });
 
   it("takes the other word with the same meaning", () => {
     const ex = generate("write", de, [], createRng(1))!;
@@ -83,5 +89,88 @@ describe("Write it in Dutch", () => {
     const sentences = [sentence("De bus komt nu.", "De", { translation: "The bus comes now." })];
     expect([...lesson({ ...de, sentences })]).toEqual(["cloze-typed"]);
     expect([...lesson(de)]).toEqual(["write"]);
+  });
+});
+
+describe("Fill in the missing word", () => {
+  const blank = (of: Parameters<typeof word>[1], text: string, surface: string, lemma = surface) =>
+    generate(
+      "cloze-typed",
+      word(lemma, { ...of, sentences: [sentence(text, surface)] }),
+      [],
+      createRng(1),
+    )!;
+  const right = (ex: ReturnType<typeof blank>, given: string) => checkAnswer(ex, given).correct;
+
+  it("takes another word of the same sort with the same meaning", () => {
+    const elk = { pos: "DET", glosses: ["each"], sameAnswers: [{ word: "ieder", pos: "DET" }] };
+    const ex = blank(elk, "Hij kan elk moment aankomen.", "elk");
+    expect(right(ex, "ieder")).toBe(true);
+    expect(right(ex, "elk")).toBe(true);
+    expect(right(ex, "alle")).toBe(false);
+    expect(ex.key).toBe("elk");
+  });
+
+  it("takes a noun only with the same article", () => {
+    const huis = {
+      article: "het" as const,
+      glosses: ["house"],
+      sameAnswers: [
+        { word: "de woning", pos: "NOUN" },
+        { word: "het pand", pos: "NOUN" },
+        { word: "optrekje", pos: "NOUN" },
+      ],
+    };
+    const ex = blank(huis, "Ik zie het huis.", "huis");
+    expect(right(ex, "pand")).toBe(true);
+    expect(right(ex, "woning")).toBe(false);
+    expect(right(ex, "optrekje")).toBe(false);
+  });
+
+  it("takes no other word when the blank has another form, or for another sort", () => {
+    const einde = {
+      article: "het" as const,
+      glosses: ["end"],
+      sameAnswers: [
+        { word: "het slot", pos: "NOUN" },
+        { word: "eindigen", pos: "VERB" },
+        { word: "gedaan" },
+      ],
+    };
+    expect(right(blank(einde, "Alle eindes zijn goed.", "eindes", "einde"), "slot")).toBe(false);
+    const base = blank(einde, "Ik blijf tot het einde.", "einde");
+    expect(right(base, "slot")).toBe(true);
+    expect(right(base, "eindigen")).toBe(false);
+    expect(right(base, "gedaan")).toBe(false);
+  });
+
+  it("not a small word that the sentence itself rules out", () => {
+    const de = { pos: "DET", glosses: ["the"], sameAnswers: [{ word: "het", pos: "DET" }] };
+    expect(right(blank(de, "Daar komt de bus.", "de"), "het")).toBe(false);
+    const omdat = {
+      pos: "SCONJ",
+      glosses: ["because"],
+      sameAnswers: [
+        { word: "want", pos: "CCONJ" },
+        { word: "doordat", pos: "CCONJ" },
+      ],
+    };
+    const ex = blank(omdat, "Ik blijf thuis omdat ik ziek ben.", "omdat");
+    expect(right(ex, "doordat")).toBe(true);
+    expect(right(ex, "want")).toBe(false);
+  });
+
+  it("not a verb that splits where the asked one stays whole", () => {
+    const bellen = {
+      pos: "VERB",
+      glosses: ["to call"],
+      sameAnswers: [
+        { word: "opbellen", pos: "VERB" },
+        { word: "telefoneren", pos: "VERB" },
+      ],
+    };
+    const ex = blank(bellen, "Wij bellen morgen.", "bellen");
+    expect(right(ex, "telefoneren")).toBe(true);
+    expect(right(ex, "opbellen")).toBe(false);
   });
 });

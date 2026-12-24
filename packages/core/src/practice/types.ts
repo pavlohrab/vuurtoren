@@ -155,7 +155,14 @@ export interface WordData {
   forms?: WordForms;
   sentences: ExampleSentence[];
   /** Other Dutch words that the first English meaning is right for too (`sameAnswers`). */
-  sameAnswers?: readonly string[];
+  sameAnswers?: readonly SameWord[];
+}
+
+/** Another word with the same English, a noun with its article. */
+export interface SameWord {
+  word: string;
+  /** spaCy universal POS; missing when it is not known. */
+  pos?: string;
 }
 
 /** A ready-to-show exercise. Pure data: the UI renders it, the engine grades it. */
