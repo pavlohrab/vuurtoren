@@ -9,7 +9,8 @@
  * the app is ready (about 0.6 s), with a short fade.
  *
  * When a start takes long (the tables of a long log are made again after an update), the light goes
- * slowly down and up until the app is there, so the screen does not look frozen.
+ * slowly down and up until the app is there, so the screen does not look frozen. After a few
+ * seconds it also says what takes so long.
  */
 
 /** A start without the intro stands this long after the first frame. */
@@ -23,7 +24,23 @@ const LIGHTS_OUT_MS = 160;
 /** A light that has gone down comes up again in this time. */
 const LIGHT_UP_MS = 250;
 
+/** A start that takes longer than this says what it does. */
+const LONG_MS = 4000;
+const LONG =
+  "Vuurtoren is getting your words and progress ready. This can take a minute, so please keep Vuurtoren open.";
+
 let done = false;
+let long: number | undefined;
+
+/** The app's code is here and opens the data: say so when that takes long. */
+export function sayWhenLong(): void {
+  long = window.setTimeout(() => {
+    const line = document.createElement("p");
+    line.className = "boot-long";
+    line.textContent = LONG;
+    document.querySelector("#boot .boot-pic")?.append(line);
+  }, LONG_MS);
+}
 
 /** Remembered once the drawing has been seen in full. */
 const SEEN_KEY = "vuurtoren-boot-seen";
@@ -111,6 +128,9 @@ const fetchItalic = () =>
 export function finishBoot({ intro = false }: { intro?: boolean } = {}): void {
   if (done) return;
   done = true;
+  window.clearTimeout(long);
+  // The intro starts from the picture alone.
+  if (intro) document.querySelector("#boot .boot-long")?.remove();
   warmUpAudio();
   window.setTimeout(fetchItalic, 1000);
   const boot = document.getElementById("boot");
@@ -175,7 +195,7 @@ function leave(boot: HTMLElement, still: boolean): void {
     takeOver();
     return;
   }
-  for (const part of boot.querySelectorAll(".boot-name, .boot-beam, .boot-glow"))
+  for (const part of boot.querySelectorAll(".boot-name, .boot-long, .boot-beam, .boot-glow"))
     part.animate({ opacity: 0 }, { duration: LIGHTS_OUT_MS, easing: "ease", fill: "forwards" });
   // The app's own frame may need a moment to lay out its sidebar.
   window.requestAnimationFrame(() => {

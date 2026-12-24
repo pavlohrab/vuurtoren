@@ -182,9 +182,9 @@ describe("gender", () => {
     expect(
       generate("gender", word("huisje", { article: "het" }), pool, rng())!.explanation,
     ).toMatch(/always het/);
-    expect(
-      generate("gender", word("vrijheid", { article: "de" }), pool, rng())!.explanation,
-    ).toMatch(/-heid/);
+    expect(generate("gender", word("vrijheid", { article: "de" }), pool, rng())!.explanation).toBe(
+      "Nouns ending in -heid, -teit, -ing or -ie are almost always de.",
+    );
     expect(generate("gender", word("tafel", { article: "de" }), pool, rng())!.explanation).toMatch(
       /de tafel/,
     );

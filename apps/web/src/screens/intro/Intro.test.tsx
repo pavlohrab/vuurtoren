@@ -351,6 +351,7 @@ describe("leaving", () => {
       const row = await screen.findByRole("button", { name: "Show the intro" });
       expect(row.closest("section")).toHaveAccessibleName("This app");
       expect(row.closest("li")).toHaveTextContent("The intro");
+      expect(row.closest("li")).toHaveTextContent("It tells the story of the lighthouses.");
       act(() => row.click());
       await screen.findByRole("region", { name: "First start" });
       expect(history.location.href).toBe("/intro?from=settings");

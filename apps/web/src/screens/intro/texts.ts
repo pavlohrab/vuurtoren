@@ -5,7 +5,7 @@ export const INTRO_TEXTS = {
   1: "The lighthouses on the Dutch coast have gone dark.",
   2: "You arrived at the closest one.",
   "2b": "Vuurtoren helps you learn Dutch by reading. When you finish a story, the lamp stays on for the rest of the day.",
-  3: "There are four lighthouses between A1 and B2, and you light them as you learn.",
+  3: "There are four lighthouses from A1 to B2, and you light them as you learn.",
 } as const;
 
 /** The Dutch sentence in the light, word by word, with the English under it. */

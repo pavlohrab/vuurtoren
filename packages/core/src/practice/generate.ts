@@ -281,7 +281,7 @@ function genderExplanation(word: WordData): string {
   // A vowel before the ending: in "ring" and "knie" the letters are no suffix, and neither are
   // they in koning, honing and ketting. The -schap nouns are half het, so they get no rule.
   if (article === "de" && /[aeiouy]\p{L}*(?:heid|teit|(?<!kon|hon|kett)ing|ie)$/u.test(lemma)) {
-    return "Nouns ending in -heid, -teit, -ing, -ie or -schap are almost always de.";
+    return "Nouns ending in -heid, -teit, -ing or -ie are almost always de.";
   }
   const plural = "Plurals always take de.";
   return `${article} ${lemma}: the gender has to be learned with the word. ${plural}`;

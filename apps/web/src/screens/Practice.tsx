@@ -337,7 +337,7 @@ function PracticeSession({
               ? {
                   emptyTitle: "Nothing to practice for these words",
                   emptyText:
-                    "Vuurtoren has no example sentences for them yet. Read a text that uses them, or practice the words that are due.",
+                    "Vuurtoren can't make an exercise for them right now. Read a text that uses them, or practice the words that are due.",
                 }
               : reviewOnly
                 ? {

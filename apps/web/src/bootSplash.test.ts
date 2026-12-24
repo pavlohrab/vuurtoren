@@ -142,6 +142,52 @@ describe("leaving", () => {
   });
 });
 
+describe("a long start", () => {
+  const SAYS =
+    "Vuurtoren is getting your words and progress ready. This can take a minute, so please keep Vuurtoren open.";
+  it("says after a few seconds what it does, and the words leave with the name", async () => {
+    const { finishBoot, sayWhenLong } = await splash();
+    sayWhenLong();
+    await advance(3999);
+    expect(boot()).not.toHaveTextContent(SAYS);
+    await advance(1);
+    expect(boot()).toHaveTextContent(SAYS);
+    finishBoot();
+    await advance(0);
+    expect(moving).toContain("boot-long");
+  });
+  it("a start that is ready before says nothing, also while the intro still comes", async () => {
+    const { finishBoot, sayWhenLong } = await splash();
+    sayWhenLong();
+    await advance(3000);
+    finishBoot({ intro: true });
+    await advance(4000);
+    expect(boot()).not.toHaveTextContent(SAYS);
+  });
+  it("the words are gone before the intro takes over the picture", async () => {
+    const { finishBoot, sayWhenLong } = await splash();
+    sayWhenLong();
+    await advance(4000);
+    finishBoot({ intro: true });
+    expect(boot()).not.toHaveTextContent(SAYS);
+  });
+});
+
+describe("the page for a start that failed", () => {
+  it("has the same title and words as the app's own screen", () => {
+    const page = new DOMParser().parseFromString(
+      readFileSync("public/offline.html", "utf8"),
+      "text/html",
+    );
+    const text = (at: string) => page.querySelector(at)!.textContent.replace(/\s+/g, " ").trim();
+    expect(text("h1")).toBe("Vuurtoren could not start");
+    expect(page.title).toBe("Vuurtoren could not start");
+    expect(text("main p")).toBe(
+      "Check your internet connection, then press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again. Your words and answers were not changed or deleted.",
+    );
+  });
+});
+
 describe("bootLit", () => {
   /** The light of a long start is at `opacity` of its way down and up. */
   const waiting = (opacity: string) => {

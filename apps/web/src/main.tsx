@@ -1,4 +1,4 @@
-import { finishBoot } from "./bootSplash.js";
+import { finishBoot, sayWhenLong } from "./bootSplash.js";
 import { compactNowAndThen, mark, named, probe, timed } from "./perf/speed.js";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -332,4 +332,5 @@ async function show(b: Boot): Promise<void> {
   finishBoot({ intro });
 }
 
+sayWhenLong();
 void boot().then(show);

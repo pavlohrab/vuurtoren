@@ -695,6 +695,19 @@ describe("Practice session", () => {
     expect(calls[0]).toMatchObject({ keys: ["gracht", "brug"] });
   });
 
+  it("says so when no exercise can be made for chosen words", async () => {
+    const { user } = setup([], "/practice?words=gracht");
+    await begin(user);
+    expect(
+      await screen.findByRole("heading", { name: "Nothing to practice for these words" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "Vuurtoren can't make an exercise for them right now. Read a text that uses them, or practice the words that are due.",
+      ),
+    ).toBeVisible();
+  });
+
   it("answers de or het with the keyboard", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
     const { user } = setup(list);

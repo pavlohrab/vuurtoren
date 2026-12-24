@@ -165,6 +165,29 @@
         letter-spacing: normal;
         color: var(--accent);
       }
+      /* A long start says what it does (src/bootSplash.ts), under the two words. */
+      .boot-long {
+        position: absolute;
+        left: 24px;
+        right: 24px;
+        top: calc(var(--foot) + var(--name-gap) + 76px);
+        max-width: 340px;
+        margin: 0 auto;
+        text-align: center;
+        font:
+          15px/1.45 system-ui,
+          sans-serif;
+        color: var(--ink);
+      }
+      /* A low window has no room under the two words, but beside them. */
+      @media (max-height: 560px) and (min-width: 600px) {
+        .boot-long {
+          left: auto;
+          top: auto;
+          bottom: 24px;
+          width: 28%;
+        }
+      }
       .boot .lh-rock {
         fill: var(--surface-2);
         stroke: var(--tower);

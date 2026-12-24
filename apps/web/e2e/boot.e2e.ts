@@ -313,7 +313,7 @@ test.describe("the loading screen never holds the app", () => {
       const url = `**${await file(page)}`;
       await page.route(url, (route) => route.abort());
       await page.goto("/?demo", { waitUntil: "commit" });
-      await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Vuurtoren could not start" })).toBeVisible();
       await page.unroute(url);
       await page.getByRole("link", { name: "Try again" }).click();
       // It opens the app without the demo: a new person's setup, after the intro.
@@ -387,7 +387,7 @@ test.describe("the loading screen never holds the app", () => {
       const loads = documents(page);
       await page.route("**/assets/main-*.css", (route) => route.abort());
       await page.goto("/?demo", { waitUntil: "commit" });
-      await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Vuurtoren could not start" })).toBeVisible();
       expect(loads).toEqual(["/", "/", "/offline.html"]);
     });
   }
@@ -497,7 +497,7 @@ test.describe("the loading screen never holds the app", () => {
       await page.goto("/", { waitUntil: "commit" });
       await settle(page);
       expect(loads).toEqual(["/", "/", "/offline.html"]);
-      await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Vuurtoren could not start" })).toBeVisible();
     });
 
     for (const [when, prepare, want] of [

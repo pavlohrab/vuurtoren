@@ -74,6 +74,7 @@ function IntroRow() {
     <li>
       <SettingRow
         label="The intro"
+        line="It tells the story of the lighthouses."
         control={
           <Button
             ref={button}
