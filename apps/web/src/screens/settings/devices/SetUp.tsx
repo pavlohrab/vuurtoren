@@ -1,6 +1,6 @@
 /** Set up sync on this device: a place, a passphrase and a name, then the first sync. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { placeName } from "@app/db";
 import { Button, Input, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
