@@ -70,7 +70,7 @@ async function start(
     {
       ...data,
       exec,
-      async transaction(fn) {
+      async transaction(fn: () => Promise<unknown>) {
         await exec("BEGIN IMMEDIATE");
         try {
           const done = await fn();
@@ -202,6 +202,25 @@ it("a profile saved before it was read keeps the start level that is in the data
   const next = await start(data, d);
   expect(await next.repo.languageProfile("nl")).toMatchObject({ starterFrom: 4, tags: ["new"] });
   expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+});
+
+it("a reader's blank gives its card the review that was still to be written, once", async () => {
+  const { data, d, first } = await withCard();
+  await first.services.answerReview(11, 3, 900, NOW);
+  vi.setSystemTime(NOW + 10 * DAY);
+  await (await start(data, d)).services.answerReview(11, 3, 900, NOW + 10 * DAY);
+  vi.setSystemTime(NOW + 100 * DAY);
+  const page = await start(data, d);
+  page.leave();
+  void page.services.recordClozeAnswer("huis", true, false);
+  const next = await start(data, d);
+  expect(await reviews(next.repo)).toHaveLength(3);
+  expect(await reviews((await start(data, d)).repo)).toHaveLength(3);
+  // Of an earlier day: the day asks the card again.
+  next.leave();
+  void next.services.recordClozeAnswer("huis", false, false);
+  vi.setSystemTime(NOW + 101 * DAY);
+  expect(await reviews((await start(data, d)).repo)).toHaveLength(3);
 });
 
 it.each([

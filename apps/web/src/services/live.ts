@@ -582,6 +582,8 @@ export function createLiveServices(
       review: native.services.answerReview,
       undoReview: native.services.undoReview,
       profile: profile.services.saveLanguageProfile,
+      cloze: (...blank: Parameters<typeof native.evidence.keepCloze>) =>
+        native.evidence.keepCloze(...blank)(),
       known: (...asked: Parameters<NonNullable<AppServices["keepKnown"]>>) =>
         words.services.keepKnown!(...asked)(),
       ...answersAgain,

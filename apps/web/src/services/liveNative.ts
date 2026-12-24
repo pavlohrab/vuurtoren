@@ -1487,15 +1487,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
         saved,
       ),
     /** A reader blank was answered (first answer per blank). */
-    cloze: (key: string, correct: boolean, hinted: boolean) => {
-      const rating = !correct ? 1 : hinted ? 2 : 3;
-      return feedWord(
-        (lang) => dueCard(lang, key, rating),
-        () => rating,
-        0,
-        "cloze",
-      );
-    },
+    cloze: (key: string, correct: boolean, hinted: boolean) =>
+      evidence.keepCloze(key, correct, hinted)(),
+    /** `cloze`, kept from now and answered when the result is called. After its day the card is asked again. */
+    keepCloze: (key: string, correct: boolean, hinted: boolean, at: number = now()) =>
+      (deps.asked ?? keepsNothing).hold("cloze", [key, correct, hinted, at], async () => {
+        if (nextStudyDayStart(at) <= now()) return false;
+        const rating = !correct ? 1 : hinted ? 2 : 3;
+        return feedWord(
+          (lang) => dueCard(lang, key, rating),
+          () => rating,
+          0,
+          "cloze",
+        );
+      }),
     // Reading past a word or looking it up is not recall: it moves no review date.
   };
 
