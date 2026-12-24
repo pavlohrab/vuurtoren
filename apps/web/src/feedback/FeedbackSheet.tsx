@@ -17,16 +17,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  Button,
-  Input,
-  makeInert,
-  RowLink,
-  Switch,
-  tabFrom,
-  Textarea,
-  useToast,
-} from "@app/ui";
+import { Button, Input, makeInert, RowLink, Switch, tabFrom, Textarea, useToast } from "@app/ui";
 import { Image as ImageIcon, MessageSquareWarning, Mic, Square, X } from "lucide-react";
 import { currentDevice } from "../platform/index.js";
 import { desktopBridge } from "../desktop/bridge.js";
