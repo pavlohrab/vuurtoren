@@ -867,7 +867,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
           data={data}
           selected={selected}
           card={card}
-          refresh={session.replan}
+          // Undo names no new state: the page is frozen again from the plan read after it.
+          refresh={(key, c) => session.replan(key, c).then(() => (c ? undefined : setFrozen(null)))}
           changed={(key, change) =>
             setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f))
           }

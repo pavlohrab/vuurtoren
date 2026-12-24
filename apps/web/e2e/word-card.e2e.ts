@@ -293,3 +293,26 @@ test.describe("320px with text at 200%", () => {
     await expect.poll(seen).toEqual({ wordLines: 1, meaning: true });
   });
 });
+
+test.describe("the word card with a person's own words", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("Undo after I know it gives the word its color back", async ({ page }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    const word = page.locator(".book > .book-inner .k-tok", { hasText: /^straat$/ }).first();
+    await word.tap();
+    const card = page.locator('.k-sheet[data-live="page"]');
+    const know = card.getByRole("button", { name: "I know it", exact: true });
+    await expect(know).toBeVisible();
+    const before = (await word.getAttribute("data-label"))!;
+    await know.tap();
+    await expect(word).toHaveAttribute("data-label", "known");
+    // A press right after another counts as its double tap and does nothing.
+    await page.waitForTimeout(600);
+    await card.getByRole("button", { name: "Undo", exact: true }).tap();
+    await expect(know).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
+  });
+});
