@@ -114,6 +114,19 @@ describe("de-het from the starter nouns", () => {
     }
   });
 
+  it("gives the same lessons as before the starter verbs", async () => {
+    // Made with the code of ab7cacb2, on these days.
+    const before = {
+      0: "n39 n24 n36 n23 n38 n35 n37 n29",
+      1: "n22 n32 n34 n26 n21 n40 n27 n28",
+      2: "n25 n33 n30 n31 n1 n2 n3 n4",
+      5: "n35 n24 n38 n23 n36 n37 n29 n39",
+    };
+    const kit = await setup({ started: keys(21, 40) });
+    for (const [n, lesson] of Object.entries(before))
+      expect((await onDay(kit, Number(n))).join(" ")).toBe(lesson);
+  });
+
   it("a noun that went into another word is as known as that word", async () => {
     // n1001 is of a later stop: it is asked for its card only.
     const list = [...nouns(1, 6), ...nouns(1001, 1002)];

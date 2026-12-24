@@ -73,7 +73,22 @@ import { createStudyDayPlan } from "./studyDayPlan.js";
 import { SILENT_MS, type TimeLimit, serverLimits, timeLimit } from "./timeLimit.js";
 import { topicOrder } from "./topicOrder.js";
 import { type PlanRead, checkWaits, lastAnswers } from "./todayInput.js";
-import { type StarterNoun, lessonNouns, nounsToAsk, starterNouns, waits } from "./starterNouns.js";
+import {
+  type StarterNoun,
+  lessonNouns,
+  starterNouns,
+  startersToAsk,
+  waits,
+} from "./starterNouns.js";
+import {
+  type StarterVerb,
+  askVerbForms,
+  askableForms,
+  saidLately,
+  starterVerbs,
+  verbForms,
+  verbsWithForms,
+} from "./starterVerbs.js";
 import {
   STEP_OF,
   stageOf,
@@ -188,7 +203,7 @@ export interface LivePracticeDeps {
     ready: () => boolean;
     fill: (lang: string, needs: SentenceNeed[], avoid: string[]) => Promise<SentenceFill>;
   };
-  /** The starter list and the open stop, for "de or het?" without texts; absent: texts only. */
+  /** The starter list and the open stop, for the topics that ask starter words; absent: texts only. */
   starter?: {
     words: () => Promise<readonly StarterWord[]>;
     stop: () => Promise<StopLevel>;
@@ -391,6 +406,14 @@ const SHORT_WORDS = 8;
 const TRANSLATE_WORDS = 20;
 /** The grammar topic that also asks the starter nouns. */
 const GENDER_TOPIC = "de-het";
+/** The grammar topics that also ask the starter verbs, both with the kind `perfect`. */
+const VERB_TOPICS: ReadonlySet<string> = new Set(["perfect-tense", "hebben-or-zijn"]);
+/** Topics that ask a word on its own, so the word is remembered as shown. */
+const asksWords = (topicId: string) => topicId === GENDER_TOPIC || VERB_TOPICS.has(topicId);
+/** A starter verb with its forms. */
+type AskedVerb = ReturnType<typeof verbsWithForms>[number];
+/** Verbs of the open stop, and of those the learner knows, whose forms are asked for at a time. */
+const VERBS_ASKED = 40;
 /** The grammar page of each grammar point (for "practise the one you miss most"). */
 const TOPIC_OF_POINT: Record<GrammarPoint, string> = {
   gender: "de-het",
@@ -1360,7 +1383,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       aiSets.filter((x) => !x.topic && x.key).map((x) => [x.key, x]),
     );
     const formsOf = (lemma: string) =>
-      withObserved(serverForms[lemma], seen.get(lemma.toLowerCase()));
+      askableForms(lemma, withObserved(serverForms[lemma], seen.get(lemma.toLowerCase())));
 
     const words: WordData[] = base.map(({ key, info, lemma, pos, glosses, article, o }) => {
       const sentences: ExampleSentence[] = [];
@@ -2232,9 +2255,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const build = async (topicId: string): Promise<GrammarAhead | null> => {
       const topic = grammarTopic(topicId);
       // The server does not answer: only what is on the device can still give a lesson, the
-      // learner's own texts and for de-het the starter nouns.
-      const offline =
-        hits && !asksStarterNouns(topicId) && ownSentences(topicId, hits).size < least;
+      // learner's own texts and the starter words of a topic that asks them.
+      const offline = hits && !asksStarters(topicId) && ownSentences(topicId, hits).size < least;
       if (!topic || offline) return null;
       const { session, unreachable, opened } = await topicSession(
         {
@@ -2359,9 +2381,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const had = exercises
       .flatMap((x) => [x.prompt.sentence, x.answer, x.prompt.speak])
       .filter((s): s is string => !!s && texts.has(s.trim().replace(/\s+/g, " ")));
-    // A noun on its own has no sentence: the word stands for it.
-    const nouns = topicId === GENDER_TOPIC ? exercises.map((x) => x.key) : [];
-    rememberUsed(deps.storage, topicId, [...had, ...nouns], clock());
+    // A word on its own has no sentence: the word stands for it.
+    const alone = asksWords(topicId) ? exercises.map((x) => x.key) : [];
+    rememberUsed(deps.storage, topicId, [...had, ...alone], clock());
   }
 
   async function anotherExample(shown: Exercise): Promise<Exercise | null> {
@@ -2803,10 +2825,16 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const ownSentences = (topicId: string, hits: ReadonlyMap<string, ReadonlySet<string>>) =>
     new Set((grammarTopic(topicId)?.detects ?? []).flatMap((d) => [...(hits.get(d) ?? [])]));
 
-  const asksStarterNouns = (topicId: string) =>
-    topicId === GENDER_TOPIC && deps.starter !== undefined;
+  /** The study day a word was last asked; the two verb topics ask the same, so either counts. */
+  function lastDays(topicId: string): (key: string) => number {
+    const topics = VERB_TOPICS.has(topicId) ? [...VERB_TOPICS] : [topicId];
+    const days = topics.map((id) => usedDays(deps.storage, id, clock()));
+    return (key) => Math.max(...days.map((day) => day(key)));
+  }
 
-  /** What the starter nouns are picked from. A day's plan has read it already. */
+  const asksStarters = (topicId: string) => asksWords(topicId) && deps.starter !== undefined;
+
+  /** What the starter words are picked from. A day's plan has read it already. */
   async function starterRead(lang: string): Promise<PlanRead> {
     const [stop, cards, words] = await Promise.all([
       deps.starter!.stop(),
@@ -2816,14 +2844,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return { stop, cards, words };
   }
 
-  /**
-   * The starter nouns "de or het?" can ask: those the learner knows (a started card, or marked
-   * known), then the open stop's.
-   */
-  async function starterPool(read: PlanRead, rng: () => number) {
-    const { cards, words: infos, stop } = read;
-    if (!deps.starter) return { known: [], open: [] };
-    const words = await deps.starter.words();
+  /** The words the learner knows and those they ignore, for each `PlanRead` read once. */
+  const statesRead = new WeakMap<
+    PlanRead,
+    Promise<{ known: ReadonlySet<string>; ignored: ReadonlySet<string> }>
+  >();
+  function starterStates(read: PlanRead) {
+    let states = statesRead.get(read);
+    if (!states) statesRead.set(read, (states = readStates(read)));
+    return states;
+  }
+  async function readStates(read: PlanRead) {
+    const { cards, words: infos } = read;
     const moved = [...(await (read.repo ?? repo).nativeWordsNow(await deps.lang()))];
     /** With the words that went into one of them. */
     const all = (keys: ReadonlySet<string>) =>
@@ -2831,20 +2863,58 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const of = (state: WordInfo["state"]) =>
       infos.filter((w) => w.state === state).map((w) => w.key);
     const known = all(new Set([...cards.flatMap((c) => c.key ?? []), ...of("known")]));
-    return nounsToAsk(starterNouns(words), {
+    return {
       // A card of one meaning is a card of the word.
       known: new Set([...known].flatMap((k) => [k, splitMeaningKey(k).lemma])),
       ignored: all(new Set(of("ignored"))),
-      stop,
-      rng,
-    });
+    };
   }
 
-  const nounData = (n: StarterNoun): WordData => ({
+  /**
+   * The starter words a topic can ask: those the learner knows (a started card, or marked known),
+   * then the open stop's. Nouns for "de or het?", and verbs whose forms are on the device.
+   */
+  async function starterPool(topicId: string, read: PlanRead, rng: () => number) {
+    if (!deps.starter) return { known: [], open: [] };
+    const list = await deps.starter.words();
+    const words: (StarterNoun | AskedVerb)[] = VERB_TOPICS.has(topicId)
+      ? verbsWithForms(starterVerbs(list), verbForms(deps.storage))
+      : starterNouns(list);
+    return startersToAsk(words, { ...(await starterStates(read)), stop: read.stop, rng });
+  }
+
+  /**
+   * Asks the server for the forms of the first verbs of the open stop and of those the learner
+   * knows, once for each verb and again after 30 days. True when any came; never fails.
+   */
+  async function askStarterVerbs(lang: string): Promise<boolean> {
+    if (!deps.starter) return false;
+    try {
+      const read = await starterRead(lang);
+      const said = verbForms(deps.storage);
+      const { known, open } = startersToAsk<StarterVerb>(starterVerbs(await deps.starter.words()), {
+        ...(await starterStates(read)),
+        stop: read.stop,
+        rng: createRng(clock()),
+      });
+      const next = known.filter((v) => !saidLately(said, v.lemma, clock())).slice(0, VERBS_ASKED);
+      // Those the server has no forms for, or separable ones, give their places to the next.
+      const first = open.filter((v) => said[v.lemma] !== 0).slice(0, VERBS_ASKED);
+      return await askVerbForms(
+        deps.storage,
+        [...next, ...first],
+        (items) => deps.data.forms(lang, items),
+        clock(),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  const starterData = (n: StarterNoun | AskedVerb): WordData => ({
     key: n.key,
     lemma: n.lemma,
-    pos: "NOUN",
-    article: n.article,
+    ...("forms" in n ? { pos: "VERB", forms: n.forms } : { pos: "NOUN", article: n.article }),
     glosses: [n.gloss],
     zipf: 0,
     state: "learning",
@@ -2859,20 +2929,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * The "de or het?" lesson of the learner's own exercises and the starter nouns: the own rested
-   * ones first, then as `lessonNouns` says. Also the starter words a second go may take: the asked
+   * The lesson of the learner's own exercises and the topic's starter words: the own rested ones
+   * first, then as `lessonNouns` says. Also the starter words a second go may take: the asked
    * ones and those the learner knows.
    */
   async function starterExercises(
+    topicId: string,
     lang: string,
     size: number,
     own: readonly Exercise[],
     lastDay: (key: string) => number,
   ) {
     const rng = createRng(clock());
-    const pool = await starterPool(await starterRead(lang), rng);
+    const pool = await starterPool(topicId, await starterRead(lang), rng);
+    const kind = topicId === GENDER_TOPIC ? "gender" : "perfect";
     const taken = new Set(own.map((x) => splitMeaningKey(x.key).lemma));
-    const free = (n: StarterNoun) => !taken.has(n.key);
+    const free = (n: { key: string }) => !taken.has(n.key);
     const known = pool.known.filter(free);
     const today = studyDayStart(clock());
     const resting = (x: Exercise) => waits(lastDay(x.key), today);
@@ -2885,12 +2957,33 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const meanings = new Map([...asked, ...known].map((n) => [n.key, n.gloss]));
     const exercises = next.flatMap((n) => {
       if ("kind" in n) return [n];
-      const ex = generate("gender", nounData(n), [], rng);
+      const ex = generate(kind, starterData(n), [], rng);
       if (!ex) return [];
-      return [withMeaning({ ...ex, topic: GENDER_TOPIC, fromTopic: true }, meanings)];
+      return [withMeaning({ ...ex, topic: topicId, fromTopic: true }, meanings)];
     });
-    const words = [...new Set([...asked, ...known])].map(nounData);
+    const words = [...new Set([...asked, ...known])].map(starterData);
     return { exercises: [...rested, ...exercises], words, meanings };
+  }
+
+  /**
+   * `starterExercises`, and with a server but fewer than five exercises from what is on the device,
+   * again after asking for the verbs' forms, which the lesson waits for only so long. `away` when
+   * the server failed or was too slow.
+   */
+  async function starterLesson(
+    topicId: string,
+    lang: string,
+    size: number,
+    own: readonly Exercise[],
+    lastDay: (key: string) => number,
+    online: boolean,
+  ) {
+    const here = await starterExercises(topicId, lang, size, own, lastDay);
+    const enough = Math.min(size, MIN_TOPIC_ITEMS);
+    if (!online || !VERB_TOPICS.has(topicId) || here.exercises.length >= enough) return here;
+    const came = await serverLimit(SILENT_MS).wait(() => askStarterVerbs(lang), null);
+    if (came) return starterExercises(topicId, lang, size, own, lastDay);
+    return came === null || deps.data.degraded() ? { ...here, away: true as const } : here;
   }
 
   /**
@@ -2901,10 +2994,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     counting ??= countFacts(read?.repo).finally(() => (counting = null));
     const { hits, answered } = await counting;
     let there = ownSentences(topicId, hits).size + serverExamples(deps.storage, topicId);
-    if (asksStarterNouns(topicId)) {
+    if (asksStarters(topicId)) {
       const had = read ?? (await starterRead(await deps.lang()));
-      const nouns = await starterPool(had, createRng(clock()));
-      there += nouns.known.length + nouns.open.length;
+      const words = await starterPool(topicId, had, createRng(clock()));
+      there += words.known.length + words.open.length;
     }
     return Math.max(0, there - (answered.get(topicId) ?? 0));
   }
@@ -2925,7 +3018,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   /**
    * Asks the server how many example sentences the first few of `topics` have, for the day's
    * grammar. A topic without a sentence kind cannot use them and is passed over, and so is one
-   * counted lately. Stops at the first topic without an answer. True when any was counted.
+   * counted lately. Stops at the first topic without an answer. Beside it the forms of the starter
+   * verbs are asked for, where a topic asks them. True when any was counted or came.
    */
   async function countTopics(topics: readonly string[]): Promise<boolean> {
     const now = clock();
@@ -2934,6 +3028,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       .filter((t) => (t.practice as ExerciseKind[]).some((k) => SENTENCE_KINDS.has(k)))
       .filter((t) => now - (countedAt(deps.storage, t.id) ?? -Infinity) > COUNT_AGAIN_MS)
       .slice(0, COUNT_TOPICS);
+    const verbs = topics.some((id) => VERB_TOPICS.has(id))
+      ? askStarterVerbs(await deps.lang())
+      : Promise.resolve(false);
     let any = false;
     for (const t of open) {
       await topicPracticeReady({
@@ -2944,7 +3041,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       if ((countedAt(deps.storage, t.id) ?? -Infinity) < now) break;
       any = true;
     }
-    return any;
+    return (await verbs) || any;
   }
 
   /**
@@ -3003,11 +3100,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       string,
       { lemma: string; pos: string; zipf: number; sentences: ExampleSentence[] }
     >();
-    // For "de or het?" the nouns that waited longest come first, also into the words kept.
-    const lastAsked =
-      opts.topicId === GENDER_TOPIC && !check
-        ? usedDays(deps.storage, opts.topicId, clock())
-        : undefined;
+    // Where a word is asked on its own, those that waited longest come first, also into the words
+    // kept.
+    const lastAsked = asksWords(opts.topicId) && !check ? lastDays(opts.topicId) : undefined;
     if (needWords) {
       const found = lastAsked
         ? [...material.words].sort((a, b) => lastAsked(a.key) - lastAsked(b.key))
@@ -3057,7 +3152,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         sentences: w.sentences,
       };
       if (w.pos === "NOUN" && (article === "de" || article === "het")) word.article = article;
-      const f = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
+      const observed = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
+      const f = askableForms(w.lemma, observed);
       if (f) word.forms = f;
       return word;
     });
@@ -3081,10 +3177,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const size = opts.size ?? 10;
     const lastDay = lastAsked ?? (() => 0);
     const today = studyDayStart(clock());
-    // The learner's own nouns asked lately give their places to starter nouns.
+    // The learner's own words asked lately give their places to starter words.
     const rested = session.filter((x) => !waits(lastDay(x.key), today));
-    if (asksStarterNouns(opts.topicId) && rested.length < size) {
-      const more = await starterExercises(lang, size, session, lastDay);
+    if (asksStarters(opts.topicId) && rested.length < size) {
+      const more = await starterLesson(
+        opts.topicId,
+        lang,
+        size,
+        session,
+        lastDay,
+        !material.unreachable,
+      );
+      if ("away" in more) material.unreachable = true;
       session = more.exercises;
       const had = new Set(words.map((w) => w.key));
       input.words = [...words, ...more.words.filter((w) => !had.has(w.key))];
