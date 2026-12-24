@@ -156,9 +156,6 @@ function SimplifyPanel({ text, onClose }: { text: string; onClose: () => void })
         if (before instanceof HTMLElement && !e.currentTarget.contains(before))
           from.current = before;
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
     >
       <h2 className="simplify-title">{TITLE}</h2>
       <SimplifyPage text={text} onClose={onClose} />

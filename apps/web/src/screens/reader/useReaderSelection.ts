@@ -367,6 +367,7 @@ export function useReaderSelection({
     hold,
     closeSel,
     closeHl,
+    doneSel,
     doneHl,
     highlightSel,
     noteSel,

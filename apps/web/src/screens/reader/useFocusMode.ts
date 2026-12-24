@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { onFullScreenLeft, setFullScreen } from "../../platform/fullScreen.js";
-import { useBackClose } from "../../shell/backStack.js";
 import { type BarRefs, phoneWide } from "./useBars.js";
 
 const onResize = (changed: () => void) => {
@@ -77,7 +76,5 @@ export function useFullScreen({
       setFullScreen(false);
     };
   }, [flow]);
-  // Android's back gesture leaves focus mode first.
-  useBackClose(readingFocus, () => setReadingFocus(false));
   return exitsRef;
 }

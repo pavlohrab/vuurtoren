@@ -4,6 +4,8 @@
  */
 import type { OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
+import type { ComponentProps } from "react";
+import { useReaderKeys } from "../useReaderKeys.js";
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
   act,
@@ -264,6 +266,21 @@ describe("the rows of the new look", () => {
   });
 });
 
+/** The panel with the reader's Esc, which closes it. */
+function InReader(p: ComponentProps<typeof ContentsPanel>) {
+  const none = () => {};
+  useReaderKeys({
+    layers: [{ id: "contents", open: p.open, close: p.onClose }],
+    onSize: none,
+    onFocusMode: none,
+    onBookmark: none,
+    onShortcuts: none,
+    onSearch: none,
+    onStep: none,
+  });
+  return <ContentsPanel {...p} />;
+}
+
 describe("ContentsPanel", () => {
   const two = [
     { id: "contents" as const, label: "Contents", panel: <p>The headings</p> },
@@ -286,12 +303,12 @@ describe("ContentsPanel", () => {
 
   it("closed, it is out of reach; Escape and the close button close it", async () => {
     const onClose = vi.fn();
-    const view = render(<ContentsPanel open={false} onClose={onClose} tabs={two} />);
+    const view = render(<InReader open={false} onClose={onClose} tabs={two} />);
     const panel = screen.getByRole("complementary", { hidden: true });
     expect(panel).not.toHaveAttribute("data-open");
     expect(panel).toHaveAttribute("inert");
     expect(panel).toHaveAttribute("aria-hidden", "true");
-    view.rerender(<ContentsPanel open onClose={onClose} tabs={two} />);
+    view.rerender(<InReader open onClose={onClose} tabs={two} />);
     expect(panel).toHaveAttribute("data-open");
     expect(panel).not.toHaveAttribute("inert");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Contents" }), { key: "Escape" });
@@ -329,7 +346,7 @@ describe("ContentsPanel", () => {
     it("Shift+Tab from the toast's start goes back into the panel; Esc closes the panel", async () => {
       view = toast();
       const onClose = vi.fn();
-      render(<ContentsPanel open modal onClose={onClose} tabs={two} />);
+      render(<InReader open modal onClose={onClose} tabs={two} />);
       screen.getByRole("button", { name: "Undo" }).focus();
       await userEvent.tab({ shift: true });
       expect(view.querySelector("li")).toHaveFocus();

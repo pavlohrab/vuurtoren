@@ -31,6 +31,9 @@ export function pushBack(close: Close): () => void {
   };
 }
 
+/** Nothing was put over `close` since, so Back would call it. */
+export const isOnTop = (close: Close): boolean => stack.at(-1)?.close === close;
+
 /** While `open`, Back calls `close` (the latest `close` given) before anything under it. */
 export function useBackClose(open: boolean, close: Close): void {
   const latest = useRef(close);
@@ -43,21 +46,22 @@ export function useBackClose(open: boolean, close: Close): void {
   }, [open]);
 }
 
-/** An open Radix layer (dialog, popover, menu, select list), the topmost last. */
-function openLayer(): Element | null {
-  const layers = document.querySelectorAll(
-    [
-      "[role='dialog'][data-state='open']",
-      "[role='alertdialog'][data-state='open']",
-      "[data-radix-popper-content-wrapper]",
-    ].join(", "),
-  );
-  return layers[layers.length - 1] ?? null;
+/** The open Radix layers (dialog, popover, menu, select list), the topmost last. */
+export function openLayers(): Element[] {
+  return [
+    ...document.querySelectorAll(
+      [
+        "[role='dialog'][data-state='open']",
+        "[role='alertdialog'][data-state='open']",
+        "[data-radix-popper-content-wrapper]",
+      ].join(", "),
+    ),
+  ];
 }
 
 /** Close the topmost overlay; false when nothing is open. */
 export function closeTopmost(): boolean {
-  const layer = openLayer();
+  const layer = openLayers().at(-1);
   if (layer) {
     const from =
       document.activeElement && layer.contains(document.activeElement)

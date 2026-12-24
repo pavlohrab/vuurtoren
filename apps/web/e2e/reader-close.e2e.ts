@@ -1,0 +1,163 @@
+/**
+ * One order for Esc on a computer and Android's Back (K16): in Book and Scroll, on a computer, a
+ * tablet and a phone, each closes one thing, and Back leaves the text only when nothing is open.
+ */
+import { type Page, expect, test } from "@playwright/test";
+import { barsUp, firstWordOnScreen, openContents, openStory, wordsOnScreen } from "./reader.js";
+
+const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false };
+const TABLET = { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true };
+const PHONE = { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true };
+
+/** Android's Back, as the app hears it. */
+async function withBack(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const heard: ((e: { canGoBack: boolean }) => void)[] = [];
+    Object.assign(window, {
+      __VUURTOREN_DESKTOP__: {
+        back: {
+          listen: (fn: (e: { canGoBack: boolean }) => void) => {
+            heard.push(fn);
+            return () => void heard.splice(heard.indexOf(fn), 1);
+          },
+          exit: async () => {},
+        },
+      },
+      __back: () => heard.at(-1)?.({ canGoBack: true }),
+    });
+  });
+}
+const KEYS: Record<"Esc" | "Back", (page: Page) => Promise<void>> = {
+  Esc: (page) => page.keyboard.press("Escape"),
+  Back: (page) => page.evaluate(() => (window as unknown as { __back(): void }).__back()),
+};
+
+const contents = (page: Page) => page.locator(".contents-panel[data-open]");
+const card = (page: Page) =>
+  page.locator('.k-sheet[data-live="page"][data-state="open"], .inspector-panel:not([inert])');
+const bar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
+const note = (page: Page) => page.getByRole("textbox", { name: "Note" });
+const grammar = (page: Page) => page.getByRole("group", { name: "Show grammar" });
+
+async function select(page: Page): Promise<void> {
+  const [w] = await wordsOnScreen(page);
+  await page.evaluate(
+    async ({ x, y }) => {
+      const el = document.elementFromPoint(x, y)!;
+      const send = (type: string) =>
+        el.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerId: 7,
+            isPrimary: true,
+            pointerType: "touch",
+          }),
+        );
+      send("pointerdown");
+      await new Promise((r) => setTimeout(r, 700));
+      send("pointerup");
+    },
+    { x: w!.x, y: w!.y },
+  );
+  await expect(bar(page)).toBeVisible();
+  await page.waitForTimeout(500);
+}
+const tapWord = async (page: Page) => {
+  const w = (await wordsOnScreen(page)).at(-1)!;
+  await page.mouse.click(w.x, w.y);
+  await expect(card(page)).toHaveCount(1);
+  await page.waitForTimeout(500);
+};
+
+for (const pages of ["turn", "scroll"] as const)
+  for (const key of ["Esc", "Back"] as const) {
+    const press = KEYS[key];
+    const name = `${pages === "turn" ? "Book" : "Scroll"}, ${key}`;
+    test.describe(`computer 1440px, ${name}`, () => {
+      test.use(COMPUTER);
+      test("one thing at a time, from the note to focus mode, on the same page", async ({
+        page,
+      }) => {
+        if (key === "Back") await withBack(page);
+        await openStory(page, { pages, turn: "none" });
+        await page.getByRole("button", { name: "More reading options" }).click();
+        await page.getByRole("menuitem", { name: /^Show grammar/ }).click();
+        await page.getByRole("option").first().click();
+        await expect(grammar(page)).toBeVisible();
+        await openContents(page);
+        await tapWord(page);
+        await select(page);
+        await bar(page).getByRole("button", { name: "Note" }).click();
+        await note(page).fill("Een woord");
+        const at = await firstWordOnScreen(page);
+
+        await press(page);
+        await expect(note(page)).toHaveCount(0);
+        await expect(bar(page).getByRole("button", { name: "Note" })).toBeFocused();
+        await press(page);
+        await expect(bar(page)).toHaveCount(0);
+        await expect(contents(page)).toHaveCount(1);
+        await press(page);
+        await expect(contents(page)).toHaveCount(0);
+        await expect(card(page)).toHaveCount(1);
+        await press(page);
+        await expect(card(page)).toHaveCount(0);
+        await expect(page.locator(".k-reader .k-tok:focus")).toHaveCount(1);
+        await expect(grammar(page)).toBeVisible();
+        await press(page);
+        await expect(grammar(page)).toHaveCount(0);
+        expect(page.url()).toContain("/read/");
+        await page.waitForTimeout(400);
+        expect(await firstWordOnScreen(page)).toBe(at);
+
+        await page.keyboard.press("f");
+        await expect(page.locator("html")).toHaveAttribute("data-reading-focus", "");
+        await press(page);
+        await expect(page.locator("html")).not.toHaveAttribute("data-reading-focus");
+        expect(page.url()).toContain("/read/");
+      });
+    });
+  }
+
+for (const [size, use] of [
+  ["computer 1440px", COMPUTER],
+  ["tablet 820px", TABLET],
+  ["phone 360px", PHONE],
+] as const)
+  test.describe(size, () => {
+    test.use(use);
+    for (const pages of ["turn", "scroll"] as const)
+      test(`${pages === "turn" ? "Book" : "Scroll"}: each opened and closed three times, then one Back leaves`, async ({
+        page,
+      }) => {
+        await withBack(page);
+        await openStory(page, { pages, turn: "none" });
+        const entries = await page.evaluate(() => history.length);
+        for (let n = 0; n < 3; n++) {
+          await tapWord(page);
+          await KEYS.Back(page);
+          await expect(card(page)).toHaveCount(0);
+          await page.waitForTimeout(400);
+          await openContents(page);
+          await KEYS.Back(page);
+          await expect(contents(page)).toHaveCount(0);
+          await page.waitForTimeout(400);
+          await select(page);
+          await KEYS.Back(page);
+          await expect(bar(page)).toHaveCount(0);
+          await barsUp(page);
+          await page.getByRole("button", { name: "More reading options" }).click();
+          await expect(page.getByRole("menu")).toHaveCount(1);
+          await KEYS.Back(page);
+          await expect(page.getByRole("menu")).toHaveCount(0);
+          await page.waitForTimeout(400);
+          expect(page.url()).toContain("/read/");
+        }
+        expect(await page.evaluate(() => history.length)).toBe(entries);
+        await KEYS.Back(page);
+        await expect(page).toHaveURL(/\/library/);
+      });
+  });

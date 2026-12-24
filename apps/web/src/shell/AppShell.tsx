@@ -336,7 +336,8 @@ export function AppShell() {
     el.addEventListener(INSPECTOR_EXPAND, expandSheet);
     return () => el.removeEventListener(INSPECTOR_EXPAND, expandSheet);
   }, [expandSheet]);
-  useBackClose(showInspector, closeSheet);
+  // The reader has the card in its own order (useReaderLayers.ts).
+  useBackClose(showInspector && !inReader, closeSheet);
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
   const headingHidden = pageTitleInView && !header?.always;
 

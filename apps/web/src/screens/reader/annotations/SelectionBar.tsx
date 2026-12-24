@@ -19,7 +19,7 @@ import { HIGHLIGHT_COLORS } from "../../wordcard/pairMarks.js";
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { followLayout } from "./followLayout.js";
-import { useNoteButton } from "./NotePop.js";
+import { usePaneButton } from "./NotePop.js";
 import { pageAt, pageEdges } from "./SelectionLayer.js";
 import { wordEl } from "./wordIndex.js";
 
@@ -414,7 +414,9 @@ export function SelectionBar(props: {
     room !== null && "sel-bar--fit",
   ];
   const pane = props.translating || props.noting ? props.children : null;
-  const noteRef = useNoteButton(!!props.noting, !!sel);
+  // Not when the other pane takes its place.
+  const noteRef = usePaneButton(!!props.noting, !!sel && !props.translating);
+  const translateRef = usePaneButton(!!props.translating, !!sel && !props.noting);
   return (
     <AnchoredPopover
       anchor={first}
@@ -444,6 +446,7 @@ export function SelectionBar(props: {
           Note
         </button>
         <button
+          ref={translateRef}
           type="button"
           className="sel-bar-act"
           aria-expanded={!!props.translating}

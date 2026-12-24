@@ -25,7 +25,8 @@ import { useReaderSearch } from "./reader/useReaderSearch.js";
 import { useReaderSelection } from "./reader/useReaderSelection.js";
 import { useAboutText, useFactsForReport, useMinutesLeft } from "./reader/useTextFacts.js";
 import { useWordLift } from "./reader/useWordLift.js";
-import { type ReaderLayer, useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
+import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
+import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
 import { ReaderCard } from "./reader/ReaderCard.js";
 import { ReaderFinish } from "./reader/ReaderEnd.js";
@@ -60,7 +61,6 @@ import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
-import { useBackClose } from "../shell/backStack.js";
 import { usePhoneWindow } from "../shell/revealAboveSheet.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
@@ -122,7 +122,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [selected, setSelected] = useState<number | null>(back?.selected ?? null);
   /** Words opened from the card, and its tab. */
   const card = useWordCard(back?.card);
-  const { stack, backWord, close: closeCard } = card;
+  const { stack, close: closeCard } = card;
   /** The restored word's sheet has not opened yet: closing logic must not clear it. */
   const restoring = useRef(back?.selected != null);
   /** The "this text is hard for you" note was closed for this text. */
@@ -133,7 +133,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
   const grammarChoice = useGrammarChoice(back?.focusTopic);
-  const { focusTopic, setFocusTopic, openMark, setOpenMark, setHitIndex } = grammarChoice;
+  const { focusTopic, openMark, setOpenMark, setHitIndex } = grammarChoice;
 
   const data = reading.data;
   const plans = data?.plans;
@@ -295,7 +295,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [detailsOpen, setDetailsOpen] = useState(false);
   const simplify = useSimplify();
   const chipPicker = useRef(false);
-  useBackClose(simplify.open, simplify.close);
   const { barRef } = barRefs;
   const exitsRef = useFullScreen({ readingFocus, setReadingFocus, flow, barRef });
 
@@ -308,37 +307,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
   /** The / key: the search field, in Contents (set below). */
   const searchKeyRef = useRef<() => void>(() => {});
-  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
-  const layers: ReaderLayer[] = [
-    { id: "simplify", open: simplify.open, close: simplify.close },
-    {
-      id: "grammar",
-      open: selected === null && focusTopic !== null,
-      close: () => {
-        setFocusTopic(null);
-        setHitIndex(null);
-      },
-    },
-    { id: "focus", open: selected === null && readingFocus, close: () => setReadingFocus(false) },
-    {
-      id: "card",
-      // Always open: Esc comes here when no layer above took it.
-      open: true,
-      // A word opened from the card: back one word first. Then the card closes.
-      close: () => (stack.length > 0 ? backWord() : setInspectorOpen(false)),
-    },
-  ];
-  useReaderKeys({
-    layers,
-    onSize: (d) => setPrefs({ size: d === 0 ? 2 : prefs.size + d }),
-    onFocusMode: () => setReadingFocus((v) => !v),
-    // The ribbon's tap: only while the text is open, not on the finish screen.
-    onBookmark: flow && !complete ? toggleBookmark : () => {},
-    onShortcuts: () => setShortcutsOpen(true),
-    onSearch: () => searchKeyRef.current(),
-    onStep: (dir) => stepRef.current(dir),
-  });
-
   const heldRef = useRef(false);
   const closeWord = useStableHandler((why: "close" | "hold") => {
     heldRef.current = why === "hold" && inspectorOpen;
@@ -568,6 +536,28 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     noteWordsRef: noteWords,
     // The sheet covers the words to select; the panel beside the text does not.
     onHold: () => (inPanel ? undefined : closeWord("hold")),
+  });
+  const layers = useReaderLayers({
+    shown: flow && !complete,
+    simplify,
+    selection,
+    columns,
+    card,
+    cardOpen: inspectorOpen,
+    onCloseCard: () => closeWord("close"),
+    topic: focusTopic !== null,
+    onCloseTopic: () => grammar.chooseFocus(null),
+    focus: { readingFocus, setReadingFocus },
+  });
+  useReaderKeys({
+    layers,
+    onSize: (d) => setPrefs({ size: d === 0 ? 2 : prefs.size + d }),
+    onFocusMode: () => setReadingFocus((v) => !v),
+    // The ribbon's tap: only while the text is open, not on the finish screen.
+    onBookmark: flow && !complete ? toggleBookmark : () => {},
+    onShortcuts: () => setShortcutsOpen(true),
+    onSearch: () => searchKeyRef.current(),
+    onStep: (dir) => stepRef.current(dir),
   });
   if (!data || !plan || data.analysisPending)
     return (

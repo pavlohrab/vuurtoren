@@ -288,6 +288,9 @@ test.describe("phone 412px: the tap right after a lift", () => {
         "aria-expanded",
         "true",
       );
+      // Translate closes first, then the bar.
+      await page.keyboard.press("Escape");
+      await expect(selBar(page).locator(".tr-pane")).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(selBar(page)).toHaveCount(0);
       await finger(page, a, 700, [{ x: a.x + 20, y: a.y }, c]);
@@ -452,6 +455,9 @@ test.describe("computer 1440px", () => {
     await selBar(page).locator(".tr-w").first().click();
     await expect.poll(async () => (await hlBoxes(page)).length).toBeGreaterThan(0);
     await staysAt(page, at);
+    // Translate closes first, then the bar.
+    await page.keyboard.press("Escape");
+    await expect(selBar(page).locator(".tr-pane")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(selBar(page)).toHaveCount(0);
     // The pair's color was only for Translate: nothing is left on the text.

@@ -8,7 +8,7 @@ import type { Annotation, HighlightColor } from "@app/db";
 import { AnchoredPopover } from "@app/ui";
 import { Pencil, Trash2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useId } from "react";
-import { useNoteButton } from "./NotePop.js";
+import { usePaneButton } from "./NotePop.js";
 import type { Sel } from "./selection.js";
 import {
   focusBar,
@@ -48,7 +48,7 @@ export function HighlightBar(props: {
   const area = props.area ?? null;
   // In a spread the bar stays on the held word's page.
   const page = usePageBoundary(el, a && sel ? sel.first : undefined, area);
-  const noteRef = useNoteButton(!!props.noting, !!a);
+  const noteRef = usePaneButton(!!props.noting, !!a);
   const box = () => selBox(el, sel);
   const noteId = useId();
   const side = useOpenSide(a && sel ? sel : null, box, area, props.side);

@@ -13,7 +13,6 @@ import { formLine } from "@app/core";
 import type { CardTab } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { InspectorEntry, ReadingView } from "../../services/types.js";
-import { useBackClose } from "../../shell/backStack.js";
 
 export interface WordCardState {
   /** Words opened from the card, the shown one last. */
@@ -43,7 +42,6 @@ export function useWordCard(initial?: Partial<WordCardState> | null) {
   }, []);
   /** The card closed: the next one opens with nothing stacked. */
   const close = useCallback(() => setStack([]), []);
-  useBackClose(stack.length > 0, backWord);
   return { stack, tab, setTab, tap, openWord, backWord, restart, close };
 }
 
