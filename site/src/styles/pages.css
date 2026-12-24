@@ -3243,3 +3243,25 @@ html:has(#how:not([hidden])) {
     justify-self: center;
   }
 }
+/* The grammar topic is a still here: it does not fade in as in the app. */
+.v .gt-slot > * {
+  animation: none;
+}
+/* Without JavaScript the exercise shows its answer instead of the words to press. */
+@media (scripting: none) {
+  .v .v-ord :is(.v-ord-a, .v-ord-p, .v-ord-r, .v-btn) {
+    display: none;
+  }
+  .v-ord[data-ord]::after {
+    content: attr(data-ord) ".";
+    display: block;
+    margin-top: 14px;
+    font: 400 20px/1.5 var(--font-reading);
+  }
+  .v .v-refs h3 button {
+    display: none;
+  }
+  .v .v-refs h3 span {
+    display: inline;
+  }
+}

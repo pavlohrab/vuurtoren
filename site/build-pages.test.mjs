@@ -65,7 +65,9 @@ test("a page that stands alone is not indexed, sends no referrer and offers no p
 test("every variable of the style sheet is defined", () => {
   const files = buildSite({ drafts: true });
   const all = [...files.values()].join("\n");
-  const scripts = ["site.js", "home.js"].map((f) => readFileSync(join(here, f), "utf8")).join("\n");
+  const scripts = ["site.js", ...PAGES.flatMap((p) => p.scripts ?? [])]
+    .map((f) => readFileSync(join(here, f), "utf8"))
+    .join("\n");
   const defined = new Set(
     [...(all + scripts).matchAll(/(--[\w-]+)["']?\s*[:,]/g)].map((m) => m[1]),
   );
