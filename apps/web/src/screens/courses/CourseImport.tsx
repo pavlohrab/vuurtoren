@@ -15,11 +15,12 @@ import type {
   PendingImport,
 } from "../../services/courseTypes.js";
 import type { CourseReviewPage, TextEdit } from "../../services/ocrReview.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useWordsPlace } from "../settings/useWordsPlace.js";
-import { AddCourse, type Chosen } from "./AddCourse.js";
+import { AddCourse, type Chosen, Elsewhere } from "./AddCourse.js";
 import { CourseReview } from "./CourseReview.js";
 import { ImportSteps, ProgressBar, type Step } from "./ImportSteps.js";
 import { forgetUnit } from "./lastUnit.js";
@@ -41,6 +42,9 @@ import "./courses.css";
 export function CourseImportScreen({ courseId: existing }: { courseId?: string }) {
   const services = useServices();
   const computer = useIsComputer(false);
+  // The browser app without a server can't read the units' texts again, so it has no editor.
+  const appState = useBrowserAppState();
+  const closed = existing !== undefined && (appState === "alone" || appState === "unknown");
   const place = useWordsPlace();
   const anki = place === null ? null : place === "anki";
   usePageHeader("Courses");
@@ -260,7 +264,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
             </UpLink>
           )
         }
-        {...(existing && step === "outline" ? { line: lede } : {})}
+        {...(existing && step === "outline" && !closed ? { line: lede } : {})}
       />
       {bar && anki !== null ? <ImportSteps step={step} anki={anki} /> : null}
       {error ? (
@@ -294,7 +298,9 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
       {step === "check" && check ? <CourseReview pages={check} onDone={endCheck} /> : null}
 
-      {step === "outline" ? (
+      {closed && appState === "alone" ? <Elsewhere /> : null}
+
+      {step === "outline" && !closed ? (
         <>
           {existing ? null : <p className="page-lede">{lede}</p>}
           <div className="cs-restored" inert={saving}>

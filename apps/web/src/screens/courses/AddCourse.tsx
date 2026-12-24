@@ -34,6 +34,23 @@ export interface Chosen {
   title: string;
 }
 
+/** Said where a course book can't be read. */
+export function Elsewhere() {
+  return (
+    <p className="cs-form" role="note">
+      {ADD_COURSE_ELSEWHERE}
+      {currentDevice().kind === "android" ? null : (
+        <>
+          {" "}
+          <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+            Download the desktop app
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
 /** The first page of Add a course: the tabs Book, Web pages and Course pack (`?tab=`). */
 export function AddCourse({
   chosen,
@@ -90,20 +107,7 @@ export function AddCourse({
     onStart({ kind: "url", urls: list, title: title.trim() || "Web course" });
   };
 
-  const elsewhere =
-    can === "no" ? (
-      <p className="cs-form" role="note">
-        {ADD_COURSE_ELSEWHERE}
-        {currentDevice().kind === "android" ? null : (
-          <>
-            {" "}
-            <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-              Download the desktop app
-            </a>
-          </>
-        )}
-      </p>
-    ) : null;
+  const elsewhere = can === "no" ? <Elsewhere /> : null;
   const reads = can === "yes";
 
   const book = reads ? (
