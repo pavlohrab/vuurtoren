@@ -20,7 +20,7 @@ import {
   type Ref,
 } from "react";
 import { useMotion } from "@app/ui";
-import { bootAge, bootDrawn, takeOver } from "../../bootSplash.js";
+import { bootAge, bootDrawn, bootLit, takeOver } from "../../bootSplash.js";
 import { useServices } from "../../services/context.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
@@ -176,6 +176,10 @@ export function Intro() {
     // The questions come next, so they are there when the story ends.
     if (step === 1 && !fromSettings) void router.preloadRoute({ to: "/welcome" });
   });
+  /** Start, Skip or a pairing link: this device doesn't show it by itself again. */
+  const seen = useEffectEvent(() => {
+    if (!fromSettings && !demo) markIntroSeen();
+  });
   const create = useEffectEvent((page: HTMLElement) => {
     let step: Step = 0;
     let high = false;
@@ -199,10 +203,6 @@ export function Intro() {
         leave();
       },
     });
-  });
-  /** Start, Skip or a pairing link: this device doesn't show it by itself again. */
-  const seen = useEffectEvent(() => {
-    if (!fromSettings && !demo) markIntroSeen();
   });
 
   // Root's useConnectLinks puts a link here that arrives during the first start.
@@ -242,15 +242,17 @@ export function Intro() {
     if (loading) {
       // It lets taps through, and there is nothing to tap yet.
       page.inert = true;
-      void Promise.all([made.ready, bootDrawn()]).then(() => {
-        if (gone) return;
-        frame = requestAnimationFrame(() => {
-          made.set({}); // draws a frame
-          takeOver();
-          const age = bootAge();
-          show(age === Infinity ? LOGO_AGAIN_MS : Math.max(0, LOGO_MS - age));
+      void Promise.all([made.ready, bootDrawn()])
+        .then(bootLit)
+        .then(() => {
+          if (gone) return;
+          frame = requestAnimationFrame(() => {
+            made.set({}); // draws a frame
+            takeOver();
+            const age = bootAge();
+            show(age === Infinity ? LOGO_AGAIN_MS : Math.max(0, LOGO_MS - age));
+          });
         });
-      });
     } else show(fromSettings ? LOGO_MS : LOGO_AGAIN_MS);
     const measure = () => made.set(letters(page));
     window.addEventListener("resize", measure);
