@@ -1,8 +1,6 @@
-// The word card, B redo after its fix round (canvas "Word card redesign", rows "B redo"; notes in
-// .plan/notes/redesign/word-card-1.md, "B redo" and "Fix round 1"; element 8 in 3-elements.md).
+// The word card.
 // Three tabs, Word, Sentence and Your card. The peek is the top of the Word tab with no tabs, and
 // one footer holds the state and every action, pinned in the peek and on all three tabs.
-// Content, layout, type and states follow the canvas boards; the look uses the mock's tokens.
 // One sheet holds both heights. data-snap is closed, peek or full; data-tab is word, sentence or
 // card; data-st is the word's state (new, added, learning, known).
 // Nine text styles: Literata 30/600 (the word), Literata 17 (Dutch you read), Literata 15 italic
@@ -20,13 +18,13 @@ const sec = (title, body, right = "") => `<section class="wc-sec"><div class="wc
 const ladder = (steps, next) => `<p class="wc-lad">${steps.map(([n, on]) => `<span${on ? " data-on" : ""}>${n}</span>`).join(" ")}</p><p class="wc-m" style="margin-top:2px">${next}</p>`;
 const reviews = (rows) => `<ul class="wc-rev">${rows.map(([d, a, i]) => `<li><span>${d}</span><span${a === "Again" ? ' data-again' : ""}>${a}</span><span class="wc-m">${i}</span></li>`).join("")}</ul>`;
 // Learn quotes the meaning up to its first comma or semicolon, at most 24 characters, then an
-// ellipsis; the full meaning is in its accessible name (3-elements.md element 1, long words).
+// ellipsis; the full meaning is in its accessible name (long words).
 export const quote = (m) => { let q = m.split(/[,;]/)[0].trim(); if (q.length > 24) q = q.slice(0, 24).replace(/\s+\S*$/, "") + "…"; return q; };
 // A Dutch word of more than 16 letters (the article left out) takes the smaller size.
 export const isLong = (w) => (w.replace(/^(de|het|een) /, "").match(/\p{L}/gu) || []).length > 16;
-// The topic's name holds two Dutch words (1.15).
+// The topic's name holds two Dutch words.
 const DEHET = `${ci("De")} and ${ci("het")}`;
-// The forms table's pronouns are Dutch; "past" and "plural" are not (1.15).
+// The forms table's pronouns are Dutch; "past" and "plural" are not.
 const PRON = /^(ik|jij|u|hij|zij|het|wij|jullie|ze)(, (ik|jij|u|hij|zij|het|wij|jullie|ze))*$/;
 const LEARN = (C) => `${btn(`Learn “${quote(C.meaning)}”`, "learn", "p").replace("<button ", `<button aria-label="Learn “${C.meaning}”" `)}${btn("I know it", "know", "fit")}`;
 
@@ -87,7 +85,7 @@ export const CARDS = {
     deck: "Reading",
     foot: { learning: `${sw("Learning")}<span class="only-nat">, due in 2 days</span>`, known: `${sw("Known")}, marked just now` },
   },
-  // Stage C, the reader: the word tapped in De koe op de toren on a computer (RD-51, RD-53 to RD-55).
+  // Reader: the word tapped in De koe op de toren on a computer.
   kroeg: {
     art: "de", lemma: "kroeg", meaning: "pub",
     form: "noun", here: "pub, bar",
@@ -109,7 +107,7 @@ export const CARDS = {
     deck: "Reading",
     foot: { learning: `${sw("Learning")}<span class="only-nat">, due in 2 days</span>` },
   },
-  // Stage C, Words: the first word of Sort new words, opened by a tap on the sort card (element 9).
+  // Words: the first word of Sort new words, opened by a tap on the sort card.
   vergadering: {
     art: "de", lemma: "vergadering", meaning: "meeting",
     form: "noun", here: "meeting",
@@ -139,7 +137,7 @@ export const CARDS = {
 for (const C of Object.values(CARDS)) { C.note = Object.fromEntries(Object.keys(C.foot).map((k) => [k, k])); C.chip = {}; }
 
 const TABS = [["word", "Word"], ["sentence", "Sentence"], ["card", "Your card"]];
-// The headword names the card's dialog, and "Play" with the headword names its play button (1.15, 2.7).
+// The headword names the card's dialog, and "Play" with the headword names its play button.
 const head = (C, id) => `<div class="wc-head"><h2 class="wc-hw wc-w${isLong(C.lemma) ? " wc-hw--long" : ""}" lang="nl" id="${id}-hw">${C.art ? `<span class="wc-art">${C.art}</span> ` : ""}<span data-saved>${C.lemma}</span></h2><button type="button" class="wc-play" id="${id}-pl" aria-labelledby="${id}-pl ${id}-hw">${icon("volume-2", 18)}<span class="wc-sr">Play</span></button></div>`;
 const formsTable = (rows, said) => `<table class="wc-ft"><tbody>${rows.map(([l, f, w, here, tapped], i) => `<tr${i % 2 ? "" : ' class="z"'}${here ? " data-here" : ""}><th class="wc-m"${PRON.test(l) ? ' lang="nl" data-nl' : ""}>${l}</th><td><button type="button" class="wc-nl" lang="nl" data-form="${f} | ${w}"${tapped ? ' aria-pressed="true"' : ""}>${f}</button></td></tr>${tapped && said ? `<tr${i % 2 ? "" : ' class="z"'} data-said><td></td><td class="wc-m">${ci(f)}, ${w.replace(/\b(ik|jij|hij|zij|het|wij|jullie|ze)\b/g, (p) => ci(p))}</td></tr>` : ""}`).join("")}</tbody></table>`;
 
@@ -152,7 +150,7 @@ function wordPane(C) {
   <button type="button" class="wc-sent" data-wc-tab="sentence"><span class="wc-nl" lang="nl">${C.s}</span><span class="wc-m wc-en">${C.en}</span><span class="wc-sr">Open the Sentence tab</span></button>
   <div data-full><div class="wc-dict"><p class="wc-m">${C.meta}</p>${senses}</div>${sec("Forms", forms, C.formsAll ? `<button type="button" class="wc-lk h" data-forms-all>All forms</button>` : "")}${sec("Related words", rel)}${sec("Grammar", gram)}</div>`;
 }
-// Stage C, the reader (G17): with freq, "Grammar in this sentence" lists the frequent topics last
+// Reader: with freq, "Grammar in this sentence" lists the frequent topics last
 // and muted, which the reader's marks leave out (personal pronouns, the present tense).
 function sentencePane(C, freq = false) {
   const parts = `<p class="wc-m" style="margin-bottom:8px">Main clause</p><div class="wc-parts" lang="nl">${C.parts.map(([w, k, on]) => `<button type="button" class="wc-part"${on ? " data-on" : ""}><span class="wc-nl">${w}</span><span class="wc-m">${k}</span></button>`).join("")}</div>
@@ -163,11 +161,11 @@ function sentencePane(C, freq = false) {
 }
 const cardPane = (C) => Object.entries(C.card).map(([st, h]) => `<div class="wc-for" data-for="${st}">${h}</div>`).join("");
 const DETAILS = () => `<button type="button" class="wc-m wc-details h" data-wc-snap="full">Word details ${icon("chevron-up", 14)}</button>`;
-// The word did not load (T42, Stage C WD-24 and WD-25): the loading shape is gone, and the line and
+// The word did not load (T42): the loading shape is gone, and the line and
 // Try again stand where "Loading the word" and the buttons were. The footer keeps its place.
 export const FAILED = "This word didn't load because there is no connection. Press Try again.";
-// The footer keeps every state's cell (hidden), so it reserves the same height as the loaded card's
-// (I1). Try again turns the card back to loading: "Loading the word" and the buttons disabled.
+// The footer keeps every state's cell (hidden), so it reserves the same height as the loaded card's.
+// Try again turns the card back to loading: "Loading the word" and the buttons disabled.
 const failedFoot = (C) => footer(C).replace('<i class="wc-frule"></i>', `<i class="wc-frule"></i><div class="wc-for" data-for="failed"><p class="wc-fail" role="status">${FAILED}</p><div class="wc-acts">${btn("Try again", "retry", "p")}</div></div><div class="wc-for" data-for="loading"><div class="wc-st"><span class="wc-m" role="status">Loading the word</span></div><div class="wc-acts"><button type="button" class="wc-btn wc-btn--p" disabled>Try again</button></div></div>`);
 // The loading shape under the word: the form line, the meaning and the sentence's two lines.
 const SKEL = `<div class="wc-skel" aria-hidden="true"><span class="sk" style="width:46%"></span><span class="sk" style="width:58%;height:18px"></span><span class="sk" style="width:92%;height:18px"></span><span class="sk" style="width:70%;height:18px"></span></div>`;
@@ -186,7 +184,7 @@ export function wordCard(id, { snap = "full", tab = "word", st, side = false, w 
   const C = CARDS[id], u = `wc${++uid}`;
   st ||= C.foot.new ? "new" : "learning";
   const failed = st === "failed";
-  // Tabs: one tab stop (the chosen one), arrows, Home and End move between them (1.16).
+  // Tabs: one tab stop (the chosen one), arrows, Home and End move between them.
   const tabs = `<div class="wc-tabs" role="tablist" aria-label="Details">${TABS.map(([k, l]) => `<button type="button" role="tab" id="${u}-t-${k}" aria-controls="${u}-p-${k}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}" data-wc-tab="${k}">${l}</button>`).join("")}<i class="wc-rule"></i></div>`;
   // A pane that is not chosen is inert at rest, so Tab and a screen reader stay in the chosen one.
   // Failed: the card keeps its parts for the prototype, and words.css shows only the head (with the
@@ -197,23 +195,3 @@ export function wordCard(id, { snap = "full", tab = "word", st, side = false, w 
   const sheet = `<div class="${side ? "wc wc--side" : "sheet wc"}" role="${side ? "region" : "dialog"}" aria-labelledby="${u}-word-hw" data-wc="${id}" data-snap="${side ? "full" : snap}" data-tab="${tab}" data-st="${st}">${drag}<div class="wc-body"><div class="wc-in">${tabs}${panes}</div></div>${failed ? failedFoot(C) : footer(C)}</div>`;
   return side ? sheet : `<div class="wc-scrim" data-wc-scrim></div>${sheet}`;
 }
-// The footer in each state of a word, for the list under the drawings (the canvas board "the
-// footer, every state").
-export const CARD_STATES = [
-  ["Not in your words", "Learn “to live” and I know it, with “New cards go to Core 2k” under them. With no meaning found, Add to my words."],
-  ["Right after Learn or Add", "“Added, new card” and Undo, for a few seconds."],
-  ["Right after I know it", "“Known, marked just now” and Undo, for a few seconds."],
-  ["A new card, no meaning chosen", "“New card”, Learn wonen and I know it."],
-  ["A suspended card", "“Suspended”, Turn the card on and learn next and I know it."],
-  ["While a request runs", "The buttons are disabled."],
-  ["Learning or in review", "“Learning, due in 6 days” and I know it."],
-  ["Marked known by you", "“Known, marked by you” and Learn it again."],
-  ["Studied as meanings", "“You study “to live” and “to stay””, with no button. Your card has one block per meaning."],
-  ["Ignored earlier", "“Ignored” and Stop ignoring."],
-  ["Its state was set by hand", "“Known, set by hand” and Follow your practice here (Follow your Anki card, with Anki)."],
-  ["Met in an earlier text, no card yet", "“Met while reading”, Learn “to live” and I know it."],
-  ["With Anki", "“Not in Anki” and Add to Anki. When Anki is not reachable, the reason in the state line and the buttons disabled."],
-  ["The word's card cannot be read", "“Card not available”, the buttons disabled."],
-  ["Opened from another word's card", "← opendoen above the word goes back one word."],
-  ["The word did not load", "“Loading the word”, then “This word didn't load because there is no connection. Press Try again.” and Try again."],
-];
