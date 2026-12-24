@@ -5,6 +5,7 @@ import {
   type ComponentProps,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -187,8 +188,14 @@ export function SecretsPage({
       here.current = false;
     };
   }, []);
+  // The button that was pressed was off meanwhile, so it no longer has the focus.
+  const currentField = useId();
+  const onError = () => {
+    if (here.current) document.getElementById(currentField)?.focus();
+  };
   const change = useMutation({
     mutationFn: () => services.changeSyncPassphrase(current, next),
+    onError,
     onSuccess: () => {
       toast("Passphrase changed", "Use the new one on new devices; your devices keep syncing.");
       if (here.current) onBack();
@@ -196,6 +203,7 @@ export function SecretsPage({
   });
   const renew = useMutation({
     mutationFn: () => services.newSyncRecoveryKey(current),
+    onError,
     onSuccess: (key) => {
       const stays = here.current;
       onRecovery(key);
@@ -224,6 +232,7 @@ export function SecretsPage({
       >
         <AccountName name={account} />
         <PassphraseField
+          id={currentField}
           label="Current passphrase or recovery key"
           value={current}
           onChange={(e) => setCurrent(e.target.value)}

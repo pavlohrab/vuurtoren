@@ -1660,6 +1660,76 @@ describe("Settings → Your devices: a failed try and a browser's Back", { timeo
   });
 });
 
+describe("Your devices: the focus when what was pressed goes", { timeout: 20_000 }, () => {
+  const place = { kind: "server" as const, label: "Vuurtoren server · vuurtoren.example" };
+
+  it("Change server… puts it on the question, and Cancel on the button again", async () => {
+    const { user } = setup({
+      syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }),
+    });
+    await openJoin(user);
+    await user.click(screen.getByRole("button", { name: "Change server…" }));
+    expect(screen.getByRole("group", { name: "Change server" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Change server…" })).toHaveFocus();
+  });
+
+  it("Unlock sync puts it on this device", async () => {
+    let status: SyncStatus = { ...OFF, place, needsKey: true, error: "No key." };
+    const { user } = setup({
+      syncStatus: async () => status,
+      unlockSync: async () => (status = { ...OFF, place, last: { at: 1, sent: 0, received: 0 } }),
+    });
+    await user.type(await screen.findByLabelText("Enter passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Unlock sync" }));
+    expect(await screen.findByText("In sync")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ })).toHaveFocus();
+  });
+
+  it("Yes, it was this device puts it on the other devices, or on this one when none is left", async () => {
+    const dev = (id: string, name: string, self = false) => ({ id, name, at: 1, self });
+    let status: SyncStatus = {
+      ...OFF,
+      place,
+      last: { at: 1, sent: 0, received: 0 },
+      devices: [dev("a", "Phone", true), dev("b", "Phone"), dev("c", "Phone")],
+    };
+    const { user } = setup({
+      syncStatus: async () => status,
+      replaceDevice: async (id) =>
+        (status = { ...status, devices: status.devices.filter((d) => d.id !== id) }),
+    });
+    const yes = { name: "Yes, it was this device" };
+    await user.click((await screen.findAllByRole("button", yes))[0]!);
+    await waitFor(() => expect(screen.getAllByRole("button", yes)).toHaveLength(1));
+    expect(screen.getByRole("heading", { name: "Your other devices" })).toHaveFocus();
+    await user.click(screen.getByRole("button", yes));
+    await waitFor(() => expect(screen.queryByRole("button", yes)).toBeNull());
+    expect(screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ })).toHaveFocus();
+  });
+
+  it.each(["Change passphrase", "Make a new recovery key"])(
+    "%s with a wrong passphrase puts it in that field",
+    async (press) => {
+      const fails = async (): Promise<never> => {
+        throw new Error("That did not work.");
+      };
+      const { user } = setup({
+        syncStatus: async () => ({ ...OFF, place }),
+        changeSyncPassphrase: fails,
+        newSyncRecoveryKey: fails,
+      });
+      await user.click(await screen.findByRole("button", { name: /^Passphrase and recovery key/ }));
+      const current = screen.getByLabelText("Current passphrase or recovery key");
+      await user.type(current, "lange zinnen lezen");
+      await user.type(screen.getByLabelText("New passphrase"), "korte zinnen lezen");
+      await user.click(screen.getByRole("button", { name: press }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("That did not work.");
+      expect(current).toHaveFocus();
+    },
+  );
+});
+
 describe(
   "Your devices: a row that leads to a page has the small angle",
   { timeout: 20_000 },

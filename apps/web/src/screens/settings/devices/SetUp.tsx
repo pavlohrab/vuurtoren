@@ -1,7 +1,7 @@
 /** Set up sync on this device: a place, a passphrase and a name, then the first sync. */
 import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { placeName } from "@app/db";
 import { Button, Input, Radio, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
@@ -90,6 +90,15 @@ export function ChangeServer({ host }: { host: string }) {
   const services = useServices();
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
+  // The button and the question take each other's place, and hand on the focus.
+  const button = useRef<HTMLButtonElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asking) question.current?.focus();
+    else if (asked.current) button.current?.focus();
+    asked.current = asking;
+  }, [asking]);
   const forget = useMutation({
     mutationFn: () => services.stopSync(),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sync"] }),
@@ -97,14 +106,20 @@ export function ChangeServer({ host }: { host: string }) {
   if (!asking) {
     return (
       <div className="row">
-        <Button type="button" variant="ghost" onClick={() => setAsking(true)}>
+        <Button ref={button} type="button" variant="ghost" onClick={() => setAsking(true)}>
           Change server…
         </Button>
       </div>
     );
   }
   return (
-    <div className="stack sync-confirm" role="group" aria-label="Change server">
+    <div
+      ref={question}
+      tabIndex={-1}
+      className="stack sync-confirm"
+      role="group"
+      aria-label="Change server"
+    >
       <p style={{ margin: 0 }}>
         Forget {host}? To sync with this server later, you will need to connect this device again.
       </p>

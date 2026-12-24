@@ -45,6 +45,15 @@ export function deviceView(s: SyncStatus): DeviceView {
   return { kind: "on", away: unreachable(place, error) };
 }
 
+/** The focus of a button that has gone, on the first of these headings that is there. */
+export function focusOn(...ids: string[]): void {
+  if (document.activeElement !== document.body) return;
+  const heading = ids.map((id) => document.getElementById(id)).find((el) => el !== null);
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
 /** "10:42" in this device's own time, and "10:42, 12 Dec" for another day. */
 export function atTime(ms: number, now = Date.now()): string {
   const d = new Date(ms);

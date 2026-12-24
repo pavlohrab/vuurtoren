@@ -1,10 +1,11 @@
 /** The devices that sync with this one, with when each synced. */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { Button, SectionHead } from "@app/ui";
 import { relativeTime } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
-import { atTime } from "./deviceState.js";
+import { atTime, focusOn } from "./deviceState.js";
 
 export function OtherDevices({
   status,
@@ -26,6 +27,12 @@ export function OtherDevices({
   const twins = self
     ? others.filter((d) => d.name.trim().toLowerCase() === self.name.trim().toLowerCase())
     : [];
+  // The answered question goes, with its button.
+  const asked = useRef(twins.length);
+  useEffect(() => {
+    if (twins.length < asked.current) focusOn("dev-others-h", "dev-this-h");
+    asked.current = twins.length;
+  }, [twins.length]);
   if (!others.length) return null;
   return (
     <section className="dev-part" aria-labelledby="dev-others-h">

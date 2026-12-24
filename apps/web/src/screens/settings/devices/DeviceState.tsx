@@ -4,7 +4,7 @@
  */
 import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button, Dialog, NoticeLine, SectionHead, Spinner } from "@app/ui";
 import { relativeTime } from "../../../format.js";
 import { currentDevice } from "../../../platform/index.js";
@@ -14,7 +14,7 @@ import type { SyncStatus } from "../../../services/syncTypes.js";
 import { NewerSynced } from "../../library/NewerSynced.js";
 import { ScanComputerAgain } from "./Connect.js";
 import { AccountName, PassphraseField } from "./Secrets.js";
-import { type DeviceView, atTime, nameOf, useThisDevice } from "./deviceState.js";
+import { type DeviceView, atTime, focusOn, nameOf, useThisDevice } from "./deviceState.js";
 
 type Connected = Extract<DeviceView, { kind: "on" | "locked" | "stopped" }>;
 type Place = NonNullable<SyncStatus["place"]>;
@@ -48,6 +48,12 @@ export function DeviceState({ status, view }: { status: SyncStatus; view: Connec
     mutationFn: () => services.syncNow(setProgress),
     onSettled: () => qc.invalidateQueries(),
   });
+  // Unlocked: the form with the focus is gone.
+  const was = useRef(view.kind);
+  useEffect(() => {
+    if (was.current === "locked" && view.kind !== "locked") focusOn("dev-this-h");
+    was.current = view.kind;
+  }, [view.kind]);
   const place = status.place!;
   const last = status.last;
   const works = view.kind === "on" && !status.error;
