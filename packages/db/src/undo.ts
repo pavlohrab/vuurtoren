@@ -50,15 +50,22 @@ async function cardNow(driver: SqlDriver, lang: string, id: number): Promise<Car
   };
 }
 
-/** Changed after the answer. A card without a schedule has no time, so any change counts. */
-function changedLater(now: CardNow | null, was: CardWas): boolean {
+/**
+ * Changed after the answer. A card without a schedule has no time, so any change counts, and so
+ * does one of a card that the answer itself `added`.
+ */
+function changedLater(now: CardNow | null, was: CardWas, added: boolean): boolean {
   if (!now) return false;
+  // Learn it again. A card in front of the new ones has the time it was put there as its position.
+  const answered = Math.max(was.schedule?.lastReview ?? 0, -was.position);
+  if (now.again !== null && now.again > answered) return true;
   if (now.schedule && (!was.schedule || now.schedule.lastReview > was.schedule.lastReview))
     return true;
   // A merge changes the rest by itself.
   if (now.merged) return false;
   if (now.suspended !== was.suspended) return true;
-  return !now.schedule && (!!was.schedule || now.position !== was.position);
+  if (!now.schedule && was.schedule) return true;
+  return (added || !now.schedule) && now.position !== was.position;
 }
 
 /** Another device answered or marked the card before the answer. A moved date alone is neither. */
@@ -68,36 +75,78 @@ function changedSooner({ schedule: a }: CardNow, { schedule: b }: CardWas): bool
   );
 }
 
-/** The "I know it" that another device gave after `since`, when it still held at the answer. */
-async function knownThere(
+/** What the log says of a card up to the answer that is taken back, the newest first. */
+interface Earlier {
+  own: boolean;
+  at: number;
+  reason: string;
+  notSooner: boolean;
+  change: NativeCardChange;
+}
+
+async function beforeAnswer(
   driver: SqlDriver,
   e: Changed,
   cardId: number,
   undo: { id: string; hlc: string },
-  since: number,
-): Promise<{ at: number; schedule: CardSchedule; notSooner: boolean } | null> {
+): Promise<Earlier[]> {
   const rows = await driver.exec(
     `SELECT e.device_id = (SELECT device_id FROM events WHERE id = ?1) AS own, e.created_at AS at,
             json_extract(e.payload, '$.reason') AS reason,
-            json_extract(e.payload, '$.notSooner') AS not_sooner,
-            json_extract(c.value, '$.schedule') AS schedule
+            json_extract(e.payload, '$.notSooner') AS not_sooner, c.value AS change
        FROM events e CROSS JOIN json_each(e.payload, '$.changes') c
       WHERE e.type = 'NativeCardsChanged' AND e.hlc < ?2
-        AND json_extract(e.payload, '$.reason') IN ('known', 'undo')
         AND json_extract(e.payload, '$.lang') = ?3
         AND json_extract(c.value, '$.cardId') = ?4
         AND e.id NOT IN (SELECT id FROM undos_left)
       ORDER BY e.hlc DESC`,
     [undo.id, undo.hlc, e.lang, cardId],
   );
-  // The newest of this device is the answer that is taken back.
-  const answer = rows.findIndex((r) => r["reason"] === "known" && Number(r["own"]) === 1);
-  const before = answer < 0 ? undefined : rows[answer + 1];
-  if (before?.["reason"] !== "known" || Number(before["own"]) === 1 || !before["schedule"])
+  const list = rows.map((r) => ({
+    own: Number(r["own"]) === 1,
+    at: Number(r["at"]),
+    reason: String(r["reason"]),
+    notSooner: Number(r["not_sooner"]) === 1,
+    change: json<NativeCardChange>(r["change"]!),
+  }));
+  const answer = e.reason === "undo" ? "known" : "first";
+  const i = list.findIndex((r) => r.own && r.reason === answer);
+  return i < 0 ? [] : list.slice(i + 1);
+}
+
+/** The "I know it" that another device gave after `since`, when it still held at the answer. */
+function knownThere(earlier: readonly Earlier[], since: number) {
+  const last = earlier.find((r) => r.reason === "known" || r.reason === "undo");
+  const schedule = last?.change.schedule;
+  if (!last || last.own || last.reason !== "known" || !schedule || schedule.lastReview <= since)
     return null;
-  const schedule = json<CardSchedule>(before["schedule"]);
-  if (schedule.lastReview <= since) return null;
-  return { at: Number(before["at"]), schedule, notSooner: Number(before["not_sooner"]) === 1 };
+  return { at: last.at, schedule, notSooner: last.notSooner };
+}
+
+/** On hold for the device of the answer, and taken off hold by another one before it. */
+function offHoldThere(earlier: readonly Earlier[]): boolean {
+  const last = earlier.find((r) => r.change.suspended !== undefined);
+  return !!last && !last.own && last.change.suspended === false;
+}
+
+/** The Undo of Keep learning on one card: its place and hold, unless another device gave others. */
+async function putBack(
+  driver: SqlDriver,
+  e: Changed,
+  c: NativeCardChange,
+  now: CardNow,
+  undo: { id: string; hlc: string },
+): Promise<NativeCardChange> {
+  if (now.merged) return c;
+  const earlier = await beforeAnswer(driver, e, now.id, undo);
+  const placed = earlier.find((r) => r.change.position !== undefined);
+  const { suspended, ...rest } = c;
+  return {
+    ...rest,
+    // One that this device had heard of is the place it puts back anyway.
+    ...(placed && !placed.own ? { position: placed.change.position! } : {}),
+    ...(suspended && !offHoldThere(earlier) ? { suspended } : {}),
+  };
 }
 
 /** The Undo of "I know it" on one card, or null when the card stays as it is. */
@@ -121,9 +170,9 @@ async function undoneCard(
     if (!changedSooner(now, c.was) || (await answers(since)).length > 0) return { change: c };
     return null;
   }
-  // Put in front there: it was kept for learning, so it does not go on hold again.
-  const kept = now.position !== c.was.position;
-  let change: NativeCardChange = kept && c.suspended ? { ...c, suspended: false } : c;
+  const earlier = await beforeAnswer(driver, e, now.id, undo);
+  let change: NativeCardChange =
+    c.suspended && offHoldThere(earlier) ? { ...c, suspended: false } : c;
   if (now.again !== null && now.again > since) {
     // Learn it again: what the card was before that does not count.
     since = now.again;
@@ -131,7 +180,7 @@ async function undoneCard(
     before = undefined;
   }
   if (!changedSooner(now, c.was)) return { change };
-  const known = await knownThere(driver, e, now.id, undo, since);
+  const known = knownThere(earlier, since);
   const given = await answers(since);
   if (!known && !given.length) return { change };
   const first = known ? given.filter((r) => Number(r["at"]) <= known.at) : given;
@@ -163,7 +212,8 @@ export async function undoBesideOthers<E extends AppEvent>(
   const cards = new Map<number, CardNow | null>();
   for (const w of was) cards.set(w.cardId, await cardNow(driver, e.lang, w.cardId));
   // The answer was about the word: one card that was changed since leaves all of it alone.
-  if (was.some((w) => changedLater(cards.get(w.cardId)!, w)))
+  const added = e.type === "NativeNotesRemoved";
+  if (was.some((w) => changedLater(cards.get(w.cardId)!, w, added)))
     return {
       event: e.type === "NativeNotesRemoved" ? { ...e, noteIds: [] } : { ...e, changes: [] },
       left: true,
@@ -176,7 +226,7 @@ export async function undoBesideOthers<E extends AppEvent>(
     if (!c.was || !now) changes.push(c);
     else if (c.schedule === undefined) {
       // Keep learning on a card with a schedule: answered or marked there, it is off hold there too.
-      if (!changedSooner(now, c.was)) changes.push(c);
+      if (!changedSooner(now, c.was)) changes.push(await putBack(driver, e, c, now, undo));
     } else {
       const undone = await undoneCard(driver, e, { ...c, was: c.was }, now, undo);
       if (undone) changes.push(undone.change);

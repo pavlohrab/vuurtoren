@@ -306,6 +306,60 @@ describe("Undo of answers", () => {
     expect(await rows(a)).toEqual(await rows(b));
   });
 
+  it.each([
+    ["known", "learnNext", "nieuw", 10],
+    ["learn", "learnNext", "nieuw", 10],
+    ["learn", "learnNext", "wachtend", 20],
+    ["known", "relearnWord", "wachtend", 20],
+    ["learn", "relearnWord", "wachtend", 20],
+  ] as const)(
+    "%s here after %s there, not heard of: the Undo leaves %s as it was there",
+    async (answer, there, key, id) => {
+      const a = await setup();
+      const b = await device("two");
+      await pass(a, b);
+      await b.services[there]!(await b.services.inspectWord(key));
+      const card = async (d: Device) => {
+        const { position, suspended, schedule } = (await d.repo.nativeCard("nl", id))!.card;
+        return { position, suspended, schedule };
+      };
+      const decided = await card(b);
+      await NAP();
+      const saved = await saveAnswer(
+        a.services,
+        await a.services.inspectWord(key),
+        answer,
+        undefined,
+      );
+      await NAP();
+      await takeBack(a.services, saved);
+      await pass(b, a);
+      await pass(a, b);
+      expect([await card(a), await card(b)]).toEqual([decided, decided]);
+    },
+  );
+
+  it.each(["learnNext", "relearnWord"] as const)(
+    "a word that was added here stays when %s came there after it",
+    async (there) => {
+      const a = await setup();
+      const b = await device("two");
+      const saved = await saveAnswer(
+        a.services,
+        await a.services.inspectWord(a.bare),
+        there === "learnNext" ? "known" : "learn",
+        undefined,
+      );
+      await pass(a, b);
+      await NAP();
+      await b.services[there]!(await b.services.inspectWord(a.bare));
+      await NAP();
+      await takeBack(a.services, saved);
+      await pass(b, a);
+      expect((await a.services.inspectWord(a.bare)).anki.status).not.toBe("absent");
+    },
+  );
+
   it("a word on hold that was kept for learning there is not on hold after the Undo", async () => {
     const a = await setup();
     const b = await device("two");
