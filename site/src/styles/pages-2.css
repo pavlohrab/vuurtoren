@@ -514,6 +514,9 @@
     overflow-y: auto;
     scrollbar-width: thin;
   }
+  .v-df--s [role="search"] {
+    position: relative;
+  }
   .v-ds-r {
     position: absolute;
     top: calc(100% + 6px);
@@ -1070,6 +1073,12 @@
   }
 }
 
+@media (scripting: none) {
+  .v-df--s,
+  .v-md .v-clip .v-btn {
+    display: none;
+  }
+}
 @media (scripting: none) and (max-width: 1179px) {
   .v-db {
     position: static;
