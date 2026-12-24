@@ -3,6 +3,7 @@
  * the device until it's sent, and Pavlo's replies. The sheet and the panel are in
  * FeedbackSheet.tsx; the Worker is server/feedback.
  */
+import { withoutAddress } from "../services/errors.js";
 import { appVersionLabel } from "../version.js";
 
 /** Where reports go, and the key built into this app (README of server/feedback). */
@@ -43,9 +44,17 @@ export interface Files {
 const ERRORS_KEPT = 5;
 const recent: string[] = [];
 
+/** An error without addresses, their queries and what it quotes: those can hold a person's words. */
+const withoutWords = (text: string): string =>
+  withoutAddress(text, null)
+    .replace(/\?[^\s)]*=[^\s)]*/g, "?…")
+    .replace(/"[^"]*"|“[^”]*”/g, '"…"')
+    .trim()
+    .slice(0, 300);
+
 /** An error the user saw (ErrorNotice) or one the page threw. */
 export function recordError(text: string): void {
-  const t = text.trim().slice(0, 300);
+  const t = withoutWords(text);
   if (!t || recent[0] === t) return;
   recent.unshift(t);
   recent.length = Math.min(recent.length, ERRORS_KEPT);
@@ -110,8 +119,8 @@ export function newReport(opts: {
   const name = feedbackName();
   const withErrors = opts.withErrors ?? true;
   const errors = withErrors ? recentErrors() : [];
-  if (withErrors && opts.error && errors[0] !== opts.error)
-    errors.unshift(opts.error.slice(0, 300));
+  const seen = withErrors && opts.error ? withoutWords(opts.error) : "";
+  if (seen && errors[0] !== seen) errors.unshift(seen);
   return {
     id: randomId("r"),
     text: opts.text.trim(),

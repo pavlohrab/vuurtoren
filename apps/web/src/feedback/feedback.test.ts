@@ -46,6 +46,19 @@ describe("the feedback button's report", () => {
     expect(r.errors).toEqual([]);
   });
 
+  it("an error holds no address and nothing it quotes", () => {
+    const from = { text: "x", screen: "Reader", kind: "browser" as const, userAgent: PIXEL };
+    recordError("NLP service unreachable at 192.168.1.5:8000/nlp (TypeError)");
+    recordError("Failed: https://my.server/nlp/speech?text=huis&token=abc");
+    recordError(`Unexpected token 'I', "Ik woon in"... is not valid JSON`);
+    const { errors } = newReport({
+      ...from,
+      error: 'There is no story "een-huis" at /words?word=huis.',
+    });
+    expect(errors.join("\n")).not.toMatch(/192\.168|my\.server|huis|abc|woon/);
+    expect(errors[0]).toMatch(/^There is no story/);
+  });
+
   it("carries the error the tester was looking at, and the last ones seen", () => {
     recordError("The dictionary is still downloading.");
     const r = newReport({
