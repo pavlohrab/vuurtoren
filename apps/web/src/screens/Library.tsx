@@ -313,9 +313,13 @@ export function Library() {
   const toolsShown = toolsOpen || selecting || searching || view === "all";
   // The picker on top: all shelves, or just one, so Library does not scroll so far.
   const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
+  // The texts are read for the first time, and will come on their shelves.
+  const addingFirst = texts.isPending && !texts.isFetched && view !== "all";
   let body: ReactNode;
   if (texts.isPending) {
-    body = <LibraryLoading />;
+    const loading = <LibraryLoading key="loading" />;
+    // The row stands where it will be with the texts, so a press on it is not lost as they come.
+    body = addingFirst ? [<AddingShelf key="adding" />, loading] : loading;
   } else if (texts.isError) {
     body = (
       <ErrorNotice
@@ -422,6 +426,11 @@ export function Library() {
           )
         }
       />
+    ) : addingFirst && adding ? (
+      // The room of the chips.
+      <div className="lib-picker" style={{ visibility: "hidden" }}>
+        <span className="lib-chip">All shelves</span>
+      </div>
     ) : null;
 
   const closeTools = () => {
@@ -501,9 +510,8 @@ export function Library() {
               ) : null}
             </div>
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
-            {/* Texts still being prepared, or that failed, until they are ready or removed. Not before
-                the texts are read: on the shelves the row stands lower, and a press on it was lost. */}
-            {onShelves || !texts.isFetched ? null : <AddingShelf />}
+            {/* Texts still being prepared, or that failed, until they are ready or removed. */}
+            {onShelves || addingFirst ? null : <AddingShelf />}
             {picker}
             {/* Search, sort and select open from the button at the end of the title row. */}
             {texts.data && texts.data.length > 0 && toolsShown ? (

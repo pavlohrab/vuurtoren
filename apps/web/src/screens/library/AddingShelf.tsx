@@ -16,12 +16,14 @@ function useAddingRows() {
   const imports = useTextImports();
   const landed = useLandedTexts();
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
+  const fetched = texts.isFetched;
   const have = new Set(texts.data?.map((t) => t.id));
   const missing = (textId: string | undefined) => !textId || !have.has(textId);
   const unread = [...imports, ...landed].flatMap((j) => (j.textId ? [j.textId] : [])).join();
   const gone = landed.map((j) => j.id).join();
   useEffect(() => {
-    if (!unread) return;
+    // The first read may have begun before the text was saved: the list is read again after it.
+    if (!unread || !fetched) return;
     void qc.invalidateQueries({ queryKey: ["texts"] }, { throwOnError: true }).then(
       () => {
         for (const id of gone.split(",")) textImports.settle(id);
@@ -29,7 +31,7 @@ function useAddingRows() {
       // Not read: the row stays.
       () => {},
     );
-  }, [qc, unread, gone]);
+  }, [qc, unread, gone, fetched]);
   return [...imports, ...landed].filter((j) => missing(j.textId));
 }
 
