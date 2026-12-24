@@ -4,6 +4,7 @@ import { ArrowRight, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button, formatNumber, motionAttr, useMotion } from "@app/ui";
+import { shortDay } from "../../format.js";
 import { useFeel } from "../../practice/feel.js";
 import { addDays } from "../../services/todayDays.js";
 import type { Postcard as Card } from "../../services/todayTypes.js";
@@ -12,7 +13,6 @@ import { SHAPES, middle } from "./WeekMarks.js";
 import "./postcard.css";
 
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long" });
-const STAMP = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function datesOf({ from, to }: Card): string {
   const [a, b] = [MONTH.format(from), MONTH.format(to)];
@@ -39,7 +39,7 @@ export function Postcard({
   const id = useId();
   const moves = useMotion(useFeel().movement);
   const [turned, setTurned] = useState(false);
-  const [today] = useState(() => STAMP.format(studyDayStart(Date.now())));
+  const [today] = useState(() => shortDay(studyDayStart(Date.now()), true));
   const front = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const { days, words, finished, sentence } = card;

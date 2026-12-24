@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type InspectorEntry, type InspectorReview, STAGE_NAMES } from "@app/core";
 import { deckName, WordStateChip } from "@app/ui";
-import { plural } from "../../format.js";
+import { plural, shortDay } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { nextIn } from "../words/wordsList.js";
 import "./wordcard.css";
@@ -105,9 +105,7 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
           <ul className="wc-reviews">
             {reviews.map((r) => (
               <li key={`${r.at}-${r.rating}`}>
-                <span>
-                  {new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-                </span>
+                <span>{shortDay(r.at)}</span>
                 <span data-rating={r.rating}>{ANSWER[r.rating]}</span>
                 <span>{inWords(r.interval)}</span>
               </li>

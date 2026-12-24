@@ -25,6 +25,17 @@ export function formatBytes(n: number): string {
   return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
 }
 
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const DAY_AND_YEAR = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** "28 Sep", or "28 Sep 2026", in every browser. en-GB alone writes "28 Sept". */
+export const shortDay = (at: number | Date, year = false): string =>
+  (year ? DAY_AND_YEAR : DAY).format(at).replace("Sept", "Sep");
+
 const RELATIVE = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
@@ -44,11 +55,7 @@ export function relativeTime(ms: number, now = Date.now()): string {
     v /= next;
   }
   const d = new Date(ms);
-  return d.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(d.getFullYear() !== new Date(now).getFullYear() ? { year: "numeric" } : {}),
-  });
+  return shortDay(d, d.getFullYear() !== new Date(now).getFullYear());
 }
 
 /** A calendar date as its day and month: "2026-12-03" -> "3 December". */
