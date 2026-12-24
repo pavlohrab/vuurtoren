@@ -23,6 +23,34 @@ export function makeInert(els: Element[]): () => void {
   };
 }
 
+/** Their places are over a scrim. */
+const OVER_SCRIM = ".k-toast-viewport";
+
+/**
+ * The page under a sheet that moves between a live page and a covered one. `inert` there makes the
+ * browser work out the style of each word of the text again, in the middle of the movement. This
+ * keeps the same without it: a screen reader finds nothing in `els`, the focus goes `back` out of
+ * them, Tab is `tabFrom`'s and the scrim takes the presses. What lies over the scrim is inert.
+ */
+export function makeAway(els: Element[], back: () => void): () => void {
+  const hidden = els.filter((el) => el.getAttribute("aria-hidden") !== "true");
+  for (const el of hidden) el.setAttribute("aria-hidden", "true");
+  const over = els.flatMap((el) => [
+    ...(el.matches(OVER_SCRIM) ? [el] : []),
+    ...el.querySelectorAll(OVER_SCRIM),
+  ]);
+  const live = makeInert(over);
+  const onFocus = (e: FocusEvent) => {
+    if (els.some((el) => e.target instanceof Node && el.contains(e.target))) back();
+  };
+  document.addEventListener("focusin", onFocus);
+  return () => {
+    document.removeEventListener("focusin", onFocus);
+    live();
+    for (const el of hidden) el.removeAttribute("aria-hidden");
+  };
+}
+
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable="true"]';
 

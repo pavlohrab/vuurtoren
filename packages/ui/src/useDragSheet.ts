@@ -33,8 +33,6 @@ function newLive() {
   return {
     /** Laid out in full and placed by its transform. */
     moving: false,
-    /** A finger has dragged it since it last came to rest. */
-    byFinger: false,
     y: 0,
     /** Where it rests at the peek, and where it is out of sight below the screen. */
     peek: 0,
@@ -124,11 +122,6 @@ export interface DragSheet {
   };
   /** While a finger drags it, whether it is past halfway to full; null otherwise. */
   pastHalf: boolean | null;
-  /**
-   * Calls `then` once no finger moves it and it rests again: now if none did, and never if the
-   * return is called first.
-   */
-  afterDrag(then: () => void): () => void;
 }
 
 const within = (target: EventTarget | null, selector: string) =>
@@ -137,6 +130,10 @@ const within = (target: EventTarget | null, selector: string) =>
 /** React also sends the sheet the events of a dialog that its content opened. */
 const own = (e: { target: EventTarget; currentTarget: Element }) =>
   e.target instanceof Node && e.currentTarget.contains(e.target);
+
+/** Its bottom edge at rest, from the top of the window. */
+const floorOf = (el: Element) =>
+  window.innerHeight - (parseFloat(getComputedStyle(el).bottom) || 0);
 
 /** How far the finger is from where it went down. */
 const away = (p: { x: number; y: number }, e: { clientX: number; clientY: number }) =>
@@ -165,7 +162,6 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   });
   const live = useRef(newLive());
   const [pastHalf, setPastHalf] = useState<boolean | null>(null);
-  const waiting = useRef(new Set<() => void>());
 
   const yAt = (r: Rest) => {
     const s = live.current;
@@ -206,11 +202,10 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const tall = el.offsetHeight;
     if (size) el.dataset["size"] = size;
     if (body && body.scrollTop !== scroll) body.scrollTop = scroll;
-    const bottom = parseFloat(getComputedStyle(el).bottom) || 0;
+    s.floor = floorOf(el);
     s.peek = peek ? tall - short : 0;
     s.closed = tall;
-    s.gone = tall + bottom + SHADOW;
-    s.floor = window.innerHeight - bottom;
+    s.gone = tall + window.innerHeight - s.floor + SHADOW;
   };
 
   /** Laid out in full, where it rests now. */
@@ -227,13 +222,11 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const { el } = opts.current;
     place(yAt(r));
-    s.moving = s.byFinger = false;
+    s.moving = false;
     s.rest = s.goal = r;
     el?.removeAttribute("data-moving");
     if (el) el.style.transform = "";
     opts.current.onPlace?.(null);
-    for (const then of [...waiting.current]) then();
-    waiting.current.clear();
   };
 
   /** Stops what moves it, where it is, with the scrim as it shows. */
@@ -415,6 +408,9 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const was = { tall: s.closed, floor: s.floor, peek: s.peek };
     if (!s.moving) return;
+    // It hears its own change to the layout in full too, which has been measured.
+    const { el } = opts.current;
+    if (el?.offsetHeight === was.tall && floorOf(el) === was.floor) return;
     measure();
     if (s.closed === was.tall && s.floor === was.floor && s.peek === was.peek) return;
     const run = s.spring;
@@ -471,7 +467,6 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     if (!el || !open || s.goal === at || s.goal === "closed") return;
     drop();
-    s.byFinger = false;
     setPastHalf(null);
     go(at);
     if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
@@ -558,7 +553,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     halt();
     lift();
     shade();
-    p.following = s.byFinger = true;
+    p.following = true;
     // The pull past the top is a third of the finger's: caught there, it counts back.
     p.base = s.y < 0 ? s.y / GESTURE.pullShare : s.y;
     opts.current.el?.setAttribute("data-drag", "");
@@ -606,11 +601,6 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
 
   return {
     pastHalf,
-    afterDrag(then) {
-      if (!live.current.byFinger) then();
-      else waiting.current.add(then);
-      return () => void waiting.current.delete(then);
-    },
     handlers: {
       onPointerDown(e) {
         if (!own(e)) return;
