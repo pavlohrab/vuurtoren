@@ -1,12 +1,12 @@
-/* Stories for you (StoriesShelf.tsx), and the fold it shares with the earlier days
-   (TodaySection.tsx). The covers and their row are those of your shelves. */
+/* Stories for you (StoriesShelf.tsx), and the fold of the earlier days (TodaySection.tsx).
+   The covers and their row are those of your shelves. */
 .lib-stories {
   --lib-cover-w: 128px;
   --lib-cover-gap: 16px;
 }
 .stories-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
@@ -14,26 +14,26 @@
 .stories-head > h2 {
   margin: 0;
 }
-.stories-level {
-  margin: 0 0 0 auto;
-  font-size: var(--fs-13);
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.stories-level > b {
-  font-weight: 600;
-  color: var(--ink);
-}
-.stories-level > span {
-  margin-inline-start: 4px;
+/* The height of the level buttons, while the stories load. */
+.stories-levels-room {
+  height: 38px;
 }
 .stories-skeleton {
   flex: none;
   width: var(--lib-cover-w);
   aspect-ratio: 4 / 5;
 }
-.stories-other {
-  margin-top: 16px;
+/* On a computer the ten stories of a level take two rows, each a cover and its line. */
+:where(.shell:not([data-frame="phone"])) .lib-stories .lib-row[aria-busy] {
+  align-content: flex-start;
+  box-sizing: border-box;
+  min-height: calc(
+    2 * (var(--lib-cover-w) * 1.25 + 4px + 1.3 * var(--fs-13)) + var(--lib-cover-gap) + 2px
+  );
+}
+.lib-stories .lib-item-meta b {
+  font-weight: 600;
+  color: var(--ink);
 }
 :where(.shell[data-frame="phone"]) {
   .lib-stories {
@@ -42,8 +42,7 @@
   }
 }
 
-.lib-fold > summary,
-.stories-fold-room {
+.lib-fold > summary {
   display: flex;
   align-items: center;
   gap: 8px;

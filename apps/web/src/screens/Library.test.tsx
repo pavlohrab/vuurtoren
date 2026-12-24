@@ -133,10 +133,10 @@ describe("Library screen", () => {
   );
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
-    const a1 = await screen.findByRole("region", { name: /A1, Start here/ });
-    expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
+    const a1 = await screen.findByRole("region", { name: "A1" });
+    expect(screen.getByRole("tab", { name: "B2" })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
-    // A book cover with how long it takes under it; the row's head says the level.
+    // A book cover with how long it takes under it; the button of its level says the level.
     expect(within(a1).getAllByText(/^\d+ minutes?$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
