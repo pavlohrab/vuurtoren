@@ -40,7 +40,9 @@
       form.reset();
       say("Sent. Thank you, I'll answer by email.", "sent");
     } catch (err) {
-      say((err && err.message ? err.message + " " : "") + "You can also email me.", "error");
+      // The browser's own messages, such as "Failed to fetch", have no period.
+      const why = err?.message ? err.message.replace(/[^.!?]$/, "$&.") + " " : "";
+      say(why + "You can also email me.", "error");
     } finally {
       button.disabled = false;
     }

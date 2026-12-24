@@ -86,7 +86,7 @@ test("when it fails, the reason shows and the words stay", async () => {
   for (const [answer, note] of [
     [reply(false, { error: "Too many messages." }), "Too many messages. You can also email me."],
     [reply(false, {}), "It didn't go through. You can also email me."],
-    [lost, "Failed to fetch You can also email me."],
+    [lost, "Failed to fetch. You can also email me."],
   ]) {
     const got = await submit(FILLED, answer);
     assert.equal(got.notes.at(-1), note);
