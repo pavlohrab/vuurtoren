@@ -2443,6 +2443,16 @@ describe("what Your devices says about a sync that fails", () => {
     expect(out.status.errorSince).toBeGreaterThanOrEqual(out.at);
   });
 
+  it("an error kept by a version without the time gets none when it comes again", async () => {
+    const { phone, answer, again } = await start();
+    answer.with = lost;
+    await again();
+    const saved = JSON.parse(phone.storage.getItem("vuurtoren.sync")!) as { errorSince?: number };
+    delete saved.errorSince;
+    phone.storage.setItem("vuurtoren.sync", JSON.stringify(saved));
+    expect((await again()).status.errorSince ?? null).toBeNull();
+  });
+
   it("a sync that works again has no time of a failure", async () => {
     const { answer, again } = await start();
     answer.with = lost;

@@ -41,7 +41,12 @@ export function DevicesPage({
       replace,
     });
   /** One step back: the entry before, or Your devices when the app opened on this page. */
+  const leaving = useRef<string | null>(null);
   const back = () => {
+    // A second press comes before the first has gone back.
+    const from = router.history.location.href;
+    if (leaving.current === from || !from.includes("page=")) return;
+    leaving.current = from;
     if (previousHref(router.history)) router.history.back();
     else
       void router.navigate({
@@ -50,6 +55,9 @@ export function DevicesPage({
         replace: true,
       });
   };
+  useEffect(() => {
+    leaving.current = null;
+  }, [sub]);
   const services = useServices();
   const { data: status } = useQuery({
     queryKey: ["sync", "status"],
@@ -131,10 +139,7 @@ export function DevicesPage({
             ) : null
           }
           onBack={back}
-          onRecovery={(key) => {
-            setRecovery(key);
-            back();
-          }}
+          onRecovery={setRecovery}
         />
       ) : null}
       {status && (visited || own === "pair") && pairs ? (
@@ -276,7 +281,13 @@ export function DevicesPage({
           }
           other={
             others.length && !invitation.active ? (
-              <SetUp key="other" status={status!} onRecovery={setRecovery} places={others} />
+              <SetUp
+                key="other"
+                status={status!}
+                onRecovery={setRecovery}
+                places={others}
+                active={!own}
+              />
             ) : null
           }
         />

@@ -564,10 +564,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const next: Saved = {
         ...saved,
         error,
-        errorSince: (saved.error === error && saved.errorSince) || now(),
         ...(stopped ? { stopped } : {}),
         ...(saved.restored && isForbidden(caught) ? { restored: "refused" as const } : {}),
       };
+      // An error kept by 0.4.10 has no time, and gets none: it began before now.
+      if (saved.error !== error) next.errorSince = now();
       // The place did not say again that its data is another: it is only out of reach for now.
       if (!stopped && saved.stopped === "otherData") delete next.stopped;
       save(next);
