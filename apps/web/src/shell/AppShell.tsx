@@ -58,6 +58,7 @@ import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
 import { useIsComputer, useNarrow } from "./isComputer.js";
 import { useKeepPlace } from "./keepPlace.js";
+import { useOpenAtTop } from "./openAtTop.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -177,6 +178,7 @@ export function AppShell() {
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
   useKeepPlace(contentEl, phone && !inReader);
+  useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
   // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
   const [inspectorOpen, setInspectorOpen] = useState(false);
