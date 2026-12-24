@@ -505,31 +505,6 @@ describe("a text or a link from outside", () => {
   });
 });
 
-describe("the form in a second tab", () => {
-  /** What the browser tells the other tabs when this one runs `write`. */
-  const told = (write: () => void) => {
-    const set = vi.spyOn(Storage.prototype, "setItem");
-    write();
-    const events = set.mock.calls.map(
-      ([key, newValue]) => new StorageEvent("storage", { key, newValue }),
-    );
-    set.mockRestore();
-    return events;
-  };
-
-  it("lets go of a text that the first tab added, and keeps its link", async () => {
-    const mine = { title: "", content: "Mijn tekst.", url: "https://a.nl" };
-    const events = told(() => dropDraft({ kind: "paste", content: "Mijn tekst." }));
-    localStorage.setItem("vuurtoren-add-text", JSON.stringify(mine));
-    const { user } = setup("/import");
-    expect(await screen.findByLabelText("Dutch text")).toHaveValue("Mijn tekst.");
-    act(() => events.forEach((e) => window.dispatchEvent(e)));
-    expect(screen.getByLabelText("Dutch text")).toHaveValue("");
-    await user.click(screen.getByRole("tab", { name: "Link" }));
-    expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl");
-  });
-});
-
 describe("a store that is full", () => {
   it("does not bring an older version back once the text was added", async () => {
     const slow = slowImport();

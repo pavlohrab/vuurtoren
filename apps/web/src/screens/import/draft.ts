@@ -107,8 +107,8 @@ function change(f: (d: Draft) => Draft): void {
 /** The story was written: its form is empty for the next one. */
 export const dropStory = () => change((d) => ({ ...d, story: null }));
 
-/** Nothing of a text stays in the form, on the way back to it or in a store. */
-function takeOut(added: Added): void {
+/** The text was added: nothing of it stays in the form, on the way back to it or in a store. */
+export function dropDraft(added: Added): void {
   change((d) => without(d, added));
   // Each store by itself: localStorage may hold what is typed in another open tab.
   for (const store of STORES) {
@@ -117,33 +117,6 @@ function takeOut(added: Added): void {
   }
   typedLast = without({ ...EMPTY, ...typedLast }, added);
 }
-
-/** Written and removed at once, so that other tabs hear which text was added. */
-const ADDED = `${KEPT}:added`;
-if (typeof window !== "undefined")
-  window.addEventListener("storage", (e) => {
-    if (e.key !== ADDED || !e.newValue) return;
-    try {
-      takeOut(JSON.parse(e.newValue) as Added);
-    } catch {
-      // not written by this app: nothing was added
-    }
-  });
-
-/** The text was added: it leaves the form, also in another tab that opened with the same text. */
-export function dropDraft(added: Added): void {
-  takeOut(added);
-  if (!("content" in added || "url" in added)) return;
-  try {
-    localStorage.setItem(ADDED, JSON.stringify(added));
-    localStorage.removeItem(ADDED);
-  } catch {
-    // storage full or blocked: the other tabs keep it
-  }
-}
-
-/** A photo or a PDF waits for its check: the form is free for another text. */
-export const lendDraft = (sent: ImportInput) => takeOut(sent);
 
 /**
  * Its check was canceled: the file and its title are in the form again, unless another file was

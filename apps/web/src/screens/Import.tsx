@@ -31,7 +31,7 @@ import {
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
-import { dropDraft, dropStory, lendDraft, returnDraft, useDraft } from "./import/draft.js";
+import { dropDraft, dropStory, returnDraft, useDraft } from "./import/draft.js";
 import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
@@ -342,7 +342,8 @@ export function ImportScreen() {
       services.importText(payload, onProgress, {
         ...opts,
         review: async (doc) => {
-          lendDraft(payload);
+          // It waits for the person: the form is free for another text.
+          dropDraft(payload);
           const checked = await opts.review(doc);
           if (!checked) returnDraft(payload);
           return checked;
