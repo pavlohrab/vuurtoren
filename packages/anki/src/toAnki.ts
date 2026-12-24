@@ -129,7 +129,8 @@ async function movedNotes(anki: AnkiConnectClient): Promise<Map<string, number>>
 
 /**
  * Sends the pictures and sounds of the notes and puts their tags in a field that shows on the card.
- * Gives how many stayed behind; their tags stay, so moving again can still send them.
+ * Gives how many stayed behind; their tags stay, so moving again can still send them. Only a tag
+ * that would show another file of Anki's goes.
  */
 async function moveMedia(
   anki: AnkiConnectClient,
@@ -150,9 +151,9 @@ async function moveMedia(
   for (const fields of notes) {
     for (const [f, text] of Object.entries(fields)) fields[f] = renameMedia(text, names);
     const tags = fields[PICTURE_FIELD];
-    if (!tags || field === PICTURE_FIELD) continue;
+    if (field === PICTURE_FIELD) continue;
     delete fields[PICTURE_FIELD];
-    fields[field] = [fields[field], tags].filter(Boolean).join(" ");
+    if (tags) fields[field] = [fields[field], tags].filter(Boolean).join(" ");
   }
   return left;
 }

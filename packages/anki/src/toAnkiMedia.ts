@@ -1,12 +1,17 @@
 /** The learner's own pictures and sounds on their way to Anki (Move to Anki). */
-import { mediaRefs } from "./apkg/convert.js";
-import type { AnkiConnectClient } from "./client.js";
+import { type AnkiConnectClient, AnkiConnectError } from "./client.js";
 import { NOTE_TYPE, PICTURE_FIELD } from "./note.js";
 
 export interface MediaFile {
   name: string;
   /** Null when this device does not have the file. */
   bytes: () => Promise<Uint8Array | null>;
+}
+
+/** Anki said no to this one request. When it can't be reached, the whole move stops instead. */
+function refusedOnly(e: unknown): void {
+  const kind = e instanceof AnkiConnectError ? e.kind : "api";
+  if (kind === "network" || kind === "timeout" || kind === "forbidden") throw e;
 }
 
 /** Where the tags go, the first one that shows: a "Vuurtoren Word" made earlier has no Picture. */
@@ -17,8 +22,8 @@ export async function mediaField(anki: AnkiConnectClient): Promise<string | null
   // Per card type: the fields on the front and those on the back.
   const cards = await anki
     .invoke<Record<string, string[][]>>("modelFieldsOnTemplates", { modelName: NOTE_TYPE })
-    .catch(() => ({}));
-  const shown = new Set(Object.values(cards).flat(2));
+    .catch(refusedOnly);
+  const shown = new Set(Object.values(cards ?? {}).flat(2));
   return PLACES.find((f) => shown.has(f)) ?? null;
 }
 
@@ -51,7 +56,8 @@ async function send(
       const there = await anki.invoke<string | false>("retrieveMediaFile", { filename });
       if (there === data) return { name: filename, sent: true };
       if (there !== false) continue;
-    } catch {
+    } catch (e) {
+      refusedOnly(e);
       // Whether Anki has another file with this name is not known.
       continue;
     }
@@ -62,40 +68,62 @@ async function send(
         deleteExisting: false,
       });
       return { name: stored || filename, sent: true };
-    } catch {
+    } catch (e) {
+      refusedOnly(e);
       return { name: filename, sent: false };
     }
   }
   return { name: own, sent: false };
 }
 
+/** Whether Anki has no file with this name. */
+async function isFree(anki: AnkiConnectClient, filename: string): Promise<boolean> {
+  const there = await anki
+    .invoke<string | false>("retrieveMediaFile", { filename })
+    .catch(refusedOnly);
+  return there === false;
+}
+
 /**
- * Sends the files that the notes name (`refs`). `names` has the name of each file in Anki, and `left`
- * says how many files stayed behind.
+ * Sends the files that the notes name (`refs`). `names` has the name of each file in Anki, or null
+ * when Vuurtoren does not have the file and Anki can have another one with that name. `left` says
+ * how many files stayed behind.
  */
 export async function sendMedia(
   anki: AnkiConnectClient,
   refs: ReadonlySet<string>,
   files: readonly MediaFile[],
-): Promise<{ names: Map<string, string>; left: number }> {
+): Promise<{ names: Map<string, string | null>; left: number }> {
   const byName = new Map(files.map((f) => [f.name, f]));
-  const names = new Map<string, string>();
+  const names = new Map<string, string | null>();
   let left = 0;
   for (const name of refs) {
     const bytes = await byName
       .get(name)
       ?.bytes()
       .catch(() => null);
-    const r = bytes ? await send(anki, name, bytes) : { name, sent: false };
+    const r = bytes
+      ? await send(anki, name, bytes)
+      : { name: (await isFree(anki, name)) ? name : null, sent: false };
     names.set(name, r.name);
     if (!r.sent) left++;
   }
   return { names, left };
 }
 
-/** A field with its tags naming the files as Anki has them. */
-export function renameMedia(html: string, names: ReadonlyMap<string, string>): string {
-  return html.replace(/<img\b[^>]*>|\[sound:[^\]]*\]/gi, (tag) =>
-    mediaRefs(tag).reduce((t, ref) => t.replace(ref, () => names.get(ref) ?? ref), tag),
-  );
+/** A field with its tags naming the files as Anki has them. A tag whose file is null goes. */
+export function renameMedia(html: string, names: ReadonlyMap<string, string | null>): string {
+  let left = false;
+  const out = html.replace(/<img\b[^>]*>|\[sound:[^\]]*\]/gi, (tag) => {
+    // Only the name of the file, as `mediaRefs` finds it: alt and title can say the same.
+    const [, before, ref] =
+      /^(\[sound:\s*)([^\]]+)/i.exec(tag) ?? /^(<img[^>]+src=["']?)([^"'>]+)/i.exec(tag) ?? [];
+    if (before === undefined || ref === undefined) return tag;
+    const name = names.get(ref.trim());
+    if (name === undefined) return tag;
+    if (name !== null) return before + name + tag.slice(before.length + ref.length);
+    left = true;
+    return "";
+  });
+  return left ? out.trim() : out;
 }

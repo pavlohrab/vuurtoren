@@ -337,6 +337,64 @@ describe("moveToAnki", () => {
       expect(await moveToAnki(other.client, c)).toMatchObject({ added: 3, mediaLeft: 2 });
     });
 
+    it("stop the move before a word is added when Anki can't be reached, so it can be tried again", async () => {
+      const cut: [string, () => Promise<Response>][] = [
+        ["modelFieldsOnTemplates", () => Promise.reject(new TypeError("fetch failed"))],
+        ["modelFieldsOnTemplates", () => Promise.reject(new DOMException("", "TimeoutError"))],
+        ["retrieveMediaFile", () => Promise.reject(new DOMException("", "TimeoutError"))],
+        ["storeMediaFile", () => Promise.reject(new TypeError("fetch failed"))],
+        ["storeMediaFile", () => Promise.resolve(new Response("", { status: 403 }))],
+      ];
+      for (const [action, answer] of cut) {
+        const { col, client } = anki();
+        const real = fakeAnkiWrite(col);
+        const broken = new AnkiConnectClient({
+          fetch: (url, init) =>
+            (JSON.parse(String(init?.body)) as { action: string }).action === action
+              ? answer()
+              : real(url, init),
+        });
+        await expect(moveToAnki(broken, withMedia()), action).rejects.toThrow(action);
+        expect(col.notes.size, action).toBe(1);
+        expect(await moveToAnki(client, withMedia())).toMatchObject({ added: 3, mediaLeft: 0 });
+      }
+    });
+
+    it("get their new name only where the tag names the file", async () => {
+      const { col, client } = anki();
+      col.media = new Map([
+        ["fiets.jpg", btoa("another bike")],
+        ["fiets's bel.mp3", btoa("another ring")],
+      ]);
+      const c = withMedia();
+      c.notes[0]!.more = {
+        pictures: ['<img alt="fiets.jpg" src="fiets.jpg" title="fiets.jpg">'],
+        audio: ["[sound:fiets's bel.mp3]"],
+      };
+      c.media.push(file("fiets's bel.mp3", "ring"));
+      await moveToAnki(client, c);
+      expect(moved(col, "fiets")["Picture"]).toMatch(
+        /^<img alt="fiets\.jpg" src="fiets-[0-9a-f]{8}\.jpg" title="fiets\.jpg"> \[sound:fiets's bel-[0-9a-f]{8}\.mp3\]$/,
+      );
+    });
+
+    it("that Vuurtoren does not have never show Anki's file of that name", async () => {
+      for (const old of [false, true]) {
+        const { col, client } = anki();
+        if (old) older(col);
+        col.media = new Map([
+          ["fiets.jpg", btoa("another bike")],
+          ["boom.jpg", btoa("another tree")],
+        ]);
+        const c = withMedia();
+        c.media = [file("fiets.jpg", null), file("fiets.mp3", "ring")];
+        expect(await moveToAnki(client, c)).toMatchObject({ added: 3, mediaLeft: 2 });
+        const at = old ? "Source" : "Picture";
+        expect(moved(col, "fiets")[at]).toBe("[sound:fiets.mp3]");
+        expect(moved(col, "de boom")[at]).toBe("");
+      }
+    });
+
     it("are counted when no field of the note type can show them", async () => {
       const { col, client } = anki();
       older(col);
