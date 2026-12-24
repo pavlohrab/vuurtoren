@@ -7,7 +7,7 @@
  */
 import { noteSync } from "./syncSeen.js";
 import { carryOver050 } from "./carryOver.js";
-import { type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
+import { type Turn, type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
 import { createPracticeData } from "@app/nlp-client";
 import { normalizeKey, profileMode, studyDayStart } from "@app/core";
 import { androidListenAvailable } from "../platform/androidListen.js";
@@ -106,7 +106,12 @@ export function createLiveServices(
       currentDevice().languageServer !== "bundled" && currentDevice().kind === "android",
   });
   const { settings, lang, nlp, alone, anki } = config;
-  const learner = createLearnerCache(repo, lang);
+  /** The turns of the plan's looks at what a lesson can ask: those reads go as early as the plan. */
+  const looks = new Set<() => Turn>();
+  const lookRepo = takeTurn(repo, () =>
+    [...looks].some((turn) => turn() === "first") ? "first" : "normal",
+  );
+  const learner = createLearnerCache(lookRepo, lang);
   const dictionary = createLiveDictionary({
     repo,
     lang,
@@ -278,7 +283,7 @@ export function createLiveServices(
     invalidate: invalidatePractice,
     ...practice
   } = createLivePractice({
-    repo,
+    repo: lookRepo,
     storage: platform.storage,
     studyReady,
     lang,
@@ -365,7 +370,15 @@ export function createLiveServices(
       grammarAhead,
       askableKeys,
       wordNames,
-      askableRefs,
+      askableRefs: async (refs, { turn, ...opts }) => {
+        const look = turn ?? (() => "normal" as const);
+        looks.add(look);
+        try {
+          return await askableRefs(refs, opts);
+        } finally {
+          looks.delete(look);
+        }
+      },
       englishAsked,
       englishOpen,
       serverLimit,

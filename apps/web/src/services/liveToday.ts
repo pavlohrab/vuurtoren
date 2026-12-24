@@ -37,6 +37,7 @@ import {
   type AppEvent,
   type HeldPlan,
   type NativeKeyCard,
+  type Turn,
   type VuurtorenRepository,
   takeTurn,
 } from "@app/db";
@@ -89,7 +90,7 @@ export interface LiveTodayDeps {
     /** Which of these words and cards a lesson can ask on this device now. Without it all of them. */
     askableRefs?(
       refs: readonly ItemRef[],
-      opts: { noVoice: boolean; read?: RefFacts },
+      opts: { noVoice: boolean; read?: RefFacts; turn?: () => Turn },
     ): Promise<Set<ItemRef>>;
     /** The same for named words, with the text they were tapped in; null reads no text. */
     askableKeys?(
@@ -164,9 +165,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
   /** How many wait for the plan now: the screen of today, and the others that show a count of it. */
   const waits = { first: 0, normal: 0 };
   /** The plan's calls go as early as the one who waits for it needs, also after they were asked. */
-  const repo = takeTurn(deps.repo, () =>
-    waits.first > 0 ? "first" : waits.normal > 0 ? "normal" : "later",
-  );
+  const turnNow = (): Turn => (waits.first > 0 ? "first" : waits.normal > 0 ? "normal" : "later");
+  const repo = takeTurn(deps.repo, turnNow);
   async function waitingFor<T>(turn: keyof typeof waits, work: () => Promise<T>): Promise<T> {
     waits[turn]++;
     try {
@@ -342,7 +342,12 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (open.length === 0) return new Set();
     const none = notAskedOn(plan.day);
     const look = async () => {
-      const can = await deps.practice.askableRefs?.(open, { noVoice, ...(read ? { read } : {}) });
+      const can = await deps.practice.askableRefs?.(open, {
+        noVoice,
+        ...(read ? { read } : {}),
+        // Today waits for this too, so the reads of other screens don't go before it.
+        turn: () => turnNow(),
+      });
       return new Set(open.filter((r) => none.has(r) || (can !== undefined && !can.has(r))));
     };
     const cannot = await look();
