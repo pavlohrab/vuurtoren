@@ -6,10 +6,19 @@ import { SavedNote } from "../SavedNote.js";
 import { useSettingsDraft } from "../useSettingsDraft.js";
 
 export function AnkiAdvanced() {
+  return (
+    <Fold id="advanced" label="Advanced" hint="AnkiConnect address and key">
+      <AnkiFields />
+    </Fold>
+  );
+}
+
+/** Also under a move to Anki that failed: with words in Vuurtoren nothing else has them. */
+export function AnkiFields() {
   const { form, set, save } = useSettingsDraft();
   const here = useIsComputer(false) ? "this" : "your";
   return (
-    <Fold id="advanced" label="Advanced" hint="AnkiConnect address and key">
+    <>
       {form ? (
         <div className="stack settings-stack">
           <SavedNote status={save.status} error={save.error} />
@@ -36,6 +45,6 @@ export function AnkiAdvanced() {
       ) : (
         <Skeleton style={{ height: 120 }} />
       )}
-    </Fold>
+    </>
   );
 }

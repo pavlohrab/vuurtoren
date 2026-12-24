@@ -4,15 +4,7 @@
  * Which page has which setting, and what older links open, is in places.ts.
  */
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  BookOpen,
-  ChevronRight,
-  Database,
-  Languages,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { ArrowLeft, BookOpen, Database, Languages, RefreshCw, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import { PageHead, RowLink } from "@app/ui";
 import { useIsComputer } from "../../shell/isComputer.js";
@@ -94,37 +86,34 @@ function SettingsPage({
 function SettingsList({ current }: { current: SettingsSection | null }) {
   const words = useWordsPlace();
   return (
-    <>
-      <nav className="settings-nav" aria-label="Settings sections">
-        <ul className="k-list">
-          {PAGES.map((p) => (
-            <li key={p.id}>
-              <RowLink
-                icon={p.icon}
-                label={PAGE_NAMES[p.id]}
-                // A line's room is kept until it is known which one it is.
-                line={p.line ?? (words ? CARDS_LINE[words] : "\u00a0")}
-                end={<ChevronRight size={16} aria-hidden />}
-                link={
-                  <Link
-                    to="/settings"
-                    search={{ section: p.id }}
-                    aria-current={p.id === current ? "page" : undefined}
-                  />
-                }
-              />
-            </li>
-          ))}
-          {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
-          {import.meta.env.VITE_ELEMENTS === "1" ? (
-            <li>
-              <RowLink label="Elements" link={<Link to={"/elements" as "/"} />} />
-            </li>
-          ) : null}
-        </ul>
-      </nav>
-      <ThisApp />
-    </>
+    <nav className="settings-nav" aria-label="Settings sections">
+      <ul className="k-list">
+        {PAGES.map((p) => (
+          <li key={p.id}>
+            <RowLink
+              icon={p.icon}
+              label={PAGE_NAMES[p.id]}
+              // A line's room is kept until it is known which one it is.
+              line={p.line ?? (words ? CARDS_LINE[words] : "\u00a0")}
+              go="angle"
+              link={
+                <Link
+                  to="/settings"
+                  search={{ section: p.id }}
+                  aria-current={p.id === current ? "page" : undefined}
+                />
+              }
+            />
+          </li>
+        ))}
+        {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
+        {import.meta.env.VITE_ELEMENTS === "1" ? (
+          <li>
+            <RowLink label="Elements" link={<Link to={"/elements" as "/"} />} />
+          </li>
+        ) : null}
+      </ul>
+    </nav>
   );
 }
 
@@ -150,6 +139,7 @@ export function SettingsScreen() {
           <>
             <PageHead title="Settings" />
             <SettingsList current={null} />
+            <ThisApp />
           </>
         )}
       </div>
@@ -162,6 +152,8 @@ export function SettingsScreen() {
           <SettingsList current={section} />
         </div>
         {page}
+        {/* Under the list on screen, and after the page's h1 for a screen reader. */}
+        <ThisApp />
       </div>
     </div>
   );

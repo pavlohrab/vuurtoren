@@ -310,7 +310,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await openSchedule(user);
     expect(
       await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
-    ).toHaveValue("0.9");
+    ).toHaveTextContent(/^90%/);
     const file = new File([new Uint8Array([1])], "deck.apkg");
     await open(user, "Import a deck file");
     await user.upload(screen.getByLabelText("Choose a file"), file);
@@ -359,13 +359,83 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect((await services.languageProfile())?.mode).toBe("connected");
   });
 
+  it.each([false, true])("the history goes to Anki only when it is ticked: %s", async (history) => {
+    const { user, services } = setup(true);
+    const move = vi.spyOn(services, "moveToAnki");
+    await user.click(await screen.findByRole("heading", { name: "Move to Anki" }));
+    if (history) await user.click(screen.getByRole("checkbox", { name: /review history/ }));
+    await user.click(screen.getByRole("button", { name: "Move to Anki" }));
+    expect(move.mock.calls.map((c) => c[0])).toEqual([history]);
+  });
+
+  it("a move to Anki that failed shows Anki's address and key", async () => {
+    const { user, services } = setup(true);
+    services.moveToAnki = () => Promise.reject(new Error("AnkiConnect: origin not allowed"));
+    await user.click(await screen.findByRole("heading", { name: "Move to Anki" }));
+    expect(screen.queryByLabelText("AnkiConnect key")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Move to Anki" }));
+    expect(await screen.findByLabelText("AnkiConnect key")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("The move did not finish.");
+  });
+
+  it("a save sends only what was changed since the last one", async () => {
+    const { user, services } = setup(false);
+    const save = vi.spyOn(services, "saveSettings");
+    await user.click(await screen.findByText("Advanced", { selector: "summary *, summary" }));
+    await user.type(await screen.findByLabelText("AnkiConnect key"), "k");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await user.type(screen.getByLabelText("AnkiConnect address"), "1");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(save.mock.calls[1]![0]).not.toHaveProperty("ankiKey");
+  });
+
+  it("without Anki the cards are kept here, and the decks and the course decks stay", async () => {
+    const { user, services } = setup(false);
+    const before = await services.languageProfile();
+    expect(before!.sources.length).toBeGreaterThan(0);
+    await user.click(await screen.findByRole("button", { name: /^I don't use Anki/ }));
+    expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
+    expect(await services.languageProfile()).toEqual({ ...before, mode: "native" });
+  });
+
+  it("a change in the deck form leaves the words where they are", async () => {
+    const { user, services } = setup(true);
+    const save = vi.spyOn(services, "saveLanguageProfile");
+    await user.type(await screen.findByRole("textbox", { name: "Default deck" }), "x");
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 });
+    expect((await services.languageProfile())?.mode).toBe("native");
+  });
+
+  it("an empty default deck is not saved", async () => {
+    const { user, services } = setup(true);
+    const save = vi.spyOn(services, "saveLanguageProfile");
+    await user.clear(await screen.findByRole("textbox", { name: "Default deck" }));
+    expect(await screen.findByText("Name a default deck to save.")).toBeVisible();
+    await new Promise((r) => setTimeout(r, 800));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("an import that runs can't be started a second time", async () => {
+    const { user, services } = setup(true);
+    const run = vi.spyOn(services, "importPackage").mockReturnValue(new Promise(() => {}));
+    await open(user, "Import a deck file");
+    await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
+    const button = await screen.findByRole("button", { name: /^Import \d+ decks?$/ });
+    await user.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    await user.click(button);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the load of each target recall and saves lighter review days", async () => {
     const { user, services } = setup(true);
     await openSchedule(user);
     const recall = await screen.findAllByRole("combobox", { name: /^Target recall for/ });
+    await user.click(recall[0]!);
     expect(
-      within(recall[0]!).getByRole("option", { name: /^90%, about \d+ a day$/ }),
+      await screen.findByRole("option", { name: /^90%, about \d+ a day$/ }),
     ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "Saturday" }));
     await user.click(await screen.findByRole("option", { name: "Minimum" }));
     await waitFor(async () =>

@@ -410,6 +410,16 @@ describe("what a second import says (texts 22 to 25)", () => {
     expect(summaryText(await s.live.moveFromAnki())).toBe(`${ALL} ${back}`);
   });
 
+  it("a change of the date by hand in Anki is no review", async () => {
+    const later = await file((notes) => {
+      notes[0]!.since = [
+        { at: NOW + DAY, ease: 0 },
+        { at: NOW + 2 * DAY, ease: 3 },
+      ];
+    });
+    expect((await twice(await file(), later)).said).toBe(`${ALL} They got 1 new review from Anki.`);
+  });
+
   it("two together: new reviews and a card on hold", async () => {
     const later = await file((notes) => {
       answeredInAnki(1)(notes);
@@ -428,10 +438,10 @@ describe("what a second import says (texts 22 to 25)", () => {
     s.failAfter(0);
     await expect(importFile(s, later)).rejects.toThrow();
     s.failAfter(Infinity);
-    // The run that goes on counts the file's cards as its own, so no line says they were here.
+    // Nothing of the stopped run was stored, so the cards that were here are named as such.
     const done = await importFile(s, later);
     expect(done).toMatchObject({ newReviews: 1, onHold: 0, back: 0 });
-    expect(summaryText(done)).not.toContain("already");
+    expect(summaryText(done)).toBe(`${ALL} They got 1 new review from Anki.`);
     expect(summaryText(await importFile(s, later))).toBe(ALL);
   });
 });

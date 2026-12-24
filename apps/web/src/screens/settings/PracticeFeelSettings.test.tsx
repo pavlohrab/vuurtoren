@@ -114,6 +114,29 @@ describe("Sound and movement", () => {
     expect((await base.getSettings()).autoplaySentence).toBe(true);
   });
 
+  it("a failed save stays told until that setting is saved", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    let fail = true;
+    show({
+      ...base,
+      saveSettings: async (patch) => {
+        if (patch.autoplaySentence !== undefined && fail) throw new Error("disk full");
+        return base.saveSettings(patch);
+      },
+    });
+    const [first, second] = [await word(), await sentence()];
+    await userEvent.click(second);
+    expect(await screen.findByText(/^Not saved:/)).toBeInTheDocument();
+    await userEvent.click(first);
+    await waitFor(async () => expect((await base.getSettings()).autoplayWord).toBe(false));
+    await waitFor(() => expect(first).not.toBeChecked());
+    expect(screen.getByText(/^Not saved:/)).toBeInTheDocument();
+    await userEvent.click(first);
+    fail = false;
+    await userEvent.click(second);
+    await waitFor(() => expect(screen.queryByText(/^Not saved:/)).toBeNull());
+  });
+
   it("a save that fails shows the saved value and says so", async () => {
     const base = createMockServices({ latencyMs: 0, native: true });
     show({

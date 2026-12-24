@@ -125,7 +125,7 @@ export function AnkiConnection() {
       </p>
       <button
         type="button"
-        className="link-button anki-check"
+        className="k-link k-link--sm anki-check"
         onClick={() => void status.refetch()}
         disabled={status.isFetching}
       >

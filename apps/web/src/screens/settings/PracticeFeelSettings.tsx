@@ -7,6 +7,7 @@ import { SectionHead } from "@app/ui";
 import { type PracticeFeel, play, readFeel, writeFeel } from "../../practice/feel.js";
 import { SavedNote } from "./SavedNote.js";
 import { SwitchRow, useOwnSaves } from "./ownSaves.js";
+import { ownVoice } from "./ownVoice.js";
 import { useWordsPlace } from "./useWordsPlace.js";
 
 /** A mouse or a trackpad: a computer, with keys to press. Without one, a phone. */
@@ -46,7 +47,7 @@ export function PracticeFeelSettings() {
             <SwitchRow
               id="autoplay-word"
               label={<span id="autoplay-word-name">Say the word when a card shows</span>}
-              line="Common words have a recording. Other words use your phone's Dutch voice."
+              line={`Common words have a recording. Other words use ${ownVoice()}.`}
               checked={form.autoplayWord}
               onChange={(on) => void set({ autoplayWord: on })}
             />

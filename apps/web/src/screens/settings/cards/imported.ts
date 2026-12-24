@@ -4,7 +4,15 @@ import { dueEachDay, importLines } from "../../../importText.js";
 import type { ImportSummary } from "../../../services/nativeTypes.js";
 
 /** Queries that change when cards come in or the mode changes. */
-export const AFFECTED = ["languageProfile", "learner", "review", "words", "texts", "home"];
+export const AFFECTED = [
+  "languageProfile",
+  "learner",
+  "review",
+  "words",
+  "texts",
+  "home",
+  "practice",
+];
 
 export function summaryText(s: ImportSummary): string {
   const already = s.alreadyHad ?? 0;

@@ -16,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
 import { isRightAfterLesson, practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
-import { backTransition, previousHref } from "./viewTransition.js";
+import { backTransition, previousHref, stepsToLeave } from "./viewTransition.js";
 
 type Close = () => void;
 
@@ -200,8 +200,10 @@ export function routerBackNav(
       void router.navigate({ to, ...(search ? { search } : {}), replace: true, viewTransition });
     },
     cameFrom: () => {
-      if (!router.history || !before || /^\/settings\b/.test(before)) return false;
-      router.history.back();
+      // On a tablet the pages of Settings stand between the list and the page it was opened from.
+      const steps = router.history ? stepsToLeave(router.history, "/settings") : undefined;
+      if (!router.history || !steps) return false;
+      router.history.go(-steps);
       return true;
     },
     exit,

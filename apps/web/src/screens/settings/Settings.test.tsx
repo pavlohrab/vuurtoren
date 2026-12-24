@@ -40,6 +40,13 @@ describe("Settings: the list, the way back and the links out", () => {
     await waitFor(() => expect(history.location.href).toBe("/library"));
   });
 
+  it("on a computer the page's title is the first heading", async () => {
+    layout("computer");
+    setup("/settings?section=reading");
+    await screen.findByRole("heading", { name: "This app" });
+    expect(screen.getAllByRole("heading")[0]).toHaveTextContent("Reading");
+  });
+
   it("Support opens the website", async () => {
     setup("/settings");
     await screen.findByRole("navigation", { name: "Settings sections" });
