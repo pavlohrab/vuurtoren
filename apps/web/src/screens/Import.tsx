@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
 import { sharedFor } from "../platform/share.js";
@@ -29,18 +29,14 @@ import {
   suggestionCount,
 } from "../services/ocrReview.js";
 import { OcrReview } from "./ocr/OcrReview.js";
+import { FilePick } from "./import/AddTextForm.js";
+import { AloneNotice } from "./import/AloneNotice.js";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import {
-  ADD_TEXTS_ELSEWHERE,
-  CAREFUL_DROPPED,
-  CAREFUL_SKIPPED,
-  NO_LANGUAGE_SERVER_SAID,
-} from "../services/errors.js";
-import { DOWNLOAD_URL } from "../platform/demoSite.js";
+import { CAREFUL_DROPPED, CAREFUL_SKIPPED } from "../services/errors.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
 import { PageHeader } from "../shell/PageHeader.js";
@@ -66,147 +62,6 @@ const PARAM_OF: Record<Tab, string> = {
   image: "photo",
   story: "story",
 };
-
-/** A finger, not a mouse: no drag and drop, and a camera may be at hand. */
-function useTouch(): boolean {
-  const [touch] = useState(
-    () =>
-      typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true,
-  );
-  return touch;
-}
-
-interface FilePickProps {
-  kind: "pdf" | "image";
-  file: File | null;
-  onFile: (f: File | null) => void;
-}
-
-/**
- * Choose a PDF or a photo. With a mouse: a box to click or drop on. With a finger: Choose PDF,
- * or Choose photo and Take photo (the camera). Once chosen, the file stays in view (a photo as
- * a preview) with Replace and Remove, also when the import fails, until it is removed.
- */
-function FilePick({ kind, file, onFile }: FilePickProps) {
-  const touch = useTouch();
-  const pick = useRef<HTMLInputElement>(null);
-  const camera = useRef<HTMLInputElement>(null);
-  const [active, setActive] = useState(false);
-  const preview = useMemo(
-    () =>
-      file && kind === "image" && typeof URL.createObjectURL === "function"
-        ? URL.createObjectURL(file)
-        : null,
-    [file, kind],
-  );
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
-  const accept = kind === "pdf" ? "application/pdf" : "image/*";
-  const noun = kind === "pdf" ? "PDF" : "photo";
-  const inputs = (
-    <>
-      <input
-        ref={pick}
-        type="file"
-        accept={accept}
-        hidden
-        aria-label={touch ? `Choose ${noun}` : `Choose a ${noun} or drop it here`}
-        onChange={(e) => {
-          onFile(e.target.files?.[0] ?? null);
-          e.target.value = "";
-        }}
-      />
-      {kind === "image" ? (
-        <input
-          ref={camera}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          aria-label="Take photo"
-          onChange={(e) => {
-            onFile(e.target.files?.[0] ?? null);
-            e.target.value = "";
-          }}
-        />
-      ) : null}
-    </>
-  );
-  if (file) {
-    return (
-      <div className="file-chosen">
-        {inputs}
-        {preview ? (
-          <img
-            className="file-chosen-preview"
-            src={preview}
-            alt={`The chosen photo, ${file.name}`}
-          />
-        ) : null}
-        <p className="file-chosen-name">
-          <FileText size={16} aria-hidden /> {file.name}
-        </p>
-        <div className="row">
-          <Button size="sm" onClick={() => pick.current?.click()}>
-            Replace
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => onFile(null)}>
-            Remove
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (touch) {
-    return (
-      <div className="file-picks row">
-        {inputs}
-        <Button variant="primary" onClick={() => pick.current?.click()}>
-          <UploadCloud size={16} aria-hidden /> Choose {noun}
-        </Button>
-        {kind === "image" ? (
-          <Button onClick={() => camera.current?.click()}>
-            <Camera size={16} aria-hidden /> Take photo
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setActive(false);
-    onFile(e.dataTransfer.files[0] ?? null);
-  };
-  return (
-    <div
-      className="dropzone"
-      data-active={active}
-      role="button"
-      tabIndex={0}
-      onClick={() => pick.current?.click()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          pick.current?.click();
-        }
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setActive(true);
-      }}
-      onDragLeave={() => setActive(false)}
-      onDrop={onDrop}
-    >
-      <UploadCloud size={24} aria-hidden />
-      <span>{`Choose a ${noun} or drop it here`}</span>
-      {inputs}
-    </div>
-  );
-}
 
 /** The page photos of each check screen, loaded so far (null: it could not be loaded). */
 const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
@@ -866,30 +721,12 @@ export function ImportScreen() {
         }
         title="Add text"
       />
-      {alone ? (
-        <div className="k-hint import-needs-server" role="note">
-          {ADD_TEXTS_ELSEWHERE}{" "}
-          <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-            Download the desktop app
-          </a>
-        </div>
-      ) : noServer ? (
-        <div className="k-hint import-needs-server" role="note">
-          Your phone needs a computer or a server to read new texts.{" "}
-          <Link to="/settings" search={{ section: "devices" }}>
-            Connect your server
-          </Link>
-          , or add the text on your computer: it comes here when you sync.
-        </div>
-      ) : needsServer ? (
-        <div className="k-hint import-needs-server" role="note">
-          {NO_LANGUAGE_SERVER_SAID}
-        </div>
-      ) : typeof importServer === "object" ? (
-        <div className="k-hint import-needs-server" role="note">
-          {importServer.trouble}
-        </div>
-      ) : null}
+      <AloneNotice
+        alone={alone}
+        noServer={noServer}
+        needsServer={needsServer}
+        trouble={typeof importServer === "object" ? importServer.trouble : null}
+      />
       {alone || appState === "unknown" ? null : (
         <>
           <Tabs
