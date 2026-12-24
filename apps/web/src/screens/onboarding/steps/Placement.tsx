@@ -1,5 +1,5 @@
 import type { PlacementBand } from "../../../services/profileTypes.js";
-import { Checkbox, PageHead, Spinner } from "@app/ui";
+import { PageHead, Spinner } from "@app/ui";
 import { StepForm } from "./StepForm.js";
 
 /** Start fresh with words in Anki: tick what you know. */
@@ -35,20 +35,20 @@ export function Placement({
               <h2>{b.label}</h2>
               <div className="ob-words">
                 {b.words.map((w) => (
-                  <div key={w.key} className="ob-word">
-                    <Checkbox
+                  <label key={w.key} className="ob-word">
+                    <input
+                      type="checkbox"
                       checked={known.has(w.key)}
-                      onCheckedChange={(on) => {
+                      onChange={(e) => {
                         const next = new Set(known);
-                        if (on) next.add(w.key);
+                        if (e.target.checked) next.add(w.key);
                         else next.delete(w.key);
                         setKnown(next);
                       }}
-                    >
-                      <span lang={lang}>{w.word}</span>
-                      <span className="ob-word-gloss">{w.gloss}</span>
-                    </Checkbox>
-                  </div>
+                    />
+                    <span lang={lang}>{w.word}</span>
+                    <span className="ob-word-gloss">{w.gloss}</span>
+                  </label>
                 ))}
               </div>
             </section>
