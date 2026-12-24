@@ -1,4 +1,5 @@
 // The pages that build-pages.mjs makes, and where the links of the mock lead.
+import { aboutPage } from "./about.mjs";
 import { desktopPage } from "./desktop.mjs";
 import { home } from "./home.mjs";
 import { phonePage } from "./phone.mjs";
@@ -33,6 +34,14 @@ export const PAGES = [
     description: "Vuurtoren for Windows, macOS and Linux.",
     scripts: ["practice.js", "desktop.js"],
     html: desktopPage,
+  },
+  {
+    key: "about",
+    file: "about.html",
+    title: "About Vuurtoren",
+    description: "Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.",
+    scripts: ["about.js"],
+    html: aboutPage,
   },
 ];
 
