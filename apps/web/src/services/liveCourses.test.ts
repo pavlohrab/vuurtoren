@@ -230,6 +230,29 @@ describe("live courses", () => {
     expect(courses[0]?.course.title).toBe("Mijn boek");
   });
 
+  it("a unit keeps its decks by its title, and by its pages when its title is new", async () => {
+    const { services } = await setup();
+    const id = await services.importCourse({ kind: "text", title: "Boek", text: PAGES.join("\f") });
+    const theme = { pages: [2, 2] as [number, number], kind: "theme" as const };
+    const list = {
+      title: "Woordenlijst",
+      pages: [3, 3] as [number, number],
+      kind: "theme" as const,
+    };
+    await services.editOutline(id, [{ ...theme, title: "Thema 1" }, list]);
+    await services.mapDecks(id, { 1: ["Thema"], 2: ["Lijst"] });
+    const decks = async () => (await services.deckMapping(id)).current;
+
+    await services.editOutline(id, [{ ...theme, title: " Kennismaken " }, list]);
+    expect(await decks()).toEqual({ 1: ["Thema"], 2: ["Lijst"] });
+    // By its title on other pages; a new unit on its old pages gets nothing of it.
+    await services.editOutline(id, [
+      { title: "Nieuw", pages: [2, 2], kind: "theme" },
+      { title: "Kennismaken", pages: [3, 3], kind: "theme" },
+    ]);
+    expect(await decks()).toEqual({ 1: [], 2: ["Thema"] });
+  });
+
   it("keeps the title a unit's text was stored with, and adds no second one", async () => {
     const { services } = await setup();
     const id = await services.importCourse({

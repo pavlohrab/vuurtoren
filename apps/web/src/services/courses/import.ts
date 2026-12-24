@@ -302,15 +302,23 @@ export function createCourseImport(ctx: CourseContext) {
     const course = await courseOrThrow(courseId);
     const problem = validateOutline(rows, course.pageCount);
     if (problem) throw new Error(problem);
-    const units: Unit[] = rows.map((r, i) => ({
-      courseId,
-      n: i + 1,
-      title: r.title.trim() || `Unit ${i + 1}`,
-      pages: r.pages,
-      kind: r.kind,
-      // Keep the deck mapping of a unit that stays in place.
-      ankiDecks: course.units.find((u) => u.title === r.title)?.ankiDecks ?? [],
-    }));
+    const titles = rows.map((r, i) => r.title.trim() || `Unit ${i + 1}`);
+    const renamed = course.units.filter((u) => !titles.includes(u.title));
+    const units: Unit[] = rows.map((r, i) => {
+      const title = titles[i]!;
+      // A unit keeps its decks by its title, and when the title is new, by its pages.
+      const before =
+        course.units.find((u) => u.title === title) ??
+        renamed.find((u) => u.pages[0] === r.pages[0] && u.pages[1] === r.pages[1]);
+      return {
+        courseId,
+        n: i + 1,
+        title,
+        pages: r.pages,
+        kind: r.kind,
+        ankiDecks: before?.ankiDecks ?? [],
+      };
+    });
     await repo.append({ type: "UnitDefined", courseId, units });
     const blocks = assignKinds(await repo.courseBlocks(courseId), units);
     await repo.append({ type: "BlocksExtracted", courseId, blocks });
