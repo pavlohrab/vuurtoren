@@ -1,6 +1,6 @@
 # Quick start
 
-Open one of the stories that comes with Vuurtoren and look up a word as you read.
+Open one of the stories that come with Vuurtoren and look up a word as you read.
 
 1. **Install Vuurtoren.** Choose the download for your device in the [install guide](install.md).
 2. **Answer the first questions.** Vuurtoren asks if you use Anki, a flashcard app. If you don't,
@@ -21,7 +21,8 @@ Open one of the stories that comes with Vuurtoren and look up a word as you read
 Tomorrow, open **Today** again. It has your next lessons and the story you were reading.
 
 When you're ready, you can [add your own text](reading.md#add-a-text), [review your
-cards](words.md#the-daily-review), or [connect your phone](../phones.md#connect-it-to-your-computer).
+cards](words.md#the-daily-review), or [connect your
+phone](../phones.md#connect-it-to-your-computer).
 
 If something breaks, tell us through **Send feedback** in the sidebar on a computer or
 **Settings → This app → Send feedback** on your phone. We reply in the same place.
