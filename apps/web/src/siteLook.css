@@ -109,23 +109,6 @@
   }
 }
 
-/* ---------- The page title: a title strip with a tower rule under it ---------- */
-:root .page .page-head {
-  align-items: end;
-  padding-bottom: var(--s-4);
-  border-bottom: 2px solid var(--tower);
-}
-:root .page .page-head .page-title {
-  font-family: var(--font-title);
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-}
-:root :where(.shell[data-frame="phone"]) .page .page-head .page-title {
-  font-size: 34px;
-}
-
 /* ---------- Notes of Today and Library ---------- */
 :root .today-setup,
 :root .support-card,
