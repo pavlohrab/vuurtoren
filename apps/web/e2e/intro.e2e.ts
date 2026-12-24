@@ -304,7 +304,7 @@ test.describe("by touch", () => {
   });
 
   test("very large letters on a low, wide page: the text scrolls, once", async ({ page }) => {
-    await open(page, { width: 915, height: 412 });
+    await open(page, { width: 915, height: 360 });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "29px";
       dispatchEvent(new Event("resize"));
