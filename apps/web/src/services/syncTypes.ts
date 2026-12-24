@@ -67,6 +67,8 @@ export interface SyncStatus {
     pinned?: string;
     /** This device was connected with a pairing code. */
     code?: boolean;
+    /** This device was connected with a typed sync token, which its server takes from one device. */
+    syncToken?: boolean;
   } | null;
   /** This device's name, shown on the others. */
   deviceName: string;
