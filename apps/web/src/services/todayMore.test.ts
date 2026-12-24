@@ -130,6 +130,60 @@ describe("More that is due", () => {
     expect(await kit.services.moreDueCards()).not.toContain(ids[0]);
   });
 
+  it("for Review: the list's cards done, a grammar lesson still open: the other due words", async () => {
+    const kit = await setup({ events: [dueCards(35)], topicSentences: { inversion: 20 } });
+    // Ten of the due cards and a grammar lesson.
+    const planned = Array.from({ length: 10 }, (_, i) => 100 + i);
+    await kit.repo.append({
+      type: "TodayPlanned",
+      lang: "nl",
+      day: DAY0,
+      dayEnd: DAY1,
+      plan: {
+        day: DAY0,
+        dayEnd: DAY1,
+        stop: "A1",
+        minutes: 5,
+        pace: 30,
+        lessonSize: 10,
+        steps: [
+          { kind: "words", items: planned.map((id) => ref.card(id)) },
+          {
+            kind: "grammar",
+            topic: "inversion",
+            items: Array.from({ length: 5 }, (_, i) => ref.grammar("inversion", i)),
+          },
+        ],
+        spread: 0,
+        grammarSaved: 0,
+      },
+    });
+    for (const id of planned.slice(1)) await answerRef(kit, ref.card(id), true);
+    // One due card of the list is left: Review has that one to give first.
+    expect(await kit.services.moreDueCards()).toEqual([]);
+    await answerRef(kit, ref.card(planned[0]!), true);
+    const before = await progress(kit);
+    expect(before.finished).toBe(false);
+    const ids = await kit.services.moreDueCards();
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids.filter((id) => planned.includes(id))).toEqual([]);
+    expect(await progress(kit)).toEqual(before);
+  });
+
+  it("for Review: a word with two cards gets the card that is due, not its other one", async () => {
+    const later = Array.from({ length: 30 }, (_, i) => ({
+      key: `card${i}`,
+      id: 500 + i,
+      due: DAY0 + 30 * DAY,
+    }));
+    const kit = await setup({ events: [dueCards(30), cards(later)] });
+    await finishDay(kit);
+    const { refs } = (await kit.services.moreDue())!;
+    const ids = await kit.services.moreDueCards();
+    expect(ids.map((id) => ref.card(id))).toEqual(refs);
+    expect(ids.every((id) => id < 500)).toBe(true);
+  });
+
   it("the earliest due first, and a missed word is not offered again today", async () => {
     // The later the id, the earlier it came due.
     const kit = await setup({

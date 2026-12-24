@@ -373,6 +373,8 @@ describe("the badge after an answer", () => {
       startToday: async () => ({ ...(await services.startToday())!, exercises: MOCK_EXERCISES }),
     });
     const user = userEvent.setup();
+    // A lesson of the day reads the day once as it begins, for its end. Its cards read nothing.
+    const atStart = url === "/lesson" ? 1 : 0;
     if (url === "/review") {
       await screen.findByText("de fiets");
       await user.keyboard(" ");
@@ -383,7 +385,7 @@ describe("the badge after an answer", () => {
       expect(url === "/review" ? answerReview : answerExercise).toHaveBeenCalled(),
     );
     await act(async () => {});
-    expect(today).not.toHaveBeenCalled();
+    expect(today).toHaveBeenCalledTimes(atStart);
   });
 });
 

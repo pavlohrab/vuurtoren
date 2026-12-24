@@ -43,7 +43,13 @@ import { useNoMenus } from "../../shell/pages.js";
 import { useShell } from "../../shell/ShellContext.js";
 import { lessonCounts } from "../lessonCounts.js";
 import { rememberPracticeReturn, rememberLessonEntry } from "../practiceReturn.js";
-import { type Answered, LEAVE_MS, type Resume, usePracticeSession } from "../practiceSession.js";
+import {
+  type Answered,
+  LEAVE_MS,
+  type Resume,
+  type SessionState,
+  usePracticeSession,
+} from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { aboutWord } from "./aboutWord.js";
@@ -61,7 +67,8 @@ interface SessionProps {
   focusKey?: string | undefined;
   /** The page's heading, for screen readers. */
   title: string;
-  onFinish: (answered: Answered[], skipped: number) => void;
+  /** `state` is the lesson as it ended: what its last page counts. */
+  onFinish: (answered: Answered[], skipped: number, state: SessionState) => void;
   /**
    * The lesson was left before its end, with the answers so far. It comes again when an answer
    * was saved after the page was gone.
@@ -134,7 +141,15 @@ export function Session({
     tryAgain,
     skipSpeaking,
     skipOne,
-  } = usePracticeSession(planned, resume, { before, focusKey, listening, feel, onFinish, onLeft });
+  } = usePracticeSession(planned, resume, {
+    before,
+    focusKey,
+    listening,
+    feel,
+    // Called after the draw that shows the end, so `state` is the ended one.
+    onFinish: (answered, skipped) => onFinish(answered, skipped, state),
+    onLeft,
+  });
   const {
     exercises,
     index,
@@ -303,6 +318,7 @@ export function Session({
           exercise={current}
           feedback={feedback}
           checking={busy && (current.kind === "use" || current.kind === "meet")}
+          saving={busy}
           submitted={submitted}
           onSubmit={(s) => void submit(s)}
           onEdit={edited}
@@ -352,7 +368,7 @@ export function Session({
  * and no tap that began before it. Keys and a screen reader's press answer at once, but Enter
  * passes a new word's card (`meet`) only after the same rest.
  */
-function Arriving({
+export function Arriving({
   meet,
   ...rest
 }: Omit<ComponentProps<"div">, "onPointerDownCapture" | "onClickCapture"> & {

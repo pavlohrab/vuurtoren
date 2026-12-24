@@ -7,7 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useServices } from "../services/context.js";
+import { NOTE_050 } from "../screens/today/notes.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
+import { readLocal, writeLocal } from "../storage/local.js";
 import { AppShell } from "./AppShell.js";
 import { useConnectLinks } from "./useConnectLinks.js";
 import { useAppInfo } from "./AppInfo.js";
@@ -31,6 +33,10 @@ export function Root() {
     staleTime: Infinity,
   });
   const needsSetup = !demo && (profile.data === null || onboardingUnfinished());
+  // A new install (and the demo) has nothing to hear about the update, also after its setup.
+  useEffect(() => {
+    if ((demo || needsSetup) && readLocal(NOTE_050) === null) writeLocal(NOTE_050, "new");
+  }, [demo, needsSetup]);
   useEffect(() => {
     if (needsSetup && path !== "/welcome") void navigate({ to: "/welcome", replace: true });
   }, [needsSetup, path, navigate]);

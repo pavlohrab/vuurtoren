@@ -962,7 +962,8 @@ export function createMockServices(
     ...practice,
     ...createMockToday(wait, {
       profile: profile.current,
-      lesson: () => practice.startPractice({}),
+      // From a practice store of its own: what was answered today leaves the next lesson whole.
+      lesson: () => createMockPractice(wait).startPractice({}),
       answer: practice.answerExercise,
       shelf: demoShelf,
       daysInARow: () => settings.daysInARow,
@@ -980,7 +981,10 @@ export function createMockServices(
         })
         .sort((a, b) => a.at - b.at);
     },
-    ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),
+    ...createMockRoute(wait, {
+      wordsGoal: () => services.wordsGoal(),
+      first: day === "first" || day === "firstdone",
+    }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),

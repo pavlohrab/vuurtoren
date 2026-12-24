@@ -14,6 +14,12 @@ export function useNoMenus(): void {
   useLayoutEffect(() => holdMenusOff(), [holdMenusOff]);
 }
 
+/** Menus on a page of NO_MENUS while `on`: Review with nothing due is a page, not a lesson. */
+export function useMenus(on: boolean): void {
+  const { showMenus } = useShell();
+  useLayoutEffect(() => (on ? showMenus() : undefined), [on, showMenus]);
+}
+
 /**
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
@@ -21,7 +27,7 @@ export function useNoMenus(): void {
 export const MOVED: readonly string[] = ["/", "/library", READER];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
-export const OWN_SYNC_LINE: readonly string[] = ["/library"];
+export const OWN_SYNC_LINE: readonly string[] = ["/", "/library"];
 
 /**
  * The new Words, at /words?next=1 until it is the only one: in the new look and with its own line

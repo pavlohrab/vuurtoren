@@ -25,6 +25,22 @@ describe("Practice these words", () => {
     await waitFor(() => expect(screen.queryByRole("link", { name: "Open Today" })).toBeNull());
   });
 
+  it("the button says what the lesson asks, the line all the words", async () => {
+    const words = Array.from({ length: 30 }, (_, i) => `w${i}`);
+    renderApp(`/practice?words=${words.join(",")}`, demo({ day: "normal" }));
+    expect(await screen.findByRole("button", { name: "Start, 10 words" })).toBeVisible();
+    expect(screen.getByText(/30 words:/)).toBeVisible();
+  });
+
+  it("says nothing of Anki before the overview is read", async () => {
+    renderApp("/practice?words=huis,kat", {
+      ...demo({ day: "normal" }),
+      reviewOverview: () => new Promise<never>(() => undefined),
+    } as AppServices);
+    await screen.findByRole("button", { name: "Start, 2 words" });
+    expect(screen.queryByText(/Your Anki cards stay in Anki/)).toBeNull();
+  });
+
   it("names the first 8 words", async () => {
     renderApp("/practice?words=a,b,c,d,e,f,g,h,i", demo({ day: "normal" }));
     expect(await screen.findByText("a, b, c, d, e, f, g, h")).toHaveAttribute("lang", "nl");

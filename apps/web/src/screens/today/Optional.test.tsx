@@ -186,3 +186,21 @@ describe("Today, Optional", () => {
     expect(o.querySelector(".opt-shelf")).toBeNull();
   });
 });
+
+it("asks for the texts again when the page shows again", async () => {
+  const services = demo({ day: "normal" });
+  const todayShelf = vi.fn(services.todayShelf);
+  const app = renderApp("/", { ...services, todayShelf });
+  await screen.findByRole("link", { name: "Start lesson" });
+  await waitFor(() => expect(todayShelf).toHaveBeenCalled());
+  const asked = todayShelf.mock.calls.length;
+  await app.hideAndShow();
+  await waitFor(() => expect(todayShelf.mock.calls.length).toBeGreaterThan(asked));
+});
+
+it("on a day with nothing only the card offers new words", async () => {
+  renderApp("/", demo({ day: "none" }));
+  expect(await screen.findByRole("link", { name: /Learn 10 new words/ })).toBeVisible();
+  await screen.findByRole("region", { name: "Optional" });
+  expect(screen.queryByRole("link", { name: /More new words/ })).toBeNull();
+});

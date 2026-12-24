@@ -183,6 +183,20 @@ describe("the page", () => {
     expect(screen.queryByText("Loading Today")).toBeNull();
   });
 
+  it("asked before the profile is there, the next look says nothing about Anki", async () => {
+    // The first opening: no profile yet, so no list, and the words count as Vuurtoren's own.
+    const early = vi.fn(async () => null);
+    renderApp("/", { ...demo({ day: "normal" }), today: early });
+    await waitFor(() => expect(early).toHaveBeenCalled());
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    cleanup();
+    // The profile has come; today() and the mode are still being read.
+    const never = () => new Promise<never>(() => {});
+    renderApp("/", { ...demo({ day: "normal" }), today: never, reviewOverview: never });
+    await screen.findByRole("region", { name: "Continue reading" });
+    expect(screen.queryByText(/Your words are in Anki/)).toBeNull();
+  });
+
   it("a day with a list forgets that the last one had none", async () => {
     localStorage.setItem(NONE_KEY, "1");
     renderApp("/", demo({ day: "normal" }));

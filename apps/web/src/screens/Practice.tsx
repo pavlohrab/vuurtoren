@@ -1,3 +1,4 @@
+import { lessonCounts, rightFirst } from "./lessonCounts.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { LadderBlock } from "./PracticeLadder.js";
 import {
@@ -39,17 +40,15 @@ import { lessonSizeOf } from "../services/todayInput.js";
 import type { Settings } from "../services/types.js";
 import { useServices } from "../services/context.js";
 import { serverUnreachable } from "../services/errors.js";
-import { useNativeMode, useNativeModeKnown } from "@app/ui";
+import { PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useHadNoList } from "./today/useHadNoList.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
-import { PageHeader } from "../shell/PageHeader.js";
 import { NEW_TEXTS } from "../texts050.js";
-import { countLessonToday } from "./lessonToday.js";
-import { type Answered } from "./practiceSession.js";
+import { type Answered, type SessionState } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
 import { useWideDesk } from "./words/WordsHome.js";
 
-export { countLessonToday, readStartOptions };
+export { readStartOptions };
 export { TopicPractice, TopicPracticeRoute } from "./lesson/TopicLesson.js";
 
 /** Practice: start view, one exercise per screen, then a quiet summary. */
@@ -112,7 +111,7 @@ function PracticeSession({
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const [lastOptions, setLastOptions] = useState<
+  const [, setLastOptions] = useState<
     StartOptions & { size?: number; noVoice?: boolean }
   >(readStartOptions);
   const [reviewOnly, setReviewOnly] = useState(false);
@@ -143,21 +142,16 @@ function PracticeSession({
         setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
         return;
       }
-      // The Dutch voice check is cached from the start screen: no wait here. Still unknown, the
-      // lesson starts at once with an exercise that needs no voice, and the
-      // answer arrives before a listening one comes up.
-      const needsVoice = exercises.some(isListening);
-      const known = voiceNow(client.getQueryData<boolean>(["dutch-voice"]));
+      // The lesson's number is right from the start: still unknown, the voice is waited for (up to
+      // 1 second, with the Start button's spinner). Without one by then, nothing listens.
+      const listening =
+        voiceNow(client.getQueryData<boolean>(["dutch-voice"])) ??
+        (!exercises.some(isListening) || (await dutchVoiceAvailable()));
       startedAt.current = Date.now();
-      if (!needsVoice || known !== undefined) {
-        setPhase({ name: "session", exercises, listening: known ?? true });
-        return;
-      }
-      const ordered = voiceLater(exercises);
-      setPhase({ name: "session", exercises: ordered, listening: true });
-      void dutchVoiceAvailable().then((ok) => {
-        client.setQueryData(["dutch-voice"], ok);
-        setPhase((p) => (p.name === "session" ? { ...p, listening: ok } : p));
+      setPhase({
+        name: "session",
+        exercises: listening ? exercises : voiceLater(exercises),
+        listening,
       });
     } catch (e) {
       setError(e ?? new Error("The lesson could not be prepared."));
@@ -244,14 +238,15 @@ function PracticeSession({
   }, [ended, router]);
   const leave = useLeaveLesson();
   const saved = useLessonSaved();
-  const finish = (answered: Answered[], skipped: number) => {
+  const finish = (answered: Answered[], skipped: number, state: SessionState) => {
     clearLesson();
     saved(answered);
-    if (answered.length > 0) countLessonToday();
     setPhase({
       name: "summary",
       answered,
       skipped,
+      unchecked: state.unchecked,
+      counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
       empty: false,
       // A lesson that went on has no start here.
       ...(startedAt.current ? { ms: Date.now() - startedAt.current } : {}),
@@ -328,19 +323,8 @@ function PracticeSession({
                 setPhase({ name: "start" });
               }
             }}
-            reviewSkills={lastOptions.skills}
-            onContinueDue={() => {
-              if (focus) void navigate({ to: "/practice", search: { start: "1" } });
-              else {
-                const { size, skills, ai } = lastOptions;
-                // As it was counted: the options of a lesson that was left do not say it.
-                const noVoice =
-                  lastOptions.noVoice ||
-                  voiceNow(client.getQueryData<boolean>(["dutch-voice"])) === false;
-                const asked = noVoice ? skills.filter((s) => s !== "listening") : skills;
-                void start(size, asked, ai, true, noVoice);
-              }
-            }}
+            unchecked={phase.unchecked}
+            counts={phase.counts}
             {...(focus
               ? {
                   emptyTitle: "Nothing to practice for these words",
@@ -425,11 +409,6 @@ function StartView({
     options: { size, skills },
     live: true,
     enabled: !settings.isPending,
-  });
-  const review = useQuery({
-    queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
-    staleTime: 60_000,
   });
   const voice = useDutchVoice();
   // Today's own day, so the row never says another number.
@@ -517,22 +496,21 @@ function StartView({
       aiFill={aiFill}
       setAIFill={setAIFill}
       // With words in Anki the exercises that are due are not counted here.
-      left={anki ? 0 : (o?.dueSkillOff ?? 0)}
     />
   );
   const startLabel = loading
     ? "Preparing…"
     : focus
-      ? `Start, ${plural(focus.length, "word")}`
+      ? `Start, ${plural(Math.min(focus.length, size), "word")}`
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
   if (!focus)
     return (
       <>
-        <PageHeader
+        <PageHead
           title="Practice"
-          lede={
+          line={
             <>
               Practice anything you like here.
               {anki ? null : (
@@ -630,7 +608,7 @@ function StartView({
       error={error}
       noVoice={noVoice}
       options={options}
-      native={review.data?.native === true}
+      native={!anki}
       day={!anki && !unknown}
     />
   );

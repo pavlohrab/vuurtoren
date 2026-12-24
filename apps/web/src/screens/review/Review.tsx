@@ -8,7 +8,7 @@
  * Vocabulary cards say their word (R replays it) and sentence: the audio pack's clip, else the
  * system voice; the word plays as the front shows, the sentence on reveal (Settings).
  */
-import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
+import { inReviewLine, keepRetries, keptRetries, reviewLine } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Volume2 } from "lucide-react";
@@ -33,12 +33,14 @@ import {
   type Rate,
   RateButtons,
   Skeleton,
+  useToast,
 } from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
+import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
@@ -53,10 +55,22 @@ import "./review.css";
 
 /** Answers that can be taken back (newest last). */
 interface Answered {
-  cardId: number;
-  reviewId: string;
+  card: ReviewCard;
+  /** Missing until it is saved, and for good when that failed. */
+  reviewId?: string;
+  /** It used up one of the extra cards, so an undo gives that place back. */
+  counted: boolean;
 }
 
+/** A card that comes before the queue's own. */
+interface Ahead {
+  card: ReviewCard;
+  /** Stays when a fetched queue is without it: it is, or was, on screen. */
+  keep: boolean;
+}
+
+/** An undo that takes longer than this shows on the answer buttons. */
+const UNDO_SHOWS_MS = 150;
 /** The pause between a card's word and its sentence. */
 const SENTENCE_PAUSE_MS = 600;
 
@@ -87,63 +101,115 @@ export function Review() {
   const home = reviewHome(from);
   const more: "new" | "learning" | "due" | null =
     moreParam === "new" || moreParam === "learning" || moreParam === "due" ? moreParam : null;
-  // Extra cards still to give in this session (each answer uses one up).
-  const [extraLeft, setExtraLeft] = useState<number>(extraOf(more));
-  const [extraFor, setExtraFor] = useState(more);
-  if (extraFor !== more) {
-    setExtraFor(more);
-    setExtraLeft(extraOf(more));
+  // The cards that come first. The one on screen leads, so no fetched queue replaces it.
+  const [ahead, setAhead] = useState<readonly Ahead[]>([]);
+  const [aheadFor, setAheadFor] = useState(more);
+  if (aheadFor !== more) {
+    setAheadFor(more);
+    setAhead([]);
   }
-  const extra =
-    more && more !== "due" && extraLeft > 0 ? { kind: more, count: extraLeft } : undefined;
+  // Extra cards still to give in this session (each saved answer uses one up). Read when the queue
+  // is fetched, not part of its key: a key that changes with every answer showed the loading
+  // placeholder between cards (the counter and Show answer blinked).
+  const extraLeft = useRef<number>(extraOf(more));
+  useLayoutEffect(() => {
+    extraLeft.current = extraOf(more);
+  }, [more]);
   // The due words of this run, as their cards. An answered one leaves by itself.
   const dueIds = useRef<number[]>(null);
   const [round, setRound] = useState(0);
-  // Read when the queue is fetched, not part of its key: a key that changes with every answer
-  // showed the loading placeholder between cards (the counter and Show answer blinked).
-  const extraRef = useRef(extra);
-  // The cards answered this session: kept while the app is open, so leaving the review (Feedback,
-  // Back) and coming back still brings the missed ones back after their short wait.
-  const retries = useRef<Retries>(keptRetries());
-  useLayoutEffect(() => {
-    extraRef.current = extra;
-  });
+  /** Answers and undos saved here. A fetched queue carries the number it was read after. */
+  const writes = useRef(0);
+  // Extra cards taken back by an undo: their next answer uses a place again.
+  const returned = useRef(new Set<number>());
   const queue = useQuery({
     queryKey: ["review", "queue", more, round],
     queryFn: async () => {
-      let asked: Parameters<typeof services.reviewQueue>[0] = extraRef.current;
+      // Answers still being saved, also those of a visit that was left, come first.
+      while (reviewLine()) await reviewLine();
+      const after = writes.current;
+      const count = extraLeft.current;
+      let asked: Parameters<typeof services.reviewQueue>[0] =
+        more && more !== "due" && count > 0 ? { kind: more, count } : undefined;
       if (more === "due") {
         const ids = (dueIds.current ??= await services.moreDueCards());
         asked = { kind: "due", count: ids.length, ids };
       }
-      return retries.current
-        ? services.reviewQueue(asked, retries.current)
-        : services.reviewQueue(asked);
+      // The cards answered this session are kept while the app is open, so leaving the review
+      // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
+      const retries = keptRetries();
+      const session = await (retries
+        ? services.reviewQueue(asked, retries)
+        : services.reviewQueue(asked));
+      return { ...session, after };
     },
     staleTime: Infinity,
     gcTime: 0,
   });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Answers and undos whose save, or the fetch after it, is not done. */
+  const [work, setWork] = useState(0);
+  const [error, setError] = useState<{ text: string; undo?: boolean } | null>(null);
+  const toast = useToast();
   const [answerCount, setAnswerCount] = useState(0);
-  const [undo, setUndo] = useState<Answered[]>([]);
-  /** After an undo, this card comes first. */
-  const [first, setFirst] = useState<number | null>(null);
+  const [undo, setUndo] = useState<readonly Answered[]>([]);
+  /** The same list, for a press that comes before the screen is drawn again. */
+  const given = useRef<readonly Answered[]>([]);
+  const setGiven = useCallback((next: readonly Answered[]) => {
+    given.current = next;
+    setUndo(next);
+  }, []);
+  /** Undos under way: until the card is back, a press belongs to no card. */
+  const undoing = useRef(0);
+  const [held, setHeld] = useState(false);
+  /** An undo that takes long: the answer buttons say that they can't be pressed. */
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!held) return;
+    const t = window.setTimeout(() => setLong(true), UNDO_SHOWS_MS);
+    return () => {
+      window.clearTimeout(t);
+      setLong(false);
+    };
+  }, [held]);
+  /** Cards of answers from an earlier visit, taken back: they come first once fetched. */
+  const wanted = useRef<number[]>([]);
   const shownAt = useRef(0);
 
   /**
-   * Cards answered while the queue is still being fetched again: they leave at once, so the next
-   * card shows straight away instead of the answered one coming back for a moment.
+   * The answered cards, each with the number of its save (Infinity until then). A card stays away
+   * until a queue read after its save says whether it comes back.
    */
-  const [gone, setGone] = useState<ReadonlySet<number>>(new Set());
-  const cards = useMemo(() => {
+  const [gone, setGone] = useState<ReadonlyMap<number, number>>(new Map());
+  const after = queue.data?.after ?? 0;
+  const { cards, toGo } = useMemo(() => {
     const all = queue.data?.cards ?? [];
-    const list = gone.size ? all.filter((c) => !gone.has(c.cardId)) : all;
-    if (first === null) return list;
-    const i = list.findIndex((c) => c.cardId === first);
-    return i > 0 ? [list[i]!, ...list.slice(0, i), ...list.slice(i + 1)] : list;
-  }, [queue.data, first, gone]);
+    const away = (id: number) => (gone.get(id) ?? 0) > after;
+    const fetched = new Map(all.map((c) => [c.cardId, c]));
+    const first = ahead.flatMap(({ card: c, keep }) => {
+      const now = fetched.get(c.cardId) ?? (keep ? c : undefined);
+      return now && queue.data && !away(c.cardId) ? [now] : [];
+    });
+    const ids = new Set(first.map((c) => c.cardId));
+    const added = first.filter((c) => !fetched.has(c.cardId)).length;
+    const answered = all.filter((c) => away(c.cardId)).length;
+    return {
+      cards: [...first, ...all.filter((c) => !ids.has(c.cardId) && !away(c.cardId))],
+      // To go: the cards ready now. A missed card comes back once and counts under "to retry"
+      // until then, so the number moves with every first answer.
+      toGo: Math.max(0, (queue.data?.remaining ?? all.length) - answered + added),
+    };
+  }, [queue.data, after, ahead, gone]);
   const card = cards[0];
+  if (card && ahead[0]?.card.cardId !== card.cardId)
+    setAhead([{ card, keep: true }, ...ahead.filter((a) => a.card.cardId !== card.cardId)]);
+  /** Puts a card first, or second when the one on screen stays. */
+  const bring = useCallback((back: ReviewCard, keep: boolean, second = false) => {
+    setAhead((list) => {
+      const others = list.filter((a) => a.card.cardId !== back.cardId);
+      const at = second ? 1 : 0;
+      return [...others.slice(0, at), { card: back, keep }, ...others.slice(at)];
+    });
+  }, []);
 
   // The answer is shown for one card at a time: a new card (or the same one again, after an
   // answer or an undo) starts hidden. Every answer and undo is a new turn.
@@ -229,24 +295,51 @@ export function Review() {
     void play("word", wordSaying);
   }, [shown, autoWord, wordSaying, wordFirst, play, cardKey]);
 
+  /** What the last reading no longer has, to go when the finger lets go. */
+  const leaving = useRef<ReadonlySet<number>>(new Set());
+  const drop = useCallback((ids: ReadonlySet<number>) => {
+    if (ids.size) setAhead((list) => list.filter((a) => !ids.has(a.card.cardId)));
+  }, []);
+
+  /** The pointer that is down on the review. */
+  const fingerRef = useRef<number | null>(null);
+  const { refetch } = queue;
   const refresh = useCallback(async () => {
-    const { data } = await queue.refetch();
-    if (data && data.cards.length === 0 && !data.waiting)
-      keepRetries((retries.current = undefined));
+    const { data, isError } = await refetch();
+    // A read that an answer cut short brings the old queue: the one after that answer counts.
+    if (data && data.after === writes.current && !reviewLine()) {
+      if (data.cards.length === 0 && !data.waiting) keepRetries(undefined);
+      for (const id of wanted.current) {
+        const back = data.cards.find((c) => c.cardId === id);
+        if (back) bring(back, true);
+      }
+      if (wanted.current.length) setTurn((t) => t + 1);
+      wanted.current = [];
+      // A card that the reading no longer has was answered elsewhere: it goes. A turned card
+      // stays for its press, which stores nothing; a card under a finger goes when it lets go.
+      if (!isError) {
+        const held = latest.current.turned || fingerRef.current !== null;
+        const read = new Set(data.cards.map((c) => c.cardId));
+        const missing = latest.current.ahead
+          .filter((a, i) => !read.has(a.card.cardId) && !(i === 0 && held))
+          .map((a) => a.card.cardId);
+        const first = latest.current.ahead[0]?.card.cardId;
+        leaving.current = new Set(
+          first !== undefined && !read.has(first) && fingerRef.current !== null ? [first] : [],
+        );
+        drop(new Set(missing));
+      }
+    }
     void qc.invalidateQueries({ queryKey: ["review", "overview"] });
-  }, [queue, qc]);
+  }, [refetch, qc, bring, drop]);
 
   // The queue comes again when its next card becomes due (a learning step while the screen is
   // open) and when the app comes back to the foreground. The card on screen stays first.
-  const latest = useRef({ refresh, card });
-  useEffect(() => {
-    latest.current = { refresh, card };
+  const latest = useRef({ refresh, turned: false, ahead });
+  useLayoutEffect(() => {
+    Object.assign(latest.current, { refresh, turned: !!card && shown, ahead });
   });
-  const refreshKeeping = useCallback(() => {
-    const { refresh: again, card: current } = latest.current;
-    if (current) setFirst(current.cardId);
-    void again();
-  }, []);
+  const refreshKeeping = useCallback(() => void latest.current.refresh(), []);
   const nextDue = queue.data?.nextDue ?? null;
   const nextDay = nextStudyDayStart(queue.dataUpdatedAt);
   const refreshAt = Math.min(nextDue ?? nextDay, nextDay);
@@ -274,105 +367,175 @@ export function Review() {
       alive.current = false;
     };
   }, []);
+  /** Saves behind the screen, after what was given before; the queue comes again after the last. */
+  const save = useCallback(async (job: () => Promise<void>, then?: () => Promise<unknown>) => {
+    setWork((n) => n + 1);
+    await inReviewLine(job);
+    if (alive.current && !reviewLine()) {
+      await latest.current.refresh();
+      await then?.();
+    }
+    setWork((n) => n - 1);
+  }, []);
+  const answeredKey = useRef("");
   const answer = useCallback(
-    async (rating: CardRating, thrown = false) => {
-      if (!card || busy) return;
-      setBusy(true);
+    (rating: CardRating, thrown = false) => {
+      if (!card || undoing.current || answeredKey.current === cardKey) return;
+      answeredKey.current = cardKey;
+      const at = Date.now();
+      const ms = at - shownAt.current;
+      const { cardId } = card;
+      // As it was first shown: a later reading brings the card with what happened since.
+      const seen = ahead.find((a) => a.card.cardId === cardId)?.card ?? card;
+      const own: Answered = { card, counted: false };
       setError(null);
       riseNext.current = thrown;
       // A key answers on purpose: its next card takes a press at once.
       setCardAt(thrown ? performance.now() : -CARD_ARRIVES);
       // The next card shows now; the answer is saved and the queue fetched behind it.
-      const answered = card.cardId;
-      setGone((g) => new Set(g).add(answered));
-      setFirst(null);
+      setGone((g) => new Map(g).set(cardId, Infinity));
+      setAhead((list) => list.filter((a) => a.card.cardId !== cardId));
       setTurn((t) => t + 1);
-      try {
-        const day = studyDayStart(Date.now());
-        const { reviewId } = await services.answerReview(
-          card.cardId,
-          rating,
-          Date.now() - shownAt.current,
-        );
-        refreshAfterAnswer(qc);
-        const previous = retries.current?.day === day ? retries.current.ids : [];
-        const firstAnswer = !previous.includes(answered);
-        if (firstAnswer) keepRetries((retries.current = { day, ids: [...previous, answered] }));
-        // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
-        if (!alive.current) {
-          void qc.invalidateQueries({ queryKey: ["review", "overview"] });
-          return;
+      setAnswerCount((n) => n + 1);
+      setGiven([...given.current.slice(-19), own]);
+      void save(async () => {
+        try {
+          const { reviewId, elsewhere } = await services.answerReview(
+            cardId,
+            rating,
+            ms,
+            at,
+            seen.lastReview ?? 0,
+          );
+          if (elsewhere) {
+            // Nothing was stored: the next reading says when the card comes again.
+            const read = ++writes.current;
+            setGone((g) => new Map(g).set(cardId, read));
+            setAnswerCount((n) => n - 1);
+            setGiven(given.current.filter((a) => a !== own));
+            return;
+          }
+          own.reviewId = reviewId;
+          const saved = ++writes.current;
+          setGone((g) => new Map(g).set(cardId, saved));
+          refreshAfterAnswer(qc);
+          const day = studyDayStart(at);
+          const kept = keptRetries();
+          const previous = kept?.day === day ? kept.ids : [];
+          const firstAnswer = !previous.includes(cardId);
+          if (firstAnswer) keepRetries({ day, ids: [...previous, cardId] });
+          const uses = firstAnswer || returned.current.delete(cardId);
+          own.counted = !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
+          if (own.counted) extraLeft.current = Math.max(0, extraLeft.current - 1);
+          // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
+          if (!alive.current) void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+        } catch (e) {
+          const said = errorText(e, "The answer could not be saved.");
+          setError({ text: said });
+          if (!alive.current) toast(said);
+          setAnswerCount((n) => n - 1);
+          setGiven(given.current.filter((a) => a !== own));
+          setGone((g) => {
+            const next = new Map(g);
+            next.delete(cardId);
+            return next;
+          });
+          // Its card comes back at once, or after the one that is turned already.
+          bring(card, false, latest.current.turned);
         }
-        setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
-        setAnswerCount((n) => n + 1);
-        if (more && more !== "due" && firstAnswer && (more === "learning" || card.isNew)) {
-          const left = Math.max(0, extraLeft - 1);
-          extraRef.current = more && left > 0 ? { kind: more, count: left } : undefined;
-          setExtraLeft(left);
-        }
-        await refresh();
-      } catch (e) {
-        setError(errorText(e, "The answer could not be saved."));
-      } finally {
-        // The fetched queue decides now (a card due again soon comes back in its place).
-        setGone((g) => {
-          const next = new Set(g);
-          next.delete(answered);
-          return next;
-        });
-        setBusy(false);
-      }
+      });
     },
-    [card, busy, services, refresh, more, extraLeft, qc],
+    [card, cardKey, ahead, services, save, bring, setGiven, more, qc, toast],
   );
 
   // Beyond this session (after a reload, on another day): the latest answer stored.
   const stored = useQuery({
     queryKey: ["review", "last"],
-    queryFn: () => services.lastReview(),
+    queryFn: async () => {
+      while (reviewLine()) await reviewLine();
+      return services.lastReview();
+    },
     enabled: undo.length === 0,
   });
   const canUndo = undo.length > 0 || !!stored.data;
 
-  const takeBack = useCallback(async () => {
-    if (busy) return;
-    const own = undo.at(-1);
-    setBusy(true);
+  const readStored = stored.refetch;
+  const takeBack = useCallback(() => {
+    // The last answer given, also when it is still being saved. Each press takes its own.
+    const own = given.current.at(-1);
+    setGiven(given.current.slice(0, -1));
     setError(null);
-    try {
-      const last = own ?? (await services.lastReview());
-      if (!last) return;
-      await services.undoReview(last.cardId, last.reviewId);
-      refreshAfterAnswer(qc);
-      if (own) {
-        setUndo((u) => u.slice(0, -1));
-        setAnswerCount((n) => Math.max(0, n - 1));
-      }
-      setFirst(last.cardId);
-      setTurn((t) => t + 1);
-      await refresh();
-      await stored.refetch();
-    } catch (e) {
-      setError(errorText(e, "The answer could not be taken back."));
-    } finally {
-      setBusy(false);
-    }
-  }, [undo, busy, services, refresh, stored, qc]);
+    undoing.current++;
+    setHeld(true);
+    const release = () => {
+      undoing.current--;
+      setHeld(undoing.current > 0);
+    };
+    void save(
+      async () => {
+        try {
+          // Its save failed, so there is nothing to take back but the card.
+          if (own && !own.reviewId) return bring(own.card, false);
+          const last = own
+            ? { cardId: own.card.cardId, reviewId: own.reviewId! }
+            : await services.lastReview();
+          if (!last) return;
+          await services.undoReview(last.cardId, last.reviewId);
+          writes.current++;
+          refreshAfterAnswer(qc);
+          const day = studyDayStart(Date.now());
+          const kept = keptRetries();
+          const ids = kept?.day === day ? kept.ids : [];
+          if (!ids.includes(last.cardId)) keepRetries({ day, ids: [...ids, last.cardId] });
+          setGone((g) => {
+            const next = new Map(g);
+            next.delete(last.cardId);
+            return next;
+          });
+          if (!own) {
+            wanted.current.push(last.cardId);
+            return;
+          }
+          setAnswerCount((n) => n - 1);
+          if (own.counted) {
+            returned.current.add(last.cardId);
+            extraLeft.current++;
+          }
+          bring(own.card, true);
+          setTurn((t) => t + 1);
+        } catch (e) {
+          if (own) setGiven([...given.current, own]);
+          const said = errorText(e, "The answer could not be taken back.");
+          setError({ text: said, undo: true });
+          if (!alive.current) toast(said);
+        } finally {
+          if (own) release();
+        }
+      },
+      async () => {
+        await readStored();
+      },
+    ).then(own ? undefined : release);
+  }, [services, save, bring, setGiven, readStored, qc, toast]);
 
   const waiting = queue.data?.waiting ?? 0;
-  // To go: the cards ready now. A missed card comes back once and counts under "to retry" until
-  // then, so the number moves with every first answer.
-  const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
   const left = toGo + waiting;
+  /** Something is not saved or not read again yet, so the numbers are not the last ones. */
+  const busy = work > 0 || [...gone.values()].some((n) => n > after);
   // A swipe answers on the front too: no need to show the answer first.
   const cardRef = useRef<HTMLElement>(null);
   const swipe = useSwipe({
-    enabled: !!card && !busy,
+    enabled: !!card && !held,
     card: cardRef,
-    onLeft: (thrown) => void answer(1, thrown),
-    onRight: (thrown) => void answer(3, thrown),
-    onUp: (thrown) => void answer(4, thrown),
-    onDown: (thrown) => void answer(2, thrown),
+    fingerRef,
+    onLeft: (thrown) => answer(1, thrown),
+    onRight: (thrown) => answer(3, thrown),
+    onUp: (thrown) => answer(4, thrown),
+    onDown: (thrown) => answer(2, thrown),
+    onRelease: () => {
+      drop(leaving.current);
+      leaving.current = new Set();
+    },
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;
@@ -417,7 +580,7 @@ export function Review() {
       if ((e.key === " " || e.key === "Enter") && target?.closest?.("button, a[href]")) return;
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
-        void takeBack();
+        takeBack();
         return;
       }
       if (!card) return;
@@ -463,9 +626,12 @@ export function Review() {
     !card &&
     !busy &&
     !(queue.isFetching && left > 0) &&
-    !error;
+    (!error || !!error.undo);
+  // A failed undo with no card: the page stays, and says it.
+  const undoFailed = error?.undo ? { text: error.text, onRetry: () => takeBack() } : undefined;
   const empty = ended && answerCount === 0 && waiting === 0;
   useFocusMode(!empty);
+  useMenus(empty);
   // With words in Anki there is nothing to review here. Only the answer itself says so: an
   // overview that failed to load sends nobody away.
   const overview = useQuery({
@@ -484,8 +650,16 @@ export function Review() {
       dueIds.current = ids;
       setRound((r) => r + 1);
     },
-    onNew: () => setExtraLeft(MORE.new),
-    onLearning: () => setExtraLeft(MORE.learning),
+    onNew: () => {
+      extraLeft.current = MORE.new;
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "new") setRound((r) => r + 1);
+    },
+    onLearning: () => {
+      extraLeft.current = MORE.learning;
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "learning") setRound((r) => r + 1);
+    },
   };
   const lean = swipe.direction ? LEAN[swipe.direction] : undefined;
 
@@ -495,7 +669,8 @@ export function Review() {
       <EmptyReview
         {...ways}
         nextDue={queue.data?.nextDue ?? null}
-        onUndo={canUndo ? () => void takeBack() : undefined}
+        onUndo={canUndo ? () => takeBack() : undefined}
+        undoFailed={undoFailed}
       />
     );
 
@@ -517,8 +692,9 @@ export function Review() {
             share={counts.share}
             barText={`${counts.answered} of ${counts.answered + counts.toRetry + counts.toGo}`}
             counts={{ ...counts, unit: "card" }}
-            quiet={speech.playing !== null}
-            undo={{ onUndo: () => void takeBack(), ready: canUndo && !busy, showKey: keys }}
+            // The next card's word starts just after the press: the counts wait for the save too.
+            quiet={speech.playing !== null || work > 0}
+            undo={{ onUndo: () => takeBack(), ready: canUndo, showKey: keys }}
           />
         </>
       }
@@ -527,7 +703,7 @@ export function Review() {
           <PinnedBar>
             {error ? (
               <p className="error-text review-error" role="alert">
-                {error}
+                {error.text}
               </p>
             ) : null}
             {shown ? (
@@ -536,6 +712,7 @@ export function Review() {
                 keys={keys}
                 {...(lean ? { lean } : {})}
                 arrivedAt={answerAt}
+                off={held && long}
                 // A copy of the card flies off the way this answer goes, as a swipe would.
                 onRate={(r) => swipe.fling(FLING[RATING[r]])}
               />
@@ -563,7 +740,7 @@ export function Review() {
     >
       {queue.isPending ? (
         <Skeleton style={{ height: 280, width: "100%" }} />
-      ) : queue.isError ? (
+      ) : queue.isError && !card ? (
         <ErrorNotice
           title="The cards could not be loaded."
           error={queue.error}
@@ -594,14 +771,17 @@ export function Review() {
         <p className="review-end-lede" role="status">
           Checking for more cards…
         </p>
-      ) : error ? (
+      ) : error && !error.undo ? (
         <ErrorNotice
           title="The review could not be saved."
-          error={error}
-          onRetry={() => void refresh()}
+          error={error.text}
+          onRetry={() => {
+            setError(null);
+            void refresh();
+          }}
         />
       ) : (
-        <ReviewEnd {...ways} answers={answerCount} waiting={waiting} />
+        <ReviewEnd {...ways} answers={answerCount} waiting={waiting} undoFailed={undoFailed} />
       )}
     </LessonFrame>
   );

@@ -211,6 +211,92 @@ describe("Review", () => {
     );
   });
 
+  it("an undo in a round of new words gives its place back, and the next answer takes it", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const fresh = full.cards.slice(0, 3).map((c) => ({ ...c, isNew: true }));
+    const done: number[] = [];
+    const reviewQueue = vi.fn(async (extra?: { count: number }) => {
+      const cards = fresh.filter((c) => !done.includes(c.cardId));
+      return { ...full, cards, remaining: extra?.count ?? 0, waiting: 0, nextDue: null };
+    });
+    const { user } = setup("/review?more=new", {
+      reviewQueue: reviewQueue as AppServices["reviewQueue"],
+      answerReview: async (cardId) => {
+        done.push(cardId);
+        return { reviewId: `r${cardId}` };
+      },
+      undoReview: async () => {
+        done.pop();
+      },
+    });
+    const goodOn = async () => {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    };
+    expect(await screen.findByText("10 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+    );
+    await user.keyboard("z");
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+  });
+
+  it("fast answers and undos in a round of new words each move its place", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const fresh = Array.from({ length: 12 }, (_, i) => ({
+      ...full.cards[0]!,
+      cardId: 500 + i,
+      isNew: true,
+    }));
+    const done: number[] = [];
+    const reviewQueue = vi.fn(async (extra?: { count: number }) => {
+      const cards = fresh.filter((c) => !done.includes(c.cardId)).slice(0, extra?.count ?? 0);
+      return { ...full, cards, remaining: cards.length, waiting: 0, nextDue: null };
+    });
+    const pause = () => new Promise((r) => setTimeout(r, 30));
+    setup("/review?more=new", {
+      reviewQueue: reviewQueue as AppServices["reviewQueue"],
+      answerReview: async (cardId) => {
+        await pause();
+        done.push(cardId);
+        return { reviewId: `r${cardId}` };
+      },
+      undoReview: async (cardId) => {
+        await pause();
+        done.splice(done.indexOf(cardId), 1);
+      },
+    });
+    const good = () => {
+      fireEvent.keyDown(window, { key: " " });
+      fireEvent.keyDown(window, { key: "3" });
+    };
+    expect(await screen.findByText("10 cards to go")).toBeVisible();
+    for (let i = 0; i < 4; i++) good();
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "z" });
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+    expect(done).toEqual([500, 501]);
+    expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 8 }, expect.anything());
+    for (let i = 0; i < 8; i++) good();
+    expect(await screen.findByText(/^10 answers this session\./)).toBeVisible();
+    expect(done).toEqual([500, 501, 502, 503, 504, 505, 506, 507, 508, 509]);
+  });
+
   it("the first card of Continue with new words is just there, as the first of a visit", async () => {
     const full = await createMockServices({
       latencyMs: 0,
@@ -776,15 +862,15 @@ describe("Review", () => {
       return { answerReview, saved };
     }
 
-    it("answers the next card, once", async () => {
+    it("answers the next card, once, and the save leaves the drag alone", async () => {
       const { answerReview, saved } = await saving();
       send("pointerDown", 100, 2);
       send("pointerMove", 130, 2);
-      expect(parts(card().style.transform).x).not.toBe(30);
+      expect(parts(card().style.transform).x).toBe(30);
       await saved();
       expect(card()).toHaveTextContent("gezellig");
       send("pointerMove", 230, 2);
-      expect(parts(card().style.transform).x).toBe(100);
+      expect(parts(card().style.transform).x).toBe(130);
       send("pointerUp", 230, 2);
       expect(answerReview).toHaveBeenCalledTimes(2);
       expect(answerReview.mock.calls[1]![0]).not.toBe(answerReview.mock.calls[0]![0]);
@@ -792,41 +878,60 @@ describe("Review", () => {
       expect(answerReview).toHaveBeenCalledTimes(2);
     });
 
-    it("answers nothing when the fetched queue starts with another card", async () => {
-      // Once the first card is answered, the card after the next one comes first.
+    it.each([
+      ["starts with another card", (rest: ReviewCard[]) => [...rest].reverse()],
+      ["is without it", (rest: ReviewCard[]) => rest.slice(1)],
+    ])("answers the card on screen when the fetched queue %s", async (_, change) => {
+      let next = 0;
       const { answerReview, saved } = await saving((base) => {
         let fetched = 0;
         return {
           reviewQueue: async (...args) => {
             const queue = await base.reviewQueue(...args);
-            if (!fetched++) return queue;
-            const [next, other, ...rest] = queue.cards;
-            return { ...queue, cards: [other!, next!, ...rest] };
+            if (!fetched++) {
+              next = queue.cards[1]!.cardId;
+              return queue;
+            }
+            return { ...queue, cards: change(queue.cards) };
           },
         };
       });
       expect(card()).toHaveTextContent("gezellig");
       send("pointerDown", 100, 2);
       await saved();
-      expect(card()).not.toHaveTextContent("gezellig");
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 answered"));
+      expect(card()).toHaveTextContent("gezellig");
       send("pointerMove", 230, 2);
       send("pointerUp", 230, 2);
-      expect(answerReview).toHaveBeenCalledOnce();
-      expect(card().style.transform).toBe("");
+      expect(answerReview).toHaveBeenCalledTimes(2);
+      expect(answerReview.mock.calls[1]![0]).toBe(next);
     });
 
-    it("answers nothing when it is let go before that", async () => {
+    it("three swipes answer three cards, saved one after another", async () => {
       const { answerReview, saved } = await saving();
-      send("pointerDown", 100, 2);
-      send("pointerMove", 230, 2);
-      send("pointerUp", 230, 2);
-      await saved();
-      send("pointerMove", 330, 2);
-      send("pointerUp", 330, 2);
-      await new Promise((r) => setTimeout(r, 300));
+      for (const id of [2, 3]) {
+        send("pointerDown", 100, id);
+        send("pointerMove", id === 2 ? -30 : 230, id);
+        send("pointerUp", id === 2 ? -30 : 230, id);
+      }
       expect(answerReview).toHaveBeenCalledOnce();
-      expect(card()).toHaveTextContent("gezellig");
-      expect(card().style.transform).toBe("");
+      await saved();
+      await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(3));
+      expect(new Set(answerReview.mock.calls.map(([id]) => id)).size).toBe(3);
+      expect(answerReview.mock.calls.map(([, rating]) => rating)).toEqual([3, 1, 3]);
+    });
+
+    it("a swipe, a key and a button mix", async () => {
+      const { answerReview, saved } = await saving();
+      fireEvent.keyDown(window, { key: " " });
+      fireEvent.keyDown(window, { key: "2" });
+      fireEvent.keyDown(window, { key: " " });
+      await pastArming();
+      fireEvent.click(screen.getByRole("button", { name: /Easy/ }));
+      await saved();
+      await waitFor(() => expect(answerReview).toHaveBeenCalledTimes(3));
+      expect(new Set(answerReview.mock.calls.map(([id]) => id)).size).toBe(3);
+      expect(answerReview.mock.calls.map(([, rating]) => rating)).toEqual([3, 2, 4]);
     });
   });
 
@@ -1050,7 +1155,7 @@ describe("Review, what it does before the frame", () => {
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
   });
 
-  it("answers nothing while an answer is being saved, or with Ctrl held", async () => {
+  it("saves no second answer before the first is saved, and answers nothing with Ctrl held", async () => {
     const answerReview = vi.fn(() => new Promise<{ reviewId: string }>(() => {}));
     const { user } = setup("/review", { answerReview });
     await screen.findByText("de fiets");
@@ -1087,6 +1192,22 @@ describe("Review, what it does before the frame", () => {
     expect(await screen.findByText(/^The answer could not be saved\./)).toBeVisible();
     expect(screen.getByText("de fiets")).toBeVisible();
     expect(document.querySelector<HTMLElement>(".review-card")!.style.transform).toBe("");
+  });
+
+  it("keeps the card on screen when the queue cannot be read again", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    let reads = 0;
+    const { user } = setup("/review", {
+      ...base,
+      reviewQueue: (...args) =>
+        reads++ ? Promise.reject(new Error("")) : base.reviewQueue(...args),
+    });
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("3");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("1 answered"));
+    expect(reads).toBeGreaterThan(1);
+    expect(screen.getByText("gezellig")).toBeVisible();
   });
 
   it("the answer stands in one polite region", async () => {

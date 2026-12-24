@@ -17,6 +17,8 @@ import type { Phase } from "./prepare.js";
 import { useLeaveLesson } from "./leave.js";
 import { Session } from "./Session.js";
 import { Summary } from "./Summary.js";
+import { TopicSummary } from "./TopicSummary.js";
+import type { SessionState } from "../practiceSession.js";
 
 /** Route component for /grammar/$topic/practice. */
 export function TopicPracticeRoute() {
@@ -38,6 +40,8 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  // The session that was finished, for its two numbers.
+  const [ended, setEnded] = useState<SessionState | null>(null);
   // Why an empty session is empty: the server was not reached, or the AI could not fill it.
   const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
   const inspector = useWordInspector("reading");
@@ -60,6 +64,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const again = () => {
     practised.current = false;
     setError(null);
+    setEnded(null);
     setPhase({ name: "loading" });
     setRun((n) => n + 1);
   };
@@ -168,23 +173,25 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           title={`Practice: ${topic.title}`}
           onLeft={(answered) => saved(answered.length)}
           onLeave={leave}
-          onFinish={(answered, skipped) => {
+          onFinish={(answered, skipped, state) => {
             saved(answered.length);
+            setEnded(state);
             setPhase({ name: "summary", answered, skipped, empty: false });
           }}
           inspector={inspector}
         />
+      ) : ended ? (
+        <TopicSummary state={ended} topic={topic} onAgain={again} />
       ) : (
         <Summary
           inspector={inspector}
-          answered={phase.answered}
-          skipped={phase.skipped}
-          empty={phase.empty}
+          answered={[]}
+          skipped={0}
+          empty
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
           emptyText={<NotReadyText why={emptyWhy} />}
-          topicTitle={topic.title}
-          actions={phase.empty ? backOnly : back}
+          actions={backOnly}
         />
       )}
       {inspector.portal}

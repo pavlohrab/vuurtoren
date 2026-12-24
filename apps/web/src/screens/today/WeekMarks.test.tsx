@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { studyDayStart } from "@app/core";
 import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { demo, renderApp } from "./testKit.js";
 
 afterEach(cleanup);
@@ -86,7 +86,10 @@ it("the link stands before the days are read, and today changes once the day cou
 });
 
 it("on a day back, only the days that counted and today are there", async () => {
-  renderApp("/", demo({ day: "back" }));
+  const services = demo({ day: "back" });
+  // The note about the lighthouse covers the page until it is read.
+  await services.weatherNoteSeen();
+  renderApp("/", services);
   const l = await screen.findByRole("link", { name: "Open Progress" });
   await waitFor(() => expect(marksOf(l)).toEqual(["today"]));
   expect(lettersOf(l).filter(Boolean)).toEqual([weekday(0)[0]]);
@@ -94,9 +97,27 @@ it("on a day back, only the days that counted and today are there", async () => 
 
 it("on a day back, no missed day shows before the day is read", async () => {
   const services = demo({ day: "back" });
-  services.today = () => new Promise<never>(() => {});
+  await services.weatherNoteSeen();
+  const { today } = services;
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  services.today = async (...args) => {
+    await held;
+    return today(...args);
+  };
+  const missed = vi.fn();
+  const watch = new MutationObserver(() => {
+    if (document.querySelector('[data-mark="missed"]')) missed();
+  });
+  watch.observe(document.body, { childList: true, subtree: true, attributes: true });
   renderApp("/", services);
+  // One bar in the place of the marks while the day is read.
+  await waitFor(() => expect(document.querySelector(".td-week-wait")).toBeVisible());
+  expect(document.querySelector("[data-mark]")).toBeNull();
+  answer();
   const l = await screen.findByRole("link", { name: "Open Progress" });
   await waitFor(() => expect(marksOf(l).at(-1)).toBe("today"));
   expect(marksOf(l)).not.toContain("missed");
+  watch.disconnect();
+  expect(missed).not.toHaveBeenCalled();
 });

@@ -11,13 +11,14 @@ import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { Before } from "../../services/todayTypes.js";
-import type { TodayLesson } from "../../services/types.js";
+import type { AppServices, TodayLesson, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PageHeader } from "../../shell/PageHeader.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { TODAY_KEY, todayQuery } from "../../todayQuery.js";
 import { answersSaved } from "../answerSaves.js";
-import { isPlanned } from "../lessonCounts.js";
-import { countLessonToday } from "../lessonToday.js";
+import { isPlanned, lessonCounts, rightFirst } from "../lessonCounts.js";
+import { lessonFinished } from "../lessonToday.js";
 import { readStartOptions } from "../practiceOptions.js";
 import {
   cameBackToLesson,
@@ -26,8 +27,9 @@ import {
   liveLesson,
   rememberLessonEntry,
 } from "../practiceReturn.js";
-import type { Answered } from "../practiceSession.js";
+import type { Answered, SessionState } from "../practiceSession.js";
 import { useWordInspector } from "../useWordInspector.js";
+import { DaySummary } from "./DaySummary.js";
 import { useLeaveLesson } from "./leave.js";
 import { offSkills, useLessonSaved } from "./prepare.js";
 import { Session } from "./Session.js";
@@ -38,11 +40,47 @@ type Which = "day" | "due" | "more";
 const keyOf = (which: Which) => `\u0000${which}`;
 
 type Kept = LiveLesson<Exercise, Answered>;
+/** The day's lesson as it began: its place in the day, and whether the day counted by then. */
+interface Began {
+  day: TodayLesson;
+  counted: boolean;
+}
+/** How long the end waits for the day before it shows without it (ms). */
+const SOON = 300;
+/** Kept with the lesson in memory, for coming back to its second goes, which no list knows of. */
+let began: Began | null = null;
+
 type DayPhase =
   | { name: "loading" }
   | { name: "failed"; error: unknown }
-  | { name: "session"; exercises: Exercise[]; before: Before; resume?: Kept; noVoice?: boolean }
-  | { name: "summary"; answered: Answered[]; skipped: number; ms: number };
+  | {
+      name: "session";
+      exercises: Exercise[];
+      before: Before;
+      resume?: Kept;
+      noVoice?: boolean;
+      day?: Began | undefined;
+    }
+  /** The last answers are being saved, and the day is read. */
+  | { name: "ending" }
+  | {
+      name: "day-done";
+      state: SessionState;
+      lesson: TodayLesson;
+      /** Undefined while it is read; null when it could not be. */
+      view: TodayView | null | undefined;
+      counted: boolean;
+      countedNow: boolean;
+      ahead: TodayView | null;
+    }
+  | {
+      name: "summary";
+      answered: Answered[];
+      skipped: number;
+      unchecked: number;
+      counts: { total: number; right: number };
+      ms: number;
+    };
 
 /** Its own exercises without an answer. One that is open for Try again has had its answer. */
 const openOf = ({ exercises, index, answered }: Kept) =>
@@ -82,6 +120,8 @@ function Lesson({ which }: { which: Which }) {
   const [phase, setPhase] = useState<DayPhase>({ name: "loading" });
   const [run, setRun] = useState(0);
   const startedAt = useRef(0);
+  /** The day as Today said it when the lesson began, for the room its end will need. */
+  const ahead = useRef<TodayView | null>(null);
   const cameBack = useRef(cameBackToLesson(entry));
   // Once, as on Practice.
   useEffect(() => rememberLessonEntry(undefined), []);
@@ -95,7 +135,13 @@ function Lesson({ which }: { which: Which }) {
       // Back from a grammar page with only second goes left, which no list knows of. A lesson after
       // the list goes on as it was: its next one has other words.
       if (kept && cameBack.current && (which !== "day" || openOf(kept).length === 0))
-        return { name: "session", exercises: kept.exercises, before: kept.before, resume: kept };
+        return {
+          name: "session",
+          exercises: kept.exercises,
+          before: kept.before,
+          resume: kept,
+          day: which === "day" ? (began ?? undefined) : undefined,
+        };
       const [ai] = await Promise.all([
         client
           .ensureQueryData({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() })
@@ -118,15 +164,37 @@ function Lesson({ which }: { which: Which }) {
           ? { name: "session", exercises, before: { done: 0, right: 0 } }
           : null;
       }
+      // The list that Today showed is this lesson's. Without Today the day is asked once, before
+      // the lesson. A look after it could make the list again.
+      ahead.current ??= client.getQueryData<TodayView | null>(TODAY_KEY) ?? null;
+      if (!ahead.current)
+        void client.ensureQueryData(todayQuery(services, client)).then(
+          (view) => {
+            ahead.current ??= view;
+          },
+          () => {},
+        );
+      // Before the lesson, so that its end can say when the day began to count.
+      const counted = await dayCounts(services);
       const day = await services.startToday(opts);
       if (!day?.exercises.length) return null;
       // Left in this run of the app: with the second goes that were still to come.
-      if (kept && sameLesson(kept, day))
-        return { name: "session", exercises: kept.exercises, before: kept.before, resume: kept };
+      if (kept && sameLesson(kept, day)) {
+        began = { day, counted: began?.counted ?? counted };
+        return {
+          name: "session",
+          exercises: kept.exercises,
+          before: kept.before,
+          resume: kept,
+          day: began,
+        };
+      }
+      began = { day, counted };
       return {
         name: "session",
         exercises: day.exercises,
         before: day.before,
+        day: began,
         // Said at the start of a lesson that would have had listening.
         noVoice:
           noVoice &&
@@ -135,9 +203,15 @@ function Lesson({ which }: { which: Which }) {
           !off.includes("listening"),
       };
     };
+    /** What the end needs, read while the lesson runs so that the end has it. */
+    const readAhead = () => {
+      void client.prefetchQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
+      void client.prefetchQuery({ queryKey: ["firstWeek"], queryFn: () => services.firstWeek() });
+    };
     read().then(
       (next) => {
         if (!here) return;
+        if (next?.name === "session" && which === "day") readAhead();
         startedAt.current = Date.now();
         if (next) setPhase(next);
         else if (byChoice && which === "day")
@@ -165,6 +239,35 @@ function Lesson({ which }: { which: Which }) {
     setPhase({ name: "loading" });
     setRun((n) => n + 1);
   };
+  /** The page of a day's lesson comes when its answers are saved, with the day as it is then. */
+  const endDay = async (state: SessionState, { day, counted }: Began) => {
+    setPhase({ name: "ending" });
+    await answersSaved();
+    const read = () => services.today({ noVoice: noVoiceNow() }).catch(() => null);
+    const done = {
+      name: "day-done",
+      state,
+      lesson: day,
+      counted,
+    } as const;
+    let shown = false;
+    const show = (view: TodayView | null | undefined, counts: boolean) => {
+      const next = { ...done, view, countedNow: !counted && counts, ahead: ahead.current };
+      if (!shown) setPhase(next);
+      else setPhase((p) => (p.name === "day-done" && p.state === state ? next : p));
+      shown = true;
+    };
+    const first = Promise.all([read(), dayCounts(services)]);
+    const late = setTimeout(() => show(undefined, false), SOON);
+    const [view, counts] = await first;
+    clearTimeout(late);
+    show(view, counts);
+    if (!view?.counting) return;
+    await services.todayCounted().catch(() => {});
+    show(await read(), counts);
+  };
+
+  if (phase.name === "ending") return <div className="page page--list practice" aria-busy />;
   if (phase.name === "loading" || phase.name === "failed")
     return (
       <div className="page page--list practice">
@@ -201,14 +304,20 @@ function Lesson({ which }: { which: Which }) {
           noVoice={phase.noVoice}
           title="Lesson"
           focusKey={focusKey}
-          onFinish={(answered, skipped) => {
+          onFinish={(answered, skipped, state) => {
             clearLesson();
             saved(answered);
-            if (answered.length > 0) countLessonToday();
+            if (phase.day) {
+              services.finishDayLesson?.(phase.day.day.lesson.index);
+              if (answered.length > 0) lessonFinished(phase.day.day.lesson.index);
+              return void endDay(state, phase.day);
+            }
             setPhase({
               name: "summary",
               answered,
               skipped,
+              unchecked: state.unchecked,
+              counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
               ms: Date.now() - startedAt.current,
             });
           }}
@@ -218,6 +327,22 @@ function Lesson({ which }: { which: Which }) {
           onLeave={() => void leave()}
           inspector={inspector}
         />
+      ) : phase.name === "day-done" ? (
+        <div className="practice-done">
+          <DaySummary
+            state={phase.state}
+            lesson={phase.lesson}
+            view={phase.view}
+            ahead={phase.ahead}
+            counted={phase.counted}
+            countedNow={phase.countedNow}
+            onNext={() => {
+              // What this end read is what was said of the next lesson.
+              ahead.current = phase.view ?? null;
+              make();
+            }}
+          />
+        </div>
       ) : (
         // On a computer the end of a lesson stays in the lesson's column.
         <div className="practice-done">
@@ -225,12 +350,12 @@ function Lesson({ which }: { which: Which }) {
             inspector={inspector}
             answered={phase.answered}
             skipped={phase.skipped}
+            unchecked={phase.unchecked}
+            counts={phase.counts}
             empty={false}
             origin={from}
             ms={phase.ms}
             onAgain={() => void navigate({ to: "/practice", search: {} })}
-            onContinueDue={() => void navigate({ to: "/practice", search: { start: "1" } })}
-            reviewSkills={readStartOptions().skills}
           />
           {which === "due" ? <NextDue onStart={make} /> : null}
         </div>
@@ -259,3 +384,7 @@ function NextDue({ onStart }: { onStart: () => void }) {
     </div>
   );
 }
+
+/** Whether today counts. False where it can't be read. */
+const dayCounts = async (services: AppServices): Promise<boolean> =>
+  (await services.todayCounts?.().catch(() => null))?.counts ?? false;

@@ -162,11 +162,11 @@ export async function holdTransition(
 }
 export const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
 
-/** Starts the demo lesson; its first exercise is "de gracht", and "1 canal" is right. */
+/** Starts the demo lesson; its first exercise is "de gracht", and "1 the canal" is right. */
 export async function demoLesson(page: Page): Promise<Locator> {
   await page.goto("/?demo");
   await page.goto("/practice?start=1&demo");
-  const choice = page.getByRole("button", { name: "1 canal" });
+  const choice = page.getByRole("button", { name: "1 the canal" });
   await takesTaps(page, choice);
   return choice;
 }

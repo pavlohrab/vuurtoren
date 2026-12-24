@@ -427,7 +427,27 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
   });
 
-  it("ends a topic session with Practice done, the topic under it and its word lists", async () => {
+  it("puts the filled button first for the keys when the two stand under each other", async () => {
+    // jsdom lays nothing out: each element stands under the one before it.
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 50;
+    });
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    const back = await screen.findByRole("link", { name: /^Back to/ });
+    const again = screen.getByRole("button", { name: "Practice again" });
+    expect(back.compareDocumentPosition(again)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    spy.mockRestore();
+  });
+
+  it("ends a topic session with Practice done, the topic under it and its two numbers", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
       startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
@@ -441,15 +461,15 @@ describe("Topic exercises", () => {
     await userEvent.keyboard("{Enter}");
     await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
-    expect(head.parentElement!.querySelector(".done-book")).toHaveTextContent(
-      grammarTopic("de-het")!.title,
-    );
-    expect(screen.getByRole("heading", { level: 2, name: "Words you missed" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Words you got right" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Practice again" })).toBeInTheDocument();
+    expect(head).toHaveFocus();
+    expect(screen.getByText(grammarTopic("de-het")!.title, { selector: "p" })).toBeVisible();
+    // The one that came back after a miss is not a third exercise.
+    expect(screen.getByText("exercises done").previousSibling).toHaveTextContent("2");
+    expect(screen.getByText("right").previousSibling).toHaveTextContent("1");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(head.parentElement).not.toHaveTextContent(/today/i);
+    expect(screen.getByRole("button", { name: "Practice again" })).toHaveClass("k-btn--secondary");
+    expect(screen.getByRole("link", { name: /^Back to/ })).toHaveClass("k-btn--primary");
   });
 
   it("a topic session left early goes back to its topic, without a summary", async () => {
@@ -486,9 +506,8 @@ describe("Topic exercises", () => {
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/to practice again/)).toBeNull();
     expect(screen.queryByText(/lessons? today/)).toBeNull();
-    // The words it asked are still listed.
-    expect(screen.getByRole("button", { name: "schuur" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "boek" })).toBeInTheDocument();
+    // Two numbers and no word lists, as in the mock.
+    expect(screen.queryByRole("button", { name: "schuur" })).toBeNull();
   });
 
   const NEEDS = "This topic needs more sentences before you can practice it.";

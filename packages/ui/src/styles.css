@@ -3358,6 +3358,11 @@ svg.lucide {
 .k-btn .ex-key {
   align-self: center;
 }
+/* A key's name never breaks. */
+.k-btn kbd {
+  flex: none;
+  white-space: nowrap;
+}
 
 /* The phone's peek: "Word details ⌄", quiet and left-aligned under the example, 44 px tall.
    Only the bottom sheet's peek shows it (the app's CSS); the side panel shows everything. */

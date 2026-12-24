@@ -1,0 +1,65 @@
+/** Today's loading state and the lines above its card, in a real browser. */
+import { type Page, expect, test } from "@playwright/test";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
+
+test.describe.configure({ timeout: 150_000 });
+test.use({ serviceWorkers: "block" });
+
+const BOOK = "Your book is under Continue reading, and all your texts are in Library.";
+
+/** The card's box while it loads and after, as the page saw them. */
+async function watchCard(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const seen: Record<string, number[]> = {};
+    Object.assign(window, { cardSeen: seen });
+    new MutationObserver(() => {
+      const card = document.querySelector(".td-plate");
+      if (!card) return;
+      const box = card.getBoundingClientRect();
+      seen[card.getAttribute("aria-busy") ? "loading" : "loaded"] ??= [box.y, box.height];
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+}
+
+for (const [width, height] of [
+  [360, 800],
+  [1440, 900],
+] as const) {
+  test(`the loading card has the card's place and height (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await watchCard(page);
+    await page.goto("/?demo&day=normal");
+    await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
+    const seen = await page.evaluate(
+      () => (window as unknown as { cardSeen: Record<string, number[]> }).cardSeen,
+    );
+    expect(seen["loading"]).toBeDefined();
+    expect(Math.abs(seen["loading"]![0]! - seen["loaded"]![0]!)).toBeLessThan(1);
+    expect(Math.abs(seen["loading"]![1]! - seen["loaded"]![1]!)).toBeLessThan(1);
+  });
+}
+
+test("a new install never sees the update line; closed stays closed", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await fakeNlp(page);
+  await page.goto("/");
+  await finishOnboarding(page);
+  await page.goto("/");
+  const card = page.locator(".td-plate:not([aria-busy])");
+  await expect(card).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(BOOK)).toHaveCount(0);
+  // As after an update: this device has not heard the line yet.
+  await page.evaluate(() => localStorage.removeItem("vuurtoren.note050"));
+  await page.reload();
+  const line = page.getByRole("status").filter({ hasText: BOOK });
+  await expect(line).toBeVisible({ timeout: 40_000 });
+  const close = line.getByRole("button", { name: "Close" });
+  const target = (await close.boundingBox())!;
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(36);
+  await close.click();
+  await expect(line).toHaveCount(0);
+  await page.reload();
+  await expect(card).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(BOOK)).toHaveCount(0);
+});

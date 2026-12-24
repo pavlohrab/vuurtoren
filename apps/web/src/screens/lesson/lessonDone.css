@@ -1,0 +1,137 @@
+/* The end of a day's lesson (vision-mock.html, "Lesson done"). */
+.ld {
+  /* 56 px above the heading, with what the page itself has there. */
+  padding: calc(56px - var(--s-6)) 0 40px;
+  width: 100%;
+  max-width: 608px;
+  align-self: center;
+  color: var(--ink);
+}
+.ld p {
+  margin: 0;
+}
+.ld .page-title {
+  font: 800 2.35rem/0.95 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.ld .page-title:focus {
+  outline: none;
+}
+@media (min-width: 1000px) {
+  .ld .page-title {
+    font-size: 3rem;
+  }
+}
+.ld .ld-count {
+  margin-top: 8px;
+  font-size: 1.1rem;
+  line-height: 1.45;
+}
+.ld-nums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 22px 0;
+  border-block: 1px solid var(--line-strong);
+}
+.ld-nums > div {
+  min-width: 0;
+  padding: 14px 0;
+}
+.ld-nums > div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--line-strong);
+}
+.ld-nums b {
+  height: 1em;
+  margin-bottom: 4px;
+  /* The counting number's box is taller than its line: centered, its digits stand where the
+     mock has them. */
+  display: flex;
+  align-items: center;
+  font: 800 2.35rem/1 var(--font-title);
+  letter-spacing: -0.02em;
+}
+.ld-nums > div > span {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+.ld .ld-small {
+  margin-top: 10px;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+.ld-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0 28px;
+}
+.ld-acts > .k-btn {
+  flex: 1 1 9rem;
+  height: auto;
+  min-height: 48px;
+}
+:root .ld .k-row.k-rowlink {
+  min-height: 60px;
+}
+@media (pointer: coarse) {
+  .ld .ex-key {
+    display: none;
+  }
+}
+.ld-nums > div > span {
+  display: block;
+  line-height: 1.25;
+  padding-bottom: 3px;
+}
+@media (min-width: 1000px) {
+  .ld {
+    padding-top: calc(96px - var(--s-6));
+  }
+}
+/* "Enter" beside a button's name, as in the lesson. */
+.ld .k-btn .ex-key {
+  background: transparent;
+  color: inherit;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+/* Room for what has not been read yet. */
+.ld .ld-room {
+  visibility: hidden;
+}
+/* The end of a topic: a title that does not fit beside "Practice again" puts both buttons under
+   each other at full width. TopicSummary then puts the filled one first. */
+.ld-acts-topic {
+  flex-wrap: wrap;
+}
+.ld-acts.ld-acts-topic > .k-btn {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.ld-acts > .ld-place {
+  flex: 1 1 9rem;
+  min-height: 48px;
+}
+/* The topic of a topic session, under "Practice done". */
+.ld .ld-topic {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+/* A lesson by choice has its ring in the place of the two numbers. */
+.ld .done-head {
+  margin-bottom: 0;
+}
+.ld-acts > .done-back {
+  margin: 0;
+}
+/* A long word in the title of a text or a topic breaks inside the screen. */
+.ld .done-head-text {
+  min-width: 0;
+}
+.ld .done-book,
+.ld .ld-topic,
+.ld .ld-acts > .k-btn {
+  overflow-wrap: anywhere;
+}

@@ -1304,7 +1304,8 @@ export function nativeQueries(driver: SqlDriver) {
       }
       const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
       const plannedIds = new Set(plan.ids);
-      const optional = more
+      // A card whose answer was taken back is asked again, also when no list has it.
+      const optional = [...new Set([...retries, ...more])]
         .filter((id) => !plannedIds.has(id))
         .flatMap((id) => available.get(id) ?? []);
       const ready = repeat

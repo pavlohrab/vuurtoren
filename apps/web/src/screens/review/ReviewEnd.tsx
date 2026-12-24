@@ -6,6 +6,7 @@ import { studyDayStart } from "@app/core";
 import { Button, PageHead } from "@app/ui";
 import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
+import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
 
 /** Where the × and the end go: back to Today, else to Words. */
@@ -42,37 +43,53 @@ interface Ways {
   onLearning: () => void;
 }
 
-/**
- * The way back, then more cards: words that are due after Today's list, and only when none is left
- * new words. The page does not wait for the question.
- */
-function Actions({ from, readAt, onDue, onNew, onLearning }: Ways) {
+/** The words that are due after Today's list, as cards. The page does not wait for them. */
+function useMoreDue(readAt: number) {
   const services = useServices();
-  const due = useQuery({
+  return useQuery({
     queryKey: ["review", "moreDue", readAt],
     queryFn: () => services.moreDueCards(),
     gcTime: 0,
     retry: false,
   });
+}
+
+/**
+ * The way back, then more cards: words that are due after Today's list, and only when none is left
+ * new words. With `dueFirst` the due words lead, as on Today.
+ */
+function Actions({
+  from,
+  onDue,
+  onNew,
+  onLearning,
+  due,
+  dueFirst,
+}: Ways & { due: ReturnType<typeof useMoreDue>; dueFirst?: boolean }) {
   const home = reviewHome(from);
   const search = (more: "new" | "learning" | "due") => ({ more, ...(from ? { from } : {}) });
   const ids = due.data ?? [];
+  const lead = dueFirst && ids.length > 0;
+  const back = (
+    <Link to={home.to} className={`k-btn k-btn--${lead ? "secondary" : "primary"} k-btn--lg`}>
+      {home.label}
+    </Link>
+  );
   return (
     <div className="review-end-actions">
-      <Link to={home.to} className="k-btn k-btn--primary k-btn--lg">
-        {home.label}
-      </Link>
+      {lead ? null : back}
       {ids.length > 0 ? (
         <>
           <Link
             to="/review"
             search={search("due")}
-            className="k-btn k-btn--secondary k-btn--lg"
+            className={`k-btn k-btn--${lead ? "primary" : "secondary"} k-btn--lg`}
             onClick={() => onDue(ids)}
           >
             {NEW_TEXTS.moreDue(ids.length)}
           </Link>
           <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
+          {lead ? back : null}
         </>
       ) : due.isPending ? null : (
         <Link
@@ -96,22 +113,42 @@ function Actions({ from, readAt, onDue, onNew, onLearning }: Ways) {
   );
 }
 
+/** An undo that could not be saved, with no card to show it under. */
+type UndoFailed = { text: string; onRetry: () => void } | undefined;
+
+function UndoNotice({ failed }: { failed: UndoFailed }) {
+  return failed ? (
+    <>
+      <p className="error-text review-error" role="alert">
+        {failed.text}
+      </p>
+      <Button variant="secondary" onClick={failed.onRetry}>
+        Try again
+      </Button>
+    </>
+  ) : null;
+}
+
 /** Nothing due: a page of its own, with the app around it. */
 export function EmptyReview({
   nextDue,
   onUndo,
+  undoFailed,
   ...ways
-}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined }) {
+}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined; undoFailed: UndoFailed }) {
   const home = reviewHome(ways.from);
   const next = dueLine(nextDue, ways.readAt);
+  const due = useMoreDue(ways.readAt);
+  // With due words left the line would not be true, so it waits for them.
+  const none = !due.isPending && !due.data?.length;
   return (
     <div className="page review-none" data-look="0.5">
       <PageHead
         title="Review"
         back={
-          <Link to={home.to}>
+          <UpLink to={home.to}>
             <ArrowLeft size={14} aria-hidden /> {home.short}
-          </Link>
+          </UpLink>
         }
         action={
           onUndo ? (
@@ -121,8 +158,11 @@ export function EmptyReview({
           ) : undefined
         }
       />
-      <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
-      <Actions {...ways} />
+      {none ? (
+        <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
+      ) : null}
+      <UndoNotice failed={undoFailed} />
+      <Actions {...ways} due={due} dueFirst />
     </div>
   );
 }
@@ -131,8 +171,10 @@ export function EmptyReview({
 export function ReviewEnd({
   answers,
   waiting,
+  undoFailed,
   ...ways
-}: Ways & { answers: number; waiting: number }) {
+}: Ways & { answers: number; waiting: number; undoFailed?: UndoFailed }) {
+  const due = useMoreDue(ways.readAt);
   return (
     <section className="review-end" aria-labelledby="review-end-title">
       <h1 id="review-end-title" className="review-end-title">
@@ -144,7 +186,8 @@ export function ReviewEnd({
           ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
           : "More cards are optional."}
       </p>
-      <Actions {...ways} />
+      <UndoNotice failed={undoFailed} />
+      <Actions {...ways} due={due} />
     </section>
   );
 }

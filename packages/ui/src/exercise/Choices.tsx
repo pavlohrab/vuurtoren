@@ -1,4 +1,4 @@
-import type { Exercise } from "@app/core";
+import { choiceWords, type Exercise } from "@app/core";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { Mark, type Mode, SpeakButton } from "./shared.js";
@@ -28,6 +28,7 @@ export function Choices({
   say,
   motion,
 }: ChoicesProps) {
+  const said = choiceWords(e);
   return (
     <div
       className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
@@ -57,7 +58,7 @@ export function Choices({
               className={cn(mode === "gender" && "ex-gender", dutchChoice(e) && "ex-dutch")}
               lang={dutchChoice(e) ? "nl" : undefined}
             >
-              {c}
+              {said(c)}
             </span>
             {state === "right" || state === "wrong" ? (
               <span className="ex-mark-place">

@@ -134,6 +134,11 @@ export function AppShell() {
     setMenuHolds((n) => n + 1);
     return () => setMenuHolds((n) => n - 1);
   }, []);
+  const [menuShows, setMenuShows] = useState(0);
+  const showMenus = useCallback(() => {
+    setMenuShows((n) => n + 1);
+    return () => setMenuShows((n) => n - 1);
+  }, []);
   const left = useTodayLeft(menuHolds === 0);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
@@ -258,6 +263,7 @@ export function AppShell() {
     () => ({
       setHeader,
       holdMenusOff,
+      showMenus,
       mode,
       setMode,
       sidebarCollapsed,
@@ -271,6 +277,7 @@ export function AppShell() {
     }),
     [
       holdMenusOff,
+      showMenus,
       mode,
       sidebarCollapsed,
       toggleSidebar,
@@ -410,7 +417,7 @@ export function AppShell() {
 
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
-  const menus = menuHolds === 0 && !NO_MENUS.includes(path);
+  const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
   const newWords = useRouterState({ select: (s) => isNewWords(path, s.location.search) });
   const bare = MOVED.includes(path) || newWords;
   // The column of signs, which opens over the page. The reader keeps its own frame.
@@ -681,7 +688,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       { root: contentEl },
     );
     const attach = () => {
-      const h = contentEl.querySelector(".page-title");
+      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
       if (h === watched) return;
       if (watched) io.unobserve(watched);
       watched = h;

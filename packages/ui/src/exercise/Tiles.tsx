@@ -20,6 +20,7 @@ interface TilesState {
   setPicked: Dispatch<SetStateAction<number[]>>;
   missed: boolean;
   answered: boolean;
+  saving: boolean;
   motion: boolean;
   sayDutch: boolean;
   say: (text: string, rate?: number) => void;
@@ -37,6 +38,7 @@ export function useTiles({
   setPicked,
   missed,
   answered,
+  saving,
   motion,
   sayDutch,
   say,
@@ -56,6 +58,8 @@ export function useTiles({
    * tile tapped again mid-flight turns round from there.
    */
   const moveTiles = (next: SetStateAction<number[]>) => {
+    // What was sent stays on the screen, so that Try again sends what is seen.
+    if (saving) return;
     if (motion) {
       const boxes = (root: HTMLElement | null, attr: string) =>
         new Map(
@@ -167,7 +171,7 @@ export function useTiles({
   const scrambleAnswer = () => picked.map((i) => pieces[i]).join(" ");
   /** Hint while building: place the next tile of the right sentence (counts as help). */
   const nextTile = () => {
-    if (answered) return;
+    if (answered || saving) return;
     const right = e.answer.split(/\s+/).map(fold).filter(Boolean);
     const placed = picked.map((i) => fold(pieces[i]!));
     // Undo a wrong start first, so the hint always builds on a right one.

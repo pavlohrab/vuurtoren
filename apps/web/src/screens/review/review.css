@@ -186,3 +186,9 @@
     min-height: 48px;
   }
 }
+/* A phone on its side: the buttons of the empty page are as wide as their words. */
+@media (orientation: landscape) and (max-height: 559px) {
+  .review-none .review-end-actions > a {
+    flex: 0 0 auto;
+  }
+}

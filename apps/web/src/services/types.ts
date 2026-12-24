@@ -157,6 +157,8 @@ export interface TodayView {
  */
 export interface TodayLesson {
   lesson: NextLesson;
+  /** The study day of the list this lesson is of. */
+  day?: number;
   stepName: string;
   exercises: Exercise[];
   before: Before;
@@ -176,6 +178,11 @@ export interface TodayServices {
    * said, without what can't be asked any more.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
+  /**
+   * The day's lesson `index` went to its end. The demo counts it by this; the app with people's own
+   * data counts the answers and has none.
+   */
+  finishDayLesson?(index: number): void;
   /**
    * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
    * them for about 10 seconds, and then for a minute not again.
@@ -349,8 +356,6 @@ export interface PracticeOverview {
   more?: boolean;
   /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
   waitingBySkill?: Partial<Record<Skill, number>>;
-  /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
-  dueSkillOff?: number;
   laterToday?: number;
   /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;

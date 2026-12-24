@@ -518,6 +518,8 @@ describe("what Today said and what Start asks", () => {
     expect(v.progress).toMatchObject({ total: 4, left: 4, lessons: 1, lessonsLeft: 1 });
     expect(v.progress.steps[0]).toMatchObject({ total: 4 });
     expect([total(v.holds[0]!), v.next]).toEqual([4, { index: 1, of: 1, left: 4, done: 0 }]);
+    // The end of a lesson tells by this whether the study day turned under it.
+    expect((await kit.services.startToday())!.day).toBe((await kit.services.today())!.plan.day);
     for (const e of graded((await kit.services.startToday())!.exercises)) await answer(kit, e);
     expect((await look(kit)).progress).toMatchObject({ total: 4, done: 4, finished: true });
     expect(await kit.services.startToday()).toBeNull();
@@ -743,7 +745,7 @@ describe("what Today said and what Start asks", () => {
       expect([next.counting, next.progress.total, next.next]).toEqual([
         false,
         5,
-        { index: 1, of: 1, left: 1, done: 4 },
+        { index: 1, of: 1, left: 1, done: 4, cards: 0 },
       ]);
       expect(keysOf((await kit.services.startToday())!.exercises)).toEqual(["leeg0"]);
     });
@@ -1187,7 +1189,10 @@ describe("what Today said and what Start asks", () => {
       await ask();
       await kit.repo.append(answered(itemsOf(plan)[0]!.slice(2).split("\u0000")[0]!, AT_9));
       const v = await look(kit);
-      expect([v.counting, v.next]).toEqual([false, { index: 1, of: 2, left: 9, done: 1 }]);
+      expect([v.counting, v.next]).toEqual([
+        false,
+        { index: 1, of: 2, left: 9, done: 1, cards: 0 },
+      ]);
     });
   });
 });

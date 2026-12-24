@@ -60,7 +60,7 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   );
   await page.goto("/?demo");
   await page.goto("/practice?demo");
-  await page.getByRole("button", { name: /^Start/ }).click();
+  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);
@@ -68,7 +68,7 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   const card = page.locator(".practice-card .ex-card");
   expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
-  const choice = page.getByRole("button", { name: "1 canal" });
+  const choice = page.getByRole("button", { name: "1 the canal" });
   await takesTaps(page, choice);
   await choice.click();
   const right = page.locator(".ex-strip--right");

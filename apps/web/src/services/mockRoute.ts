@@ -41,6 +41,7 @@ export function createMockRoute(
         stop,
         words: now && {
           ...full({ have: sum.have, need: sum.need }),
+          ...("started" in sum && { started: sum.started }),
           parts: parts.map((p) => ({ ...p, ...full(p) })),
         },
         grammar: full({ have: at.topics, need: practicableTopics(stop).length }),

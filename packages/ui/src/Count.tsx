@@ -56,7 +56,7 @@ export function Count({
         {new Intl.NumberFormat("en", format).format(value) + (suffix ?? "")}
       </span>
       <NumberFlow
-        aria-hidden
+        aria-hidden="true"
         value={counting && on && phase === "wait" ? shown : value}
         locales="en"
         {...(format ? { format } : {})}

@@ -1,6 +1,6 @@
 /** Review's ends and its empty page. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -133,6 +133,20 @@ describe("Review's empty page", () => {
     expect(document.documentElement).not.toHaveAttribute("data-focus");
   });
 
+  it("has the menus, with Words marked, and a card has none", async () => {
+    review({ reviewQueue: nothing() });
+    await screen.findByText(/^No cards are due now\./);
+    const menus = screen.getByRole("navigation", { name: "Main" });
+    expect(within(menus).getByRole("link", { name: "Words" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    cleanup();
+    review();
+    await screen.findByRole("button", { name: /Show answer/ });
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+  });
+
   it("goes back where you came from", async () => {
     review({ reviewQueue: nothing() }, "/review?from=today");
     expect(await screen.findByRole("link", { name: "Back to Today" })).toBeVisible();
@@ -144,6 +158,42 @@ describe("Review's empty page", () => {
   it("sends to Words with words in Anki", async () => {
     const { history } = review(createMockServices({ latencyMs: 0 }));
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+});
+
+describe("Review goes on", () => {
+  it.each(["new", "learning"])(
+    "Continue with %s words reads again the second time",
+    async (kind) => {
+      const reviewQueue = vi.fn(nothing());
+      const { user } = review({ reviewQueue, moreDueCards: async () => [] });
+      const name = `Continue with ${kind} words`;
+      await user.click(await screen.findByRole("link", { name }));
+      await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(2));
+      await user.click(await screen.findByRole("link", { name }));
+      await waitFor(() => expect(reviewQueue).toHaveBeenCalledTimes(3));
+    },
+  );
+
+  it("Try again after an undo that failed takes the answer back", async () => {
+    let failed = false;
+    const base = await cardsThen(1);
+    const real = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const undoReview = vi.fn(async (cardId: number, reviewId: string) => {
+      if (failed) return real.undoReview(cardId, reviewId);
+      failed = true;
+      throw new Error("no");
+    });
+    const { user } = review({ ...base, undoReview });
+    await answerAll(user, 1);
+    await screen.findByRole("heading", { name: "Done for today" });
+    await user.keyboard("z");
+    await screen.findByText("no");
+    expect(screen.getByRole("heading", { name: "Done for today" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /Show answer/ })).toBeVisible();
+    expect(screen.queryByText("no")).toBeNull();
+    expect(undoReview).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -163,6 +213,22 @@ describe("words that are due after the list", () => {
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "due", count: 2, ids: [1, 2] }),
     );
+  });
+
+  it("with some left the empty page does not say that no cards are due", async () => {
+    review({ reviewQueue: nothing(Date.now() + 86_400_000), moreDueCards: async () => [1, 2] });
+    const first = await screen.findByRole("link", { name: due });
+    expect(screen.queryByText(/No cards are due now/)).toBeNull();
+    expect(screen.queryByText(/The next one is due/)).toBeNull();
+    const actions = [...first.parentElement!.children];
+    expect(actions.map((a) => a.textContent)).toEqual([
+      due,
+      "You then have fewer words in the next days.",
+      "Back to Words",
+      "Continue with learning words",
+    ]);
+    expect(first).toHaveClass("k-btn--primary");
+    expect(screen.getByRole("link", { name: "Back to Words" })).toHaveClass("k-btn--secondary");
   });
 
   it("are not waited for, and with none left come the new words", async () => {

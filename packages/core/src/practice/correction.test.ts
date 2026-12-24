@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { correctionLine, withThe } from "./correction.js";
+import { answerWords, choiceWords, correctionLine, withThe } from "./correction.js";
 import type { Exercise, ExerciseKind } from "./types.js";
 
 const choice = (kind: ExerciseKind): Exercise => ({
@@ -122,5 +122,42 @@ describe("withThe", () => {
 
   it("leaves what is no noun", () => {
     expect(withThe("to walk", false)).toBe("to walk");
+  });
+});
+
+/** A meaning choice between nouns, the first one right. */
+const nouns = (...en: string[]): Exercise => ({
+  ...choice("meaning-choice"),
+  answer: en[0]!,
+  choices: en,
+  pairOf: Object.fromEntries(en.map((x, i) => [x, { nl: `de w${i}`, en: x }])),
+});
+
+describe("the choices and the title", () => {
+  const said = (ex: Exercise) => ex.choices!.map(choiceWords(ex));
+
+  it("say every choice with its article when each one can have it", () => {
+    const ex = nouns("canal", "quarrel, row", "interest (on money)");
+    expect(said(ex)).toEqual(["the canal", "the quarrel, row", "the interest (on money)"]);
+    expect(answerWords(ex)).toBe("the canal");
+  });
+
+  it("say no choice with it when one of them can't have it", () => {
+    for (const other of ["love", "Dutch person", "the past"]) {
+      const ex = nouns("canal", other);
+      expect(said(ex)).toEqual(["canal", other]);
+      expect(answerWords(ex)).toBe("canal");
+    }
+  });
+
+  it("title the first meaning, without what stands in brackets", () => {
+    expect(answerWords(nouns("quarrel, row", "canal"))).toBe("the quarrel");
+    expect(answerWords(nouns("county (historical)", "canal"))).toBe("the county");
+  });
+
+  it("do not name an answer that needs an article the app can't choose", () => {
+    expect(answerWords(nouns("Dutch person", "canal"))).toBeNull();
+    expect(answerWords(nouns("Belgian", "canal"))).toBeNull();
+    expect(answerWords(nouns("Monday", "canal"))).toBe("Monday");
   });
 });

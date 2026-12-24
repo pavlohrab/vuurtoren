@@ -156,6 +156,15 @@ describe("practiceSession", () => {
     expect(s.answered.map((a) => a.result.correct)).toEqual([true]);
   });
 
+  it("a right retry keeps the second go of the same word in another exercise", () => {
+    const miss = (s: SessionState, id: string) => answer(s, false, ex(`${id}-again`, "say", "w"));
+    let s = miss(initSession([ex("a", "say", "w"), ex("b", "say", "w"), ex("c")]), "a");
+    s = miss(run(s, { type: "continue", moving: false }), "b");
+    expect(ids(s)).toEqual(["a", "b", "c", "a-again", "b-again"]);
+    s = answer(run(s, { type: "try-again" }), true);
+    expect(ids(s)).toEqual(["a", "b", "c", "a-again"]);
+  });
+
   it("adds no second go after a missed retry", () => {
     let s = answer(initSession([ex("a", "say"), ex("b")]), false, null);
     s = run(s, { type: "try-again" });

@@ -20,9 +20,8 @@ import {
   type SettingsPlace,
 } from "../services/errors.js";
 import type { AnswerResult, KnownUndo } from "../services/types.js";
-import { saving } from "./answerSaves.js";
+import { answersSaved, saving } from "./answerSaves.js";
 import { isListening } from "./lesson/prepare.js";
-import { countLessonToday } from "./lessonToday.js";
 import { clearLesson, isKept, type LiveLesson, rememberLesson } from "./practiceReturn.js";
 import { WORD_VIEWS } from "./useWordActions.js";
 
@@ -30,8 +29,6 @@ import { WORD_VIEWS } from "./useWordActions.js";
 export const LEAVE_MS = 120;
 /** Continue ignores presses this long after "I know it": it comes where the finger still is. */
 const MARK_REST_MS = 300;
-/** Answers after which leaving a lesson halfway still counts it for today. */
-const LEAVE_COUNTS = 3;
 
 /** One answered exercise of the running session. */
 export interface Answered {
@@ -44,6 +41,7 @@ export interface Resume {
   index: number;
   answered: Answered[];
   skipped: number;
+  unchecked?: number | undefined;
   missed?: ReadonlySet<string> | undefined;
   before?: Before | undefined;
   retried?: ReadonlySet<string> | undefined;
@@ -70,6 +68,8 @@ export interface SessionState {
   streak: number;
   answered: Answered[];
   skipped: number;
+  /** Sentences that went on ungraded after a failed AI check. */
+  unchecked: number;
   /** What of the lesson was answered before this Start. */
   before: Before;
   /** Exercises of the lesson whose first answer was wrong. */
@@ -141,6 +141,7 @@ export function initSession(planned: Exercise[], resume?: Resume, before?: Befor
     streak: 0,
     answered: resume?.answered ?? [],
     skipped: resume?.skipped ?? 0,
+    unchecked: resume?.unchecked ?? 0,
     before: before ?? resume?.before ?? { done: 0, right: 0 },
     missed: resume?.missed ?? new Set(),
     retried: resume?.retried ?? new Set(),
@@ -353,7 +354,7 @@ export function practiceSession(s: SessionState, e: SessionEvent): SessionState 
       // Not graded and not counted: no answer, no second go, and the streak stays. The error
       // goes with the press, so a second press does nothing.
       if (!s.checkFailed || s.leaving) return s;
-      const gone = { ...s, error: null, checkFailed: null };
+      const gone = { ...s, error: null, checkFailed: null, unchecked: s.unchecked + 1 };
       return e.moving ? { ...gone, leaving: true, step: s.step + 1 } : advance(gone);
     }
 
@@ -492,7 +493,8 @@ export function usePracticeSession(
   // The end shows at once, before the next paint (no frame of the old card).
   const { ended } = s;
   useLayoutEffect(() => {
-    if (ended) finishRef.current(ended.answered, ended.skipped);
+    if (!ended) return;
+    finishRef.current(ended.answered, ended.skipped);
   }, [ended, finishRef]);
 
   // Every move stops what is still being said: it belongs to the exercise that went. A layout
@@ -547,6 +549,7 @@ export function usePracticeSession(
       index: at,
       answered,
       skipped,
+      unchecked: now.unchecked,
       missed,
       before,
       retried: now.retried,
@@ -570,7 +573,6 @@ export function usePracticeSession(
       stopSaying();
       const last = latestRef.current;
       if (last.ended) return;
-      if (last.answered.length >= LEAVE_COUNTS) countLessonToday();
       if (sending.current && last.feedback === null)
         keepRef.current({ ...last, feedback: { correct: true } });
     },
@@ -590,7 +592,6 @@ export function usePracticeSession(
     // Coming back, or another lesson, has replaced it by now.
     if (isKept(kept.current)) keep(now);
     if (now.answered.length === was.answered.length) return;
-    if (now.answered.length === LEAVE_COUNTS) countLessonToday();
     leftRef.current?.(now.answered);
   };
 
@@ -664,6 +665,8 @@ export function usePracticeSession(
     if (unsent.current?.step === s.step) void submit(unsent.current.sub);
   };
 
+  /** "I said it right" on its way to be saved; true once it is. */
+  const overriding = useRef<Promise<boolean> | null>(null);
   /**
    * The recogniser misheard "Say this sentence": save a right answer in the place of the miss, show
    * it as right, and take back the second go that the miss added.
@@ -672,6 +675,8 @@ export function usePracticeSession(
     if (!current || s.busy) return;
     const step = s.step;
     dispatch({ type: "answer-sent", saidRight: true });
+    let done!: (saved: boolean) => void;
+    overriding.current = new Promise<boolean>((r) => (done = r));
     try {
       const result = await saving(
         services.answerExercise(current, {
@@ -684,6 +689,7 @@ export function usePracticeSession(
       );
       refreshAfterAnswer(client);
       settle({ type: "said-right", step, exercise: current, result });
+      done(true);
     } catch (e) {
       const why = errorText(e, UNSAVED);
       // The page or the exercise is gone, and with it the panel that would say it.
@@ -693,6 +699,7 @@ export function usePracticeSession(
         step,
         message: why === UNSAVED ? UNSAVED : `${UNSAVED} ${why}`,
       });
+      done(false);
     }
   };
 
@@ -702,6 +709,19 @@ export function usePracticeSession(
     if (movedAt.current === s.step) return false;
     movedAt.current = s.step;
     return true;
+  };
+
+  /**
+   * Moves on. From the last exercise the lesson ends, and takes no answer after that: an "I said it
+   * right" that is still out is waited for. One that fails keeps the lesson where it says so.
+   */
+  const move = (event: SessionEvent) => {
+    const out = overriding.current;
+    if (!out || s.index < s.exercises.length - 1) return dispatch(event);
+    void Promise.race([out, answersSaved().then(() => true)]).then((saved) => {
+      if (saved) dispatch(event);
+      else movedAt.current = -1;
+    });
   };
 
   // "I know it" or its Undo being saved: a second press does nothing.
@@ -714,7 +734,7 @@ export function usePracticeSession(
     if (marking.current || s.leaving) return;
     if (s.marked && Date.now() - markedAt.current < MARK_REST_MS) return;
     if (!once()) return;
-    dispatch({ type: "continue", moving: moving(feel) });
+    move({ type: "continue", moving: moving(feel) });
   };
 
   const wordChanged = () => {
@@ -769,7 +789,7 @@ export function usePracticeSession(
 
   /** Continue after a failed check: the sentence stays ungraded. */
   const goOnUnchecked = () => {
-    if (!s.leaving && once()) dispatch({ type: "skip-unchecked", moving: moving(feel) });
+    if (!s.leaving && once()) move({ type: "skip-unchecked", moving: moving(feel) });
   };
 
   /**
@@ -793,12 +813,12 @@ export function usePracticeSession(
 
   /** "I can't talk now": no more speaking in this lesson; this one goes by unanswered. */
   const skipSpeaking = () => {
-    if (once()) dispatch({ type: "skip-speaking" });
+    if (once()) move({ type: "skip-speaking" });
   };
 
   /** Skip: this one only. */
   const skipOne = () => {
-    if (once()) dispatch({ type: "skip-one" });
+    if (once()) move({ type: "skip-one" });
   };
 
   return {

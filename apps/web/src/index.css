@@ -1679,19 +1679,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .lesson-go {
   color: var(--accent);
 }
-.today-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-.today-ring {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: conic-gradient(var(--accent) 0 var(--share), var(--line) var(--share) 100%);
-  -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px);
-  mask: radial-gradient(circle, transparent 6px, #000 7px);
-}
 /* A lesson stands in the frame (@app/ui LessonFrame): the task at the same height on every kind of
    exercise, and the band with Check and the result at the bottom. */
 .k-lesson-column:has(.practice-card) {
@@ -1737,12 +1724,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 /* The panel for a sentence that the AI could not check: the way on and the AI settings in one row,
    and Check over the full width. */
-/* Over a phone's keyboard the reason is read whole, and the exercise scrolls instead. */
-@media (max-width: 559px), (min-height: 560px) {
-  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
-    flex: none;
-  }
-}
 .practice-unchecked {
   display: flex;
   flex-wrap: wrap;
@@ -2553,7 +2534,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .pwa-update {
   position: fixed;
   right: calc(16px + var(--safe-right));
-  bottom: calc(16px + var(--safe-bottom));
+  bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + 16px);
   z-index: 85;
   display: flex;
   align-items: center;

@@ -1,17 +1,14 @@
-import { studyDayStart } from "@app/core";
-import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+/**
+ * The day's lesson that ended in this tab last, until Today has shown it. A lesson by choice and
+ * one of a grammar topic do not come here. A reload forgets it.
+ */
+let finished: { at: number; index: number } | null = null;
 
-/** Lessons finished today on this device. */
-const TODAY_KEY = "vuurtoren.practice.today";
-
-const today = () => new Date(studyDayStart(Date.now())).toDateString();
-
-export function readToday(): number {
-  const r = readLocalJSON(TODAY_KEY) as { day?: string; n?: number } | null;
-  return r?.day === today() && typeof r.n === "number" ? r.n : 0;
+/** Lesson `index` of the day went to its end. One that was left does not come here. */
+export function lessonFinished(index: number): void {
+  finished = { at: Date.now(), index };
 }
-
-/** A lesson was finished: count it for today. */
-export function countLessonToday(): void {
-  writeLocalJSON(TODAY_KEY, { day: today(), n: readToday() + 1 });
+export const lastFinished = (): { at: number; index: number } | null => finished;
+export function forgetFinished(): void {
+  finished = null;
 }
