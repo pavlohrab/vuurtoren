@@ -164,6 +164,15 @@ label.set > .meta { display: block; }
 /* Hyphens only on titles and lone words (V29, C18): a list of words never breaks a word with one. */
 .slip-w[lang="nl"], .slips [lang="nl"], .wd-row [lang="nl"], .wrow [lang="nl"], .tw [lang="nl"] { hyphens: manual; overflow-wrap: break-word; }
 .sidebar-brand .side-l { display: inline-flex; align-items: center; gap: 6px; }
+/* The logo's colors, as packages/ui/src/logo.css has them. */
+.sidebar-brand { --lg-ink: #4a382b; --lg-wall: #fffaf0; --lg-fire: #e79a3c; --lg-beam: #e79a3c; gap: 2px; }
+:root[data-theme="dark"] .sidebar-brand { --lg-ink: #8a6a50; --lg-wall: #f3e9d8; --lg-fire: #ffcc76; --lg-beam: #f0aa4c; }
+.lg-ink { fill: var(--lg-ink); }
+.lg-wall { fill: var(--lg-wall); }
+.lg-fire { fill: var(--lg-fire); }
+.lg-beam { fill: var(--lg-beam); }
+.lg-w { fill: var(--ink); margin-right: 6px; }
+.side-foot .side-th { border: 0; }
 .wd-card .wc--side .wc-foot { padding-bottom: 24px; }
 
 /* ---------- Review round 2, F-b: Settings ---------- */
@@ -185,6 +194,10 @@ label.set > .meta { display: block; }
 .dev-row { display: flex; align-items: center; justify-content: space-between; }
 /* Send feedback: the picture of the screen, with the link that leaves it out (V25). */
 .fb-shot { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.fb-close { position: absolute; top: 18px; right: 10px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-muted); }
+.app .fb-name { margin: 8px 0 0; }
+.fb-draw { display: block; margin-top: 14px; font: 600 15px/1.4 var(--font-ui); color: var(--ink); }
+.fb-facts { display: flex; gap: 14px; margin: 14px 0 0 !important; font: 500 12px/1.4 var(--font-ui); color: var(--ink-muted); }
 .fb-thumb { width: 64px; height: 64px; flex: none; border: 1px solid var(--line-strong); background: linear-gradient(var(--surface-2) 0 18%, var(--surface) 18% 100%); }
 
 /* ---------- Review round 2, F-c: Add text, the check screen, Library ---------- */

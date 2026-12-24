@@ -31,7 +31,7 @@
       "project": ["server/feedback/src/**/*.ts"]
     }
   },
-  "ignoreBinaries": ["uv"],
+  "ignoreBinaries": ["uv", "ffmpeg"],
   "ignore": ["apps/desktop/src-tauri/src/bridge.js"],
   "ignoreDependencies": ["@playwright/test"]
 }

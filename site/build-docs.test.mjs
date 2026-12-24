@@ -120,11 +120,11 @@ test("Markdown gives a note, a table and code for the keyboard, and a picture wi
 
 test("a clip never plays by itself, in a figure or alone", () => {
   const alone = withPage(
-    '# Your day\n\n<video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay loop muted aria-label="Practice"></video>\n',
+    '# Your day\n\n<video class="clip" src="../clips/practise.webm" poster="../clips/practise.webp" autoplay loop muted aria-label="Practice"></video>\n',
   ).html;
   for (const html of [alone, htmlOf("practice"), htmlOf("quick-start")]) {
     assert.match(html, /<figure class="v-clip" data-vid><video [^>]*preload="none"[^>]*><\/video>/);
-    assert.match(html, /<video [^>]*width="390" height="780"/);
+    assert.match(html, /<video [^>]*width="412" height="844"/);
     assert.doesNotMatch(html, /autoplay|\sloop/);
   }
 });

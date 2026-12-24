@@ -60,7 +60,7 @@ const letter = () =>
           .join(""),
       ),
       /$/,
-      `<div class="rd-foot"><span>Page 1 of 1</span><span>1 minute left</span></div></div>`,
+      `<div class="rd-foot"><span>1 of 1</span><span>1 min left</span></div></div>`,
     ) +
       need(
         need(
