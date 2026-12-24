@@ -37,7 +37,8 @@ const LEFT_OUT: ReadonlySet<string> = new Set([
 /** The forms without the auxiliary for a verb of the list above, so that no perfect is asked of it. */
 export function askableForms(lemma: string, forms: WordForms | undefined): WordForms | undefined {
   if (!forms?.aux || !LEFT_OUT.has(lemma.toLowerCase())) return forms;
-  const { aux: _, ...rest } = forms;
+  const rest = { ...forms };
+  delete rest.aux;
   return rest;
 }
 
