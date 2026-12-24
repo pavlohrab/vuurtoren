@@ -183,3 +183,11 @@
     font-size: 28px;
   }
 }
+
+/* A computer's mouse cannot scroll a row with no scrollbar, and above the card there is room. */
+@media (min-width: 700px) {
+  :root [data-look="0.5"] .word-stack-chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
