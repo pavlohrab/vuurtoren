@@ -115,10 +115,10 @@ const DEMO_TEXTS: {
   {
     title: "Nieuwe brug in Rotterdam",
     kind: "url",
-    ref: "https://nos.nl/artikel/brug-rotterdam",
+    ref: "https://example.nl/artikel/brug-rotterdam",
     content:
       "In Rotterdam is een nieuwe brug geopend. Fietsers en voetgangers kunnen nu sneller naar het centrum.\n\nDe brug is tweehonderd meter lang.",
-    meta: { author: "NOS", note: "3 mei" },
+    meta: { author: "Havenblad", note: "3 mei" },
   },
 ];
 

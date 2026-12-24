@@ -33,7 +33,7 @@ test("360 px and 200% text: nothing reaches past the page", async ({ page }) => 
 });
 
 test("words in Anki: one line, and no goal, Review or Sort", async ({ page }) => {
-  await page.goto("/words?demo");
+  await page.goto("/words?demo&day=anki");
   await expect(
     page.getByText("You study your cards in Anki. Words you add go to your Anki deck."),
   ).toBeVisible({ timeout: 20000 });

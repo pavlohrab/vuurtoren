@@ -267,6 +267,8 @@ export function Summary({
         weak={weak ? { id: weak.id, line: `${weak.title}: ${weakMisses} missed` } : null}
         again={again}
         practised={practised}
+        // A grammar page's exercises are about the grammar, not about words.
+        hadWords={answered.some((a) => !a.exercise.fromTopic)}
         native={native}
       />
     </Arriving>
@@ -284,6 +286,7 @@ function Ways({
   weak,
   again,
   practised,
+  hadWords,
   native,
 }: {
   back: BackTo | null;
@@ -292,6 +295,7 @@ function Ways({
   weak: { id: string; line: string } | null;
   again: string[];
   practised: string[];
+  hadWords: boolean;
   native: boolean;
 }) {
   const services = useServices();
@@ -301,6 +305,9 @@ function Ways({
   const talkWords = (again.length ? again : practised).slice(0, 6);
   // As everywhere in the app: Talk is offered where an AI is set up.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
+  const talks = !!ai.data?.configured && talkWords.length > 0;
+  // The day is not there with words in Anki, and "Back to Today" already leads there.
+  const today = native && back?.to !== "/";
   const navigate = useNavigate();
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
@@ -349,23 +356,25 @@ function Ways({
         </ul>
       ) : null}
       {/* A lesson from a text has one way back, to its text. */}
-      {fromText ? null : (
+      {fromText || !(hadWords || talks || next || today) ? null : (
         <nav aria-label="Next steps">
           <ul className="k-list">
-            <li>
-              <RowLink
-                label="See these words in Words"
-                {...(again.length ? { line: `${again.length} to look at again` } : {})}
-                link={
-                  <Link
-                    to="/words"
-                    search={again.length ? { source: "practice-again" } : { state: "learning" }}
-                    state={OPENED}
-                  />
-                }
-              />
-            </li>
-            {ai.data?.configured && talkWords.length ? (
+            {hadWords ? (
+              <li>
+                <RowLink
+                  label="See these words in Words"
+                  {...(again.length ? { line: `${again.length} to look at again` } : {})}
+                  link={
+                    <Link
+                      to="/words"
+                      search={again.length ? { source: "practice-again" } : { state: "learning" }}
+                      state={OPENED}
+                    />
+                  }
+                />
+              </li>
+            ) : null}
+            {talks ? (
               <li>
                 <RowLink
                   label="Talk about these words"
@@ -382,8 +391,7 @@ function Ways({
                 />
               </li>
             ) : null}
-            {/* The day is not there with words in Anki, and "Back to Today" already leads there. */}
-            {native && back?.to !== "/" ? (
+            {today ? (
               <li>
                 <RowLink label="Open Today" link={<Link to="/" />} />
               </li>

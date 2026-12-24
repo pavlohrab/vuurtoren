@@ -9,6 +9,7 @@ import {
   formatInterval,
   previewCard,
 } from "@app/core";
+import { type StarterWord, starterKey } from "@app/anki";
 import type { NativeServices, ReviewCard, TuningInfo } from "./nativeTypes.js";
 
 interface MockCard {
@@ -98,6 +99,31 @@ function demoCards(now: number): MockCard[] {
   ];
 }
 
+/** As many cards due as `due` says: the four above first, then words being learned. */
+function dueCards(
+  now: number,
+  { due, words }: { due: number; words: readonly StarterWord[] },
+): MockCard[] {
+  const base = demoCards(now);
+  const own = new Set(base.map((c) => c.key));
+  const more = words
+    .map((w) => ({ w, key: starterKey(w) }))
+    .filter(({ key }) => !own.has(key))
+    .map(({ w, key }, i) =>
+      vocab(
+        base.length + i + 1,
+        w.article ? `${w.article} ${key}` : key,
+        w.gloss,
+        w.sentence ?? "",
+        {
+          ...(w.translation ? { sentenceTranslation: w.translation } : {}),
+        },
+      ),
+    );
+  const schedule = base[0]!.schedule!;
+  return [...base, ...more].slice(0, due).map((c) => ({ ...c, schedule: c.schedule ?? schedule }));
+}
+
 export function createMockNative(
   wait: () => Promise<void>,
   profile: {
@@ -105,8 +131,9 @@ export function createMockNative(
     save: (p: LanguageProfile) => Promise<void>;
   },
   now: () => number = Date.now,
+  demo?: { due: number; words: readonly StarterWord[] },
 ): NativeServices & { todayWords(): { key: string; due: number }[] } {
-  const cards = demoCards(now());
+  const cards = demo ? dueCards(now(), demo) : demoCards(now());
   const starter = new Set<number>();
   let starterFrom = 1;
   // Near matches merged or kept apart in Settings → Cards and new words (mergeWords).

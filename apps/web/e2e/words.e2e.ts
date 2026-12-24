@@ -251,7 +251,7 @@ for (const phone of [true, false])
       await own(page);
       await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
       // By its English.
-      await page.getByRole("searchbox").fill("depart");
+      await page.getByRole("searchbox").fill("to depart");
       await expect(rows(page)).toHaveCount(1);
       await expect(rows(page)).toContainText("Met while reading");
       await rows(page).getByRole("button").first().click();
