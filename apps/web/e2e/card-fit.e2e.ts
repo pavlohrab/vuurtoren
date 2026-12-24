@@ -94,7 +94,7 @@ test.describe("Practice with a long card on a phone 360x780", () => {
     await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
     for (const label of ["Again", "Hard", "Good", "Easy"]) {
       await expect(
-        group.getByRole("button", { name: new RegExp(`^${label}\\s*\\S+$`) }),
+        group.getByRole("button", { name: new RegExp(`^${label}\\s*\\d+ [a-z]+$`) }),
       ).toBeVisible();
     }
     // The bar stands under the part that scrolls, not over it.
