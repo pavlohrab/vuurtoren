@@ -1290,6 +1290,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return out;
   }
 
+  /** The word of a key, as its texts or the dictionary have it. */
+  const wordOf = (key: string, occ: ReadonlyMap<string, Occurrence>) =>
+    occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
+
   /** Words with their lemma, part of speech, meanings and article: from the texts, then the dictionary. */
   async function describeWords(
     entries: readonly { key: string; info: WordInfo | null }[],
@@ -1298,11 +1302,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
   ) {
     // A meaning key (`bank~bench`) practices its word: the word's forms, dictionary and sentences,
     // with the meaning's own English first (the card's gloss).
-    const wordOf = (key: string) => occ.get(key)?.lemma ?? splitMeaningKey(key).lemma;
-    const dict = await look([...new Set(entries.map((e) => wordOf(e.key)))]);
+    const dict = await look([...new Set(entries.map((e) => wordOf(e.key, occ)))]);
     return entries.map(({ key, info }) => {
       const o = occ.get(key);
-      const lemma = wordOf(key);
+      const lemma = wordOf(key, occ);
       const dictEntries = dict[lemma];
       const pos = o?.pos ?? UPOS[dictEntries?.[0]?.pos ?? ""] ?? "X";
       const { glosses, article } = deps.composeGlosses(info, dictEntries, pos);
@@ -1386,16 +1389,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
       (meanings.get(lemma) ?? []).filter((k) => k !== key);
 
     const look = here ? englishHere : limit ? lookWithin(limit) : undefined;
-    const base = await describeWords(entries, occ, look);
     const ask = async <T extends object>(request: () => Promise<T>): Promise<T> => {
       if (bare || here) return {} as T;
       return limit ? limit.wait(request, {} as T, dataCame) : request();
     };
-    const [serverForms, seen, serverSentences, aiSets] = await Promise.all([
-      ask(() =>
-        deps.data.forms(
-          lang,
-          base.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
+    // Only the forms need the dictionary, for a word's sort. The rest is asked at the same time.
+    const described = describeWords(entries, occ, look);
+    const [base, serverForms, seen, serverSentences, aiSets] = await Promise.all([
+      described,
+      described.then((words) =>
+        ask(() =>
+          deps.data.forms(
+            lang,
+            words.filter((b) => FORM_POS.has(b.pos)).map((b) => ({ lemma: b.lemma, pos: b.pos })),
+          ),
         ),
       ),
       here?.seen ?? seenForms(texts),
@@ -1403,9 +1410,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ask(() =>
         deps.data.sentences(
           lang,
-          base
-            .filter((b) => short !== undefined || (b.o?.sentences.length ?? 0) < 2)
-            .map((b) => b.lemma),
+          entries
+            .filter(({ key }) => short !== undefined || (occ.get(key)?.sentences.length ?? 0) < 2)
+            .map(({ key }) => wordOf(key, occ)),
           { limit: 2, maxWords: short ?? 14 },
         ),
       ),
