@@ -1,0 +1,184 @@
+/* Settings → Your devices: this device's state, the other devices, and the pages of the passphrase and
+   the recovery key. */
+.dev-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.dev-page[hidden] {
+  display: none;
+}
+.dev-own-page[hidden] {
+  display: none;
+}
+/* The way in on a phone, under the head's rule. */
+.dev-pair {
+  border-top: 0;
+  margin-top: -16px;
+}
+/* The connected server: its name, its host and a line under them, over Start and Join. */
+.dev-server {
+  align-self: stretch;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.dev-server b {
+  font-weight: 500;
+}
+/* That line is the one above the two rows. */
+.dev-join {
+  border-top: 0;
+  margin-top: -24px;
+}
+/* While its place is away, the row waits: its line is dimmed like its name. */
+.dev-secrets-row [aria-disabled="true"] .k-row-hint {
+  opacity: 0.45;
+}
+/* The head's rule is the line above it. */
+.dev-page > .k-noteline:first-child,
+.dev-own-page > .k-noteline {
+  margin-top: -20px;
+  border-top: 0;
+}
+.dev-page p,
+.dev-own-page form p {
+  margin: 0;
+  max-width: 68ch;
+}
+.dev-part,
+.dev-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.dev-part > *,
+.dev-form > * {
+  max-width: 100%;
+}
+.dev-part > :is(.k-section-head, .k-list, .k-noteline, .dev-state, form, details, fieldset, .stack),
+.dev-form > .dev-part,
+.dev-pass {
+  align-self: stretch;
+}
+.dev-part > .k-section-head {
+  margin-bottom: 0;
+}
+.dev-form {
+  gap: 16px;
+}
+.dev-pass > .k-field {
+  max-width: 420px;
+}
+.dev-own-page .dev-form > .dev-part {
+  gap: 12px;
+  margin-top: 16px;
+}
+/* The state: a dot, its words, and Sync now at the right. */
+.dev-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 32px;
+}
+.dev-state > b {
+  flex: 1 1 10rem;
+  min-width: 0;
+  font-weight: 600;
+}
+.dev-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 999px;
+}
+.dev-dot[data-ok] {
+  border-color: var(--known);
+  background: var(--known);
+}
+.dev-acts {
+  margin-top: 6px;
+}
+.dev-made {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* A form of connecting: fields under each other, a button as wide as its words. */
+.dev-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dev-connect > *,
+.dev-connect .sync-manual > .stack > * {
+  max-width: 100%;
+}
+.dev-connect
+  > :is(.k-field, .k-section-head, .sync-manual, .sync-kinds, .dev-pass, .dev-connect, p) {
+  align-self: stretch;
+}
+.dev-connect .k-field {
+  max-width: 420px;
+}
+.dev-connect > .k-section-head {
+  margin-bottom: 0;
+}
+.dev-connect .sync-manual > .stack {
+  align-items: flex-start;
+}
+.dev-connect .sync-manual > .stack > .k-field {
+  align-self: stretch;
+}
+/* The way back of a page inside Your devices, as the head's own link. */
+.dev-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+/* Large and even, so that it is copied by hand without a slip. It breaks after a dash. */
+.dev-key {
+  max-width: 21.5em;
+  margin: 0 0 20px;
+  padding: 18px 0;
+  border-block: 1px solid var(--hairline);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+}
+/* Set up sync keeps its hairline above the heading. */
+.dev-page #sync-h {
+  flex: 1;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline);
+}
+.dev-page .dev-connect > .dev-connect #sync-h,
+.dev-own-page #sync-h {
+  padding-top: 0;
+  border-top: 0;
+}
+/* A form that opens the page needs no second rule under the head's. */
+.dev-page > .dev-connect:first-child #sync-h {
+  padding-top: 0;
+  border-top: 0;
+}
+/* Under Advanced the other places are a part of their own, above the language server. */
+.settings-stack > :is(.dev-connect, .stack):has(~ [data-setting="nlpUrl"]) {
+  margin-bottom: 16px;
+}

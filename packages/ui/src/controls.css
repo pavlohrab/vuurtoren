@@ -135,6 +135,42 @@ label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
   }
 }
 
+/* A radio button (Radio.tsx): a ring, filled with a dot when it is the one. */
+.k-radio {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+/* The 44 px a finger needs, centered on the ring. */
+.k-radio::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+.k-radio:checked {
+  border: 6px solid var(--accent);
+}
+/* Forced colors paint every edge alike: system colors keep the chosen one in sight. */
+@media (forced-colors: active) {
+  .k-radio:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: HighlightText;
+  }
+}
+
 /* A setting row's label (element 16). */
 label:has(> .k-switch-box) .k-control-label,
 .k-setting .k-control-label {

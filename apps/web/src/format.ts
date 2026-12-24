@@ -10,7 +10,7 @@ export const plural = (n: number, one: string, many?: string): string =>
 
 /** Names the file saved before words held twice were joined. */
 export const savedBefore = (file: string): string =>
-  `Your cards from before are saved in Downloads as ${file}.`;
+  `Your cards from before are saved in your Downloads folder as ${file}.`;
 
 /** "12.3 MB" style size. */
 export function formatBytes(n: number): string {

@@ -146,12 +146,16 @@ def add_syntax(docs: list[Doc], analyses: list[TextAnalysis], originals: list[st
         _last_error = None
     except (OSError, subprocess.SubprocessError) as e:
         # A SyntaxDot that can't run (a missing library, a broken download) must not take the
-        # analysis down: spaCy's parse stays, and the log says why.
+        # analysis down: spaCy's parse stays, and /health says why.
         detail = getattr(e, "stderr", "") or str(e)
         _last_error = (
             str(detail).strip().splitlines()[-1][:200] if str(detail).strip() else "failed"
         )
-        logger.warning("SyntaxDot failed, keeping spaCy's parse: %s", _last_error)
+        # What it said can quote the sentence, and a feedback report can carry this log.
+        code = (
+            f", exit status {e.returncode}" if isinstance(e, subprocess.CalledProcessError) else ""
+        )
+        logger.warning("SyntaxDot failed, keeping spaCy's parse: %s%s", type(e).__name__, code)
         return
     if len(sents) != len(where):
         return  # SyntaxDot split differently: keep spaCy's parse rather than guess

@@ -5,12 +5,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Spinner } from "@app/ui";
-import { plural, savedBefore } from "../../format.js";
+import { plural } from "../../format.js";
+import { mergedText } from "../../importText.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { fillFrom, type NearPair } from "../../services/mergeWords.js";
-
-const AFFECTED = ["learner", "review", "words", "home", "practice"];
+import { PartRow } from "./cards/DeckFiles.js";
+import { AFFECTED } from "./cards/imported.js";
 
 /** After this many pairs, one button merges the rest. */
 const ALL_AFTER = 3;
@@ -46,14 +47,19 @@ export function MergeWords() {
     setDecided((n) => n + 1);
   };
 
+  const found = find.data
+    ? (mergedText(find.data.merged, find.data.backup ?? null) || "No word was there twice.") +
+      (pairs.length ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:` : "")
+    : null;
+  const error = find.error ?? merge.error;
+
   return (
-    <section className="stack" aria-labelledby="merge-h">
-      <h3 className="settings-h3" id="merge-h">
-        Merge your words
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        One card for each word. The card with your reviews stays.
-      </p>
+    <PartRow
+      result={error ? errorText(error) : merge.isPending ? null : found}
+      id="merge-h"
+      title="Merge your words"
+      line="One card for each word. The card with your reviews stays."
+    >
       {find.data === undefined ? (
         <div>
           <Button onClick={() => find.mutate()} disabled={find.isPending}>
@@ -63,13 +69,7 @@ export function MergeWords() {
         </div>
       ) : (
         <p role="status" className="merge-done">
-          {find.data.merged
-            ? `${plural(find.data.merged, "word")} you had twice ${find.data.merged === 1 ? "is" : "are"} one card now.`
-            : "No word was there twice."}
-          {find.data.backup ? ` ${savedBefore(find.data.backup)}` : ""}
-          {pairs.length
-            ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:`
-            : ""}
+          {found}
         </p>
       )}
       {find.isError ? (
@@ -92,7 +92,7 @@ export function MergeWords() {
           {errorText(merge.error)}
         </p>
       ) : null}
-    </section>
+    </PartRow>
   );
 }
 
@@ -107,7 +107,7 @@ function Side({ n }: { n: NearPair["keep"] }) {
   return (
     <div className="merge-side">
       <span className="merge-from">
-        From {ORIGIN[n.origin] ?? n.origin} ·{" "}
+        From {ORIGIN[n.origin] ?? n.origin},{" "}
         {n.reviews ? plural(n.reviews, "review") : "no reviews"}
       </span>
       <span className="merge-word" lang="nl">
@@ -146,7 +146,7 @@ function PairCard({
   return (
     <div className="merge-pair">
       <span className="merge-why">
-        {pair.why === "form" ? "Same word, another form" : "Spelled almost the same"} · {left} left
+        {pair.why === "form" ? "Same word, another form" : "Spelled almost the same"}, {left} left
       </span>
       <div className="merge-sides">
         <Side n={pair.keep} />
@@ -165,7 +165,7 @@ function PairCard({
             ...adds.map((a) => `+ ${a}`),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
         </span>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

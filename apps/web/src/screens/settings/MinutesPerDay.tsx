@@ -7,7 +7,7 @@ import { type Minutes, MINUTES, wordsHere } from "@app/core";
 import { StepSlider } from "@app/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import { minutesStart, minutesText } from "../../minutesText.js";
+import { type MinutesStart, minutesStart, minutesText } from "../../minutesText.js";
 import { useServices } from "../../services/context.js";
 import { startStop } from "../../services/startStop.js";
 import { minutesOf } from "../../services/todayInput.js";
@@ -19,7 +19,6 @@ const inMinutes = (m: number) => `${m} minutes`;
 export function MinutesPerDay() {
   const services = useServices();
   const qc = useQueryClient();
-  const name = useId();
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
   const profile = useQuery({
     queryKey: ["languageProfile"],
@@ -35,29 +34,55 @@ export function MinutesPerDay() {
     setDraft((d) => (d === minutesPerDay ? null : d));
   });
   if (!settings.data || profile.data === undefined || !wordsHere(profile.data)) return null;
-  const minutes = draft ?? minutesOf(settings.data);
-  const start = minutesStart(startStop(profile.data ?? {}));
+  return (
+    <div data-setting="minutesPerDay">
+      <MinutesSlider
+        value={draft ?? minutesOf(settings.data)}
+        start={minutesStart(startStop(profile.data ?? {}))}
+        label="Minutes a day, at most"
+        onChange={setDraft}
+      />
+      {save.status === "error" ? <SavedNote status={save.status} error={save.error} /> : null}
+    </div>
+  );
+}
+
+/** The slider with its sentence, and no saving: the caller keeps the value. */
+export function MinutesSlider({
+  value,
+  start,
+  label,
+  onChange,
+}: {
+  value: Minutes;
+  start: MinutesStart;
+  label: string;
+  onChange: (m: Minutes) => void;
+}) {
+  const name = useId();
   return (
     <section className="mins" aria-labelledby={name}>
-      <div className="settings-h3 mins-head">
-        <h3 id={name}>Minutes a day, at most</h3>
-        <span className="mins-value">{inMinutes(minutes)}</span>
+      <div className="mins-head">
+        <h3 id={name}>{label}</h3>
+        <span className="mins-value">{inMinutes(value)}</span>
       </div>
       <StepSlider
         aria-labelledby={name}
         steps={MINUTES}
-        value={minutes}
-        onValueChange={(v) => setDraft(MINUTES.find((m) => m === v) ?? null)}
+        value={value}
+        onValueChange={(v) => {
+          const m = MINUTES.find((x) => x === v);
+          if (m) onChange(m);
+        }}
         valueText={inMinutes}
       />
       <div className="k-hint mins-line">
-        <p aria-live="polite">{minutesText(start, minutes)}</p>
+        <p aria-live="polite">{minutesText(start, value)}</p>
         {/* Every step's line, unseen: the tallest holds the room, so nothing below moves. */}
         {MINUTES.map((m) => (
           <span key={m} data-room={minutesText(start, m)} aria-hidden="true" />
         ))}
       </div>
-      {save.status === "error" ? <SavedNote status={save.status} error={save.error} /> : null}
     </section>
   );
 }

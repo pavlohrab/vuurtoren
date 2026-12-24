@@ -27,6 +27,8 @@ export interface FriendlyError {
 /** A Settings section, as a button's target and label. */
 export type SettingsPlace = {
   section: "words" | "reading" | "devices" | "ai" | "data";
+  /** The part of the page that is folded away and has it. */
+  fold?: "advanced";
   label: string;
 };
 export const SETTINGS_PLACES = {
@@ -35,6 +37,10 @@ export const SETTINGS_PLACES = {
   ai: { section: "ai", label: "AI settings" },
   data: { section: "data", label: "Data" },
   reading: { section: "reading", label: "Reading" },
+  /** The address of the server that prepares texts. */
+  server: { section: "devices", fold: "advanced", label: "Your devices" },
+  /** AnkiConnect's address and key. */
+  ankiConnect: { section: "words", fold: "advanced", label: "Cards and new words" },
 } as const satisfies Record<string, SettingsPlace>;
 
 const rawMessage = (e: unknown): string =>
@@ -276,7 +282,12 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   const withDetails = (f: Omit<FriendlyError, "details">): FriendlyError =>
     details ? { ...f, details } : f;
 
-  if (e instanceof OurError && raw) return { source: "other", message: raw };
+  if (e instanceof OurError && raw)
+    return {
+      source: "other",
+      message: raw,
+      ...(raw === NO_LANGUAGE_SERVER_SAID ? { go: SETTINGS_PLACES.server } : {}),
+    };
 
   if (e instanceof AILockedError)
     return { source: "other", ...AI_TEXTS.locked, go: SETTINGS_PLACES.ai };
@@ -286,7 +297,9 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     return said.message === raw ? said : { ...said, details: withoutAddress(raw, e) };
   }
 
-  if (raw.includes("no language server on this phone")) {
+  if (raw.includes("no language server on this device")) {
+    // A browser on its own says where texts are added, and no server is missing.
+    if (DEMO_SITE) return withDetails({ source: "nlp", message: ADD_TEXTS_ELSEWHERE });
     return withDetails({
       source: "nlp",
       message: "On a phone, a new text is prepared by your server or your computer.",
@@ -307,8 +320,8 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
         source: "nlp",
         message:
           "Vuurtoren can't reach the server that prepares texts, so the text could not be analyzed.",
-        next: "Check that it is running and its address is right (Data → Advanced), then try again.",
-        go: SETTINGS_PLACES.data,
+        next: "Check that it is running and its address is right (Your devices → Advanced), then try again.",
+        go: SETTINGS_PLACES.server,
       });
     }
     // The server said why in words ("The page could not be fetched (HTTP 404).", "The PDF is
@@ -341,7 +354,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     if (/origin not allowed|forbidden|403/.test(raw)) {
       return withDetails({
         source: "anki",
-        go: SETTINGS_PLACES.words,
+        go: SETTINGS_PLACES.ankiConnect,
         message: "Anki refused the connection from Vuurtoren.",
         next: "Allow this site in AnkiConnect's settings (webCorsOriginList) or set the API key in Settings.",
       });

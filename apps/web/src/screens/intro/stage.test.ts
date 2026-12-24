@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTE, SHIP, TOWER_DAY, TOWER_NIGHT } from "./art.js";
-import { canDraw, createStage, type Stage, type StageOptions } from "./stage.js";
+import { canDraw } from "./canDraw.js";
+import { createStage, type Stage, type StageOptions } from "./stage.js";
+import { Story } from "./story.js";
 import { INTRO_BUTTONS, INTRO_NAME, INTRO_SENTENCE, INTRO_TEXTS, INTRO_WORDS } from "./texts.js";
 
 /** The page as the intro's screen draws it. */
@@ -169,6 +171,31 @@ afterEach(() => {
   Reflect.deleteProperty(document, "fonts");
 });
 
+describe("the finished logo of a first start", () => {
+  it("is laid out as the loading screen lays it, and scaled once it moves", async () => {
+    await openAt(0);
+    // 36 % of 892 high, its foot at 60 %, in the middle of 412. A layout engine cuts each of
+    // these to 1/64 of a pixel: the numbers are the loading screen's box in Chromium.
+    const style = tower().style;
+    expect(style.transform).toBe("none");
+    expect([style.left, style.top, style.width, style.height]).toEqual([
+      "116.797px",
+      "216.297px",
+      "178.391px",
+      "321.109px",
+    ]);
+    stage.next();
+    frame(100);
+    expect(style.transform).toContain("scale(");
+    expect([style.left, style.top, style.width, style.height]).toEqual(["", "", "", ""]);
+  });
+
+  it("is only scaled when the lines draw themselves", async () => {
+    await openAt(0, { start: "draw" });
+    expect(tower().style.transform).toContain("scale(");
+  });
+});
+
 describe("taps", () => {
   it("a double tap counts once", async () => {
     await openAt(1);
@@ -230,6 +257,37 @@ describe("taps", () => {
     expect(scene()).toEqual(["1", "off"]);
     drag([100, 400], [130, 600]);
     expect(steps).toHaveLength(3);
+  });
+  it("a swipe of 5 px is none", async () => {
+    await openAt(1);
+    drag([200, 400], [195, 400]);
+    drag([200, 400], [205, 400]);
+    expect(steps).toHaveLength(1);
+  });
+  it.each([1, 2, 3])("two fingers are no swipe, at step %i", async (step) => {
+    await openAt(step === 3 ? 3 : step);
+    const finger = (type: string, id: number, x: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 400 });
+      Object.defineProperties(e, {
+        pointerId: { value: id },
+        isPrimary: { value: id === 1 },
+      });
+      root.querySelector("canvas")!.dispatchEvent(e);
+    };
+    const before = [scene(), steps.length, left.length];
+    // They do not move: what lies between them is no way that one of them went.
+    for (const first of [1, 2]) {
+      finger("pointerdown", 1, 320);
+      finger("pointerdown", 2, 100);
+      finger("pointerup", first, first === 1 ? 320 : 100);
+      finger("pointerup", 3 - first, first === 1 ? 100 : 320);
+    }
+    // A third one does not begin a swipe while the others are down.
+    finger("pointerdown", 1, 320);
+    finger("pointerdown", 2, 100);
+    finger("pointerdown", 3, 200);
+    finger("pointerup", 3, 20);
+    expect([scene(), steps.length, left.length]).toEqual(before);
   });
   it("the arrow keys work wherever the focus is, and not with Alt, Ctrl or Cmd", async () => {
     await openAt(1);
@@ -347,6 +405,23 @@ describe("the page", () => {
     expect(root.style.getPropertyValue("--tz")).toBe("1.3");
     expect(root.style.getPropertyValue("--fs")).toBe("1.5");
     expect(scene()).toEqual(["1", "off"]);
+  });
+
+  it.each([
+    ["Next", 1],
+    ["the lamp", 2],
+    ["the map", 3],
+  ])("a long frame after a tap is no jump: %s", async (_, taps) => {
+    await openAt(taps);
+    frame();
+    const tick = vi.spyOn(Story.prototype, "tick");
+    stage.next();
+    for (let i = 0; i < 3; i++) frame(70);
+    const [first, second, third] = tick.mock.calls.map(([dt]) => dt);
+    // The first two ticks after a step are at most 1/60 s long. The next one counts in full.
+    expect(first).toBeLessThanOrEqual(1 / 60);
+    expect(second).toBeLessThanOrEqual(1 / 60);
+    expect(third).toBeCloseTo(0.07);
   });
 
   it("hidden: no frames, and the story waits", async () => {

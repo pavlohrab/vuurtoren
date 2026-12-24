@@ -12,7 +12,7 @@ import { useSyncExternalStore } from "react";
 import { degradedEntries, subscribeDegraded } from "../services/degraded.js";
 import { useServices } from "../services/context.js";
 import { currentDevice } from "./index.js";
-import { DEFAULT_NLP_URL } from "../services/liveSettings.js";
+import { standsAloneAt } from "../services/liveSettings.js";
 import { DEMO_SITE } from "./demoSite.js";
 
 /**
@@ -34,7 +34,7 @@ export function useBrowserAppState(): "alone" | "server" | "unknown" | "elsewher
   });
   if (!DEMO_SITE) return "elsewhere";
   if (settings.isPending || sync.isPending) return "unknown";
-  const own = settings.isSuccess && settings.data.nlpUrl !== DEFAULT_NLP_URL;
+  const own = settings.isSuccess && !standsAloneAt(settings.data.nlpUrl);
   const synced = sync.isSuccess && sync.data.place?.kind === "server";
   return own || synced ? "server" : "alone";
 }

@@ -12,7 +12,7 @@ export function SettingRow({
   htmlFor,
 }: {
   label: ReactNode;
-  line?: string;
+  line?: ReactNode;
   control: ReactNode;
   htmlFor?: string;
 }) {

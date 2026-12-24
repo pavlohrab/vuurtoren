@@ -254,7 +254,8 @@ export function Review() {
     [sentence, sentenceAudio],
   );
   const autoWord = audio?.autoplayWord ?? false;
-  const autoSentence = audio?.autoplaySentence ?? false;
+  // Its switch is "Then say its sentence", off while the word is not said.
+  const autoSentence = autoWord && (audio?.autoplaySentence ?? false);
   // A vocabulary card shows the word on its front, so the word plays as it shows; a card of an
   // imported deck may ask for the word (English on the front), so its word plays with the answer.
   const wordFirst = card?.layout === "vocab";

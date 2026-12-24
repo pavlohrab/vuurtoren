@@ -426,7 +426,7 @@ kbd {
   font-size: 13px;
 }
 .k-disclosure-body {
-  padding: var(--s-4) 0 0 var(--s-5);
+  padding: var(--s-4) 0 0;
 }
 
 /* ---------- Motion primitives ---------- */

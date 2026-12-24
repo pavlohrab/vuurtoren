@@ -2,6 +2,7 @@
  * Words move in in one step (spec S65): they become Vuurtoren words, a word has one card with every
  * answer, and the move can stop anywhere and go on.
  */
+import { createHash } from "node:crypto";
 import { VUURTOREN_NOTETYPE } from "@app/anki";
 import { type NativeNote, contentOf, wordsHere } from "@app/core";
 import type { AppEvent } from "@app/db";
@@ -725,7 +726,7 @@ describe("the backup before the first merge", () => {
     expect(s.backups).toHaveLength(1);
     const r = await s.live.finishWords();
     expect(s.backups).toHaveLength(1);
-    expect(s.backups[0]).toMatch(/^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/);
+    expect(s.backups[0]).toMatch(/^Vuurtoren-before-merge-\d{4}-\d\d-\d\d\.apkg$/);
     expect(r).toMatchObject({ merged: 1, backup: { file: s.backups[0], words: 1 } });
     expect(await s.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: false });
   });
@@ -774,7 +775,7 @@ describe("the backup before the first merge", () => {
     expect((await wordsOf(s.repo)).map((w) => w.answers)).toEqual([3]);
   });
 
-  const FILE = /^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/;
+  const FILE = /^Vuurtoren-before-merge-\d{4}-\d\d-\d\d\.apkg$/;
   const quiet = { done: 0, merged: 0, waiting: false };
 
   it("the result of a move names the file, and no start says it again", async () => {
@@ -850,5 +851,59 @@ describe("English to Dutch cards", () => {
       ["hond", false, false],
       ["kat", true, true],
     ]);
+  });
+});
+
+describe("what an import, a merge and a move store", () => {
+  /** Everything stored, without the ids and times of the events themselves. */
+  const stored = async (s: Awaited<ReturnType<typeof setup>>) =>
+    createHash("sha256")
+      .update(JSON.stringify([(await s.repo.exportEvents()).map((e) => e.event), s.profile()]))
+      .digest("hex")
+      .slice(0, 16);
+
+  it("an import of a file with nothing new changes no card", async () => {
+    const s = await setup({ starter: ["kat", "hond"] });
+    const file = await deckFile(collection({ kat: 3, hond: 1, huis: 2 }));
+    await importFile(s, file);
+    const cards = async () => (await s.repo.nativeCollection("nl", [], { reviews: false })).cards;
+    const before = await cards();
+    const events = await types(s);
+    await importFile(s, file);
+    expect(await cards()).toEqual(before);
+    expect(await types(s)).toEqual(events);
+  });
+
+  it("the saved file is named before-merge", async () => {
+    const s = await setup({ starter: ["kat"] });
+    await importFile(s, await deckFile(collection({ kat: 3 })));
+    expect(s.backups).toEqual([expect.stringMatching(/^Vuurtoren-before-merge-/)]);
+  });
+
+  it("stores the same rows for the same files", async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    try {
+      const s = await setup({ starter: ["kat", "hond"] });
+      const file = await deckFile(collection({ kat: 3, hond: 1, huis: 2 }));
+      await importFile(s, file);
+      const first = await stored(s);
+      await importFile(s, file);
+      const again = await stored(s);
+      await s.live.mergeWords();
+      await s.live.exportPackage([]);
+      const merged = await stored(s);
+      const m = await setup({ anki: collection({ kat: 12, hond: 4 }), starter: ["kat", "huis"] });
+      await m.live.moveFromAnki();
+      expect([first, again, merged, await stored(m)]).toMatchInlineSnapshot(`
+        [
+          "759309f792b3e2f8",
+          "759309f792b3e2f8",
+          "759309f792b3e2f8",
+          "13c3116df5f292b9",
+        ]
+      `);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

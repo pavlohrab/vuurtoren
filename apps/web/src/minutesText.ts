@@ -52,6 +52,8 @@ const MONTHS: Record<MinutesStart, Partial<Record<Minutes, readonly Months[]>>> 
   B2: {},
 };
 
+const SAVED_WORDS =
+  "If you save many words, you reach the goals later, because you learn those words in the same minutes.";
 const NOT_READING = "Reading is not counted in the minutes.";
 
 export function minutesText(start: MinutesStart, minutes: Minutes): string {
@@ -62,7 +64,7 @@ export function minutesText(start: MinutesStart, minutes: Minutes): string {
     return `We have no good estimate of how long ${goals} takes at ${minutes} minutes a day. ${NOT_READING}`;
   }
   const reach = months.map(([g, from, to]) => `the ${g} goals in about ${from} to ${to} months`);
-  return `If you study ${minutes} minutes on 5 days a week, you reach ${reach.join(" and ")}. This is an estimate. ${NOT_READING}`;
+  return `If you study ${minutes} minutes on 5 days a week, you reach ${reach.join(" and ")}. This is an estimate. ${SAVED_WORDS} ${NOT_READING}`;
 }
 
 export function minutesStart(stop: StopLevel): MinutesStart {

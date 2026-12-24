@@ -32,6 +32,7 @@ import {
   ArmedButton,
   Button,
   Checkbox,
+  Radio,
   Chip,
   Count,
   Dialog,
@@ -433,7 +434,7 @@ function Controls() {
   const [ticked, setTicked] = useState(true);
   const [clear, setClear] = useState(false);
   return (
-    <Part name="Switch and Checkbox">
+    <Part name="Switch, Checkbox and Radio">
       <label style={settingRow}>
         <span className="k-control-label" style={rowLabel}>
           At rest
@@ -471,6 +472,12 @@ function Controls() {
       <Checkbox checked disabled onCheckedChange={setTicked}>
         Disabled
       </Checkbox>
+      {[false, true].map((value) => (
+        <label key={String(value)} className="k-check">
+          <Radio name="elements-radio" checked={on === value} onChange={() => setOn(value)} />
+          <span className="k-control-label">{value ? "The other choice" : "One choice"}</span>
+        </label>
+      ))}
     </Part>
   );
 }

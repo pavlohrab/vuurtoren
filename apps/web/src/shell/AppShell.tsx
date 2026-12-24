@@ -98,13 +98,6 @@ const THEME_ICON: Record<ThemeChoice, ReactNode> = {
   dark: <Moon size={16} />,
 };
 
-/** The phone's More sheet: short enough for two columns at 360 px, nothing cut off. */
-const THEME_LABEL: Record<ThemeChoice, string> = {
-  system: "Theme: device",
-  light: "Theme: light",
-  dark: "Theme: dark",
-};
-
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** The screens that say what today holds. */
@@ -464,9 +457,6 @@ export function AppShell() {
                     open={moreOpen}
                     onOpenChange={setMoreOpen}
                     talk={talk}
-                    themeIcon={THEME_ICON[theme]}
-                    themeLabel={THEME_LABEL[theme]}
-                    onTheme={nextTheme}
                     onPalette={openPalette}
                   />
                 </>

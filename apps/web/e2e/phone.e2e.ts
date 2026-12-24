@@ -5,7 +5,7 @@
  * screenshot of each screen there.
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { finishOnboarding } from "./onboarding.js";
+import { finishOnboarding, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { CARD, openDemoStory, shot, swipe } from "./reader.js";
@@ -176,7 +176,8 @@ for (const size of SIZES) {
       page,
     }) => {
       await page.goto("/settings?section=devices&demo");
-      const choices = page.getByRole("radiogroup", { name: "Connect with" }).getByRole("radio");
+      // The boxes on screen are the labels; the radios in them are for keyboard and screen reader.
+      const choices = page.getByRole("radiogroup", { name: "Connect with" }).locator("label");
       await expect(choices).toHaveCount(2);
       const places = () =>
         choices.evaluateAll((els) =>
@@ -198,8 +199,8 @@ for (const size of SIZES) {
       await page.goto("/settings?section=devices&demo");
       await expect(page.locator("#sync-h")).toBeVisible();
       const m = await page.evaluate(() => {
-        const head = document.querySelector(".settings-panel-head")!.getBoundingClientRect();
-        const stack = document.querySelector(".settings-panel-head + *")!;
+        const head = document.querySelector(".k-pagehead")!.getBoundingClientRect();
+        const stack = document.querySelector(".k-pagehead + *")!;
         const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
         return {
           section: stack.getBoundingClientRect().top - head.bottom,
@@ -276,6 +277,7 @@ for (const size of SIZES) {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
+      await passIntro(page);
       // The first start sets up the database in the browser first: allow for it.
       await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible({
         timeout: 40_000,
@@ -931,7 +933,8 @@ for (const size of SIZES) {
       ]) {
         await page.goto(path);
         await page.waitForTimeout(300);
-        if (path.startsWith("/settings")) expect(await fontOf(".k-hint")).toBe(14);
+        // The new look has its lines at 13 px.
+        if (path.startsWith("/settings")) expect(await fontOf(".k-setting-line")).toBe(13);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );
@@ -943,9 +946,12 @@ for (const size of SIZES) {
           }),
         ).toBeLessThanOrEqual(0);
         // Shelves scroll sideways on purpose; headings, hints and fields must not.
-        expect(await overflowing(page, ".content h1, .content .k-hint, .content label")).toEqual(
-          [],
-        );
+        expect(
+          await overflowing(
+            page,
+            ".content h1, .content .k-hint, .content .k-setting-line, .content label",
+          ),
+        ).toEqual([]);
       }
     });
 
@@ -1011,11 +1017,13 @@ test.describe("phone landscape 844x390", () => {
 
 test.describe("computer width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-  test("Your devices: Set up sync keeps its hairline above the heading", async ({ page }) => {
+  test("Your devices: one line stands above Set up sync, the head's", async ({ page }) => {
     await page.goto("/settings?section=devices&demo");
     const h = page.locator("#sync-h");
     await expect(h).toBeVisible();
-    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+    const head = page.locator(".settings-panel .k-pagehead");
+    expect(await head.evaluate((el) => getComputedStyle(el).borderBottomWidth)).not.toBe("0px");
   });
 });
 

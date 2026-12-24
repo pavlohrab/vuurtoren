@@ -7,7 +7,7 @@ import { type BrowserContext, type Page, expect, test } from "@playwright/test";
 import { prepare } from "./dbWorker.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
-import { finishOnboarding } from "./onboarding.js";
+import { finishOnboarding, passIntro } from "./onboarding.js";
 
 // Several tests start the app three times or more, and onboarding alone takes 30 s on a busy
 // computer.
@@ -181,6 +181,7 @@ test.describe("storage that fails", () => {
     await page.addInitScript(() => localStorage.setItem("broken", "1"));
     await page.goto("/manifest.webmanifest");
     await page.goto("/");
+    await passIntro(page);
     await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
   });
 });
@@ -265,7 +266,7 @@ async function withBackup(page: Page): Promise<string> {
   await withOneText(page);
   await page.goto("/settings?section=data");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  await page.getByRole("button", { name: /^Make a backup/ }).click();
   const file = await (await download).path();
   await addText(page, LATER);
   await expect(theText(page, LATER)).toBeVisible();
@@ -275,7 +276,7 @@ async function withBackup(page: Page): Promise<string> {
 /** On Settings → Data: restore `file`. */
 async function restoreBackup(page: Page, file: string): Promise<void> {
   await page.getByLabel("Backup file").setInputFiles(file);
-  await page.getByRole("button", { name: "Replace my data" }).click();
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
 }
 
 /**

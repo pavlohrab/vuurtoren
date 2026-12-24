@@ -208,45 +208,49 @@
       }
       /* First the lines, then the fills. --a is when a line or a fill begins. */
       .boot .ln {
-        stroke-dasharray: 1;
         animation:
-          boot-line 720ms cubic-bezier(0.5, 0, 0.2, 1) both,
-          boot-fill 400ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+          boot-line 720ms cubic-bezier(0.5, 0, 0.2, 1) backwards,
+          boot-fill 400ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
         animation-delay: var(--a), calc(var(--a) + 430ms);
       }
       .boot .fl {
-        animation: boot-wipe 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both;
+        animation: boot-wipe 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) backwards;
       }
       .boot .up {
-        animation: boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both;
+        animation: boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) backwards;
       }
       .boot-name b {
-        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 600ms both;
+        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 600ms backwards;
       }
       .boot-name i {
-        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 1150ms both;
+        animation: boot-show 500ms cubic-bezier(0.23, 1, 0.32, 1) 1150ms backwards;
       }
       /* The lamp lights. The curve of the light is the intro's spring. */
       .boot .lh-fire {
         animation:
-          boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) both,
-          boot-lamp 450ms ease 1100ms both;
+          boot-up 400ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--a) backwards,
+          boot-lamp 450ms ease 1100ms backwards;
       }
       .boot .lh-core {
-        animation: boot-light 260ms ease 1100ms both;
+        animation: boot-light 260ms ease 1100ms backwards;
       }
       .boot-beam,
       .boot-glow {
         /* When the start takes long, the light goes slowly down and up until the app is there. */
         animation:
-          boot-light 800ms cubic-bezier(0.28, 0.24, 0.2, 0.8) 1100ms both,
+          boot-light 800ms cubic-bezier(0.28, 0.24, 0.2, 0.8) 1100ms backwards,
           boot-wait 3200ms ease-in-out 3600ms infinite;
       }
+      /* The dash is there only while the line is drawn: its two ends would leave a notch where
+         the line closes. No animation holds on to its last frame either, so the finished drawing
+         is painted like a still one, and the intro's lies exactly on it. */
       @keyframes boot-line {
         from {
+          stroke-dasharray: 1;
           stroke-dashoffset: 1;
         }
         to {
+          stroke-dasharray: 1;
           stroke-dashoffset: 0;
         }
       }

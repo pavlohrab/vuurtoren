@@ -15,8 +15,12 @@ export interface SelectProps {
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** What the closed field reads, when that is shorter than the chosen option's label. */
+  shown?: string;
   /** Set for the select of a setting row, which the row's label names. */
   "aria-labelledby"?: string;
+  /** The full name, when the label on screen is a short form of it ("Mon", "Monday"). */
+  "aria-label"?: string;
 }
 
 /** Accessible select (Radix) styled with tokens. */
@@ -27,7 +31,9 @@ export function Select({
   label,
   placeholder,
   disabled,
+  shown,
   "aria-labelledby": labelledBy,
+  "aria-label": fullName,
 }: SelectProps) {
   const id = useId();
   return (
@@ -41,9 +47,10 @@ export function Select({
         <RSelect.Trigger
           id={id}
           aria-labelledby={labelledBy}
+          aria-label={fullName}
           className={cn("k-select-trigger", labelledBy && "k-select-trigger--row")}
         >
-          <RSelect.Value {...(placeholder ? { placeholder } : {})} />
+          <RSelect.Value {...(placeholder ? { placeholder } : {})}>{shown}</RSelect.Value>
           <RSelect.Icon>
             <ChevronDown size={16} />
           </RSelect.Icon>

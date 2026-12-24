@@ -10,14 +10,16 @@
  * full. Renders nothing where the device has no such pack (computers use their bundled
  * language server).
  */
+import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@app/ui";
+import { Button, Checkbox, SettingRow } from "@app/ui";
 import { formatBytes } from "../../format.js";
 import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
+import { SwitchRow } from "./ownSaves.js";
 
 /** "1": the language data may also download over mobile data (per device). */
 const MOBILE_DATA_KEY = "vuurtoren-packs-mobile-data";
@@ -114,14 +116,19 @@ export function DictionaryPack({
   };
   return (
     <section className="stack" aria-labelledby="dict-pack-h" style={{ gap: 8 }}>
-      <h3 className="settings-h3" id="dict-pack-h">
-        Dictionary {packPlace()}
-      </h3>
-      {s.installed ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          Installed ({formatBytes(s.bytes)}).
-        </p>
-      ) : (install.isPending || s.downloading) && !stalled ? (
+      {onlyProblems ? (
+        <h3 className="settings-h3" id="dict-pack-h">
+          Dictionary {packPlace()}
+        </h3>
+      ) : (
+        <SettingRow
+          label={<span id="dict-pack-h">Dictionary {packPlace()}</span>}
+          control={
+            s.installed ? <span className="k-hint">Installed ({formatBytes(s.bytes)})</span> : null
+          }
+        />
+      )}
+      {s.installed ? null : (install.isPending || s.downloading) && !stalled ? (
         <div role="status" className="stack" style={{ gap: 4 }}>
           <span>
             {received > 0
@@ -144,9 +151,14 @@ export function DictionaryPack({
                 ? "No connection: the dictionary downloads once you are online."
                 : "The download is not getting anywhere: check the connection."}
             {install.isError ? (
-              <details className="dict-details">
-                <summary>Technical details</summary>
-                <code>{installError(install.error)}</code>
+              <details className="k-disclosure dict-details">
+                <summary>
+                  <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+                  Technical details
+                </summary>
+                <div className="k-disclosure-body">
+                  <code>{installError(install.error)}</code>
+                </div>
               </details>
             ) : null}
           </span>
@@ -181,15 +193,17 @@ export function DictionaryPack({
           </div>
         </>
       )}
-      {!s.installed ? (
-        <label className="row" style={{ gap: 8, alignItems: "center" }}>
-          <input
-            type="checkbox"
-            checked={mobileOk}
-            onChange={(e) => allowMobile(e.target.checked)}
-          />
+      {!s.installed && !onlyProblems ? (
+        <SwitchRow
+          id="packs-mobile-data"
+          label="Also download on mobile data"
+          checked={mobileOk}
+          onChange={allowMobile}
+        />
+      ) : !s.installed ? (
+        <Checkbox checked={mobileOk} onCheckedChange={allowMobile}>
           Also download on mobile data
-        </label>
+        </Checkbox>
       ) : null}
     </section>
   );

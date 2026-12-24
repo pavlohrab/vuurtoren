@@ -22,7 +22,7 @@ import { Story, type Step } from "./story.js";
 export interface StageOptions {
   dark: boolean;
   still: boolean;
-  /** The page's letter size against 16 px. */
+  /** How much larger the page's letters are than the app's own. At 1 they are the mock's. */
   textScale: number;
   /** Android's own letter size, which makes every px letter larger. */
   textZoom: number;
@@ -39,7 +39,7 @@ export interface Stage {
   /**
    * Fonts there, pictures painted, first frame drawn. At most 1.5 s, then without the fonts. When
    * the intro is left or destroyed before that, it stays open. A step asked for earlier waits for
-   * it.
+   * it. It rejects when the picture can't be drawn.
    */
   ready: Promise<void>;
   /** The scene goes from the logo to step 1. */
@@ -49,15 +49,6 @@ export interface Stage {
   skip(): void;
   set(o: Partial<Pick<StageOptions, "dark" | "still" | "textScale" | "textZoom">>): void;
   destroy(): void;
-}
-
-/** A 2D canvas is there. */
-export function canDraw(): boolean {
-  try {
-    return !!document.createElement("canvas").getContext("2d");
-  } catch {
-    return false;
-  }
 }
 
 const FONTS = [
@@ -126,6 +117,8 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
 
   let raf = 0;
   let last = 0;
+  /** Ticks since the last step. The browser needs long for the first frames of a step. */
+  let ticks = 0;
   /** How often frames came late: over 1.5 the canvas gets fewer pixels, for good. */
   let late = 0;
   let seen = true;
@@ -182,11 +175,15 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     const y0 = wide
       ? Math.max(84 + safeTop, Math.round((H - tall - 28 - buttonHeight) / 2))
       : topRow.offsetTop + topRow.offsetHeight + 14;
-    const by = wide ? y0 + tall + 28 : H - margin - safeBottom - buttonHeight;
+    // Very large letters on a low, wide page: the button stays on it and the text scrolls.
+    const by = wide
+      ? Math.min(y0 + tall + 28, H - safeBottom - 16 - buttonHeight)
+      : H - margin - safeBottom - buttonHeight;
     for (const t of texts) {
       t.style.top = `${y0}px`;
       t.style.maxHeight = `${Math.max(80, by - y0 - 12)}px`;
     }
+    texts.forEach(more);
     button.style.top = `${by}px`;
     button.style.width = wide ? "auto" : `${textWidth}px`;
     textLeft = M;
@@ -298,6 +295,11 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     });
   }
 
+  /** A text that is larger than its place fades at the bottom until its end is there. */
+  function more(t: HTMLElement): void {
+    t.toggleAttribute("data-more", t.scrollTop + t.clientHeight < t.scrollHeight - 1);
+  }
+
   /* ---------- One frame ---------- */
 
   function paint(): void {
@@ -305,6 +307,33 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     const m = momentOf(view, story);
     painter.draw(view, story, m);
     move(m, scene);
+  }
+
+  /**
+   * The finished logo of a first start stands where the loading screen has it, to the pixel. A
+   * scaled drawing is put on the screen a fraction of a pixel beside a laid out one, so until it
+   * moves it is laid out in the same way.
+   */
+  function placeTower(x: number, y: number, scale: number): void {
+    const { cur, step } = story;
+    const logo = scene?.poses[0];
+    const laid =
+      o.start === "drawn" &&
+      step <= 1 &&
+      !!logo &&
+      cur.lx === logo.lx &&
+      cur.ly === logo.ly &&
+      cur.z === logo.z;
+    const s = tower.style;
+    // A layout engine counts in 1/64 of a pixel and cuts off the rest.
+    const cut = (v: number) => Math.floor(v * 64 + 1e-6) / 64;
+    const high = cut(540 * scale);
+    const wide = cut((high * 40) / 72);
+    s.left = laid ? `${cut(x + 150 * scale - wide / 2)}px` : "";
+    s.top = laid ? `${cut(y)}px` : "";
+    s.width = laid ? `${wide}px` : "";
+    s.height = laid ? `${high}px` : "";
+    s.transform = laid ? "none" : `translate3d(${x}px,${y}px,0) scale(${scale})`;
   }
 
   /** The drawings above the canvas follow the same camera. */
@@ -340,7 +369,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       dayText.style.clipPath = `circle(${day * m.reach}px at ${cur.lx - textLeft}px ${cur.ly - textTop}px)`;
     }
 
-    tower.style.transform = `translate3d(${cur.lx - 150 * scale}px,${cur.ly - LAMP * U}px,0) scale(${scale})`;
+    placeTower(cur.lx - 150 * scale, cur.ly - LAMP * U, scale);
     night.style.opacity = String(Math.min(m.night, 1 - clamp(day * 5)));
     const glowSize = (15 + 60 * front * (H / 500)) * U;
     halo.style.transform = `translate3d(${cur.lx}px,${cur.ly}px,0) scale(${glowSize / 100})`;
@@ -378,7 +407,9 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
 
   function loop(ms: number): void {
     raf = 0;
-    const dt = last ? Math.min(0.1, (ms - last) / 1000) : 0.016;
+    // A long frame right after a step is no jump.
+    const most = ticks++ < 2 ? 1 / 60 : 0.1;
+    const dt = last ? Math.min(most, (ms - last) / 1000) : 0.016;
     if (last) {
       late = clamp(late + (ms - last > 24 ? 0.02 : -0.004), 0, 2);
       if (late >= 1.5 && view.density > 1.25) {
@@ -430,10 +461,15 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     button.disabled = step === 0;
   }
 
+  /** The text of the step that shows. */
+  function shown(): HTMLElement | undefined {
+    const id = story.step === 2 && story.lamp ? "2b" : String(story.step);
+    return texts.find((t) => t.dataset.t === id);
+  }
+
   /** A screen reader hears each new text once. */
   function tell(): void {
-    const id = story.step === 2 && story.lamp ? "2b" : String(story.step);
-    const text = texts.find((t) => t.dataset.t === id);
+    const text = shown();
     status.replaceChildren(...(text ? [...text.childNodes].map((n) => n.cloneNode(true)) : []));
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => status.replaceChildren(), SAID);
@@ -444,6 +480,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     const { step, lamp: lit } = story;
     change();
     if (story.step === step && story.lamp === lit) return;
+    ticks = 0;
     if (still && story.step !== step)
       canvas.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
     sync();
@@ -531,18 +568,30 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     el.addEventListener("click", () => act(() => story.ignite()), { signal });
   find(".st-skip").addEventListener("click", () => leave("skip"), { signal });
 
-  let down: { x: number; y: number } | null = null;
+  for (const t of texts)
+    t.addEventListener(
+      "scroll",
+      () => {
+        more(t);
+        // The day's copy lies on the last text and goes with it.
+        if (t.dataset.t === "3" && t !== dayText) dayText.scrollTop = t.scrollTop;
+      },
+      { signal },
+    );
+
+  // One finger is followed. A second one ends the swipe: two fingers are none.
+  let down: { id: number; x: number; y: number } | null = null;
   root.addEventListener(
     "pointerdown",
     (e) => {
-      down = { x: e.clientX, y: e.clientY };
+      down = e.isPrimary === false ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
     },
     { signal },
   );
   root.addEventListener(
     "pointerup",
     (e) => {
-      if (!down) return;
+      if (!down || down.id !== e.pointerId) return;
       const dx = e.clientX - down.x;
       const dy = e.clientY - down.y;
       down = null;
@@ -576,6 +625,13 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       }
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") back();
+      // Up and Down scroll a text that is larger than its place, wherever the focus is.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const text = shown();
+        if (!text || text.scrollHeight <= text.clientHeight + 1) return;
+        e.preventDefault();
+        text.scrollTop += e.key === "ArrowDown" ? 40 : -40;
+      }
     },
     { signal },
   );
@@ -602,7 +658,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
   sightWatch.observe(root);
   wake();
 
-  const ready = new Promise<void>((resolve) => {
+  const ready = new Promise<void>((resolve, reject) => {
     const start = () => {
       if (over || isReady) return;
       clearTimeout(fontTimer);
@@ -613,8 +669,15 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       resolve();
       if (asked) begin();
     };
-    fontTimer = setTimeout(start, FONT_WAIT);
-    void Promise.allSettled(FONTS.map((f) => document.fonts?.load(f))).then(start);
+    const attempt = () => {
+      try {
+        start();
+      } catch (e) {
+        reject(e);
+      }
+    };
+    fontTimer = setTimeout(attempt, FONT_WAIT);
+    void Promise.allSettled(FONTS.map((f) => document.fonts?.load(f))).then(attempt);
   });
 
   return {

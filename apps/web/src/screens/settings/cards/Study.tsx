@@ -1,0 +1,98 @@
+/** Cards and new words: where the cards are, and what you study in a day. */
+import { useQuery } from "@tanstack/react-query";
+import { SettingRow, Switch } from "@app/ui";
+import { useServices } from "../../../services/context.js";
+import { lessonSizeOf } from "../../../services/todayInput.js";
+import { MinutesPerDay } from "../MinutesPerDay.js";
+import { useOwnSaves } from "../ownSaves.js";
+import { SavedNote } from "../SavedNote.js";
+import { Segment } from "../Segment.js";
+
+const number = new Intl.NumberFormat("en");
+const counted = (n: number, one: string, many: string) =>
+  `${number.format(n)} ${n === 1 ? one : many}`;
+
+/** The first lines of the page, for words in Vuurtoren. */
+export function CardsCount() {
+  const services = useServices();
+  const decks = useQuery({ queryKey: ["review", "decks"], queryFn: () => services.nativeDecks() });
+  const words = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
+  const due = decks.data?.reduce((n, d) => n + d.due, 0) ?? 0;
+  return (
+    <div className="cards-count">
+      <h2>Your cards are in Vuurtoren</h2>
+      {decks.data && !decks.data.length ? (
+        <p>No cards yet. Add words while you read, or import a deck.</p>
+      ) : decks.data && words.data ? (
+        <p>
+          You know {counted(words.data.known, "word", "words")} and are learning{" "}
+          {number.format(words.data.learning)}. {counted(due, "card is", "cards are")} due today.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** What went wrong with a save, under its row. */
+const failed = (save: ReturnType<typeof useOwnSaves>["save"]) =>
+  save.status === "error" ? <SavedNote status="error" error={save.error} /> : null;
+
+export function DaysInARow() {
+  const { form, set, save } = useOwnSaves();
+  if (!form) return null;
+  return (
+    <div data-setting="daysInARow">
+      <SettingRow
+        htmlFor="days-in-a-row"
+        label="Days in a row"
+        line="Progress shows how many days in a row you studied. When this is off, it shows the days that counted this month."
+        control={
+          <Switch
+            id="days-in-a-row"
+            aria-describedby="days-in-a-row-line"
+            checked={form.daysInARow}
+            onCheckedChange={(daysInARow) => void set({ daysInARow })}
+          />
+        }
+      />
+      {failed(save)}
+    </div>
+  );
+}
+
+const SIZES = [5, 10, 15, 20] as const;
+const SIZE_OPTIONS = SIZES.map((n) => ({ value: String(n), label: String(n) }));
+
+function LessonSize() {
+  const { form, set, save } = useOwnSaves();
+  if (!form) return null;
+  return (
+    <div data-setting="lessonSize">
+      <SettingRow
+        label={<span id="lesson-size">Lesson size</span>}
+        control={
+          <Segment
+            aria-labelledby="lesson-size"
+            options={SIZE_OPTIONS}
+            value={String(lessonSizeOf(form))}
+            onValueChange={(v) => {
+              const size = SIZES.find((n) => String(n) === v);
+              if (size) void set({ lessonSize: size });
+            }}
+          />
+        }
+      />
+      {failed(save)}
+    </div>
+  );
+}
+
+export function Study() {
+  return (
+    <>
+      <MinutesPerDay />
+      <DaysInARow />
+      <LessonSize />
+    </>
+  );
+}

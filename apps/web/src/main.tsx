@@ -10,6 +10,7 @@ import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
 import type { WebDriver } from "@app/db/web";
+import { introAtStart } from "./screens/intro/due.js";
 import type { AppServices } from "./services/types.js";
 import type { DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import {
@@ -264,12 +265,19 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const reactRoot = createRoot(root);
 
+let shown = 0;
+
 /** Render a boot result (also used again after "Use Vuurtoren in this tab"). */
-function show(b: Boot): Promise<void> {
+async function show(b: Boot): Promise<void> {
+  const turn = ++shown;
   let node: ReactNode;
+  let intro = false;
   switch (b.kind) {
     case "app": {
       if (b.notice) console.warn(b.notice);
+      intro = await introAtStart(b.services, isDemo());
+      // Something else came meanwhile: another tab took the database.
+      if (turn !== shown) return;
       // For the support card's rule, before the first paint. Not the demo, and no screen that
       // only says why the app did not open.
       if (!isDemo()) countStart();
@@ -316,8 +324,7 @@ function show(b: Boot): Promise<void> {
     </StrictMode>,
   );
   mark("first screen drawn");
-  finishBoot();
-  return Promise.resolve();
+  finishBoot({ intro });
 }
 
 void boot().then(show);

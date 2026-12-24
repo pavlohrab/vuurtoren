@@ -77,7 +77,7 @@ function ConvertExampleCards({ example }: { example: ConvertExample }) {
         </span>
         {before.gloss ? <span className="convert-gloss">{before.gloss}</span> : null}
         <span className="convert-note">
-          {before.picture ? "your picture · " : ""}
+          {before.picture ? "your picture, " : ""}
           {fmt(before.reviews)} {before.reviews === 1 ? "review" : "reviews"}
         </span>
       </div>
@@ -88,9 +88,9 @@ function ConvertExampleCards({ example }: { example: ConvertExample }) {
         <Headword text={after.headword} />
         {after.gloss ? <span className="convert-gloss">{after.gloss}</span> : null}
         <span className="convert-note">
-          {after.sentence ? "a sentence · " : ""}
+          {after.sentence ? "a sentence, " : ""}
           <Volume2 size={13} aria-label="recordings" />
-          {after.picture ? " · your picture" : ""}
+          {after.picture ? ", your picture" : ""}
         </span>
       </div>
     </div>

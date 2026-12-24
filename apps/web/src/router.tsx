@@ -9,8 +9,9 @@ import {
 import { Compass } from "lucide-react";
 import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
+import { loadIntro } from "./screens/intro/load.js";
 import { Root } from "./shell/Root.js";
-import { RouteError } from "./shell/CrashScreens.js";
+import { IntroError, RouteError } from "./shell/CrashScreens.js";
 import { OLD_WORDS } from "./shell/pages.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
@@ -221,12 +222,15 @@ const progressRoute = searchScreen(
 );
 /** /route: Your route, opened from Progress. */
 const yourRoute = screen("/route", () => import("./screens/route/RoutePage.js"), "RoutePage");
-/** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
+/**
+ * /settings?section=words|reading|devices|ai|data&fold=advanced|schedule|claude (older names:
+ * language, sync, account, advanced; screens/settings/places.ts)
+ */
 const settingsRoute = searchScreen(
   "/settings",
   () => import("./screens/settings/Settings.js"),
   "SettingsScreen",
-  ["section"],
+  ["section", "fold", "page"],
 );
 /** /exam: the A2 inburgeringsexamen overview; /exam/<part>?mode=practice|exam&set=1&theme=… */
 const examRoute = screen("/exam", () => import("./screens/exam/Exam.js"), "Exam");
@@ -237,6 +241,10 @@ const examPartRoute = searchScreen(
   ["mode", "set", "theme"],
 );
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
+/** /intro?from=settings: the story of the first start. From Settings it goes back there. */
+const introRoute = searchScreen("/intro", loadIntro, "Intro", ["from"]);
+// Never "Your words are saved" to a person who has none.
+introRoute.update({ errorComponent: IntroError });
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
 const courseImportRoute = screen(
@@ -294,6 +302,7 @@ const routeTree = rootRoute.addChildren([
   examRoute,
   examPartRoute,
   welcomeRoute,
+  introRoute,
   coursesRoute,
   courseImportRoute,
   courseEditRoute,

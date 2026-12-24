@@ -425,6 +425,39 @@ mod tests {
         assert_eq!(sidecar.base(), None);
     }
 
+    /// uvicorn writes the lines with the requests to stdout, where an address can hold a word
+    /// the person looked up: only stderr reaches the log, which a report may carry.
+    #[cfg(unix)]
+    #[test]
+    fn what_the_sidecar_says_on_stdout_never_reaches_the_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("fake");
+        std::fs::write(
+            &exe,
+            "#!/bin/sh\necho 'Ik woon in een huis'\necho started >&2\n",
+        )
+        .unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let sidecar = Sidecar::default();
+        let launch = Launch {
+            exe: &exe,
+            port: free_port().unwrap(),
+            token: &sidecar.token,
+            data_dir: &dir.path().join("data"),
+            cache_dir: &dir.path().join("cache"),
+            packs_dir: None,
+        };
+        let log = dir.path().join("log");
+        sidecar.spawn(&launch, &log).unwrap();
+        let started = Instant::now();
+        while sidecar.exited().is_none() && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "started\n");
+        sidecar.stop();
+    }
+
     /// A stand-in sidecar that answers `/health` (std only): ready, then stopped.
     #[test]
     fn ready_when_health_answers_and_stopped_on_request() {

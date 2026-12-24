@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ToastProvider, TooltipProvider } from "@app/ui";
 import { watchLearner } from "./learnerData.js";
 import { createAppRouter } from "./router.js";
+import { sameStart } from "./screens/intro/due.js";
 import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
 import type { AppServices } from "./services/types.js";
@@ -50,7 +51,11 @@ export function App({
         },
       }),
   );
-  const services = useMemo(() => watchLearner(given, queryClient), [given, queryClient]);
+  const services = useMemo(() => {
+    const watched = watchLearner(given, queryClient);
+    sameStart(given, watched);
+    return watched;
+  }, [given, queryClient]);
   const [router] = useState(() => createAppRouter(history));
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);
@@ -58,13 +63,18 @@ export function App({
   useEffect(
     () =>
       installShare((shared, id) => {
+        // The intro of a first start goes on: the questions come next, and Add text is not open
+        // to a person who has not answered them.
+        const at = router.state.location;
+        const from = (at.search as { from?: string }).from;
+        if (at.pathname === "/intro" && from !== "settings" && !demo) return;
         void router.navigate({
           to: "/import",
           // A new id each time, so a second share while Add text is open fills it again.
           search: { tab: shared.kind === "url" ? "web" : "paste", shared: id },
         });
       }),
-    [router],
+    [router, demo],
   );
   // A computer without a Dutch voice (most Linux desktops) speaks with the language server's.
   useEffect(() => {

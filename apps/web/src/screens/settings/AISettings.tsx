@@ -1,10 +1,11 @@
-import { ChevronRight, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
 import { Button, Input, Select, Spinner } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { AISettings as AISettingsData } from "../../services/aiTypes.js";
+import { Fold } from "./Fold.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
@@ -47,8 +48,17 @@ export function AISettings() {
     await services.saveAISettings(d);
     await refresh();
   });
-  const saveKey = useMutation({ mutationFn: persist });
+  /** The field of the key takes the focus from Save key and Remove, which go when they are done. */
+  const keyField = useRef<HTMLDivElement>(null);
+  const toKeyField = () => keyField.current?.querySelector("input")?.focus();
+  const saveKey = useMutation({
+    mutationFn: persist,
+    // What the last test said was about another key.
+    onMutate: (): void => test.reset(),
+    onSuccess: toKeyField,
+  });
   const test = useMutation({
+    onMutate: (): void => saveKey.reset(),
     mutationFn: async () => {
       await persist();
       return services.testAI();
@@ -60,32 +70,60 @@ export function AISettings() {
       await services.clearAIKey();
       await refresh();
     },
+    onSuccess: () => {
+      forget();
+      toKeyField();
+    },
   });
+  const unlockField = useRef<HTMLDivElement>(null);
   const unlock = useMutation({
     mutationFn: async () => {
       await services.unlockAI(unlockPass);
       setUnlockPass("");
       await refresh();
     },
+    onMutate: (): void => forget(),
+    onSuccess: toKeyField,
+    onError: () => unlockField.current?.querySelector("input")?.focus(),
   });
+  /** What was said was about the key, the lock or the provider from before. */
+  const forget = (): void => {
+    saveKey.reset();
+    test.reset();
+  };
+  // The button is off while it tests, and loses the focus by that.
+  const testButton = useRef<HTMLButtonElement>(null);
+  const tested = useRef(false);
+  useEffect(() => {
+    if (tested.current && !test.isPending && document.activeElement === document.body)
+      testButton.current?.focus();
+    tested.current = test.isPending;
+  }, [test.isPending]);
 
   if (!form) return null;
   const preset = presetFor(form.provider);
   const st = status.data;
   // "Other" may be a hosted service: its key is optional.
   const takesKey = preset.needsKey || st?.keySaved || preset.id === "custom";
+  // A passphrase is saved only together with a key, so a saved key takes none until a new one is typed.
+  const passphraseWaits = !!st?.keySaved && !key.trim();
+  if (passphraseWaits && passphrase) setPassphrase("");
   const set = (patch: Partial<AISettingsData>) => setDraft({ ...form, ...patch });
   const pickProvider = (id: string) => {
     const p = presetFor(id as ProviderId);
+    forget();
     set({ provider: p.id, baseUrl: p.baseUrl, model: p.defaultModel });
   };
 
   // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
+  // Anthropic's note is about the key, so it stands with the key.
+  const noteAtKey = takesKey && preset.id === "anthropic";
+  const calls = usage.data?.calls ?? 0;
   return (
-    <section className="stack" aria-label="AI settings">
+    <section className="stack settings-ai" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
-      <div style={{ maxWidth: 320 }}>
+      <div style={{ maxWidth: 420 }}>
         <Select
           label="Provider"
           value={form.provider}
@@ -93,38 +131,53 @@ export function AISettings() {
           onValueChange={pickProvider}
         />
       </div>
-      <p className="k-hint" style={{ margin: 0 }}>
-        {preset.note}
-      </p>
+      {noteAtKey ? null : <p className="k-setting-line">{preset.note}</p>}
       {takesKey ? (
-        <Input
-          label="API key"
-          type="password"
-          autoComplete="off"
-          value={key}
-          placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-          hint="The key stays on this device."
-          onChange={(e) => setKey(e.target.value)}
-        />
+        <div ref={keyField}>
+          <Input
+            label="API key"
+            type="password"
+            autoComplete="off"
+            value={key}
+            placeholder={st?.keySaved ? "A key is saved on this device" : ""}
+            hint={`The key stays on this device.${noteAtKey ? ` ${preset.note}` : ""}`}
+            onChange={(e) => setKey(e.target.value)}
+          />
+        </div>
       ) : null}
       {st?.locked ? (
-        <div className="row">
-          <Input
-            label="Unlock saved key"
-            type="password"
-            value={unlockPass}
-            onChange={(e) => setUnlockPass(e.target.value)}
-          />
-          <Button onClick={() => unlock.mutate()} disabled={unlock.isPending || !unlockPass}>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (unlockPass && !unlock.isPending) unlock.mutate();
+          }}
+        >
+          <div ref={unlockField}>
+            <Input
+              label="Unlock saved key"
+              type="password"
+              value={unlockPass}
+              onChange={(e) => setUnlockPass(e.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={unlock.isPending || !unlockPass}>
             Unlock
           </Button>
-        </div>
+        </form>
       ) : null}
       {unlock.isError ? (
         <span role="alert" className="error-text">
           {errorText(unlock.error)}
         </span>
       ) : null}
+      <ModelPicker
+        provider={form.provider}
+        baseUrl={form.baseUrl}
+        value={form.model}
+        keyDraft={key}
+        onChange={(model) => set({ model })}
+      />
       <div className="row">
         {key.trim() ? (
           <Button variant="primary" onClick={() => saveKey.mutate()} disabled={saveKey.isPending}>
@@ -132,6 +185,7 @@ export function AISettings() {
           </Button>
         ) : null}
         <Button
+          ref={testButton}
           onClick={() => {
             setTestedFor(`${form.provider}|${form.model}`);
             test.mutate();
@@ -141,6 +195,11 @@ export function AISettings() {
           {test.isPending ? <Spinner label="Testing" /> : null}
           Test connection
         </Button>
+        {st?.keySaved ? (
+          <Button variant="ghost" onClick={() => clear.mutate()}>
+            Remove the key from this device
+          </Button>
+        ) : null}
       </div>
       {saveKey.isSuccess && !saveKey.isPending && !test.isSuccess ? (
         <p role="status" className="ok-note">
@@ -157,23 +216,21 @@ export function AISettings() {
           {errorText(test.error ?? saveKey.error)}
         </p>
       ) : null}
-      <ModelPicker
-        provider={form.provider}
-        baseUrl={form.baseUrl}
-        value={form.model}
-        keyDraft={key}
-        onChange={(model) => set({ model })}
-      />
+      {usage.data ? (
+        <p className="k-setting-line">
+          This month on this device: {calls.toLocaleString("en")}{" "}
+          {calls === 1 ? "request" : "requests"}, about{" "}
+          {usage.data.inputTokens.toLocaleString("en")} tokens in and{" "}
+          {usage.data.outputTokens.toLocaleString("en")} out.
+        </p>
+      ) : null}
       {/* The rarely changed ones fold away. */}
-      <details className="k-disclosure">
-        <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          Advanced
-          <span className="k-disclosure-hint">
-            Provider address, key passphrase, spending reminder
-          </span>
-        </summary>
-        <div className="k-disclosure-body stack">
+      <Fold
+        id="advanced"
+        label="Advanced"
+        hint="Provider address, key passphrase, spending reminder"
+      >
+        <div className="stack settings-stack">
           <Input
             label="Address"
             value={form.baseUrl}
@@ -185,6 +242,8 @@ export function AISettings() {
               type="password"
               autoComplete="off"
               value={passphrase}
+              disabled={passphraseWaits}
+              placeholder={passphraseWaits ? "A key is saved on this device" : ""}
               hint="Encrypts the API key on this device. You type it once per session."
               onChange={(e) => setPassphrase(e.target.value)}
             />
@@ -196,22 +255,7 @@ export function AISettings() {
             onChange={(e) => set({ budgetNote: e.target.value })}
           />
         </div>
-      </details>
-      {usage.data ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          This month on this device: {usage.data.calls} requests, about{" "}
-          {usage.data.inputTokens.toLocaleString("en")} tokens in and{" "}
-          {usage.data.outputTokens.toLocaleString("en")} out.
-        </p>
-      ) : null}
-      {/* Apart at the bottom, so it isn't pressed by mistake next to Test. */}
-      {st?.keySaved ? (
-        <div className="ai-remove">
-          <Button variant="ghost" onClick={() => clear.mutate()}>
-            Remove key from this device
-          </Button>
-        </div>
-      ) : null}
+      </Fold>
     </section>
   );
 }

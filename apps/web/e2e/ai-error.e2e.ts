@@ -46,7 +46,7 @@ async function withUseExercise(page: Page): Promise<void> {
   await finishOnboarding(page);
   await page.goto("/settings?section=data");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  await page.getByRole("button", { name: /^Make a backup/ }).click();
   const file = await (await download).path();
   const repo = await createRepository(await createNodeDriver(file));
   // Enough right answers that "Use it" is the level that fits the word best (11 to 31 all do).
@@ -65,7 +65,7 @@ async function withUseExercise(page: Page): Promise<void> {
   await repo.close();
   const reloaded = page.waitForEvent("load");
   await page.getByLabel("Backup file").setInputFiles(file);
-  await page.getByRole("button", { name: "Replace my data" }).click();
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
   await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
   // The app reloads itself with the restored data.
   await reloaded;

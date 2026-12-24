@@ -1,14 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AIError, type AIErrorKind } from "@app/ai";
 import {
   AICheckError,
   describeError,
   errorText,
+  NO_LANGUAGE_SERVER_SAID,
   OurError,
+  SETTINGS_PLACES,
   underlyingError,
   waitingForAnalysis,
 } from "./errors.js";
 import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
+
+const site = vi.hoisted(() => ({ on: false }));
+vi.mock("../platform/demoSite.js", () => ({
+  get DEMO_SITE() {
+    return site.on;
+  },
+}));
 
 describe("describeError", () => {
   it("turns an NLP 502 into a plain cause with the raw text as details", () => {
@@ -17,7 +26,8 @@ describe("describeError", () => {
     expect(f.message).toMatch(/can.t reach the server that prepares texts/);
     // Where the fix is, as a button target, not "in Settings" in words.
     expect(f.next).toMatch(/address/);
-    expect(f.go).toEqual({ section: "data", label: "Data" });
+    expect(f.next).toContain("(Your devices → Advanced)");
+    expect(f.go).toEqual({ section: "devices", fold: "advanced", label: "Your devices" });
     expect(f.details).toBe("NLP /analyze/text: HTTP 502, not JSON: <html>");
   });
 
@@ -108,6 +118,26 @@ describe("our own messages", () => {
     expect(demo).toBe("To add your own texts, use the desktop app or your own server.");
     expect(demo).not.toMatch(/no language server/i);
     expect(waitingForAnalysis("desktop", false)).not.toMatch(/on your computer/);
+  });
+});
+
+describe("where there is no language server", () => {
+  const refused = new Error(
+    "NLP service unreachable at /nlp (Error: no language server on this device)",
+  );
+
+  it("a phone is told to use its server or computer", () => {
+    expect(describeError(refused).message).toBe(
+      "On a phone, a new text is prepared by your server or your computer.",
+    );
+  });
+
+  it("the browser app never says a server is missing, nor that it is a phone", () => {
+    site.on = true;
+    expect(describeError(refused).message).toBe(
+      "To add your own texts, use the desktop app or your own server.",
+    );
+    site.on = false;
   });
 });
 
@@ -291,5 +321,12 @@ describe("AI errors", () => {
     const e = new AICheckError(ai("auth", 401));
     expect(describeError(e).message).toBe("Your AI provider did not accept your API key.");
     expect(describeError(e).go?.section).toBe("ai");
+  });
+});
+
+describe("the server that prepares texts is away", () => {
+  it("leads to the page with its address, and another message of ours to none", () => {
+    expect(describeError(new OurError(NO_LANGUAGE_SERVER_SAID)).go).toEqual(SETTINGS_PLACES.server);
+    expect(describeError(new OurError("This text has no words.")).go).toBeUndefined();
   });
 });

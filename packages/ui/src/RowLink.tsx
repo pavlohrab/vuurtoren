@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { type LinkElement, Opener } from "./Opener.js";
 
@@ -9,6 +9,8 @@ interface RowContent {
   line?: ReactNode;
   /** Takes the arrow's place; `null` leaves the row with no end mark, as in More. */
   end?: ReactNode;
+  /** The sign of a row with no `end` of its own: the long arrow, or in Settings the small angle. */
+  go?: "arrow" | "angle";
 }
 
 /** A button with `onOpen`, or a link with `link={<Link to="…" />}`. */
@@ -27,7 +29,8 @@ export type RowLinkProps = RowContent &
 
 /** A row that opens something (element 5). It stands in a `li` of a `.k-list`. */
 export function RowLink(p: RowLinkProps) {
-  const { icon, label, line, end, onOpen, link, busy, disabled } = p;
+  const { icon, label, line, end, go, onOpen, link, busy, disabled } = p;
+  const Go = go === "angle" ? ChevronRight : ArrowRight;
   return (
     <Opener className="k-row k-rowlink" link={link} onOpen={onOpen} busy={busy} disabled={disabled}>
       {icon ? (
@@ -42,7 +45,7 @@ export function RowLink(p: RowLinkProps) {
       {busy ? (
         <span className="k-spinner" aria-hidden="true" />
       ) : end === undefined ? (
-        <ArrowRight size={16} className="k-row-go" aria-hidden />
+        <Go size={16} className="k-row-go" aria-hidden />
       ) : end === null ? null : (
         <span className="k-row-end">{end}</span>
       )}

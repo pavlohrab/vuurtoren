@@ -67,6 +67,13 @@ export function scanNoteFor(
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
 
+/**
+ * The browser app with no usable address of a server. A cleared field, or an address without http,
+ * is a part of the app's own site to a browser, and no word goes there.
+ */
+export const standsAloneAt = (url: string): boolean =>
+  DEMO_SITE && (url === DEFAULT_NLP_URL || !/^https?:\/\//i.test(url));
+
 export const DEFAULT_SETTINGS: Settings = {
   // Dev server proxies /anki and /nlp (vite.config.ts); nginx proxies /nlp in production.
   ankiUrl: import.meta.env.DEV ? "/anki" : "http://127.0.0.1:8765",
@@ -201,8 +208,8 @@ export interface LiveSettingsDeps {
 /** The top bar on a phone whose computer or server isn't reachable (reading still works). */
 const PHONE_AWAY = "Your phone needs a computer or a server to read new texts.";
 
-/** What a phone's language-server calls fail with before it is connected to a server. */
-const NO_LANGUAGE_SERVER = "no language server on this phone";
+/** What language-server calls fail with where there is none: a phone or a browser on its own. */
+const NO_LANGUAGE_SERVER = "no language server on this device";
 
 /**
  * `fetch` that sends `token` as a bearer token to `base` and its paths only (the sync token
@@ -304,6 +311,48 @@ export function createLiveSettings({
     if (cache) cache = { ...cache, ...patch };
   }
 
+  let lastSave: Promise<unknown> = Promise.resolve();
+  async function save(given: Partial<Settings>): Promise<void> {
+    // The note about the minutes is not a setting to choose: the carry-over opens it and
+    // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
+    const patch = { ...given };
+    delete patch.minutesNotice;
+    const before = await settings();
+    // A screen may save the whole object: only what changed is a choice.
+    for (const k of Object.keys(patch) as (keyof Settings)[])
+      if (patch[k] === before[k]) delete patch[k];
+    // English from AI is for texts added from the moment it is turned on.
+    const since =
+      patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
+    const lay = <T extends Partial<Settings>>(over: T): T => {
+      const next = { ...over, ...patch, ...since };
+      if ("translationSource" in patch && !since) delete next.translationSourceSince;
+      return next;
+    };
+    // Secrets never go into the append-only (later: synced) event log.
+    if ("ankiKey" in patch) {
+      try {
+        if (patch.ankiKey) platform.storage.setItem(ANKI_KEY_STORAGE, patch.ankiKey);
+        else platform.storage.removeItem(ANKI_KEY_STORAGE);
+      } catch {
+        // storage full or blocked: the key lasts for this session only
+      }
+    }
+    const own = KEYS_050.filter((k) => k in patch);
+    if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
+    const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
+    if (Object.keys(patch).some((k) => !isOwn(k))) {
+      // Laid over what is in the data now: a sync may have brought other settings since `before`.
+      const persisted = Object.fromEntries(
+        Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
+      );
+      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+    }
+    // What a sync or another save brought meanwhile stays: only this change is laid over it.
+    if (cache) cache = lay(cache);
+    if ("newWords" in patch || "lang" in patch) changed();
+  }
+
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
   const connection = async (): Promise<LanguageConnection> => {
     const s = await settings();
@@ -322,27 +371,31 @@ export function createLiveSettings({
     }
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
+    const demo = standsAloneAt(url);
     const theirs =
-      noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+      noOwnLanguageServer || demo || url === DEFAULT_SETTINGS.nlpUrl
+        ? await languageServer?.()
+        : null;
     if (theirs)
       return {
         where: "paired",
         url: theirs.url,
         fetch: withBearer(theirs.fetch ?? platform.fetch, theirs.url, theirs.token),
       };
+    // The browser app has no language server of its own: nothing is asked, and that is not a
+    // fault to report. Nor has a phone that isn't connected to a server.
+    const none = noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl;
     const fetch =
-      noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl
+      demo || none
         ? ((() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof globalThis.fetch)
         : platform.fetch;
-    // The browser app has no language server of its own: that is not a fault to report.
-    if (DEMO_SITE && url === DEFAULT_NLP_URL) return { where: "alone", url, fetch };
-    if (noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl)
-      return { where: "none", url, fetch };
+    if (demo) return { where: "alone", url, fetch };
+    if (none) return { where: "none", url, fetch };
     const here = serverLanguageServer !== undefined || url === DEFAULT_SETTINGS.nlpUrl;
     return { where: here ? "here" : "own", url, fetch };
   };
 
-  /** The browser app with no server: requests still go out, a missing server is not reported. */
+  /** The browser app with no server: nothing is asked, a missing server is not reported. */
   const alone = async () => (await connection()).where === "alone";
 
   /** One server's `/health`, or why it could not be asked. */
@@ -534,45 +587,12 @@ export function createLiveSettings({
 
     languageHealth,
 
-    async saveSettings(given: Partial<Settings>): Promise<void> {
-      // The note about the minutes is not a setting to choose: the carry-over opens it and
-      // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
-      const patch = { ...given };
-      delete patch.minutesNotice;
-      const before = await settings();
-      // A screen may save the whole object: only what changed is a choice.
-      for (const k of Object.keys(patch) as (keyof Settings)[])
-        if (patch[k] === before[k]) delete patch[k];
-      // English from AI is for texts added from the moment it is turned on.
-      const since =
-        patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
-      const lay = <T extends Partial<Settings>>(over: T): T => {
-        const next = { ...over, ...patch, ...since };
-        if ("translationSource" in patch && !since) delete next.translationSourceSince;
-        return next;
-      };
-      // Secrets never go into the append-only (later: synced) event log.
-      if ("ankiKey" in patch) {
-        try {
-          if (patch.ankiKey) platform.storage.setItem(ANKI_KEY_STORAGE, patch.ankiKey);
-          else platform.storage.removeItem(ANKI_KEY_STORAGE);
-        } catch {
-          // storage full or blocked: the key lasts for this session only
-        }
-      }
-      const own = KEYS_050.filter((k) => k in patch);
-      if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
-      const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
-      if (Object.keys(patch).some((k) => !isOwn(k))) {
-        // Laid over what is in the data now: a sync may have brought other settings since `before`.
-        const persisted = Object.fromEntries(
-          Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
-        );
-        await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
-      }
-      // What a sync or another save brought meanwhile stays: only this change is laid over it.
-      if (cache) cache = lay(cache);
-      if ("newWords" in patch || "lang" in patch) changed();
+    saveSettings(given: Partial<Settings>): Promise<void> {
+      // One after another: two parts of a page save at once when it is left, and each lays its
+      // change over what the other wrote.
+      const saving = lastSave.then(() => save(given));
+      lastSave = saving.catch(() => undefined);
+      return saving;
     },
 
     async ankiStatus(): Promise<AnkiStatus> {

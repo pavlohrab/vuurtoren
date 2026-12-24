@@ -53,9 +53,10 @@ export interface SyncStatus {
   paired: string | null;
   /**
    * The paired server held no sync data when this device connected (a new server, or after
-   * Start new sync): Set up offers Start syncing from this device first.
+   * Start new sync): Set up offers Start syncing from this device first. Null when the server
+   * could not be read then.
    */
-  pairedEmpty: boolean;
+  pairedEmpty: boolean | null;
   /** The place in use, or null when sync is off. */
   place: {
     kind: SyncPlace["kind"];
@@ -64,6 +65,8 @@ export interface SyncStatus {
     computer?: boolean;
     /** That computer's certificate SHA-256 (hex): only its own code moves the phone. */
     pinned?: string;
+    /** This device was connected with a pairing code. */
+    code?: boolean;
   } | null;
   /** This device's name, shown on the others. */
   deviceName: string;
@@ -76,6 +79,13 @@ export interface SyncStatus {
    * `error`, not stored.
    */
   unreachable?: boolean;
+  /** Since when `error` stands (ms), as far as this device knows. */
+  errorSince?: number | null;
+  /**
+   * A backup was restored here, and the place does not take the restored device: its connection
+   * belongs to the device from before. Connecting again ends it.
+   */
+  restored?: boolean;
   /** This device does not have its sync key: the passphrase or recovery key brings it back. */
   needsKey: boolean;
   /**

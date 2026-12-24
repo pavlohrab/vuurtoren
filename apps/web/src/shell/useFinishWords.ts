@@ -6,7 +6,7 @@
 import { useToast } from "@app/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { plural, savedBefore } from "../format.js";
+import { mergedText } from "../importText.js";
 import type { AppServices } from "../services/types.js";
 
 /** The language server of the desktop app takes a moment to start. */
@@ -26,10 +26,7 @@ export function useFinishWords(
       try {
         const r = await services.finishWords();
         // Also after the cleanup: it is returned only once.
-        if (r.backup)
-          toast(
-            `Vuurtoren joined ${plural(r.backup.words, "word")} that you had twice. ${savedBefore(r.backup.file)}`,
-          );
+        if (r.backup) toast(mergedText(r.backup.words, r.backup.file));
         if (r.done || r.merged) await qc.invalidateQueries();
         if (r.waiting && first && !gone) timer = window.setTimeout(() => void run(false), AGAIN_MS);
       } catch (e) {

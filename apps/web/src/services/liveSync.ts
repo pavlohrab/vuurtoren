@@ -62,8 +62,9 @@ import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./
 import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
 import { GRAMMAR_VERSION } from "./liveGrammar.js";
+import { SYNC_KEY } from "./restored.js";
 
-const STORAGE_KEY = "vuurtoren.sync";
+const STORAGE_KEY = SYNC_KEY;
 /**
  * The server connected with a pairing code, until sync is set up with it: its address, the name
  * this device paired with, and whether the server held no sync data then.
@@ -143,6 +144,13 @@ interface Saved {
   deviceName: string;
   last: SyncStatus["last"];
   error: string | null;
+  /** Since when `error` stands (ms); the same reason again keeps it. */
+  errorSince?: number;
+  /**
+   * A backup was restored here (`markRestored`), and "refused" once the place turned the restored
+   * device away (`SyncStatus.restored`). Only Your devices reads it.
+   */
+  restored?: "marked" | "refused";
   /** The key store had no key for this place. */
   needsKey?: boolean;
   devices: SyncStatus["devices"];
@@ -446,7 +454,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       places: [...places],
       scan: !!deps.scanQr,
       paired: pairing?.url ?? null,
-      pairedEmpty: pairing?.empty ?? false,
+      pairedEmpty: pairing ? (pairing.empty ?? null) : false,
       place: s
         ? {
             kind: s.place.kind,
@@ -454,6 +462,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(s.place.kind === "server" && s.place.pinned
               ? { computer: true, pinned: s.place.pinned }
               : {}),
+            ...(s.place.kind === "server" && s.place.kept && !s.place.typed ? { code: true } : {}),
           }
         : null,
       deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),
@@ -467,6 +476,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
+      ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
+      ...(s?.restored === "refused" ? { restored: true } : {}),
     };
   }
 
@@ -529,6 +540,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
       received = r.received;
       const kept: Saved = { ...saved };
       delete kept.stopped;
+      delete kept.errorSince;
+      delete kept.restored;
       const next: Saved = {
         ...kept,
         last: { at: now(), sent: filled + r.sent, received: r.received },
@@ -552,7 +565,15 @@ export function createLiveSync(deps: LiveSyncDeps) {
       startSkipsWait = (caught as { startSkipsWait?: boolean }).startSkipsWait === true;
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
-      const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
+      const error = messageOf(e);
+      const next: Saved = {
+        ...saved,
+        error,
+        ...(stopped ? { stopped } : {}),
+        ...(saved.restored && isForbidden(caught) ? { restored: "refused" as const } : {}),
+      };
+      // An error kept by 0.4.10 has no time, and gets none: it began before now.
+      if (saved.error !== error) next.errorSince = now();
       // The place did not say again that its data is another: it is only out of reach for now.
       if (!stopped && saved.stopped === "otherData") delete next.stopped;
       save(next);
@@ -972,8 +993,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
         if (pendingLink === handling) spend(handling);
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
-          // starts it. Unknown when the check fails: joining stays the first choice.
-          let empty = false;
+          // starts it. Unknown when the check fails: the first visit still offers joining.
+          let empty: boolean | undefined;
           try {
             // Your computer answers only with its certificate pinned.
             const place: SyncPlace = {
@@ -988,7 +1009,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Ignored here: setting up reads the server again (`connect`) and shows the error.
           }
           if (repairing) write(null);
-          writePaired({ url: paired.url, name, empty });
+          writePaired({ url: paired.url, name, ...(empty === undefined ? {} : { empty }) });
           return status(null);
         }
         // "Connect a phone": the computer handed over the key, so the phone joins at once.

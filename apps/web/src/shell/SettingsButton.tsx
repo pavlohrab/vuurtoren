@@ -17,7 +17,7 @@ export function SettingsButton({
   return (
     <Link
       to="/settings"
-      search={{ section: go.section }}
+      search={{ section: go.section, ...(go.fold ? { fold: go.fold } : {}) }}
       onClick={onGo}
       className={`k-btn ${primary ? "k-btn--primary" : "k-btn--secondary"} k-btn--sm`}
     >

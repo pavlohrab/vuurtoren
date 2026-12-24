@@ -3548,7 +3548,7 @@ describe("a phone paired with its computer", () => {
       settings: async () => DEFAULT_SETTINGS,
       // The phone's own language calls: there is none.
       nlp: async () => {
-        throw new Error("no language server on this phone");
+        throw new Error("no language server on this device");
       },
       importNlp,
       learner: createLearnerCache(repo, lang),
@@ -3863,7 +3863,7 @@ describe("a phone paired with its computer", () => {
     const client = new NlpClient({
       url: "/nlp",
       fetch: (() =>
-        Promise.reject(new Error("no language server on this phone"))) as typeof globalThis.fetch,
+        Promise.reject(new Error("no language server on this device"))) as typeof globalThis.fetch,
     });
     const scanner = {
       available: vi.fn(async () => ({ ok: true as const })),

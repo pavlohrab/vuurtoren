@@ -75,7 +75,7 @@ function DegradedList({
             <span>{e.message}</span>
             <span className="degraded-meta">
               since {time(e.since)}
-              {e.detail ? ` · ${e.detail}` : ""}
+              {e.detail ? `, ${e.detail}` : ""}
             </span>
           </li>
         ))}

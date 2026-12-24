@@ -13,6 +13,9 @@ import { readLocalJSON, writeLocalJSON } from "./storage/local.js";
  */
 export const SUPPORT_URL = "https://vuurtoren.app/#why";
 
+/** What Vuurtoren keeps and sends, on the website. */
+export const PRIVACY_URL = "https://vuurtoren.app/privacy";
+
 /** Openings of the app from one ask to the next. */
 const ASK_EVERY = 10;
 

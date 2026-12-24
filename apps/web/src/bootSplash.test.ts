@@ -142,6 +142,40 @@ describe("leaving", () => {
   });
 });
 
+describe("bootLit", () => {
+  /** The light of a long start is at `opacity` of its way down and up. */
+  const waiting = (opacity: string) => {
+    const beam = document.querySelector<HTMLElement>(".boot-beam")!;
+    beam.style.opacity = opacity;
+    const cancel = vi.fn(() => (beam.style.opacity = "0.8"));
+    beam.getAnimations = () => [{ animationName: "boot-wait", cancel } as unknown as Animation];
+    return cancel;
+  };
+
+  it("the light comes up again before the intro takes over", async () => {
+    const cancel = waiting("0.3");
+    const { bootLit } = await splash();
+    const lit = vi.fn();
+    void bootLit().then(lit);
+    await advance(249);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(moving).toEqual(["boot-beam"]);
+    expect(lit).not.toHaveBeenCalled();
+    await advance(1);
+    expect(lit).toHaveBeenCalledOnce();
+  });
+  it("a light that is still full stays, and nothing waits", async () => {
+    const cancel = waiting("0.8");
+    const { bootLit } = await splash();
+    const lit = vi.fn();
+    void bootLit().then(lit);
+    await advance(0);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(moving).toEqual([]);
+    expect(lit).toHaveBeenCalledOnce();
+  });
+});
+
 describe("bootDrawn and bootAge", () => {
   const drawnAt = async (o?: { finish?: boolean }) => {
     const { bootDrawn, finishBoot } = await splash();

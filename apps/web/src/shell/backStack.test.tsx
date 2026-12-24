@@ -183,6 +183,63 @@ describe("the More sheet", () => {
     expect(nav.toTab).toHaveBeenCalledWith("/");
   });
 
+  it("the Settings list goes back to where the person came from", () => {
+    const nav = { toTab: vi.fn(), exit: vi.fn(), up: vi.fn(), cameFrom: vi.fn(() => true) };
+    expect(systemBack({ pathname: "/settings", search: {} }, nav)).toBe("up");
+    expect(nav.cameFrom).toHaveBeenCalledTimes(1);
+    // Opened first of all, it has nowhere to go back to: the tab's start.
+    nav.cameFrom.mockReturnValue(false);
+    expect(systemBack({ pathname: "/settings", search: {} }, nav)).toBe("tab");
+    expect(nav.toTab).toHaveBeenCalledWith("/");
+    // No other page walks through the pages before it.
+    expect(systemBack({ pathname: "/exam", search: {} }, nav)).toBe("tab");
+    expect(nav.cameFrom).toHaveBeenCalledTimes(2);
+  });
+
+  it("Android's Back: a page to the list, the list to Library, where Settings was opened", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
+    render(<App services={services} history={history} />);
+    await screen.findAllByRole("link");
+    const router = {
+      history,
+      navigate: async (o: { to: string }) => history.replace(o.to),
+    } as unknown as Parameters<typeof routerBackNav>[0];
+    const press = () => {
+      const { pathname, search } = new URL(history.location.href, "http://app");
+      const at = { pathname, search: Object.fromEntries(new URLSearchParams(search)) };
+      act(() => void systemBack(at, routerBackNav(router, vi.fn())));
+    };
+    act(() => history.push("/settings"));
+    act(() => history.push("/settings?section=data"));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/settings"));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/library"));
+  });
+
+  it("Android's Back on a tablet: past the pages of Settings opened in between, to Library", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
+    render(<App services={services} history={history} />);
+    await screen.findAllByRole("link");
+    const router = {
+      history,
+      navigate: async (o: { to: string }) => history.replace(o.to),
+    } as unknown as Parameters<typeof routerBackNav>[0];
+    const press = () => {
+      const { pathname, search } = new URL(history.location.href, "http://app");
+      const at = { pathname, search: Object.fromEntries(new URLSearchParams(search)) };
+      act(() => void systemBack(at, routerBackNav(router, vi.fn())));
+    };
+    for (const to of ["/settings", "/settings?section=reading", "/settings?section=data"])
+      act(() => history.push(to));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/settings"));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/library"));
+  });
+
   it("knows the level above each page", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });

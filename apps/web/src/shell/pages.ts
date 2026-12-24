@@ -36,6 +36,7 @@ export const MOVED: readonly string[] = [
   "/words/sort",
   "/progress",
   "/route",
+  "/settings",
 ];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */

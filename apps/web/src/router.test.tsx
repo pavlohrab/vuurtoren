@@ -101,6 +101,8 @@ describe("Back", () => {
     ["/settings", "/"],
     ["/library", "out"],
     ["/", "out"],
+    ["/intro", "out"],
+    ["/intro?from=settings", "/settings"],
   ])("from %s leads to %s", (from, to) => {
     expect(back(from)).toBe(to);
   });

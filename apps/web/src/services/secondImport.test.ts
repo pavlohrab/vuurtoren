@@ -25,6 +25,7 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { summaryText } from "../screens/settings/cards/imported.js";
 
 const DAY = 86_400_000;
 afterEach(async () => {
@@ -339,5 +340,108 @@ describe("a card of today's list that was answered in Anki today", () => {
     const first = (await kit.services.today())!;
     expect(first.plan.steps.flatMap((s) => s.items)).toEqual(["c:2"]);
     expect((await kit.services.today())!.progress).toEqual(first.progress);
+  });
+});
+
+describe("what a second import says (texts 22 to 25)", () => {
+  const file = (change: (notes: ReturnType<typeof collection>["notes"]) => void = () => {}) => {
+    const col = collection({ kat: 3, hond: 2, huis: 0 });
+    change(col.notes);
+    return deckFile(col);
+  };
+  const answeredInAnki =
+    (...days: number[]) =>
+    (notes: ReturnType<typeof collection>["notes"]) => {
+      notes[0]!.since = days.map((d) => ({ at: NOW + d * DAY, ease: 3 }));
+      notes[0]!.interval = 30;
+    };
+  const onHold =
+    (...which: number[]) =>
+    (notes: ReturnType<typeof collection>["notes"]) => {
+      for (const i of which) notes[i]!.suspended = true;
+    };
+  /** `first` imported, and then `later` ten days after it. */
+  const twice = async (first: File, later: File) => {
+    const s = await setup({ mode: "native" });
+    await importFile(s, first);
+    s.tick(10 * DAY);
+    return { s, said: summaryText(await importFile(s, later)) };
+  };
+  const ALL = "You already have all 3 cards of this file.";
+
+  it("nothing new", async () => {
+    const same = await file();
+    expect((await twice(same, same)).said).toBe(ALL);
+  });
+
+  it.each([
+    [[1, 9], "They got 2 new reviews from Anki."],
+    [[1], "They got 1 new review from Anki."],
+  ])("only reviews are new, on days %j", async (days, got) => {
+    const later = await file(answeredInAnki(...days));
+    const { s, said } = await twice(await file(), later);
+    expect(said).toBe(`${ALL} ${got}`);
+    // The same file once more brings none.
+    expect(summaryText(await importFile(s, later))).toBe(ALL);
+  });
+
+  it("some were there", async () => {
+    const first = await deckFile(collection({ kat: 3, hond: 2 }));
+    const { said } = await twice(first, await file(answeredInAnki(1, 9)));
+    expect(said).toContain("You already had 2 of these cards. They got 2 new reviews from Anki.");
+  });
+
+  it.each([
+    [[0], "1 card is suspended in Anki, so Vuurtoren suspended it too."],
+    [[0, 1], "2 cards are suspended in Anki, so Vuurtoren suspended them too."],
+  ])("on hold: %j, and back again", async (which, held) => {
+    const s = await setup({ anki: collection({ kat: 3, hond: 2, huis: 0 }), mode: "native" });
+    await s.live.moveFromAnki();
+    onHold(...which)(s.anki.col.notes);
+    s.tick(10 * DAY);
+    expect(summaryText(await s.live.moveFromAnki())).toBe(`${ALL} ${held}`);
+    expect(summaryText(await s.live.moveFromAnki())).toBe(ALL);
+    for (const n of s.anki.col.notes) n.suspended = false;
+    s.tick(10 * DAY);
+    const back =
+      which.length === 1
+        ? "1 card is no longer suspended in Anki, so it comes back in Vuurtoren too."
+        : "2 cards are no longer suspended in Anki, so they come back in Vuurtoren too.";
+    expect(summaryText(await s.live.moveFromAnki())).toBe(`${ALL} ${back}`);
+  });
+
+  it("a change of the date by hand in Anki is no review", async () => {
+    const later = await file((notes) => {
+      notes[0]!.since = [
+        { at: NOW + DAY, ease: 0 },
+        { at: NOW + 2 * DAY, ease: 3 },
+      ];
+    });
+    expect((await twice(await file(), later)).said).toBe(`${ALL} They got 1 new review from Anki.`);
+  });
+
+  it("two together: new reviews and a card on hold", async () => {
+    const later = await file((notes) => {
+      answeredInAnki(1)(notes);
+      onHold(1)(notes);
+    });
+    expect((await twice(await file(), later)).said).toBe(
+      `${ALL} They got 1 new review from Anki. 1 card is suspended in Anki, so Vuurtoren suspended it too.`,
+    );
+  });
+
+  it("an import that stops says nothing, and the next run counts what it wrote", async () => {
+    const later = await file(answeredInAnki(1));
+    const s = await setup({ mode: "native" });
+    await importFile(s, await file());
+    s.tick(10 * DAY);
+    s.failAfter(0);
+    await expect(importFile(s, later)).rejects.toThrow();
+    s.failAfter(Infinity);
+    // Nothing of the stopped run was stored, so the cards that were here are named as such.
+    const done = await importFile(s, later);
+    expect(done).toMatchObject({ newReviews: 1, onHold: 0, back: 0 });
+    expect(summaryText(done)).toBe(`${ALL} They got 1 new review from Anki.`);
+    expect(summaryText(await importFile(s, later))).toBe(ALL);
   });
 });

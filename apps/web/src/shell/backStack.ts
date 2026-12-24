@@ -4,7 +4,8 @@
  * level up (a Settings section to the Settings list, a grammar topic to Grammar, a course unit
  * to its course), from a page with no level above to the start of the current tab (Today,
  * Library, Words or Practice; everything under More counts as Today), and from a tab's start it
- * leaves the app. Back never walks through the pages visited before.
+ * leaves the app. Back never walks through the pages visited before, but for the list of Settings,
+ * which goes back to the page it was opened from.
  *
  * Overlays of the app say so with `useBackClose` while they are open; the last one opened is on
  * top. Dialogs, popovers and menus of `@app/ui` (Radix) are found in the page and closed with
@@ -15,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
 import { isRightAfterLesson, practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
-import { backTransition } from "./viewTransition.js";
+import { backTransition, previousHref, stepsToLeave } from "./viewTransition.js";
 
 type Close = () => void;
 
@@ -148,12 +149,13 @@ export function tabRoot(pathname: string, search: Record<string, unknown> = {}):
   return /^\/(words|review|practice)(\/|$)/.test(pathname) ? "/words" : "/";
 }
 
-/** Pages Back leaves the app from: a tab's start, and the welcome steps. */
+/** Pages Back leaves the app from: a tab's start, the intro and the welcome steps. */
 function isRoot(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/library" ||
     pathname === "/words" ||
+    pathname === "/intro" ||
     pathname.startsWith("/welcome")
   );
 }
@@ -164,6 +166,7 @@ export function levelUp(
   search: Record<string, unknown> = {},
 ): { to: string; search?: Record<string, unknown> } | null {
   if (pathname === "/settings" && search.section) return { to: "/settings" };
+  if (pathname === "/intro" && search.from === "settings") return { to: "/settings" };
   const parts = pathname.split("/").filter(Boolean);
   const [area, id, sub] = parts;
   if (area === "grammar" && id) {
@@ -203,6 +206,8 @@ export function systemBack(
     toTab(root: TabRoot): void;
     exit(): void;
     up?(to: { to: string; search?: Record<string, unknown> }): void;
+    /** Back to the page before this one; false when the app opened here. */
+    cameFrom?(): boolean;
   },
 ): BackResult {
   const { pathname, search } =
@@ -213,6 +218,8 @@ export function systemBack(
     nav.up(up);
     return "up";
   }
+  // The list of Settings opens from anywhere, and goes back there.
+  if (pathname === "/settings" && nav.cameFrom?.()) return "up";
   if (!isRoot(pathname)) {
     nav.toTab(tabRoot(pathname, search));
     return "tab";
@@ -226,14 +233,26 @@ export function systemBack(
  * no history of its own) and slides back.
  */
 export function routerBackNav(
-  router: Pick<AnyRouter, "navigate">,
+  router: Pick<AnyRouter, "navigate"> & { history?: AnyRouter["history"] },
   exit: () => void,
 ): Parameters<typeof systemBack>[1] {
   const viewTransition = backTransition();
+  const before = router.history ? previousHref(router.history) : undefined;
   return {
     toTab: (to) => void router.navigate({ to, replace: true, viewTransition }),
-    up: ({ to, search }) =>
-      void router.navigate({ to, ...(search ? { search } : {}), replace: true, viewTransition }),
+    up: ({ to, search }) => {
+      // The list is the entry before: a replace would leave it there twice, and its own Back
+      // would then lead to itself.
+      if (to === "/settings" && before === to) return router.history?.back();
+      void router.navigate({ to, ...(search ? { search } : {}), replace: true, viewTransition });
+    },
+    cameFrom: () => {
+      // On a tablet the pages of Settings stand between the list and the page it was opened from.
+      const steps = router.history ? stepsToLeave(router.history, "/settings") : undefined;
+      if (!router.history || !steps) return false;
+      router.history.go(-steps);
+      return true;
+    },
     exit,
   };
 }

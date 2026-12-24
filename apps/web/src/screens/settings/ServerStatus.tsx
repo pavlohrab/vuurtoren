@@ -1,10 +1,11 @@
 /**
- * Settings → Data → Advanced → Server status: what a self-hoster checks first when something is off.
+ * Settings → Your devices → Advanced → Server status: what a self-hoster checks first when something is off.
  * Everything is asked from this browser (so Anki's row is the real answer for this device):
  * the open health endpoint of the language server (`<nlp>/health`), the data counters, the
  * AnkiConnect status. scripts/doctor.sh does the same from a shell.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 import { Button, useToast } from "@app/ui";
 import { formatBytes } from "../../format.js";
@@ -44,6 +45,26 @@ interface Row {
   value: string;
   /** Only in the copied status (for a bug report), not on the screen. */
   copyOnly?: boolean;
+  /** Under "Technical details", not among the three rows. */
+  folded?: boolean;
+  /** What the copied status says where it has more than the screen. */
+  copied?: string;
+}
+
+function StatusList({ rows }: { rows: Row[] }) {
+  return (
+    <dl className="server-status-list">
+      {rows.map((r) => (
+        <div key={r.label} className="server-status-row" data-tone={r.tone}>
+          <dt>
+            <span className="server-status-dot" aria-hidden />
+            {r.label}
+          </dt>
+          <dd>{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** The status rows, newest answers first. */
@@ -85,27 +106,24 @@ export function ServerStatus() {
     retry: false,
   });
 
-  const rows: Row[] = [{ label: "Vuurtoren", tone: "ok", value: `${appVersionLabel()} · beta` }];
+  const rows: Row[] = [{ label: "Vuurtoren", tone: "ok", value: `${appVersionLabel()}, beta` }];
 
   if (demo || !data) {
     rows.push({ label: "Your data", tone: "warn", value: "Demo data: nothing is stored." });
   } else {
-    const size = info.data
-      ? ` · ${formatBytes(info.data.sizeBytes)}, ${info.data.eventCount.toLocaleString()} events`
-      : "";
-    rows.push(
-      data.mode !== "browser"
-        ? {
-            label: "Your data",
-            tone: "ok",
-            value: `${data.file?.path ?? (data.mode === "phone" ? "On this phone" : "On this computer")}${size}`,
-          }
-        : {
-            label: "Your data",
-            tone: data.persistent && data.persisted !== false ? "ok" : "warn",
-            value: `In this browser${data.persistent ? "" : ", in memory only (not saved)"}${size}`,
-          },
-    );
+    const size = info.data ? `, ${formatBytes(info.data.sizeBytes)}` : "";
+    const events = info.data ? `, ${info.data.eventCount.toLocaleString("en")} events` : "";
+    const where =
+      data.mode === "browser"
+        ? `In this browser${data.persistent ? "" : ", in memory only (not saved)"}`
+        : (data.file?.path ?? (data.mode === "phone" ? "On this phone" : "On this computer"));
+    const lost = data.mode === "browser" && (!data.persistent || data.persisted === false);
+    rows.push({
+      label: "Your data",
+      tone: lost ? "warn" : "ok",
+      value: `${where}${size}`,
+      copied: `${where}${size}${events}`,
+    });
   }
 
   // The server the calls use; with a synced server, this computer's own is asked apart.
@@ -208,18 +226,18 @@ export function ServerStatus() {
         ].filter(Boolean);
         // Where texts are analysed: this computer, or a server at an address.
         const down = h.where === "server" && "error" in h;
-        const where = `${isLocal(nlp) ? "On this computer" : `At ${hostOf(nlp)}`}${
-          down ? ` · ${hostOf(h.url)} can't be reached` : ""
-        }`;
+        const where = [
+          isLocal(nlp) ? "On this computer" : `At ${hostOf(nlp)}`,
+          `version ${detailHealth.version}`,
+          ...(down ? [`${hostOf(h.url)} can't be reached`] : []),
+          said.length ? said.join("; ") : "all data present",
+        ].join(", ");
+        const fallback = h.where === "server" && !down;
         rows.push({
-          label:
-            h.where === "server" && !down
-              ? "This computer's language server"
-              : "Texts are analyzed",
+          label: fallback ? "This computer's language server" : "Texts are analyzed",
+          folded: fallback,
           tone: installing.length ? "pending" : said.length || failed.length ? "warn" : "ok",
-          value: `${where} · version ${detailHealth.version}, ${
-            said.length ? said.join("; ") : "all data present"
-          }${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
+          value: `${where}${failed.length ? ` (data pack ${failed.map(([k]) => k).join(", ")} failed)` : ""}`,
         });
         rows.push({ label: "Address", tone: "ok", value: nlp, copyOnly: true });
         if (updates.length)
@@ -240,6 +258,7 @@ export function ServerStatus() {
         if (detailHealth.data && "syntaxdot" in detailHealth.data)
           rows.push({
             label: "Sentence structure",
+            folded: true,
             tone: detailHealth.syntaxdotError ? "warn" : "ok",
             value: detailHealth.data.syntaxdot
               ? detailHealth.syntaxdotError
@@ -251,11 +270,13 @@ export function ServerStatus() {
     }
   }
 
-  if (anki.isPending) rows.push({ label: "Anki", tone: "pending", value: "Checking…" });
+  if (anki.isPending)
+    rows.push({ label: "Anki", tone: "pending", value: "Checking…", folded: true });
   else {
     const s = anki.data;
     rows.push({
       label: "Anki",
+      folded: true,
       tone: s?.connected ? "ok" : "warn",
       value: s?.connected
         ? `Reachable from this browser${s.version ? `, AnkiConnect ${s.version}` : ""}`
@@ -265,9 +286,10 @@ export function ServerStatus() {
 
   rows.push(
     window.isSecureContext
-      ? { label: "Secure context", tone: "ok", value: "Yes (https or localhost)" }
+      ? { label: "Secure context", folded: true, tone: "ok", value: "Yes (https or localhost)" }
       : {
           label: "Secure context",
+          folded: true,
           tone: "error",
           value: "No: plain http on another address; storage and Anki may fail",
         },
@@ -279,7 +301,7 @@ export function ServerStatus() {
     void qc.invalidateQueries({ queryKey: ["anki-status"] });
   };
   const copy = async () => {
-    const text = rows.map((r) => `${r.label}: ${r.value}`).join("\n");
+    const text = rows.map((r) => `${r.label}: ${r.copied ?? r.value}`).join("\n");
     try {
       await navigator.clipboard.writeText(`${text}\nBrowser: ${navigator.userAgent}\n`);
       toast("Status copied");
@@ -290,30 +312,25 @@ export function ServerStatus() {
 
   return (
     <section className="server-status" aria-labelledby="server-status-h">
-      <div className="server-status-head">
-        <h3 id="server-status-h">Server status</h3>
-        <div className="server-status-actions">
-          <Button size="sm" variant="ghost" onClick={recheck}>
-            Check again
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => void copy()}>
-            Copy
-          </Button>
+      <h3 id="server-status-h">Server status</h3>
+      <StatusList rows={rows.filter((r) => !r.copyOnly && !r.folded)} />
+      <details className="k-disclosure settings-fold">
+        <summary>
+          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+          Technical details
+        </summary>
+        <div className="k-disclosure-body">
+          <StatusList rows={rows.filter((r) => !r.copyOnly && r.folded)} />
+          <div className="server-status-actions">
+            <Button size="sm" variant="ghost" onClick={recheck}>
+              Check again
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void copy()}>
+              Copy
+            </Button>
+          </div>
         </div>
-      </div>
-      <dl className="server-status-list">
-        {rows
-          .filter((r) => !r.copyOnly)
-          .map((r) => (
-            <div key={r.label} className="server-status-row" data-tone={r.tone}>
-              <dt>
-                <span className="server-status-dot" aria-hidden />
-                {r.label}
-              </dt>
-              <dd>{r.value}</dd>
-            </div>
-          ))}
-      </dl>
+      </details>
       {!demo && nlp && mine && detailHealth?.data?.["syntaxdot"] === false ? (
         <SyntaxDotDownload
           nlp={nlp}

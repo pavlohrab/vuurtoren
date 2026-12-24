@@ -308,7 +308,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       try {
         const { bytes, fileName } = await services.exportPackage([]);
         // A name of its own, apart from an export of the same day.
-        const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-joining-");
+        const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-merge-");
         deps.saveBackup(bytes, name);
         return name;
       } catch (e) {
@@ -366,8 +366,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
       // Anki's own trained parameters until Vuurtoren tunes on the history.
       events.push({ type: "FsrsParamsSet", lang, params: imp.fsrsParams, reviews: 0 });
     }
+    const held = answers ? await holds(lang) : null;
     // In one write: a stop leaves all of the import here, or nothing of it.
     if (events.length) await repo.appendAll(events);
+    // Before the words are joined, which can change cards too.
+    const brought = await broughtBack(lang, events, held);
     const added = Math.max(0, (await repo.nativeStats(lang)).cards - before);
     const { done, merged } = await wordsIn.all(lang, {
       kept,
@@ -384,8 +387,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
       media: imp.media,
       skippedMedia: imp.skippedMedia,
       ...backup,
-      // The cards of a run that stopped belong to this one.
-      alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
+      // The cards of a run that stopped belong to this one. An import is stored whole or not at all,
+      // so when this run stored something, that run had not.
+      alreadyHad: again && !answers && added === 0 ? 0 : Math.max(0, imp.cards - added),
+      ...brought,
       merged,
       changed: !here || answers || added > 0 || done > 0 || merged > 0,
       ...(await outcome(
@@ -393,6 +398,33 @@ export function createLiveNative(deps: LiveNativeDeps) {
         imp.events.flatMap((e) => e.notes.map((n) => n.id)),
       )),
     };
+  }
+
+  /** Each card here, and whether it is on hold. */
+  async function holds(lang: string): Promise<Map<number, boolean>> {
+    const col = await repo.nativeCollection(lang, [], { reviews: false });
+    return new Map(col.cards.map((c) => [c.id, c.suspended ?? false]));
+  }
+
+  /** What an import brought to the cards that were here; `held` is their hold before it. */
+  async function broughtBack(
+    lang: string,
+    events: readonly AppEvent[],
+    held: ReadonlyMap<number, boolean> | null,
+  ) {
+    // A change by hand in Anki (rating 0) is no review.
+    const newReviews = events
+      .flatMap((e) => (e.type === "NativeReviewsAdded" ? e.reviews : []))
+      .filter((r) => r.rating !== 0).length;
+    let onHold = 0;
+    let back = 0;
+    if (held)
+      for (const [id, now_] of await holds(lang)) {
+        const was = held.get(id);
+        if (was === false && now_) onHold++;
+        if (was === true && !now_) back++;
+      }
+    return { newReviews, onHold, back };
   }
 
   /** The last event of a move: where the route starts, and that the words live here. */

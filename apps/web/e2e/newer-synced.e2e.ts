@@ -62,7 +62,7 @@ async function setUpSync(page: Page): Promise<void> {
   await page.getByLabel("Passphrase", { exact: true }).fill("lange zinnen lezen");
   await page.getByRole("button", { name: "Start syncing" }).click();
   await page.getByRole("button", { name: "I have saved it" }).click({ timeout: 40_000 });
-  await expect(page.getByRole("heading", { name: "Sync is on" })).toBeVisible();
+  await expect(page.getByText("In sync", { exact: true })).toBeVisible();
 }
 
 async function newerAppSynced(page: Page): Promise<void> {
@@ -143,13 +143,13 @@ for (const [device, width, height] of [
       await page.screenshot({ path: info.outputPath(`read-${device}-${theme}.png`) });
 
       await page.goto("/settings?section=sync");
-      const line = page.getByText(NEWER);
+      const line = page.locator(".k-noteline", { hasText: NEWER });
       await expect(line).toBeVisible({ timeout: 40_000 });
       await clear(
         page,
         line,
         line.locator("xpath=preceding-sibling::*[1]"),
-        line.locator("xpath=following-sibling::*[1]"),
+        line.locator("xpath=following::ul[1]"),
       );
       await line.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`settings-${device}-${theme}.png`) });

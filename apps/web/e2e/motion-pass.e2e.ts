@@ -140,7 +140,7 @@ for (const w of WIDTHS) {
       await finishAll(page);
     };
     if (w === 412) {
-      // All settings: shown on phones, where a section is its own page.
+      // Settings: shown on phones, where a page stands alone.
       await page.goto("/settings?section=words&demo");
       await goBack(page.locator(".settings-back"), `b2-back-${w}`);
     }

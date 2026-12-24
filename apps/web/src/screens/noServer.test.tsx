@@ -70,7 +70,7 @@ describe("the browser app without a server", () => {
   });
 
   it("Settings says the same next to the language server address", async () => {
-    setup("/settings?section=data");
+    setup("/settings?section=devices");
     const user = userEvent.setup();
     await user.click(await screen.findByText("Advanced"));
     await screen.findByLabelText("Language server address");
@@ -78,7 +78,7 @@ describe("the browser app without a server", () => {
   });
 
   it("with a server address set, Settings does not say it", async () => {
-    setup("/settings?section=data", "https://my.server/nlp");
+    setup("/settings?section=devices", "https://my.server/nlp");
     const user = userEvent.setup();
     await user.click(await screen.findByText("Advanced"));
     await screen.findByLabelText("Language server address");
@@ -121,7 +121,7 @@ describe("the browser app without a server", () => {
     }) as unknown as typeof fetch;
     vi.stubGlobal("fetch", down);
     try {
-      setup("/settings?section=data", "/nlp");
+      setup("/settings?section=devices", "/nlp");
       await screen.findByText("Advanced").then((el) => userEvent.setup().click(el));
       await screen.findByText("Vuurtoren");
       await new Promise((r) => setTimeout(r, 100));

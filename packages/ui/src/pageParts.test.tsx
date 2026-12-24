@@ -163,6 +163,12 @@ describe("RowLink", () => {
 });
 
 describe("RowLink, its other forms", () => {
+  it("has the long arrow, and in Settings the small angle", () => {
+    const { container, rerender } = render(<RowLink label="Talk" onOpen={() => {}} />);
+    expect(container.querySelector(".k-row-go")).toHaveClass("lucide-arrow-right");
+    rerender(<RowLink label="Reading" go="angle" onOpen={() => {}} />);
+    expect(container.querySelector(".k-row-go")).toHaveClass("lucide-chevron-right");
+  });
   it("can be a link of the app", () => {
     render(<RowLink label="40 to practice today" end="Open Today" link={<a href="/" />} />);
     const row = screen.getByRole("link", { name: /to practice today.*Open Today/ });

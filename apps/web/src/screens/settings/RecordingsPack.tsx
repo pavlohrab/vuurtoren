@@ -10,7 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { clipId, wordClipText } from "@app/anki";
-import { Button } from "@app/ui";
+import { Button, SettingRow } from "@app/ui";
 import { browserPlayer, say } from "../../audio/play.js";
 import { formatBytes } from "../../format.js";
 import { currentDevice } from "../../platform/index.js";
@@ -26,6 +26,8 @@ function onMobileData(): boolean {
   const c = (navigator as Navigator & { connection?: { type?: string } }).connection;
   return c?.type === "cellular";
 }
+
+const ABOUT = "The recorded words, sentences and stories, in both voices.";
 
 /** The word the test says: a starter word with a recording in both voices. */
 const TEST_WORD = { word: "fiets", article: "de" };
@@ -51,7 +53,7 @@ export function VoiceTest({ rate }: { rate: number }) {
     }
   };
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="stack" style={{ gap: 6, marginTop: 12 }}>
       <div className="row">
         <Button onClick={() => void test()} disabled={busy}>
           Test the voice
@@ -126,6 +128,8 @@ export function RecordingsPack({
     started.current = true;
     install.mutate();
   }, [autoStart, missing, dictReady, mobileOk, install]);
+  // The first start keeps its own look; Settings shows a row.
+  const welcome = ask || autoStart;
   if (!pack || !status.data || dismissed) return null;
   const s = status.data;
   const size = formatBytes(s.download || s.bytes);
@@ -134,16 +138,28 @@ export function RecordingsPack({
   const waitingForWifi = readLocal(MOBILE_DATA_KEY) !== "1" && onMobileData();
   return (
     <section className="stack" aria-labelledby="audio-pack-h" style={{ gap: 8 }}>
-      <h4 className="settings-h4" id="audio-pack-h">
-        {ask && !s.installed && !busy
-          ? "Download recordings of the words?"
-          : "Recordings on this phone"}
-      </h4>
+      {welcome ? (
+        <h4 className="settings-h4" id="audio-pack-h">
+          {ask && !s.installed && !busy
+            ? "Download recordings of the words?"
+            : "Recordings on this phone"}
+        </h4>
+      ) : (
+        <SettingRow
+          label={<span id="audio-pack-h">Recordings on this phone</span>}
+          control={
+            s.installed ? <span className="k-hint">Installed ({formatBytes(s.bytes)})</span> : null
+          }
+          line={s.installed || busy ? ABOUT : null}
+        />
+      )}
       {s.installed ? (
         <>
-          <p className="k-hint" style={{ margin: 0 }}>
-            The recordings are on this phone ({formatBytes(s.bytes)}).
-          </p>
+          {welcome ? (
+            <p className="k-hint" style={{ margin: 0 }}>
+              The recordings are on this phone ({formatBytes(s.bytes)}).
+            </p>
+          ) : null}
           <div className="row">
             <Button variant="ghost" onClick={() => remove.mutate()} disabled={remove.isPending}>
               Remove the recordings
@@ -167,9 +183,7 @@ export function RecordingsPack({
       ) : (
         <>
           <p className="k-hint" style={{ margin: 0 }}>
-            {ask
-              ? `${size}, best on Wi-Fi.`
-              : "The recorded words, sentences and stories, in both voices."}
+            {ask ? `${size}, best on Wi-Fi.` : ABOUT}
           </p>
           {install.isError ? (
             <p className="error-text" role="alert" style={{ margin: 0 }}>

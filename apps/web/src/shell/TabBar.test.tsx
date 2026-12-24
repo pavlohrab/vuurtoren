@@ -34,6 +34,23 @@ afterEach(() => {
 });
 
 describe("the phone's tab bar", () => {
+  it("More has no Talk without an AI provider", async () => {
+    phone();
+    const services = demo();
+    const status = await services.aiStatus();
+    services.aiStatus = async () => ({ ...status, configured: false });
+    renderApp("/library", services);
+    await main();
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const sheet = within(screen.getByRole("dialog", { name: "More" }));
+    expect(sheet.getByRole("link", { name: "Settings" })).toBeVisible();
+    // The answer about the provider has come by then.
+    await act(async () => {
+      await new Promise((ok) => setTimeout(ok, 50));
+    });
+    expect(sheet.queryByRole("link", { name: "Talk" })).toBeNull();
+  });
+
   it("five tabs, one dot", async () => {
     phone();
     renderApp("/library", demo({ day: "normal" }));
@@ -89,7 +106,7 @@ describe("the phone's tab bar", () => {
     },
   );
 
-  it("a phone still reaches the sync line, the theme and the tour", async () => {
+  it("More holds five places, and on a phone the sync line under them", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     phone();
     const services = demo({ day: "normal" });
@@ -98,35 +115,42 @@ describe("the phone's tab bar", () => {
     act(() => noteSync(0));
     await userEvent.click(await screen.findByRole("button", { name: "More" }));
     const sheet = screen.getByRole("dialog", { name: "More" });
-    for (const name of [
-      /Synced/,
-      /theme/i,
-      "Show the tour",
-      "Support",
-      "Feedback",
-      "Progress",
-      "Command menu",
-    ])
-      expect(sheet).toHaveTextContent(name);
+    const rows = () =>
+      within(sheet)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent!.trim());
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        "Grammar",
+        "Exam",
+        "Courses Beta",
+        "Talk",
+        "Settings",
+        "Command menu",
+      ]),
+    );
+    const under = within(sheet).getByText(/Synced/);
+    const settings = within(sheet).getByRole("link", { name: "Settings" });
+    expect(settings.compareDocumentPosition(under) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(within(sheet).getByRole("link", { name: "Grammar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
     vi.unstubAllEnvs();
   });
 
-  it("More lists the mock's places first, and Progress remembers where it was opened", async () => {
+  it("the More tab's name says how many answers are new", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    localStorage.setItem(
+      "vuurtoren.feedback.replies",
+      JSON.stringify([
+        { report: "r-1", text: "One", at: 1 },
+        { report: "r-1", text: "Two", at: 2 },
+      ]),
+    );
     phone();
     renderApp("/library", demo({ day: "normal" }));
-    await userEvent.click(await screen.findByRole("button", { name: "More" }));
-    const sheet = screen.getByRole("dialog", { name: "More" });
-    const rows = within(sheet)
-      .getAllByRole("listitem")
-      .map((li) => li.textContent!.trim());
-    expect(rows.slice(0, 3)).toEqual(["Grammar", "Exam", "Courses Beta"]);
-    expect(rows.indexOf("Settings")).toBeLessThan(rows.indexOf("Progress"));
-    expect(within(sheet).getByRole("link", { name: "Progress" })).toHaveAttribute(
-      "href",
-      "/progress?from=more",
-    );
-    await userEvent.click(within(sheet).getByRole("link", { name: "Grammar" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
+    expect(await screen.findByRole("button", { name: /More.*2 new/ })).toBeVisible();
+    localStorage.removeItem("vuurtoren.feedback.replies");
+    vi.unstubAllEnvs();
   });
 
   it("a tap on the tab of the page you are on closes More", async () => {
