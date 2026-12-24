@@ -44,11 +44,13 @@
     calc(8px + var(--reader-card, 0px))
   );
 }
-/* At the card's peek; pulled up, above its foot, or the toast would leave the screen. */
-:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"]) {
+/* At the card's peek; pulled up, above its foot, or the toast would leave the screen. Set on the
+   toasts only: on the root it is inherited, and every word of the text got its style again. */
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"]) .k-toast-viewport {
   --reader-card: min(401px, 50dvh);
 }
-:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"][data-size="full"]) {
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"][data-size="full"])
+  .k-toast-viewport {
   --reader-card: calc(180px + var(--safe-bottom, 0px));
 }
 /* The choices of a note sit a finger apart. */

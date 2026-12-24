@@ -761,6 +761,15 @@ describe("the drag sheet", () => {
     expect(springs.at(-1)).toMatchObject({ from: 650, to: FULL - PEEK });
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+  it("a finger on it gives it its layers before the first move, and lets them go", async () => {
+    await opened(WITH_PEEK);
+    expect(sheet()).not.toHaveAttribute("data-held");
+    fire(handle(), "pointerDown", 0);
+    expect(sheet()).toHaveAttribute("data-held");
+    expect(sheet()).not.toHaveAttribute("data-moving");
+    fire(handle(), "pointerUp", 0);
+    expect(sheet()).not.toHaveAttribute("data-held");
+  });
   it.each(["pointercancel", "lostpointercapture", "blur"])(
     "a lost pointer (%s) sends it back to its rest",
     async (how) => {
