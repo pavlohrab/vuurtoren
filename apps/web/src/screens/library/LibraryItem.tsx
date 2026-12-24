@@ -10,7 +10,6 @@ import { readingState } from "./shelving.js";
 import { minutesLeft, readingWpm } from "../../textPages.js";
 import { useCanAddTexts } from "../../platform/canAddTexts.js";
 import { useLongPress } from "../../platform/useLongPress.js";
-import { plural } from "../../format.js";
 
 /** MIME type of a dragged cover from Your texts (JSON array of text ids). */
 export const DRAG_TYPE = "application/x-vuurtoren-texts";
