@@ -54,7 +54,9 @@ const counts = async (known: number, learning: number, due: number, practiced = 
   const overview = await base.reviewOverview();
   page({
     words: async (o) =>
-      rows.filter((r) => (!o?.keys || o.keys.includes(r.key)) && (!o?.state || r.state === o.state)),
+      rows.filter(
+        (r) => (!o?.keys || o.keys.includes(r.key)) && (!o?.state || r.state === o.state),
+      ),
     wordRungs: async () =>
       rows
         .slice(0, known)
