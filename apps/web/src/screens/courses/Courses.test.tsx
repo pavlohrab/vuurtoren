@@ -455,6 +455,32 @@ describe("Courses", () => {
     );
   });
 
+  it("makes a course of web pages, one unit for each address", async () => {
+    const { user, services, history } = setup("/courses/import");
+    const importCourse = vi.spyOn(services, "importCourse");
+    await user.click(await screen.findByRole("button", { name: "Web pages" }));
+    const field = screen.getByLabelText("Web pages, one address per line");
+    const read = screen.getByRole("button", { name: "Read the pages" });
+    expect(read).toBeDisabled();
+    expect(screen.getByText("Each page becomes one unit, in this order.")).toBeVisible();
+    // Nothing is sent for a line that is no address.
+    await user.type(field, "nos.nl");
+    await user.click(read);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Paste the addresses of the web pages, one per line.",
+    );
+    expect(importCourse).not.toHaveBeenCalled();
+    await user.clear(field);
+    await user.type(field, "https://a.nl/een{enter}https://a.nl/twee");
+    await user.click(read);
+    expect(importCourse).toHaveBeenCalledWith(
+      { kind: "url", urls: ["https://a.nl/een", "https://a.nl/twee"], title: "Web course" },
+      expect.any(Function),
+    );
+    expect(await screen.findByRole("region", { name: "Pages of the book" })).toBeVisible();
+    expect(history.location.pathname).toBe("/courses/import");
+  });
+
   it("shows the way to add a course while there is none", async () => {
     const { user, history } = setup("/courses", { courseList: async () => [] });
     expect(
