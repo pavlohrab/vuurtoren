@@ -52,6 +52,7 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { markFoundLevel } from "./stories.js";
 import { nodeSqlite } from "./wordsInTestKit.js";
 
 const DAY = 86_400_000;
@@ -1425,6 +1426,25 @@ describe("the start level of someone who brings words (S39)", () => {
     });
     await saveFoundStart();
     expect(profile().starterFrom).toBe(2);
+  });
+
+  it("a found level is known as one until the learner says a level", async () => {
+    const found = () => localStorage.getItem("vuurtoren.foundLevel");
+    markFoundLevel(null);
+    const moved = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(moved.live);
+    expect(found()).toBe("A1");
+    await know(1000);
+    await importDeck(moved.live);
+    expect(found()).toBe("A2");
+    // The same level, now said in Settings.
+    await moved.live.setStarterFrom(3);
+    expect(found()).toBeNull();
+    await repo!.close();
+    const read = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await read.saveFoundStart();
+    expect(found()).toBe("A1");
+    markFoundLevel(null);
   });
 
   it("an import never lowers the level the learner gave", async () => {

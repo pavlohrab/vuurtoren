@@ -466,6 +466,9 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
 
 export const START_LEVEL_KEY = "vuurtoren.startLevel";
 
+/** The start level the app found by itself on this device, until the learner says one. */
+const FOUND_LEVEL_KEY = "vuurtoren.foundLevel";
+
 /** The start level of the synced profile, as it was last read or saved. */
 let profileStart: StoryLevel | null = null;
 const listeners = new Set<() => void>();
@@ -485,14 +488,21 @@ export function startLevelHere(): StoryLevel | null {
 /** The start level of the profile, which every device has, else the one of this device. */
 export const readStartLevel = (): StoryLevel | null => profileStart ?? startLevelHere();
 
-/** Draws again when the start level changes. */
+/** Remember that the app found this start level, or with null that the learner said one. */
+export function markFoundLevel(level: StoryLevel | null): void {
+  if (level === readLocal(FOUND_LEVEL_KEY)) return;
+  writeLocal(FOUND_LEVEL_KEY, level);
+  for (const l of listeners) l();
+}
+
+/** Draws again when the start level changes, or who gave it. */
 export const useStartLevelChanges = (): unknown =>
   useSyncExternalStore(
     (changed) => {
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    readStartLevel,
+    () => `${readStartLevel()} ${readLocal(FOUND_LEVEL_KEY)}`,
   );
 
 /** Remember the level the check found: Start reading and Read begin there. */
@@ -515,10 +525,11 @@ export function firstStoryFor(level: StoryLevel, covers: readonly StoryCover[]):
 
 /**
  * The level the shelf starts at: the learner's, or the start level when it is higher. Until a story
- * is opened the start level holds as it is, since the first visit promises stories of it.
+ * is opened a level that was said holds as it is, since the first visit promises stories of it.
  */
 function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): StoryLevel {
-  if (start && covers.every((c) => c.textId === null) && covers.some((c) => c.level === start))
+  const said = start !== null && start !== readLocal(FOUND_LEVEL_KEY);
+  if (said && covers.every((c) => c.textId === null) && covers.some((c) => c.level === start))
     return start;
   const mine = learnerStoryLevel(covers);
   return start && STORY_LEVELS.indexOf(start) > STORY_LEVELS.indexOf(mine) ? start : mine;

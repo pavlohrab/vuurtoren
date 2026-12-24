@@ -18,6 +18,7 @@ import {
   shelfCovers,
   storyCovers,
   storyEnglish,
+  markFoundLevel,
   readStartLevel,
   storyRows,
   writeStartLevel,
@@ -165,6 +166,21 @@ describe("stories", () => {
       { id: "t1", sourceRef: "story:easy" },
     ]);
     expect(nextStory(read, "A2")?.slug).toBe("hard");
+  });
+
+  it("a level the app found holds nothing back: the words known count", () => {
+    const easy = story({ slug: "easy", level: "A2", content: "Sam slaapt." });
+    const hard = story({ slug: "hard", level: "B1", content: "Sam slaapt niet." });
+    const covers = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), []);
+    markFoundLevel("A2");
+    expect(storyToStart(covers, "A2")?.slug).toBe("hard");
+    expect(storyRows(covers, "A2")[0]?.level).toBe("B1");
+    // It is still where someone who knows fewer words begins.
+    expect(storyToStart(storyCovers([easy, hard], known(), []), "A2")?.slug).toBe("easy");
+    // Another level was said since, here or on another device.
+    expect(storyToStart(storyCovers([easy, hard], known("slapen"), []), "B1")?.slug).toBe("hard");
+    markFoundLevel(null);
+    expect(storyToStart(covers, "A2")?.slug).toBe("easy");
   });
 
   it("bundles every level, with one English line per Dutch sentence", async () => {

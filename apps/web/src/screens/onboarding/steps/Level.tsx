@@ -11,6 +11,7 @@ import { firstLevelOf } from "../../../services/startStop.js";
 import {
   START_LEVEL_KEY,
   type StoryLevel,
+  markFoundLevel,
   readStartLevel,
   startLevelHere,
   writeStartLevel,
@@ -51,6 +52,7 @@ export function Level({
     },
     onSuccess: async (_, level) => {
       writeStartLevel(level);
+      markFoundLevel(null);
       set({ level });
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       next();
