@@ -7,6 +7,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSite } from "./build-pages.mjs";
+import { PAGES } from "./src/pages.mjs";
+import { unseen } from "./src/seen.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "..", "apps", "web", "package.json"));
@@ -43,8 +45,25 @@ async function open(t, path, options = {}) {
 const text = (page, selector) => page.locator(selector).textContent();
 const press = async (page, target) => {
   await target.focus();
+  // A key also works on what stands outside the window, where no visitor finds it.
+  const { left, right, width } = await target.evaluate((e) => e.getBoundingClientRect().toJSON());
+  const wide = page.viewportSize().width;
+  assert.ok(width > 0 && left >= 0 && right <= wide, `${target} stands outside the window`);
   await page.keyboard.press("Enter");
 };
+
+test("every section, title and exercise stands inside the page and has a size", async (t) => {
+  const found = [];
+  for (const width of [412, 1440]) {
+    const { page } = await open(t, "404.html", { viewport: { width, height: 900 } });
+    for (const { file } of PAGES) {
+      await page.goto(HOST + file);
+      for (const problem of await page.evaluate(unseen))
+        found.push(`${file} @ ${width}: ${problem}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
 
 test("a word of the first screen opens its card, and Learn can be undone", async (t) => {
   const { page } = await open(t, "index.html");
