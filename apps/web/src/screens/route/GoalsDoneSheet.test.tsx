@@ -202,13 +202,20 @@ describe("it waits", () => {
 
 describe("the lighthouse", () => {
   const lights = () => document.querySelectorAll("[data-lighting]").length;
+  const lit = () => document.querySelectorAll('.cm-tower[data-look="lit"]').length;
 
-  it("lights once", async () => {
+  it("lights once, after the sheet is closed and not under it", async () => {
     const services = await reached();
     renderApp("/route", services);
     await sheet();
+    await new Promise((r) => setTimeout(r, 400));
+    expect(lit()).toBe(1);
+    expect(lights()).toBe(0);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(lights()).toBe(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.querySelector("[data-lighting]")).toHaveAttribute("data-look", "lit");
-    expect(lights()).toBe(1);
+    expect(lit()).toBe(2);
     cleanup();
     renderApp("/route", services);
     await screen.findByRole("list", { name: "Your route" });
@@ -222,7 +229,7 @@ describe("the lighthouse", () => {
     await userEvent.keyboard("{Escape}");
     act(() => history.push("/route"));
     await screen.findByRole("list", { name: "Your route" });
-    expect(lights()).toBe(1);
+    await waitFor(() => expect(lights()).toBe(1));
     await none();
     act(() => history.push("/"));
     await screen.findByRole("heading", { level: 1, name: "Today" });

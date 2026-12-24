@@ -2,7 +2,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { routeTimeText, STOP_NAMES, STOPS, type StopLevel } from "@app/core";
-import { CoastMap, NoticeLine, PageHead, Skeleton } from "@app/ui";
+import { CoastMap, NoticeLine, PageHead, Skeleton, useMotion } from "@app/ui";
 import "@app/ui/coast-map.css";
 import { useFeel } from "../../practice/feel.js";
 import type { RouteView } from "../../services/types.js";
@@ -89,7 +89,7 @@ export function RoutePage() {
   const q = useRoute();
   const movement = useFeel().movement;
   const route = q.data;
-  const lighting = useLighting(route);
+  const { lighting, waits } = useLighting(route, useMotion(movement));
   const end = route ? routeReached(route.state) : false;
   return (
     <div className="page route" data-look="0.5">
@@ -110,7 +110,11 @@ export function RoutePage() {
         <div className="route-cols">
           <div className="route-map" role="img" aria-label="Your route along the coast">
             <CoastMap
-              stops={stopsOf(route).map((s) => ({ ...s, name: STOP_NAMES[s.stop] }))}
+              stops={stopsOf(route).map((s) => ({
+                ...s,
+                name: STOP_NAMES[s.stop],
+                look: s.stop === waits ? "past" : s.look,
+              }))}
               at={atOf(route)}
               end={end}
               lighting={lighting}
