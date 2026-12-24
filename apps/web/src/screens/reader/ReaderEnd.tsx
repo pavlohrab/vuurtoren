@@ -51,19 +51,33 @@ export function useBookFocus(page: RefObject<HTMLElement | null>, on: boolean) {
   }, [page, on]);
 }
 
-/** Each tapped word of the text once. */
-const tappedOf = (pageTaps: ReadonlyMap<number, readonly string[]>) => [
-  ...new Set([...pageTaps.values()].flat()),
-];
+/**
+ * Each tapped word of the text once, without those that are ignored now: a lesson leaves them out.
+ * A name has the same label in the plan and is no ignored word.
+ */
+function tappedOf(
+  pageTaps: ReadonlyMap<number, readonly string[]>,
+  { plans, tokens }: Pick<ReadingView, "plans" | "tokens">,
+): string[] {
+  const tapped = new Set([...pageTaps.values()].flat());
+  if (!tapped.size) return [];
+  const names = new Set(tokens.flatMap((t) => (t.is_propn || t.is_num || t.unlisted ? [t.i] : [])));
+  for (const plan of plans)
+    for (const t of plan.tokens)
+      if (t.label === "ignored" && t.key && !names.has(t.i)) tapped.delete(t.key);
+  return [...tapped];
+}
 
 /** The end of the text has a button for the words that were tapped. */
-export const offersPractice = (pageTaps: ReadonlyMap<number, readonly string[]>) =>
-  tappedOf(pageTaps).length >= PRACTICE_FROM;
+export const offersPractice = (
+  pageTaps: ReadonlyMap<number, readonly string[]>,
+  data: ReadingView,
+) => tappedOf(pageTaps, data).length >= PRACTICE_FROM;
 
 /** The finish screen. */
 export function ReaderFinish({
   textId,
-  text,
+  data,
   book,
   known,
   pageTaps,
@@ -72,7 +86,7 @@ export function ReaderFinish({
   onReadAgain,
 }: {
   textId: string;
-  text: ReadingView["text"];
+  data: ReadingView;
   book: boolean;
   /** The whole text's share of known words that the ⋯ menu has, in percent. */
   known: number;
@@ -81,6 +95,7 @@ export function ReaderFinish({
   daySaid: () => void;
   onReadAgain: () => void;
 }) {
+  const { text } = data;
   return (
     <TextComplete
       textId={textId}
@@ -89,7 +104,7 @@ export function ReaderFinish({
       sourceRef={text.sourceRef}
       share={known}
       sidebar={<SidebarButton />}
-      tapped={tappedOf(pageTaps)}
+      tapped={tappedOf(pageTaps, data)}
       countedAtOpen={countedAtOpen}
       onDaySaid={daySaid}
       // In Book the credit waits for the end: under the book it took the pages' room.
@@ -105,6 +120,7 @@ export function ReaderEnd({
   sourceRef,
   book,
   pageTaps,
+  data,
   finishing,
   onFinish,
 }: {
@@ -113,11 +129,12 @@ export function ReaderEnd({
   book: boolean;
   /** The words tapped, by page. */
   pageTaps: ReadonlyMap<number, readonly string[]>;
+  data: ReadingView;
   finishing: boolean;
   onFinish: () => void;
 }) {
   // The words to practice at the end: all of the text's taps.
-  const endTaps = tappedOf(pageTaps);
+  const endTaps = tappedOf(pageTaps, data);
   return (
     <>
       {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the
