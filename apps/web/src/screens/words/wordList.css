@@ -59,8 +59,11 @@
   align-self: start;
   margin-top: 2px;
 }
-:root [data-look="0.5"] .wl .k-state--learning {
+/* One tone for Learning on the whole page, also on the card beside or over it. */
+:root:has(.wp) .k-chip.k-state--learning {
+  border-style: solid;
   border-color: var(--learn);
+  color: var(--ink-muted);
 }
 .wl-pick {
   grid-template-columns: auto minmax(0, 1fr) auto;

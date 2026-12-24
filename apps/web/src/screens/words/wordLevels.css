@@ -109,7 +109,7 @@ button.lv-band,
   background: var(--accent);
 }
 .lv-learning {
-  background: color-mix(in srgb, var(--known) 40%, transparent);
+  background: var(--learn);
 }
 .lv-band[aria-pressed="true"],
 .lv-text[aria-pressed="true"] {
