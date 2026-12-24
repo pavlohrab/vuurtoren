@@ -20,7 +20,7 @@
 .rd { --grain: url("img/paper-grain.webp"); }
 :root[data-theme="dark"] .rd, [data-rtheme="night"] { --grain: url("img/paper-grain-night.webp"); }
 [data-rtheme="paper"], [data-rtheme="sepia"] { --grain: url("img/paper-grain.webp"); }
-.rx, .rx [data-rtheme] { background: var(--bg) var(--grain); background-size: 256px 256px; }
+.rd, .rx, .rx [data-rtheme] { background: var(--bg) var(--grain); background-size: 256px 256px; }
 .rx-page { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
 /* ---------- The word marks of 0.4.7 (styles.css, .k-tok): a word to learn has the tint and a 2 px
@@ -266,8 +266,8 @@
 .rx-back--desk { flex: none; gap: 4px; padding: 0 8px; font: 400 13px/1 var(--font-ui); color: var(--ink-muted); }
 .rx-tt--desk { flex: 0 1 auto; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .rx-sp { flex: 1; }
-.rx-modes { margin-right: 8px; }
-.rx-modes button { padding: 0 12px; }
+.rx-modes { margin-right: 2px; }
+.rx-modes button { padding: 0 9px; }
 .rx-down--desk { padding: 4px 16px 4px 24px; }
 .rx-down--desk .rd-float { gap: 2px; }
 .rx-cols { flex: 1; min-height: 0; display: flex; position: relative; }
@@ -278,7 +278,11 @@
 .rx-wp .wc--side { flex: 1; min-height: 0; height: auto; }
 .rx-wp .wc--side .wc-foot { padding-bottom: 24px; }
 .rx-book { flex: 1; min-height: 0; position: relative; display: grid; grid-template-columns: repeat(2, minmax(300px, 1fr)); max-width: 980px; width: 100%; margin: 0 auto; padding: 26px 8px; background: var(--sheet) var(--grain); background-size: 256px 256px; box-shadow: inset 0 0 0 1px var(--tower), inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower); overflow: hidden; }
-.rx-book--one { grid-template-columns: minmax(300px, 640px); justify-content: center; }
+/* One page has no ruled frame: the text stands on the paper, as in BookPages (paper.css). */
+.rx-book--one { grid-template-columns: minmax(300px, 640px); justify-content: center; max-width: none; background: none; box-shadow: none; }
+/* In the narrower window the title has the room of the share that is known. */
+.app[data-icons] .rx-kn { display: none; }
+.rx-kn { flex: none; margin-left: 8px; font: 400 13px/1 var(--font-ui); color: var(--ink-muted); }
 .rx-pg { padding: 0 32px; min-width: 0; overflow: hidden; }
 /* The middle of a spread is shaded, as 0.4.7's BookPages fold (44 px), not ruled. */
 .rx-book:not(.rx-book--one)::after { content: ""; position: absolute; top: 6px; bottom: 6px; left: 50%; width: 44px; transform: translateX(-50%); pointer-events: none; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 6%, transparent) 45%, color-mix(in srgb, var(--ink) 10%, transparent) 50%, color-mix(in srgb, var(--ink) 6%, transparent) 55%, transparent); }

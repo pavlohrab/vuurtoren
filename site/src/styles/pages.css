@@ -2333,7 +2333,7 @@ html:has(#how:not([hidden])) {
 .v-shot .gt-prose ul {
   margin: 10px 0;
   padding-left: 20px;
-  list-style: disc;
+  list-style: none;
 }
 .v-shot .gt-prose li {
   margin-top: 4px;
@@ -2934,9 +2934,9 @@ html:has(#how:not([hidden])) {
 .v .v-crop--pc .view > .fb[data-fb="right"] {
   width: auto;
   padding: 18px 28px 24px;
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--success) 14%, var(--surface-2));
   border: 0 !important;
-  border-top: 1px solid var(--line-strong) !important;
+  border-top: 1px solid color-mix(in srgb, var(--success) 45%, var(--line-strong)) !important;
 }
 .v-crop--pc .fb[data-fb="right"] .k-btn {
   display: none;
