@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ImportInput } from "../../services/types.js";
+import type { StoryFields, StoryPreset } from "../StoryForm.js";
 
 /** What was typed or chosen on Add text. The careful tick is not kept: unticked at each visit. */
 export interface Draft {
@@ -9,6 +10,8 @@ export interface Draft {
   url: string;
   pdfFile: File | null;
   imageFile: File | null;
+  /** The story's form, with the topic page or unit it was opened from (null: untouched). */
+  story: { preset: StoryPreset; fields: StoryFields } | null;
   /** The share and the ?url that have filled a field already. */
   sharedSeen: string | undefined;
   urlSeen: string | undefined;
@@ -20,6 +23,7 @@ const EMPTY: Draft = {
   url: "",
   pdfFile: null,
   imageFile: null,
+  story: null,
   sharedSeen: undefined,
   urlSeen: undefined,
 };
@@ -73,15 +77,22 @@ const keep = (typed: Typed) => {
 };
 const typedBefore = () => readTyped(STORES[0]!) ?? readTyped(STORES[1]!);
 
-/** The form on the screen, told when a text was added. */
-let open: ((added: Added) => void) | null = null;
+/** Changes the form on the screen, if there is one. */
+let open: ((change: (d: Draft) => Draft) => void) | null = null;
 
 let left: { entry: string | undefined; draft: Draft } | null = null;
 
+function change(f: (d: Draft) => Draft): void {
+  open?.(f);
+  if (left) left = { ...left, draft: f(left.draft) };
+}
+
+/** The story was written: its form is empty for the next one. */
+export const dropStory = () => change((d) => ({ ...d, story: null }));
+
 /** The text was added: nothing of it stays in the form, on the way back to it or in a store. */
 export function dropDraft(added: Added): void {
-  open?.(added);
-  if (left) left = { ...left, draft: without(left.draft, added) };
+  change((d) => without(d, added));
   // Each store by itself: localStorage may hold what is typed in another open tab.
   for (const store of STORES) {
     const typed = readTyped(store);
@@ -108,20 +119,20 @@ export function useDraft() {
     latest.current = draft;
   });
   useEffect(() => {
-    const taken = (added: Added) => {
-      latest.current = without(latest.current, added);
-      setDraft((d) => without(d, added));
+    const here = (f: (d: Draft) => Draft) => {
+      latest.current = f(latest.current);
+      setDraft(f);
     };
-    open = taken;
+    open = here;
     return () => {
-      if (open === taken) open = null;
+      if (open === here) open = null;
       left = { entry: entry.current, draft: latest.current };
     };
   }, []);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     latest.current = { ...latest.current, [key]: value };
     setDraft(latest.current);
-    keep(latest.current);
+    if (key === "title" || key === "content" || key === "url") keep(latest.current);
   };
   /** Fill fields while rendering (a share, a link in the address). */
   const fill = (fields: Partial<Draft>) => setDraft((d) => ({ ...d, ...fields }));

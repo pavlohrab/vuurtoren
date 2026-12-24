@@ -7,7 +7,7 @@ import { pct } from "../format.js";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
 import { Button, Input, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
@@ -124,39 +124,58 @@ const FRESH_SUGGESTED = 3;
 
 type Focus = "learning" | "unit" | "grammar";
 
-export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
+/** What is chosen and typed in the form; Add text keeps it while another tab is open. */
+export interface StoryFields {
+  topic: string;
+  length: StoryLength;
+  style: StoryStyle;
+  focus: Focus;
+  grammarId: string;
+  notes: string;
+  checkDutch: boolean;
+  /** Percentages of the story's words; known words are the rest. */
+  learning: number;
+  fresh: number;
+}
+
+/** The form as it opens from `preset`. */
+export const storyFields = (preset: StoryPreset): StoryFields => ({
+  topic: preset.topic ?? "",
+  length: "medium",
+  style: "story",
+  focus: preset.unit ? "unit" : preset.grammarTopic ? "grammar" : "learning",
+  grammarId: preset.grammarTopic ?? "",
+  notes: "",
+  // On by default: the extra call fixed real mistakes in nearly every story, from every model.
+  checkDutch: true,
+  learning: 15,
+  // A few per page; each is used twice or more (story.ts).
+  fresh: FRESH_SUGGESTED,
+});
+
+interface StoryFormProps {
+  preset: StoryPreset;
+  fields: StoryFields;
+  onFields: (next: Partial<StoryFields>) => void;
+  /** The story is saved. */
+  onWritten: () => void;
+}
+
+export function StoryForm({ preset, fields, onFields, onWritten }: StoryFormProps) {
   const services = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
-  const [length, setLength] = useState<StoryLength>("medium");
-  const [style, setStyle] = useState<StoryStyle>("story");
-  const [focus, setFocus] = useState<Focus>(
-    preset.unit ? "unit" : preset.grammarTopic ? "grammar" : "learning",
-  );
-  const [grammarId, setGrammarId] = useState(preset.grammarTopic ?? "");
-  const [topic, setTopic] = useState(preset.topic ?? "");
+  const { topic, length, style, focus, grammarId, notes, checkDutch, learning, fresh } = fields;
   // An empty topic lets the AI choose (one field, no switch).
   const ownTopic = topic.trim() !== "";
-  const [notes, setNotes] = useState("");
-  // Off until the comparison shows the extra call improves the Dutch. On by default: it fixed real
-  // mistakes in nearly every story, from every model.
-  const [checkDutch, setCheckDutch] = useState(true);
-  // Percentages of the story's words; known words are the rest.
-  const [learning, setLearning] = useState(15);
-  // New words: a few per page; each is used twice or more (story.ts).
-  const [fresh, setFresh] = useState(FRESH_SUGGESTED);
   const waits = useAIWaits();
   const progress = useSyncExternalStore(subscribeStep, () => writingStep);
   // Two linked sliders: moving one past the 50% cap takes the room from the other.
-  const setLearningPct = (v: number) => {
-    setLearning(v);
-    if (v + fresh > MIX_MAX) setFresh(MIX_MAX - v);
-  };
-  const setFreshPct = (v: number) => {
-    setFresh(v);
-    if (learning + v > MIX_MAX) setLearning(MIX_MAX - v);
-  };
+  const setLearningPct = (v: number) =>
+    onFields({ learning: v, fresh: Math.min(fresh, MIX_MAX - v) });
+  const setFreshPct = (v: number) =>
+    onFields({ fresh: v, learning: Math.min(learning, MIX_MAX - v) });
   const known = 100 - learning - fresh;
 
   const storyWords = STORY_WORDS[length];
@@ -210,6 +229,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         setWritingStep,
       ),
     onSuccess: async (r) => {
+      onWritten();
       await qc.invalidateQueries({ queryKey: ["texts"] });
       const open = () => void navigate({ to: "/read/$textId", params: { textId: r.textId } });
       const detail = r.missingTargets.length
@@ -247,6 +267,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
       : practiseWords.length
         ? `Words to practice: ${practiseWords.slice(0, 3).join(", ")}${practiseWords.length > 3 ? ` + ${practiseWords.length - 3} more` : ""}`
         : "Words to practice, grammar, notes";
+  const setFocus = (next: Focus) => onFields({ focus: next });
   const option = <T extends string>(value: T, current: T, set: (v: T) => void, label: string) => (
     <button
       key={value}
@@ -286,7 +307,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           value={topic}
           placeholder="Leave blank to let the AI choose."
           disabled={writing}
-          onChange={(e) => setTopic(e.target.value)}
+          onChange={(e) => onFields({ topic: e.target.value })}
         />
 
         <fieldset className="story-choice" disabled={writing}>
@@ -295,7 +316,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             aria-label="Format"
             items={STYLES}
             value={style}
-            onValueChange={(v) => setStyle(v as StoryStyle)}
+            onValueChange={(v) => onFields({ style: v as StoryStyle })}
           />
         </fieldset>
 
@@ -305,7 +326,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             aria-label="Length"
             items={LENGTHS}
             value={length}
-            onValueChange={(v) => setLength(v as StoryLength)}
+            onValueChange={(v) => onFields({ length: v as StoryLength })}
           />
           <p className="k-hint story-length-now">
             {LENGTHS[lengthAt]!.label}, about {STORY_WORDS[length].toLocaleString("en")} words
@@ -346,7 +367,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                     className="k-input"
                     value={grammarId}
                     disabled={writing}
-                    onChange={(e) => setGrammarId(e.target.value)}
+                    onChange={(e) => onFields({ grammarId: e.target.value })}
                   >
                     <option value="">Choose a topic</option>
                     {grammarTopics().map((t) => (
@@ -433,7 +454,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 value={notes}
                 placeholder="Make it funny, set it in Amsterdam, …"
                 disabled={writing}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => onFields({ notes: e.target.value })}
               />
             </label>
             {/* An editor reads the draft and fixes what reads wrong. */}
@@ -442,7 +463,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 type="checkbox"
                 checked={checkDutch}
                 disabled={writing}
-                onChange={(e) => setCheckDutch(e.target.checked)}
+                onChange={(e) => onFields({ checkDutch: e.target.checked })}
               />
               <span>
                 Check the Dutch

@@ -31,7 +31,7 @@ import {
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
-import { dropDraft, useDraft } from "./import/draft.js";
+import { dropDraft, dropStory, useDraft } from "./import/draft.js";
 import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
@@ -42,7 +42,7 @@ import { CAREFUL_DROPPED, CAREFUL_SKIPPED } from "../services/errors.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
 import { refreshTexts } from "../shell/useResumeImports.js";
-import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
+import { StoryForm, storyFields, useAIReady, type StoryPreset } from "./StoryForm.js";
 import { UpLink } from "../shell/UpLink.js";
 
 type Kind = "paste" | "url" | "pdf" | "image";
@@ -208,12 +208,15 @@ export function ImportScreen() {
   const tab: Tab =
     (asked === "image" && !photoTab) || (asked === "story" && !aiReady) ? "paste" : asked;
   const kind: Kind = tab === "story" ? "paste" : tab;
-  const setTab = (t: Tab) =>
+  const setTab = (t: Tab) => {
+    // The address loses what the story was opened from; the draft keeps it.
+    if (tab === "story") set("story", story);
     void navigate({
       to: "/import",
       search: t === "paste" ? {} : { tab: PARAM_OF[t] },
       replace: true,
     });
+  };
   const storyPreset: StoryPreset = {
     ...(search.topic ? { topic: search.topic } : {}),
     ...(search.grammar ? { grammarTopic: search.grammar } : {}),
@@ -240,6 +243,14 @@ export function ImportScreen() {
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
   const { draft, set, fill } = useDraft();
   const { title, content, url, pdfFile, imageFile } = draft;
+  // A link with another topic or unit starts a new story.
+  const samePreset =
+    Object.keys(storyPreset).length === 0 ||
+    JSON.stringify(draft.story?.preset) === JSON.stringify(storyPreset);
+  const story =
+    draft.story && samePreset
+      ? draft.story
+      : { preset: storyPreset, fields: storyFields(storyPreset) };
   const setImageFile = (f: File | null) => set("imageFile", f);
   // Shared from another app (Android): fill the link or the text in, for the learner to add.
   // Each share has its own id; it fills the fields once (state set while rendering, as React
@@ -801,7 +812,14 @@ export function ImportScreen() {
           />
           {tab === "story" ? (
             <div className="import-story">
-              <StoryForm key={JSON.stringify(storyPreset)} preset={storyPreset} />
+              <StoryForm
+                preset={story.preset}
+                fields={story.fields}
+                onFields={(next) =>
+                  set("story", { preset: story.preset, fields: { ...story.fields, ...next } })
+                }
+                onWritten={dropStory}
+              />
             </div>
           ) : (
             <form

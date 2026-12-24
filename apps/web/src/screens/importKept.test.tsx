@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
+import { createMockAI } from "../services/mockAI.js";
 import { createMockServices } from "../services/mock.js";
 import { CAREFUL_DROPPED } from "../services/errors.js";
 import type { OcrReviewDoc } from "../services/ocrReview.js";
@@ -289,4 +290,54 @@ describe("a text that was being prepared when Vuurtoren closed", () => {
       url: "https://b.nl",
     });
   });
+});
+
+describe("a story's topic, options and notes", () => {
+  const ai = () => createMockAI(() => Promise.resolve(), { configured: true });
+  const paste = async (user: User) => {
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    await screen.findByLabelText("Dutch text");
+    await user.click(screen.getByRole("tab", { name: "AI" }));
+  };
+
+  it("stay across the tabs, with the words of the unit it came from", async () => {
+    const { user } = setup("/import?tab=story&course=c1&unit=2", ai());
+    await user.type(await screen.findByLabelText("Topic (optional)"), "een lange reis");
+    await user.click(screen.getByRole("tab", { name: "Letter" }));
+    await user.click(screen.getByText("Story options"));
+    await user.type(screen.getByLabelText("Notes (optional)"), "grappig");
+    await user.click(screen.getByRole("checkbox", { name: /Check the Dutch/ }));
+    await paste(user);
+    expect(await screen.findByLabelText("Topic (optional)")).toHaveValue("een lange reis");
+    expect(screen.getByRole("tab", { name: "Letter" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByLabelText("Notes (optional)")).toHaveValue("grappig");
+    expect(screen.getByLabelText(/Check the Dutch/)).not.toBeChecked();
+    expect(screen.getByText("This unit's words")).toHaveAttribute("aria-pressed", "true");
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("lange reis");
+  });
+
+  it.each(["still open", "opened again meanwhile"])(
+    "are empty again once the story is written, with the form %s",
+    async (how) => {
+      let written!: () => void;
+      const mock = ai();
+      const { user, history } = setup("/import?tab=story", {
+        ...mock,
+        createStory: async (...args) => {
+          await new Promise<void>((r) => (written = r));
+          return mock.createStory(...args);
+        },
+      });
+      await user.type(await screen.findByLabelText("Topic (optional)"), "een lange reis");
+      await user.click(screen.getByRole("button", { name: /^Write/ }));
+      if (how !== "still open") await paste(user);
+      await act(async () => written());
+      if (how === "still open") {
+        await waitFor(() => expect(history.location.pathname).toMatch(/read/));
+        await waitFor(() => expect(screen.queryByLabelText("Topic (optional)")).toBeNull());
+        act(() => history.back());
+      }
+      await waitFor(() => expect(screen.getByLabelText("Topic (optional)")).toHaveValue(""));
+    },
+  );
 });
