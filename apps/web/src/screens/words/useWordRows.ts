@@ -188,7 +188,7 @@ export function useWordRows(params: WordsSearch): WordRows {
 type ListCounts = Omit<WordCounts, "decide" | "due">;
 
 /** How many words are known, learning and so on, counted from the rows that Words lists. */
-export const useListCounts = (on = true): ListCounts | undefined => useListCountsRead(on).counts;
+const useListCounts = (on = true): ListCounts | undefined => useListCountsRead(on).counts;
 
 /** `useListCounts`, and whether they are missing because the words can't be read. */
 export function useListCountsRead(on = true): { counts: ListCounts | undefined; failed: boolean } {
