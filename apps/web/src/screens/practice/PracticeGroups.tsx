@@ -27,9 +27,13 @@ export interface Failed {
 }
 
 /** The day, with Today's own number, as a row to Today. `view` undefined: not read yet. */
+/** Today has counted and found nothing to do that day. */
+export const nothingToday = (view: TodayView | undefined): boolean =>
+  !!view && !view.counting && !view.next && view.progress.total === 0;
+
 export function DayRow({ view, unseen }: { view: TodayView | undefined; unseen: boolean }) {
   // A day with nothing to do says what Today says that day.
-  const none = view && !view.counting && !view.next && view.progress.total === 0;
+  const none = nothingToday(view);
   const line = none ? "No exercises today" : view ? countLine(view) : null;
   return (
     <ul

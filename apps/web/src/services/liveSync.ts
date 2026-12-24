@@ -762,7 +762,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Without them the devices are called "A device" until they join again.
           }
         }
-        onProgress?.("Keeping the old sync data as a backup");
+        onProgress?.("Moving the earlier sync data aside");
         const backup = await store.archive();
         onProgress?.("Setting up sync");
         let started: Awaited<ReturnType<typeof connect>>;
@@ -787,8 +787,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (oldKey) await keys.save(oldKey.raw).catch(() => undefined);
           throw new Error(
             back
-              ? `Sync didn't start again (${messageOf(e)}). Your old sync data is back as it was.`
-              : `Sync didn't start again (${messageOf(e)}). Your old sync data is kept as ${backup ?? "it was"}.`,
+              ? `Sync didn't start again (${messageOf(e)}). Your earlier sync data is back as it was.`
+              : `Sync didn't start again (${messageOf(e)}). Your earlier sync data is kept as ${backup ?? "it was"}.`,
             { cause: e },
           );
         }

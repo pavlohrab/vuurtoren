@@ -173,7 +173,7 @@ export function Summary({
       emptyText ??
       (native
         ? "Nothing to practice yet. Read a text and start learning a few words."
-        : "Nothing to practice yet. Sync Anki (Cards and new words), or read a text and start learning a few words.");
+        : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
     return (
       <>
         <PageHeader title={emptyTitle} lede={lede} />
@@ -237,8 +237,8 @@ export function Summary({
       {answered.length > 0 && ms !== undefined ? <p className="ld-small">{minutes} min</p> : null}
       {skipped > 0 ? (
         <p className="ld-small">
-          {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped: no Dutch
-          voice is available in this browser.
+          {skipped} listening {skipped === 1 ? "exercise was" : "exercises were"} skipped, because
+          this device has no Dutch voice.
         </p>
       ) : null}
       <Ways

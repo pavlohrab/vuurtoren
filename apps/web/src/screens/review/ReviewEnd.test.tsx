@@ -75,7 +75,7 @@ describe("Review's ends", () => {
     const { user } = review(await cardsThen(3));
     await answerAll(user, 3);
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    expect(screen.getByText(/3 answers this session\./)).toBeVisible();
+    expect(screen.getByText(/3 answers in this review\./)).toBeVisible();
   });
 
   it("R40: with a missed card it is almost done, and says how many come back", async () => {

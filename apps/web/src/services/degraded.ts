@@ -7,7 +7,7 @@
  */
 
 import { type PlaceKind, placeName } from "@app/db";
-import { errorText, NO_LANGUAGE_SERVER_SAID, SCAN_AGAIN, withoutAddress } from "./errors.js";
+import { errorText, NO_LANGUAGE_SERVER_SAID, SCAN_AGAIN } from "./errors.js";
 import type { SyncStatus } from "./syncTypes.js";
 
 export type DegradedSource = "nlp" | "anki" | "ai" | "translate" | "sync";
@@ -39,13 +39,13 @@ function emit(next: readonly DegradedEntry[]): void {
 }
 
 /**
- * The line under a source's message. An AI provider's own words are not shown, only ours, and the
- * learner's own addresses are taken out of any other.
+ * The line under a source's message, only for an AI error and in our words. No other source has
+ * one: its error is technical, and the message above it says what is wrong.
  */
 function detailOf(source: DegradedSource, e: unknown): string | undefined {
   if (e === undefined) return undefined;
   if (source === "ai" || (e instanceof Error && e.name === "AIError")) return errorText(e);
-  return withoutAddress(e instanceof Error ? e.message : String(e), e);
+  return undefined;
 }
 
 /** Report that `source` works in a degraded way; repeated reports keep the first `since`. */
@@ -185,9 +185,13 @@ export const syncFailed = (
   kind: PlaceKind,
   stopped: SyncStatus["stopped"],
   error?: unknown,
+  restoredOn?: "this phone" | "this computer",
 ): string =>
   stopped
-    ? syncStopped(kind, stopped)
+    ? // Only a server or a computer is joined with a pairing code.
+      restoredOn && stopped !== "otherData" && (kind === "server" || kind === "computer")
+      ? `You restored a backup, so ${restoredOn} has to be connected again. Open Settings → Your devices, press Stop syncing, then connect ${restoredOn} again with a new pairing code.`
+      : syncStopped(kind, stopped)
     : unreachable(error)
       ? syncUnreachable(kind)
       : syncUnfinished(kind);
@@ -201,8 +205,9 @@ export function reportSyncFailed(
   error: unknown,
   stopped: SyncStatus["stopped"],
   now: number = Date.now(),
+  restoredOn?: "this phone" | "this computer",
 ): void {
-  const message = syncFailed(kind, stopped, error);
+  const message = syncFailed(kind, stopped, error, restoredOn);
   if (stopped) reportDegraded("sync", message, undefined, now, { stopped: true });
   else reportDegraded("sync", message, error, now);
 }

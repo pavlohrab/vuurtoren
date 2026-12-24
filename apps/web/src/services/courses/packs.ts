@@ -83,7 +83,8 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
     if (pack.mode === "structure") {
       const files = opts.files ?? [];
       const first = files[0];
-      if (!first) throw new Error("Choose your copy of the book: a structure pack has no text.");
+      if (!first)
+        throw new Error("Choose your own copy of the book, because this course pack has no text.");
       const kind = /\.(png|jpe?g|webp|tiff?)$/i.test(first.name) ? "images" : "pdf";
       const pages = await ocrPages(files, { title: pack.course.title, kind }, onProgress);
       const fp = compareFingerprints(pack, pages.length, pagesFingerprint(pages));

@@ -274,7 +274,7 @@ export async function proveComputer(
   );
   if (!fingerprint || proof !== want) {
     throw new Error(
-      "This is not the computer that shows this code, or the code is wrong. Show a new code on your computer and type it again.",
+      "This is not the computer that shows this code, or the code is wrong. Press Show a new QR code on your computer and type the new code.",
     );
   }
   return fingerprint.toLowerCase();

@@ -293,7 +293,7 @@ describe("Review", () => {
     expect(done).toEqual([500, 501]);
     expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 8 }, expect.anything());
     for (let i = 0; i < 8; i++) good();
-    expect(await screen.findByText(/^10 answers this session\./)).toBeVisible();
+    expect(await screen.findByText(/^10 answers in this review\./)).toBeVisible();
     expect(done).toEqual([500, 501, 502, 503, 504, 505, 506, 507, 508, 509]);
   });
 

@@ -2,6 +2,7 @@
  * Pieces shared by onboarding and Settings → Cards and new words: the language choice, the list of
  * decks Vuurtoren reads, and where new words go.
  */
+import { plural } from "../../format.js";
 import {
   type CourseDeckMode,
   type LanguageProfile,
@@ -130,9 +131,7 @@ export function DeckChecklist({
             label={<span dir="auto">{r.deck}</span>}
             line={
               <>
-                {r.noteCount !== undefined
-                  ? `${r.noteCount.toLocaleString("en")} notes`
-                  : "Not checked yet"}
+                {r.noteCount !== undefined ? plural(r.noteCount, "note") : "Not checked yet"}
                 {r.modelName ? `, ${r.modelName}` : ""}
                 {r.source.wordField ? `, word field “${r.source.wordField}”` : ""}
                 {r.suggested ? ", looks like Dutch vocabulary" : ""}

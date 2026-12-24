@@ -108,7 +108,7 @@ export const A2_EXAM: ExamInfo = {
   /** Short facts for the overview, in plain English. */
   facts: [
     "People under the Wet inburgering 2013 take the language parts at A2. Under the Wet inburgering 2021 the standard is B1; the gemeente can lower it to A2 after at least 600 hours of lessons.",
-    "Naturalisation currently asks for the A2 exam (or a higher diploma). The government plans to raise this to B1; no start date was set when we last checked.",
+    "Naturalization currently asks for the A2 exam (or a higher diploma). The government plans to raise this to B1; no start date was set when we last checked.",
     "Each part costs €50 (ONA €40). You book through Mijn Inburgering on inburgeren.nl with DigiD, and you may retake a part.",
     "Results of Lezen, Luisteren and KNM usually come within 8 weeks; Spreken and Schrijven A2 currently take up to 16 weeks.",
   ],

@@ -85,7 +85,7 @@ describe("empty states", () => {
     }
   });
 
-  it("the command palette opens Progress", async () => {
+  it("the command menu opens Progress", async () => {
     const user = setup("/");
     await screen.findByRole("navigation", { name: "Main" });
     await user.keyboard("{Control>}k{/Control}");

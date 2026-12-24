@@ -18,6 +18,14 @@ const READER_PHONE = "(max-width: 699px)";
 export const isComputer = (reader = false): boolean =>
   !matchMedia(reader ? READER_PHONE : PHONE).matches;
 
+/** What a sentence calls this device: "this phone", or "this computer". */
+export function thisDevice(computer = isComputer()): "this phone" | "this computer" {
+  const { kind } = currentDevice();
+  // The app knows what it runs on. A tablet has the layout of a computer.
+  if (kind === "android") return "this phone";
+  return kind === "desktop" || computer ? "this computer" : "this phone";
+}
+
 /**
  * `isComputer` that follows the window. While the screen's keyboard is up it stays what it was: a
  * tablet's window is low then too.

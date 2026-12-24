@@ -384,7 +384,7 @@ export function AppShell() {
             w.gloss,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           keywords: [w.key],
           icon: <Languages size={16} />,
           onSelect: () => void navigate({ to: "/words", search: { word: w.key }, state: OPENED }),
@@ -583,7 +583,7 @@ export function AppShell() {
                         variant="secondary"
                         size="sm"
                         className="topbar-palette"
-                        aria-label="Open command palette"
+                        aria-label="Open the command menu"
                         onClick={openPalette}
                       >
                         <CommandIcon size={14} />

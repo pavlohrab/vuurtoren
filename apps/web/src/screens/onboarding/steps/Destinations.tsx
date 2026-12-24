@@ -1,3 +1,4 @@
+import { errorText } from "../../../services/errors.js";
 import { PageHead } from "@app/ui";
 import { DestinationFields } from "../deckParts.js";
 import type { StepProps } from "../unfinished.js";
@@ -25,8 +26,7 @@ export function Destinations({
       />
       {error ? (
         <p role="alert" className="error-text">
-          Could not save your choices.{" "}
-          {error instanceof Error && error.message ? error.message : "Try again."}
+          Could not save your choices. {errorText(error)}
         </p>
       ) : null}
     </StepForm>

@@ -323,10 +323,10 @@ export function BookExercise(props: Props) {
     setSummary(null);
     try {
       const list = await services.moreLikeThis(courseId, unitN, exercise.number);
-      if (list.length === 0) setError("No new items could be made from this unit's words yet.");
+      if (list.length === 0) setError("No new exercises could be made from this unit's words yet.");
       else setGenerated(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not make new items.");
+      setError(e instanceof Error ? e.message : "The new exercises could not be made. Try again.");
     } finally {
       setBusy(false);
     }

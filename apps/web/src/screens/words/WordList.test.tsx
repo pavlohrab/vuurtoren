@@ -318,14 +318,10 @@ describe("the list of Words", () => {
     expect(history.location.search).not.toMatch(/q=/);
   });
 
-  it("the last practice session without a mistake keeps its sentence", async () => {
+  it("the last lesson without a mistake keeps its sentence", async () => {
     writePracticeAgain([]);
     setup(`${PAGE}?source=practice-again`, having(many(3)));
-    expect(
-      await screen.findByText(
-        "Nothing to look at again: every answer in your last session was right.",
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText("Every answer in your last lesson was right.")).toBeVisible();
   });
 
   it("a list that did not load has Try again", async () => {

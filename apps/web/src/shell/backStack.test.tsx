@@ -154,7 +154,7 @@ describe("the More sheet", () => {
     expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
   });
 
-  it("stays when Back or Esc closes the command palette over it", async () => {
+  it("stays when Back or Esc closes the command menu over it", async () => {
     layout("phone");
     render(
       <App
@@ -164,7 +164,7 @@ describe("the More sheet", () => {
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "More" }));
-    const palette = () => screen.queryByRole("dialog", { name: "Command palette" });
+    const palette = () => screen.queryByRole("dialog", { name: "Command menu" });
     for (const close of [() => act(() => void closeTopmost()), () => user.keyboard("{Escape}")]) {
       await user.keyboard("{Control>}k{/Control}");
       await waitFor(() => expect(palette()).not.toBeNull());

@@ -55,10 +55,8 @@ export function CommandPalette({
             if (!chosen.current) back.current?.focus();
           }}
         >
-          <RDialog.Title style={{ position: "absolute", left: -9999 }}>
-            Command palette
-          </RDialog.Title>
-          <Command label="Command palette" loop>
+          <RDialog.Title style={{ position: "absolute", left: -9999 }}>Command menu</RDialog.Title>
+          <Command label="Command menu" loop>
             <Command.Input
               className="k-command-input"
               placeholder={placeholder}

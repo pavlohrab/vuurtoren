@@ -212,7 +212,7 @@ const SHORTCUTS: [string, string][] = [
   ["/", "Search this text"],
   ["?", "In a blank: a letter hint. Elsewhere: this list"],
   ["⌘/Ctrl + −", "Text size"],
-  ["⌘/Ctrl K", "Command palette"],
+  ["Ctrl K", "Command menu"],
 ];
 
 /** The reader's keyboard shortcuts. */
@@ -226,14 +226,18 @@ export function ShortcutsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Keyboard shortcuts">
       <dl className="rkeys">
-        {SHORTCUTS.map(([k, what]) => (
-          <div key={k} className="rkeys-row">
-            <dt>
-              <kbd>{k}</kbd>
-            </dt>
-            <dd>{what}</dd>
-          </div>
-        ))}
+        {SHORTCUTS.map(([key, what]) => {
+          // Only a Mac's keyboard has ⌘.
+          const k = key === "Ctrl K" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K" : key;
+          return (
+            <div key={k} className="rkeys-row">
+              <dt>
+                <kbd>{k}</kbd>
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          );
+        })}
       </dl>
     </Dialog>
   );

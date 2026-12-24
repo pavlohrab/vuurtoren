@@ -3,6 +3,7 @@
  * after, and Convert. Settings → Cards and new words saves a backup
  * first; the welcome (right after the move from Anki, which keeps Anki as it was) does not.
  */
+import { plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react";
 import { useState } from "react";
@@ -187,7 +188,7 @@ export function ConvertAnki() {
           <div className="convert-actions">
             <Button variant="primary" onClick={() => run.mutate()} busy={run.isPending}>
               {run.isPending ? <Spinner label="Converting" /> : null}
-              {run.isPending && progress ? progress : `Convert ${fmt(c.words)} words`}
+              {run.isPending && progress ? progress : `Convert ${plural(c.words, "word")}`}
             </Button>
             <Button
               disabled={run.isPending}

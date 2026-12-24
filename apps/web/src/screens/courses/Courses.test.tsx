@@ -159,7 +159,7 @@ describe("Courses", () => {
     await user.click(screen.getByRole("tab", { name: /Words/ }));
     await user.click(await screen.findByRole("button", { name: "Learn next in Anki (2)" }));
     expect(learnNextForUnit).toHaveBeenCalledWith("demo-course", 1);
-    expect(await screen.findByText("2 words moved to the front in Anki")).toBeInTheDocument();
+    expect(await screen.findByText("2 words marked to learn next in Anki")).toBeInTheDocument();
     expect(screen.getByText("Not in Anki")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Practice these words" }).getAttribute("href")).toMatch(
       /^\/practice\?words=/,

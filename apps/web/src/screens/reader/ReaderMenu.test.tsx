@@ -7,7 +7,7 @@ import {
 import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ReaderMenu } from "./ReaderMenu.js";
+import { ReaderMenu, ShortcutsDialog } from "./ReaderMenu.js";
 
 async function openMenu(more: Partial<Parameters<typeof ReaderMenu>[0]> = {}) {
   const menu = () => (
@@ -58,5 +58,20 @@ describe("ReaderMenu", () => {
   it("Show grammar says that a second view follows", async () => {
     const menu = await openMenu();
     expect(menu.querySelector(".rmenu-value svg")).not.toBeNull();
+  });
+});
+
+describe("the reader's list of shortcuts", () => {
+  it.each([
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "⌘ K"],
+    ["Mozilla/5.0 (X11; Linux x86_64)", "Ctrl K"],
+  ])("names the key of the keyboard: %s", (agent, key) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    const { unmount } = render(<ShortcutsDialog open onOpenChange={vi.fn()} />);
+    expect(screen.getByText("Command menu").closest(".rkeys-row")).toHaveTextContent(
+      `${key}Command menu`,
+    );
+    unmount();
+    vi.restoreAllMocks();
   });
 });

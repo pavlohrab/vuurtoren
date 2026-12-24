@@ -54,7 +54,7 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
             <div className="ob-acts">
               <Button size="lg" busy={status.isFetching} onClick={() => void status.refetch()}>
                 {status.isFetching ? <Spinner label="Checking" /> : null}
-                Check again
+                Check the connection
               </Button>
               {status.data.state === "not-allowed" ? (
                 <Button

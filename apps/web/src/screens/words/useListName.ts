@@ -34,7 +34,7 @@ export function useListName(params: WordsSearch) {
           ? `${unit.course.title}, ${unit.unit.title}`
           : `Unit ${source.unit}`
         : source?.kind === "practice-again"
-          ? "Last practice session"
+          ? "Last lesson"
           : null;
   const view = parseView(params.state);
   const viewName = view === "all" ? null : VIEWS.find((v) => v.id === view)!.label;

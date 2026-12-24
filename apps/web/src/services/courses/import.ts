@@ -1,4 +1,5 @@
 /** Course import: OCR job (resumable), outline, analysis of exercises, words and texts. */
+import { plural } from "../../format.js";
 import { deviceStorage } from "../../storage/local.js";
 import {
   type Block,
@@ -35,11 +36,11 @@ import { OurError } from "../errors.js";
 
 const PENDING_KEY = "vuurtoren.course.pendingImport";
 
-/** "about 3 min left" from seconds. */
+/** ", about 3 minutes left" from seconds. */
 function etaText(eta: number | null | undefined): string {
   if (eta === null || eta === undefined) return "";
-  if (eta < 60) return " · less than a minute left";
-  return ` · about ${Math.round(eta / 60)} min left`;
+  if (eta < 60) return ", less than a minute left";
+  return `, about ${plural(Math.round(eta / 60), "minute")} left`;
 }
 
 /** Marker in the source reference of a text in Your texts: `course:<courseId>:<unit>`. */
@@ -96,7 +97,8 @@ export function createCourseImport(ctx: CourseContext) {
             ? `Read all ${all} pages`
             : `Reading page ${Math.min(st.done + 1, all)} of ${all}${etaText(st.eta)}`,
       });
-      if (st.status === "error") throw new Error(st.error ?? "OCR failed.");
+      if (st.status === "error")
+        throw new Error(st.error ?? "The text on the pages could not be read. Try again.");
       if (st.status === "done" && pages.length >= st.total) return pages;
       await new Promise((r) => setTimeout(r, deps.pollMs ?? POLL_MS));
     }

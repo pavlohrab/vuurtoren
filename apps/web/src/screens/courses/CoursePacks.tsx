@@ -81,7 +81,7 @@ export function ExportPackDialog({
           <span>
             <strong>Full</strong>
             <span className="cs-meta">
-              Everything, including the recognized text, so it imports without the book or OCR.
+              Everything, including the recognized text, so the book is not needed to import it.
             </span>
           </span>
         </label>
@@ -161,7 +161,9 @@ export function ImportPack() {
     try {
       setPack(parseCoursePack(JSON.parse(await file.text())));
     } catch (e) {
-      setError(e instanceof SyntaxError ? "This file is not valid JSON." : errorText(e));
+      setError(
+        e instanceof SyntaxError ? "This file is not a Vuurtoren course pack." : errorText(e),
+      );
     }
   };
 

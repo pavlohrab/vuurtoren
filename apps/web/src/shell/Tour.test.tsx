@@ -58,7 +58,7 @@ describe("the walkthrough", () => {
     expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 20_000);
 
-  it("stays when Esc closes the command palette over it, and ends at the next Esc", async () => {
+  it("stays when Esc closes the command menu over it, and ends at the next Esc", async () => {
     renderApp();
     await screen.findByRole("heading", { level: 1, name: "Today" });
     act(() => startTour());

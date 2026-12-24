@@ -411,7 +411,7 @@ function None(p: {
     if (p.source === "practice-again")
       what = {
         icon,
-        title: "Nothing to look at again: every answer in your last session was right.",
+        title: "Every answer in your last lesson was right.",
         action: all,
       };
     else if (p.view === "due" && !p.narrowed)

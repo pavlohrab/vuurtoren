@@ -142,7 +142,7 @@ describe("Library and Today", () => {
     const { user } = renderApp("/practice");
     // Practice has no top bar: the button stands at the sidebar's foot.
     await user.click(await screen.findByRole("button", { name: /^Command menu \(/ }));
-    const palette = within(await screen.findByRole("dialog", { name: "Command palette" }));
+    const palette = within(await screen.findByRole("dialog", { name: "Command menu" }));
     expect(palette.getByRole("option", { name: "Today" })).toBeInTheDocument();
     expect(palette.getByRole("option", { name: "Library" })).toBeInTheDocument();
     expect(palette.queryByRole("option", { name: "Read" })).toBeNull();

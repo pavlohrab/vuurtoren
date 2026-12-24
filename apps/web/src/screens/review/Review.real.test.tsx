@@ -330,7 +330,7 @@ describe("Fast answers, while the last ones are still being saved", () => {
       expect(screen.getByText("Checking for more cards…")).toBeVisible();
       await run.slow.next();
     }
-    expect(await screen.findByText(/^3 answers this session\./)).toBeVisible();
+    expect(await screen.findByText(/^3 answers in this review\./)).toBeVisible();
   }, 60_000);
 
   it("leaving loses no answer, and a new visit waits for them", async () => {
@@ -355,7 +355,7 @@ describe("Fast answers, while the last ones are still being saved", () => {
     const words = Array.from({ length: 10 }, () => key(3));
     expect(new Set(words).size).toBe(10);
     for (let i = 0; i < 10; i++) await run.slow.next();
-    expect(await screen.findByText(/^20 answers this session\./)).toBeVisible();
+    expect(await screen.findByText(/^20 answers in this review\./)).toBeVisible();
     expect((await stored(run)).slice(10).map((a) => a.word)).toEqual(words);
   }, 60_000);
 });

@@ -17,10 +17,10 @@ function setup(path = "/grammar") {
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: OPEN }));
-  return screen.findByRole("dialog", { name: "Command palette" });
+  return screen.findByRole("dialog", { name: "Command menu" });
 }
 
-describe("command palette", () => {
+describe("command menu", () => {
   it("offers actions, Exam among the pages, and texts", async () => {
     const { user, history } = setup();
     const dialog = await openPalette(user);

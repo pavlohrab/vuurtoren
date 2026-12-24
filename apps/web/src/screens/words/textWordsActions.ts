@@ -105,7 +105,7 @@ async function runOne(services: Writes, { item, action }: Job): Promise<RowResul
         ok: true,
         kind: "moved",
         deck,
-        message: "Moved to the front",
+        message: "Marked to learn next",
       };
     }
     const { addedToDeck } = await services.markKnown(item.entry);
@@ -155,9 +155,7 @@ export function summarize(results: Iterable<RowResult>): string {
     parts.push(`${added.length} added${decks.length ? ` to ${decks.join(" and ")}` : ""}`);
   }
   if (moved.length) {
-    parts.push(
-      `${moved.length} moved to the front of ${moved.length === 1 ? "its deck" : "their decks"}`,
-    );
+    parts.push(`${moved.length} marked to learn next`);
   }
   if (known.length) parts.push(`${known.length} marked known`);
   const done = parts.length ? `${parts.join(", ")}.` : "";

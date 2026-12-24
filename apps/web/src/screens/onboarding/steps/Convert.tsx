@@ -1,3 +1,4 @@
+import { errorText } from "../../../services/errors.js";
 import { Button, PageHead, Spinner } from "@app/ui";
 import { useAnkiConversion, useConvert } from "../../settings/ConvertAnki.js";
 import { useFocusResult } from "./useFocusResult.js";
@@ -44,7 +45,7 @@ export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
           </button>
           {convert.isError ? (
             <p role="alert" className="error-text" ref={result} tabIndex={-1}>
-              {convert.error.message || "Try again."}
+              {errorText(convert.error)}
             </p>
           ) : null}
         </>

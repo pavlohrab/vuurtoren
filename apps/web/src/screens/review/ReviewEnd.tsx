@@ -181,7 +181,7 @@ export function ReviewEnd({
         {waiting > 0 ? "Almost done" : "Done for today"}
       </h1>
       <p className="review-end-lede">
-        {answers ? `${plural(answers, "answer")} this session. ` : null}
+        {answers ? `${plural(answers, "answer")} in this review. ` : null}
         {waiting > 0
           ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
           : "More cards are optional."}
