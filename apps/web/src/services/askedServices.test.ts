@@ -187,6 +187,18 @@ it("presses that wait in a line behind a slow save are there afterwards", async 
   expect(d.items.get("vuurtoren.asked")).toBeUndefined();
 });
 
+it("a profile saved before it was read keeps the start level that is in the data", async () => {
+  const { data, d, first } = await withCard();
+  const profile = defaultProfile("nl", [], "native");
+  await first.repo.append({ type: "LanguageProfileSet", profile: { ...profile, starterFrom: 4 } });
+  const page = await start(data, d);
+  page.leave();
+  void page.services.saveLanguageProfile({ ...profile, tags: ["new"] });
+  const next = await start(data, d);
+  expect(await next.repo.languageProfile("nl")).toMatchObject({ starterFrom: 4, tags: ["new"] });
+  expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+});
+
 const EXERCISE = {
   id: "e1",
   key: "huis",

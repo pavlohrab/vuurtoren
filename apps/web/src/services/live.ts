@@ -207,7 +207,7 @@ export function createLiveServices(
     noServer: async () => ["alone", "none"].includes((await config.connection()).where),
   });
 
-  const profile = createLiveProfile({ repo, settings, anki, nlp, changed });
+  const profile = createLiveProfile({ repo, settings, anki, nlp, changed, asked });
   // The shell can ask for counts before setup finishes and supplies the first cards.
   const studyReady = async () =>
     !onboardingUnfinished() && (await profile.services.languageProfile()) !== null;
@@ -581,6 +581,7 @@ export function createLiveServices(
     asked.again({
       review: native.services.answerReview,
       undoReview: native.services.undoReview,
+      profile: profile.services.saveLanguageProfile,
       known: (...asked: Parameters<NonNullable<AppServices["keepKnown"]>>) =>
         words.services.keepKnown!(...asked)(),
       ...answersAgain,
