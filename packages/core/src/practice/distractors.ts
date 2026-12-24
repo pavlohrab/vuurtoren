@@ -34,6 +34,47 @@ export function sharesMeaning(a: readonly string[], b: readonly string[]): boole
   return va.some((x) => vb.some((y) => x === y || containsWords(x, y) || containsWords(y, x)));
 }
 
+/** The parts of a shown meaning, without those in brackets split: "so, therefore" is two. */
+const shownParts = (gloss: string): string[] =>
+  gloss
+    .toLowerCase()
+    .split(/[,;/](?![^(]*\))/)
+    .map((p) => p.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+
+const withoutBrackets = (s: string) =>
+  s
+    .replace(/\([^)]*\)/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+
+const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
+
+/**
+ * For a word and its shown English, the other words whose own English says all of it: "the" is
+ * right for "de" and "het". What tells two words apart counts: "to work" is not "work", and
+ * "you (plural)" is not every "you". `words`: as they are written, a noun with its article.
+ */
+export function sameAnswers(
+  words: Iterable<{ word: string; glosses: readonly string[] }>,
+): (word: string, shown: string) => string[] {
+  const byPart = new Map<string, Map<string, string>>();
+  for (const { word, glosses } of words)
+    for (const part of glosses.flatMap(shownParts))
+      for (const p of new Set([part, withoutBrackets(part)])) {
+        let of = byPart.get(p);
+        if (!of) byPart.set(p, (of = new Map()));
+        if (!of.has(nameOf(word))) of.set(nameOf(word), word);
+      }
+  return (word, shown) => {
+    const [first, ...rest] = shownParts(shown).map((p) => byPart.get(p));
+    if (!first) return [];
+    return [...first]
+      .filter(([name]) => name !== nameOf(word) && rest.every((of) => of?.has(name)))
+      .map(([, other]) => other);
+  };
+}
+
 const isFamiliar = (w: WordData) => w.state === "known" || w.state === "learning";
 
 /**

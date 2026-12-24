@@ -46,7 +46,12 @@ export function checkAnswer(
     return { correct: answer.normalize("NFC").trim() === exercise.answer.normalize("NFC") };
   }
   if (exercise.kind === "say") return checkSaid(exercise.answer, answer);
-  if (exercise.kind === "write") return checkWritten(exercise.answer, answer);
+  if (exercise.kind === "write") {
+    const own = checkWritten(exercise.answer, answer);
+    if (own.correct) return own;
+    const other = (exercise.accept ?? []).map((a) => checkWritten(a, answer));
+    return other.find((c) => c.correct) ?? own;
+  }
   const sentenceLevel = exercise.pieces !== undefined || exercise.kind === "dictation";
   const norm = (s: string) => {
     const n = normalizeAnswer(normalizeQuotes(s));

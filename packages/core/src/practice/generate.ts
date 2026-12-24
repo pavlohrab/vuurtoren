@@ -206,7 +206,10 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   });
 };
 
-/** write: the English meaning → type the Dutch word; a noun with its article. */
+/**
+ * write: the English meaning → type the Dutch word; a noun with its article. Another word that the
+ * English is right for counts too, because nothing here says which one is meant.
+ */
 const write: Generator = (word, _pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
@@ -214,6 +217,7 @@ const write: Generator = (word, _pool, rng) => {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
     answer: withArticle(word),
+    ...(word.sameAnswers?.length ? { accept: [...word.sameAnswers] } : {}),
   });
 };
 

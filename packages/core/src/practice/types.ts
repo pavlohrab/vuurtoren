@@ -154,6 +154,8 @@ export interface WordData {
   pKnown: number;
   forms?: WordForms;
   sentences: ExampleSentence[];
+  /** Other Dutch words that the first English meaning is right for too (`sameAnswers`). */
+  sameAnswers?: readonly string[];
 }
 
 /** A ready-to-show exercise. Pure data: the UI renders it, the engine grades it. */

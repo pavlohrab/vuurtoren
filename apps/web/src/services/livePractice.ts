@@ -32,6 +32,7 @@ import {
   withObserved,
   normalizeKey,
   distractors,
+  sameAnswers,
   sharesMeaning,
   nextStudyDayStart,
   notBefore,
@@ -1975,6 +1976,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
       );
     }
+    await markSameAnswers(words, infos);
     const input = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     if (ahead) Object.assign(ahead, { words: own, input });
     else lastLesson = input;
@@ -2049,6 +2051,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const k of wordKnowledge(withoutMerged(model, names)).values())
       if (k.state === "known") known++;
     return known < BEGINNER_KNOWN;
+  }
+
+  /** The starter words and the learner's own that a word's first meaning is right for too. */
+  async function markSameAnswers(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
+    const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
+      word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
+      glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
+    }));
+    const own = infos.flatMap((w) =>
+      w.gloss ? [{ word: splitMeaningKey(w.key).lemma, glosses: [w.gloss] }] : [],
+    );
+    const others = sameAnswers([...starters, ...own]);
+    words.forEach((w, i) => {
+      const same = w.glosses[0] ? others(w.lemma, w.glosses[0]) : [];
+      if (same.length > 0) words[i] = { ...w, sameAnswers: same };
+    });
   }
 
   /** Marks each word's sentences for the ranking (the sentence guard rail, 5.7.4). */

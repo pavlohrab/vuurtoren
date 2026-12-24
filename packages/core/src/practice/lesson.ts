@@ -174,7 +174,15 @@ function* eachCandidate(
   }
 }
 
-const candidates = (...a: Parameters<typeof eachCandidate>): Exercise[] => [...eachCandidate(...a)];
+/**
+ * A word whose English is right for another word too is not asked with the English alone when a
+ * sentence can ask for it.
+ */
+function candidates(...a: Parameters<typeof eachCandidate>): Exercise[] {
+  const all = [...eachCandidate(...a)];
+  const inSentence = all.some((ex) => ex.kind === "cloze-typed");
+  return inSentence ? all.filter((ex) => ex.kind !== "write" || !ex.accept) : all;
+}
 
 /**
  * Whether a lesson has an exercise for this word: any kind besides `use`, which a word that has
