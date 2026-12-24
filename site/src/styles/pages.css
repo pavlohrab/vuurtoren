@@ -503,6 +503,8 @@
   background: var(--cloth);
   color: var(--cloth-ink);
   overflow: hidden;
+  /* The second phone sticks out. With clip nothing can scroll this part sideways. */
+  overflow: clip;
 }
 .v-ph-hero :focus-visible {
   outline-color: var(--cloth-ink);

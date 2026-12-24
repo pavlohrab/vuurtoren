@@ -1396,7 +1396,7 @@ body{margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var
 .v-ttabs{display: none;}
 .v-notes p{font-size: 14px; color: var(--ink-muted); margin-top: 10px; max-width: 70ch;}
 @media (max-width: 760px){.v-ttabs{display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;}.v-ttabs button{min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--line-strong); background: none; color: var(--ink); font: 500 14px/1.3 var(--font-ui); cursor: pointer;}.v-ttabs button[aria-pressed="true"]{background: var(--sheet); border-color: var(--tower); font-weight: 600;}.v-tbl .off{display: none;}.v-tbl td:not(:first-child),.v-tbl thead th:not(:first-child){text-align: right; padding-right: 10px; white-space: nowrap;}.v-tbl thead small{white-space: normal;}}
-.v-ph-hero{background: var(--cloth); color: var(--cloth-ink); overflow: hidden;}
+.v-ph-hero{background: var(--cloth); color: var(--cloth-ink); overflow: hidden; overflow: clip;}
 .v-ph-hero :focus-visible{outline-color: var(--cloth-ink);}
 .v-ph-hero .v-in{display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: 0 32px; align-items: start; height: 780px;}
 .v-ph-t{padding-top: 104px;}
