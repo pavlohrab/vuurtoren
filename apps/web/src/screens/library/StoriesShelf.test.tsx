@@ -1,9 +1,10 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
-import { START_LEVEL_KEY, loadStories, setProfileStart } from "../../services/stories.js";
+import { loadStories, setProfileStart } from "../../services/stories.js";
 import type { AppServices } from "../../services/types.js";
 
 function show(patch: (s: AppServices) => void = () => {}) {
@@ -20,6 +21,15 @@ const beginner = (s: AppServices) => {
   s.storyShelf = async () => (await shelf()).map((c) => ({ ...c, coverage: 0.1, stretch: true }));
 };
 
+/** The same, and no story was opened yet: a new learner. */
+const unopened = (s: AppServices) => {
+  beginner(s);
+  const shelf = s.storyShelf.bind(s);
+  s.storyShelf = async () => (await shelf()).map((c) => ({ ...c, textId: null }));
+};
+
+const chosen = (shelf: HTMLElement) =>
+  within(shelf).getByRole("tab", { selected: true }).textContent;
 const stories = () => screen.findByRole("region", { name: "Stories for you" });
 const klaas = async () => within(await stories()).findByRole("button", { name: /Klaas Vaak/ });
 
@@ -27,7 +37,7 @@ describe("Stories for you", () => {
   beforeAll(() => Promise.all([import("../Library.js"), loadStories()]), 30_000);
 
   it("says Start here on A1", async () => {
-    show(beginner);
+    show(unopened);
     await klaas();
     expect((await stories()).textContent).toContain("Start here");
   });
@@ -53,7 +63,7 @@ describe("Stories for you", () => {
 describe("Stories for you, while they load", () => {
   beforeAll(() => import("../Library.js"), 30_000);
 
-  it("holds the room of the covers, their lines, the fold and Add text", async () => {
+  it("holds the room of the covers, their lines, the levels and Add text", async () => {
     show((s) => {
       s.storyShelf = () => new Promise(() => {});
     });
@@ -63,7 +73,7 @@ describe("Stories for you, while they load", () => {
     // Skeleton's own 16 px would win over the cover's shape.
     for (const c of covers) expect(c.style.height).toBe("auto");
     expect(shelf.querySelectorAll(".lib-item-meta")).toHaveLength(3);
-    expect(shelf.querySelector(".lib-fold")).not.toBeNull();
+    expect(shelf.querySelector(".stories-levels-room")).not.toBeNull();
   });
 
   it("keeps the room of Add text until the texts are read", async () => {
@@ -79,36 +89,131 @@ describe("Stories for you, while they load", () => {
 describe("Stories for you, the new look", () => {
   beforeAll(() => Promise.all([import("../Library.js"), loadStories()]), 30_000);
 
-  it("the level is said once, in bold, with the count at the right", async () => {
+  it("has a button for each level, and yours is chosen", async () => {
     show(beginner);
     await klaas();
     const shelf = await stories();
-    const head = shelf.querySelector(".stories-level")!;
-    expect(head.querySelector("b")!.textContent).toBe("A1");
-    expect(head.textContent).toBe("A1, Start here 10 stories");
+    expect(
+      within(shelf)
+        .getAllByRole("tab")
+        .map((t) => t.textContent),
+    ).toEqual(["A1", "A2", "B1", "B2"]);
+    expect(chosen(shelf)).toBe("A1");
+    // The buttons say the level, so no line and no fold says it again.
+    expect(shelf.querySelector("details")).toBeNull();
     expect(within(shelf).queryByText(/about A1/)).toBeNull();
-    expect(shelf.textContent).not.toContain("·");
   });
 
-  it("says Start here on A1 only", async () => {
-    localStorage.setItem(START_LEVEL_KEY, "A2");
+  it("shows the stories of the level you choose, and only those", async () => {
     show(beginner);
-    await klaas().catch(() => {});
+    await klaas();
     const shelf = await stories();
-    await waitFor(() => expect(shelf.querySelector(".stories-level")).not.toBeNull());
-    expect(shelf.querySelector(".stories-level")!.textContent).toBe("A2 10 stories");
-    localStorage.removeItem(START_LEVEL_KEY);
+    await userEvent.click(within(shelf).getByRole("tab", { name: "B2" }));
+    expect(await within(shelf).findByRole("button", { name: /Eline Vere/ })).toBeVisible();
+    expect(within(shelf).queryByRole("button", { name: /Klaas Vaak/ })).toBeNull();
+    expect(chosen(shelf)).toBe("B2");
+  });
+
+  it("a level without stories has no button", async () => {
+    show((s) => {
+      beginner(s);
+      const all = s.storyShelf.bind(s);
+      s.storyShelf = async () => (await all()).filter((c) => c.level !== "B1");
+    });
+    await klaas();
+    const tabs = within(await stories()).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["A1", "A2", "B2"]);
+  });
+
+  it("the story to start with stands first for a new learner, on A1 only", async () => {
+    show(unopened);
+    await klaas();
+    const shelf = await stories();
+    const covers = [...shelf.querySelectorAll(".lib-item")];
+    expect(covers[0]!.textContent).toContain("De kat van iedereen");
+    expect(covers[0]!.querySelector(".lib-item-meta")!.textContent).toBe("Start here");
+    expect(within(shelf).getAllByText("Start here")).toHaveLength(1);
+    await userEvent.click(within(shelf).getByRole("tab", { name: "A2" }));
+    expect(within(shelf).queryByText("Start here")).toBeNull();
   });
 
   it("a level that changes is there at once, on a page that is open", async () => {
     show(beginner);
     await klaas();
-    const level = () => document.querySelector(".stories-level b")!.textContent;
-    expect(level()).toBe("A1");
+    const shelf = await stories();
+    expect(chosen(shelf)).toBe("A1");
     act(() => setProfileStart("B1"));
-    expect(level()).toBe("B1");
+    expect(chosen(shelf)).toBe("B1");
     act(() => setProfileStart(null));
-    expect(level()).toBe("A1");
+    expect(chosen(shelf)).toBe("A1");
+  });
+
+  it("back from a story it stands at the level of that story; opened anew, at yours", async () => {
+    const { history } = show(beginner);
+    await klaas();
+    await userEvent.click(within(await stories()).getByRole("tab", { name: "B2" }));
+    await userEvent.click(
+      await within(await stories()).findByRole("button", { name: /Eline Vere/ }),
+    );
+    await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+    act(() => history.back());
+    expect(
+      await within(await stories()).findByRole("button", { name: /Eline Vere/ }),
+    ).toBeVisible();
+    expect(chosen(await stories())).toBe("B2");
+    act(() => history.push("/words"));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Stories for you" })).toBeNull(),
+    );
+    act(() => history.push("/library"));
+    await klaas();
+    expect(chosen(await stories())).toBe("A1");
+  });
+
+  it("back from a text of your own the level you chose is still chosen", async () => {
+    const { history } = show(beginner);
+    await klaas();
+    await userEvent.click(within(await stories()).getByRole("tab", { name: "A2" }));
+    act(() => history.push("/read/t-weer"));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Stories for you" })).toBeNull(),
+    );
+    act(() => history.back());
+    await waitFor(async () => expect(chosen(await stories())).toBe("A2"));
+  });
+
+  it("a story finished before the app kept what you saw is Finished too", async () => {
+    show((s) => {
+      const list = s.listTexts.bind(s);
+      const shelf = s.storyShelf.bind(s);
+      s.storyShelf = async () =>
+        (await shelf()).map((c) => ({
+          ...c,
+          coverage: 0.1,
+          stretch: true,
+          textId: c.slug === "klaas-vaak" ? "t-old" : null,
+        }));
+      s.listTexts = async () => [
+        ...(await list()),
+        {
+          id: "t-old",
+          title: "Klaas Vaak",
+          lang: "nl",
+          sourceKind: "paste" as const,
+          createdAt: 0,
+          wordCount: 195,
+          analyzed: true,
+          lastSegment: 2,
+          legacySegment: 2,
+          coverage: 0.5,
+          newTypes: 0,
+          pages: 2,
+        },
+      ];
+    });
+    const li = (await klaas()).closest("li")!;
+    await waitFor(() => expect(li.querySelector(".lib-item-meta")!.textContent).toBe("Finished"));
+    expect(li.querySelector(".k-cover-band")).not.toBeNull();
   });
 
   it("two fast taps open one text", async () => {

@@ -250,8 +250,10 @@ for (const size of SIZES) {
           return room;
         }),
       ).toBe("20px");
-      // The level and its count stand in the head of Stories for you, inside the screen.
-      await expect(page.locator(".stories-level").first()).toBeVisible();
+      // The levels stand in the head of Stories for you, inside the screen.
+      await expect(
+        page.locator(".stories-head").getByRole("tab", { selected: true }),
+      ).toBeVisible();
       expect(await overflowing(page, ".k-pagehead *, .stories-head *, .lib-card *")).toEqual([]);
       await shot(page, SHOTS, `read-${size.width}`);
 

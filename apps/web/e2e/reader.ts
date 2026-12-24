@@ -33,7 +33,7 @@ export async function slowGlosses(page: Page, ms: number, english = wide): Promi
 export async function openDemoStory(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.goto("/library");
-  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page.getByRole("tab", { name: "B2" }).click();
   await page
     .getByRole("button", { name: /Eline Vere/ })
     .first()
@@ -50,7 +50,7 @@ export async function openStory(page: Page, prefs: Record<string, unknown>): Pro
   );
   await page.goto("/?demo");
   await page.goto("/library");
-  await page.locator("summary", { hasText: "Other levels" }).first().click();
+  await page.getByRole("tab", { name: "B2" }).click();
   await page
     .getByRole("button", { name: /Eline Vere/ })
     .first()

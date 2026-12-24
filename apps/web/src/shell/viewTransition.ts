@@ -42,10 +42,12 @@ let lastAction: string | undefined;
 /**
  * Remembers each history action. A replace that runs while the screen before it still loads
  * (a `<Navigate replace>` from Words' home) finds the router's last screen one index lower,
- * so the index alone would call it a push. Also keeps the trail of entries for `previousHref`.
+ * so the index alone would call it a push. Also keeps the trail of entries for `previousHref`,
+ * and the page before for `pageBefore`.
  */
 export function followHistory(history: Followed): () => void {
   trail = [];
+  here = before = undefined;
   if (history.location) note(history.location);
   return history.subscribe(({ action, location }) => {
     lastAction = action.type;
@@ -70,6 +72,13 @@ export function useFollowHistory(history: Followed): void {
 /** Each history entry's href by its index, as far as this page has seen them. */
 let trail: (string | undefined)[] = [];
 
+/** The path of the page on the screen, and of the one shown before it. */
+let here: string | undefined;
+let before: string | undefined;
+
+/** The path of the page shown before this one, whether a link, Back or a replace left it. */
+export const pageBefore = (): string | undefined => before;
+
 interface Entry {
   href: string;
   state: { __TSR_index?: number };
@@ -77,6 +86,8 @@ interface Entry {
 
 /** Notes an entry; a push drops the entries it cut off. */
 function note({ href, state }: Entry, push = false): void {
+  const path = href.split(/[?#]/)[0];
+  if (path !== here) [before, here] = [here, path];
   const i = state.__TSR_index;
   if (i === undefined) return;
   if (push) trail.length = i;
