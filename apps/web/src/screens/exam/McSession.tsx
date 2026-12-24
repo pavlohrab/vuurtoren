@@ -45,8 +45,8 @@ interface McSessionProps {
   groups: McGroup[];
   setId: string;
   title: string;
-  /** Exam mode time limit. */
-  limitMs: number;
+  /** Exam mode time limit, null when the learner took it without the timer. */
+  limitMs: number | null;
   onExit: () => void;
   /** Practice mode: do not record (e.g. a single generated item is still recorded). */
   record?: boolean;

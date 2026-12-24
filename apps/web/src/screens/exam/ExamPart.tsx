@@ -6,10 +6,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles, Timer } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   EXAM_PARTS,
   type ExamPart,
+  type ExamPartInfo,
   type ListeningFragment,
   type McGroup,
   type ReadingText,
@@ -18,19 +19,33 @@ import {
   examSets,
   mcGroups,
 } from "@app/content";
-import { Button, Chip, EmptyState } from "@app/ui";
+import {
+  Button,
+  EmptyState,
+  NoticeLine,
+  PageHead,
+  RowLink,
+  SectionHead,
+  SettingRow,
+  Skeleton,
+  Switch,
+} from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { rememberPart } from "../../services/todayFacts.js";
-import type { ExamItemPart, GeneratedExamView } from "../../services/examTypes.js";
+import type {
+  ExamAttemptRecord,
+  ExamItemPart,
+  GeneratedExamView,
+} from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { McSession } from "./McSession.js";
 import { SpeakingSession } from "./SpeakingSession.js";
 import { WritingSession } from "./WritingSession.js";
-import { NoDutchVoice, useExamAttempts } from "./Exam.js";
+import { NoDutchVoice, ResultsError, useExamAttempts } from "./Exam.js";
+import { useThisDevice } from "../settings/devices/deviceState.js";
 import { useDutchVoice } from "../../practice/speech.js";
-import { pct } from "../../format.js";
+import { pct, plural } from "../../format.js";
 import "./exam.css";
 import { UpLink } from "../../shell/UpLink.js";
 
@@ -72,7 +87,8 @@ export function ExamPartRoute() {
   const search = useSearch({ from: "/exam/$part" });
   if (!(EXAM_PARTS as readonly string[]).includes(part)) {
     return (
-      <div className="page page--narrow exam">
+      <div className="page page--list exam" data-look="0.5">
+        <PageHead title="Exam" />
         <EmptyState
           title="No such exam part"
           action={
@@ -100,7 +116,7 @@ function ExamPartScreen({
 }) {
   const info = examPartInfo(part);
   const navigate = useNavigate();
-  const noVoice = useDutchVoice() === false && part === "luisteren";
+  const [timed, setTimed] = useState(true);
   usePageHeader(info.nl, { parent: { label: "Exam", to: "/exam" } });
   useEffect(() => rememberPart({ kind: "exam", part: info.nl }), [info.nl]);
   const [generated, setGenerated] = useState<{ group: McGroup } | null>(null);
@@ -111,11 +127,15 @@ function ExamPartScreen({
   const m = mode === "exam" || mode === "practice" ? mode : null;
   const setN = Number(set ?? "1") || 1;
   const bank = examBank();
-  const limitMs = info.minutes * 60_000;
+  const limitMs = timed ? info.minutes * 60_000 : null;
 
   if (generated && (part === "lezen" || part === "luisteren")) {
     return (
       <div className="page page--narrow exam">
+        {/* No mode in the address, so this page has no top bar with its Back. */}
+        <UpLink to="/exam" className="k-link k-link--sm exam-back">
+          <ArrowLeft size={16} aria-hidden /> Exam
+        </UpLink>
         <McSession
           part={part}
           mode="practice"
@@ -160,7 +180,7 @@ function ExamPartScreen({
           tasks={tasks}
           setId={theme ? `task:${theme}` : setId}
           title={theme ? `${MODE_LABEL[m]} · ${tasks[0]!.title}` : title}
-          limitMs={limitMs}
+          limitMs={info.minutes * 60_000}
           onExit={exit}
         />
       ) : null;
@@ -194,76 +214,167 @@ function ExamPartScreen({
   }
 
   return (
-    <div className="page page--narrow exam">
-      <PageHeader
-        title={
-          <>
-            <span lang="nl">{info.nl}</span> <span className="exam-title-en">{info.en}</span>
-          </>
-        }
-        lede={info.format}
-      />
-      <p className="exam-part-facts">
-        <Chip>{info.minutes} min</Chip> <Chip>{info.items}</Chip>{" "}
-        <span className="exam-muted">
-          Pass: {info.passRule}. {info.marking}
-        </span>
-      </p>
-      {noVoice ? <NoDutchVoice /> : null}
+    <PartPage info={info} onStart={setTimed} onGenerated={(group) => setGenerated({ group })} />
+  );
+}
 
-      <section aria-labelledby="exam-sets-h">
-        <h2 id="exam-sets-h" className="exam-h2">
-          Mock exams
-        </h2>
-        <ul className="exam-sets">
-          {examSets(part).map((n) => (
-            <li key={n} className="exam-set">
-              <span className="exam-set-name">Set {n}</span>
-              <span className="exam-muted">{setSize(part, n)}</span>
-              <span className="exam-set-actions">
-                <Link
-                  to="/exam/$part"
-                  params={{ part }}
-                  search={{ mode: "practice", set: String(n) }}
-                  className="k-btn k-btn--secondary k-btn--sm"
-                >
-                  Practice
-                </Link>
-                <Link
-                  to="/exam/$part"
-                  params={{ part }}
-                  search={{ mode: "exam", set: String(n) }}
-                  className="k-btn k-btn--primary k-btn--sm"
-                >
-                  <Timer size={14} aria-hidden /> Mock exam
-                </Link>
+/** The sentence under a part's name: how long it takes, what it has and the pass mark. */
+function partLine(info: ExamPartInfo): string {
+  const name = info.part === "knm" ? info.nl : info.en.toLowerCase();
+  const pass = info.passRule.replace(" (estimate)", "");
+  return `The ${name} part takes ${info.minutes} minutes and has ${info.items}. ${
+    pass.startsWith("not published") ? `Pass: ${info.passRule}.` : `You pass at ${pass}.`
+  }`;
+}
+
+/** The mock's shorter words for Lezen; the other parts say what the official format is. */
+const FORMAT: Partial<Record<ExamPart, string>> = {
+  lezen:
+    "You take this part on a computer. It has short everyday texts, such as letters, signs, ads and timetables.",
+};
+
+const onlineChange = (changed: () => void) => {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+};
+
+/**
+ * A part's sets and your results. The switch lives here, so it is off again on every visit; a
+ * link to a set says whether its session is timed.
+ */
+function PartPage({
+  info,
+  onStart,
+  onGenerated,
+}: {
+  info: ExamPartInfo;
+  onStart: (timed: boolean) => void;
+  onGenerated: (group: McGroup) => void;
+}) {
+  const part = info.part;
+  const services = useServices();
+  const attempts = useExamAttempts();
+  const noVoice = useDutchVoice() === false && part === "luisteren";
+  const online = useSyncExternalStore(onlineChange, () => navigator.onLine);
+  const device = useThisDevice();
+  const [untimed, setUntimed] = useState(false);
+  const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
+  const newText = (part === "lezen" || part === "luisteren") && ai.data?.configured ? part : null;
+  const mine = (attempts.data ?? []).filter((a) => a.part === part);
+  const sets = examSets(part);
+  const done = new Set(mine.map((a) => a.setId));
+  const next = sets.find((n) => !done.has(`set:${n}`)) ?? sets[0];
+  const bank = examBank();
+  const start = () => onStart(!untimed);
+  const clocked = part === "lezen" || part === "luisteren" || part === "knm";
+
+  return (
+    <div className="page page--list exam" data-look="0.5">
+      <PageHead
+        back={
+          <UpLink to="/exam">
+            <ArrowLeft size={16} aria-hidden /> Exam
+          </UpLink>
+        }
+        title={<span lang="nl">{info.nl}</span>}
+        line={partLine(info)}
+      />
+      {newText && !online ? (
+        <NoticeLine>
+          A new practice text needs a connection to your AI provider. Your sets and results are
+          saved on {device}.
+        </NoticeLine>
+      ) : null}
+      {noVoice ? <NoDutchVoice /> : null}
+      <ResultsError attempts={attempts} />
+      <p className="exam-format">
+        {FORMAT[part] ?? info.format} {info.marking}
+      </p>
+      {attempts.isPending ? (
+        <Skeleton style={{ height: 44, width: 160 }} />
+      ) : (
+        <Link
+          to="/exam/$part"
+          params={{ part }}
+          search={{ mode: "practice", set: String(next) }}
+          className="k-btn k-btn--primary"
+          onClick={start}
+        >
+          Practice set {next}
+        </Link>
+      )}
+
+      <section aria-labelledby="exam-sets-h" className="exam-section">
+        <SectionHead id="exam-sets-h" title="Sets" />
+        <ul className="k-list">
+          {sets.map((n) => (
+            <li key={n} className="k-row exam-set">
+              <span className="k-row-main">
+                <span className="k-row-title" id={`exam-set-${n}`}>
+                  Set {n}
+                </span>{" "}
+                <span className="k-row-hint">
+                  {attempts.data ? setState(mine, n) : <Skeleton style={{ height: 14 }} />}
+                </span>
+              </span>
+              <span className="exam-set-links">
+                {(["practice", "exam"] as const).map((mode) => (
+                  <Link
+                    key={mode}
+                    to="/exam/$part"
+                    params={{ part }}
+                    search={{ mode, set: String(n) }}
+                    className="k-link k-link--sm"
+                    aria-describedby={`exam-set-${n}`}
+                    onClick={start}
+                  >
+                    {MODE_LABEL[mode]}
+                  </Link>
+                ))}
               </span>
             </li>
           ))}
         </ul>
-        <p className="exam-muted">
-          Practice shows the answer each time. The mock exam is timed and shows your score at the
-          end.{part === "luisteren" ? " You can play each fragment twice." : ""}
-        </p>
+        {clocked ? (
+          <SettingRow
+            label="Without the timer"
+            htmlFor="exam-untimed"
+            line="A mock exam is timed, like the real one."
+            control={
+              <Switch
+                id="exam-untimed"
+                aria-describedby="exam-untimed-line"
+                checked={untimed}
+                onCheckedChange={setUntimed}
+              />
+            }
+          />
+        ) : null}
+        {part === "luisteren" ? <p className="k-hint">You can play each fragment twice.</p> : null}
       </section>
 
       {part === "knm" ? (
-        <section aria-labelledby="exam-themes-h">
-          <h2 id="exam-themes-h" className="exam-h2">
-            Practice by theme
-          </h2>
-          <ul className="exam-chips">
+        <section aria-labelledby="exam-themes-h" className="exam-section">
+          <SectionHead id="exam-themes-h" title="Practice by theme" />
+          <ul className="k-list">
             {bank.knm.map((t) => (
               <li key={t.id}>
-                <Link
-                  to="/exam/$part"
-                  params={{ part }}
-                  search={{ mode: "practice", theme: t.id }}
-                  className="exam-theme-link"
-                >
-                  <span lang="nl">{t.title}</span>
-                  <span className="exam-muted">{t.questions.length}</span>
-                </Link>
+                <RowLink
+                  link={
+                    <Link
+                      to="/exam/$part"
+                      params={{ part }}
+                      search={{ mode: "practice", theme: t.id }}
+                      onClick={start}
+                    />
+                  }
+                  label={<span lang="nl">{t.title}</span>}
+                  line={plural(t.questions.length, "question")}
+                />
               </li>
             ))}
           </ul>
@@ -271,69 +382,74 @@ function ExamPartScreen({
       ) : null}
 
       {part === "schrijven" ? (
-        <section aria-labelledby="exam-tasks-h">
-          <h2 id="exam-tasks-h" className="exam-h2">
-            Practice one task
-          </h2>
-          <ul className="exam-chips">
+        <section aria-labelledby="exam-tasks-h" className="exam-section">
+          <SectionHead id="exam-tasks-h" title="Practice one task" />
+          <ul className="k-list">
             {bank.schrijven.tasks.map((t) => (
               <li key={t.id}>
-                <Link
-                  to="/exam/$part"
-                  params={{ part }}
-                  search={{ mode: "practice", theme: t.id }}
-                  className="exam-theme-link"
-                >
-                  <span lang="nl">{t.title}</span>
-                </Link>
+                <RowLink
+                  link={
+                    <Link
+                      to="/exam/$part"
+                      params={{ part }}
+                      search={{ mode: "practice", theme: t.id }}
+                    />
+                  }
+                  label={<span lang="nl">{t.title}</span>}
+                />
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      {part === "lezen" || part === "luisteren" ? (
-        <GenerateItem part={part} onReady={(group) => setGenerated({ group })} />
-      ) : null}
+      {newText ? <GenerateItem part={newText} waits={!online} onReady={onGenerated} /> : null}
 
-      <History part={part} />
+      <History attempts={mine} />
     </div>
   );
 }
 
-function setSize(part: ExamPart, n: number): string {
-  const bank = examBank();
-  if (part === "lezen" || part === "luisteren" || part === "knm") {
-    const groups = mcGroups(part, { set: n });
-    const qs = groups.reduce(
-      (k, g) => k + (g.kind === "knm" ? g.questions.length : g.item.questions.length),
-      0,
-    );
-    return part === "knm"
-      ? `${qs} questions`
-      : `${groups.length} ${part === "lezen" ? "texts" : "fragments"}, ${qs} questions`;
-  }
-  if (part === "schrijven")
-    return `${bank.schrijven.tasks.filter((t) => t.set === n).length} tasks`;
-  return `${bank.spreken.prompts.filter((p) => p.set === n).length} questions`;
+/** A set's line: whether it was practiced, and its best mock exam. */
+function setState(mine: readonly ExamAttemptRecord[], n: number): string {
+  const of = mine.filter((a) => a.setId === `set:${n}`);
+  const exams = of.filter((a) => a.mode === "exam" && a.total > 0);
+  const best = exams.length
+    ? `mock exam ${pct(Math.max(...exams.map((a) => a.correct / a.total)))}`
+    : null;
+  if (of.some((a) => a.mode === "practice")) return best ? `Practiced, ${best}` : "Practiced";
+  return best ? best.replace("mock", "Mock") : "Not started";
 }
 
-/** "Generate a new practice text": only with an AI provider. */
-function GenerateItem({ part, onReady }: { part: ExamItemPart; onReady: (g: McGroup) => void }) {
+/** "Generate a new practice text": only with an AI provider, and it waits for a connection. */
+function GenerateItem({
+  part,
+  waits,
+  onReady,
+}: {
+  part: ExamItemPart;
+  waits: boolean;
+  onReady: (g: McGroup) => void;
+}) {
   const services = useServices();
-  const status = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const gen = useMutation({
     mutationFn: () => services.generateExamItem(part),
     onSuccess: (view) => onReady(generatedGroup(part, view, `ai-${Date.now()}`)),
   });
-  if (!status.data?.configured) return null;
   return (
-    <section aria-labelledby="exam-ai-h" className="exam-ai-gen">
-      <h2 id="exam-ai-h" className="exam-h2">
-        A new practice {part === "lezen" ? "text" : "fragment"}
-      </h2>
-      <p className="exam-muted">Written by your AI at A2, with words you know.</p>
-      <Button onClick={() => gen.mutate()} disabled={gen.isPending}>
+    <section aria-labelledby="exam-ai-h" className="exam-section">
+      <SectionHead
+        id="exam-ai-h"
+        title={`A new practice ${part === "lezen" ? "text" : "fragment"}`}
+      />
+      <p className="k-hint">Written by your AI at A2, with words you know.</p>
+      <Button
+        onClick={() => {
+          if (!waits) gen.mutate();
+        }}
+        disabled={gen.isPending}
+        aria-disabled={waits || undefined}
+      >
         <Sparkles size={16} aria-hidden />{" "}
         {gen.isPending ? "Writing…" : "Generate a new practice text"}
       </Button>
@@ -346,29 +462,31 @@ function GenerateItem({ part, onReady }: { part: ExamItemPart; onReady: (g: McGr
   );
 }
 
-function History({ part }: { part: ExamPart }) {
-  const attempts = useExamAttempts();
-  const mine = (attempts.data ?? []).filter((a) => a.part === part).reverse();
-  if (mine.length === 0) return null;
-  const pass = examPartInfo(part).passEstimate;
+/** The last 12 results of a part, the newest first. */
+function History({ attempts }: { attempts: readonly ExamAttemptRecord[] }) {
+  if (attempts.length === 0) return null;
   return (
-    <section aria-labelledby="exam-history-h">
-      <h2 id="exam-history-h" className="exam-h2">
-        Your results
-      </h2>
-      <ul className="exam-history">
-        {mine.slice(0, 12).map((a) => (
-          <li key={a.id}>
-            <span>{a.mode === "exam" ? "Mock exam" : "Practice"}</span>
-            <span className="exam-muted">{labelOf(a.setId)}</span>
-            <span className="exam-muted">
-              {new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
-            </span>
-            <Chip tone={a.total && a.correct / a.total >= pass ? "success" : "neutral"}>
-              {a.correct}/{a.total} · {pct(a.total ? a.correct / a.total : 0)}
-            </Chip>
-          </li>
-        ))}
+    <section aria-labelledby="exam-history-h" className="exam-section">
+      <SectionHead id="exam-history-h" title="Your results" />
+      <ul className="k-list">
+        {attempts
+          .slice(-12)
+          .reverse()
+          .map((a) => (
+            <li key={a.id} className="k-row">
+              <span className="k-row-main">
+                <span className="k-row-title">
+                  {labelOf(a.setId)}, {MODE_LABEL[a.mode].toLowerCase()}
+                </span>{" "}
+                <span className="k-row-hint">
+                  {new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}
+                </span>
+              </span>{" "}
+              <span className="k-row-end">
+                {a.correct} of {a.total} ({pct(a.total ? a.correct / a.total : 0)})
+              </span>
+            </li>
+          ))}
       </ul>
     </section>
   );

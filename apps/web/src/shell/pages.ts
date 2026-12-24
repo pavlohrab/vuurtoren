@@ -23,9 +23,14 @@ export function useMenus(on: boolean): void {
  */
 const MOVED: readonly string[] = ["/", "/settings", "/grammar"];
 
-/** A page of MOVED, or a grammar topic. A topic's practice is a lesson and keeps its bar. */
-export const hasNewLook = (path: string): boolean =>
-  MOVED.includes(path) || /^\/grammar\/[^/]+$/.test(path);
+/**
+ * A page of MOVED, a grammar topic, or Exam and a part of it. A topic's practice is a lesson and
+ * keeps its bar, and so does an exam session, which has `mode` in its address.
+ */
+export const hasNewLook = (path: string, mode?: unknown): boolean =>
+  MOVED.includes(path) ||
+  /^\/grammar\/[^/]+$/.test(path) ||
+  (!mode && /^\/exam(\/[^/]+)?$/.test(path));
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
 export const OWN_SYNC_LINE: readonly string[] = ["/"];

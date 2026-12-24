@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { examBank } from "@app/content";
+import { examBank, examSets } from "@app/content";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { currentDevice } from "../../platform/index.js";
@@ -40,7 +40,7 @@ describe("Exam overview", () => {
   it("lists the five parts with official durations, the check date and official links", async () => {
     setup("/exam");
     const parts = (
-      await screen.findAllByRole("link", { name: /Lezen|Luisteren|Schrijven|Spreken|KNM/ })
+      await screen.findAllByRole("link", { name: /Lezen|Luisteren|Schrijven|Spreken|Kennis/ })
     ).filter((l) => l.getAttribute("href")?.startsWith("/exam/"));
     expect(parts.map((l) => l.getAttribute("href"))).toEqual([
       "/exam/lezen",
@@ -49,9 +49,12 @@ describe("Exam overview", () => {
       "/exam/spreken",
       "/exam/knm",
     ]);
-    expect(within(parts[0]!).getByText("65 min")).toBeInTheDocument();
-    expect(within(parts[4]!).getByText("45 min")).toBeInTheDocument();
+    expect(parts[0]).toHaveTextContent("65 minutes, about 25 questions");
+    expect(parts[4]).toHaveTextContent("Kennis van de Nederlandse Maatschappij");
+    expect(parts[4]).toHaveTextContent("45 minutes, about 40 questions");
     expect(await screen.findAllByText("Not started")).toHaveLength(5);
+    const about = screen.getByText("About the exam").closest("details")!;
+    expect(about.open).toBe(false);
     expect(screen.getByText(/Last checked 18 November 2026/)).toBeInTheDocument();
     const official = screen.getByRole("link", { name: /Official practice exams/ });
     expect(official).toHaveAttribute("href", "https://www.inburgeren.nl/examen-doen/oefenen.jsp");
@@ -74,7 +77,10 @@ describe("Results and unknown addresses", () => {
       });
     }
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/exam/lezen"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/exam/lezen"] })}
+      />,
     );
     const results = await screen.findByRole("region", { name: "Your results" });
     const items = within(results).getAllByRole("listitem");
@@ -90,6 +96,112 @@ describe("Results and unknown addresses", () => {
     cleanup();
     setup("/exam/lezen?mode=exam&set=9");
     expect(await screen.findByText("This practice set does not exist")).toBeInTheDocument();
+  });
+});
+
+async function done(services: AppServices, setId: string, mode: "practice" | "exam", correct = 19) {
+  await services.recordExamAttempt({
+    part: "lezen",
+    mode,
+    setId,
+    correct,
+    total: 25,
+    passMark: 18,
+    durationMs: 1000,
+  });
+}
+
+describe("a part", () => {
+  const filled = () =>
+    [...document.querySelectorAll(".exam .k-btn--primary")].map((e) => e.textContent);
+
+  it("the filled button is the first set not done, and the first set when all are done", async () => {
+    for (const [sets, next] of [
+      [[], 1],
+      [["set:1"], 2],
+      [["set:1", "set:2", "set:3"], 1],
+    ] as const) {
+      cleanup();
+      const services = createMockServices({ latencyMs: 0 });
+      for (const id of sets) await done(services, id, "practice");
+      const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+      render(<App services={services} history={history} />);
+      await screen.findByRole("link", { name: `Practice set ${next}` });
+      expect(filled()).toEqual([`Practice set ${next}`]);
+    }
+  });
+
+  it("says on each set and on the list how it went", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await done(services, "set:1", "practice");
+    await done(services, "set:1", "exam");
+    const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+    render(<App services={services} history={history} />);
+    expect(await screen.findByText("Practiced, mock exam 76%")).toBeInTheDocument();
+    expect(screen.getAllByText("Not started")).toHaveLength(examSets("lezen").length - 1);
+    expect(
+      screen.getByText("19 of 25 (76%)", { selector: "li:first-child *" }),
+    ).toBeInTheDocument();
+    act(() => history.push("/exam"));
+    expect(await screen.findByRole("link", { name: /Lezen/ })).toHaveTextContent("Best mock 76%");
+  });
+
+  it("Without the timer starts a session without a limit", async () => {
+    const { user } = setup("/exam/lezen");
+    const sw = await screen.findByRole("switch", { name: "Without the timer" });
+    expect(sw).not.toBeChecked();
+    await user.click(sw);
+    await user.click(screen.getAllByRole("link", { name: /^Mock exam/ })[0]!);
+    expect(await screen.findByRole("timer")).toHaveTextContent("Time spent: 0:00");
+  });
+
+  it("the switch is off again after a visit to another page", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Without the timer" }));
+    act(() => history.push("/exam"));
+    await screen.findByText("About the exam");
+    act(() => history.push("/exam/lezen"));
+    expect(await screen.findByRole("switch", { name: "Without the timer" })).not.toBeChecked();
+  });
+
+  it("no switch for Schrijven and Spreken", async () => {
+    for (const part of ["schrijven", "spreken"]) {
+      cleanup();
+      setup(`/exam/${part}`);
+      await screen.findByRole("heading", { name: "Sets" });
+      expect(screen.queryByRole("switch")).toBeNull();
+    }
+  });
+
+  it("offline the new text waits", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const generate = vi.fn();
+      const { user } = setup("/exam/lezen", { generateExamItem: generate });
+      const button = await screen.findByRole("button", { name: "Generate a new practice text" });
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /^A new practice text needs a connection to your AI provider\. Your sets and results are saved on this (phone|computer)\.$/,
+      );
+      await user.click(button);
+      expect(generate).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it("says once that the results could not be read, and tries again", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let fail = true;
+    const { user } = setup("/exam/lezen", {
+      examAttempts: () => (fail ? Promise.reject(new Error("disk full")) : base.examAttempts()),
+    });
+    const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
+    expect(screen.getAllByText(/disk full/)).toHaveLength(1);
+    fail = false;
+    await user.click(again);
+    await waitFor(() => expect(screen.queryByText(/disk full/)).toBeNull());
   });
 });
 
