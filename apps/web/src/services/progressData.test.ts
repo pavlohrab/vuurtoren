@@ -288,9 +288,21 @@ describe("wordSkills", () => {
       build: 1,
       write: 0,
       use: null,
-      total: 1,
+      // The 20 starter words and the two meanings, as Words lists them.
+      total: 22,
       week: { understand: 0, build: 1, write: 0 },
     });
+  });
+
+  it("the total is every word Words lists under All, with a rung or without", async () => {
+    const { kit, wordSkills } = await setup([
+      ...understood("w1", SUN1),
+      { type: "WordStateSet", lang: "nl", key: "stoel", state: "seen" },
+    ]);
+    // Words shows for All what `words()` lists: the word rows.
+    const all = await kit.repo.words("nl");
+    expect((await wordSkills())!.total).toBe(all.length);
+    expect(all.length).toBe(21);
   });
 
   it("a word that had the rung before by another meaning is not new", async () => {
@@ -409,7 +421,7 @@ describe("wordSkills", () => {
   it("the step on the word card is counted here", async () => {
     const { kit, wordSkills } = await setup(built("w1", SUN1, MON2));
     expect(await kit.services.creditRung("w1")).toBe(2);
-    expect(await wordSkills()).toMatchObject({ understand: 1, build: 1, write: 0, total: 1 });
+    expect(await wordSkills()).toMatchObject({ understand: 1, build: 1, write: 0, total: 20 });
   });
 
   it("zeros before the first answer", async () => {
@@ -418,7 +430,7 @@ describe("wordSkills", () => {
       build: 0,
       write: 0,
       use: null,
-      total: 0,
+      total: 20,
       week: { understand: 0, build: 0, write: 0 },
     });
   });

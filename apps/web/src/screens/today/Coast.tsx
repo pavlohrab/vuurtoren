@@ -2,35 +2,11 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Fragment } from "react";
-import { STOPS, type StopGoals } from "@app/core";
-import { RouteStrip, Skeleton, type StopLook } from "@app/ui";
-import type { RouteView } from "../../services/types.js";
+import { RouteStrip, Skeleton } from "@app/ui";
+import { goalsOf, stopsOf } from "../../shell/routeGoals.js";
 import { useRoute } from "./useRoute.js";
 
 const n = (count: number) => count.toLocaleString("en-US");
-
-function stopsOf({ state }: RouteView) {
-  const here = STOPS.indexOf(state.place);
-  return state.stops.map(({ stop, reachedAt }, i) => ({
-    stop,
-    look: (i === here
-      ? "next"
-      : reachedAt !== null
-        ? "lit"
-        : i < here
-          ? "past"
-          : "later") as StopLook,
-  }));
-}
-
-/** The goals in the order they are shown; with words in Anki there is no words goal (197). */
-function goalsOf({ stop, words, grammar, reading }: StopGoals) {
-  return [
-    ...(words ? [{ name: `Words for ${stop}`, ...words, unit: "" }] : []),
-    { name: "Grammar", ...grammar, started: undefined, unit: " topics" },
-    { name: "Reading", ...reading, started: undefined, unit: " words" },
-  ];
-}
 
 /** Bars of the coast's own size. They stay, unseen, when the route fails: nothing moves then. */
 function CoastRoom({ failed }: { failed: boolean }) {

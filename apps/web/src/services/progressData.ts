@@ -139,7 +139,7 @@ export interface SkillCounts {
   write: number;
   /** Words with a right Use answer; null without an AI. */
   use: number | null;
-  /** All the words that have a rung or are known: what a skill's bar is a part of. */
+  /** All the person's words, as Words counts them under All: what a skill's bar is a part of. */
   total: number;
   week: { understand: number; build: number; write: number };
 }
@@ -198,14 +198,20 @@ export function createProgressData(
   return {
     async wordSkills() {
       if (!wordsHere(await deps.profile())) return null;
-      const rows = await deps.services().wordRungs();
+      const lang = await deps.lang();
+      const [rows, words, moved] = await Promise.all([
+        deps.services().wordRungs(),
+        repo.words(lang),
+        repo.nativeWordsNow(lang),
+      ]);
       const [understand, build, write, use] = rungCounts(rows);
       return {
         understand,
         build,
         write,
         use: deps.aiReady() ? use : null,
-        total: byWord(rows).length,
+        // A merged word is one row, under the name that stayed (as in `words()`).
+        total: words.filter((w) => !moved.has(w.key)).length,
         week: await gained(rows),
       };
     },

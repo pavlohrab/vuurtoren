@@ -155,6 +155,10 @@
   flex: 1;
   min-width: 0;
 }
+/* The shared sentence and button, as this box's own lines. */
+.td-move .pl-move {
+  display: contents;
+}
 .td-move p {
   max-width: 44ch;
   margin: 0 0 12px;

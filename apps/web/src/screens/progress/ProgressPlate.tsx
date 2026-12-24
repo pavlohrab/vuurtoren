@@ -3,13 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { STOPS } from "@app/core";
-import { Count, motionAttr, Plate, RouteStrip, Skeleton, type StopLook, useMotion } from "@app/ui";
+import { Count, motionAttr, Plate, RouteStrip, Skeleton, useMotion } from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
+import { goalsOf, stopsOf } from "../../shell/routeGoals.js";
 import { GoalBar } from "./GoalBar.js";
 import { goalText } from "./goalText.js";
 import { useRoll, useWordRungs } from "./reads.js";
@@ -26,29 +26,6 @@ function seenFull(): string[] | null {
   } catch {
     return null;
   }
-}
-
-/** The goals in the order they are shown; with words in Anki there is no words goal (197). */
-function goalsOf({ stop, words, grammar, reading }: RouteView["current"]) {
-  return [
-    ...(words ? [{ key: "words", name: `Words for ${stop}`, ...words, unit: "" }] : []),
-    { key: "Grammar", name: "Grammar", ...grammar, unit: " topics" },
-    { key: "Reading", name: "Reading", ...reading, unit: " words" },
-  ].map((g) => ({ ...g, id: `${stop}:${g.key}`, full: g.need > 0 && g.have >= g.need }));
-}
-
-function stopsOf({ state }: RouteView) {
-  const here = STOPS.indexOf(state.place);
-  return state.stops.map(({ stop, reachedAt }, i) => ({
-    stop,
-    look: (i === here
-      ? "next"
-      : reachedAt !== null
-        ? "lit"
-        : i < here
-          ? "past"
-          : "later") as StopLook,
-  }));
 }
 
 export function ProgressPlate() {
@@ -68,7 +45,11 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   const id = useId();
   const moves = useMotion(useFeel().movement);
   const { state, current } = route;
-  const goals = goalsOf(current);
+  const goals = goalsOf(current).map((g) => ({
+    ...g,
+    id: `${current.stop}:${g.key}`,
+    full: g.need > 0 && g.have >= g.need,
+  }));
   const full = goals.filter((g) => g.full).map((g) => g.id);
   const [seen] = useState(seenFull);
   const kept = full.join();
