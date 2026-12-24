@@ -907,6 +907,18 @@ With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes on
 
 **The size of the day.** `daySize` is the minutes of **Minutes a day, at most** × 60 / pace, at least 5 items. The pace is measured (`paceOf` in `minutes.ts`). `repo.paceDays` gives the last 14 study days before today with lesson answers (`PACE_DAYS`), each with its answer times added up, one answer as at most 60 s, and its number of items. A word in one skill is one item, however often it was answered. The pace is the median of the seconds an item, rounded, between 15 and 60. With fewer than 3 such days it is 30 s (`PACE_FROM_DAYS`, `PACE_DEFAULT`). `minutesFor` turns items back into the minutes Today shows, at least 1. The minutes of a finished day are the measured ones: `measuredMinutes` adds up the answer times of the day's exercises and Review, each as at most 60 s, and rounds the sum. A review given by a lesson is not added again, because its time is in the exercise.
 
+**What goes in.** From the size come the grammar, then the checks, then the words.
+
+- **Grammar** takes a quarter of the day, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day.
+- **Checks** of words marked **I know it** since the start day and not answered since: at most 10, and at most a quarter of the size (`KNOWN_CHECKS_PER_DAY`). Three come at the start of the day and the others after the words.
+- **Due words and cards** come earliest first.
+- **New words** are at least a tenth of the size and at most half as many as the minutes (`newWordRange`), more when little is due. Three in ten are common words of your stop or a lower level, and the rest are words you saved (`newWordPlaces`). A place one side cannot fill goes to the other. A scheduled word of a lower level can take a new word's place when it is more than 14 days from due, was last answered more than 5 days ago, and is below the rung the words goal asks (`earlyWords`).
+- On the **first day** there are only 10 new words, those of your first story first.
+
+What is due and does not fit waits. After 3 or more study days without activity (`AWAY_DAYS`) the first lesson takes the words you most likely still know. With your words in Anki no list is made.
+
+**Lessons of the day.** `lessonSlots` cuts the words into lessons of the lesson size. A rest of at least half a lesson is its own lesson, and a smaller one joins the last. Each grammar topic is one lesson. Words and grammar take turns, words first. An item stands once in the list, so an answer is counted once.
+
 **More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`):
 
 1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `startMoreDue` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
@@ -916,6 +928,14 @@ With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes on
 The list itself does not change by these lessons.
 
 **Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words of the word lessons that come back. New words, checks of words marked **I know it** and words that come before they are due are not counted, a word with two skills due counts once, and a word that no lesson can ask on this device is left out, unless it has a card, which Review can ask. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. In the first seven days it also names the new story, when **Daily story and news** is on (`tomorrowLine` in `todayText.ts`).
+
+**The order on Today.** The lesson card comes first and the text to continue after it. They change places when, in the last 14 days, you finished no lesson and read on at least 3 days, and always with your words in Anki (`todayFirst` in `todayFacts.ts`).
+
+**Optional.** Under the rest, Today shows the day's story and news and the slips of 5.7.7. On Today a slip of words needs 5 words, and **Words you met while reading** takes the text with the most of them. A word leaves **Your mistakes this week** with a later right answer.
+
+**A day back.** From 3, 7 and 14 days away the lighthouse on Today has 2, 3 and 4 layers of weather (`weatherLayers` in `away.ts`). Each lesson you finish and each text you finish for the first time takes one away.
+
+**The weekly postcard** has the days that counted in the week, the words practiced, the texts finished and a sentence you read (`todayPostcard.ts`). A week with no counted day has none.
 
 **Days in a row.** A study day counts (`dayCounts` in `streak.ts`) with one of these:
 
@@ -927,6 +947,16 @@ The list itself does not change by these lessons.
 The start day is the study day on which this version first opened, stored once per language as `start:<lang>` (`ensureStartDay` in `packages/db/src/today.ts`). Before it a day counts with any answer, review or reading (`daysSince` in `todayDays.ts`). From the start day on, a day that counts is written down as `done:<lang>:<day>` (`noteDone` in `liveToday.ts`), and it then stays counted whatever happens to its answers, its list or the lesson size.
 
 `daysInRow` walks over the dates up to today. The first missed day of a week, Monday to Sunday, is free while a run is going: it keeps the run and adds nothing to it. A second missed day in that week ends the run. Today never ends it. Days are compared as dates, so a clock change or another time zone moves nothing. `runDisplay` shows the run from 2 days on, and otherwise the days that counted this calendar month. With **Days in a row** off in Settings → Cards and new words, `todayHistory` gives no run and no best run, a free day shows as missed, and Progress shows the days of the month. With words in Anki there is no list, but answers, texts and reading still count.
+
+#### 5.7.10 Rungs and grammar scores
+
+A word passes a rung (Understand, Build or Write) with right answers at it on 2 study days, whether or not it passed the rungs below (`OPEN_DAYS`, `passedRung`). A half-credit answer and a grammar topic answer do not count.
+
+A grammar topic is **Not met**, **In progress** or **Mastered** (`grammarScore.ts`). It is Mastered after at least 10 answers with 80% of the last 20 right, and stays so down to 70%. After 30 days without an answer it is due for a refresh, and at least 75% right on that day keeps it Mastered. The day's grammar takes first the Mastered topics with no answer for 60 days, then the topics of stops you left, then those In progress, then those Not met (`grammarTopicOrder`).
+
+#### 5.7.11 What is stored
+
+The day's list is a `TodayPlanned` event, so every device has the same one (`choosePlan` picks when two devices made one). The tables `today_plans`, `known_marks`, `word_rung`, `topic_score` and `study_day` are projections, made again from the log when needed. The first start of 0.5.0 on a device carries over once a lesson size of 5 or 15 from Practice, and New words a day as **Minutes a day, at most** (`carryOver.ts`).
 
 ### 5.8 Building a session (when you limit the skills)
 
