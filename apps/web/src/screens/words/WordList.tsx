@@ -43,6 +43,8 @@ interface WordListProps extends WordsPageProps {
   selected: ReadonlySet<string> | null;
   onSelect: (key: string, on: boolean) => void;
   onOpen: (key: string) => void;
+  /** The card over the list was closed. */
+  onClosed: () => void;
   onRows: (rows: WordRow[]) => void;
   /** On a computer: the page has the title, and a column for the card or none. */
   desk?: { card: boolean; slot: HTMLElement | null; name: string } | undefined;
@@ -284,7 +286,7 @@ function isUnder(rows: readonly WordRow[], at: number): boolean {
 
 /** The card of the word in the address. */
 function useOpenWord(
-  { params, setSearch, onOpen, desk }: WordListProps,
+  { params, onClosed, onOpen, desk }: WordListProps,
   rows: readonly WordRow[],
   onActed: (key: string) => void,
   onLeft: (heir: { key: string | null }) => void,
@@ -309,18 +311,19 @@ function useOpenWord(
     [onOpen],
   );
   useEffect(() => {
-    if (beside) close();
-    else if (word) openKey(word, from.current);
+    // Without a word in the address the browser's Back has closed the card.
+    if (beside || !word) close();
+    else openKey(word, from.current);
     from.current = null;
   }, [word, beside, openKey, close]);
   // The card was closed: the address has no word then.
   const was = useRef(false);
-  const latest = useRef(setSearch);
+  const latest = useRef(onClosed);
   useLayoutEffect(() => {
-    latest.current = setSearch;
+    latest.current = onClosed;
   });
   useEffect(() => {
-    if (was.current && current === null && !beside) latest.current({ word: undefined });
+    if (was.current && current === null && !beside) latest.current();
     was.current = current !== null;
   }, [current, beside]);
 

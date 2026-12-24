@@ -3,7 +3,7 @@
  * the list and the levels.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { starterLevelOf } from "@app/anki";
 import { type ReactNode, useState } from "react";
 import { Meter, NoticeLine, PageHead, RowLink, useNativeMode, useNativeModeKnown } from "@app/ui";
@@ -77,6 +77,26 @@ export function WordsPage() {
       state: true,
     });
   const parts: WordsPageProps = { params, setSearch, native };
+  // A word's card over the list has its own entry, so the browser's Back closes the card.
+  const { history } = useRouter();
+  const list = JSON.stringify(
+    Object.entries(params)
+      .filter(([k, v]) => k !== "word" && v !== undefined)
+      .sort(),
+  );
+  const openCard = (word: string) =>
+    history.location.state.cardOver !== undefined
+      ? setSearch({ word })
+      : void navigate({
+          to: "/words",
+          search: { ...params, word } as Record<string, string>,
+          state: (s) => ({ ...s, cardOver: list }),
+        });
+  const cardClosed = () => {
+    if (params.word === undefined) return;
+    if (history.location.state.cardOver === list) history.back();
+    else setSearch({ word: undefined });
+  };
   const { name } = useListName(params);
 
   const none = useQuery({
@@ -147,7 +167,8 @@ export function WordsPage() {
                       return desk && !next.size ? null : next;
                     })
                   }
-                  onOpen={(word) => setSearch({ word })}
+                  onOpen={openCard}
+                  onClosed={cardClosed}
                   onRows={setRows}
                 />
                 {desk ? null : <WordTexts {...parts} as="folds" />}

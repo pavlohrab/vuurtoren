@@ -23,6 +23,11 @@ describe("view transition types", () => {
   it("a replace (a filter, a search keystroke) has no transition", () => {
     expect(viewTransitionTypes({ fromLocation: at(4), toLocation: at(4) })).toBe(false);
   });
+  it("a word's card on Words, which has an entry of its own, has none", () => {
+    const words = (i: number) => ({ ...at(i), pathname: "/words" });
+    expect(viewTransitionTypes({ fromLocation: words(3), toLocation: words(4) })).toBe(false);
+    expect(viewTransitionTypes({ fromLocation: words(4), toLocation: words(3) })).toBe(false);
+  });
   it("the first screen has no transition", () => {
     expect(viewTransitionTypes({ toLocation: at(0) })).toBe(false);
   });

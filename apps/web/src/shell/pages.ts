@@ -74,6 +74,8 @@ export const OPENED = { opened: true } as const;
 declare module "@tanstack/react-router" {
   interface HistoryState {
     opened?: boolean;
+    /** The entry is of a word's card on Words: the list that lies under it. */
+    cardOver?: string | undefined;
   }
 }
 

@@ -211,6 +211,24 @@ describe("the list of Words", () => {
     expect(wordRungs).toHaveBeenCalledTimes(1);
   });
 
+  it("on a phone the browser's Back closes a word's card, and the next one leaves Words", async () => {
+    phone();
+    const { user, history } = setup("/library", having([{ key: "gracht" }, { key: "huis" }]));
+    const at = () => history.location.pathname + history.location.search;
+    const card = () => screen.queryByRole("dialog");
+    act(() => history.push("/words?q=h"));
+    for (const close of [() => act(() => history.back()), () => user.keyboard("{Escape}")]) {
+      await user.click(await rowOf(/^huis /));
+      await screen.findByRole("dialog");
+      await waitFor(() => expect(at()).toBe("/words?q=h&word=huis"));
+      await close();
+      await waitFor(() => expect(card()).toBeNull());
+      await waitFor(() => expect(at()).toBe("/words?q=h"));
+    }
+    act(() => history.back());
+    await waitFor(() => expect(at()).toBe("/library"));
+  });
+
   it("Due says how late a word is", async () => {
     phone();
     setup(`${PAGE}?state=due`, {

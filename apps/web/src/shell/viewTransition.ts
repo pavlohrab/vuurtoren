@@ -22,6 +22,9 @@ export function viewTransitionTypes(info: { fromLocation?: At; toLocation: At })
   const from = info.fromLocation?.state.__TSR_index;
   const to = info.toLocation.state.__TSR_index;
   if (info.toLocation.pathname === TODAY) return false;
+  // Only a word's card is a step of the history within Words, and it moves by itself.
+  if (info.toLocation.pathname === "/words" && info.fromLocation?.pathname === "/words")
+    return false;
   if (from === undefined || to === undefined || from === to) return false;
   return to > from ? ["forward"] : ["back"];
 }
