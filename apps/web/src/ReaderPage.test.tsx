@@ -2299,6 +2299,23 @@ describe("ReaderPage: the place in Scroll", () => {
     });
   }
 
+  for (const pages of ["scroll", "turn"]) {
+    it(`after Read it again the focus is on the text (${pages})`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      setup("/read/t-utrecht");
+      await screen.findByText("trein");
+      if (pages === "scroll") await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      }
+      await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+      await screen.findByText("trein");
+      const text = pages === "scroll" ? ".scroll-flow" : ".book";
+      await waitFor(() => expect(document.activeElement).toBe(document.querySelector(text)));
+    });
+  }
+
   it("Read again without a scroll saves the start, not the place it opened at", async () => {
     const save = vi.fn();
     setup("/read/t-utrecht", (s) => ({

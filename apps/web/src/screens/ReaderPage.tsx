@@ -29,7 +29,12 @@ import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
 import { ReaderCard } from "./reader/ReaderCard.js";
-import { offersPractice, ReaderFinish, useCountedAtOpen } from "./reader/ReaderEnd.js";
+import {
+  offersPractice,
+  ReaderFinish,
+  useCountedAtOpen,
+  useBookFocus,
+} from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
 import { ReaderBottom } from "./reader/ReaderBottom.js";
@@ -290,6 +295,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     plan,
     pageRef,
   });
+  useBookFocus(pageRef, again && book && !complete);
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");

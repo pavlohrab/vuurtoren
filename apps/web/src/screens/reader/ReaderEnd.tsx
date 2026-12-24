@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@app/ui";
 import { PRACTICE_FROM, TextComplete } from "../TextComplete.js";
@@ -34,6 +34,21 @@ export function useCountedAtOpen() {
   });
   const daySaid = useCallback(() => setCounted(Promise.resolve(true)), []);
   return { countedAtOpen, daySaid };
+}
+
+/**
+ * Book after Read it again: the focus on the text, as Scroll takes it by itself. Set from
+ * outside, as the book stays as it is. No ring: the whole page is not a control.
+ */
+export function useBookFocus(page: RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const book = on ? page.current?.querySelector<HTMLElement>(".book") : null;
+    const at = document.activeElement;
+    if (!book || (at && !at.contains(book))) return;
+    book.tabIndex = -1;
+    book.style.outline = "none";
+    book.focus({ preventScroll: true });
+  }, [page, on]);
 }
 
 /** Each tapped word of the text once. */
