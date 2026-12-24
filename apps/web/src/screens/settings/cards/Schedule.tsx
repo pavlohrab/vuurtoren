@@ -103,6 +103,7 @@ export function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
             : `${plural(behind.length, "more deck")} not started yet`}
         </button>
       ) : null}
+      {save.isError ? <SavedNote status="error" error={save.error} /> : null}
       <p className="k-hint" style={{ margin: 0 }}>
         How likely you are to still know a card when it comes back. Higher means more reviews a day.
       </p>

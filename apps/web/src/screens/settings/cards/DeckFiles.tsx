@@ -148,6 +148,8 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
   });
   const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
+    // The same file can be chosen again, for its other decks.
+    e.target.value = "";
     run.reset();
     if (f) open.mutate(f);
   };

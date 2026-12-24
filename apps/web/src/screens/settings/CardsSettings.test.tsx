@@ -332,6 +332,26 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(within(table).getByText("0.3121")).toBeVisible();
   });
 
+  it("a target recall that could not be saved says so", async () => {
+    const { services, user } = setup(true);
+    vi.spyOn(services, "setDeckOptions").mockRejectedValue(new Error("The disk is full."));
+    await user.click(await screen.findByText("How your cards are scheduled"));
+    await user.click((await screen.findAllByRole("combobox", { name: /^Target recall/ }))[0]!);
+    await user.click(await screen.findByRole("option", { name: /^95%/ }));
+    expect(await screen.findByText(/^Not saved/)).toBeVisible();
+  });
+
+  it("the same file can be chosen again after its import", async () => {
+    const { user } = setup(true);
+    await open(user, "Import a deck file");
+    const input = screen.getByLabelText<HTMLInputElement>("Choose a file");
+    await user.upload(input, new File(["x"], "words.apkg"));
+    await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Decks to import" })).toBeNull());
+    // A browser says nothing about a file that the field still holds.
+    expect(input.files).toHaveLength(0);
+  });
+
   it("exports the decks to an .apkg file", async () => {
     const created = vi.fn(() => "blob:apkg");
     vi.stubGlobal(
