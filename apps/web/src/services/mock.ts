@@ -453,7 +453,8 @@ function tokenize(
     if (isWord) wordIdx.push(i);
     // A paragraph break ends a sentence too: a heading is no part of the sentence under it.
     const before = tokens[i - 1];
-    if (before && before.sent === sent && /\n\s*\n/.test(text.slice(before.end, m.index))) sent += 1;
+    if (before && before.sent === sent && /\n\s*\n/.test(text.slice(before.end, m.index)))
+      sent += 1;
     tokens.push({
       i,
       text: surface,
@@ -653,7 +654,10 @@ export function createMockServices(
 
   /** The words of the news and stories too, and then the rest of the person's words. */
   function fillDemoWords() {
-    const later = [...MOCK_DAYS.flatMap((d) => [...d.news, ...d.stories]), { content: IMPORT_SAMPLE }];
+    const later = [
+      ...MOCK_DAYS.flatMap((d) => [...d.news, ...d.stories]),
+      { content: IMPORT_SAMPLE },
+    ];
     for (const { content } of later) tokenize(content, (s) => ensure(s, true), []);
     const card = (key: string, pos: string, state: "known" | "learning"): LexEntry => {
       const pKnown = state === "known" ? 0.95 : 0.5;
@@ -686,6 +690,8 @@ export function createMockServices(
       }
       return;
     }
+    // `?many=` is a long list of its own, for the browser tests of the list.
+    if (options.moreWords) return;
     // The words of the four cards are being learned.
     for (const key of ["fiets", "gezellig", "lopen", "afspraak"]) {
       const meant = demoMeaning(key)!;
@@ -1038,10 +1044,15 @@ export function createMockServices(
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const { todayWords, ...native } = createMockNative(wait, {
-    current: profile.current,
-    save: (p) => profile.services.saveLanguageProfile(p),
-  }, undefined, full ? demoDueCards() : undefined);
+  const { todayWords, ...native } = createMockNative(
+    wait,
+    {
+      current: profile.current,
+      save: (p) => profile.services.saveLanguageProfile(p),
+    },
+    undefined,
+    full ? demoDueCards() : undefined,
+  );
   /** The cards due on the ?demo day: the four, and words that are being learned. */
   function demoDueCards() {
     const due = DUE_BY_DAY[day] ?? 22;

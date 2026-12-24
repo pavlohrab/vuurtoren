@@ -83,7 +83,7 @@ export const DEMO_FORMS: Record<string, string> = {
 type Own = [gloss: string, pos: string, article?: "de" | "het"];
 
 /** Meanings the starter list lacks, or gives for another sentence. */
-export const DEMO_MEANINGS: Record<string, Own> = {
+const DEMO_MEANINGS: Record<string, Own> = {
   aantrekken: ["to put on", "VERB"],
   ander: ["other", "ADJ"],
   beginnen: ["to begin", "VERB"],

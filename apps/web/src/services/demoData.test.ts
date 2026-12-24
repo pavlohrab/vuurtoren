@@ -21,7 +21,13 @@ const DAYS: MockDay[] = [
 ];
 
 const demo = (day: MockDay) =>
-  createMockServices({ latencyMs: 0, synced: true, demoLibrary: true, native: day !== "anki", day });
+  createMockServices({
+    latencyMs: 0,
+    synced: true,
+    demoLibrary: true,
+    native: day !== "anki",
+    day,
+  });
 
 /** Everything a visitor can open: the news and stories too. */
 async function openAll(s: ReturnType<typeof demo>) {

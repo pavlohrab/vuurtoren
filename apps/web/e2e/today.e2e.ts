@@ -104,7 +104,7 @@ for (const size of SIZES) {
   test.describe(`phone ${size.width}px`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
 
-    for (const demo of ["/?demo", "/?demo&day=normal"]) {
+    for (const demo of ["/?demo&day=anki", "/?demo&day=normal"]) {
       test(`Today at ${demo}: the cards do not push the page down as they come`, async ({
         page,
       }) => {

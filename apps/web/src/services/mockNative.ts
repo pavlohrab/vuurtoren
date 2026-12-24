@@ -110,9 +110,15 @@ function dueCards(
     .map((w) => ({ w, key: starterKey(w) }))
     .filter(({ key }) => !own.has(key))
     .map(({ w, key }, i) =>
-      vocab(base.length + i + 1, w.article ? `${w.article} ${key}` : key, w.gloss, w.sentence, {
-        sentenceTranslation: w.translation,
-      }),
+      vocab(
+        base.length + i + 1,
+        w.article ? `${w.article} ${key}` : key,
+        w.gloss,
+        w.sentence ?? "",
+        {
+          ...(w.translation ? { sentenceTranslation: w.translation } : {}),
+        },
+      ),
     );
   const schedule = base[0]!.schedule!;
   return [...base, ...more].slice(0, due).map((c) => ({ ...c, schedule: c.schedule ?? schedule }));
