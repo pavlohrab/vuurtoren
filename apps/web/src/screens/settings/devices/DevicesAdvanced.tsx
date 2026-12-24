@@ -15,7 +15,7 @@ export function DevicesAdvanced({
 }: {
   /** The other places to sync through, while there is no sync. */
   other?: ReactNode;
-  hint?: string;
+  hint?: string | undefined;
 }) {
   const [opened, setOpened] = useState(false);
   const { form, set, save } = useSettingsDraft();

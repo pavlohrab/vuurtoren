@@ -70,7 +70,7 @@ export function OwnPage({
   children,
 }: {
   title: string;
-  line?: string;
+  line?: string | undefined;
   onBack?: () => void;
   /** Kept with what was typed, out of sight. */
   hidden?: boolean;

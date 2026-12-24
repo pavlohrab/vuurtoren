@@ -142,7 +142,7 @@ export function SetUp({
   /** Phones: Next waits until This device has a choice. */
   needsChoice?: boolean;
   /** The places it offers in Settings, where the others stand under Advanced. */
-  places?: readonly Choice[];
+  places?: readonly Choice[] | undefined;
   /** The page Start syncing from this device in Settings: its head is the page's. */
   page?: {
     /** False while the page is out of sight. */
