@@ -69,6 +69,8 @@ function useLevels<T>(select: (l: Levels) => T, enabled = true) {
     select,
     enabled,
     staleTime: 60_000,
+    // The list of words waits for it, so it is kept as long as the list is.
+    gcTime: 60 * 60_000,
     retry: false,
   });
 }

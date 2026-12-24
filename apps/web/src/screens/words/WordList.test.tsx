@@ -120,6 +120,7 @@ describe("the list of the new page", () => {
     for (const [name, [on, was]] of real) Object.defineProperty(on, name, was);
     localStorage.clear();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("12,000 words draw under 60 rows, and each says its place", async () => {
@@ -133,6 +134,52 @@ describe("the list of the new page", () => {
     const later = within(await list()).getAllByRole("listitem");
     expect(later.length).toBeLessThan(60);
     expect(Number(later[0]!.getAttribute("aria-posinset"))).toBeGreaterThan(4_900);
+  });
+
+  it("I1: after a sync while away, Back has the rows at once and at their place", async () => {
+    // The list moves with the page's scroll, as in a browser.
+    const rect = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.matches(".wl-rows") ? new DOMRect(0, -content().scrollTop) : rect.call(this);
+    });
+    let slow: Promise<void> | null = null;
+    const ok = having(many(12_000));
+    const { history } = setup(PAGE, {
+      ...ok,
+      autoSync: async () => true,
+      words: (async (o: { limit?: number }) => {
+        if (o.limit! > 1) await slow;
+        return ok.words!(o as never);
+      }) as AppServices["words"],
+    });
+    await rowOf(/^woord0 /);
+    await scrollTo(300_000);
+    const first = () =>
+      Number(
+        document
+          .querySelector<HTMLElement>(".wl-rows [role=listitem]")
+          ?.getAttribute("aria-posinset"),
+      );
+    const was = first();
+    expect(was).toBeGreaterThan(4_900);
+    await act(async () => history.push("/library"));
+    await waitFor(() => expect(document.querySelector(".wl")).toBeNull());
+    let come = () => {};
+    slow = new Promise((r) => (come = r));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    content().scrollTop = 0;
+    await act(async () => history.back());
+    // The read of the words has not come back yet.
+    await waitFor(() => expect(document.querySelector(".wl-rows")).not.toBeNull());
+    await waitFor(() => expect(content().scrollTop).toBe(300_000));
+    fireEvent.scroll(content());
+    await waitFor(() => expect(first()).toBe(was));
+    await act(async () => come());
   });
 
   it("the row with the focus stays when the page scrolls", async () => {

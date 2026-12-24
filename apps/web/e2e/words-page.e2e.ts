@@ -157,23 +157,140 @@ test("back to the same place: from the card, from another page, and when the pho
     .toContain(top);
 });
 
+/** How far a drawn row lies over the next one, the furthest of all. */
+const overlap = (page: Page) =>
+  page.evaluate(() => {
+    const boxes = [...document.querySelectorAll<HTMLElement>(".wl-row, .wl-head")]
+      .sort((a, b) => Number(a.dataset["index"]) - Number(b.dataset["index"]))
+      .map((el) => ({ at: Number(el.dataset["index"]), box: el.getBoundingClientRect() }));
+    return Math.max(
+      0,
+      ...boxes.slice(1).map((b, i) => {
+        const a = boxes[i]!;
+        return a.at + 1 === b.at ? a.box.bottom - b.box.top : 0;
+      }),
+    );
+  });
+
+for (const at of [100, 150, 200])
+  test.describe(`a phone with text at ${at}%`, () => {
+    test.use({ isMobile: true, hasTouch: true, viewport: { width: 412, height: 915 } });
+    const larger = async (page: Page) => {
+      await page.goto(MANY);
+      await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+      const height = () =>
+        page
+          .locator(".wl-text b")
+          .first()
+          .evaluate((el) => el.getBoundingClientRect().height);
+      const usual = await height();
+      // As a phone does it: every size grows, also those in px.
+      await page.addStyleTag({
+        content: `html { -webkit-text-size-adjust: ${at}% !important; text-size-adjust: ${at}% !important; }`,
+      });
+      await expect
+        .poll(async () => (await height()) / usual)
+        .toBeGreaterThanOrEqual(at / 100 - 0.1);
+    };
+
+    test("turned and turned back, the same word is at the top and no row lies over another", async ({
+      page,
+    }) => {
+      await larger(page);
+      // Some meanings take more lines on one side than on the other.
+      await page.addStyleTag({
+        content:
+          ".wl-row:nth-child(3n) .wl-text > span:first-of-type::after { content: ' and a meaning that is long enough to take more than one line on a phone'; }",
+      });
+      await scrollTo(page, 50_000);
+      await scrollTo(page, 50_030);
+      const top = (await inWindow(page)).rows[0]!;
+      for (let turn = 0; turn < 8; turn++) {
+        const flat = turn % 2 === 0;
+        // Upright again with the keyboard open, every other time.
+        await page.setViewportSize(
+          flat ? { width: 915, height: 412 } : { width: 412, height: turn % 4 === 1 ? 480 : 915 },
+        );
+        await expect
+          .poll(
+            async () => (await inWindow(page)).rows[0]?.key,
+            `the word at the top, turn ${turn}`,
+          )
+          .toBe(top.key);
+        await page.waitForTimeout(300);
+        const now = await inWindow(page);
+        expect(now.rows[0]!.key, `the word at the top, turn ${turn}`).toBe(top.key);
+        expect(await overlap(page), `rows over each other, turn ${turn}`).toBeLessThanOrEqual(1);
+        expect(now.bare).toBeLessThanOrEqual(1);
+        if (!flat) expect(Math.abs(now.rows[0]!.top - top.top)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    for (const [width, height] of [
+      [360, 800],
+      [844, 390],
+    ] as const)
+      test(`the list at ${width} px: no gaps, nothing past the page, targets of 44 px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await larger(page);
+        await scrollTo(page, 20_000);
+        expect((await inWindow(page)).bare).toBeLessThanOrEqual(1);
+        expect(await overlap(page)).toBeLessThanOrEqual(1);
+        const past = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(past).toBeLessThanOrEqual(0);
+        for (const button of (await rows(page).getByRole("button").all()).slice(0, 8))
+          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      });
+  });
+
 for (const [width, height] of [
-  [360, 800],
-  [844, 390],
+  [412, 915],
+  [1440, 900],
 ] as const)
-  test(`the list at ${width} px with 200% text, and targets of 44 px`, async ({ page }) => {
+  test(`${width} px: Back after a word was marked has the rows at once, at the same pixel`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height });
     await page.goto(MANY);
     await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
-    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-    await scrollTo(page, 20_000);
-    expect((await inWindow(page)).bare).toBeLessThanOrEqual(1);
-    const past = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    await scrollTo(page, 50_000);
+    const start = (await inWindow(page)).rows;
+    await page.locator(`[data-key="${start.at(-3)!.key}"] .wl-open`).click();
+    await page.getByRole("button", { name: "I know it", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/word=/);
+    await page.getByRole("link", { name: "Library" }).first().click();
+    await expect(page).toHaveURL(/library/);
+    await expect(rows(page)).toHaveCount(0);
+    // Whether the list ever showed its gray bars.
+    await page.evaluate(() => {
+      const w = window as unknown as { waited: boolean };
+      w.waited = false;
+      new MutationObserver(() => {
+        if (document.querySelector(".wl-wait")) w.waited = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.goBack();
+    await expect(rows(page).first()).toBeAttached();
+    const near = async () => {
+      const row = (await inWindow(page)).rows.find((r) => r.key === start[1]!.key);
+      return row ? Math.abs(row.top - start[1]!.top) : null;
+    };
+    await expect.poll(near).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(1500);
+    expect(await near()).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => (window as unknown as { waited: boolean }).waited)).toBe(
+      false,
     );
-    expect(past).toBeLessThanOrEqual(0);
-    for (const button of (await rows(page).getByRole("button").all()).slice(0, 8))
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // The list follows the page after it too.
+    const top = (await inWindow(page)).rows[0]!.key;
+    await page.setViewportSize({ width: height, height: width });
+    await expect.poll(async () => (await inWindow(page)).rows[0]!.key).toBe(top);
   });
 
 const choosing = (page: Page) => page.getByRole("region", { name: "Selection" });

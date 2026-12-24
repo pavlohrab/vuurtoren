@@ -15,12 +15,12 @@ const drawn = (box: HTMLElement | null) => [
 
 export function useShownRows(
   box: RefObject<HTMLElement | null>,
-  { rows, asked, ready }: { rows: WordRow[]; asked: string; ready: boolean },
+  { rows, asked, ready, start }: { rows: WordRow[]; asked: string; ready: boolean; start: boolean },
 ) {
   const [shown, setShown] = useState({ rows, asked });
   /** False until there is something to show. */
-  const [began, setBegan] = useState(ready);
-  if (ready && !began) setBegan(true);
+  const [began, setBegan] = useState(start);
+  if (start && !began) setBegan(true);
   const [pressed, setPressed] = useState(false);
   /** The word that was acted on last, until its row has left. */
   const [acted, setActed] = useState<string | null>(null);

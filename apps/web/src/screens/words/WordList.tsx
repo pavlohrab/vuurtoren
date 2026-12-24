@@ -65,6 +65,8 @@ export function WordList(p: WordListProps) {
     rows: data.rows,
     asked: data.asked,
     ready: !data.reading && !data.pending,
+    // What was read before shows at once, and what is read now takes its place.
+    start: !data.pending,
   });
   const { rows } = show;
   useEffect(() => onRows(rows), [onRows, rows]);
@@ -98,6 +100,8 @@ export function WordList(p: WordListProps) {
     box,
     keys,
     kept,
+    asked: data.asked,
+    drawn: show.began && !data.error && rows.length > 0,
     shape: computer ? "computer" : "phone",
     estimate: (i) => {
       const line = lines[i]!;

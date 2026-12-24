@@ -60,6 +60,8 @@ function withKnown(rows: WordRow[], words: ReadonlySet<string>, query = ""): Wor
 }
 
 const EMPTY: WordRow[] = [];
+/** A long lesson is shorter: after it the list is still there. */
+const KEPT_MS = 60 * 60_000;
 
 export interface WordRows {
   view: WordsView;
@@ -95,15 +97,18 @@ export function useWordRows(params: WordsSearch): WordRows {
     queryFn: () =>
       loadRows(services, parseSource(params.source), { view: own, query: q, limit: ALL_WORDS }),
     placeholderData: keepPreviousData,
+    gcTime: KEPT_MS,
   });
   const index = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
     staleTime: Infinity,
+    gcTime: Infinity,
   }).data;
   const starter = useQuery({
     queryKey: ["starter-levels"],
     queryFn: () => services.starterLevels(),
+    gcTime: KEPT_MS,
     enabled: native,
   });
   const next = useQuery({
@@ -111,6 +116,7 @@ export function useWordRows(params: WordsSearch): WordRows {
     queryFn: () => services.nextReviews(),
     enabled: native,
     staleTime: 30_000,
+    gcTime: KEPT_MS,
   }).data;
   const credited = useCredited();
   const knownWords = useKnownWords();
