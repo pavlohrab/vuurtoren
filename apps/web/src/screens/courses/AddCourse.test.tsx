@@ -128,7 +128,7 @@ describe("Add a course", () => {
     await start(here.user);
     await here.user.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("The course is ready.")).toBeVisible();
-    // The decks that the step would have suggested are still stored.
+    // Only what was mapped before is stored, here nothing (review finding 6).
     expect(mapDecks).toHaveBeenCalledTimes(1);
   });
 
@@ -379,5 +379,27 @@ describe("Edit outline", () => {
     // With every unit done, the first.
     expect(unitToContinue("demo-course", [units[0]!, units[2]!])?.unit.n).toBe(1);
     localStorage.clear();
+  });
+
+  it("with words in Vuurtoren a save stores no suggested deck", async () => {
+    const mapDecks = vi.fn(async () => undefined);
+    const { user } = setup(
+      "/courses/demo-course/edit",
+      {
+        outline: async () => ROWS,
+        pagePreviews: async () => [],
+        editOutline: async () => undefined,
+        deckMapping: async () => ({
+          decks: ["Kennismaken", "Familie"],
+          suggested: { 1: ["Kennismaken"], 2: ["Familie"] },
+          current: { 1: ["Mijn deck"], 2: [] },
+        }),
+        mapDecks,
+      },
+      true,
+    );
+    await user.click(await screen.findByRole("button", { name: "Save the outline" }));
+    expect(await screen.findByText("The course is ready.")).toBeVisible();
+    expect(mapDecks).toHaveBeenCalledWith("demo-course", { 1: ["Mijn deck"], 2: [] });
   });
 });

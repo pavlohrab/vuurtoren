@@ -178,17 +178,22 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       base.current = outline;
       keepDraft(courseId, outline, null);
       const m = await services.deckMapping(courseId);
-      const decks = {
-        ...m.current,
-        ...Object.fromEntries(
-          Object.entries(m.suggested).filter(([n]) => (m.current[Number(n)] ?? []).length === 0),
-        ),
-      };
+      // Words in Vuurtoren: nothing is asked, and only what was mapped before is stored.
+      const here = wordsHere(await services.languageProfile());
+      const decks = here
+        ? m.current
+        : {
+            ...m.current,
+            ...Object.fromEntries(
+              Object.entries(m.suggested).filter(
+                ([n]) => (m.current[Number(n)] ?? []).length === 0,
+              ),
+            ),
+          };
       setMapping(m);
       setChosen(decks);
       if (!mounted.current) return;
-      // Words in Vuurtoren: the decks it would suggest are kept, and nothing is asked.
-      if (wordsHere(await services.languageProfile())) await finish(decks, "outline");
+      if (here) await finish(decks, "outline");
       else setStep("decks");
     } catch (e) {
       fail(e);
