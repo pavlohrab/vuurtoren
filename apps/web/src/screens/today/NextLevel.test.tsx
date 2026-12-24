@@ -98,6 +98,12 @@ describe("the way to the next level", () => {
     expect(moveOn).toHaveBeenCalledExactlyOnceWith("A2");
   });
 
+  it("stays when a goal of a reached level opens again", async () => {
+    const view = await done();
+    const stops = view.state.stops.map((s) => ({ ...s, goals: { ...s.goals, done: false } }));
+    expect(goesOnFrom({ ...view, state: { ...view.state, stops } })).toBe("A2");
+  });
+
   it("has nowhere to go from B2", async () => {
     const view = await done();
     expect(goesOnFrom(view)).toBe("A2");
