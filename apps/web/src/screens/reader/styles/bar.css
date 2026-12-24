@@ -230,6 +230,22 @@
     margin-inline: 4px;
   }
 }
+/* Contents and the word card both open at 1200 and at 1024 px: the title keeps its first words, so
+   the way back is its sign and the modes stand closer. */
+@container rbar (min-width: 600px) and (max-width: 659px) {
+  .rbar-library {
+    display: none;
+  }
+  .rbar-chevron {
+    display: block;
+  }
+  .rbar-modes {
+    margin-inline: 0;
+  }
+  :root .rbar .k-tabs-trigger {
+    padding: 0 5px;
+  }
+}
 @container rbar (max-width: 599px) {
   .rbar-modes {
     display: none;
