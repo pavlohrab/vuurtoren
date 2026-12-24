@@ -109,18 +109,23 @@
   border-top: 1px solid var(--hairline);
   text-align: start;
 }
-/* The number opens the text's words: it reads as a link and has a finger's target. The negative
-   margin keeps the 44 px box from moving the row. */
+/* The number opens the text's words: it reads as a link. It stands as the numbers above it do;
+   only what takes the press is a finger's 44 px, round its middle. */
 .text-done-learn a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -12px -14px;
+  position: relative;
   color: var(--learn-ink);
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+.text-done-learn a::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 .text-done .reader-story-credit {
   align-self: stretch;

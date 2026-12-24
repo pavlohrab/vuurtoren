@@ -187,6 +187,49 @@ for (const [where, use] of [
   });
 }
 
+for (const [where, use] of [
+  ["a phone", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }],
+  ["a computer", { viewport: { width: 1440, height: 900 } }],
+] as const) {
+  test.describe(`the end of a text on ${where}`, () => {
+    test.use(use);
+
+    test("the number at Still to sort stands under the others, with a target of 44px", async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+      );
+      await page.goto("/?demo");
+      await page.goto("/read/t-regen");
+      await page.getByRole("button", { name: "Finish" }).click();
+      const link = page.locator(".text-done-learn a");
+      await link.scrollIntoViewIfNeeded();
+      const ends = await page.locator(".text-done-rows .k-row-end").evaluateAll((all) =>
+        all.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.querySelector("a") ?? el);
+          return range.getBoundingClientRect().right;
+        }),
+      );
+      expect(ends).toHaveLength(3);
+      for (const end of ends) expect(Math.abs(end - ends[0]!)).toBeLessThan(0.5);
+      // A press 21px from the middle of the number, to every side, is a press on the link.
+      const hit = await link.evaluate((a) => {
+        const b = a.getBoundingClientRect();
+        const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+        return [
+          [-21, 0],
+          [21, 0],
+          [0, -21],
+          [0, 21],
+        ].map(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === a);
+      });
+      expect(hit).toEqual([true, true, true, true]);
+    });
+  });
+}
+
 test("side by side follows the window as it is resized, with the word panel open", async ({
   page,
 }) => {
