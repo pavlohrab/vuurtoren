@@ -1,4 +1,5 @@
 /** Cards and new words: where the cards are, and what you study in a day. */
+import { LESSON_SIZE, LESSON_SIZES } from "@app/core";
 import { useQuery } from "@tanstack/react-query";
 import { SettingRow, Switch } from "@app/ui";
 import { useServices } from "../../../services/context.js";
@@ -69,8 +70,7 @@ export function DaysInARow() {
   );
 }
 
-const SIZES = [5, 10, 15, 20] as const;
-const SIZE_OPTIONS = SIZES.map((n) => ({ value: String(n), label: String(n) }));
+const SIZE_OPTIONS = LESSON_SIZES.map((n) => ({ value: String(n), label: String(n) }));
 
 function LessonSize() {
   const { form, pending, set, save } = useOwnSaves();
@@ -83,9 +83,9 @@ function LessonSize() {
           <Segment
             aria-labelledby="lesson-size"
             options={SIZE_OPTIONS}
-            value={String(form ? lessonSizeOf(form) : SIZES[1])}
+            value={String(form ? lessonSizeOf(form) : LESSON_SIZE)}
             onValueChange={(v) => {
-              const size = SIZES.find((n) => String(n) === v);
+              const size = LESSON_SIZES.find((n) => String(n) === v);
               if (size) void set({ lessonSize: size });
             }}
           />
