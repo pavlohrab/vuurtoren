@@ -11,6 +11,8 @@
   const form = document.querySelector("[data-contact]");
   const note = document.getElementById("c-note");
   const button = form.querySelector("button");
+  // Off in the page: without this script a press would put the words in the address.
+  button.disabled = false;
   // field: the one that is wrong. It gets the focus.
   const say = (text, state, field) => {
     note.textContent = text;

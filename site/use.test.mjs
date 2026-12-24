@@ -253,6 +253,26 @@ test("About keeps the mail address out of the page and opens it on a press", asy
   assert.equal(await asked, "mailto:pavlo@vuurtoren.app");
 });
 
+test("without its script the form of About sends nothing, and the address stays", async (t) => {
+  // The browser runs no scripts, or only about.js didn't come.
+  for (const off of [true, false]) {
+    const { page, urls } = await open(t, "404.html", { javaScriptEnabled: !off });
+    await page.route("**/about.js", (route) => route.abort());
+    await page.goto(HOST + "about.html");
+    if (off) assert.ok(!(await page.locator("[data-contact]").isVisible()));
+    else {
+      await page.locator("#c-email").fill("a@example.nl");
+      await page.locator("#c-message").fill("Hallo");
+      await page.locator("#c-email").press("Enter");
+      await page.locator("[data-contact] button").click({ force: true });
+      await page.waitForTimeout(200);
+    }
+    assert.equal(page.url(), HOST + "about.html");
+    assert.ok(!urls.some((u) => u.includes("?")));
+    assert.ok(await page.locator("#contact [data-mail]").isVisible());
+  }
+});
+
 // A made-up code. It opens nothing.
 const CODE = "server=https%3A%2F%2Fsync.example.nl&code=TESTC-0DE00";
 const LINK = "https://vuurtoren.app/connect#" + CODE;
