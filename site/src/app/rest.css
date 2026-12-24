@@ -1,0 +1,96 @@
+/* Stage C, More and the rest (9a): a topic's Practice slot, the weak-topic slip, the exam's and a
+   topic session's end, Edit outline, Add a course, a talk on a computer. Built on the shared parts
+   of app.css to app5.css; nothing here changes a shared element. */
+
+/* A topic's Practice slot (G20). The slot keeps one height in every state, so nothing under it
+   moves when the check answers: Practice fades in where its invisible copy held the place, or the
+   line fades in there instead (motion row G20a). */
+.gt-slot { display: grid; align-content: start; justify-items: start; margin: 14px 0 6px; min-height: 48px; }
+.gt-wait { visibility: hidden; }
+.gt-note { margin: 0; max-width: 62ch; font-size: 13px; line-height: 1.5; color: var(--ink-muted); }
+.gt-slot > * { animation: gt-in var(--dur-fast) var(--ease-out); }
+@keyframes gt-in { from { opacity: 0; } }
+:root[data-rm] .gt-slot > * { animation-duration: var(--dur-fast); }
+
+/* Practice: the weak topic's slip holds its place while its check runs (G22). */
+.slip--wait { visibility: hidden; }
+
+/* Edit outline. Phone: the units, then the page pictures in a row that scrolls sideways. */
+.ol-units { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hairline); }
+.ol-u { display: grid; grid-template-columns: minmax(0, 1fr) 44px; grid-template-areas: "n m" "t m" "r m"; column-gap: 8px; row-gap: 4px; padding: 10px 0 12px; border-bottom: 1px solid var(--hairline); }
+.ol-n { grid-area: n; }
+.ol-t { grid-area: t; min-height: 44px; }
+.ol-r { grid-area: r; }
+.ol-k { display: none; }
+.ol-m { grid-area: m; align-self: center; }
+.ol-pages { list-style: none; margin: 10px 0 0; padding: 0 0 6px; display: grid; grid-auto-flow: column; grid-auto-columns: 96px; gap: 12px; overflow-x: auto; scrollbar-width: none; }
+.ol-pg { display: grid; gap: 6px; align-content: start; }
+.ol-pic { position: relative; display: grid; align-content: start; gap: 7px; aspect-ratio: 3 / 4; padding: 12px 12px; background: #faf8f3; border: 1px solid var(--line-strong); overflow: hidden; }
+.ol-pic i { display: block; height: 4px; background: #c9c6c0; }
+.ol-pic .ck-ttl { width: 55%; height: 6px; background: #8f8d89; margin-bottom: 4px; }
+.ol-pic .ck-ln--s { width: 60%; }
+.ol-pg--start .ol-pic { border: 2px solid var(--accent); }
+.ol-pg[data-cur] .ol-pic { outline: 2px dashed var(--ink-muted); outline-offset: 2px; }
+.ol-cap { display: grid; gap: 2px; }
+.ol-start { font-size: 13px; font-weight: 600; color: var(--accent); }
+.ol-cap .k-link--sm { justify-content: flex-start; }
+
+/* Edit outline on a computer takes the whole width (section 6): the units at the left, the page
+   pictures at 120 px, four to a row, at the right. */
+.ol--desk .ol-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px; align-items: start; }
+.ol--desk .ol-u { grid-template-columns: 64px minmax(0, 1fr) 130px 128px 44px; grid-template-areas: "n t k r m"; align-items: center; column-gap: 12px; }
+.ol--desk .ol-k { display: flex; grid-area: k; }
+.ol--desk .ol-pages { grid-auto-flow: row; grid-template-columns: repeat(4, 120px); grid-auto-columns: auto; gap: 18px 14px; overflow: visible; margin: 0; }
+
+/* Add a course: the import's step bar under the ruled tabs (element 13, "busy, with steps"). */
+.ac-steps { list-style: none; margin: 18px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.ac-steps li { border-top: 4px solid var(--line-strong); padding-top: 6px; font-size: 12px; color: var(--ink-muted); min-width: 0; overflow-wrap: anywhere; }
+.ac-steps li[aria-current] { border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.app--phone .ac-steps li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app--desk .ac-step1 { display: none; }
+.ac-step1 { margin: 0 0 16px; }
+.app--desk .ac-steps { margin-bottom: 22px; }
+
+/* A talk on a computer: at most 680 px of talk, the field pinned at the window's foot under it. */
+.app--desk .rs-talk { width: calc(680px + 80px); height: var(--win-h, 900px); display: flex; flex-direction: column; }
+.app--desk .rs-talk .page { flex: 1; min-height: 0; padding-bottom: 24px !important; }
+.app--desk .rs-talk .talk-bar { position: static; width: auto; margin: 0 40px; transform: none; visibility: visible; border: 0; border-top: 1px solid var(--line-strong); padding: 14px 0 24px; }
+
+/* Review 9a. A grammar topic keeps every part of GrammarTopic (I2): the summary, Tatoeba's credit,
+   Sources and the learning path's pager. The prose's paragraphs keep 62ch; the Pattern box takes the
+   column's width (m8). */
+.gt-prose { max-width: none; }
+.gt-prose > p { max-width: 62ch; }
+.gt-sum { font-size: 17px; color: var(--ink); }
+.gt-credit, .gt-src { margin-top: 10px !important; }
+.gt-src { margin-top: 22px !important; line-height: 1.6; }
+.gt-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.gt-pg { display: grid; gap: 2px; min-height: 44px; align-content: start; text-decoration: none; color: var(--ink); }
+.gt-pg .meta { display: inline-flex; align-items: center; gap: 4px; }
+.gt-pg b { font-weight: 500; overflow-wrap: anywhere; }
+.gt-pg--next { text-align: right; justify-items: end; }
+/* The weak topic's slip is its own full-width row under the other slips (I5). */
+.slips--weak { grid-template-columns: minmax(0, 1fr) !important; margin-top: 10px; }
+/* The exam result (m3): a number and its "of 25" stay together. */
+.nw { white-space: nowrap; }
+/* A Dutch word in a button keeps the button's face (m2). */
+.ld-acts .k-btn [lang="nl"] { font-family: inherit; }
+/* An exam screen: one text with all its questions (I8). On a computer the text left, its
+   questions right. */
+.ex-paper h3 { margin: 0 0 6px; font: 600 17px/1.3 var(--font-reading); }
+.ex-q { margin-top: 18px; }
+.ex-q .ls-task { margin-top: 0 !important; }
+.app--desk .ex-screen { display: grid; grid-template-columns: minmax(0, 62ch) 380px; gap: 32px; align-items: start; }
+/* Edit outline (I7): the kind and the two page fields on every row. */
+.ol-u { grid-template-columns: auto minmax(0, 1fr) 44px; grid-template-areas: "n n m" "t t m" "k r r"; }
+.ol-k { display: flex; }
+.ol-r { display: flex; align-items: center; gap: 6px; }
+.ol-num { width: 64px; min-height: 44px; justify-content: center; font-variant-numeric: tabular-nums; }
+.ol--desk .ol-u { grid-template-columns: 64px minmax(0, 1fr) 130px auto 44px; grid-template-areas: "n t k r m"; }
+/* BETA beside Courses in More has the sidebar's size (m10). */
+.more .beta-tag { font-size: 11px; }
+/* Practice options' hint goes under its name (m11). */
+.fold--sub { flex-wrap: wrap; row-gap: 0; padding-block: 8px; }
+.fold--sub .meta { flex-basis: 100%; padding-left: 24px; }
+.ol-sheet h2 { word-spacing: 0.2em; }
+.ol--desk .ol-u { grid-template-columns: minmax(0, 1fr) 120px auto 44px; grid-template-areas: "n n n m" "t k r m"; row-gap: 4px; }

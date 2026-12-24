@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-The website (`site/`, vuurtoren.app) is plain static HTML, CSS and JS with no build step, published by Cloudflare Pages from `main`. Kept for the redesign by default (not asked to change).
+The website (`site/`, vuurtoren.app) is plain static HTML, CSS and JS that our own Node scripts build from `site/src/` and `docs/`, and Cloudflare Pages publishes the built files from `main`.
 
 ## Users
 

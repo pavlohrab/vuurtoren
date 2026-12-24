@@ -1,7 +1,15 @@
 # site
 
-vuurtoren.app: static pages, no build step. The pages in `docs/` are made from the repository's
-`docs/` folder with `pnpm site:docs` and committed. Open `index.html` in a browser to see it.
+vuurtoren.app: static pages that our own Node scripts make. Don't edit the HTML files or `site.css`,
+because the next build writes over them.
+
+- `pnpm site:pages` makes the pages and `site.css` from their parts in `src/`.
+- `pnpm site:docs` makes the pages in `docs/` from the repository's `docs/` folder.
+- `pnpm site:check` tests everything in Chromium and takes about 3 minutes.
+
+The scripts of the pages, such as `site.js`, are plain files and you edit them directly. Commit the built
+files too, because Cloudflare Pages publishes this folder as it is. Open `index.html` in a browser to
+see the site.
 
 ## Publish
 
@@ -25,11 +33,11 @@ codes on servers and computers that have not updated keep working for now.
   Console and the direct APK with `apksigner verify --print-certs`. Keep all supported release
   fingerprints. The debug key should stay local.
 - Cloudflare Pages serves `connect.html` at `/connect`. When Android hands the link to a browser,
-  the document navigates directly to the fixed Google Play listing. On an iPhone or iPad it shows
-  the link to copy into Vuurtoren instead. Keep it free of third-party scripts, analytics and HTTP
+  the page shows how to install Vuurtoren. On an iPhone, an iPad and a computer it shows the link
+  to copy into Vuurtoren instead. Keep it free of third-party scripts, analytics and HTTP
   redirects that might inherit the pairing fragment.
 - After publishing, check `adb shell pm get-app-links app.vuurtoren` on Android 12 or later with
   the signed release installed. Expect `vuurtoren.app: verified`. Scan both a server and a computer
   code with Lens, then with the internal scanner. Check cold launch and an already open app.
-  On a phone without Vuurtoren, verify the store opens. Pairing requires another scan after install.
+  On a phone without Vuurtoren, verify that the page shows Google Play and the APK. Pairing requires another scan after install.
   During closed testing the Play account must be enrolled to install the app.
