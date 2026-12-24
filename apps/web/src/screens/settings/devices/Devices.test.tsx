@@ -1492,3 +1492,54 @@ describe("Settings → Your devices: Start and Join on their own pages", { timeo
     }
   });
 });
+
+describe("Settings → Your devices: a failed try and a browser's Back", { timeout: 20_000 }, () => {
+  const PAIRED: SyncStatus = { ...OFF, paired: "https://vuurtoren.example.org" };
+  const fails = async (): Promise<never> => {
+    throw new Error("That did not work.");
+  };
+
+  it("after a failed code or password the focus is in that field", async () => {
+    const { user } = setup({ syncStatus: async () => OFF, connectServer: fails });
+    const address = await screen.findByLabelText("Link or server address");
+    await user.type(address, "vuurtoren.example.org");
+    await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(screen.getByLabelText("Pairing code")).toHaveFocus());
+    await user.click(screen.getByRole("radio", { name: "Username and password" }));
+    await user.type(screen.getByLabelText("Username"), "anna");
+    await user.type(screen.getByLabelText("Password"), "geheim");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(screen.getByLabelText("Password")).toHaveFocus());
+  });
+
+  it("after a failed passphrase of Join the focus is in that field", async () => {
+    const { user } = setup({ syncStatus: async () => PAIRED, setUpSync: fails });
+    await openJoin(user);
+    const field = screen.getByLabelText("Passphrase or recovery key");
+    await user.type(field, "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Join and sync" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That did not work.");
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("lange zinnen lezen");
+  });
+
+  it.each([
+    ["Connect with a pairing code", { ...OFF, scan: true }, /^Connect with a pairing code/],
+    ["Join your synced data", PAIRED, /^Join your synced data/],
+    ["Start syncing from this device", PAIRED, /^Start syncing from this device/],
+    [
+      "Passphrase and recovery key",
+      { ...OFF, place: { kind: "server" as const, label: "Vuurtoren server" } },
+      /^Passphrase and recovery key/,
+    ],
+  ])("a browser's Back leaves the page %s", async (title, status, name) => {
+    const { user, history } = setup({ syncStatus: async () => status });
+    await user.click(await screen.findByRole("button", { name }));
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeVisible();
+    act(() => history.back());
+    expect(await screen.findByRole("heading", { level: 1, name: "Your devices" })).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 1, name: title })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+  });
+});
