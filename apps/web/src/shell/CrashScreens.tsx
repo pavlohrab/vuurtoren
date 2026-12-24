@@ -80,6 +80,7 @@ export function RouteError({ error, info }: ErrorComponentProps) {
           Back to library
         </Link>
         <TellPavlo
+          link
           label="Send the details"
           error={place ? `${message(error)} (${place})` : message(error)}
         />
