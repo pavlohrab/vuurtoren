@@ -411,4 +411,13 @@ describe("the words tapped, for the end of the text", () => {
     await waitFor(() => expect(kept()).toEqual(["gracht", "trein"]), SLOW);
     expect(offered()).toContain("gracht");
   });
+
+  it("a tap keeps what another tab kept, and does not bring back what it took out", async () => {
+    await open();
+    await tap("trein", /trein/);
+    // Another tab on the same text: "trein" is gone there and it has a word of its own.
+    localStorage.setItem("vuurtoren-tapped-words", '{"t-utrecht":[[1,["brug"]]]}');
+    await tap("grachten", /gracht/);
+    expect(kept()).toEqual(["brug", "gracht"]);
+  });
 });
