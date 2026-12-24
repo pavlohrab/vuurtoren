@@ -6,6 +6,7 @@ import type { ExerciseKind } from "@app/core";
 import { RowLink, SectionHead, Skeleton, Slip } from "@app/ui";
 import type { LessonSources, PracticeOptions, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
+import { OPENED } from "../../shell/pages.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { countLine } from "../../todayText.js";
 import { BackTomorrow } from "./BackTomorrow.js";
@@ -155,7 +156,7 @@ export function PracticeGroups({
       <Group
         title="Words"
         action={
-          <Link to="/words" className="k-link k-link--sm">
+          <Link to="/words" state={OPENED} className="k-link k-link--sm">
             All your words <ArrowRight size={14} aria-hidden />
           </Link>
         }

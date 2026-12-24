@@ -52,6 +52,13 @@ const MISTAKES = /mistakes/i;
 const never = () => new Promise<never>(() => undefined);
 
 describe("Practice, what stays", () => {
+  it("All your words opens Words as a link of a page, so Android's Back returns", async () => {
+    const { user, history } = open();
+    await user.click(await screen.findByRole("link", { name: /^All your words/ }));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    expect(history.location.state).toMatchObject({ opened: true });
+  });
+
   it("Mistakes this week starts a lesson of its words", async () => {
     const start = vi.fn(async () => []);
     const { user } = open({ startPractice: start });
