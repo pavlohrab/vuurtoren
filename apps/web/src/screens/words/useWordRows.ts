@@ -188,18 +188,23 @@ export function useWordRows(params: WordsSearch): WordRows {
 type ListCounts = Omit<WordCounts, "decide" | "due">;
 
 /** How many words are known, learning and so on, counted from the rows that Words lists. */
-export function useListCounts(on = true): ListCounts | undefined {
+export const useListCounts = (on = true): ListCounts | undefined => useListCountsRead(on).counts;
+
+/** `useListCounts`, and whether they are missing because the words can't be read. */
+export function useListCountsRead(on = true): { counts: ListCounts | undefined; failed: boolean } {
   const services = useServices();
-  const all = useQuery({
+  const list = useQuery({
     // The list's own read of All, so the two say one number.
     queryKey: ["words", "rows", "page", null, "all"],
     queryFn: () => loadRows(services, null, { view: "all", limit: ALL_WORDS }),
     gcTime: KEPT_MS,
     enabled: on,
-  }).data;
-  const credited = useCredited().data;
+  });
+  const levels = useCredited();
+  const all = list.data;
+  const credited = levels.data;
   const words = useKnownWords();
-  return useMemo(() => {
+  const counts = useMemo(() => {
     if (!all || !credited || !words) return undefined;
     const rows = byRung(withKnown(all, words), credited, words);
     const counts = {} as ListCounts;
@@ -207,6 +212,7 @@ export function useListCounts(on = true): ListCounts | undefined {
       if (id !== "decide" && id !== "due") counts[id] = rows.filter((r) => inView(id, r)).length;
     return counts;
   }, [all, credited, words]);
+  return { counts, failed: !counts && (list.isError || levels.isError) };
 }
 
 /** How many words each view of Words holds. */
