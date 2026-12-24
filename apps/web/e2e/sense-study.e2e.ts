@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { CARD } from "./reader.js";
 
 // staan has two meanings in the fake: each meaning row of the card has Learn.
 for (const [name, size] of [
@@ -25,9 +26,8 @@ for (const [name, size] of [
       .locator(".k-reader .k-tok", { hasText: /^staat$/ })
       .first()
       .click();
-    const panel = page.locator(".inspector-panel");
-    if (name === "phone")
-      await page.getByRole("button", { name: "Show all of the word panel" }).click();
+    const panel = page.locator(CARD);
+    if (name === "phone") await page.getByRole("button", { name: "Word details" }).click();
     const row = panel.locator(".card-senses li", { hasText: "to be (written somewhere)" });
     await expect(
       row.getByRole("button", { name: "Learn “to be (written somewhere)”" }),

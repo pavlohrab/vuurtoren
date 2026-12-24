@@ -104,6 +104,33 @@ test.describe("the word card on a phone", () => {
     expect(await top(page)).toBeCloseTo(44, 0);
   });
 
+  test("the names of the tabs stay whole at 360 px and 200% text", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openFull(page);
+    await page.addStyleTag({
+      content:
+        ':root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger { font-size: 30px }',
+    });
+    const names = await page.locator('.k-sheet [role="tab"]').evaluateAll((tabs) =>
+      tabs.map((el) => {
+        const text = el.firstChild!;
+        // A word on one line has one box.
+        const lines = [...text.textContent!.matchAll(/\S+/g)].map((m) => {
+          const r = document.createRange();
+          r.setStart(text, m.index);
+          r.setEnd(text, m.index + m[0].length);
+          return r.getClientRects().length;
+        });
+        return { lines, over: el.scrollWidth - el.clientWidth };
+      }),
+    );
+    expect(names).toEqual([
+      { lines: [1], over: 0 },
+      { lines: [1], over: 0 },
+      { lines: [1, 1], over: 0 },
+    ]);
+  });
+
   test("a swipe from the screen's edge is Android's", async ({ page }) => {
     await openFull(page);
     await tab(page, "Sentence").click();

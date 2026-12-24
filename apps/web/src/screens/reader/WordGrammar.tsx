@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { useReaderLeave } from "./readerReturn.js";
+import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import {
   type AnalyzedToken,
@@ -11,7 +10,9 @@ import {
 import { type GrammarTopic, grammarTopic } from "@app/content";
 import { notesFor } from "../GrammarNotes.js";
 import { inline } from "../Markdown.js";
+import { noteText } from "../wordcard/noteText.js";
 import { hitsForTopic } from "./grammarMarks.js";
+import { TopicActions } from "./TopicActions.js";
 
 /** Lines shown before "More about this word". */
 const VISIBLE = 3;
@@ -49,7 +50,7 @@ export function wordGrammarLines(
 }
 
 /**
- * "Grammar of this word" in the reader's inspector: 1–3 short lines on why the word has this
+ * The section Grammar of the word card's Word tab: 1–3 short lines on why the word has this
  * form, the word order of its clause for a finite verb, each with its topic page and (when the
  * topic occurs in the text) "Show in the text". Further lines and the topic rules are collapsed.
  */
@@ -66,7 +67,6 @@ export function WordGrammar({
   article?: string | undefined;
   onFocus: (topic: GrammarTopic) => void;
 }) {
-  const leave = useReaderLeave();
   const { lines, order } = useMemo(
     () => wordGrammarLines(tokens, index, hits, article),
     [tokens, index, hits, article],
@@ -80,43 +80,31 @@ export function WordGrammar({
 
   const row = (l: Line, cls = "") => (
     <li key={l.key} className={`word-grammar-line ${cls}`}>
-      <p>{l.text}</p>
+      <p>{noteText(l.text)}</p>
       {l.topic ? (
-        <div className="word-grammar-actions">
-          <Link
-            to="/grammar/$topic"
-            params={{ topic: l.topic.id }}
-            className="k-link"
-            onClick={() => leave?.(l.topic!.id)}
-            aria-label={`Open the topic: ${l.topic.title}`}
-          >
-            {l.topic.title}
-          </Link>
-          {hitsForTopic(hits, l.topic).length > 0 ? (
-            <button
-              type="button"
-              className="word-grammar-focus"
-              aria-label={`Show in the text: ${l.topic.title}`}
-              onClick={() => l.topic && onFocus(l.topic)}
-            >
-              Show in the text
-            </button>
-          ) : null}
-        </div>
+        <TopicActions
+          id={l.topic.id}
+          title={l.topic.title}
+          onShow={
+            hitsForTopic(hits, l.topic).length > 0 ? () => l.topic && onFocus(l.topic) : undefined
+          }
+        />
       ) : null}
     </li>
   );
 
   return (
     <section className="word-grammar" aria-label="Grammar of this word">
-      <div className="k-overline">Grammar of this word</div>
+      <h3>Grammar</h3>
       <ul className="word-grammar-list">
         {shown.map((l) => row(l))}
         {order ? row(order, "word-grammar-order") : null}
       </ul>
       {more.length > 0 || topics.length > 0 ? (
         <details className="word-grammar-more">
-          <summary>More about this word</summary>
+          <summary>
+            <ChevronRight size={14} aria-hidden /> More about this word
+          </summary>
           {more.length > 0 ? (
             <ul className="word-grammar-list">{more.map((l) => row(l))}</ul>
           ) : null}

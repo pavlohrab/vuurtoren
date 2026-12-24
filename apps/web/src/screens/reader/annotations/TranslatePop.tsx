@@ -8,21 +8,13 @@
 import type { SentencePairs } from "@app/core";
 import type { HighlightColor } from "@app/db";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useServices } from "../../../services/context.js";
-import { HIGHLIGHT_COLORS } from "./SelectionBar.js";
+import { PairedSentence } from "../../wordcard/PairedSentence.js";
+import { HIGHLIGHT_COLORS, type PairMark as Mark, tapPair } from "../../wordcard/pairMarks.js";
 
 /** Dutch tokens colored in the text, in one color. */
-export interface PairMark {
-  c: HighlightColor;
-  tokens: number[];
-}
-
-/** A colored pair here: its sentence and its pairs (indices into `SentencePairs.pairs`). */
-interface Mark extends PairMark {
-  sent: number;
-  pairs: number[];
-}
+export type PairMark = Mark<HighlightColor>;
 
 const NO_TRANSLATION = "No translation for this sentence.";
 /** The least width of an English word's target (WCAG 2.5.8). */
@@ -69,6 +61,8 @@ export function TranslatePop(props: {
   sents: number[];
   /** A sentence's Dutch, for the plain sentence translation when it has no pairs. */
   sentenceText: (sent: number) => string;
+  /** A word of the text, for what a colored English word says to a screen reader. */
+  wordText?: (i: number) => string;
   /**
    * The selected Dutch tokens, whose paired English is marked. Absent for a selection of whole
    * sentences, which marks nothing.
@@ -105,13 +99,13 @@ export function TranslatePop(props: {
   });
   const plainDone = missing.length === 0 || !services.textSentenceTranslations || !plainQ.isPending;
 
-  const [marks, setMarks] = useState<Mark[]>([]);
+  const [marks, setMarks] = useState<PairMark[]>([]);
   const onMarks = useRef(props.onMarks);
   useLayoutEffect(() => {
     onMarks.current = props.onMarks;
   });
   useEffect(() => {
-    onMarks.current(marks.map(({ c, tokens }) => ({ c, tokens })));
+    onMarks.current(marks);
   }, [marks]);
   // Closed: the colors go.
   useEffect(() => () => onMarks.current([]), []);
@@ -142,73 +136,9 @@ export function TranslatePop(props: {
     });
   });
 
-  const markAt = (sent: number, pair: number) =>
-    marks.find((m) => m.sent === sent && m.pairs.includes(pair));
-  const tap = (sp: SentencePairs, j: number) => {
-    const pairs = sp.pairs.flatMap((p, k) => (p.en.includes(j) ? [k] : []));
-    const on = marks.find((m) => m.sent === sp.sent && pairs.some((k) => m.pairs.includes(k)));
-    if (on) {
-      setMarks(marks.filter((m) => m !== on));
-      return;
-    }
-    const tokens = [...new Set(pairs.flatMap((k) => sp.pairs[k]!.nl))];
-    const used = new Set([...marks.map((m) => m.c), ...(props.colorsUnder?.(tokens) ?? [])]);
-    const c =
-      HIGHLIGHT_COLORS.find((x) => !used.has(x)) ??
-      HIGHLIGHT_COLORS[marks.length % HIGHLIGHT_COLORS.length]!;
-    setMarks([...marks, { c, tokens, sent: sp.sent, pairs }]);
-  };
-
-  const english = (sp: SentencePairs): ReactNode[] => {
-    const out: ReactNode[] = [];
-    let cursor = 0;
-    // English token indices paired with a selected Dutch word.
-    const lit = new Set(sp.pairs.flatMap((p) => (p.nl.some((i) => props.lit?.has(i)) ? p.en : [])));
-    /** The colored pair an English token belongs to. */
-    const markOf = (j: number) => {
-      const pair = sp.pairs.findIndex((p) => p.en.includes(j));
-      return pair < 0 ? undefined : markAt(sp.sent, pair);
-    };
-    sp.englishTokens.forEach((et, j) => {
-      const gap = sp.english.slice(cursor, et.start);
-      const m = markOf(j);
-      // A space between two marked words is marked too, so a run reads as one. Inside a tapped
-      // pair it takes the pair's color.
-      if (gap && lit.has(j - 1) && lit.has(j))
-        out.push(
-          <span
-            key={`g${j}`}
-            className="tr-gap tr-ink"
-            data-sel=""
-            {...(m && m === markOf(j - 1) ? { "data-c": m.c } : {})}
-          >
-            {gap}
-          </span>,
-        );
-      else if (gap) out.push(gap);
-      cursor = et.end;
-      if (!sp.pairs.some((p) => p.en.includes(j))) {
-        out.push(et.text);
-        return;
-      }
-      out.push(
-        <button
-          key={j}
-          type="button"
-          className="tr-w"
-          aria-pressed={!!m}
-          {...(lit.has(j) ? { "data-sel": "" } : {})}
-          {...(m ? { "data-c": m.c } : {})}
-          onClick={() => tap(sp, j)}
-        >
-          <span className="tr-ink">{et.text}</span>
-        </button>,
-      );
-    });
-    const rest = sp.english.slice(cursor);
-    if (rest) out.push(rest);
-    return out;
-  };
+  // A tap always adds here: what is colored is in the text, and a second tap takes it off.
+  const tap = (tokens: number[]) =>
+    setMarks(tapPair(marks, tokens, true, HIGHLIGHT_COLORS, props.colorsUnder?.(tokens)));
 
   const waiting = pairsQ.isPending || (pairsQ.isSuccess && !plainDone);
   const plainOf = (n: number) => plainQ.data?.[props.sentenceText(n)]?.trim();
@@ -229,7 +159,18 @@ export function TranslatePop(props: {
   const lines = sents.map((n) => {
     const sp = bySent.get(n);
     if (sp?.english.trim()) {
-      return <span key={n}>{english(sp)}</span>;
+      return (
+        <PairedSentence
+          key={n}
+          sent={n}
+          dutchOf={props.wordText}
+          pairs={sp}
+          english={null}
+          marked={marks}
+          lit={props.lit}
+          onMark={tap}
+        />
+      );
     }
     if (waiting)
       return (

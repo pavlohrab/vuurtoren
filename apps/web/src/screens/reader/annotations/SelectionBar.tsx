@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { HIGHLIGHT_COLORS } from "../../wordcard/pairMarks.js";
 import { wordEnd, wordStart } from "../flowAnchor.js";
 import type { Sel } from "./selection.js";
 import { followLayout } from "./followLayout.js";
@@ -24,14 +25,6 @@ import { wordEl } from "./wordIndex.js";
 
 /** How far a handle's knob reaches past the line (reader.css, .sel-handle::after), and a gap. */
 const KNOB = 16;
-
-export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
-  "yellow",
-  "green",
-  "blue",
-  "pink",
-  "purple",
-];
 
 /**
  * The box of the words from `sel.first` to `sel.last`, with room for the handles' knobs. In a

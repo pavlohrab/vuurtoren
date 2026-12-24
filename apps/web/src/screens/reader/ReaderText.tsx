@@ -1,4 +1,3 @@
-import type { Dispatch, SetStateAction } from "react";
 import { Reader, type ReaderMode, SideBySide } from "@app/ui";
 import type { headingMap, SegmentPlan } from "@app/core";
 import type { useReaderAudio } from "../../audio/ReaderAudio.js";
@@ -35,7 +34,7 @@ export function ReaderText({
   find: { searchTint, searchMark },
   audio,
   onTokenClick,
-  setSentenceFor,
+  onSentenceTab,
 }: {
   textId: string;
   data: ReadingView;
@@ -61,7 +60,8 @@ export function ReaderText({
   find: ReturnType<typeof useReaderSearch>;
   audio: ReturnType<typeof useReaderAudio>;
   onTokenClick: (i: number) => void;
-  setSentenceFor: Dispatch<SetStateAction<{ n: number; token: number } | undefined>>;
+  /** The card that `onTokenClick` opened goes to its Sentence tab. */
+  onSentenceTab: () => void;
 }) {
   const { revealed, pageTaps, finishing } = session;
   return (
@@ -90,7 +90,7 @@ export function ReaderText({
             onTokenClick={onTokenClick}
             onSentenceOpen={(_sent, i) => {
               onTokenClick(i);
-              setSentenceFor((cur) => ({ n: (cur?.n ?? 0) + 1, token: i }));
+              onSentenceTab();
             }}
             sentenceAction={audio.sentenceButton}
             {...(headings ? { headings } : {})}

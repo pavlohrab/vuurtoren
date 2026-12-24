@@ -5,12 +5,11 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { type GrammarHit, hitsInSentence, type SegmentPlan } from "@app/core";
+import { type GrammarHit, type SegmentPlan } from "@app/core";
 import { type GrammarTopic, grammarTopic } from "@app/content";
 import { scrollBehavior } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { ReadingView } from "../../services/types.js";
-import { notesFor } from "../GrammarNotes.js";
 import { topicsReadyChanged } from "../grammar/topicReady.js";
 import {
   hitsForTopic,
@@ -89,8 +88,7 @@ export function useReaderGrammar({
   flowPlans,
   screenWords,
   selected,
-  setSelected,
-  closeCard,
+  onShown,
   markContext,
   setRecent,
   focusTopic,
@@ -111,24 +109,11 @@ export function useReaderGrammar({
   /** The words on screen. */
   screenWords: { first: number; last: number } | null;
   selected: number | null;
-  setSelected: (i: number | null) => void;
-  closeCard: () => void;
+  /** A topic is shown in the text from the word card: the card closes. */
+  onShown: () => void;
   markContext: MarkContext;
   setRecent: (topics: string[]) => void;
 } & ReturnType<typeof useGrammarChoice>) {
-  const selectedSent = selected !== null ? data?.tokens[selected]?.sent : undefined;
-  const sentenceGrammar = useMemo(
-    () =>
-      selectedSent === undefined
-        ? []
-        : notesFor(hitsInSentence(hits, selectedSent)).map(({ topic, note }) => ({
-            id: topic.id,
-            title: topic.title,
-            note,
-          })),
-    [hits, selectedSent],
-  );
-
   // The pages whose grammar shows: the same ones as the English, in Book too (a spread shows two
   // pages, and a mark sits in the margin, so it does not move the text).
   const grammarPages = useMemo(
@@ -210,22 +195,37 @@ export function useReaderGrammar({
       setRecent(readRecentTopics());
     }
   };
-  /** "Show in the text" from the Sentence tab: the phone has no margin marks. */
-  const focusTopicById = (id: string) => {
+  /** The words on screen; before Book or Scroll has reported them, all of the text. */
+  const onScreen = screenWords ?? { first: 0, last: Infinity };
+  /**
+   * "Show in the text" in the word card: the card closes, and the text goes to the first one from
+   * here on, or stays when it is on screen.
+   */
+  const showInText = (id: string) => {
     const t = pickerTopics.find((p) => p.topic.id === id)?.topic;
     if (!t) return;
     chooseFocus(t);
-    // On a phone the sheet covers the text: close it, so the marks show.
-    if (window.matchMedia?.("(max-width: 699px)").matches) {
-      setSelected(null);
-      closeCard();
-    }
+    onShown();
+    const all = hitsForTopic(hits, t);
+    const from = all.findIndex((h) => h.tokens.some((i) => i >= onScreen.first));
+    const next = Math.max(0, from);
+    if (!all[next]) return;
+    setHitIndex(next);
+    if (!all[next].tokens.some((i) => i >= onScreen.first && i <= onScreen.last))
+      setAway(all[next].tokens[0] ?? null);
   };
+  // Once the card has closed: under a card pulled all the way up the text takes no focus.
+  const [away, setAway] = useState<number | null>(null);
+  useEffect(() => {
+    if (away === null || selected !== null) return;
+    setAway(null);
+    goToWord(away);
+  }, [away, selected]);
   const stepHit = (dir: 1 | -1) => {
     if (focusHits.length === 0) return;
     const n = focusHits.length;
     // The first step goes to a hit on screen, or to the nearest one in that direction.
-    const { first: from, last: to } = screenWords ?? { first: 0, last: Infinity };
+    const { first: from, last: to } = onScreen;
     const start =
       dir === 1
         ? focusHits.findIndex((h) => h.tokens.some((i) => i >= from))
@@ -233,13 +233,9 @@ export function useReaderGrammar({
     const next =
       hitIndex !== null ? (hitIndex + dir + n) % n : start >= 0 ? start : dir === 1 ? 0 : n - 1;
     setHitIndex(next);
-    const first = focusHits[next]?.tokens[0];
-    const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${first}"]`);
-    el?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
-    el?.focus({ preventScroll: true });
+    goToWord(focusHits[next]?.tokens[0]);
   };
   return {
-    sentenceGrammar,
     markLabels,
     openMarkData,
     spotlights,
@@ -250,7 +246,14 @@ export function useReaderGrammar({
     pickerTopics,
     suggestedTopics,
     chooseFocus,
-    showInText: focusTopicById,
+    showInText,
     stepHit,
   };
+}
+
+/** The text goes to this word. Book turns to it as it takes the focus. */
+function goToWord(i: number | undefined): void {
+  const el = document.querySelector<HTMLElement>(`.k-reader [data-i="${i}"]`);
+  el?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() });
+  el?.focus({ preventScroll: true });
 }

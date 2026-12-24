@@ -996,7 +996,10 @@ describe("Reader grammar", () => {
     await userEvent.click(tok("staat"));
     // Explain sits in the word sheet's Sentence tab, which lists the grammar found as well.
     await userEvent.click(await screen.findByRole("tab", { name: "Sentence" }));
-    expect(await screen.findByText(/«Vandaag» comes first/)).toBeInTheDocument();
+    const grammar = (await screen.findByRole("heading", { name: "Grammar in this sentence" }))
+      .parentElement!;
+    // The note's Dutch stands in italics, so the sentence is in pieces.
+    await waitFor(() => expect(grammar).toHaveTextContent(/Vandaag comes first/));
     await userEvent.click(await screen.findByRole("button", { name: "Explain this sentence" }));
     expect(await screen.findByText(/a mock explanation/)).toBeInTheDocument();
     // The answer's grammar list arrives formatted: an item, not a "- " line.

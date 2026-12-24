@@ -71,7 +71,7 @@ describe("grammarLevel", () => {
     expect(grammarLevel(hits("numbers", "dates-and-time", "infinitive-as-noun"))).toBeNull();
   });
   it("reads as one quiet line", () => {
-    expect(levelsLine("A1", "A2")).toBe("A1 words · A2 grammar");
+    expect(levelsLine("A1", "A2")).toBe("A1 words, A2 grammar");
     expect(levelsLine(null, "B1")).toBe("B1 grammar");
     expect(levelsLine(undefined, null)).toBeNull();
   });

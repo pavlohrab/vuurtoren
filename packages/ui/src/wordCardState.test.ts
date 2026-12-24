@@ -278,3 +278,16 @@ describe("wordCardState", () => {
     expect(state({})).toBeUndefined();
   });
 });
+
+describe("wordCardState and the rung the word counts at (S61)", () => {
+  const due = { entry: word(card("review", { detail: "due in 3 days" }), { state: "learning" }) };
+
+  it("says Known for a word the list counts as known, and keeps the buttons", () => {
+    expect(said({ ...due, credited: true })).toEqual(["Known, due in 3 days", [KNOW]]);
+    expect(said({ ...due, credited: false })).toEqual(["Learning, due in 3 days", [KNOW]]);
+  });
+
+  it("holds the line until the rungs are read", () => {
+    expect(said({ ...due, credited: null })).toEqual(["\u00a0", [KNOW]]);
+  });
+});

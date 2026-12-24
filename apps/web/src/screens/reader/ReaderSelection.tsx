@@ -37,6 +37,7 @@ export function ReaderSelection({
     trLit,
     selSents,
     sentenceText,
+    wordText,
     colorsUnder,
     hlHeld,
     onSelBarSide,
@@ -103,6 +104,7 @@ export function ReaderSelection({
             textId={textId}
             sents={selSents}
             sentenceText={sentenceText}
+            wordText={wordText}
             {...(trLit ? { lit: trLit } : {})}
             colorsUnder={colorsUnder}
             onMarks={setPairMarks}

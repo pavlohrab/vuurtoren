@@ -4,17 +4,19 @@ import { Sparkles } from "lucide-react";
 import type { SentenceTurn } from "@app/ai";
 import { Button, Input, Spinner } from "@app/ui";
 import type { ExplainGrammar } from "../services/aiTypes.js";
-import { Link } from "@tanstack/react-router";
-import { useReaderLeave } from "./reader/readerReturn.js";
+import { TopicActions } from "./reader/TopicActions.js";
 
-/** A grammar topic found in the sentence; with `id` it can be opened and focused. */
+/** A grammar topic found in the sentence. */
 export interface SentenceGrammar extends ExplainGrammar {
-  id?: string;
+  id: string;
+  /** Nearly every text has it, and the reader does not mark it: it comes last, muted. */
+  frequent?: boolean;
 }
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
 import { Markdown } from "./Markdown.js";
 import { useAIReady } from "./StoryForm.js";
+import { noteText } from "./wordcard/noteText.js";
 
 /**
  * The word sheet's Sentence tab: the grammar found in the sentence, and "Explain this sentence"
@@ -57,6 +59,7 @@ export function SentencePanel({
         key={sentence}
         sentence={sentence}
         grammar={grammar ?? []}
+        inReader={!!frame}
         {...(onFocusTopic ? { onFocusTopic } : {})}
       />
     </>
@@ -66,14 +69,15 @@ export function SentencePanel({
 function SentenceChat({
   sentence,
   grammar,
+  inReader,
   onFocusTopic,
 }: {
   sentence: string;
   grammar: SentenceGrammar[];
+  inReader: boolean;
   onFocusTopic?: (id: string) => void;
 }) {
   const services = useServices();
-  const leave = useReaderLeave();
   const ready = useAIReady();
   const [turns, setTurns] = useState<SentenceTurn[]>([]);
   const [question, setQuestion] = useState("");
@@ -89,45 +93,40 @@ function SentenceChat({
     onSuccess: (answer, q) => setTurns((t) => [...t, { question: q, answer }]),
     onError: (_e, q) => setQuestion((d) => d || q),
   });
+  const topic = (g: SentenceGrammar) => (
+    <li key={g.id}>
+      <p>{noteText(g.note)}</p>
+      <TopicActions
+        id={g.id}
+        title={g.title}
+        onShow={onFocusTopic ? () => onFocusTopic(g.id) : undefined}
+      />
+    </li>
+  );
+  const frequent = grammar.filter((g) => g.frequent);
+  const marked = grammar.filter((g) => !g.frequent);
   return (
     <div className="sentence-panel">
       {grammar.length > 0 ? (
-        <section>
-          <div className="k-overline">Grammar in this sentence</div>
-          <ul className="sentence-grammar">
-            {grammar.map((g) => (
-              <li key={g.title}>
-                <strong>{g.title}</strong>: {g.note}
-                {/* The phone has no margin marks: the topic opens from here too. */}
-                {g.id ? (
-                  <span className="sentence-grammar-actions">
-                    {onFocusTopic ? (
-                      <button type="button" className="k-link" onClick={() => onFocusTopic(g.id!)}>
-                        Show in the text
-                      </button>
-                    ) : null}
-                    <Link
-                      to="/grammar/$topic"
-                      params={{ topic: g.id }}
-                      className="k-link"
-                      onClick={() => leave?.(g.id!)}
-                    >
-                      Open the topic
-                    </Link>
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+        <section className="wc-section">
+          <h3>Grammar in this sentence</h3>
+          {marked.length ? <ul className="sentence-grammar">{marked.map(topic)}</ul> : null}
+          {frequent.length ? (
+            <div className="sentence-frequent">
+              <p>Common in every text</p>
+              <ul className="sentence-grammar">{frequent.map(topic)}</ul>
+            </div>
+          ) : null}
         </section>
       ) : null}
       {!ready ? null : !explain.data ? (
         <Button onClick={() => explain.mutate()} disabled={explain.isPending}>
-          {explain.isPending ? <Spinner label="Explaining" /> : <Sparkles size={16} aria-hidden />}
+          {explain.isPending ? <Spinner label="Explaining" /> : null}
+          {explain.isPending || inReader ? null : <Sparkles size={16} aria-hidden />}
           Explain this sentence
         </Button>
       ) : (
-        <div className="sentence-chat" aria-live="polite">
+        <div className={inReader ? "sentence-chat wc-section" : "sentence-chat"} aria-live="polite">
           <div className="sentence-answer">
             <Markdown source={explain.data} />
           </div>
@@ -157,7 +156,7 @@ function SentenceChat({
           >
             <Input
               aria-label="Ask about this sentence"
-              placeholder="Ask about this sentence…"
+              placeholder={inReader ? "Ask about this sentence" : "Ask about this sentence…"}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
             />

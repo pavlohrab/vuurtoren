@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Ellipsis } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import type { GrammarTopic } from "@app/content";
 import { Dialog, Popover } from "@app/ui";
@@ -83,7 +83,7 @@ export function ReaderMenu({
   textId: string;
   /** "82% of this text known". */
   summary: string;
-  /** "A1 words · A2 grammar · 233 words" (the text's levels, apart), or null. */
+  /** "A1 words, A2 grammar, 233 words" (the text's levels, apart), or null. */
   about?: string | null;
   grammar: {
     value: GrammarTopic | null;
@@ -153,15 +153,10 @@ export function ReaderMenu({
         </>
       ) : (
         <>
-          <p className="rmenu-summary">
-            {summary}
-            {about ? (
-              <>
-                <br />
-                About this text: {about}
-              </>
-            ) : null}
-          </p>
+          <div className="rmenu-summary">
+            <p>{summary}</p>
+            {about ? <p>{about}</p> : null}
+          </div>
           <div role="menu" aria-label="More reading options" onKeyDown={onMenuKey}>
             <button
               type="button"
@@ -175,7 +170,10 @@ export function ReaderMenu({
               onClick={() => onViewChange("grammar")}
             >
               <span className="rmenu-label">Show grammar</span>
-              <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
+              <span className="rmenu-value">
+                <span>{grammar.value ? grammar.value.title : "Off"}</span>
+                <ChevronRight size={14} aria-hidden />
+              </span>
             </button>
             {onFocusMode ? (
               <Item onSelect={close(onFocusMode)} kbd="F">

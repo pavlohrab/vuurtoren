@@ -1,69 +1,79 @@
 /* "…" menu */
 .rmenu {
-  width: min(280px, calc(100vw - 32px));
-  padding: var(--s-1);
+  width: min(320px, calc(100vw - 16px));
+  padding: var(--s-1) 0;
   /* A short screen (a phone on its side): the menu fits the room it has and scrolls. */
   max-height: var(--radix-popover-content-available-height, 80dvh);
   overflow-y: auto;
 }
 .rmenu-summary {
-  margin: 0;
-  padding: var(--s-2) var(--s-2) var(--s-2);
-  font-size: 12px;
-  color: var(--ink-muted);
-  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  gap: 2px;
+  padding: var(--s-2) 14px;
   margin-bottom: var(--s-1);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  border-bottom: 1px solid var(--line);
+}
+.rmenu-summary p {
+  margin: 0;
 }
 .rmenu-item {
   display: flex;
   align-items: center;
   gap: var(--s-3);
   width: 100%;
-  min-height: 34px;
-  padding: 0 var(--s-2);
+  min-height: 44px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
 .rmenu-item:focus-visible {
   background: var(--surface-2);
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 @media (hover: hover) {
   .rmenu-item:hover {
     background: var(--surface-2);
-    outline: none;
   }
 }
 .rmenu-label {
   flex: 1 1 auto;
 }
 .rmenu-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.rmenu-value span {
   max-width: 14ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
-  color: var(--ink-muted);
 }
 .rmenu-kbd {
-  font-family: var(--font-ui);
-  font-size: 11px;
+  font: 500 12px/1 var(--font-ui);
   color: var(--ink-muted);
-  padding: 0 5px;
-  border: 1px solid var(--hairline);
-  border-radius: 4px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
 }
 .rmenu-sep {
   margin: var(--s-1) 0;
   border: 0;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--line);
 }
 .rmenu-back {
   display: inline-flex;
@@ -118,4 +128,10 @@
   font-size: 15px;
   color: var(--ink);
   letter-spacing: -0.02em;
+}
+/* The computer's menu is a little narrower, as the mock draws it. */
+@media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
+  .rmenu:not(.rmenu--grammar) {
+    width: 300px;
+  }
 }

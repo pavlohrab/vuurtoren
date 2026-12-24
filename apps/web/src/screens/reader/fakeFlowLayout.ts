@@ -50,20 +50,28 @@ export function fakeFlowLayout(maxTop = Infinity, line = LINE): () => void {
 }
 
 /**
- * A phone, where the word panel is a sheet that covers all of the window, so a word below the top
- * line is lifted. The lift shows in the stylesheet's transform, which jsdom does not have.
+ * A phone so low that the word card's peek leaves the top two lines, so a word below them is
+ * lifted. The lift shows in the stylesheet's transform, which jsdom does not have.
  * `vi.unstubAllGlobals` takes it away.
  */
 export function fakePhoneSheet(): void {
+  vi.stubGlobal("innerHeight", 4 * LINE);
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: q.includes("max-width"),
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
   const style = window.getComputedStyle;
-  vi.stubGlobal("getComputedStyle", (el: Element) =>
-    el.classList.contains("scroll-lift") ? { transform: String(liftOf(el)) } : style(el),
-  );
+  vi.stubGlobal("getComputedStyle", (el: Element, pseudo?: string) => {
+    if (!el.classList.contains("scroll-lift")) return style(el, pseudo);
+    const own = style(el);
+    return new Proxy(own, {
+      get: (_s, name) =>
+        name === "transform"
+          ? String(liftOf(el))
+          : (own as unknown as Record<PropertyKey, unknown>)[name],
+    });
+  });
   vi.stubGlobal(
     "DOMMatrixReadOnly",
     class {

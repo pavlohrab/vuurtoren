@@ -292,23 +292,22 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
     page,
   }) => {
     await openDemoStory(page);
-    const shell = page.locator(".shell");
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     const words = page.locator(".book > .book-inner .k-tok");
     await words.nth(3).tap();
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await expect(panel).toHaveAttribute("data-size", "peek");
     await page.waitForTimeout(500);
-    const height = await panel.evaluate((el) => el.getBoundingClientRect().height);
+    const bottom = await page.evaluate(() => window.innerHeight);
     // Every frame's place and time, from before the close to after the reopen.
     const frames = page.evaluate(
       () =>
         new Promise<[number, number][]>((done) => {
-          const sheet = document.querySelector(".inspector-panel")!;
+          const sheet = document.querySelector('.k-sheet[data-live="page"]')!;
           const out: [number, number][] = [];
           const t0 = performance.now();
           const look = (now: number) => {
-            const t = getComputedStyle(sheet).transform;
-            out.push([now, t === "none" ? 0 : new DOMMatrix(t).m42]);
+            // The top on the screen: a moving sheet is laid out in full and placed by transform.
+            out.push([now, sheet.getBoundingClientRect().top]);
             if (now - t0 < 900) requestAnimationFrame(look);
             else done(out);
           };
@@ -318,10 +317,10 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
     // Close, and once the sheet is on its way down (about 80 ms in), another word: clicks from
     // the page itself, since a tap from the test takes longer than the close.
     await page.evaluate(() => {
-      const sheet = document.querySelector(".inspector-panel")!;
-      const y = () => new DOMMatrix(getComputedStyle(sheet).transform).m42;
+      const sheet = document.querySelector('.k-sheet[data-live="page"]')!;
+      const y = () => sheet.getBoundingClientRect().top;
       const y0 = y();
-      document.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!.click();
+      document.querySelector<HTMLElement>('.k-sheet [aria-label="Close"]')!.click();
       const t0 = performance.now();
       const wait = () => {
         if (y() > y0 + 30 || performance.now() - t0 > 1000)
@@ -342,19 +341,18 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
     const ys = f.map(([, y]) => y);
     const low = Math.max(...ys);
     expect(low).toBeGreaterThan(ys[0]! + 10);
-    expect(low).toBeLessThan(height - 10);
-    await expect(shell).toHaveAttribute("data-inspector", "open");
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    expect(low).toBeLessThan(bottom - 10);
+    await expect(panel).toHaveAttribute("data-size", "peek");
   });
 
   test("(b) a drag down let go past 56 px goes on down and closes", async ({ page }) => {
     await openDemoStory(page);
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     await page.locator(".book > .book-inner .k-tok").nth(3).tap();
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await expect(panel).toHaveAttribute("data-size", "peek");
     await page.waitForTimeout(500);
     // A touch drag of 120 px down on the grip, then every frame's place for 350 ms.
-    const ys = await panel.locator(".sheet-grip").evaluate(
+    const ys = await panel.locator(".k-sheet-strip").evaluate(
       (el) =>
         new Promise<number[]>((done) => {
           const r = el.getBoundingClientRect();
@@ -374,7 +372,7 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
           el.dispatchEvent(at("pointerdown", y0));
           for (let i = 1; i <= 6; i++) el.dispatchEvent(at("pointermove", y0 + i * 20));
           el.dispatchEvent(at("pointerup", y0 + 120));
-          const sheet = el.closest(".inspector-panel")!;
+          const sheet = el.closest(".k-sheet")!;
           const out: number[] = [];
           const t0 = performance.now();
           const look = () => {
@@ -387,8 +385,7 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
         }),
     );
     for (let i = 1; i < ys.length; i++) expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
-    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
-    await expect(panel).toBeHidden();
+    await expect(panel).toHaveCount(0);
   });
 
   test("(c) a page turned while the text still lifts turns, and the lift comes to rest", async ({
@@ -424,7 +421,7 @@ test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
   const tab = page.getByRole("tab", { name: "Sentence" });
   await expect(tab).toBeVisible();
   await finishAll(page);
-  await holdNext(page, ".k-inspector", 100, () => tab.click());
+  await holdNext(page, ".inspector-panel .k-wc", 100, () => tab.click());
   await still(page, info, "c7-tabs-1440");
 });
 

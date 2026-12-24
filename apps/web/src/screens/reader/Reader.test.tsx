@@ -407,7 +407,7 @@ describe("reading comforts", () => {
     const before = flow.hasAttribute("data-justify");
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    await userEvent.click(within(pop).getByRole("button", { name: "Justify" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Justify" }));
     expect(flow.hasAttribute("data-justify")).toBe(!before);
   });
 
@@ -419,7 +419,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const toggle = within(pop).getByRole("button", { name: "Fade the other paragraphs" });
+    const toggle = within(pop).getByRole("switch", { name: "Fade the other paragraphs" });
     await userEvent.click(toggle);
     expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
@@ -440,7 +440,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    expect(within(pop).queryByRole("button", { name: "Fade the other paragraphs" })).toBeNull();
+    expect(within(pop).queryByRole("switch", { name: "Fade the other paragraphs" })).toBeNull();
   });
 });
 

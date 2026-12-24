@@ -85,7 +85,7 @@ async function setPanel(page: Page, open: boolean): Promise<void> {
     await page.locator('.k-sbs-row [data-side="nl"]', { hasText: /^bleven$/ }).click();
     await expect(shell).toHaveAttribute("data-inspector", "open");
   } else if ((await shell.getAttribute("data-inspector")) === "open") {
-    await page.getByRole("button", { name: "Close the word panel (Esc)" }).click();
+    await page.locator(".inspector-panel").getByRole("button", { name: "Close" }).click();
     await expect(shell).toHaveAttribute("data-inspector", "closed");
   }
   // The panel's column opens and closes with a short transition.

@@ -117,10 +117,10 @@ describe("ReaderPage", () => {
     await act(async () => history.push("/read/t-markt"));
     expect(await screen.findByText(/^0% read, \d+ min left$/)).toBeInTheDocument();
     expect(await screen.findByText("buurvrouw")).toBeInTheDocument();
-    expect(await screen.findByText(/Select a word in the text/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add to Anki" })).toBeNull());
     // The word panel of the previous text does not stay open.
     expect(inspector()).toHaveAttribute("inert");
+    expect(document.querySelector("[data-selected=true]")).toBeNull();
   });
 
   it("does not offer actions for the previous word while the next one loads", async () => {
@@ -135,7 +135,7 @@ describe("ReaderPage", () => {
       },
     }));
     await userEvent.click(await screen.findByText("zus"));
-    expect(await screen.findByText("In review · due in 41 days")).toBeInTheDocument();
+    expect(await screen.findByText(/, due in 41 days$/)).toBeInTheDocument();
     await userEvent.click(screen.getByText("stad"));
     expect(await screen.findByText("Loading the word")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
@@ -417,7 +417,7 @@ describe("the reader bar and word panel", () => {
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
     expect(within(pop).getByText("New words to learn per 150 words")).toBeInTheDocument();
     expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
-    await userEvent.click(within(pop).getByRole("button", { name: "Grammar marks" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
     await userEvent.keyboard("{Escape}");
 
@@ -426,17 +426,17 @@ describe("the reader bar and word panel", () => {
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Gloss mode" })).toBeInTheDocument();
     expect(within(pop).getByRole("slider", { name: "Translations" })).toBeInTheDocument();
-    await userEvent.click(within(pop).getByRole("button", { name: "Blanks" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Blanks" }));
     expect(save).toHaveBeenCalledWith({ glossClozes: true });
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(screen.getByRole("tab", { name: "Cloze" }));
     await userEvent.click(aa);
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const meaning = within(pop).getByRole("button", { name: "Meaning above blanks" });
-    expect(meaning).toHaveAttribute("aria-pressed", "true");
+    const meaning = within(pop).getByRole("switch", { name: "Meaning above blanks" });
+    expect(meaning).toBeChecked();
     await userEvent.click(meaning);
-    expect(meaning).toHaveAttribute("aria-pressed", "false");
+    expect(meaning).not.toBeChecked();
   });
 
   it("… offers focus mode, Words from this text and the shortcuts as a keyboard menu", async () => {
@@ -500,13 +500,17 @@ describe("the reader bar and word panel", () => {
 
     // The close button does the same.
     await userEvent.click(zus);
-    await userEvent.click(screen.getByRole("button", { name: /Close the word panel/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(inspector()).toHaveAttribute("inert"));
   });
 });
 
 describe("Anki write actions in the inspector", () => {
   const ADD = "Add to Anki";
+  const cardSays = (line: string) =>
+    waitFor(() =>
+      expect(document.querySelector(".k-card-foot [role=status]")).toHaveTextContent(line),
+    );
   const inspectorButtons = (...names: string[]) =>
     names.forEach((n) => expect(screen.getByRole("button", { name: n })).toBeInTheDocument());
 
@@ -523,36 +527,44 @@ describe("Anki write actions in the inspector", () => {
     // No deck path on the word: the deck is named only in the Add menu.
     expect(screen.queryByText(/Vuurtoren::Nederlands/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "I know it" }));
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
-    expect(await screen.findByText("Added to Anki, Reading")).toBeInTheDocument();
-    expect(await screen.findByText("In review · due in 28 days")).toBeInTheDocument();
+    // The card says it, so there is no toast.
+    await cardSays("Known, set by hand");
+    expect(screen.queryByText("Marked as known")).toBeNull();
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     // Anki mode: the card's state is Anki's; "Learn it again" is for your own cards.
     expect(screen.queryByRole("button", { name: "Learn it again" })).toBeNull();
+    // A second press right after the first counts as a double tap.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 600))));
     await userEvent.click(screen.getByRole("button", { name: /Follow your Anki card/ }));
-    expect(await screen.findByText(/Not marked as known anymore/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: /Follow your Anki card/ })).toBeNull(),
     );
   });
 
-  it("absent word: Add to Anki names the deck and toasts it", async () => {
+  it("absent word: Add to Anki makes a new card, and the card says so", async () => {
     setup("/read/t-utrecht");
     await userEvent.click(await screen.findByText("grachten"));
     await userEvent.click(await screen.findByRole("button", { name: ADD }));
-    expect(await screen.findByText("Added to Anki")).toBeInTheDocument();
-    expect(await screen.findByText("Reading")).toBeInTheDocument();
+    await cardSays("New card");
     expect(await screen.findByRole("button", { name: /^Learn \S+$/ })).toBeInTheDocument();
   });
 
   it("absent word: the deck picker sends the word to another deck", async () => {
-    setup("/read/t-utrecht");
+    const add = vi.fn();
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      addToAnki: async (...args) => {
+        add(...args);
+        return s.addToAnki(...args);
+      },
+    }));
     await userEvent.click(await screen.findByText("grachten"));
-    await userEvent.click(await screen.findByRole("button", { name: /Choose the deck/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^New cards go to / }));
     await userEvent.click(screen.getByRole("option", { name: /Dutch::Core 2k/ }));
-    expect(screen.getByRole("button", { name: "Choose the deck (now Core 2k)" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New cards go to Core 2k" })).toBeVisible();
     await userEvent.click(await screen.findByRole("button", { name: ADD }));
-    expect(await screen.findByText("Core 2k")).toBeInTheDocument();
+    await cardSays("New card");
+    expect(add.mock.calls[0]![1]).toEqual({ deck: expect.stringMatching(/Core 2k$/) });
   });
 
   it("new card: Learn <word> marks it to learn next", async () => {
@@ -570,35 +582,31 @@ describe("Anki write actions in the inspector", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Learn \S+$/ }));
     expect(await screen.findByText("Marked to learn next")).toBeInTheDocument();
     expect(learn).toHaveBeenCalledWith("new");
-    expect(
-      await screen.findByText("New card · next in A Frequency Dictionary of Dutch"),
-    ).toBeInTheDocument();
+    await cardSays("New card");
   });
 
-  it("suspended card: Unsuspend & learn next", async () => {
+  it("suspended card: Turn the card on and learn next", async () => {
     setup("/read/t-utrecht");
     await openSecondSegment();
     await userEvent.click(await screen.findByText("reis"));
-    inspectorButtons("Unsuspend & learn next", "I know it");
-    expect(screen.getByText("Suspended")).toBeInTheDocument();
+    await cardSays("Suspended");
+    inspectorButtons("Turn the card on and learn next", "I know it");
   });
 
   it("in progress: status line, Mark known marks it", async () => {
     setup("/read/t-utrecht");
     await openSecondSegment();
     await userEvent.click(await screen.findByText("trein"));
-    expect(await screen.findByText("In review · due in 6 days")).toBeInTheDocument();
+    await cardSays("Learning, due in 6 days");
     await userEvent.click(screen.getByRole("button", { name: "I know it" }));
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    await cardSays("Known, set by hand");
   });
 
   it("Anki unreachable: shows the reason and disables the actions", async () => {
     setup("/read/t-utrecht");
     await openSecondSegment();
     await userEvent.click(await screen.findByText("boek"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Anki not reachable. cannot reach http://127.0.0.1:8765",
-    );
+    await cardSays("Anki not reachable. cannot reach http://127.0.0.1:8765");
     expect(screen.getByRole("button", { name: "I know it" })).toBeDisabled();
   });
 
@@ -1174,7 +1182,7 @@ describe("ReaderPage: Show answers opens the blanks on screen", () => {
   const iKnow = async (word: string) => {
     await userEvent.click(flowWord(word));
     await userEvent.click(await screen.findByRole("button", { name: "I know it" }));
-    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    expect(await screen.findByText(/^, set by hand$/)).toBeInTheDocument();
   };
 
   for (const [how, credit] of [
@@ -1795,8 +1803,8 @@ describe("ReaderPage: Scroll's controls", () => {
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeDefined());
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const keys = within(pop).getByRole("button", { name: "Volume keys scroll the text" });
-    expect(keys).toHaveAttribute("aria-pressed", "true");
+    const keys = within(pop).getByRole("switch", { name: "Volume keys scroll the text" });
+    expect(keys).toBeChecked();
     await userEvent.click(keys);
     await waitFor(() => expect(window.__vuurtorenVolumeKey).toBeUndefined());
   });
@@ -1878,10 +1886,10 @@ describe("ReaderPage: the lift above the word sheet", () => {
     // A tap on Reading settings closes the sheet, so the change comes from another window.
     act(() => writePrefs({ ...readPrefs(), pages: "turn" }));
     await waitFor(() => expect(document.querySelector(".book")).not.toBeNull());
-    expect(inspector()).not.toHaveAttribute("inert");
+    expect(document.querySelector('.k-sheet[data-state="open"]')).not.toBeNull();
     expect(liftOf(".book")).toBe(0);
-    // Measured again as the sheet changes, it stays 0.
-    inspector().dataset["sheet"] = "full";
+    // Pulled up, the text stays where it is.
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
     await passTime(100);
     expect(liftOf(".book")).toBe(0);
   });

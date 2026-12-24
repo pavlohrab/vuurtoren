@@ -50,7 +50,39 @@ describe("SentenceFrameView", () => {
     await userEvent.click(screen.getByRole("button", { name: "verb end" }));
     expect(screen.getByText(/doet … open is one verb/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "ze" }));
-    expect(screen.getByText("ze · pronoun · who does it")).toBeVisible();
+    expect(screen.getByText("ze, pronoun, who does it")).toBeVisible();
+  });
+
+  it("is headed Structure, with a hint until a part or a word is tapped", async () => {
+    render(<SentenceFrameView tokens={TOKENS} sent={0} text={TEXT} />);
+    expect(screen.getByRole("region", { name: "Structure" })).toBeVisible();
+    expect(screen.getByText("Tap a word to see more.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "ze" }));
+    expect(screen.queryByText("Tap a word to see more.")).toBeNull();
+  });
+
+  it("keeps a comma inside a part, and none at its end", () => {
+    const text = "Ze woont in Utrecht, een stad.";
+    let from = 0;
+    const rows: [string, string, string, number][] = [
+      ["Ze", "PRON", "nsubj", 1],
+      ["woont", "VERB", "ROOT", 1],
+      ["in", "ADP", "case", 3],
+      ["Utrecht", "PROPN", "obl", 1],
+      [",", "PUNCT", "punct", 6],
+      ["een", "DET", "det", 6],
+      ["stad", "NOUN", "appos", 3],
+      [".", "PUNCT", "punct", 1],
+    ];
+    const tokens = rows.map(([word, pos, dep, head], i) => {
+      const start = text.indexOf(word, from);
+      from = start + word.length;
+      const morph = pos === "VERB" ? "VerbForm=Fin" : "";
+      return { ...TOKENS[0]!, i, text: word, pos, dep, head, morph, start, end: from };
+    });
+    const { container } = render(<SentenceFrameView tokens={tokens} sent={0} text={text} />);
+    const middle = container.querySelector('[data-field="middle"] .sframe-words')!;
+    expect(middle.textContent).toBe("inUtrecht,eenstad");
   });
 
   it("does not credit the parser under the sentence", () => {
@@ -61,7 +93,11 @@ describe("SentenceFrameView", () => {
   it("Word types puts the kind under every word", async () => {
     render(<SentenceFrameView tokens={TOKENS} sent={0} text={TEXT} />);
     expect(screen.queryByText("noun")).toBeNull();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Word types" }));
+    await userEvent.click(screen.getByRole("button", { name: "Word types" }));
     expect(screen.getAllByText("noun")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Word types" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });

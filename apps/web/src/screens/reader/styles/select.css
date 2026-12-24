@@ -343,6 +343,14 @@
 .tr-w[data-short] {
   position: relative;
 }
+/* A word and the mark that touches it stay on one line. */
+.tr-hold {
+  white-space: nowrap;
+}
+.tr-hold > * {
+  max-width: 100%;
+  white-space: normal;
+}
 .tr-w:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -369,23 +377,28 @@
   box-shadow: none;
 }
 .tr-w[data-c="yellow"] .tr-ink,
-.tr-gap[data-c="yellow"] {
+.tr-gap[data-c="yellow"],
+.sframe-word[data-c="yellow"] .sframe-ink {
   background-color: var(--hl-yellow);
 }
 .tr-w[data-c="green"] .tr-ink,
-.tr-gap[data-c="green"] {
+.tr-gap[data-c="green"],
+.sframe-word[data-c="green"] .sframe-ink {
   background-color: var(--hl-green);
 }
 .tr-w[data-c="blue"] .tr-ink,
-.tr-gap[data-c="blue"] {
+.tr-gap[data-c="blue"],
+.sframe-word[data-c="blue"] .sframe-ink {
   background-color: var(--hl-blue);
 }
 .tr-w[data-c="pink"] .tr-ink,
-.tr-gap[data-c="pink"] {
+.tr-gap[data-c="pink"],
+.sframe-word[data-c="pink"] .sframe-ink {
   background-color: var(--hl-pink);
 }
 .tr-w[data-c="purple"] .tr-ink,
-.tr-gap[data-c="purple"] {
+.tr-gap[data-c="purple"],
+.sframe-word[data-c="purple"] .sframe-ink {
   background-color: var(--hl-purple);
 }
 /* Forced colors drop the tint and the shadow, and draw the transparent underline of every word:

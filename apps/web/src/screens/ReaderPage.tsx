@@ -46,7 +46,6 @@ import { SimplifyOver, useSimplify } from "./reader/SimplifyPage.js";
 import { useAIReady } from "./StoryForm.js";
 import { writeLastText } from "../lastText.js";
 import { useStableHandler } from "../useStableHandler.js";
-import { useWordActions } from "./useWordActions.js";
 import { errorText, underlyingError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
 import { useShell } from "../shell/ShellContext.js";
@@ -59,6 +58,7 @@ import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerRe
 import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
 import { useBackClose } from "../shell/backStack.js";
+import { usePhoneWindow } from "../shell/revealAboveSheet.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
 import { useGoUp } from "../shell/UpLink.js";
@@ -125,11 +125,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [back] = useState(() => takeReaderReturn(textId));
   const [segment, setSegment] = useState<number | null>(back?.segment ?? null);
   const [selected, setSelected] = useState<number | null>(back?.selected ?? null);
-  /**
-   * Words opened from the card (its base verb, a family word): the card shows the last one,
-   * "← back" and Esc / Android Back go back one. Cleared when another word of the text is tapped or
-   * the card closes.
-   */
+  /** Words opened from the card, and its tab. */
   const card = useWordCard(back?.card);
   const { stack, backWord, close: closeCard } = card;
   /** The restored word's sheet has not opened yet: closing logic must not clear it. */
@@ -182,21 +178,23 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       selected,
       focusTopic: focusTopic?.id ?? null,
       topic,
-      card: { stack },
+      card: { stack, tab: card.tab },
     });
 
   const { plan, flowPlans, flowPlan, setFrozen } = useFlowPlan({ plans, current, segment, epoch });
 
   useEffect(() => {
     if (data?.analysisPending) return;
-    setInspectorAvailable(true);
     // Back from a grammar topic with a word selected: its sheet opens again, as it was.
     if (back?.selected != null) setInspectorOpen(true);
-    return () => {
-      setInspectorAvailable(false);
-      setInspectorOpen(false);
-    };
-  }, [setInspectorAvailable, setInspectorOpen, back?.selected, data?.analysisPending]);
+    return () => setInspectorOpen(false);
+  }, [setInspectorOpen, back?.selected, data?.analysisPending]);
+  // On a phone the panel stays away: the card is a sheet of its own.
+  const inPanel = !usePhoneWindow() && !data?.analysisPending;
+  useEffect(() => {
+    setInspectorAvailable(inPanel);
+    return () => setInspectorAvailable(false);
+  }, [inPanel, setInspectorAvailable]);
   useEffect(() => writeLastText(textId), [textId]);
 
   // Reading comforts (per device) and reading focus mode.
@@ -339,19 +337,27 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onStep: (dir) => stepRef.current(dir),
   });
 
-  // Closing the word panel (Esc or its close button) clears the selection and gives the focus
-  // back to the word, so reading continues where it was.
+  const heldRef = useRef(false);
+  const closeWord = useStableHandler((why: "close" | "hold") => {
+    heldRef.current = why === "hold" && inspectorOpen;
+    setInspectorOpen(false);
+  });
+  // Closing the card clears the selection and gives the focus back to the word.
   useEffect(() => {
     if (inspectorOpen) {
       restoring.current = false;
       return;
     }
-    // Back from grammar: the sheet is about to open again for the restored word.
+    // Back from grammar: the sheet is about to open again.
     if (restoring.current) return;
     const i = selectedRef.current;
     if (i === null) return;
     setSelected(null);
     closeCard();
+    // After a hold the selection has the focus.
+    const held = heldRef.current;
+    heldRef.current = false;
+    if (held) return;
     document
       .querySelector<HTMLElement>(`.k-reader [data-i="${i}"]`)
       ?.focus({ preventScroll: true });
@@ -402,8 +408,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     flowPlans,
     screenWords,
     selected,
-    setSelected,
-    closeCard,
+    onShown: () => closeWord("close"),
     markContext,
     setRecent,
     ...grammarChoice,
@@ -422,8 +427,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // narrowed by the card when that is open.
     return page - CONTENTS_W - (inspectorOpen ? 0 : card || 0);
   };
-  /** The Sentence tab asked for (Side by side's English, Ctrl-click). */
-  const [sentenceFor, setSentenceFor] = useState<{ n: number; token: number }>();
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
@@ -431,8 +434,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // A narrow computer has no room for Contents beside the card: the column goes.
     if (contentsOpen && !inspectorOpen && roomForBoth() < ROOM_FOR_BOTH) setContentsOpen(false);
     setInspectorOpen(true);
-    // On a phone the inspector is a bottom sheet: the text lifts so the word stays above it
-    // (the effect above).
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     // In the flow the tap may be on another segment: the word is looked up and filed there.
@@ -441,12 +442,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const onMarkClick = useStableHandler((sent: number, el: HTMLElement) =>
     setOpenMark((cur) => (cur?.sent === sent ? null : { sent, el })),
-  );
-
-  const actions = useWordActions(
-    reading.data?.text.sourceKind === "ai" ? "ai" : "reading",
-    session.replan,
-    (key, change) => setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f)),
   );
 
   const steppedRef = useKeptBars();
@@ -578,6 +573,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     contents,
     pageRef,
     noteWordsRef: noteWords,
+    // The sheet covers the words to select; the panel beside the text does not.
+    onHold: () => (inPanel ? undefined : closeWord("hold")),
   });
   if (!data || !plan || data.analysisPending)
     return (
@@ -661,7 +658,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       find={find}
       audio={audio}
       onTokenClick={onTokenClick}
-      setSentenceFor={setSentenceFor}
+      onSentenceTab={() => card.setTab("sentence")}
     />
   );
 
@@ -862,21 +859,22 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             setMenuOpen(true);
           }}
         />
-        {inspectorEl ? (
-          <ReaderCard
-            inspectorEl={inspectorEl}
-            data={data}
-            selected={selected}
-            card={card}
-            words={words}
-            audio={audio}
-            actions={actions}
-            hits={hits}
-            sentenceFor={sentenceFor}
-            english={english}
-            grammar={grammar}
-          />
-        ) : null}
+        <ReaderCard
+          inspectorEl={inspectorEl}
+          open={inspectorOpen && selected !== null}
+          onClose={closeWord}
+          textId={textId}
+          data={data}
+          selected={selected}
+          card={card}
+          refresh={session.replan}
+          changed={(key, change) =>
+            setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f))
+          }
+          hits={hits}
+          english={english}
+          grammar={grammar}
+        />
       </div>
       {/* Beside the page, not in it: the panel keeps the app theme, as the bar and the word card
           do. Until the highlights come it has one tab. */}

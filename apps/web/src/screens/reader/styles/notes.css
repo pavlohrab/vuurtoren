@@ -7,7 +7,9 @@
   flex: none;
   height: 0;
 }
+/* Beside a note the text shows, and a tap there is on the text. */
 .reader-bottom-body {
+  pointer-events: none;
   position: absolute;
   bottom: 0;
   left: 16px;
@@ -15,6 +17,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.reader-bottom-body > * {
+  pointer-events: auto;
 }
 .reader-notes {
   width: 100%;
@@ -38,6 +43,13 @@
     calc(8px + var(--reader-bottom, 0px)),
     calc(8px + var(--reader-card, 0px))
   );
+}
+/* At the card's peek; pulled up, above its foot, or the toast would leave the screen. */
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"]) {
+  --reader-card: min(401px, 50dvh);
+}
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"][data-size="full"]) {
+  --reader-card: calc(180px + var(--safe-bottom, 0px));
 }
 /* The choices of a note sit a finger apart. */
 .reader-hard .k-noteline-body {
