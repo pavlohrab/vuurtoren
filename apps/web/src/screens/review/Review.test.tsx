@@ -1119,13 +1119,16 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards in the Today line on Words, with no badge on Words", async () => {
+  // The line "Today · 4 cards" went with the CARDS box (row W5): the row Review says the number.
+  it("counts its cards in the row Review on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: "Words" });
     await userEvent.click(words);
-    const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });
-    expect(await within(today).findByText("4 cards")).toBeVisible();
+    expect(
+      await screen.findByRole("link", { name: "Review 2 cards and 2 new words" }),
+    ).toBeVisible();
+    expect(words.querySelector(".nav-badge")).toBeNull();
   });
 
   it("strips scripts, handlers and foreign images from card HTML", () => {
