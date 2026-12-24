@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SPRING } from "./spring.js";
@@ -970,6 +970,9 @@ describe("the shared parts are even", () => {
     expect(italic[0]).toContain('font-family: "Literata Variable"');
     expect(italic[0]).toMatch(/font-style: italic/);
     expect(italic[0]).toMatch(/unicode-range/);
+    // A package's name in url() is looked up from the app, which hasn't got it: the font is lost.
+    const file = /url\("(\.[^"]+)"\)/.exec(italic[0]!)?.[1] ?? "no relative path";
+    expect(existsSync(new URL(file, import.meta.url)), file).toBe(true);
   });
   it("small heads have more space between their words, said once", () => {
     const heads = all("look050.css").filter((r) => /word-spacing:\s*0\.1em/.test(r.body));
