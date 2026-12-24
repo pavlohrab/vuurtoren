@@ -4,6 +4,7 @@ import { home } from "./home.mjs";
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
 // today alone. alone: a page that search and shared links must not get, such as Connect.
+// maxKB: the most that the page may load, when that is more than the 500 KB of check.mjs.
 export const PAGES = [
   {
     key: "home",

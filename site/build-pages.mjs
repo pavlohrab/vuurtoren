@@ -34,7 +34,8 @@ export function resolveLinks(html, page, built) {
 
 const attr = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 
-function head(page) {
+/** The <head> of a page. */
+export function head(page) {
   const to = base(page);
   const url = SITE + page.file.replace(/(index)?\.html$/, "");
   const shared = page.alone
