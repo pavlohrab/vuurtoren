@@ -106,6 +106,7 @@ export function WritingSession({
   };
 
   function handIn() {
+    stay();
     setTook(clock.elapsed);
     // Pre-tick what can be checked automatically: every field filled, enough words.
     setTicks(

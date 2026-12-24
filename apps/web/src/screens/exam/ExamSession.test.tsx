@@ -342,6 +342,19 @@ describe("leaving a mock exam", () => {
     expect(localStorage.getItem(key)).toBe(theirs);
   });
 
+  it("a window that slept as another one took the exam stops at its next save", async () => {
+    const { user, record } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    const key = Object.keys(localStorage).find((k) => k.startsWith("vuurtoren.exam.open"))!;
+    const theirs = localStorage.getItem(key)!.replace(/"by":"[^"]*"/, '"by":"the other window"');
+    localStorage.setItem(key, theirs);
+    tick(10_000);
+    await goOn();
+    expect(localStorage.getItem(key)).toBe(theirs);
+    expect(record).not.toHaveBeenCalled();
+  });
+
   it("Try again starts with all the time and no answers", async () => {
     const { user } = open(EXAM);
     await screen.findByRole("timer");
@@ -468,6 +481,18 @@ describe("practice", () => {
     expect(record.mock.calls[1]![0].durationMs).toBeLessThan(30_000);
   });
 
+  it("Finish pressed twice is one attempt", async () => {
+    const { record } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    const button = screen.getByRole("button", { name: "Finish" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+  });
+
   it("does not ask and is not kept", async () => {
     const { user } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");
@@ -475,6 +500,18 @@ describe("practice", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
     expect(Object.keys(localStorage).filter((k) => k.startsWith("vuurtoren.exam"))).toEqual([]);
+  });
+});
+
+describe("Schrijven", () => {
+  it("does not ask about leaving any more once the time has run out", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await user.type((await screen.findAllByRole("textbox"))[0]!, "Ik");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await dialog();
+    tick(41 * 60_000);
+    await screen.findByRole("button", { name: /^Save my score/ });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });
 
