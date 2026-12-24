@@ -443,7 +443,12 @@ export function Welcome() {
             ) : draft.step === "language" ? (
               <Language {...step} />
             ) : draft.step === "join" ? (
-              <Join {...step} joined={!!place} />
+              <Join
+                {...step}
+                // Sync that began here has no answers: the first question was not asked yet.
+                next={() => (joinedData ? next() : go("uses"))}
+                joined={!!place}
+              />
             ) : draft.step === "server" ? (
               <Server onNext={next} />
             ) : draft.step === "choice" ? (

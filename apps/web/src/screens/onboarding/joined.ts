@@ -56,11 +56,23 @@ export function visitServices(
   who: Visitor,
   onJoined: () => Promise<unknown>,
 ): { services: AppServices; joined: () => Promise<boolean> } {
+  /** A join outlasted one wait: no step waits for it a second time. */
+  let late = false;
+  const wait = async () => {
+    let ended = false;
+    const syncNow = () =>
+      services.syncNow().finally(() => {
+        ended = true;
+        late = false;
+      });
+    await syncFirst({ ...services, syncNow });
+    late = !ended;
+  };
   const joined = async () => {
     let status = await services.syncStatus();
     // Left with Back while the passphrase was opening the data: that join still goes on.
-    if (!status.place && (who.phone || who.otherDevice)) {
-      await syncFirst(services);
+    if (!status.place && (who.phone || who.otherDevice) && !late) {
+      await wait();
       status = await services.syncStatus();
     }
     if (!joinedHere(status, who)) return false;
@@ -94,9 +106,7 @@ export function visitServices(
         const profile = await services.languageProfile();
         return !!profile && profileMode(profile) === "connected";
       };
-      return (await joined()) && (await inAnki())
-        ? NOTHING_MOVED
-        : services.importPackage(...args);
+      return (await joined()) && (await inAnki()) ? NOTHING_MOVED : services.importPackage(...args);
     },
   };
   return { services: visit, joined };

@@ -103,3 +103,39 @@ describe("the steps of the first visit", () => {
     expect(stepBefore("uses", nobody)).toBe("uses");
   });
 });
+
+describe("every person at every step", () => {
+  const flags = [
+    "phone",
+    "hasProfile",
+    "anki",
+    "keepsAnki",
+    "freshDecks",
+    "asksServer",
+    "converts",
+    "reviewsKnown",
+  ] as const;
+  const everyone = ([null, "native", "anki"] as const).flatMap((joined) =>
+    Array.from({ length: 2 ** flags.length }, (_, n): VisitFacts => ({
+      ...nobody,
+      joined,
+      ...Object.fromEntries(flags.map((f, i) => [f, !!(n & (2 ** i))])),
+    })),
+  );
+  const STEPS = [...new Set(everyone.flatMap(visitSteps))];
+
+  it("a step that is not in the list leads to one that is, once", () => {
+    for (const f of everyone)
+      for (const id of STEPS) expect(visitSteps(f)).toContain(nextStep(id, f));
+  });
+
+  it("Back leads to the first question, from anywhere", () => {
+    for (const f of everyone)
+      for (const id of STEPS) {
+        let at = id;
+        let presses = 0;
+        while (at !== "uses" && presses++ < STEPS.length) at = stepBefore(at, f);
+        expect(at).toBe("uses");
+      }
+  });
+});

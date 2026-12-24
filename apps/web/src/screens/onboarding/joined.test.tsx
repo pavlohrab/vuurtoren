@@ -362,6 +362,65 @@ describe("a device whose words are in Anki, and that did not join in this visit"
   });
 });
 
+it("a phone that began a new sync on the page of the other device is asked about Anki", async () => {
+  vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+  const { user } = await visit(
+    { step: "join", otherDevice: true },
+    { ...SYNCS, began: true },
+    { languageProfile: async () => null },
+  );
+  await title(USES);
+  await press(user, "Yes");
+  await title("Your Anki cards");
+});
+
+describe("a join that a computer left with Back, and No meanwhile", () => {
+  /** The passphrase is on its way until `release`. */
+  async function opening() {
+    const v = await second("browser");
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    let asked = false;
+    let gone = false;
+    v.device.line.before = async () => {
+      asked = true;
+      await held;
+      if (gone) throw new Error("No connection");
+    };
+    await v.pass();
+    await waitFor(() => expect(asked).toBe(true));
+    await v.back();
+    await v.press("No");
+    return { ...v, release, fail: () => ((gone = true), release()) };
+  }
+
+  it("takes longer than the wait: the questions go on, and the account's profile wins", async () => {
+    const v = await opening();
+    // Nothing is written while it waits.
+    expect(await v.device.profile()).toBeNull();
+    expect(await screen.findByRole("button", { name: "No" })).toBeDisabled();
+    await screen.findByRole(
+      "heading",
+      { name: "How much Dutch do you know?" },
+      { timeout: 20_000 },
+    );
+    v.release();
+    await title(READY);
+    await v.press("Open Today");
+    await waitFor(() => expect(localStorage.getItem(DRAFT)).toBeNull());
+    await v.acc.settle(v.device, v.first);
+    expect(await v.first.profile()).toEqual(IN_ANKI);
+    expect(await v.device.profile()).toEqual(IN_ANKI);
+  });
+
+  it("fails: the answer of a person who is new here is saved", async () => {
+    const v = await opening();
+    v.fail();
+    await title("How much Dutch do you know?");
+    expect(await v.device.profile()).toMatchObject({ mode: "native" });
+  });
+});
+
 describe("the services of the visit", () => {
   const computer = { phone: false, otherDevice: true };
   /** `joins` ends the join. */
