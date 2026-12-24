@@ -101,7 +101,8 @@
 .dev-connect .sync-manual > .stack > * {
   max-width: 100%;
 }
-.dev-connect > :is(.k-field, .k-section-head, .sync-manual, .sync-kinds, .dev-pass, p) {
+.dev-connect
+  > :is(.k-field, .k-section-head, .sync-manual, .sync-kinds, .dev-pass, .dev-connect, p) {
   align-self: stretch;
 }
 .dev-connect .k-field {
