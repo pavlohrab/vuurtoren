@@ -403,6 +403,15 @@ describe("choosing several", () => {
     expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 word");
   });
 
+  it("after the last word of a view the focus is on the empty list's button", async () => {
+    const { user } = setup(`${PAGE}&state=learning&q=duren`);
+    const l = await list("Learning");
+    await has("know");
+    act(() => opener(l, 0).focus());
+    await user.keyboard("i");
+    await waitFor(() => expect(document.querySelector(".wl-none button")).toHaveFocus());
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;

@@ -137,6 +137,16 @@ export function WordSelection({
   useBackClose(true, () => onDone());
   useEsc(() => onDone());
 
+  // The bar goes with its buttons: the focus goes to what stands over the list.
+  useEffect(
+    () => () =>
+      void requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          document.querySelector<HTMLElement>(".wm-acts button")?.focus({ preventScroll: true });
+      }),
+    [],
+  );
+
   const refresh = () => {
     for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords", "review"])
       void qc.invalidateQueries({ queryKey: [k] });

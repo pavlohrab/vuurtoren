@@ -161,7 +161,11 @@ export function useCardBeside({
   // The row with the focus left the list, and the focus with it.
   const lost = useEffectEvent(() => {
     const has = document.activeElement;
-    if (on && chosen && (!has || has === document.body)) setWay({ key: chosen, focus: "button" });
+    if (!on || (has && has !== document.body)) return;
+    if (chosen) setWay({ key: chosen, focus: "button" });
+    // The last word of the view: the button of the empty list has the focus.
+    else
+      list.current?.querySelector<HTMLElement>(".wl-none button")?.focus({ preventScroll: true });
   });
   const had = useCallback(
     (e: FocusEvent) => (e.target as Element).closest<HTMLElement>(".wl-row")?.dataset["key"],
