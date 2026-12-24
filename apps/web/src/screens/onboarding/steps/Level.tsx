@@ -62,10 +62,16 @@ export function Level({
   });
   const words = useMemo(() => (bands.data ? levelWords(bands.data) : []), [bands.data]);
   const markKnown = async (keys: string[]) => {
+    // Kept from the press: reading twenty words takes longer than the next step does.
+    const marks = keys.map(
+      (key) =>
+        services.keepKnown?.(key) ??
+        (async () => services.markKnown(await services.inspectWord(key))),
+    );
     await Promise.all(
-      keys.map(async (key) => {
+      marks.map(async (mark) => {
         try {
-          await services.markKnown(await services.inspectWord(key));
+          await mark();
         } catch {
           // Not found (not in the dictionary): this word is skipped.
         }
@@ -123,7 +129,7 @@ export function Level({
           variant="primary"
           size="lg"
           className="k-btn--block ob-go"
-          disabled={save.isPending}
+          busy={save.isPending}
           onClick={() => save.mutate(band as StoryLevel)}
         >
           Continue

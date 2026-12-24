@@ -32,6 +32,7 @@ import type {
   DeckSuggestion,
   ProfileServices,
 } from "./profileTypes.js";
+import { type Asked, keepsNothing } from "./asked.js";
 import { DecksNotChosenError } from "./profileErrors.js";
 import type { Settings } from "./types.js";
 
@@ -41,6 +42,7 @@ export interface LiveProfileDeps {
   anki: (timeoutMs?: number) => Promise<AnkiConnectClient>;
   nlp: () => Promise<NlpClient>;
   changed: () => void;
+  asked?: Asked;
 }
 
 /** How long the picker waits for Anki's deck list before offering only Vuurtoren's decks. */
@@ -110,10 +112,21 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     languageProfile: load,
 
     async saveLanguageProfile(given) {
-      // The start level is decided once: a form that was open meanwhile does not take it away.
-      const { starterFrom } = (await repo.languageProfile(given.lang)) ?? {};
-      const profile = starterFrom === undefined ? given : { starterFrom, ...given };
-      await repo.append({ type: "LanguageProfileSet", profile });
+      const change = (known: LanguageProfile | null) =>
+        // The start level is decided once: a form that was open meanwhile does not take it away.
+        repo.changeProfile(given.lang, known, (now) =>
+          now?.starterFrom === undefined ? given : { starterFrom: now.starterFrom, ...given },
+        );
+      // What is kept has all that the data has, so a profile that was not read yet is read first.
+      const { event } =
+        cache?.lang === given.lang
+          ? await change(cache.profile)
+          : await (deps.asked ?? keepsNothing).keep("profile", [given], async (kept) => {
+              const saving = change(await first.languageProfile(given.lang));
+              kept.done();
+              return saving;
+            });
+      const profile = event.type === "LanguageProfileSet" ? event.profile : given;
       cache = { lang: profile.lang, profile };
       deps.changed();
     },

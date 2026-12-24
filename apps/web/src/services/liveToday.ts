@@ -117,6 +117,8 @@ export interface LiveTodayDeps {
   adoptStart?: () => Promise<void>;
   /** False while setup is not done, or a joining device waits for its first sync. */
   ready?: () => Promise<boolean>;
+  /** The tables don't have the whole log yet: `ready` waits for it, and nothing is made till then. */
+  behind?: () => boolean;
   /** Resolves when a sync of this study day has ended, at once when none is set up. */
   synced?: (day: number) => Promise<void>;
   /** Writes the start day when there is none yet: the plan reads it. */
@@ -738,9 +740,18 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return { lang, plan: again };
   }
 
+  /** The plan that is there, for a count that is read again when the tables have the whole log. */
+  async function heldPlan(): ReturnType<typeof makePlan> {
+    if (!wordsHere(await deps.profile())) return null;
+    const lang = await deps.lang();
+    const held = await repo.planAt(lang, clock());
+    return held && { lang, plan: held.plan };
+  }
+
   let turn: Promise<unknown> = Promise.resolve();
   /** The plan of now. One look at a time, so that looks at the same moment make one plan. */
   function currentPlan(by: Reader): ReturnType<typeof makePlan> {
+    if (by === "other" && deps.behind?.()) return heldPlan();
     const make = () => makePlan(by);
     const mine = turn.then(make, make);
     turn = mine.catch(() => undefined);

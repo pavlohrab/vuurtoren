@@ -21,7 +21,7 @@ export function Placement({
   return (
     <StepForm
       label={`Continue${known.size ? ` with ${known.size} known` : ""}`}
-      disabled={saving}
+      busy={saving}
       onSubmit={onSave}
     >
       <PageHead

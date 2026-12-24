@@ -58,6 +58,12 @@ describe("RecordingsPack in onboarding", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Download" }));
     expect(install).toHaveBeenCalledOnce();
   });
+
+  it("the keyboard goes from Download to how far it is", async () => {
+    onPhone().mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(await screen.findByRole("button", { name: "Download" }));
+    expect((await screen.findByText(/^Starting the download/)).parentElement).toHaveFocus();
+  });
 });
 
 describe("Test the voice", () => {
@@ -102,6 +108,10 @@ describe("RecordingsPack in Settings", () => {
     const button = screen.getByRole("button", { name: "Remove the recordings" });
     await userEvent.click(button);
     expect(remove).toHaveBeenCalledOnce();
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    // Off, and still where the keyboard is.
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    expect(remove).toHaveBeenCalledOnce();
   });
 });

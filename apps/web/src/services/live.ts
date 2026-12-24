@@ -5,6 +5,7 @@
  * This is the composition root: each domain lives in its own module and gets what it needs
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
+import { createAsked } from "./asked.js";
 import { noteSync } from "./syncSeen.js";
 import { carryOver050 } from "./carryOver.js";
 import { type Turn, type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
@@ -49,6 +50,7 @@ import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
 import { clearDegraded, reportSyncFailed } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
+import type { AutoSync } from "./syncTypes.js";
 import type { AppServices } from "./types.js";
 import { saveFile } from "../saveFile.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
@@ -79,11 +81,23 @@ function browserStorage(): Storage | null {
   }
 }
 
+/** How long the start waits for what an earlier page left (the opening has its own part). */
+const ASK_AGAIN_MS = 900;
+/**
+ * A long replay holds every read, so it begins when the first screen has read what it shows: after
+ * this long without a call, or at the latest after `SCREEN_READ_MOST_MS`.
+ */
+const SCREEN_READ_MS = 1_500;
+const SCREEN_READ_MOST_MS = 15_000;
+/** What can ask a server: after this long the rest goes on, and it stays kept. */
+const SERVER_ASKS_MS = 5_000;
+
 export function createLiveServices(
   repo: VuurtorenRepository,
   options: LiveServicesOptions = {},
 ): AppServices {
   const platform = options.platform ?? browserPlatform();
+  const asked = createAsked(platform.storage, repo.deviceId, () => repo.press());
   // Resolved at call time: the learner cache needs the language from the settings.
   const changed = () => learner.changed();
   // Resolved at call time: sync is created below.
@@ -98,6 +112,7 @@ export function createLiveServices(
       ? { serverLanguageServer: () => sync.languageServer({ evenWithOwn: true }) }
       : {}),
     localClip: localClipOf(currentDevice().bridge?.audio),
+    clipsInstalled: async () => !!(await currentDevice().bridge?.audio?.status())?.installed,
     // A phone paired with its computer adds texts through the computer's language server.
     ...(currentDevice().kind === "android"
       ? { computerLanguageServer: () => sync.computerLanguageServer() }
@@ -209,13 +224,14 @@ export function createLiveServices(
     noServer: async () => ["alone", "none"].includes((await config.connection()).where),
   });
 
-  const profile = createLiveProfile({ repo, settings, anki, nlp, changed });
+  const profile = createLiveProfile({ repo, settings, anki, nlp, changed, asked });
   // The shell can ask for counts before setup finishes and supplies the first cards.
   const studyReady = async () =>
     !onboardingUnfinished() && (await profile.services.languageProfile()) !== null;
 
   const words = createLiveWords({
     repo,
+    asked,
     lang,
     anki,
     learner,
@@ -281,9 +297,11 @@ export function createLiveServices(
     countTopics,
     topicCounted,
     invalidate: invalidatePractice,
+    again: answersAgain,
     ...practice
   } = createLivePractice({
     repo: lookRepo,
+    asked,
     storage: platform.storage,
     studyReady,
     lang,
@@ -316,6 +334,7 @@ export function createLiveServices(
 
   const courses = createLiveCourses({
     repo,
+    asked,
     settings,
     profile: profile.current,
     nlp,
@@ -338,6 +357,13 @@ export function createLiveServices(
   });
 
   const exam = createLiveExam({ repo, lang, changed });
+
+  /** What an earlier page left is still being done, behind the screen. */
+  let catching: Promise<void> | null = null;
+  /** It ended there, and the screens have not read again since. */
+  let caught = false;
+  /** The sync that waited for it, and comes after the screens. */
+  let owed: AutoSync | undefined;
 
   /** Languages whose start day was seen since the app opened. */
   const started = new Set<string>();
@@ -405,21 +431,32 @@ export function createLiveServices(
       if (profileMode(p) !== "native" || p.starterFrom !== undefined) return;
       await profile.services.saveLanguageProfile({ ...p, starterFrom: firstLevelOf(found) });
     },
-    ready: async () =>
-      (await studyReady()) &&
-      // A joining device has no plan of its own before the learner's words are here.
-      (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
+    ready: async () => {
+      // What is said of a day or a level stays in the log, so not from tables that are behind.
+      if (catching) await catching;
+      return (
+        (await studyReady()) &&
+        // A joining device has no plan of its own before the learner's words are here.
+        (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null)
+      );
+    },
+    behind: () => catching !== null,
+    // The sync that comes after what an earlier page left is not waited for.
     synced: (day) =>
-      syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
+      catching || caught || owed || syncEnded(day)
+        ? Promise.resolve()
+        : new Promise((done) => waiting.add(done)),
     // Not before a sync that still runs: it can bring the start day of another device.
     startDay: async () => {
-      if (syncEnded(studyDayStart(Date.now())) && !started.has(await lang())) await startDay();
+      if (!catching && syncEnded(studyDayStart(Date.now())) && !started.has(await lang()))
+        await startDay();
     },
   };
   const today = createLiveToday(todayDeps);
 
   const native = createLiveNative({
     repo,
+    asked,
     storage: platform.storage,
     plan: today.reviewPlan,
     lang,
@@ -435,7 +472,8 @@ export function createLiveServices(
     sqlite: browserSqlite,
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
     reverseCards: async () => (await settings()).reverseCards === true,
-    audioClip: (id) => config.services.audioClip(id),
+    audioClip: config.clipHere,
+    exportClips: config.exportClips,
     // Not in the Android app: a download saves nothing there yet. The log keeps every card.
     ...(isAndroidApp(desktopBridge())
       ? {}
@@ -482,6 +520,7 @@ export function createLiveServices(
   let carriedSomething = false;
   const carrying = carryOver050({
     stored: config.stored,
+    inTurn: config.inTurn,
     save: async (s) => {
       await config.keep050(s);
       carriedSomething = true;
@@ -549,6 +588,13 @@ export function createLiveServices(
       profileMode(await profile.current()) === "native" ? config.services.minutesNotice() : null,
 
     ...sync.services,
+    async syncNow(onProgress) {
+      await catching;
+      return sync.services.syncNow(onProgress);
+    },
+    // The database is busy with what is left, and the next start goes on with it.
+    syncBeforeLeaving: () =>
+      catching ? Promise.resolve() : (sync.services.syncBeforeLeaving?.() ?? Promise.resolve()),
     async stopSync() {
       try {
         await sync.services.stopSync();
@@ -562,7 +608,16 @@ export function createLiveServices(
       const server = await sync.languageServer();
       return server ? { nlp: server.url, token: server.token } : null;
     },
-    async autoSync(why) {
+    async autoSync(asked) {
+      await catching;
+      if (caught) {
+        // The screens first: the sync can take long, and comes with the next look at the log.
+        caught = false;
+        owed = asked;
+        return true;
+      }
+      const why = owed ?? asked;
+      owed = undefined;
       // Sync when it is due (the caches drop on new changes, also when it failed after them).
       const r = await sync.auto(why).finally(() => {
         if (why === "local") return;
@@ -581,6 +636,74 @@ export function createLiveServices(
       return r.changed || wrote;
     },
   };
+  /** One replay for all that is older than the end of the log; a long one lets the screen in first. */
+  const replay = async (letIn: () => void): Promise<void> => {
+    const due = await repo.replayDue();
+    if (due === "none") return;
+    if (due === "long") {
+      letIn();
+      await repo.quiet(SCREEN_READ_MS, SCREEN_READ_MOST_MS);
+    }
+    await repo.importEvents([]);
+  };
+  const atMost = (work: Promise<unknown>) =>
+    Promise.race([work, new Promise<void>((done) => setTimeout(done, SERVER_ASKS_MS))]);
+  const doAgain = async (letIn: () => void): Promise<void> => {
+    await repo.writeKept();
+    // Before the questions: their answers go by the cards as they are now.
+    await replay(letIn);
+    await asked.again({
+      review: native.services.answerReview,
+      undoReview: (...undo: Parameters<NonNullable<AppServices["keepUndo"]>>) =>
+        native.services.keepUndo!(...undo)(),
+      profile: profile.services.saveLanguageProfile,
+      cloze: (...blank: Parameters<typeof native.evidence.keepCloze>) =>
+        native.evidence.keepCloze(...blank)(),
+      known: (...asked: Parameters<NonNullable<AppServices["keepKnown"]>>) =>
+        atMost(words.services.keepKnown!(...asked)()),
+      bookItem: (...item: Parameters<AppServices["checkBookItem"]>) =>
+        atMost(courses.checkBookItem(...item)),
+      ...answersAgain,
+    });
+    await replay(letIn);
+  };
+  services.askAgain = async () => {
+    let shown = false;
+    let letIn!: () => void;
+    const screen = new Promise<void>((done) => (letIn = done));
+    const work = doAgain(letIn)
+      .catch((e: unknown) => console.warn("What was left waits:", e))
+      .then(() => {
+        catching = null;
+        if (!shown) return;
+        dropCaches();
+        caught = true;
+      });
+    catching = work;
+    asked.after(work);
+    const limit = setTimeout(letIn, ASK_AGAIN_MS);
+    await Promise.race([work, screen]);
+    clearTimeout(limit);
+    shown = true;
+  };
+  services.caughtUp = async () => void (await catching);
+  // No card comes on the screen while an answer to it can still be on its way.
+  const waits =
+    <A extends unknown[], R>(ask: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      await catching;
+      return ask(...args);
+    };
+  services.reviewQueue = waits(services.reviewQueue);
+  services.moreDueCards = waits(services.moreDueCards);
+  services.lastReview = waits(services.lastReview);
+  services.startPractice = waits(services.startPractice);
+  services.startTopicPractice = waits(services.startTopicPractice);
+  services.startMoreWords = waits(services.startMoreWords);
+  services.startMoreDue = waits(services.startMoreDue);
+  services.startToday = waits(services.startToday);
+  services.unitPractice = waits(services.unitPractice);
+  services.moreLikeThis = waits(services.moreLikeThis);
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.
   const page = globalThis as { __vuurtorenTiming?: unknown; __vuurtoren?: unknown };
   if (page.__vuurtorenTiming === true) page.__vuurtoren = { services };

@@ -93,7 +93,7 @@ export function ExportPackDialog({
       ) : null}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
         <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void run()}>
+        <Button variant="primary" busy={busy} onClick={() => void run()}>
           {busy ? "Exporting…" : "Download"}
         </Button>
       </div>
@@ -279,8 +279,7 @@ export function ImportPack() {
         className="k-btn--block"
         variant="primary"
         disabled={!pack || (pack.mode === "structure" && book.length === 0)}
-        // Not `disabled` while it works: the focus stays on it.
-        aria-disabled={busy || undefined}
+        busy={busy}
         onClick={() => void run()}
       >
         {busy ? "Importing…" : "Import"}

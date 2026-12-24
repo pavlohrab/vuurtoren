@@ -16,6 +16,7 @@ import { saveFile } from "../../../saveFile.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import { AFFECTED, summaryText } from "./imported.js";
+import { useStopOnLeave } from "../useStopOnLeave.js";
 
 /** A row of "Where your cards live" that opens in place. What runs in it goes on when it closes. */
 export function PartRow({
@@ -78,8 +79,11 @@ export function ExportPackage({ decks }: { decks: string[] }) {
   // Only top-level choices: a deck brings its subdecks.
   const tops = [...new Set(decks.map((d) => d.split("::")[0]!))];
   const [deck, setDeck] = useState("");
+  const stop = useStopOnLeave();
+  const [progress, setProgress] = useState<string | null>(null);
   const run = useMutation({
-    mutationFn: () => services.exportPackage(deck ? [deck] : []),
+    mutationFn: () => services.exportPackage(deck ? [deck] : [], setProgress, stop()),
+    onSettled: () => setProgress(null),
     onSuccess: (r) => saveFile(r.bytes, r.fileName, "application/octet-stream"),
   });
   const said = run.data
@@ -105,10 +109,11 @@ export function ExportPackage({ decks }: { decks: string[] }) {
             ]}
           />
         ) : null}
-        <Button disabled={run.isPending} onClick={() => run.mutate()}>
+        <Button busy={run.isPending} onClick={() => run.mutate()}>
           {run.isPending ? <Spinner label="Exporting" /> : null}
           Export to .apkg
         </Button>
+        {run.isPending && progress ? <span className="k-hint">{progress}</span> : null}
       </div>
       {said ? (
         <p role="status" style={{ margin: 0 }}>
@@ -212,7 +217,8 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
           <div className="row">
             <Button
               variant="primary"
-              disabled={chosen.size === 0 || run.isPending}
+              busy={run.isPending}
+              disabled={chosen.size === 0}
               onClick={() => run.mutate()}
             >
               {run.isPending ? <Spinner label="Importing" /> : null}

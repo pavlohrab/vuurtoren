@@ -13,6 +13,7 @@ import {
   STARTER_TAG,
   joinedSchedule,
   notYet,
+  senseInSentence,
   sameText,
 } from "@app/core";
 import type { AppEvent, NativeNoteFill, NativeWordNote, WordMerge } from "@app/db";
@@ -203,14 +204,48 @@ function looksLike(a: string, b: string): NearPair["why"] | null {
   return null;
 }
 
+const isStarter = (n: NativeWordNote) => n.note.tags.includes(STARTER_TAG);
+
+const wordsOf = (gloss: string): string[] => gloss.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+
+/** The words of our own English meanings: what a meaning in English is known by. */
+export const englishWords = (glosses: readonly string[]): ReadonlySet<string> =>
+  new Set(glosses.flatMap(wordsOf));
+
+/** More than half of its words: "die", "was" and "man" are words of other languages too. */
+function isEnglish(gloss: string, english: ReadonlySet<string>): boolean {
+  const words = wordsOf(gloss);
+  return words.filter((w) => english.has(w)).length > words.length / 2;
+}
+
+/**
+ * Two cards whose words only look alike hold two words when both are our own, one card for each
+ * word already, or when their English says two things. Without English it is for the learner, also
+ * when an imported card has its meaning in another language.
+ */
+function twoWords(
+  a: NativeWordNote,
+  b: NativeWordNote,
+  english: ReadonlySet<string> | undefined,
+): boolean {
+  if (isStarter(a) && isStarter(b)) return true;
+  const [ga, gb] = [a.note.gloss, b.note.gloss];
+  if (!ga || !gb) return false;
+  if (english && ![ga, gb].every((g) => isEnglish(g, english))) return false;
+  const said = (own: string, other: string) =>
+    own.split(/[,;]/).some((part) => senseInSentence(part, [other]) !== null);
+  return !said(ga, gb) && !said(gb, ga);
+}
+
 /**
  * Near matches between different keys, after the exact merges: a key that is the other's alias
- * or a form of it, or one letter off (five letters or more). Pairs the learner kept apart
+ * or a form of it, or one letter off (five letters or more), but not `twoWords`. Pairs the learner kept apart
  * (`kept`: "id-id", smaller id first) are left out.
  */
 export function nearPairs(
   notes: readonly NativeWordNote[],
   kept: ReadonlySet<string> = new Set(),
+  english?: ReadonlySet<string>,
 ): NearPair[] {
   const words = notes.filter((n) => n.note.key);
   // Compare within the same first two letters: a word and its forms share them.
@@ -231,7 +266,7 @@ export function nearPairs(
         if (kept.has(id)) continue;
         const alias = (a.note.aliases ?? []).includes(kb) || (b.note.aliases ?? []).includes(ka);
         const why = alias ? "form" : looksLike(ka, kb);
-        if (!why) continue;
+        if (!why || (!alias && twoWords(a, b, english))) continue;
         const [keep, drop] = better(a, b) <= 0 ? [a, b] : [b, a];
         pairs.push({ keep, drop, why });
       }

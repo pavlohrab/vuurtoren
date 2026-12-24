@@ -28,7 +28,7 @@ export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
             className="ob-go"
             variant="primary"
             size="lg"
-            disabled={convert.isPending}
+            busy={convert.isPending}
             onClick={() => convert.mutate(undefined, { onSuccess: () => onLeave(true) })}
           >
             {convert.isPending ? <Spinner label="Converting" /> : null}

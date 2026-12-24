@@ -59,7 +59,7 @@ export function MoveFromAnki() {
             Anki open while it runs.
           </p>
           <div className="row">
-            <Button variant="primary" disabled={move.isPending} onClick={() => move.mutate()}>
+            <Button variant="primary" busy={move.isPending} onClick={() => move.mutate()}>
               {move.isPending ? <Spinner label="Importing" /> : null}
               Move to Vuurtoren
             </Button>

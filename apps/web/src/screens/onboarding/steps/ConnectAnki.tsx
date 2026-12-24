@@ -52,7 +52,7 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
         <>
           {status.data ? (
             <div className="ob-acts">
-              <Button size="lg" disabled={status.isFetching} onClick={() => void status.refetch()}>
+              <Button size="lg" busy={status.isFetching} onClick={() => void status.refetch()}>
                 {status.isFetching ? <Spinner label="Checking" /> : null}
                 Check again
               </Button>
@@ -60,7 +60,7 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
                 <Button
                   variant="primary"
                   size="lg"
-                  disabled={connect.isPending}
+                  busy={connect.isPending}
                   onClick={() => connect.mutate()}
                 >
                   {connect.isPending ? <Spinner label="Waiting for Anki" /> : null}

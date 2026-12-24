@@ -41,7 +41,7 @@ export function MinutesStep({ draft, set, next }: StepProps) {
         variant="primary"
         size="lg"
         className="k-btn--block"
-        disabled={save.isPending}
+        busy={save.isPending}
       >
         Continue
       </Button>

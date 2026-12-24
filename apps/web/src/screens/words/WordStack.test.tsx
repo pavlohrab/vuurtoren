@@ -129,6 +129,24 @@ function drag(el: Element, dx: number, ms: number) {
 }
 
 describe("the word stack", () => {
+  it("keeps I know it when it goes to be saved, not when the save before it is done", async () => {
+    const { services, user } = setup();
+    const kept: string[] = [];
+    services.keepKnown = (word) => {
+      kept.push(typeof word === "string" ? word : word.key);
+      return () => new Promise(() => undefined);
+    };
+    const words: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      await ready();
+      words.push(await wordOf());
+      await user.keyboard("{ArrowRight}");
+      await waitFor(async () => expect(await wordOf()).not.toBe(words[i]));
+    }
+    // The first save never ends; the last answer still waits for its Undo.
+    expect(kept).toHaveLength(2);
+  });
+
   it("opens Your words as cards; → is I know it, saved when the next answer comes", async () => {
     const { markKnown, user } = setup();
     // The set that Words counts: the learner's level.

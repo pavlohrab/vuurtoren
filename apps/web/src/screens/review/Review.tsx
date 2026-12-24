@@ -56,6 +56,8 @@ import "./review.css";
 /** Answers that can be taken back (newest last). */
 interface Answered {
   card: ReviewCard;
+  /** When it was given. */
+  at: number;
   /** Missing until it is saved, and for good when that failed. */
   reviewId?: string;
   /** It used up one of the extra cards, so an undo gives that place back. */
@@ -388,7 +390,7 @@ export function Review() {
       const { cardId } = card;
       // As it was first shown: a later reading brings the card with what happened since.
       const seen = ahead.find((a) => a.card.cardId === cardId)?.card ?? card;
-      const own: Answered = { card, counted: false };
+      const own: Answered = { card, at, counted: false };
       setError(null);
       riseNext.current = thrown;
       // A key answers on purpose: its next card takes a press at once.
@@ -399,15 +401,12 @@ export function Review() {
       setTurn((t) => t + 1);
       setAnswerCount((n) => n + 1);
       setGiven([...given.current.slice(-19), own]);
+      // Kept from the press: the answers before it can still be on their way to the data.
+      const sent = [cardId, rating, ms, at, seen.lastReview ?? 0] as const;
+      const store = services.keepReview?.(...sent) ?? (() => services.answerReview(...sent));
       void save(async () => {
         try {
-          const { reviewId, elsewhere } = await services.answerReview(
-            cardId,
-            rating,
-            ms,
-            at,
-            seen.lastReview ?? 0,
-          );
+          const { reviewId, elsewhere } = await store();
           if (elsewhere) {
             // Nothing was stored: the next reading says when the card comes again.
             const read = ++writes.current;
@@ -468,6 +467,8 @@ export function Review() {
     setError(null);
     undoing.current++;
     setHeld(true);
+    // Kept from the press, as an answer is, also when that answer is still on its way.
+    const undoOwn = own && services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at);
     const release = () => {
       undoing.current--;
       setHeld(undoing.current > 0);
@@ -476,12 +477,15 @@ export function Review() {
       async () => {
         try {
           // Its save failed, so there is nothing to take back but the card.
-          if (own && !own.reviewId) return bring(own.card, false);
+          if (own && !own.reviewId) {
+            await undoOwn?.();
+            return bring(own.card, false);
+          }
           const last = own
             ? { cardId: own.card.cardId, reviewId: own.reviewId! }
             : await services.lastReview();
           if (!last) return;
-          await services.undoReview(last.cardId, last.reviewId);
+          await (undoOwn ? undoOwn() : services.undoReview(last.cardId, last.reviewId));
           writes.current++;
           refreshAfterAnswer(qc);
           const day = studyDayStart(Date.now());

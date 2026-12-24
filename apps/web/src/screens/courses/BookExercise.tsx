@@ -377,18 +377,12 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" aria-disabled={checking || undefined} onClick={() => void checkAll()}>
+            <Button size="sm" busy={checking} onClick={() => void checkAll()}>
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}
           {canMore ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              data-more=""
-              disabled={busy}
-              onClick={() => void more()}
-            >
+            <Button size="sm" variant="ghost" data-more="" busy={busy} onClick={() => void more()}>
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}

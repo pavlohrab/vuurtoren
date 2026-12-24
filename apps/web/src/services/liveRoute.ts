@@ -37,10 +37,12 @@ export function createLiveRoute(
   const clock = deps.now ?? Date.now;
 
   async function look(): Promise<RouteView> {
+    // First: it waits until the tables have the whole log.
+    const ready = (await deps.ready?.()) ?? true;
     const [lang, profile] = await Promise.all([deps.lang(), deps.profile()]);
     const here = wordsHere(profile);
     const { textsRead, wordRungs } = deps.services();
-    const [moves, before, sheets, scores, texts, rungs, starter, ready] = await Promise.all([
+    const [moves, before, sheets, scores, texts, rungs, starter] = await Promise.all([
       repo.routeMoves(lang),
       repo.routeReached(lang),
       repo.routeSheetsSeen(lang),
@@ -48,7 +50,6 @@ export function createLiveRoute(
       textsRead(),
       here ? wordRungs() : null,
       deps.starterWords(),
-      deps.ready?.() ?? true,
     ]);
     const start = startStop(profile);
     const place = placeOf({ start, moves });

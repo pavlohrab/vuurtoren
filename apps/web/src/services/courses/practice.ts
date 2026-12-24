@@ -12,6 +12,7 @@ import {
 import type { WordInfo } from "@app/db";
 import { createRng, generate, shuffle } from "../../practice/engine.js";
 import type { BookCheckResult, CourseServices } from "../courseTypes.js";
+import { type Kept, keepsNothing } from "../asked.js";
 import type { CourseContext } from "./context.js";
 
 const MAX_PRACTICE_WORDS = 60;
@@ -117,12 +118,27 @@ export function createCoursePractice(ctx: CourseContext) {
     return own ?? (await repo.generatedUnitExercises(courseId, n)).find((e) => e.number === number);
   }
 
-  async function checkItem(
+  /** Kept from the press, with its moment (asked.ts). */
+  const checkItem = (
     courseId: string,
     n: number,
     number: number,
     item: number,
     answer: string,
+    at: number = clock(),
+  ): Promise<BookCheckResult> =>
+    (deps.asked ?? keepsNothing).keep("bookItem", [courseId, n, number, item, answer, at], (kept) =>
+      saveItem(kept, courseId, n, number, item, answer, at),
+    );
+
+  async function saveItem(
+    kept: Kept,
+    courseId: string,
+    n: number,
+    number: number,
+    item: number,
+    answer: string,
+    at: number,
   ): Promise<BookCheckResult> {
     const ex = await findExercise(courseId, n, number);
     const it = ex?.items[item];
@@ -147,7 +163,7 @@ export function createCoursePractice(ctx: CourseContext) {
         ? []
         : bookItemKeys(ex.type, it, (k) => unitKeys.has(k) || infos.has(k));
     // An item without a stored answer cannot be marked; the answer is still remembered.
-    await repo.append({
+    const saving = repo.append({
       type: "BookExerciseAnswered",
       courseId,
       unitN: n,
@@ -155,9 +171,11 @@ export function createCoursePractice(ctx: CourseContext) {
       item,
       answer,
       correct: result.correct === true,
-      at: clock(),
+      at,
       ...(keys.length > 0 ? { lang: course.lang, keys } : {}),
     });
+    kept.done();
+    await saving;
     deps.changed();
     return { ...result, ...(it.answer && result.correct !== true ? { expected: it.answer } : {}) };
   }

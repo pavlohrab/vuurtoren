@@ -1592,7 +1592,10 @@ describe("Settings → Your devices: Start and Join on their own pages", { timeo
     await user.click(screen.getByRole("button", { name: "Join and sync" }));
     act(() => history.back());
     await user.click(await row(JOIN));
-    expect(screen.getByRole("button", { name: /Join and sync/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Join and sync/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(setUpSync).toHaveBeenCalledTimes(1);
   });
 

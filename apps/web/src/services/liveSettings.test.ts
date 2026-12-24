@@ -155,7 +155,9 @@ describe("a language server that does not answer", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => ({ nlpUrl }),
-        append: async () => undefined,
+        changeSetting: async (key: string, value: unknown) => ({
+          event: { type: "SettingChanged", key, value },
+        }),
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: down as unknown as typeof fetch,
@@ -767,7 +769,10 @@ describe("English from AI", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => null,
-        append: async (e: { value: unknown }) => void saved.push(e.value),
+        changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+          saved.push(change(saved.at(-1)));
+          return { event: { type: "SettingChanged", key, value: saved.at(-1) } };
+        },
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: (async () => new Response("{}")) as unknown as typeof fetch,
@@ -797,6 +802,11 @@ function device(data: Record<string, unknown> = {}) {
     append: async (e: { key: string; value: unknown }) => {
       appended.push(e.key);
       data[e.key] = e.value;
+    },
+    changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+      const event = { type: "SettingChanged", key, value: change(data[key]) };
+      await repo.append(event);
+      return { event };
     },
     appendAll: async (events: { key: string; value: unknown }[]) => {
       together.push(events.map((e) => e.key));
@@ -927,10 +937,11 @@ it("what arrives while a setting is saved is not lost from the app's copy", asyn
   });
   await config.settings();
   const append = repo.append.bind(repo);
-  vi.spyOn(repo, "append").mockImplementationOnce(async (e) => {
+  const change = repo.changeSetting.bind(repo);
+  vi.spyOn(repo, "changeSetting").mockImplementationOnce(async (...asked) => {
     await append({ type: "SettingChanged", key: "settings050.minutesPerDay", value: 45 });
     config.invalidate();
-    return append(e);
+    return change(...asked);
   });
   await config.services.saveSettings({ theme: "dark" });
   expect(await config.settings()).toMatchObject({ minutesPerDay: 45, theme: "dark" });
@@ -1091,5 +1102,113 @@ describe("the browser app without a server sends no word and no sentence", () =>
     expect(await dictionary.entry("huis")).toEqual(found);
     expect(await dictionary.entry("onbekend")).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the recordings an export takes along", () => {
+  const clips = (o: {
+    computer?: boolean;
+    pack?: boolean;
+    installed?: boolean;
+    away?: boolean;
+    nlpUrl?: string;
+  }) => {
+    const asked: string[] = [];
+    const fetch = (async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      if (o.away) throw new TypeError("Failed to fetch");
+      return new Response("own");
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" && o.nlpUrl ? { nlpUrl: o.nlpUrl } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+      ...(o.computer
+        ? {
+            serverLanguageServer: async () => ({
+              url: "https://srv.example/nlp",
+              token: "t",
+              fetch,
+            }),
+          }
+        : {}),
+      ...(o.pack
+        ? {
+            clipsInstalled: async () => !!o.installed,
+            localClip: async (_: string, id: string) => (id === "huis" ? new Blob(["pack"]) : null),
+          }
+        : {}),
+    });
+    return { asked, config, clip: async (id: string) => (await config.clipHere(id))?.text() };
+  };
+
+  it("are the server's in a browser and on a phone without the pack, when a person exports", async () => {
+    const url = "https://srv.example/nlp";
+    const browser = await clips({ nlpUrl: url }).config.exportClips();
+    expect(await (await browser("boom"))?.text()).toBe("own");
+    const phone = clips({ nlpUrl: url, pack: true });
+    expect(await (await (await phone.config.exportClips())("boom"))?.text()).toBe("own");
+    const pack = clips({ nlpUrl: url, pack: true, installed: true });
+    expect(await (await pack.config.exportClips())("boom")).toBeNull();
+    expect(pack.asked).toEqual([]);
+  });
+
+  it("are left out when the server fails, which is not asked for each word then", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp", away: true });
+    const clip = await d.config.exportClips();
+    for (const id of ["a", "b", "c", "d", "e"]) expect(await clip(id)).toBeNull();
+    expect(d.asked).toHaveLength(3);
+  });
+
+  it("are waited for 10 s each, and no longer when the export stops", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    const stop = new AbortController();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetch = ((_: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Promise((_, no) =>
+        init?.signal?.addEventListener("abort", () => no(new Error("stopped"))),
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" ? { nlpUrl: "https://srv.example/nlp" } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+    });
+    const clip = (await config.exportClips(stop.signal))("huis");
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(limits).toHaveBeenLastCalledWith(10_000);
+    stop.abort();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await clip).toBeNull();
+    limits.mockRestore();
+  });
+
+  it("are those of the phone's pack, and no server is asked for the others", async () => {
+    const d = clips({ pack: true });
+    expect(await d.clip("huis")).toBe("pack");
+    expect(await d.clip("boom")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are none in a browser, which has them from a server", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp" });
+    expect(await d.clip("huis")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are those of the computer app's own language server, also when it syncs", async () => {
+    const d = clips({ computer: true, nlpUrl: "http://127.0.0.1:9000" });
+    expect(await d.clip("huis")).toBe("own");
+    expect(d.asked).toEqual(["http://127.0.0.1:9000/audio/female/huis.mp3"]);
+    const away = clips({ computer: true, nlpUrl: "https://elsewhere.example/nlp" });
+    expect(await away.clip("huis")).toBeUndefined();
+    expect(away.asked).toEqual([]);
   });
 });

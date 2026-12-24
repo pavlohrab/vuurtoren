@@ -26,7 +26,7 @@ export function Moving({
   return (
     <StepForm
       label={done || moved ? "Continue" : error ? "Try again" : "Import"}
-      disabled={pending}
+      busy={pending}
       onSubmit={onPress}
     >
       <PageHead title="Importing your decks" />

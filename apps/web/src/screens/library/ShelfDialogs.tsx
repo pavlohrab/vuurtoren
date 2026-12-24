@@ -91,7 +91,7 @@ function ShelfNameForm({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={!name.trim() || save.isPending}>
+        <Button variant="primary" type="submit" busy={save.isPending} disabled={!name.trim()}>
           {shelf ? "Rename" : "Create shelf"}
         </Button>
       </div>
@@ -224,13 +224,13 @@ function MoveToShelfForm({
           placeholder="Name"
           onChange={(e) => setNewName(e.target.value)}
         />
-        <Button type="submit" disabled={!newName.trim() || busy}>
+        <Button type="submit" busy={busy} disabled={!newName.trim()}>
           Create
         </Button>
       </form>
       <div className="k-dialog-actions">
         {on.map((s) => (
-          <Button key={s.id} variant="ghost" disabled={busy} onClick={() => takeOff.mutate(s)}>
+          <Button key={s.id} variant="ghost" busy={busy} onClick={() => takeOff.mutate(s)}>
             Take it off “{s.name}”
           </Button>
         ))}

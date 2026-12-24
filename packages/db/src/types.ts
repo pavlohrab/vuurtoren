@@ -1431,6 +1431,12 @@ export interface FsrsParamsRecord {
   previousRmse?: number;
 }
 
+/** When something was asked for: the clock of the log then, and the time in ms. */
+export interface Press {
+  hlc: string;
+  at: number;
+}
+
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
   /**
@@ -1438,7 +1444,11 @@ export interface Repository {
    * understands every event.
    */
   hasNewerEvents(): Promise<boolean>;
-  append(event: AppEvent): Promise<StoredEvent>;
+  /**
+   * With `press`, the event has the time of a press on an earlier page. When the log has later ones,
+   * a replay is noted: `importEvents([])` does it, once for all of them.
+   */
+  append(event: AppEvent, press?: Press): Promise<StoredEvent>;
   /** Append the events in order, in one transaction: all of them go in, or none. */
   appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;
   listTexts(options?: {
@@ -1737,6 +1747,8 @@ export interface Repository {
   nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]>;
   /** Native mode: the latest answer given in Vuurtoren (the one Undo takes back), or null. */
   nativeLastReview(lang: string): Promise<{ cardId: number; reviewId: string; at: number } | null>;
+  /** The id of the answer that a card got at `at`, also under the card it was merged into. */
+  nativeReviewAt(lang: string, cardId: number, at: number): Promise<string | null>;
   /** Native mode: one card with its note, note type and deck options. */
   nativeCard(lang: string, cardId: number): Promise<NativeCardView | null>;
   /** Native mode: the whole review history (imported and answered in Vuurtoren), oldest first. */

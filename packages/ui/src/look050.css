@@ -176,7 +176,9 @@
   border-color: var(--danger);
   box-shadow: none;
 }
-:root [data-look="0.5"] :is(.k-input, .k-textarea, .k-select-trigger):disabled {
+:root
+  [data-look="0.5"]
+  :is(.k-input, .k-textarea, .k-select-trigger):is(:disabled, [aria-busy="true"]) {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -542,7 +544,9 @@
   :root [data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="active"] {
     border-bottom: 2px solid Highlight;
   }
-  :root [data-look="0.5"] :is(.k-input, .k-textarea, .k-select-trigger):disabled {
+  :root
+    [data-look="0.5"]
+    :is(.k-input, .k-textarea, .k-select-trigger):is(:disabled, [aria-busy="true"]) {
     opacity: 1;
   }
 }

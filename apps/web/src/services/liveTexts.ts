@@ -225,7 +225,8 @@ export interface LiveTextsDeps {
 
 /** What reading tells the native cards (see liveNative `evidence`). */
 interface ReadingEvidence {
-  cloze: (key: string, correct: boolean, hinted: boolean) => Promise<unknown>;
+  /** Kept from now, answered when the result is called. */
+  keepCloze: (key: string, correct: boolean, hinted: boolean) => () => Promise<unknown>;
 }
 
 /** Evidence is a side effect: a failure never stops reading. */
@@ -1300,9 +1301,14 @@ export function createLiveTexts({
     },
 
     async recordClozeAnswer(key: string, correct: boolean, hinted: boolean): Promise<void> {
-      const { lang } = await settings();
-      await repo.append({ type: "ClozeAnswered", lang, key, correct, hinted, at: Date.now() });
-      await quietly(evidence?.().cloze(key, correct, hinted));
+      // Its card is answered after the blank is saved, also when that failed.
+      const card = evidence?.().keepCloze(key, correct, hinted);
+      try {
+        const { lang } = await settings();
+        await repo.append({ type: "ClozeAnswered", lang, key, correct, hinted, at: Date.now() });
+      } finally {
+        await quietly(card?.());
+      }
       // Like a lookup: update that word in the model, keep the current page's plan stable.
       learner.refreshWord(key);
     },

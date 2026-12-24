@@ -12,6 +12,7 @@ import {
 } from "@app/core";
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import { type NlpClient } from "@app/nlp-client";
+import type { Asked } from "../asked.js";
 import type { ImportInput, Settings } from "../types.js";
 
 export interface LiveCoursesDeps {
@@ -19,6 +20,8 @@ export interface LiveCoursesDeps {
   settings: () => Promise<Settings>;
   /** The language profile (deck routing); defaults to the old target deck for everything. */
   profile?: () => Promise<LanguageProfile>;
+  /** Keeps an answer while its exercise is read (asked.ts). */
+  asked?: Asked;
   nlp: () => Promise<NlpClient>;
   anki: () => Promise<AnkiConnectClient>;
   /** Adds a text to Your texts (analyzing it); returns its id. */

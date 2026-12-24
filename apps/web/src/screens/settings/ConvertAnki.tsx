@@ -12,6 +12,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AnkiConversion, ConvertExample } from "../../services/nativeTypes.js";
 import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
+import { useStopOnLeave } from "./useStopOnLeave.js";
 
 const AFFECTED = ["learner", "review", "words", "home", "practice", "anki-conversion"];
 const LATER = "vuurtoren.convert.later";
@@ -31,11 +32,12 @@ export function useConvert(backup: boolean) {
   const services = useServices();
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
+  const stop = useStopOnLeave();
   const run = useMutation({
     mutationFn: async () => {
       if (backup) {
         setProgress("Saving a backup");
-        const r = await services.exportPackage([]);
+        const r = await services.exportPackage([], setProgress, stop());
         saveFile(r.bytes, r.fileName, "application/octet-stream");
       }
       return services.convertAnkiWords((done, total) =>
@@ -183,7 +185,7 @@ export function ConvertAnki() {
             <li>A backup of your decks is saved first.</li>
           </ul>
           <div className="convert-actions">
-            <Button variant="primary" onClick={() => run.mutate()} disabled={run.isPending}>
+            <Button variant="primary" onClick={() => run.mutate()} busy={run.isPending}>
               {run.isPending ? <Spinner label="Converting" /> : null}
               {run.isPending && progress ? progress : `Convert ${fmt(c.words)} words`}
             </Button>

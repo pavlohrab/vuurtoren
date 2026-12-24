@@ -5,11 +5,14 @@ import type { ReactNode } from "react";
 export function StepForm({
   label = "Continue",
   disabled = false,
+  busy = false,
   onSubmit,
   children,
 }: {
   label?: string;
   disabled?: boolean;
+  /** It works on the answer: the button keeps the focus. */
+  busy?: boolean;
   onSubmit: () => void;
   children: ReactNode;
 }) {
@@ -18,11 +21,18 @@ export function StepForm({
       className="ob-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!disabled) onSubmit();
+        if (!disabled && !busy) onSubmit();
       }}
     >
       {children}
-      <Button className="ob-go" type="submit" variant="primary" size="lg" disabled={disabled}>
+      <Button
+        className="ob-go"
+        type="submit"
+        variant="primary"
+        size="lg"
+        disabled={disabled}
+        busy={busy}
+      >
         {label}
       </Button>
     </form>

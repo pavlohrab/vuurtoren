@@ -203,6 +203,8 @@ export interface LiveSettingsDeps {
   computerLanguageServer?: () => Promise<ComputerLink | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
+  /** Whether that pack is on the phone. */
+  clipsInstalled?: (() => Promise<boolean>) | undefined;
 }
 
 /** The top bar on a phone whose computer or server isn't reachable (reading still works). */
@@ -252,6 +254,9 @@ function withFallback(
   }) as typeof globalThis.fetch;
 }
 
+/** How long an export waits for one recording. */
+const EXPORT_CLIP_MS = 10_000;
+
 export function createLiveSettings({
   repo,
   platform,
@@ -261,14 +266,25 @@ export function createLiveSettings({
   computerLanguageServer,
   noOwnLanguageServer = false,
   localClip,
+  clipsInstalled,
 }: LiveSettingsDeps) {
   let cache: Settings | null = null;
+  /** The `settings` object as `cache` was read from it, without defaults. */
+  let saved: Partial<Settings> | undefined;
+  /** Counts what makes a copy that is being read an old one. */
+  let version = 0;
+
+  type Lay = <T extends Partial<Settings>>(over: T) => T;
+  /** The changes of the saves that are under way, oldest first. */
+  const underWay: Lay[] = [];
+  const withUnderWay: Lay = (over) => underWay.reduce((all, lay) => lay(all), over);
 
   async function settings(): Promise<Settings> {
-    if (!cache) {
-      const saved = await repo.setting<Partial<Settings>>("settings");
+    while (!cache) {
+      const reading = version;
+      const read = await repo.setting<Partial<Settings>>("settings");
       // Older versions stored the key in the event log; ignore it there.
-      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...saved };
+      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...read };
       delete rest.ankiKey;
       // The all-topics spotlight toggle became margin marks (on by default): whoever had the
       // spotlights on keeps grammar in the reader; the old default (off) is not a choice.
@@ -276,6 +292,8 @@ export function createLiveSettings({
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
       const own = await read050();
+      if (reading !== version) continue;
+      saved = read;
       cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
@@ -308,23 +326,26 @@ export function createLiveSettings({
         value,
       })),
     );
+    version++;
     if (cache) cache = { ...cache, ...patch };
   }
 
-  let lastSave: Promise<unknown> = Promise.resolve();
-  async function save(given: Partial<Settings>): Promise<void> {
+  async function write(given: Partial<Settings>): Promise<void> {
     // The note about the minutes is not a setting to choose: the carry-over opens it and
     // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
     const patch = { ...given };
     delete patch.minutesNotice;
-    const before = await settings();
+    // The writes are asked for before anything is waited for, where the settings were read before: a
+    // page that goes in the next moment has them kept (kept.ts in the database package).
+    if (alone050) await alone050;
+    const before = withUnderWay(cache ?? (await settings()));
     // A screen may save the whole object: only what changed is a choice.
     for (const k of Object.keys(patch) as (keyof Settings)[])
       if (patch[k] === before[k]) delete patch[k];
     // English from AI is for texts added from the moment it is turned on.
     const since =
       patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
-    const lay = <T extends Partial<Settings>>(over: T): T => {
+    const lay: Lay = (over) => {
       const next = { ...over, ...patch, ...since };
       if ("translationSource" in patch && !since) delete next.translationSourceSince;
       return next;
@@ -338,19 +359,57 @@ export function createLiveSettings({
         // storage full or blocked: the key lasts for this session only
       }
     }
+    const known = withUnderWay(saved ?? {});
+    const writes: Promise<unknown>[] = [];
     const own = KEYS_050.filter((k) => k in patch);
-    if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
+    if (own.length) writes.push(keep050(Object.fromEntries(own.map((k) => [k, patch[k]]))));
     const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
-    if (Object.keys(patch).some((k) => !isOwn(k))) {
-      // Laid over what is in the data now: a sync may have brought other settings since `before`.
-      const persisted = Object.fromEntries(
-        Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
+    if (Object.keys(patch).some((k) => !isOwn(k)))
+      writes.push(
+        // Laid over what is in the data then: a sync may have brought other settings since `before`.
+        repo
+          .changeSetting<Partial<Settings>>("settings", known, (now) =>
+            Object.fromEntries(Object.entries(lay(now ?? {})).filter(([k]) => !isOwn(k))),
+          )
+          .then(({ event }) => {
+            if (event.type === "SettingChanged") saved = event.value as Partial<Settings>;
+          }),
       );
-      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+    underWay.push(lay);
+    const failed = (await Promise.allSettled(writes)).find((w) => w.status === "rejected");
+    underWay.splice(underWay.indexOf(lay), 1);
+    version++;
+    if (failed) {
+      // One of the two can be in the data: read again what is.
+      cache = null;
+      throw failed.reason;
     }
     // What a sync or another save brought meanwhile stays: only this change is laid over it.
     if (cache) cache = lay(cache);
     if ("newWords" in patch || "lang" in patch) changed();
+  }
+
+  /** The saves that are under way. */
+  const saves = new Set<Promise<unknown>>();
+  function save(given: Partial<Settings>): Promise<void> {
+    const saving = write(given);
+    const ended = saving.catch(() => undefined).finally(() => saves.delete(ended));
+    saves.add(ended);
+    return saving;
+  }
+
+  /** The carry-over while it runs: it reads what is there and writes what is not. */
+  let alone050: Promise<unknown> | undefined;
+  /** Runs `work` after the saves before it; the ones after it wait. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = Promise.all([...saves, alone050]).then(work);
+    const ended = turn
+      .catch(() => undefined)
+      .finally(() => {
+        if (alone050 === ended) alone050 = undefined;
+      });
+    alone050 = ended;
+    return turn;
   }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
@@ -544,6 +603,43 @@ export function createLiveSettings({
   // would otherwise stay silent (or in the phone's own voice) until the app restarts.
   const clips = new Map<string, Promise<Blob | null>>();
 
+  /**
+   * A recording that is on this device, or null: the phone's pack, or the language server inside
+   * the computer app. A server elsewhere is not asked: an export wants thousands of them.
+   */
+  const clipHere = async (id: string): Promise<Blob | null> => {
+    const { voice = DEFAULT_SETTINGS.voice, nlpUrl } = await settings();
+    const kept = await localClip?.(voice, id).catch(() => null);
+    if (kept) return kept;
+    const own = serverLanguageServer && (nlpUrl === DEFAULT_SETTINGS.nlpUrl || isLoopback(nlpUrl));
+    return own ? new NlpClient({ url: nlpUrl, fetch: platform.fetch }).audioClip(voice, id) : null;
+  };
+
+  /**
+   * Where one export gets its recordings: this device when it has them, else the server. A clip that
+   * can't be had is left out, and a server that fails three times in a row is not asked again.
+   */
+  const exportClips = async (stop?: AbortSignal): Promise<(id: string) => Promise<Blob | null>> => {
+    if (serverLanguageServer || (await clipsInstalled?.().catch(() => false)) || (await alone()))
+      return clipHere;
+    const { voice = DEFAULT_SETTINGS.voice } = await settings();
+    const server = await nlp();
+    let failed = 0;
+    return async (id) => {
+      if (failed === 3) return null;
+      try {
+        const limit = AbortSignal.timeout(EXPORT_CLIP_MS);
+        const signal = stop ? AbortSignal.any([limit, stop]) : limit;
+        const clip = await server.audioClip(voice, id, { signal });
+        failed = 0;
+        return clip;
+      } catch {
+        failed++;
+        return null;
+      }
+    };
+  };
+
   const services: Pick<
     AppServices,
     | "getSettings"
@@ -587,12 +683,8 @@ export function createLiveSettings({
 
     languageHealth,
 
-    saveSettings(given: Partial<Settings>): Promise<void> {
-      // One after another: two parts of a page save at once when it is left, and each lays its
-      // change over what the other wrote.
-      const saving = lastSave.then(() => save(given));
-      lastSave = saving.catch(() => undefined);
-      return saving;
+    async saveSettings(given: Partial<Settings>): Promise<void> {
+      return save(given);
     },
 
     async ankiStatus(): Promise<AnkiStatus> {
@@ -688,12 +780,16 @@ export function createLiveSettings({
     connection,
     alone,
     anki,
+    clipHere,
+    exportClips,
     /** Another device changed the settings: read them again. */
     invalidate: () => {
+      version++;
       cache = null;
     },
     stored,
     keep050,
+    inTurn,
     services,
   };
 }

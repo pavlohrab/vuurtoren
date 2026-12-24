@@ -78,6 +78,24 @@ it.each([
   }
 });
 
+it.each(["keepReview", "keepUndo", "keepKnown"] as const)(
+  "%s makes the slips old once its save is done, also when it fails",
+  async (name) => {
+    const qc = new QueryClient();
+    for (const fails of [false, true]) {
+      qc.setQueryData(SLIPS, 5);
+      const keep = () => async () => {
+        if (fails) throw new Error("full");
+      };
+      const services = watchLearner({ [name]: keep } as unknown as AppServices, qc);
+      const save = (services[name] as () => () => Promise<unknown>)();
+      expect(qc.getQueryState(SLIPS)!.isInvalidated).toBe(false);
+      await save().catch(() => {});
+      expect(qc.getQueryState(SLIPS)!.isInvalidated).toBe(true);
+    }
+  },
+);
+
 it("an answer makes the words by skill and the grammar scores old", async () => {
   const qc = new QueryClient();
   qc.setQueryData(["wordSkills"], 1);

@@ -27,10 +27,10 @@ export function Uses({
         line={`Vuurtoren helps you read Dutch and keep the words you meet. It is free, and your words stay ${WHERE[kind]}.`}
       />
       <div className="ob-acts">
-        <Button size="lg" disabled={busy} onClick={() => onAnswer(true)}>
+        <Button size="lg" busy={busy} onClick={() => onAnswer(true)}>
           Yes
         </Button>
-        <Button size="lg" disabled={busy} onClick={() => onAnswer(false)}>
+        <Button size="lg" busy={busy} onClick={() => onAnswer(false)}>
           No
         </Button>
       </div>

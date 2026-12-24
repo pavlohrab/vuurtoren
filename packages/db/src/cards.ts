@@ -1415,6 +1415,14 @@ export function nativeQueries(driver: SqlDriver) {
         : null;
     },
 
+    async nativeReviewAt(lang: string, cardId: number, at: number): Promise<string | null> {
+      const [r] = await driver.exec(
+        "SELECT id FROM native_reviews WHERE card_id IN (?, ?) AND at = ? AND lang = ?",
+        [cardId, (await cardsNow(driver, lang)).get(cardId) ?? cardId, at, lang],
+      );
+      return r ? String(r["id"]) : null;
+    },
+
     async nativeCard(lang: string, cardId: number): Promise<NativeCardView | null> {
       const rows = await driver.exec("SELECT * FROM native_cards WHERE lang = ? AND id = ?", [
         lang,

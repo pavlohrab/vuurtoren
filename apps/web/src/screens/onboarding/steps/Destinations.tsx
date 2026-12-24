@@ -13,7 +13,8 @@ export function Destinations({
   return (
     <StepForm
       label="Save and continue"
-      disabled={saving || !draft.profile.destinations.default.trim()}
+      busy={saving}
+      disabled={!draft.profile.destinations.default.trim()}
       onSubmit={onSave}
     >
       <PageHead title="Where new words go" />

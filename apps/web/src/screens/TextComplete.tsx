@@ -235,7 +235,7 @@ export function TextComplete({
                     {story ? (
                       <Button
                         variant={nextIsMain ? "primary" : "secondary"}
-                        disabled={openStory.isPending}
+                        busy={openStory.isPending}
                         onClick={() => openStory.mutate(story.slug)}
                       >
                         Read next

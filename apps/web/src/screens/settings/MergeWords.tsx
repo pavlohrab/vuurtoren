@@ -62,7 +62,7 @@ export function MergeWords() {
     >
       {find.data === undefined ? (
         <div>
-          <Button onClick={() => find.mutate()} disabled={find.isPending}>
+          <Button onClick={() => find.mutate()} busy={find.isPending}>
             {find.isPending ? <Spinner label="Looking" /> : null}
             Find words you have twice
           </Button>
@@ -169,14 +169,14 @@ function PairCard({
         </span>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <Button variant="primary" onClick={onMerge} disabled={busy}>
+        <Button variant="primary" onClick={onMerge} busy={busy}>
           Merge
         </Button>
         <Button onClick={onKeepBoth} disabled={busy}>
           Keep both
         </Button>
         {onMergeAll && left > 1 ? (
-          <Button variant="ghost" onClick={onMergeAll} disabled={busy}>
+          <Button variant="ghost" onClick={onMergeAll} busy={busy}>
             Merge all {left}
           </Button>
         ) : null}

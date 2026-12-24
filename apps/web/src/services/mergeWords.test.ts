@@ -1,6 +1,7 @@
 import {
   type CardReview,
   type CardSchedule,
+  STARTER_TAG,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type NativeCard,
@@ -9,9 +10,18 @@ import {
   knownSchedule,
   replayReviews,
 } from "@app/core";
+import { starterNote } from "@app/anki";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NativeWordNote, WordMerge } from "@app/db";
-import { fillFrom, mergeGroup, mergeWords, mergedEvents, nearPairs } from "./mergeWords.js";
+import { loadStarterWords } from "./starterWords.js";
+import {
+  fillFrom,
+  mergeGroup,
+  mergeWords,
+  mergedEvents,
+  englishWords,
+  nearPairs,
+} from "./mergeWords.js";
 
 const word = (
   id: number,
@@ -71,6 +81,57 @@ describe("one card per word", () => {
         new Set(["3-4"]),
       ),
     ).toEqual([]);
+  });
+
+  it("two of our own words are two words, however alike", async () => {
+    const own = await Promise.all(
+      (await loadStarterWords()).map(async (w) => ({
+        note: await starterNote(w, [STARTER_TAG]),
+        origin: "vuurtoren",
+        reviews: 0,
+      })),
+    );
+    expect(own.length).toBeGreaterThan(4000);
+    expect(nearPairs(own)).toEqual([]);
+  });
+
+  it("two words with another English are not one word", () => {
+    const blanket = word(1, "deken", "vuurtoren", 0, { gloss: "blanket", article: "de" });
+    const pairs = (gloss: string | undefined, key: string) =>
+      nearPairs([blanket, word(2, key, "apkg", 3, gloss ? { gloss } : {})]).length;
+    expect(pairs("to think", "denken")).toBe(0);
+    expect(pairs("blankets", "dekens")).toBe(1);
+    expect(pairs("duvet, blanket", "deeken")).toBe(1);
+    // Without its English nobody knows: the person says.
+    expect(pairs(undefined, "dekens")).toBe(1);
+  });
+
+  it("a meaning in another language says nothing about a double", () => {
+    const pairs = (own: string, key: string, gloss: string) =>
+      nearPairs(
+        [word(1, own, "vuurtoren", 0, { gloss: "blanket" }), word(2, key, "apkg", 3, { gloss })],
+        new Set(),
+        new Set(["blanket", "think"]),
+      ).length;
+    expect(pairs("deken", "dekens", "Decken")).toBe(1);
+    expect(pairs("deken", "dekens", "ковдри")).toBe(1);
+    expect(pairs("deken", "denken", "to think")).toBe(0);
+  });
+
+  it("small words that English has too don't make a meaning English", async () => {
+    const english = englishWords((await loadStarterWords()).map((w) => w.gloss));
+    const pairs = (gloss: string) =>
+      nearPairs(
+        [
+          word(1, "deken", "vuurtoren", 0, { gloss: "blanket" }),
+          word(2, "dekens", "apkg", 3, { gloss }),
+        ],
+        new Set(),
+        english,
+      ).length;
+    expect(pairs("die Decken")).toBe(1);
+    expect(pairs("was man in das Bett legt")).toBe(1);
+    expect(pairs("the deans of a church")).toBe(0);
   });
 
   it("an alias links a word to its form", () => {

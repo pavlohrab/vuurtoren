@@ -163,6 +163,7 @@ async function carriedOver(stored: Partial<Settings>): Promise<Partial<Settings>
   const kept = new Map<string, string>();
   await carryOver050({
     stored: async () => after,
+    inTurn: (work) => work(),
     save: async (patch) => void (after = { ...after, ...patch }),
     storage: {
       getItem: (k: string) => kept.get(k) ?? null,

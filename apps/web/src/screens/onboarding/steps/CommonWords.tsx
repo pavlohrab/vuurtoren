@@ -24,7 +24,7 @@ export function CommonWords({
         line="You get 10 new ones on the first day."
       />
       <div className="ob-acts">
-        <Button size="lg" disabled={adding} onClick={onAdd}>
+        <Button size="lg" busy={adding} onClick={onAdd}>
           Yes
         </Button>
         <Button size="lg" disabled={adding} onClick={next}>

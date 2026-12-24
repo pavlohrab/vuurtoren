@@ -5,7 +5,7 @@ import { StepForm } from "./StepForm.js";
 /** A phone brings its Anki cards in as a file. */
 export function DeckFile({ leaving, onContinue }: { leaving: boolean; onContinue: () => void }) {
   return (
-    <StepForm disabled={leaving} onSubmit={onContinue}>
+    <StepForm busy={leaving} onSubmit={onContinue}>
       <PageHead
         title="Your Anki cards"
         line="In Anki, choose File → Export → Anki Deck Package (.apkg), with scheduling information, and choose that file here."

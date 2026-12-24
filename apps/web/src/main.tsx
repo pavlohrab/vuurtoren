@@ -21,6 +21,7 @@ import {
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
 import { createBrowserAdmin } from "./storage/browserAdmin.js";
+import { keptSaves } from "./storage/keptSaves.js";
 import { markSaved, savedBefore } from "./storage/saved.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
@@ -160,6 +161,8 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
       await createRepository(driver, {
         probe,
         timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // Not for data that ends with the page: it would take what waits for the saved data.
+        ...(driver.persistent ? { kept: keptSaves } : {}),
       }),
       "repo",
     );
@@ -187,6 +190,8 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
   addEventListener("pageshow", (e) => {
     if (e.persisted) location.reload();
   });
+  // After the listeners: a page that is left during this lets go of the database too.
+  await services.askAgain?.();
   // Ask the browser not to evict the data under storage pressure. Not waited for long: Firefox
   // asks the user first (a prompt in the address bar), and the page stayed empty until they
   // answered. The answer still comes; the app opens in the meantime.

@@ -81,10 +81,11 @@ import type { KeyValueStorage } from "@app/ai";
 import { withoutMerged } from "./liveLearner.js";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
-import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
+import { type NearPair, englishWords, nearPairs, pairId } from "./mergeWords.js";
 import { breather } from "./breathe.js";
 import { createWordsIn, knownWord, madeOf } from "./wordsIn.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import { loadStarterRevisions, loadStarterWords, starterStamp } from "./starterWords.js";
@@ -110,6 +111,8 @@ export interface LessonReview {
 export interface LiveNativeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
+  /** Keeps an answer while its card is read (asked.ts). */
+  asked?: Asked;
   /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
   plan: (opts?: {
     later?: boolean | undefined;
@@ -124,8 +127,10 @@ export interface LiveNativeDeps {
   optimizer: RunOptimizer;
   /** SQLite for reading package files. */
   sqlite: () => { open: OpenSqlite; create: CreateSqlite; dispose: () => void };
-  /** A clip of the audio pack (Settings' voice), for exports; absent: no clips. */
+  /** A recording on this device (Settings' voice), for exports; absent: no clips. */
   audioClip?: (id: string) => Promise<Blob | null>;
+  /** Where an export that a person asks for gets them, a server too; absent: `audioClip`. */
+  exportClips?: (stop?: AbortSignal) => Promise<(id: string) => Promise<Blob | null>>;
   /** Saves a file with every card, before the learner's words are first merged; absent: no file. */
   saveBackup?: (bytes: Uint8Array, fileName: string) => void;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
@@ -299,6 +304,49 @@ export function createLiveNative(deps: LiveNativeDeps) {
     return [...new Set(out)];
   };
 
+  async function saveReview(
+    kept: Kept,
+    shownId: number,
+    rating: CardRating,
+    durationMs: number,
+    at: number,
+    seen: number | undefined,
+  ): Promise<{ reviewId: string; elsewhere?: true }> {
+    const lang = await deps.lang();
+    // A merge that came in while the card was open: the answer is for the card that stayed.
+    const cardId = await repo.nativeCardNow(lang, shownId);
+    const v = await repo.nativeCard(lang, cardId);
+    if (!v) throw new Error("This card no longer exists.");
+    // Not for a merged card: the one that stayed has its own answers.
+    if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
+      return { reviewId: "", elsewhere: true };
+    const prev = v.card.schedule;
+    let schedule = answerCard(prev, rating, at, {
+      options: v.options,
+      params: await params(lang),
+      fuzz: false,
+    });
+    if (schedule.state === 2)
+      schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
+    const notBefore = nextStudyDayStart(at);
+    schedule = cardNotBefore(schedule, notBefore);
+    const saving = repo.append({
+      type: "CardReviewed",
+      lang,
+      cardId,
+      rating,
+      at,
+      durationMs: Math.max(0, Math.round(durationMs)),
+      schedule,
+      notBefore,
+      ...(v.card.schedule ? { previous: v.card.schedule } : {}),
+    });
+    kept.done();
+    const stored = await saving;
+    deps.changed();
+    return { reviewId: stored.id };
+  }
+
   const wordsIn = createWordsIn({
     repo,
     storage: deps.storage,
@@ -307,7 +355,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     async backup() {
       if (!deps.saveBackup) return;
       try {
-        const { bytes, fileName } = await services.exportPackage([]);
+        const { bytes, fileName } = await packageOf([], deps.audioClip);
         // A name of its own, apart from an export of the same day.
         const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-merge-");
         deps.saveBackup(bytes, name);
@@ -325,6 +373,69 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const mine = turn.then(work, work);
     turn = mine.catch(() => undefined);
     return mine;
+  }
+
+  /** The .apkg of `decks`, with the recordings that `clip` gives. */
+  async function packageOf(
+    decks: string[],
+    clip: ((id: string) => Promise<Blob | null>) | undefined,
+    onProgress?: (m: string) => void,
+    stop?: AbortSignal,
+  ) {
+    const count = countOf(onProgress);
+    let done = 0;
+    const lang = await deps.lang();
+    const col = await repo.nativeCollection(lang, decks);
+    const at = now();
+    const sqlite = deps.sqlite();
+    try {
+      // The audio pack's clips of the word notes go along as Anki sounds.
+      const types = new Map(col.notetypes.map((t) => [t.id, t]));
+      const spoken = await withClipSounds(
+        col.notes,
+        async (id) => {
+          stop?.throwIfAborted();
+          const blob = await clip?.(id).catch(() => null);
+          return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+        },
+        (n) => {
+          if (++done % 10 === 0) count(done, col.notes.length);
+          const vocab = types.get(n.notetypeId)?.vocab;
+          const fields = types.get(n.notetypeId)?.fields ?? [];
+          const field = vocab ? fields.indexOf(vocab.word) : -1;
+          if (!vocab || field < 0) return null;
+          const sentenceField = vocab.sentence ? fields.indexOf(vocab.sentence) : -1;
+          return {
+            text: stripHtml(n.fields[field] ?? "").trim(),
+            field,
+            ...(sentenceField >= 0 ? { sentenceField } : {}),
+          };
+        },
+      );
+      const { bytes, summary } = await writeAnkiPackage(
+        {
+          ...col,
+          notes: spoken.notes,
+          params: await params(lang),
+          media: [
+            ...Object.entries(col.media).map(([name, blobId]) => ({
+              name,
+              bytes: async () => (await repo.getBlob(blobId))?.bytes ?? null,
+            })),
+            ...spoken.media,
+          ],
+          now: at,
+        },
+        sqlite.create,
+      );
+      const day = new Date(at).toISOString().slice(0, 10);
+      const label = decks.length === 1 ? decks[0]!.replace(/::/g, "-") : "Vuurtoren";
+      const fileName = `${label.replace(/[^\p{L}\p{N}._-]+/gu, "_")}-${day}.apkg`;
+      stop?.throwIfAborted();
+      return { bytes, fileName, summary };
+    } finally {
+      sqlite.dispose();
+    }
   }
 
   /** Words changed: what is worked out from them is out of date. */
@@ -757,45 +868,31 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return { ...q, cards };
     },
 
-    async answerReview(shownId, rating, durationMs, answeredAt, seen) {
-      const lang = await deps.lang();
-      // A merge that came in while the card was open: the answer is for the card that stayed.
-      const cardId = await repo.nativeCardNow(lang, shownId);
-      const v = await repo.nativeCard(lang, cardId);
-      if (!v) throw new Error("This card no longer exists.");
-      // Not for a merged card: the one that stayed has its own answers.
-      if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
-        return { reviewId: "", elsewhere: true };
+    answerReview: (...answer) => services.keepReview!(...answer)(),
+
+    keepReview(shownId, rating, durationMs, answeredAt, seen) {
       const at = answeredAt ?? now();
-      const prev = v.card.schedule;
-      let schedule = answerCard(prev, rating, at, {
-        options: v.options,
-        params: await params(lang),
-        fuzz: false,
-      });
-      if (schedule.state === 2)
-        schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
-      const notBefore = nextStudyDayStart(at);
-      schedule = cardNotBefore(schedule, notBefore);
-      const stored = await repo.append({
-        type: "CardReviewed",
-        lang,
-        cardId,
-        rating,
-        at,
-        durationMs: Math.max(0, Math.round(durationMs)),
-        schedule,
-        notBefore,
-        ...(v.card.schedule ? { previous: v.card.schedule } : {}),
-      });
-      deps.changed();
-      return { reviewId: stored.id };
+      // The next card is shown at once, so the answer counts from here.
+      return (deps.asked ?? keepsNothing).hold(
+        "review",
+        [shownId, rating, durationMs, at, ...(seen === undefined ? [] : [seen])],
+        (kept) => saveReview(kept, shownId, rating, durationMs, at, seen),
+      );
     },
 
-    async undoReview(cardId, reviewId) {
-      await repo.append({ type: "CardReviewUndone", lang: await deps.lang(), cardId, reviewId });
-      deps.changed();
-    },
+    undoReview: (cardId, reviewId) => services.keepUndo!(cardId, reviewId)(),
+
+    keepUndo: (cardId, answer) =>
+      (deps.asked ?? keepsNothing).hold("undoReview", [cardId, answer], async (kept) => {
+        const lang = await deps.lang();
+        const reviewId =
+          typeof answer === "string" ? answer : await repo.nativeReviewAt(lang, cardId, answer);
+        if (reviewId === null) return;
+        const saving = repo.append({ type: "CardReviewUndone", lang, cardId, reviewId });
+        kept.done();
+        await saving;
+        deps.changed();
+      }),
 
     async mediaFile(blobId) {
       const b = await repo.getBlob(blobId);
@@ -851,10 +948,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const backup = merged ? tell(lang) : {};
         if (merged) wordsChanged();
         const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
+        const english = englishWords((await loadStarterWords()).map((w) => w.gloss));
         return {
           merged,
           ...backup,
-          pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept),
+          pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept, english),
         };
       }),
 
@@ -983,57 +1081,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
         return bringIn(lang, imp, wordsHere(profile), onProgress, stop);
       }),
 
-    async exportPackage(decks) {
-      const lang = await deps.lang();
-      const col = await repo.nativeCollection(lang, decks);
-      const at = now();
-      const sqlite = deps.sqlite();
-      try {
-        // The audio pack's clips of the word notes go along as Anki sounds.
-        const types = new Map(col.notetypes.map((t) => [t.id, t]));
-        const spoken = await withClipSounds(
-          col.notes,
-          async (id) => {
-            const blob = await deps.audioClip?.(id).catch(() => null);
-            return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-          },
-          (n) => {
-            const vocab = types.get(n.notetypeId)?.vocab;
-            const fields = types.get(n.notetypeId)?.fields ?? [];
-            const field = vocab ? fields.indexOf(vocab.word) : -1;
-            if (!vocab || field < 0) return null;
-            const sentenceField = vocab.sentence ? fields.indexOf(vocab.sentence) : -1;
-            return {
-              text: stripHtml(n.fields[field] ?? "").trim(),
-              field,
-              ...(sentenceField >= 0 ? { sentenceField } : {}),
-            };
-          },
-        );
-        const { bytes, summary } = await writeAnkiPackage(
-          {
-            ...col,
-            notes: spoken.notes,
-            params: await params(lang),
-            media: [
-              ...Object.entries(col.media).map(([name, blobId]) => ({
-                name,
-                bytes: async () => (await repo.getBlob(blobId))?.bytes ?? null,
-              })),
-              ...spoken.media,
-            ],
-            now: at,
-          },
-          sqlite.create,
-        );
-        const day = new Date(at).toISOString().slice(0, 10);
-        const label = decks.length === 1 ? decks[0]!.replace(/::/g, "-") : "Vuurtoren";
-        const fileName = `${label.replace(/[^\p{L}\p{N}._-]+/gu, "_")}-${day}.apkg`;
-        return { bytes, fileName, summary };
-      } finally {
-        sqlite.dispose();
-      }
-    },
+    exportPackage: async (decks, onProgress, stop) =>
+      packageOf(decks, (await deps.exportClips?.(stop)) ?? deps.audioClip, onProgress, stop),
 
     async moveToAnki(withHistory, onProgress) {
       const profile = await deps.profile();
@@ -1448,15 +1497,20 @@ export function createLiveNative(deps: LiveNativeDeps) {
         saved,
       ),
     /** A reader blank was answered (first answer per blank). */
-    cloze: (key: string, correct: boolean, hinted: boolean) => {
-      const rating = !correct ? 1 : hinted ? 2 : 3;
-      return feedWord(
-        (lang) => dueCard(lang, key, rating),
-        () => rating,
-        0,
-        "cloze",
-      );
-    },
+    cloze: (key: string, correct: boolean, hinted: boolean) =>
+      evidence.keepCloze(key, correct, hinted)(),
+    /** `cloze`, kept from now and answered when the result is called. After its day the card is asked again. */
+    keepCloze: (key: string, correct: boolean, hinted: boolean, at: number = now()) =>
+      (deps.asked ?? keepsNothing).hold("cloze", [key, correct, hinted, at], async () => {
+        if (nextStudyDayStart(at) <= now()) return false;
+        const rating = !correct ? 1 : hinted ? 2 : 3;
+        return feedWord(
+          (lang) => dueCard(lang, key, rating),
+          () => rating,
+          0,
+          "cloze",
+        );
+      }),
     // Reading past a word or looking it up is not recall: it moves no review date.
   };
 

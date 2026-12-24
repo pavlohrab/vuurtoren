@@ -78,6 +78,12 @@ const WRITERS: ReadonlySet<PropertyKey> = new Set<Writer>([
   "saveLanguageProfile",
   "syncAnki",
 ]);
+/** The same for a press that is kept first: they give the save, and that writes. */
+const KEEPERS: ReadonlySet<PropertyKey> = new Set<keyof AppServices>([
+  "keepReview",
+  "keepUndo",
+  "keepKnown",
+]);
 /** A tap in a text is one word met: nothing but the offers goes by it. */
 const TAPS: ReadonlySet<PropertyKey> = new Set<Writer>(["recordLookup"]);
 
@@ -108,18 +114,26 @@ export async function learnerChanged(qc: QueryClient, onlyOffers = false): Promi
 /** The services, with the rule around those that write. */
 export function watchLearner(services: AppServices, qc: QueryClient): AppServices {
   type Call = (...args: unknown[]) => Promise<unknown>;
+  const watched = async (write: () => Promise<unknown>, onlyOffers = false) => {
+    try {
+      return await write();
+    } finally {
+      // Also after a failure: a part of it can be saved.
+      await learnerChanged(qc, onlyOffers);
+    }
+  };
   return new Proxy(services, {
     get(target, name, receiver) {
       const value: unknown = Reflect.get(target, name, receiver);
-      if (!WRITERS.has(name) || typeof value !== "function") return value;
-      return async (...args: unknown[]) => {
-        try {
-          return await (value as Call).apply(target, args);
-        } finally {
-          // Also after a failure: a part of it can be saved.
-          await learnerChanged(qc, TAPS.has(name));
-        }
-      };
+      if (typeof value !== "function") return value;
+      if (KEEPERS.has(name))
+        return (...args: unknown[]) => {
+          const save = (value as (...args: unknown[]) => Call).apply(target, args);
+          return () => watched(save);
+        };
+      if (!WRITERS.has(name)) return value;
+      return (...args: unknown[]) =>
+        watched(() => (value as Call).apply(target, args), TAPS.has(name));
     },
   });
 }

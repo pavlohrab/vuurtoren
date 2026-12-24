@@ -281,7 +281,7 @@ describe("Talk in the new look", () => {
     await user.click(await screen.findByRole("button", { name: /De markt/ }));
     await bubble("Hoi! Drink je graag koffie?");
     await user.type(screen.getByLabelText("Your message"), "Ja{Enter}");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByLabelText("Your message")).toHaveValue("Ja");
   });
 
@@ -440,6 +440,6 @@ describe("An answer belongs to its own talk", () => {
     await t.back();
     await t.open(/De markt/);
     expect(shown("Ik koop kaas")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
   });
 });

@@ -39,7 +39,7 @@ export function Ready({
     <>
       <PageHead title="You are ready" line={joined ? null : <TodayHas />} />
       <NotSaved error={error} />
-      <Button variant="primary" size="lg" disabled={busy} onClick={onToday}>
+      <Button variant="primary" size="lg" busy={busy} onClick={onToday}>
         Open Today
       </Button>
       <div className="ob-links">

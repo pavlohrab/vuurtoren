@@ -20,6 +20,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { SwitchRow } from "./ownSaves.js";
+import { useProgressFocus } from "./useProgressFocus.js";
 
 /** "1": the language data may also download over mobile data (per device). */
 const MOBILE_DATA_KEY = "vuurtoren-packs-mobile-data";
@@ -92,6 +93,7 @@ export function DictionaryPack({
       window.removeEventListener("offline", on);
     };
   }, []);
+  const [pressed, progress] = useProgressFocus();
   const started = useRef(false);
   const waitingForWifi = !mobileOk && onMobileData();
   const missing = status.data && !status.data.installed && !status.data.downloading;
@@ -129,7 +131,7 @@ export function DictionaryPack({
         />
       )}
       {s.installed ? null : (install.isPending || s.downloading) && !stalled ? (
-        <div role="status" className="stack" style={{ gap: 4 }}>
+        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={progress}>
           <span>
             {received > 0
               ? `Downloading the dictionary: ${formatBytes(received)} of ${size}`
@@ -166,6 +168,7 @@ export function DictionaryPack({
             size="sm"
             onClick={() => {
               setStalled(false);
+              pressed();
               install.mutate();
             }}
           >
@@ -183,7 +186,12 @@ export function DictionaryPack({
             </p>
           ) : null}
           <div className="row">
-            <Button onClick={() => install.mutate()}>
+            <Button
+              onClick={() => {
+                pressed();
+                install.mutate();
+              }}
+            >
               {received > 0
                 ? `Go on with the download (${formatBytes(received)} of ${size})`
                 : waitingForWifi

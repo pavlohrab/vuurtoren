@@ -29,14 +29,16 @@ export async function saveAnswer(
   entry: InspectorEntry,
   answer: StackAnswer,
   deck: string | undefined,
+  /** I know it, kept from the press (`keepKnown`). */
+  mark?: () => ReturnType<AppServices["markKnown"]>,
 ): Promise<SavedAnswer> {
   const opts = deck ? { deck } : undefined;
   const { key } = entry;
   const { status, native, knownByYou } = entry.anki;
   if (answer === "known") {
     // The mark is there already. A second one would lose the time of the first with its Undo.
-    if (native && knownByYou) return { key };
-    const { undo } = await services.markKnown(entry, opts);
+    if (!mark && native && knownByYou) return { key };
+    const { undo } = await (mark ? mark() : services.markKnown(entry, opts));
     return undo ? { key, undo: { known: undo } } : { key };
   }
   if (status === "absent") {

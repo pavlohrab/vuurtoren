@@ -208,7 +208,16 @@ export interface NativeServices {
     answeredAt?: number,
     seen?: number,
   ): Promise<{ reviewId: string; elsewhere?: true }>;
+  /** `answerReview` for a press that waits its turn: kept from now, saved when the result is called. */
+  keepReview?(
+    ...answer: Parameters<NativeServices["answerReview"]>
+  ): () => ReturnType<NativeServices["answerReview"]>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
+  /**
+   * `undoReview`, kept from now as `keepReview`. An answer that is not saved yet has no id: it is
+   * named by the time it was given, and nothing is written when it was never saved.
+   */
+  keepUndo?(cardId: number, answer: string | number): () => Promise<void>;
   /** An image or sound of a card. */
   mediaFile(blobId: string): Promise<Blob | null>;
   /** Decks with their options, counts and the reviews a day each target recall would mean. */
@@ -275,6 +284,9 @@ export interface NativeServices {
    */
   exportPackage(
     decks: string[],
+    /** "300 of 1,240": a server gives the recordings one by one. */
+    onProgress?: (msg: string) => void,
+    stop?: AbortSignal,
   ): Promise<{ bytes: Uint8Array; fileName: string; summary: ExportSummary }>;
   /**
    * Move to Anki, once: words become notes of Vuurtoren's type in Anki (cards that came from Anki

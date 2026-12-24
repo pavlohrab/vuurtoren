@@ -355,6 +355,19 @@ describe("onboarding", () => {
     ).toBeVisible();
   });
 
+  it("the words of the check are kept from the press, before any of them is read", async () => {
+    const read = vi.fn(() => new Promise<never>(() => undefined));
+    const keepKnown = vi.fn(() => read);
+    const { user } = setup({ keepKnown: keepKnown as never });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Check my level with 20 words" }));
+    for (let i = 0; i < 20; i++)
+      await user.click(await screen.findByRole("button", { name: "I know it" }));
+    expect(await screen.findByText(/around/)).toBeVisible();
+    expect(keepKnown).toHaveBeenCalledTimes(20);
+    expect(read).toHaveBeenCalledTimes(20);
+  });
+
   it("the check of 20 words can be left, and starts nothing", async () => {
     const { user, saveLanguageProfile } = setup();
     await user.click(await screen.findByRole("button", { name: "No" }));
@@ -416,8 +429,10 @@ describe("onboarding", () => {
     await toWords(user);
     await user.click(screen.getByRole("button", { name: "Yes" }));
     expect(await screen.findByText("Adding words… 1,500 of 4,930")).toBeVisible();
-    for (const name of ["Back", "Yes", "Not now"])
+    for (const name of ["Back", "Not now"])
       expect(screen.getByRole("button", { name })).toBeDisabled();
+    // A button that works keeps the focus.
+    expect(screen.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-disabled", "true");
     act(() => finish());
     expect(await screen.findByRole("heading", { name: READY })).toBeVisible();
   });

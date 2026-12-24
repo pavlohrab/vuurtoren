@@ -64,7 +64,7 @@ export function usePairingInvitation(status: SyncStatus | undefined, onboarding 
         </p>
         <div className="row">
           {blocked ? null : (
-            <Button disabled={connect.isPending} onClick={() => connect.mutate(incoming)}>
+            <Button busy={connect.isPending} onClick={() => connect.mutate(incoming)}>
               Connect
             </Button>
           )}
@@ -271,7 +271,7 @@ export function ScanComputerAgain({ main }: { main: boolean }) {
         <Button
           variant={main ? "primary" : "secondary"}
           onClick={() => again.mutate()}
-          disabled={again.isPending}
+          busy={again.isPending}
         >
           Scan the code again
         </Button>
@@ -430,7 +430,7 @@ function ConnectServer({
         />
       )}
       <div className="row">
-        <Button type="submit" disabled={!link || busy}>
+        <Button type="submit" busy={busy} disabled={!link}>
           {connect.isPending ? <Spinner label="Connecting" /> : null}
           Connect
         </Button>
@@ -466,7 +466,7 @@ function ConnectServer({
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
       ) : null}
       {status.scan && !own ? (
-        <Button type="button" variant="primary" onClick={() => scan.mutate()} disabled={busy}>
+        <Button type="button" variant="primary" onClick={() => scan.mutate()} busy={busy}>
           {scan.isPending ? <Spinner label="Scanning" /> : null}
           Scan the code
         </Button>

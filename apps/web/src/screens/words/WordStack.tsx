@@ -243,11 +243,15 @@ export function WordStack({
       g.sent = true;
       setGiven(givenRef.current);
       const { key } = g.card;
+      // Kept from here: the answers before it can still be on their way to the data.
+      const known = g.answer === "known" && g.before && !g.before.anki.knownByYou;
+      const opts = g.deck ? { deck: g.deck } : undefined;
+      const mark = known ? services.keepKnown?.(entryOf(g.card, g.before!), opts) : undefined;
       void inLine(async () => {
         try {
           const word = g.before ?? (await services.inspectWord(key));
           g.before = word;
-          g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck);
+          g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck, mark);
         } catch (err) {
           // Back on the list as it was: just there, as after an undo.
           setGiven(givenRef.current.filter((o) => o !== g));

@@ -26,6 +26,7 @@ function fakeDevice({ local, synced = {}, arrives }: Device) {
   const deps = {
     settings: async (): Promise<Settings> => ({ ...DEFAULT_SETTINGS, ...data }),
     stored: async () => data,
+    inTurn: (work: () => Promise<void>) => work(),
     save: async (s: Partial<Settings>) => {
       saved.push(s);
       data = { ...data, ...s };
@@ -80,6 +81,17 @@ describe("settings carried over from 0.4.x", () => {
     });
     await carryOver050(b.deps);
     expect(b.saved).toEqual([]);
+  });
+
+  it("minutes chosen while it runs stay", async () => {
+    const d = fakeDevice({ synced: { newWordsPerDay: 20 } });
+    // The person's save is before it in the row.
+    const inTurn = async (work: () => Promise<void>) => {
+      await d.deps.save({ minutesPerDay: 5 });
+      await work();
+    };
+    await carryOver050({ ...d.deps, inTurn });
+    expect(d.saved).toEqual([{ minutesPerDay: 5 }]);
   });
 
   it("a new learner has no notice and 20 minutes", async () => {

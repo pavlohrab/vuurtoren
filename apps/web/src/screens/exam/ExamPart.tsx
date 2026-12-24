@@ -493,7 +493,7 @@ function GenerateItem({
         onClick={() => {
           if (!waits) gen.mutate();
         }}
-        disabled={gen.isPending}
+        busy={gen.isPending}
         aria-disabled={waits || undefined}
       >
         <Sparkles size={16} aria-hidden />{" "}

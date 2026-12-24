@@ -6,7 +6,7 @@ import { StepForm } from "./StepForm.js";
 /** A phone that joined. No words are added: only the dictionary and the recordings are offered. */
 export function Phone({ leaving, onNext }: { leaving: boolean; onNext: () => void }) {
   return (
-    <StepForm label="Next" disabled={leaving} onSubmit={onNext}>
+    <StepForm label="Next" busy={leaving} onSubmit={onNext}>
       <PageHead
         title="Get this phone ready"
         line="With the dictionary on this phone, you can look up words while you read."

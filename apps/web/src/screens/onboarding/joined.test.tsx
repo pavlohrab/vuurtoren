@@ -501,7 +501,10 @@ describe("a join that a computer left with Back, and No meanwhile", () => {
     const v = await opening();
     // Nothing is written while it waits.
     expect(await v.device.profile()).toBeNull();
-    expect(await screen.findByRole("button", { name: "No" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "No" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await screen.findByRole(
       "heading",
       { name: "How much Dutch do you know?" },

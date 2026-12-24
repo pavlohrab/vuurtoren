@@ -69,7 +69,7 @@ async function review(n: number) {
     render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
   };
   open();
-  return { kit, answered, slow, open, user: userEvent.setup() };
+  return { kit, services, answered, slow, open, user: userEvent.setup() };
 }
 type Run = Awaited<ReturnType<typeof review>>;
 
@@ -186,6 +186,21 @@ describe("Fast answers, while the last ones are still being saved", () => {
       [words[1], 1, 3000],
       [words[2], 4, 4000],
     ]);
+  }, 60_000);
+
+  it("each answer is kept at its press, not when the one before it is saved", async () => {
+    const run = await review(5);
+    await front();
+    const kept: number[] = [];
+    run.services.keepReview = (cardId) => {
+      kept.push(cardId);
+      return () => new Promise(() => undefined);
+    };
+    key(3);
+    key(3);
+    key(1);
+    expect(kept).toHaveLength(3);
+    expect(new Set(kept).size).toBe(3);
   }, 60_000);
 
   it("an answer that waits past 4:00 keeps the study day it was given on", async () => {
