@@ -1,9 +1,13 @@
 import { starterBand } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button, Select, SettingRow, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
+import { keepInView } from "../Fold.js";
+import { LEVEL_ROW } from "../places.js";
 import { AFFECTED } from "./imported.js";
 
 /**
@@ -38,14 +42,26 @@ export function CommonWords() {
       toast("Saved");
     },
   });
+  // Change my level leads here: the row comes into view, with the focus on its control.
+  const row = useRef<HTMLElement>(null);
+  const named = useRouterState({ select: (s) => s.location.hash === LEVEL_ROW });
+  const here = named && levels.data !== undefined;
+  useLayoutEffect(() => {
+    if (here && row.current) return keepInView(row.current, "center");
+  }, [here]);
+  // After the page's title, which takes the focus when the page opens.
+  useEffect(() => {
+    if (here)
+      row.current?.querySelector<HTMLElement>("select, button")?.focus({ preventScroll: true });
+  }, [here]);
   if (!levels.data) return null;
   const { held, all, from } = levels.data;
   const missing = Array.from({ length: all }, (_, i) => i + 1).filter((l) => !held.includes(l));
   const range = (l: number) => `${(l - 1) * 500 + 1}–${l * 500}`;
   return (
-    <section className="part-words" aria-labelledby="starter-h">
+    <section ref={row} className="part-words" aria-labelledby={LEVEL_ROW}>
       <SettingRow
-        label={<h3 id="starter-h">Common words</h3>}
+        label={<h3 id={LEVEL_ROW}>Common words</h3>}
         line="The most common Dutch words, 500 per level. New words start from the level you choose."
         control={
           held.length ? (

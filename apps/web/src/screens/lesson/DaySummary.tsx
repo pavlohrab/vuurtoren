@@ -20,6 +20,7 @@ import { lessonCounts, rightFirst } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
 import { useKeysThatFit } from "./keysThatFit.js";
+import { LEVEL_ROW } from "../settings/places.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
 import { OPENED } from "../../shell/pages.js";
@@ -305,7 +306,9 @@ export function DaySummary({
             <li>
               <RowLink
                 label="Change my level"
-                link={<Link to="/settings" search={{ section: "words" }} replace />}
+                link={
+                  <Link to="/settings" search={{ section: "words" }} hash={LEVEL_ROW} replace />
+                }
               />
             </li>
           ) : null}

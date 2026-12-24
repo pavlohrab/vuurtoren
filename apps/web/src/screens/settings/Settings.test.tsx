@@ -64,6 +64,23 @@ describe("Settings: the list, the way back and the links out", () => {
     expect(within(report).getByRole("button", { name: "Refresh" })).toBeVisible();
   });
 
+  it("Change my level opens at the row with the level, with the focus on it", async () => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    const services = createMockServices({ latencyMs: 0, native: true });
+    services.starterLevels = async () => ({ held: [1, 2], all: 10, from: 1 });
+    const history = createMemoryHistory({
+      initialEntries: ["/settings?section=words#starter-h"],
+    });
+    render(<App services={services} history={history} />);
+    const level = await screen.findByRole("combobox", { name: "Start new words from level" });
+    await waitFor(() => expect(level).toHaveFocus());
+    expect(shown.some((el) => el.contains(level))).toBe(true);
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
   it("without a known profile it leads to Set up step by step", async () => {
     const services = createMockServices({ latencyMs: 0 });
     services.languageProfile = async () => null;
