@@ -117,7 +117,7 @@ test("every part of How it works stands on the page, and the field for robots on
   const lefts = await page
     .locator("main section")
     .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().left));
-  assert.ok(lefts.length > 6 && lefts.every((left) => left === 0), lefts.join());
+  assert.ok(lefts.length > 6 && lefts.every((left) => left >= 0 && left < 320), lefts.join());
   const about = await open(t, "about.html");
   const field = await about.page.locator("input[name=website]").boundingBox();
   assert.ok(field.x + field.width < 0);

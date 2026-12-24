@@ -127,7 +127,7 @@ const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: 
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
 views.push({ width: 320, scripts: false }, { width: 1440, scripts: false });
 const sizes = [];
-for (const { file, maxKB = 500 } of PAGES)
+for (const { file, asks, maxKB = 500 } of PAGES)
   for (const { width, scripts } of views) {
     const say = (problem) =>
       problems.push(`${file} @ ${width}px${scripts ? "" : " without JavaScript"}: ${problem}`);
@@ -137,8 +137,17 @@ for (const { file, maxKB = 500 } of PAGES)
       reducedMotion: "reduce",
     });
     let bytes = 0;
+    let asked = 0;
     await context.route("**/*", (route) => {
       const url = route.request().url();
+      // The one address that this page may ask for (asks in src/pages.mjs). A file of our own answers.
+      if (asks && url.split("?")[0] === asks.url) {
+        const body = readFileSync(join(here, asks.example));
+        asked += 1;
+        bytes += gzipSync(body).length;
+        const headers = { "access-control-allow-origin": "*" };
+        return route.fulfill({ body, contentType: "application/json", headers });
+      }
       const path = decodeURIComponent(new URL(url).pathname.slice(1)) || "index.html";
       if (!url.startsWith(HOST) || !(built.has(path) || onDisk(path))) {
         say(`asks for ${url}`);
@@ -158,6 +167,7 @@ for (const { file, maxKB = 500 } of PAGES)
     await p.waitForLoadState("networkidle");
     for (const f of await p.evaluate(measure, CLIPPED)) say(f);
     if (!(await p.locator("h1:visible").count())) say("the title doesn't show");
+    if (asked !== (asks && scripts ? 1 : 0)) say(`asks for ${asks?.url} ${asked} times`);
     const kB = Math.round(bytes / 1024);
     if (kB > maxKB) say(`loads ${kB} KB, more than ${maxKB}`);
     if (width === 1440 && scripts) sizes.push(`${file} ${kB} KB`);
