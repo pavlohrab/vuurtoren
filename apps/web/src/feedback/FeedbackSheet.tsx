@@ -13,10 +13,20 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Button, Input, RowLink, Switch, Textarea, useToast } from "@app/ui";
+import {
+  Button,
+  Input,
+  makeInert,
+  RowLink,
+  Switch,
+  tabFrom,
+  Textarea,
+  useToast,
+} from "@app/ui";
 import { Image as ImageIcon, MessageSquareWarning, Mic, Square, X } from "lucide-react";
 import { currentDevice } from "../platform/index.js";
 import { desktopBridge } from "../desktop/bridge.js";
@@ -82,6 +92,15 @@ interface Draft {
 
 const useFeedback = (): FeedbackApi => useContext(FeedbackContext);
 
+const NARROW = "(max-width: 700px)";
+const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
+function followWidth(changed: () => void) {
+  if (typeof matchMedia !== "function") return () => undefined;
+  const q = matchMedia(NARROW);
+  q.addEventListener?.("change", changed);
+  return () => q.removeEventListener?.("change", changed);
+}
+
 /** How long Undo stays before the report goes. */
 const UNDO_MS = 4000;
 /** How long Send waits for a picture still being taken. */
@@ -92,9 +111,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const on = feedbackOn();
   const device = currentDevice();
   // The sheet on a phone and in a narrow window; the panel on a computer.
-  const phone =
-    device.kind === "android" ||
-    (typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches);
+  const narrow = useSyncExternalStore(followWidth, isNarrow, () => false);
+  const phone = device.kind === "android" || narrow;
   const toast = useToast();
   const [state, setState] = useState<{
     shot: Blob | null;
@@ -243,7 +261,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             setUnread(0);
           }}
           onSent={(how) => {
-            setState(null);
+            // The sheet of this report is closed by now; one that is open is another.
             toast(how === "kept" ? "Sends when you're online." : "Sent. Thank you.");
           }}
           onUndoable={(go, unsent) => {
@@ -347,13 +365,34 @@ function FeedbackForm({
 
   // The sheet takes the focus, for the keyboard and a screen reader, and gives it back.
   const sheet = useRef<HTMLElement>(null);
+  const before = useRef<Element | null>(null);
   useEffect(() => {
-    const before = document.activeElement;
+    before.current = document.activeElement;
     sheet.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
-    };
   }, []);
+  // On a phone it is modal: Tab stays in it and the page under it is inert.
+  useEffect(() => {
+    const el = sheet.current;
+    // Drawing and pointing lie over the sheet, outside it.
+    if (!phone || drawing || picking || !el) return;
+    const rest: Element[] = [];
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement)
+      rest.push(...[...(n.parentElement?.children ?? [])].filter((c) => c !== n));
+    const lift = makeInert(rest);
+    const key = (e: KeyboardEvent) => tabFrom(e, el, { modal: true, tabs: false });
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("keydown", key, true);
+      lift();
+    };
+  }, [phone, drawing, picking]);
+  // After the page is live again (above): an inert element takes no focus.
+  useEffect(
+    () => () => {
+      if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true });
+    },
+    [],
+  );
 
   // Android's back gesture closes the innermost thing too. Without this the app went back a
   // whole page, which at the start of the app left a black window.
@@ -495,7 +534,7 @@ function FeedbackForm({
         }}
         autoComplete="given-name"
       />
-      {!phone && mode === "point" ? (
+      {mode === "point" ? (
         <p className="fb-hint">
           {picked ? (
             <>
@@ -595,37 +634,28 @@ function FeedbackForm({
 
   return (
     <>
-      {phone ? (
-        <div className="fb-scrim" data-feedback-skip onClick={onClose}>
-          <section
-            ref={sheet}
-            tabIndex={-1}
-            className="fb-sheet"
-            data-look="0.5"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fb-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="fb-grab" aria-hidden />
-            {title}
-            {body}
-          </section>
-        </div>
-      ) : (
-        <aside
+      {/* The same elements at every width: a recording in them goes on when it changes. */}
+      <div
+        className={phone ? "fb-scrim" : "fb-dock"}
+        data-feedback-skip
+        onClick={phone ? onClose : undefined}
+      >
+        <section
           ref={sheet}
           tabIndex={-1}
-          className="fb-pane"
+          className={phone ? "fb-sheet" : "fb-pane"}
           data-look="0.5"
           data-feedback-skip
           role="dialog"
+          aria-modal={phone ? true : undefined}
           aria-labelledby="fb-title"
+          onClick={phone ? (e) => e.stopPropagation() : undefined}
         >
+          {phone ? <div className="fb-grab" aria-hidden /> : null}
           {title}
           {body}
-        </aside>
-      )}
+        </section>
+      </div>
       {picking ? (
         <PointAtIt
           onPick={async (el) => {

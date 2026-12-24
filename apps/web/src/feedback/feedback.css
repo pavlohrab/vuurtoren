@@ -17,6 +17,9 @@
   box-shadow: -2px 2px 8px color-mix(in srgb, var(--ink) 18%, transparent);
 }
 
+.fb-dock {
+  display: contents;
+}
 .fb-scrim {
   position: fixed;
   inset: 0;

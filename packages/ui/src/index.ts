@@ -60,3 +60,4 @@ export { WordCardFooter } from "./WordCardFooter.js";
 export { WordCard, WordCardSentence, type CardTab, type WordCardProps } from "./WordCard.js";
 export { WordCardSheet } from "./WordCardSheet.js";
 export * from "./Radio.js";
+export { makeInert, tabFrom } from "./sheetFocus.js";

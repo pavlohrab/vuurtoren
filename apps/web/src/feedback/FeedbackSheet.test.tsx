@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonFrame, Sheet } from "@app/ui";
@@ -289,6 +289,8 @@ describe("the feedback button", () => {
   it("an error that came after the sheet was drawn does not go unshown", async () => {
     const { user, panel, sent } = await openSheet();
     await user.type(messageBox(panel), "Hi");
+    // The picture draws the sheet again when it comes: after that nothing does.
+    await waitFor(() => expect(within(panel).queryByText(/Taking a picture/)).toBeNull());
     expect(within(panel).queryByRole("button", { name: "Last errors" })).toBeNull();
     recordError("An error nobody was shown.");
     await user.click(within(panel).getByRole("button", { name: "Send" }));
@@ -442,4 +444,74 @@ describe("the feedback button", () => {
       15_000,
     );
   });
+
+  /** The window, narrow as a phone's or wide as a computer's; `set` changes it. */
+  const windowWidth = (narrow: boolean) => {
+    const now = { narrow };
+    const told = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 700px)" && now.narrow,
+      media: query,
+      addEventListener: (_: string, f: () => void) => told.add(f),
+      removeEventListener: (_: string, f: () => void) => told.delete(f),
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }));
+    return {
+      set: (to: boolean) =>
+        act(() => {
+          now.narrow = to;
+          told.forEach((f) => f());
+        }),
+    };
+  };
+
+  it("a window made narrow keeps the pointed name shown and the sheet as it was", async () => {
+    camera.shot = new Blob(["x"], { type: "image/jpeg" });
+    const word = document.createElement("button");
+    word.setAttribute("aria-label", "Opslaan");
+    document.body.append(word);
+    document.elementsFromPoint = () => [word];
+    const size = windowWidth(false);
+    const { user, panel } = await openSheet();
+    await user.click(await within(panel).findByRole("button", { name: "Point at it instead" }));
+    await user.click(document.querySelector(".fb-point")!);
+    await within(panel).findByText(/Opslaan/);
+    const box = messageBox(panel);
+    const mic = panel.querySelector(".fb-acts")!.firstElementChild;
+    size.set(true);
+    const sheet = screen.getByRole("dialog", { name: /feedback/i });
+    await waitFor(() => expect(sheet).toHaveAttribute("aria-modal", "true"));
+    expect(within(sheet).getByText(/Opslaan/)).toBeVisible();
+    // The same elements: a recording that runs in them goes on.
+    expect(messageBox(sheet)).toBe(box);
+    expect(sheet.querySelector(".fb-acts")!.firstElementChild).toBe(mic);
+    word.remove();
+  });
+
+  it("on a phone Tab stays inside the sheet, and the page under it is inert", async () => {
+    windowWidth(true);
+    const { user, panel } = await openSheet();
+    const section = screen.getByRole("region", { name: "This app", hidden: true });
+    expect(section.closest("[inert]")).not.toBeNull();
+    for (let i = 0; i < 20; i++) {
+      await user.tab();
+      expect(panel).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.tab({ shift: true });
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard("{Escape}");
+    expect(section.closest("[inert]")).toBeNull();
+    expect(within(section).getByRole("button", { name: /Send feedback/ })).toHaveFocus();
+  });
+
+  it('"Sent" of the first report does not close a second sheet', async () => {
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "One");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    const second = await reopen(user);
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    await screen.findByText("Sent. Thank you.");
+    expect(second).toBeInTheDocument();
+  }, 15_000);
 });
