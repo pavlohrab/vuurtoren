@@ -15,6 +15,11 @@ import { IMAGES, STYLES } from "./src/styles.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = "https://vuurtoren.app/";
 const PRELOAD = ["inter-latin", "bricolage-grotesque-latin"];
+// The picture for shared links, and what it shows.
+const PICTURE_ALT =
+  "A lighthouse on a map of the Dutch coast, with its beam on the name: Vuurtoren, Read Dutch at your level.";
+
+const ICONS = ["favicon.svg", "favicon-32.png", "favicon-16.png", "apple-touch-icon.png"];
 
 // From this page to the root of the site. The 404 page stands at any address.
 const base = ({ key }) => (key === "404" ? "/" : key.startsWith("docs") ? "../" : "");
@@ -46,10 +51,11 @@ export function head(page) {
   const shared = page.alone
     ? `<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">`
     : `<meta name="description" content="${attr(page.description)}"><link rel="canonical" href="${url}">
-<meta property="og:title" content="${attr(page.title)}"><meta property="og:description" content="${attr(page.description)}"><meta property="og:type" content="website"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}og.png"><meta name="twitter:card" content="summary_large_image">`;
+<meta property="og:title" content="${attr(page.title)}"><meta property="og:description" content="${attr(page.description)}"><meta property="og:type" content="website"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}og-2.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${attr(PICTURE_ALT)}"><meta name="twitter:card" content="summary_large_image">`;
   return `<meta charset="utf-8">${themeHead}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${attr(page.title)}</title>${shared}
 <link rel="icon" type="image/svg+xml" href="${to}favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="${to}favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="${to}favicon-16.png"><link rel="apple-touch-icon" href="${to}apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Vuurtoren">
 ${PRELOAD.map((f) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${to}fonts/${f}.woff2">`).join("")}
 <link rel="stylesheet" href="${to}site.css">
 ${["site.js", ...(page.scripts ?? [])].map((f) => `<script defer src="${to}${f}"></script>`).join("")}
@@ -119,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       throw new Error("--drafts needs a folder outside site/");
     writeFiles(buildSite({ drafts: true }), dir);
     const scripts = ["site.js", ...new Set(PAGES.flatMap((p) => p.scripts ?? []))];
-    for (const f of ["fonts", "img", "favicon.svg", ...scripts])
+    for (const f of ["fonts", "img", ...ICONS, ...scripts])
       cpSync(join(here, f), join(dir, f), { recursive: true });
     console.log(`written to ${resolve(dir)}`);
   } else if (flag) throw new Error(`unknown option ${flag}`);
