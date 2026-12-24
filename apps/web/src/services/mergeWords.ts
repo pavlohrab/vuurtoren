@@ -13,6 +13,7 @@ import {
   STARTER_TAG,
   joinedSchedule,
   notYet,
+  senseInSentence,
   sameText,
 } from "@app/core";
 import type { AppEvent, NativeNoteFill, NativeWordNote, WordMerge } from "@app/db";
@@ -203,9 +204,24 @@ function looksLike(a: string, b: string): NearPair["why"] | null {
   return null;
 }
 
+const isStarter = (n: NativeWordNote) => n.note.tags.includes(STARTER_TAG);
+
+/**
+ * Two cards whose words only look alike hold two words when both are our own, one card for each
+ * word already, or when their English says two things. Without English it is for the learner.
+ */
+function twoWords(a: NativeWordNote, b: NativeWordNote): boolean {
+  if (isStarter(a) && isStarter(b)) return true;
+  const [ga, gb] = [a.note.gloss, b.note.gloss];
+  if (!ga || !gb) return false;
+  const said = (own: string, other: string) =>
+    own.split(/[,;]/).some((part) => senseInSentence(part, [other]) !== null);
+  return !said(ga, gb) && !said(gb, ga);
+}
+
 /**
  * Near matches between different keys, after the exact merges: a key that is the other's alias
- * or a form of it, or one letter off (five letters or more). Pairs the learner kept apart
+ * or a form of it, or one letter off (five letters or more), but not `twoWords`. Pairs the learner kept apart
  * (`kept`: "id-id", smaller id first) are left out.
  */
 export function nearPairs(
@@ -231,7 +247,7 @@ export function nearPairs(
         if (kept.has(id)) continue;
         const alias = (a.note.aliases ?? []).includes(kb) || (b.note.aliases ?? []).includes(ka);
         const why = alias ? "form" : looksLike(ka, kb);
-        if (!why) continue;
+        if (!why || (!alias && twoWords(a, b))) continue;
         const [keep, drop] = better(a, b) <= 0 ? [a, b] : [b, a];
         pairs.push({ keep, drop, why });
       }

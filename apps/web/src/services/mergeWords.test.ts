@@ -1,6 +1,7 @@
 import {
   type CardReview,
   type CardSchedule,
+  STARTER_TAG,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type NativeCard,
@@ -9,8 +10,10 @@ import {
   knownSchedule,
   replayReviews,
 } from "@app/core";
+import { starterNote } from "@app/anki";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NativeWordNote, WordMerge } from "@app/db";
+import { loadStarterWords } from "./starterWords.js";
 import { fillFrom, mergeGroup, mergeWords, mergedEvents, nearPairs } from "./mergeWords.js";
 
 const word = (
@@ -71,6 +74,29 @@ describe("one card per word", () => {
         new Set(["3-4"]),
       ),
     ).toEqual([]);
+  });
+
+  it("two of our own words are two words, however alike", async () => {
+    const own = await Promise.all(
+      (await loadStarterWords()).map(async (w) => ({
+        note: await starterNote(w, [STARTER_TAG]),
+        origin: "vuurtoren",
+        reviews: 0,
+      })),
+    );
+    expect(own.length).toBeGreaterThan(4000);
+    expect(nearPairs(own)).toEqual([]);
+  });
+
+  it("two words with another English are not one word", () => {
+    const blanket = word(1, "deken", "vuurtoren", 0, { gloss: "blanket", article: "de" });
+    const pairs = (gloss: string | undefined, key: string) =>
+      nearPairs([blanket, word(2, key, "apkg", 3, gloss ? { gloss } : {})]).length;
+    expect(pairs("to think", "denken")).toBe(0);
+    expect(pairs("blankets", "dekens")).toBe(1);
+    expect(pairs("duvet, blanket", "deeken")).toBe(1);
+    // Without its English nobody knows: the person says.
+    expect(pairs(undefined, "dekens")).toBe(1);
   });
 
   it("an alias links a word to its form", () => {
