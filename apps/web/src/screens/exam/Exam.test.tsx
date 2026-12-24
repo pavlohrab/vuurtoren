@@ -423,6 +423,11 @@ describe("Writing and speaking", () => {
     await user.click(screen.getByRole("button", { name: /I'm done/ }));
     expect(await screen.findByText(p.model)).toBeInTheDocument();
     expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
+    expect(screen.getByRole("heading", { name: /Not there yet/ })).toHaveFocus();
   });
 
   it("Spreken: a refused microphone says where to allow it and the answer goes on", async () => {

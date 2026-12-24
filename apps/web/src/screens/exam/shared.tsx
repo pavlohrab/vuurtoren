@@ -117,10 +117,10 @@ export function ScoreCard({
         <span className="exam-score-of"> / {score.total}</span>
       </p>
       <div className="exam-score-text">
-        <p className="exam-score-verdict">
+        <h2 className="exam-score-verdict" tabIndex={-1} data-title="">
           {score.passed ? "Likely pass" : "Not there yet"}
           <Chip tone={score.passed ? "success" : "neutral"}>{pct(score.ratio)}</Chip>
-        </p>
+        </h2>
         <p className="exam-muted">
           Pass mark about {score.passMark} {unit} of {score.total} (an estimate; the official pass
           marks are not published).

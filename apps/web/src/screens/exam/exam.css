@@ -384,23 +384,14 @@
   font-weight: 600;
   padding: 0 4px;
 }
-.exam-check-item {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
+.exam-checklist .k-check {
   font-size: 15px;
 }
-.exam-check-item input {
-  margin-top: 4px;
-  accent-color: var(--accent);
+.exam-toggle {
+  margin-bottom: var(--s-3);
 }
-.exam-model summary,
-.exam-review summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.exam-model > :not(summary) {
-  margin-top: 8px;
+.exam-nav.exam-nav--end {
+  justify-content: flex-end;
 }
 .exam-model-form {
   margin: 8px 0 0;
@@ -486,14 +477,39 @@
   max-width: 28rem;
 }
 
-/* Results */
-.exam-results h2 {
-  font-size: 16px;
-  margin: 28px 0 12px;
+/* Results: lesson done's top (lessonDone.css), then rows that open in place. */
+.ld .exam-line {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
 }
-.exam-results-head h2 {
-  font-size: 24px;
-  margin: 0 0 16px;
+.exam-nw {
+  white-space: nowrap;
+}
+.exam-fold.k-disclosure > summary {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 64px;
+  border-bottom: 1px solid var(--hairline);
+}
+.exam-fold.k-disclosure > summary > .k-row-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.exam-fold.k-disclosure > summary .k-row-hint {
+  font-weight: 400;
+}
+.exam-fold.k-disclosure > summary > svg {
+  flex: none;
+}
+.exam-review .exam-fold.k-disclosure > summary {
+  border-bottom: 0;
+}
+.exam-words .k-disclosure-body > .k-btn {
+  margin-bottom: var(--s-2);
 }
 .exam-score {
   display: flex;
@@ -527,6 +543,9 @@
   margin: 0 0 4px;
   font-size: 14px;
 }
+.exam-score-text h2 {
+  margin: 0 0 4px;
+}
 .exam-score-verdict {
   display: flex;
   gap: 8px;
@@ -544,19 +563,6 @@
 .exam-theme-list li[data-weak] span:first-child {
   color: var(--accent-warm);
   font-weight: 600;
-}
-.exam-section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.exam-section-head h2 {
-  margin-bottom: 4px !important;
-}
-.exam-words > p {
-  margin: 0 0 8px;
-  font-size: 14px;
 }
 .exam-word {
   display: flex;

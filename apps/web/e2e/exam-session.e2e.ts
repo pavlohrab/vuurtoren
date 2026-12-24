@@ -43,8 +43,8 @@ for (const width of [412, 1440]) {
 
     // Handed in: nothing is left to continue.
     await page.getByRole("button", { name: "Hand in (2/25)" }).click();
-    await expect(page.getByRole("heading", { name: "Your result" })).toBeVisible();
-    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Not there yet" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to Lezen" }).click();
     await expect(page.getByRole("link", { name: "Mock exam", exact: true })).toHaveCount(2);
   });
 }
@@ -63,7 +63,40 @@ test("a second window takes the exam, and the first stops without an attempt", a
     .getByRole("button", { name: /^Hand in/ })
     .first()
     .click();
-  await expect(second.getByRole("heading", { name: "Your result" })).toBeVisible();
+  await expect(second.getByRole("heading", { level: 1, name: "Not there yet" })).toBeVisible();
   const kept = await page.evaluate(() => localStorage.getItem("vuurtoren.exam.handedIn"));
   expect((JSON.parse(kept!) as unknown[]).length).toBe(1);
+});
+
+test("the result: its title has the focus, the folds open by keyboard, and a reload starts nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/exam/lezen?demo");
+  await page.getByRole("link", { name: "Mock exam", exact: true }).first().click();
+  await page.getByRole("radio").first().press("Space");
+  await page.getByRole("button", { name: "Hand in (1/25)" }).click();
+  const title = page.getByRole("heading", { level: 1, name: "Not there yet" });
+  await expect(title).toBeFocused();
+
+  // 200% text: nothing is wider than the screen, with the folds open too.
+  const twice = () =>
+    page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>("body *")];
+      const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+      all.forEach((e, i) => (e.style.fontSize = `${sizes[i]! * 2}px`));
+    });
+  await twice();
+  for (const name of ["Your answers", "Words to learn"]) {
+    const fold = page.locator("summary", { hasText: name });
+    await fold.press("Enter");
+    await expect(fold.locator("..")).toHaveAttribute("open", "");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  // A reload, the browser's Forward after Back: the part's page each time, and no new exam.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Continue the mock exam" })).toHaveCount(0);
 });
