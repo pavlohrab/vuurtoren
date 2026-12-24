@@ -1,0 +1,394 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App.js";
+import { currentDevice } from "../../platform/index.js";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
+import type { Stage, StageOptions } from "./stage.js";
+
+/** Each stage that was made: what it was given, and what the page asked of it. */
+interface Fake {
+  root: HTMLElement;
+  o: StageOptions;
+  step: number;
+  asked: string[];
+  set: Parameters<Stage["set"]>[0][];
+  destroyed: boolean;
+}
+const made = vi.hoisted(() => ({ stages: [] as Fake[], canDraw: true }));
+vi.mock("./stage.js", () => ({
+  canDraw: () => made.canDraw,
+  createStage(root: HTMLElement, o: StageOptions): Stage {
+    const fake: Fake = { root, o, step: 0, asked: [], set: [], destroyed: false };
+    made.stages.push(fake);
+    return {
+      ready: Promise.resolve(),
+      begin: () => {
+        fake.asked.push("begin");
+        go(1, fake);
+      },
+      next: () => fake.asked.push("next"),
+      back: () => {
+        fake.asked.push("back");
+        if (fake.step < 2) return false;
+        go(fake.step - 1, fake);
+        return true;
+      },
+      skip: () => fake.asked.push("skip"),
+      set: (v) => fake.set.push(v),
+      destroy: () => {
+        fake.destroyed = true;
+      },
+    };
+  },
+}));
+vi.mock("../../platform/index.js", async (load) => {
+  const real = await load<typeof import("../../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
+
+configure({ asyncUtilTimeout: 10_000 });
+
+const stage = () => made.stages.at(-1)!;
+function go(step: number, fake = stage()) {
+  fake.step = step;
+  fake.o.onStep(step as 0 | 1 | 2 | 3, false);
+}
+
+const setDarkBars = vi.fn();
+const exit = vi.fn(() => Promise.resolve());
+/** Android's Back. */
+let back: () => void;
+
+beforeEach(() => {
+  made.stages.length = 0;
+  made.canDraw = true;
+  localStorage.clear();
+  setDarkBars.mockClear();
+  exit.mockClear();
+  window.VuurtorenInsets = { setDarkBars } as never;
+  let fire: (() => void) | null = null;
+  back = () => act(() => fire!());
+  Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+    configurable: true,
+    value: {
+      back: {
+        listen: (f: () => void) => {
+          fire = f;
+          return () => {
+            if (fire === f) fire = null;
+          };
+        },
+        exit,
+      },
+    },
+  });
+});
+afterEach(() => {
+  Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+  delete window.VuurtorenInsets;
+  vi.unstubAllGlobals();
+});
+
+async function open(
+  entries: string[] = ["/intro"],
+  { strict = false, services = {} }: { strict?: boolean; services?: Partial<AppServices> } = {},
+) {
+  const history = createMemoryHistory({ initialEntries: entries.slice(0, 1) });
+  const app = (
+    <App
+      services={{
+        ...createMockServices({ latencyMs: 0 }),
+        languageProfile: async () => null,
+        ...services,
+      }}
+      history={history}
+      demo={entries.some((e) => e.includes("settings"))}
+    />
+  );
+  const view = render(strict ? <StrictMode>{app}</StrictMode> : app);
+  for (const e of entries.slice(1)) {
+    await screen.findByRole("heading", { level: 1 });
+    act(() => history.push(e));
+  }
+  await screen.findByRole("region", { name: "First start" });
+  await waitFor(() => expect(made.stages.length).toBeGreaterThan(0));
+  return { history, ...view };
+}
+const question = () => screen.findByRole("heading", { level: 1, name: "Do you use Anki?" });
+const settings = () => screen.findByRole("heading", { level: 1, name: "Settings" });
+
+describe("the page", () => {
+  it("one h1, a region, and names for both buttons, with no shell around them", async () => {
+    await open();
+    expect(screen.getAllByRole("heading").map((h) => h.tagName)).toEqual(["H1"]);
+    expect(screen.getByRole("heading", { name: "Vuurtoren, lighthouse" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    // The engine marks the button's word, and the stylesheet hides the others.
+    expect(screen.getAllByRole("button").map((b) => b.className)).toEqual(["st-btn", "st-skip"]);
+    expect(screen.getByRole("button", { name: "Skip the story" })).toHaveTextContent("Skip");
+    const words = [...document.querySelectorAll<HTMLElement>(".st-btn [data-l]")];
+    expect(words.map((w) => [w.dataset.l, w.textContent])).toEqual([
+      ["next", "Next"],
+      ["lamp", "Light the lamp"],
+      ["start", "Start"],
+    ]);
+  });
+
+  it("the drawings, the Dutch sentence in pieces and the lamp are hidden from a screen reader", async () => {
+    await open();
+    for (const s of ["canvas", ".st-map", ".st-tower", ".st-boat", ".st-glow", ".st-words"])
+      expect(stage().root.querySelector(s), s).toHaveAttribute("aria-hidden", "true");
+    const lamp = stage().root.querySelector(".st-lamp");
+    expect(lamp).toHaveAttribute("aria-hidden", "true");
+    expect(lamp).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("status")).toHaveClass("st-say");
+    expect(stage().root.querySelector('[data-t="2b"]')).toHaveTextContent(
+      /rest of the day\. Het licht gaat aan\. The light goes on\.$/,
+    );
+  });
+
+  it("has the focus, draws itself and goes to the first step after 2.4 s", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await open();
+      expect(stage().root).toHaveFocus();
+      expect(stage().o.start).toBe("draw");
+      expect(stage().asked).toEqual([]);
+      act(() => vi.advanceTimersByTime(2400));
+      expect(stage().asked).toEqual(["begin"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the engine owns the page: a step does not draw it again", async () => {
+    await open();
+    const { root } = stage();
+    root.setAttribute("data-scene", "2");
+    root.querySelector(".st-btn")!.toggleAttribute("disabled", true);
+    act(() => go(2));
+    expect(root).toHaveAttribute("data-scene", "2");
+    expect(root.querySelector(".st-btn")).toBeDisabled();
+  });
+
+  it("mounted twice, one stage is left", async () => {
+    const { unmount } = await open(["/intro"], { strict: true });
+    expect(made.stages.map((s) => s.destroyed)).toEqual([true, false]);
+    unmount();
+    expect(made.stages.map((s) => s.destroyed)).toEqual([true, true]);
+  });
+
+  it("follows less motion while it is open", async () => {
+    const asked = new Set<() => void>();
+    const less = {
+      matches: false,
+      addEventListener: (_: string, f: () => void) => asked.add(f),
+      removeEventListener: (_: string, f: () => void) => asked.delete(f),
+    };
+    const other = { matches: false, addEventListener() {}, removeEventListener() {} };
+    vi.stubGlobal("matchMedia", (q: string) => (q.includes("reduced-motion") ? less : other));
+    await open();
+    expect(stage().o.still).toBe(false);
+    less.matches = true;
+    act(() => asked.forEach((f) => f()));
+    expect(stage().set.at(-1)).toMatchObject({ still: true });
+    expect(made.stages).toHaveLength(1);
+  });
+
+  it("has the letters of the mock at the app's own size, and larger ones with a larger page", async () => {
+    document.documentElement.style.fontSize = "14.5px"; // styles.css of @app/ui
+    try {
+      await open();
+      expect(stage().o).toMatchObject({ textScale: 1, textZoom: 1 });
+      document.documentElement.style.fontSize = "29px";
+      fireEvent(window, new Event("resize"));
+      expect(stage().set.at(-1)).toEqual({ textScale: 2, textZoom: 1 });
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
+  it("measures Android's letters again on resize, and not after it has gone", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(130);
+    const { unmount } = await open();
+    expect(stage().o).toMatchObject({ textZoom: 1.3 });
+    height.mockReturnValue(200);
+    fireEvent(window, new Event("resize"));
+    expect(stage().set.at(-1)).toMatchObject({ textZoom: 2 });
+    unmount();
+    const { length } = stage().set;
+    fireEvent(window, new Event("resize"));
+    expect(stage().set).toHaveLength(length);
+    height.mockRestore();
+  });
+});
+
+describe("the bars", () => {
+  const last = () => setDarkBars.mock.calls.at(-1)?.[0];
+
+  it("are light at night and given back when it goes", async () => {
+    const { unmount } = await open();
+    expect(last()).not.toBe(true);
+    act(() => go(1));
+    expect(last()).toBe(true);
+    act(() => go(3));
+    expect(last()).toBe(true);
+    act(() => stage().o.onHigh!(true));
+    expect(last()).toBe(false);
+    act(() => {
+      stage().o.onHigh!(false);
+      go(2);
+    });
+    expect(last()).toBe(true);
+    unmount();
+    expect(last()).toBe(false);
+  });
+});
+
+describe("leaving", () => {
+  it.each(["skip", "start"] as const)("%s goes to the questions, once", async (how) => {
+    const { history } = await open();
+    act(() => go(1));
+    const { onLeave } = stage().o;
+    const replace = vi.spyOn(history, "replace");
+    act(() => {
+      onLeave(how);
+      onLeave(how);
+    });
+    expect(await question()).toHaveFocus();
+    expect(replace).toHaveBeenCalledOnce();
+    expect(history.location.pathname).toBe("/welcome");
+    expect(history.length).toBe(1);
+    expect(stage().destroyed).toBe(true);
+    expect(setDarkBars.mock.calls.at(-1)?.[0]).toBe(false);
+  });
+
+  it("the second tap of a double tap presses nothing on the next page", async () => {
+    // The tests before this one left too, and each waits for its own second tap.
+    await new Promise((r) => setTimeout(r, 300));
+    await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      act(() => stage().o.onLeave("start"));
+      // No interval: each one would move the clock that this test is about.
+      const there = () => document.activeElement?.tagName === "H1";
+      await act(() => vi.waitUntil(there, { interval: 0, timeout: 10_000 }));
+      const yes = screen.getByRole("button", { name: "Yes" });
+      fireEvent.click(yes, { detail: 1 });
+      expect(screen.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+      // A tap later than that is for the question.
+      act(() => vi.advanceTimersByTime(300));
+      fireEvent.click(yes, { detail: 1 });
+      expect(screen.getByRole("heading", { name: "Your Anki cards" })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("from Settings it goes back to the section it was opened from", async () => {
+    const { history } = await open(["/settings?section=reading", "/intro?from=settings"]);
+    act(() => stage().o.onLeave("skip"));
+    expect(await settings()).toHaveFocus();
+    expect(history.location.href).toBe("/settings?section=reading");
+    expect(history.length).toBe(2);
+    expect(stage().destroyed).toBe(true);
+  });
+
+  it("on a phone a section of Settings hides the page's title, and its own gets the focus", async () => {
+    const real = Element.prototype.checkVisibility;
+    Element.prototype.checkVisibility = function () {
+      return this.tagName !== "H1";
+    };
+    try {
+      await open(["/settings?section=reading", "/intro?from=settings"]);
+      act(() => stage().o.onLeave("skip"));
+      expect(await screen.findByRole("heading", { level: 2, name: "Reading" })).toHaveFocus();
+    } finally {
+      Element.prototype.checkVisibility = real;
+    }
+  });
+
+  it("from Settings, opened by its address, it goes there with Start", async () => {
+    const { history } = await open(["/intro?from=settings"]);
+    act(() => stage().o.onLeave("start"));
+    expect(await settings()).toHaveFocus();
+    expect(history.location.href).toBe("/settings");
+    expect(history.length).toBe(1);
+  });
+
+  it("without a canvas it goes on to the questions at once", async () => {
+    made.canDraw = false;
+    const history = createMemoryHistory({ initialEntries: ["/intro"] });
+    const services = createMockServices({ latencyMs: 0 });
+    render(<App services={{ ...services, languageProfile: async () => null }} history={history} />);
+    expect(await question()).toBeVisible();
+    expect(made.stages).toEqual([]);
+  });
+});
+
+describe("Back", () => {
+  it("goes one step back, and at the first step puts the app in the background", async () => {
+    const { history } = await open();
+    act(() => go(3));
+    back();
+    back();
+    expect(stage().step).toBe(1);
+    expect(exit).not.toHaveBeenCalled();
+    back();
+    expect(exit).toHaveBeenCalledOnce();
+    expect(history.location.pathname).toBe("/intro");
+  });
+
+  it("from Settings it goes there from the first step", async () => {
+    const { history } = await open(["/settings?section=reading", "/intro?from=settings"]);
+    act(() => go(2));
+    back();
+    expect(stage().step).toBe(1);
+    expect(history.location.pathname).toBe("/intro");
+    back();
+    expect(await settings()).toHaveFocus();
+    expect(history.location.href).toBe("/settings?section=reading");
+    expect(exit).not.toHaveBeenCalled();
+  });
+});
+
+describe("a pairing link", () => {
+  const real = currentDevice();
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+  const LINK =
+    "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
+  function arrives() {
+    let tell = () => {};
+    vi.mocked(currentDevice).mockReturnValue({
+      ...real,
+      links: { onArrive: (f: () => void) => ((tell = f), () => {}) },
+    } as never);
+    let link: string | null = null;
+    return {
+      services: { pendingConnectLink: vi.fn(async () => link) },
+      tell: () => {
+        link = LINK;
+        return act(async () => tell());
+      },
+    };
+  }
+
+  it("waits for the questions during the first start", async () => {
+    const { services, tell } = arrives();
+    const { history } = await open(["/intro"], { services });
+    await waitFor(() => expect(services.pendingConnectLink).toHaveBeenCalled());
+    await tell();
+    expect(history.location.pathname).toBe("/intro");
+  });
+
+  it("opens Your devices when the intro was opened from Settings", async () => {
+    const { services, tell } = arrives();
+    const { history } = await open(["/intro?from=settings"], { services });
+    await waitFor(() => expect(services.pendingConnectLink).toHaveBeenCalled());
+    await tell();
+    await waitFor(() => expect(history.location.href).toBe("/settings?section=devices"));
+  });
+});

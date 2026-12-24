@@ -22,7 +22,7 @@ import { Story, type Step } from "./story.js";
 export interface StageOptions {
   dark: boolean;
   still: boolean;
-  /** The page's letter size against 16 px. */
+  /** How much larger the page's letters are than the app's own. At 1 they are the mock's. */
   textScale: number;
   /** Android's own letter size, which makes every px letter larger. */
   textZoom: number;

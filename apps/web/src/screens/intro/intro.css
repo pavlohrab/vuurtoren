@@ -91,6 +91,16 @@
 .intro .st-probe {
   padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
 }
+/* A line of 100 px. On Android it is higher when the phone has larger letters. */
+.intro .st-line {
+  position: absolute;
+  visibility: hidden;
+  font: 400 100px / 1 var(--font-ui);
+}
+/* It has the focus at the start, for the keys and the screen reader. The ring is for its buttons. */
+.intro:focus {
+  outline: none;
+}
 .intro .sr,
 .intro .st-say {
   position: absolute;

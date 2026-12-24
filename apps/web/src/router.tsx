@@ -211,6 +211,10 @@ const examPartRoute = searchScreen(
   ["mode", "set", "theme"],
 );
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
+/** /intro?from=settings: the story of the first start. From Settings it goes back there. */
+const introRoute = searchScreen("/intro", () => import("./screens/intro/Intro.js"), "Intro", [
+  "from",
+]);
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
 const courseImportRoute = screen(
@@ -266,6 +270,7 @@ const routeTree = rootRoute.addChildren([
   examRoute,
   examPartRoute,
   welcomeRoute,
+  introRoute,
   coursesRoute,
   courseImportRoute,
   courseEditRoute,
