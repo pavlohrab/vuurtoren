@@ -935,7 +935,7 @@ for (const size of SIZES) {
         await page.goto(path);
         await page.waitForTimeout(300);
         // The new look has its lines at 13 px.
-        if (path.startsWith("/settings")) expect(await fontOf(".k-hint")).toBe(13);
+        if (path.startsWith("/settings")) expect(await fontOf(".k-setting-line")).toBe(13);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );
@@ -947,9 +947,12 @@ for (const size of SIZES) {
           }),
         ).toBeLessThanOrEqual(0);
         // Shelves scroll sideways on purpose; headings, hints and fields must not.
-        expect(await overflowing(page, ".content h1, .content .k-hint, .content label")).toEqual(
-          [],
-        );
+        expect(
+          await overflowing(
+            page,
+            ".content h1, .content .k-hint, .content .k-setting-line, .content label",
+          ),
+        ).toEqual([]);
       }
     });
 
