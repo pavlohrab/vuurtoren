@@ -36,6 +36,7 @@ const ALPHA = 6;
 const OPAQUE = 2;
 
 const WEB = "apps/web/public";
+const SITE = "site";
 const DESKTOP = "apps/desktop/src-tauri/icons";
 const RES = "apps/desktop/src-tauri/gen/android/app/src/main/res";
 const LOGO_TS = "packages/ui/src/logoArt.ts";
@@ -204,6 +205,8 @@ async function files(render) {
     `${WEB}/logo-mark.svg`,
     bare(PAPER, { box: LOGO_BOX.split(" ").map(Number), night: NIGHT }),
   );
+  for (const name of ["favicon.svg", "favicon-16.png", "favicon-32.png", "apple-touch-icon.png"])
+    out.set(`${SITE}/${name}`, out.get(`${WEB}/${name}`));
   out.set("deploy/devices/favicon.svg", paper());
   out.set("docs/images/logo-light.svg", lockup(PAPER, "#2e2721"));
   out.set("docs/images/logo-dark.svg", lockup(NIGHT, "#d6cdbf"));
@@ -219,6 +222,14 @@ async function files(render) {
   const icoImages = [{ size: 16, png: small }];
   for (const size of [24, 32, 48, 64, 256]) icoImages.push(await at(size));
   out.set(`${DESKTOP}/icon.ico`, ico(icoImages));
+  out.set(
+    `${SITE}/favicon.ico`,
+    ico([
+      { size: 16, png: small },
+      { size: 32, png: out.get(`${SITE}/favicon-32.png`) },
+      await at(48),
+    ]),
+  );
   const icnsImages = [{ type: "icp4", png: small }];
   for (const [type, size] of [
     ["icp5", 32],
