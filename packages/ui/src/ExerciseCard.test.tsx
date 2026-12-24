@@ -795,7 +795,7 @@ const pairs = {
   kind: "pairs",
   skill: "recognition",
   key: "toren",
-  instruction: "Tap the pairs",
+  instruction: "Match the pairs",
   prompt: { text: "" },
   answer: "",
   pairs: PAIRS,

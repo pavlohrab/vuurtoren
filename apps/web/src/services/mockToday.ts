@@ -98,7 +98,7 @@ export const KINDS: readonly Exercise[] = [
     choices: ["de", "het"],
     answer: "de",
   }),
-  kind("pairs", "huis", "Tap the pairs", {
+  kind("pairs", "huis", "Match the pairs", {
     prompt: { text: "" },
     pairs: [
       { nl: "het huis", en: "house" },

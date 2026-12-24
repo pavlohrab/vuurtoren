@@ -547,7 +547,7 @@ test.describe("the lesson of every kind at 412 x 915", () => {
       expect((await box(ask)).y, task).toBeCloseTo(228, 0);
       await page.waitForTimeout(350);
       await answer();
-      if (["A new word", "Tap the pairs", "Say this sentence"].includes(task)) continue;
+      if (["A new word", "Match the pairs", "Say this sentence"].includes(task)) continue;
       await goOn(page);
     }
   });
@@ -584,7 +584,7 @@ function kindsSteps(page: Page): [task: string, answer: () => Promise<unknown>][
     ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
     ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
     [
-      "Tap the pairs",
+      "Match the pairs",
       async () => {
         for (const [nl, en] of [
           ["het huis", "house"],
@@ -626,7 +626,7 @@ test("a day's end: the second lesson starts from the first one's end (412)", asy
       await finishAll(page);
       await page.waitForTimeout(350);
       await answer();
-      if (!["A new word", "Tap the pairs", "Say this sentence"].includes(task)) await goOn(page);
+      if (!["A new word", "Match the pairs", "Say this sentence"].includes(task)) await goOn(page);
     }
     // One word was missed and comes back.
     const again = page.getByRole("button", { name: /^(1 )?reis$/ });

@@ -283,7 +283,7 @@ describe("Practice, slips and rows", () => {
     [/Fill in the missing word/, "cloze-typed"],
     [/Write what you hear/, "dictation"],
     [/Say this sentence/, "say"],
-    [/Tap the pairs/, "pairs"],
+    [/Match the pairs/, "pairs"],
   ])("%s starts one kind of exercise", async (name, kind) => {
     vi.spyOn(androidListen, "androidListenAvailable").mockResolvedValue(true);
     const start = vi.fn(async () => []);

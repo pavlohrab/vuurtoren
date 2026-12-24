@@ -12,7 +12,7 @@ Open **Practice** when you want to do more. You can choose:
 - **More new words**, **Your mistakes this week** or **Words you met while reading**.
 - a **Grammar** topic.
 - one kind of exercise, such as **Put the words in order** or **Say this sentence**.
-- **Tap the pairs**, a game that isn't counted.
+- **Match the pairs**, a game that isn't counted.
 
 A lesson with words you chose here doesn't change when their cards come back.
 

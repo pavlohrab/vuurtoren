@@ -58,7 +58,7 @@ export async function answer(
       await until(() => (keys ? page.keyboard.press("Enter") : got.click({ timeout: 500 })), gone);
       continue;
     }
-    if (task === "Tap the pairs") {
+    if (task === "Match the pairs") {
       for (const [word, english] of learned) {
         const nl = card.getByRole("button", { name: word, exact: true });
         const en = card.getByRole("button", { name: english, exact: true });

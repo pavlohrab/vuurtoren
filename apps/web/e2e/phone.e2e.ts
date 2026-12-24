@@ -1426,7 +1426,7 @@ test.describe("a phone on its side, 915 x 412", () => {
         ["A new word", () => foot.getByRole("button", { name: /Got it/ }).click(), true],
         ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
         ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
-        ["Tap the pairs", pairs, true],
+        ["Match the pairs", pairs, true],
         ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
         ["Type the missing word", typed(".ex-prompt", "brug")],
         ["Write what you hear", typed(".ex-hear button", "het huis")],
