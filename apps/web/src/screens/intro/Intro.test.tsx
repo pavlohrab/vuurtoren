@@ -499,11 +499,30 @@ describe("an error that the intro does not catch", () => {
     const services = { ...createMockServices({ latencyMs: 0 }), languageProfile: async () => null };
     const history = createMemoryHistory({ initialEntries: ["/intro"] });
     render(<App services={services} history={history} />);
-    expect(await question()).toBeVisible();
+    expect(await question()).toHaveFocus();
     expect(history.location.pathname).toBe("/welcome");
     expect(screen.queryByText(/are saved/)).toBeNull();
     await waitFor(() => expect(document.getElementById("boot")).toBeNull());
     expect(localStorage.getItem(INTRO_SEEN)).toBe("seen");
+    warned.mockRestore();
+    error.mockRestore();
+  });
+});
+
+describe("an error of the intro that was opened from Settings", () => {
+  it("goes back to Settings, with the focus on its heading, and sets no mark", async () => {
+    made.pageFails = true;
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} demo />);
+    await settings();
+    act(() => history.push("/intro?from=settings"));
+    await waitFor(() => expect(warned).toHaveBeenCalled());
+    expect(await settings()).toBeVisible();
+    await waitFor(() => expect(document.activeElement?.tagName).toMatch(/^H[12]$/));
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    expect(history.location.href).toBe("/settings?section=reading");
     warned.mockRestore();
     error.mockRestore();
   });

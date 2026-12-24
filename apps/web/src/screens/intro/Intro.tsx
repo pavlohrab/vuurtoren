@@ -24,6 +24,7 @@ import { bootAge, bootDrawn, bootLit, takeOver } from "../../bootSplash.js";
 import { useServices } from "../../services/context.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { focusHeading } from "../../shell/focusHeading.js";
 import { backTransition, forwardTransition, previousHref } from "../../shell/viewTransition.js";
 import { coverBars, useDark } from "../../theme.js";
 import { ROUTE, SHIP, TOWER_DAY, TOWER_NIGHT } from "./art.js";
@@ -293,13 +294,7 @@ export function Intro() {
     const page = root.current!;
     return () => {
       if (page.isConnected) return; // strict mode mounts twice
-      // On a phone a section of Settings hides the page's title.
-      const heading = [...document.querySelectorAll<HTMLElement>("main :is(h1, h2)")].find(
-        (h) => h.checkVisibility?.() ?? true,
-      );
-      if (!heading) return;
-      if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
+      focusHeading();
     };
   }, []);
 
