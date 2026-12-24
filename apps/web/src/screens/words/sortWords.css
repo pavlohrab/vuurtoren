@@ -149,8 +149,10 @@
   .sw .word-stack-foot {
     display: contents;
   }
+  /* The two are a pair: the same width, whatever their text. */
   .sw .word-stack-actions .k-btn {
     grid-row: 3;
+    width: min(100%, 176px);
   }
   .sw .word-stack-actions .k-btn:first-child {
     grid-column: 1;
@@ -163,10 +165,12 @@
   .sw .word-stack-undo {
     grid-area: 4 / 1;
     justify-self: end;
+    align-self: center;
   }
   .sw .word-stack-count {
     grid-area: 4 / 3;
     justify-self: start;
+    align-self: center;
   }
 }
 
