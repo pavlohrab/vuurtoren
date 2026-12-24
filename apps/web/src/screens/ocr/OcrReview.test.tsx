@@ -1030,8 +1030,28 @@ describe("OcrReview careful changes", () => {
 });
 
 describe("the menu of the text", () => {
-  // Needs ItemMenu (feat/words-library); MenuButton is a popover on a phone too.
-  it.todo("the menu is a sheet on a phone and a popover on a computer");
+  it.each([
+    [412, "dialog"],
+    [1440, "menu"],
+  ])("the menu of a window of %i px is a %s", async (width, role) => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      ...real(q),
+      matches: width <= Number(/max-width: ([\d.]+)px/.exec(q)?.[1] ?? -1),
+    })) as typeof window.matchMedia;
+    try {
+      const user = userEvent.setup();
+      const { text, blocks } = pagesOf([DAY]);
+      render(<Check text={text} allowTextEdit layout={{ blocks }} />);
+      await user.click(screen.getByRole("button", { name: "Menu of this text" }));
+      const menu = await screen.findByRole(role, { name: "Menu of this text" });
+      expect(menu).toHaveClass(role === "dialog" ? "k-sheet--menu" : "k-menu");
+      await user.click(within(menu).getByRole("menuitem", { name: "Edit the whole text" }));
+      expect(screen.getByRole("textbox")).toHaveValue(text);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
 });
 
 describe("the keys and a field", () => {
