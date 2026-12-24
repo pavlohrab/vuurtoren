@@ -27,7 +27,10 @@ export function createTodayMore(
     return { plan: now.plan, due: await dueWordsLeft(repo, await deps.lang(), now.plan) };
   }
 
-  /** The first `most` of `due` that this device can ask. */
+  /**
+   * The first `most` of `due` that this device can ask. The server is waited for only when there are
+   * fewer and it is asked what the others mean: the number waits for that, as Start does.
+   */
   async function firstAskable(
     due: readonly DueEntry[],
     { day }: DayPlan,
@@ -36,23 +39,21 @@ export function createTodayMore(
   ): Promise<DueEntry[]> {
     const none = list.notAskedOn(day);
     const open = due.filter((e) => !none.has(e.ref));
-    const found: DueEntry[] = [];
-    for (let from = 0, look = MORE; from < open.length && found.length < most; look *= 2) {
-      const next = open.slice(from, from + look);
-      from += look;
-      const refs = next.map((e) => e.ref);
-      const ask = async () =>
-        (await practice.askableRefs?.(refs, { noVoice, turn })) ?? new Set(refs);
-      let can = await ask();
-      const question = can.size < refs.length ? practice.englishAsked?.() : null;
-      if (question) {
-        // The server is asked what these mean. The number waits for that, as Start does.
-        await question;
-        can = await ask();
+    for (;;) {
+      const found: DueEntry[] = [];
+      let missing = false;
+      for (let from = 0, look = MORE; from < open.length && found.length < most; look *= 2) {
+        const next = open.slice(from, from + look);
+        from += look;
+        const refs = next.map((e) => e.ref);
+        const can = (await practice.askableRefs?.(refs, { noVoice, turn })) ?? new Set(refs);
+        missing ||= can.size < refs.length;
+        found.push(...next.filter((e) => can.has(e.ref)));
       }
-      found.push(...next.filter((e) => can.has(e.ref)));
+      const question = missing && found.length < most ? practice.englishAsked?.() : null;
+      if (!question) return found.slice(0, most);
+      await question;
     }
-    return found.slice(0, most);
   }
 
   /** Each answer names its ref, so that every device knows it was asked as more due. */
