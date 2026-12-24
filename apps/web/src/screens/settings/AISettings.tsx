@@ -54,11 +54,11 @@ export function AISettings() {
   const saveKey = useMutation({
     mutationFn: persist,
     // What the last test said was about another key.
-    onMutate: () => test.reset(),
+    onMutate: (): void => test.reset(),
     onSuccess: toKeyField,
   });
   const test = useMutation({
-    onMutate: () => saveKey.reset(),
+    onMutate: (): void => saveKey.reset(),
     mutationFn: async () => {
       await persist();
       return services.testAI();
