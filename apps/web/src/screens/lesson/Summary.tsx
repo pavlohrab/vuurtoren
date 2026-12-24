@@ -19,8 +19,8 @@ import { OPENED } from "../../shell/pages.js";
 
 /**
  * The end of a lesson: a ring fills to the share you got right while the number counts up, and
- * the three-note chime (Settings → Cards and new words → Practice; still and silent when those are
- * off).
+ * the three-note chime (Settings → Cards and new words → Sound and movement; still and silent when
+ * those are off).
  */
 function DoneRing({ correct, total }: { correct: number; total: number }) {
   const feel = useFeel();
