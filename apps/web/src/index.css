@@ -285,6 +285,13 @@
 ::view-transition-old(nav):only-child {
   animation: k-vt-out var(--dur-fast) var(--ease-out) both;
 }
+/* Without movement nothing fades: they are gone at once. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(topbar):only-child,
+  ::view-transition-old(nav):only-child {
+    opacity: 0;
+  }
+}
 .topbar-heading {
   display: flex;
   align-items: baseline;
