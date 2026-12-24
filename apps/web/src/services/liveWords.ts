@@ -736,20 +736,26 @@ export function createLiveWords(deps: LiveWordsDeps) {
       : [];
     const mergedCards = isNative ? (await repo.nativeMerged(l)).cards : null;
     const last: typeof record = (e) => {
-      const saving = record(e);
+      const saving = repo.append(e, kept.press);
       kept.done();
       return saving;
     };
-    const { addedToDeck, addedNoteId } = await markKnown(isNative, anki, last, {
-      lang: l,
-      key: entry.key,
-      noteIds: entry.anki.noteIds,
-      cardIds: entry.anki.cardIds,
-      add: await addRequest(entry, opts),
-      schedules: new Map(
-        before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
-      ),
-    });
+    const { addedToDeck, addedNoteId } = await markKnown(
+      isNative,
+      anki,
+      last,
+      {
+        lang: l,
+        key: entry.key,
+        noteIds: entry.anki.noteIds,
+        cardIds: entry.anki.cardIds,
+        add: await addRequest(entry, opts),
+        schedules: new Map(
+          before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
+        ),
+      },
+      kept.press?.at,
+    );
     learner.changed();
     const cards = before.flatMap((v) =>
       v

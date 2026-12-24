@@ -337,8 +337,9 @@ export async function markKnown(
     add?: AddWordRequest;
     schedules?: ReadonlyMap<number, CardSchedule>;
   },
+  now: number = Date.now(),
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
-  if (native) return markNativeKnown(record, req);
+  if (native) return markNativeKnown(record, req, now);
   return markWordKnown(await anki(), record, req);
 }
 

@@ -13,6 +13,7 @@ import { createLiveServices } from "./live.js";
 
 const NOW = Date.UTC(2026, 11, 1, 12);
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
 afterEach(() => void vi.useRealTimers());
 
@@ -42,6 +43,11 @@ function device() {
   return { items, kept, storage };
 }
 
+const platformOf = (d: ReturnType<typeof device>) => ({
+  fetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
+  storage: d.storage,
+});
+
 /**
  * One start of the app; `leave` stops every answer of the database, and `leaveAfter` does so after
  * that many messages. `error`: a call then fails as the browser's driver does.
@@ -53,6 +59,7 @@ async function start(
 ) {
   let left = after;
   let gone = false;
+  const replays: number[] = [];
   const step = <T>(fn: () => Promise<T>): Promise<T> => {
     if (left-- <= 0) gone = true;
     if (!gone) return fn();
@@ -77,19 +84,17 @@ async function start(
       execMany: undefined,
       replay: undefined,
     } as unknown as SqlDriver,
-    { deviceId: "d", kept: d.kept },
+    { deviceId: "d", kept: d.kept, probe: { replayed: () => replays.push(1) } },
   );
   const repo = await opening;
   const services = createLiveServices(repo, {
-    platform: {
-      fetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
-      storage: d.storage,
-    },
+    platform: platformOf(d),
   });
   await services.askAgain?.();
   return {
     repo,
     services,
+    replays,
     leave: () => (gone = true),
     leaveAfter: (n: number) => (left = n),
     isGone: () => gone,
@@ -198,6 +203,52 @@ it("a profile saved before it was read keeps the start level that is in the data
   expect(await next.repo.languageProfile("nl")).toMatchObject({ starterFrom: 4, tags: ["new"] });
   expect(d.items.get("vuurtoren.asked")).toBeUndefined();
 });
+
+it.each([
+  ["comes after the start", false],
+  ["came in before it", true],
+])(
+  "I know it asked again has the time of its press: a later choice that %s wins",
+  async (_, before) => {
+    const { data, d, first } = await withCard();
+    const other = await createRepository(await createNodeDriver(), { deviceId: "b" });
+    await other.importEvents(await first.repo.exportEvents());
+    const fiets = await first.services.inspectWord("fiets");
+    const page = await start(data, d);
+    const huis = await page.services.inspectWord("huis");
+    page.leave();
+    void page.services.markKnown(huis);
+    void page.services.markKnown(fiets);
+    const asked = d.items.get("vuurtoren.asked")!;
+    expect(asked).toBeDefined();
+
+    vi.setSystemTime(NOW + HOUR);
+    const elsewhere = createLiveServices(other, { platform: platformOf(device()) });
+    await elsewhere.relearnWord!(await elsewhere.inspectWord("huis"));
+    const theirs = (await other.exportEvents()).filter((e) => e.deviceId === "b");
+    expect(theirs.length).toBeGreaterThan(0);
+    vi.setSystemTime(NOW + 2 * HOUR);
+    if (before) {
+      d.items.clear();
+      await (await start(data, d)).repo.importEvents(theirs);
+      d.items.set("vuurtoren.asked", asked);
+    }
+    const next = await start(data, d);
+    // One replay for both words, and none when nothing in the log is later.
+    expect(next.replays).toHaveLength(before ? 1 : 0);
+    if (!before) {
+      expect((await next.repo.word("nl", "huis"))?.state).toBe("known");
+      await next.repo.importEvents(theirs);
+    }
+    expect((await next.repo.nativeCard("nl", 11))?.card.schedule).toBeUndefined();
+    expect((await next.repo.word("nl", "huis"))?.state).not.toBe("known");
+    expect((await next.repo.word("nl", "fiets"))?.state).toBe("known");
+    const known = (await next.repo.exportEvents()).filter(
+      (e) => e.event.type === "NativeCardsChanged" && e.event.reason === "known",
+    );
+    expect(known.map((e) => e.createdAt)).toEqual([NOW]);
+  },
+);
 
 const EXERCISE = {
   id: "e1",

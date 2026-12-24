@@ -72,6 +72,7 @@ import type {
   AnnotationKind,
   AnkiWordEntry,
   AppEvent,
+  Press,
   ExamAttemptRecord,
   GeneratedSentenceSet,
   CardAnswer,
@@ -158,6 +159,8 @@ export interface RepositoryOptions {
 
 /** `Repository` plus lifecycle, log access and snapshot metadata. */
 export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
+  /** The time of a press now, for a save that a later page may have to make (`append`). */
+  press(): Press;
   /** Close the underlying driver. */
   close(): Promise<void>;
   /**
@@ -787,19 +790,26 @@ export async function createRepository(
     return { id, deviceId, hlc: stamp, event };
   }
 
+  /** The projections do not have an event of the log in its place yet. */
+  const noteReplay = () =>
+    driver.exec(
+      "INSERT INTO meta (key, value) VALUES ('replay_pending', 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    );
+
   /**
    * Write the events of one act, all or none. They get their ids and times now, and are kept until
    * they are in the data. `remake` gives the events again when the turn of the write comes.
    */
   async function writeAct(
     events: readonly AppEvent[],
-    remake?: () => Promise<AppEvent>,
+    { remake, press }: { remake?: () => Promise<AppEvent>; press?: Press | undefined } = {},
   ): Promise<StoredEvent[]> {
+    const pressed = isHlc(press?.hlc, deviceId) ? press : undefined;
     let act = events.map((event): SyncEvent => ({
       id: nextId(),
       deviceId,
-      hlc: hlc.tick(),
-      createdAt: now(),
+      hlc: pressed?.hlc ?? hlc.tick(),
+      createdAt: pressed?.at ?? now(),
       v: eventVersion(event),
       event,
     }));
@@ -811,7 +821,8 @@ export async function createRepository(
         if (remake) act = [{ ...act[0]!, event: await remake() }];
         // A sync before this one can have brought a later time: this act comes after it, in the log
         // and in every replay.
-        if (act[0] && end && compareHlc(act[0].hlc, end) <= 0) {
+        const late = !!act[0] && !!end && compareHlc(act[0].hlc, end) <= 0;
+        if (late && !pressed) {
           act = act.map((e) => ({ ...e, hlc: hlc.tick() }));
         }
         // The one that was kept would take back what the sync brought.
@@ -821,6 +832,8 @@ export async function createRepository(
           const facts = act.length > 1 ? new StudyFacts() : undefined;
           for (const e of act) done.push(await insertEvent(e, facts));
           if (facts) await writeStudyDays(facts);
+          // It is applied for what is asked after it, and the replay puts it in its place.
+          if (late && pressed) await noteReplay();
         });
         if (act.length) inLog(act.at(-1)!.hlc);
         return done;
@@ -881,10 +894,7 @@ export async function createRepository(
           }
           await writeStudyDays(facts);
           // Noted with the act: a start that stops here replays at the next one.
-          if (late)
-            await driver.exec(
-              "INSERT INTO meta (key, value) VALUES ('replay_pending', 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            );
+          if (late) await noteReplay();
         });
       } catch (e) {
         if (e instanceof DatabaseTerminatedError) throw e;
@@ -905,16 +915,19 @@ export async function createRepository(
 
     inTurn: turns.inTurn,
 
-    append: async (event) => (await writeAct([event]))[0]!,
+    press: () => ({ hlc: hlc.tick(), at: now() }),
+
+    append: async (event, press) => (await writeAct([event], { press }))[0]!,
 
     appendAll: (events) => writeAct(events),
 
     changeSetting: async (key, known, change) => {
       const event = (value: unknown): AppEvent => ({ type: "SettingChanged", key, value });
-      const made = await writeAct([event(change(known))], async () => {
+      const remake = async () => {
         const rows = await driver.exec("SELECT value FROM settings WHERE key = ?", [key]);
         return event(change(rows[0] ? json(rows[0]["value"]) : undefined));
-      });
+      };
+      const made = await writeAct([event(change(known))], { remake });
       return made[0]!;
     },
 
@@ -923,7 +936,8 @@ export async function createRepository(
         type: "LanguageProfileSet",
         profile: change(now),
       });
-      const made = await writeAct([event(known)], async () => event(await profileOf(lang)));
+      const remake = async () => event(await profileOf(lang));
+      const made = await writeAct([event(known)], { remake });
       return made[0]!;
     },
 
@@ -1749,9 +1763,7 @@ export async function createRepository(
           await writeStudyDays(facts);
           if (!inOrder) {
             if (opts.deferReplay) {
-              await driver.exec(
-                "INSERT INTO meta (key, value) VALUES ('replay_pending', 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-              );
+              await noteReplay();
             } else {
               result.failed.push(...(await replayAll()));
               result.rebuilt = true;

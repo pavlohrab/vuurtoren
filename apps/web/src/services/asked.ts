@@ -3,7 +3,7 @@
  * kept by the repository (kept.ts in the database package), but only from the moment it is asked
  * for. Until then the question is kept here, and the next start asks it again.
  */
-import { DatabaseTerminatedError } from "@app/db";
+import { DatabaseTerminatedError, type Press } from "@app/db";
 import type { KeyValueStorage } from "@app/ai";
 
 const KEY = "vuurtoren.asked";
@@ -14,10 +14,13 @@ interface Question {
   db: string;
   name: string;
   args: unknown[];
+  press?: Press;
 }
 
 /** One question that is kept. */
 export interface Kept {
+  /** Asked again: when it was pressed, for a choice that must not win over a later one. */
+  press?: Press;
   /** The first save is asked for; this is what is left to do after it. */
   next(name: string, args: unknown[]): void;
   /** Every save is asked for, or there is nothing to save. */
@@ -46,7 +49,8 @@ export const keepsNothing: Asked = {
   again: () => Promise.resolve(),
 };
 
-export function createAsked(storage: KeyValueStorage, db: string): Asked {
+/** `now` gives the time of a press. */
+export function createAsked(storage: KeyValueStorage, db: string, now?: () => Press): Asked {
   const read = (): Question[] => {
     try {
       const all: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
@@ -68,9 +72,11 @@ export function createAsked(storage: KeyValueStorage, db: string): Asked {
   let resumed: Question | undefined;
   const hold: Asked["hold"] = (name, args, work) => {
     const id = resumed?.id ?? `${Date.now()}-${n++}`;
-    if (!resumed) write([...read(), { id, db, name, args }]);
+    const press = resumed?.press;
+    if (!resumed) write([...read(), { id, db, name, args, ...(now ? { press: now() } : {}) }]);
     resumed = undefined;
     const kept: Kept = {
+      ...(press ? { press } : {}),
       next: (name, args) => write(read().map((q) => (q.id === id ? { ...q, name, args } : q))),
       done: () => {
         const all = read();

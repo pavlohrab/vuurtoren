@@ -85,7 +85,7 @@ export function createLiveServices(
   options: LiveServicesOptions = {},
 ): AppServices {
   const platform = options.platform ?? browserPlatform();
-  const asked = createAsked(platform.storage, repo.deviceId);
+  const asked = createAsked(platform.storage, repo.deviceId, () => repo.press());
   // Resolved at call time: the learner cache needs the language from the settings.
   const changed = () => learner.changed();
   // Resolved at call time: sync is created below.
@@ -577,8 +577,8 @@ export function createLiveServices(
       return r.changed || wrote;
     },
   };
-  services.askAgain = () =>
-    asked.again({
+  services.askAgain = async () => {
+    await asked.again({
       review: native.services.answerReview,
       undoReview: native.services.undoReview,
       profile: profile.services.saveLanguageProfile,
@@ -586,6 +586,9 @@ export function createLiveServices(
         words.services.keepKnown!(...asked)(),
       ...answersAgain,
     });
+    // One replay for all that is older than the end of the log; else there is nothing to do.
+    await repo.importEvents([]).catch((e: unknown) => console.warn("The replay waits:", e));
+  };
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.
   const page = globalThis as { __vuurtorenTiming?: unknown; __vuurtoren?: unknown };
   if (page.__vuurtorenTiming === true) page.__vuurtoren = { services };

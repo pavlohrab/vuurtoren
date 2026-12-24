@@ -1431,6 +1431,12 @@ export interface FsrsParamsRecord {
   previousRmse?: number;
 }
 
+/** When something was asked for: the clock of the log then, and the time in ms. */
+export interface Press {
+  hlc: string;
+  at: number;
+}
+
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
   /**
@@ -1438,7 +1444,11 @@ export interface Repository {
    * understands every event.
    */
   hasNewerEvents(): Promise<boolean>;
-  append(event: AppEvent): Promise<StoredEvent>;
+  /**
+   * With `press`, the event has the time of a press on an earlier page. When the log has later ones,
+   * a replay is noted: `importEvents([])` does it, once for all of them.
+   */
+  append(event: AppEvent, press?: Press): Promise<StoredEvent>;
   /** Append the events in order, in one transaction: all of them go in, or none. */
   appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;
   listTexts(options?: {
