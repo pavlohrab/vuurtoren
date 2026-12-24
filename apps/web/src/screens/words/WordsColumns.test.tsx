@@ -423,6 +423,37 @@ describe("choosing several", () => {
       );
   });
 
+  it("a held I marks nothing", async () => {
+    const { services } = setup(`${PAGE}&state=learning`);
+    const mark = vi.spyOn(services, "markKnown");
+    const l = await list("Learning");
+    await has("know");
+    act(() => opener(l, 0).focus());
+    fireEvent.keyDown(opener(l, 0), { key: "i", repeat: true });
+    await act(() => new Promise<void>((r) => setTimeout(r, 50)));
+    expect(mark).not.toHaveBeenCalled();
+    fireEvent.keyDown(opener(l, 0), { key: "i" });
+    await waitFor(() => expect(mark).toHaveBeenCalledOnce());
+  });
+
+  it("a view clears the text that was chosen", async () => {
+    const { user, history } = setup(PAGE);
+    await list();
+    const head = await screen.findByRole("heading", { name: "From texts" });
+    await user.click(within(head.closest("section")!).getAllByRole("button")[0]!);
+    await waitFor(() => expect(history.location.search).toMatch(/source=/));
+    await user.click(screen.getByRole("button", { name: /^Known \d/ }));
+    await waitFor(() => expect(history.location.search).toMatch(/state=known/));
+    expect(history.location.search).not.toMatch(/source=/);
+  });
+
+  it("Due has no heads of levels, also when the words are grouped", async () => {
+    setup("/words?state=due&group=level");
+    await list("Due");
+    expect(document.querySelector(".wl-row")).not.toBeNull();
+    expect(document.querySelector(".wl-head")).toBeNull();
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;
