@@ -146,6 +146,8 @@
   font-size: 17px;
   line-height: 1.3;
   letter-spacing: -0.01em;
+  /* As the small heads of look050.css. */
+  word-spacing: 0.1em;
   overflow-wrap: anywhere;
 }
 .k-sheet-title [lang="nl"] {
