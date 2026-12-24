@@ -58,8 +58,9 @@ describe("addresses", () => {
     const services = createMockServices({ latencyMs: 0, native: true });
     const start = vi.spyOn(services, "startToday");
     const { history } = renderApp("/lesson", services);
-    expect(await screen.findByRole("button", { name: /^(Close|End)/ })).toBeVisible();
-    expect(start).toHaveBeenCalledOnce();
+    // The empty frame has a × of its own, which goes when the lesson is there.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^(Close|End)/ })).toBeVisible());
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
     expect(history.location.pathname).toBe("/lesson");
   });
 
