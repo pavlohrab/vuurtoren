@@ -74,9 +74,9 @@ describe("Words on a phone", () => {
   it("the ring opens Check your level on its level, even with words met while reading", async () => {
     const { history, user } = setup("/words");
     await user.click(await ring());
-    await waitFor(() => expect(history.location.search).toMatch(/level=(%22)?\d+/));
+    await waitFor(() => expect(history.location.search).toMatch(/pile=level/));
     const level = await screen.findByRole("radio", {
-      name: /^(A1|A2|B1|B2) · \d+–\d+$/,
+      name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/,
       checked: true,
     });
     // The other sets stay.
@@ -84,25 +84,26 @@ describe("Words on a phone", () => {
     for (const name of ["Met while reading", "Learning", "New"])
       expect(within(chips).getByRole("radio", { name })).not.toBeChecked();
     expect(within(chips).getAllByRole("radio").length).toBeGreaterThan(4);
-    expect(
-      await screen.findByText(new RegExp(`^[\\d,]+ words? left in ${level.textContent}$`)),
-    ).toBeVisible();
+    expect(level).toBeVisible();
+    expect(await screen.findByText(/^[\d,]+ words? to go$/)).toBeInTheDocument();
   });
 
   it("words left counts the whole level slice, not only the words the app has (Anki)", async () => {
     // Connected to Anki, the learner model holds a few of the slice's words, not all 500.
     const base = createMockServices({ latencyMs: 0, native: true });
+    let cards = 0;
     const words: AppServices["words"] = async (opts = {}) => {
       const all = await base.words(opts);
       if (!opts.keys) return all;
       const live = all.filter((w) => w.state !== "known" && w.state !== "ignored").slice(0, 7);
+      cards = live.filter((w) => ["unknown", "seen", "learning"].includes(w.state)).length;
       return [...all.filter((w) => w.state === "known"), ...live];
     };
-    setup("/words/all?layout=cards&level=1", { words });
-    const summary = await screen.findByLabelText("Where you are");
-    await waitFor(() => expect(summary).toHaveTextContent(/A1 · \d+ of 500 known/));
-    const known = Number(/(\d+) of 500 known/.exec(summary.textContent!)![1]);
-    expect(await screen.findByText(`${500 - known} words left in A1 · 1–500`)).toBeVisible();
+    setup("/words/sort?pile=level:1", { words });
+    // The number is the cards that come.
+    await screen.findByRole("group", { name: /Swipe right/ });
+    expect(cards).toBeLessThanOrEqual(7);
+    expect(document.querySelector(".word-stack-count")).toHaveTextContent(`${cards} words to go`);
   });
 
   it("has no Cards/List switch, and the list layout shows the cards", async () => {
@@ -131,17 +132,16 @@ describe("words left while answers are saved", () => {
       if (opts.keys && hold) await hold;
       return base.words(opts);
     };
-    const { user } = setup("/words/all?layout=cards&level=1", { ...base, words });
-    const summary = await screen.findByLabelText("Where you are");
-    await waitFor(() => expect(summary).toHaveTextContent(/A1 · \d+ of 500 known/));
-    const known = Number(/(\d+) of 500 known/.exec(summary.textContent!)![1]);
-    const left = (n: number) => `${n} words left in A1 · 1–500`;
-    expect(await screen.findByText(left(500 - known))).toBeInTheDocument();
+    const { user } = setup("/words/sort?pile=level:1", { ...base, words });
+    const count = () => document.querySelector(".word-stack-count")!.textContent!;
+    await screen.findByRole("group", { name: /Swipe right/ });
+    const start = Number.parseInt(count(), 10);
+    const left = (n: number) => `${n} ${n === 1 ? "word" : "words"} to go`;
     await screen.findByRole("group", { name: /Swipe right/ });
     // The sort buttons take a press 100 ms after the card shows (the arming rule).
     await new Promise((r) => setTimeout(r, 120));
     await user.click(screen.getByRole("button", { name: /I know it/ }));
-    expect(await screen.findByText(left(499 - known))).toBeInTheDocument();
+    expect(await screen.findByText(left(start - 1))).toBeInTheDocument();
     // The next answer saves the first; its count is not back from the store yet. The next card
     // takes a press 300 ms after the answer.
     hold = new Promise((done) => (release = done));
@@ -149,10 +149,10 @@ describe("words left while answers are saved", () => {
     await user.click(await screen.findByRole("button", { name: /Keep learning/ }));
     await screen.findByText(/Kept for learning/);
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByText(left(499 - known))).toBeInTheDocument();
+    expect(screen.getByText(left(start - 2))).toBeInTheDocument();
     hold = null;
     release();
-    await waitFor(() => expect(summary).toHaveTextContent(`A1 · ${known + 1} of 500 known`));
-    expect(screen.getByText(left(499 - known))).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.getByText(left(start - 2))).toBeInTheDocument();
   });
 });

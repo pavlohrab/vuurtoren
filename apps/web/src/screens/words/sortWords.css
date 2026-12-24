@@ -1,0 +1,159 @@
+/* Sort new words: the head on the gutter, the card and its answers in one column in the middle. */
+.sw {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.sw .word-stack {
+  grid-template-rows: auto minmax(120px, 1fr) auto auto;
+  align-content: stretch;
+  max-width: 440px;
+}
+.sw .word-stack-card {
+  align-items: center;
+  justify-content: center;
+  justify-content: safe center;
+  text-align: center;
+}
+.sw .word-stack-card > .k-chip {
+  flex: none;
+}
+.sw .word-stack-head {
+  justify-content: center;
+  margin: 0;
+}
+.sw .word-stack-word {
+  font-family: var(--font-reading);
+  font-size: 28px;
+}
+.sw .word-stack-article {
+  color: inherit;
+  font-weight: inherit;
+}
+.sw .word-stack-meaning,
+.sw .word-stack-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.sw .word-stack-sentence {
+  text-wrap: balance;
+}
+.sw .word-stack-sentence mark {
+  padding: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sw .word-stack-actions .k-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.sw .word-stack-done {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--s-5);
+  border: 1px dashed var(--hairline);
+  border-radius: var(--radius-card);
+  text-align: center;
+  color: var(--ink-muted);
+}
+.sw .word-stack-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.sw .word-stack-undo {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.sw .word-stack-undo:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sw .word-stack-undo[data-idle] {
+  visibility: hidden;
+}
+/* A short wait shows nothing. */
+.sw .word-stack-wait {
+  display: grid;
+  animation: k-fade-in 1ms linear 150ms backwards;
+}
+.sw .word-stack-wait .k-skeleton {
+  min-height: 320px;
+}
+
+/* A phone turned sideways: no line, the card in the middle and an answer on each side of it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sw {
+    height: 100%;
+    min-height: 0;
+    padding-block: 12px 10px;
+  }
+  .sw .k-pagehead {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto 8px;
+  }
+  .sw .k-pagehead-line {
+    display: none;
+  }
+  .sw .word-stack {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr);
+    gap: 8px 24px;
+  }
+  .sw .word-stack-top,
+  .sw .word-stack > [role="alert"],
+  .sw .word-stack > .k-empty {
+    grid-column: 1 / -1;
+  }
+  .sw .word-stack-deck,
+  .sw .word-stack-wait {
+    --card-min: 0px;
+    grid-column: 2;
+    grid-row: 2 / -1;
+    min-height: 0;
+  }
+  .sw .word-stack-wait .k-skeleton {
+    min-height: 0;
+    height: 100%;
+  }
+  .sw .word-stack-card {
+    padding: 12px;
+    gap: 6px;
+  }
+  .sw .word-stack-actions,
+  .sw .word-stack-foot {
+    display: contents;
+  }
+  .sw .word-stack-actions .k-btn {
+    grid-row: 3;
+  }
+  .sw .word-stack-actions .k-btn:first-child {
+    grid-column: 1;
+    justify-self: end;
+  }
+  .sw .word-stack-actions .k-btn:last-child {
+    grid-column: 3;
+    justify-self: start;
+  }
+  .sw .word-stack-undo {
+    grid-area: 4 / 1;
+    justify-self: end;
+  }
+  .sw .word-stack-count {
+    grid-area: 4 / 3;
+    justify-self: start;
+  }
+}

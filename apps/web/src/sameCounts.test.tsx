@@ -11,7 +11,7 @@ import type { AppServices, TextListItem } from "./services/types.js";
 import { minutesLeft } from "./textPages.js";
 import { minutesFor } from "./screens/reader/bookMath.js";
 import { loadLevels, loadStarterIndex } from "./screens/words/WordsRoom.js";
-import { levelLabel } from "./screens/words/levels.js";
+import { bandName } from "./screens/words/levels.js";
 
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
@@ -109,7 +109,7 @@ describe("your level", () => {
     const index = await loadStarterIndex();
     const last = index.levels.at(-1)!;
     open("/words/all?layout=cards", createMockServices({ latencyMs: 0, synced: true }));
-    expect(await screen.findByRole("radio", { name: levelLabel(index, last.level) })).toBeVisible();
+    expect(await screen.findByRole("radio", { name: bandName(index, last.level) })).toBeVisible();
   });
 });
 

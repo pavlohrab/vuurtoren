@@ -10,7 +10,7 @@ import { metMeaningEntry } from "@app/core";
 import { starterBand } from "@app/anki";
 import { pct, plural } from "../../format.js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch, useMatch, Navigate } from "@tanstack/react-router";
 import {
   Columns3,
   Dumbbell,
@@ -68,8 +68,8 @@ import { useWordActions } from "../useWordActions.js";
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { PracticeStepLine } from "../PracticeLadder.js";
-import type { Pile } from "./wordPiles.js";
-import { WordStack } from "./WordStack.js";
+import { parsePile } from "./wordPiles.js";
+import { SortWords } from "./SortWords.js";
 import {
   COLUMNS_KEY,
   PAGE_SIZE,
@@ -115,10 +115,9 @@ export function showsList(params: WordsSearch, phone = false): boolean {
   return Boolean(params.state || params.source || params.level || params.group || params.q);
 }
 
-/** The stack's first set from the URL: the level the ring or Check your level links to. */
-function initialStackChoice(raw: string | undefined): Pile | undefined {
-  return raw && /^\d+$/.test(raw) ? `level:${Number(raw)}` : undefined;
-}
+const SORT = "/words/sort";
+/** Find a word on Sort new words: the list that opens next takes the focus to its field. */
+let findAsked = false;
 
 /** Cards or List: the two ways to see Your words. */
 function LayoutToggle({ list, onChange }: { list: boolean; onChange: (list: boolean) => void }) {
@@ -136,11 +135,26 @@ function LayoutToggle({ list, onChange }: { list: boolean; onChange: (list: bool
 
 /** Words: filterable table of lemmas; rows open the inspector; selections go on to Anki, Practice or Talk. */
 export function Words() {
-  const params: WordsSearch = useSearch({ from: "/words/all" });
+  const params: WordsSearch = useSearch({ strict: false });
+  const onSort = useMatch({ strict: false, select: (m) => m.routeId === SORT });
   const wide = useWideDesk();
+  // The old address of the cards leads on to their own page.
+  if (!onSort && !showsList(params, !wide)) {
+    const level = params.level && /^\d+$/.test(params.level) ? Number(params.level) : null;
+    return (
+      <Navigate
+        to={SORT}
+        search={{
+          ...(level === null ? {} : { pile: `level:${level}` }),
+          ...(params.word ? { word: params.word } : {}),
+        }}
+        replace
+      />
+    );
+  }
   // A computer with room: the Inbox; phones and the cards keep this page. Grouped by level is the
   // list page's own view; the Inbox has levels as folders instead.
-  return wide && showsList(params) && !params.group ? <WordsDesk /> : <WordsList />;
+  return !onSort && wide && !params.group ? <WordsDesk /> : <WordsList />;
 }
 
 function WordsList() {
@@ -149,7 +163,8 @@ function WordsList() {
   const toast = useToast();
   const native = useNativeMode();
   const qc = useQueryClient();
-  const params: WordsSearch = useSearch({ from: "/words/all" });
+  const params: WordsSearch & { pile?: string } = useSearch({ strict: false });
+  const onSort = useMatch({ strict: false, select: (m) => m.routeId === SORT });
   const navigate = useNavigate();
   const { inspectorEl, setInspectorAvailable, setInspectorOpen } = useShell();
   const phone = !useWideDesk();
@@ -158,22 +173,21 @@ function WordsList() {
   const view = parseView(params.state);
   const defaultView: WordsView = "all";
   const word = params.word;
-  const asList = showsList(params, phone);
+  const asList = !onSort && showsList(params, phone);
   // The stack's search icon opens the list with its search field ready.
-  const focusSearch = useRef(false);
   useEffect(() => {
-    if (!asList || !focusSearch.current) return;
-    focusSearch.current = false;
+    if (!asList || !findAsked) return;
+    findAsked = false;
     document.querySelector<HTMLInputElement>(".words-search input")?.focus();
   }, [asList]);
   const setSearch = (patch: Partial<Record<keyof WordsSearch, string | undefined>>) => {
     const next: Record<string, string | undefined> = { ...params, ...patch };
-    const clean: WordsSearch = {};
-    for (const k of ["state", "source", "level", "group", "q", "word", "layout"] as const)
+    const clean: WordsSearch & { pile?: string } = {};
+    for (const k of ["state", "source", "level", "group", "q", "word", "layout", "pile"] as const)
       if (next[k]) clean[k] = next[k];
     // The phone's list stays a list when its filters are cleared.
     if (phone && asList && !patch.layout && !showsList(clean, true)) clean.layout = "search";
-    void navigate({ to: "/words/all", search: clean, replace: true });
+    void navigate({ to: onSort ? SORT : "/words/all", search: clean, replace: true });
   };
 
   // Search as the learner pauses typing; the URL follows.
@@ -453,24 +467,24 @@ function WordsList() {
   const layoutToggle = phone ? null : (
     <LayoutToggle
       list={asList}
-      onChange={(toList) => setSearch({ layout: toList ? "list" : "cards" })}
+      onChange={(toList) => (toList ? setSearch({ layout: "list" }) : void navigate({ to: SORT }))}
     />
   );
 
   if (!asList) {
     return (
-      <div className="page page--list words-page">
-        <WordsRoom />
-        <PageHeader title="Check your level" actions={layoutToggle} />
-        <WordStack
-          levels={index.data?.levels.map((l) => l.level) ?? []}
-          initialChoice={initialStackChoice(params.level)}
+      <div className="page sw" data-look="0.5">
+        <SortWords
+          pile={parsePile(params.pile)}
+          onChoose={(pile) => setSearch({ pile })}
           onOpen={(key) => open(key)}
-          onSearch={() => {
-            focusSearch.current = true;
-            if (phone)
-              void navigate({ to: "/words/all", search: { layout: "search" }, replace: true });
-            else setSearch({ layout: "list" });
+          onFind={() => {
+            findAsked = true;
+            void navigate({
+              to: "/words/all",
+              search: { layout: phone ? "search" : "list" },
+              replace: true,
+            });
           }}
         />
         {inspectorPortal}
@@ -624,7 +638,7 @@ function WordsList() {
                 <button
                   type="button"
                   className="link-button words-column-opt"
-                  onClick={() => setSearch({ layout: "cards" })}
+                  onClick={() => void navigate({ to: SORT })}
                 >
                   <GalleryHorizontalEnd size={14} aria-hidden /> Show as cards
                 </button>

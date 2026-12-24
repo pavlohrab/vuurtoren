@@ -76,7 +76,7 @@ function Part({
 function useCardsSearch(): Record<string, string> {
   const progress = useLevelProgress().data;
   const current = progress ? currentLevel(progress) : null;
-  return current ? { layout: "cards", level: String(current.level) } : { layout: "cards" };
+  return current ? { pile: `level:${current.level}` } : {};
 }
 
 export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
@@ -103,7 +103,7 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
       // A filter from the address has its band in sight.
       startOpen={typeof on === "number"}
       act={
-        <Link to="/words/all" search={cards} className="k-link k-link--sm">
+        <Link to="/words/sort" search={cards} className="k-link k-link--sm">
           Check your level <ArrowRight size={14} aria-hidden />
         </Link>
       }
@@ -230,7 +230,7 @@ export const CheckLevel: FunctionComponent<WordsPageProps> = () => {
         <RowLink
           label="Check your level"
           line="Mark the words you know already, many at once."
-          link={<Link to="/words/all" search={cards} />}
+          link={<Link to="/words/sort" search={cards} />}
         />
       </li>
     </ul>

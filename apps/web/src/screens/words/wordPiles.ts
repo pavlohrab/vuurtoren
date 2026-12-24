@@ -29,6 +29,12 @@ export interface StackCard {
   sentenceHighlight?: [number, number] | undefined;
 }
 
+const PILE = /^(reading|learning|new|level:\d+|stop:(A1|A2|B1|B2))$/;
+
+/** The pile of an address (`/words/sort?pile=`), or undefined for none or one that is not known. */
+export const parsePile = (raw: string | undefined): Pile | undefined =>
+  raw && PILE.test(raw) ? (raw as Pile) : undefined;
+
 interface Page {
   from: number;
   size: number;

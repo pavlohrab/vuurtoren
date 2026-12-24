@@ -159,6 +159,11 @@ const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Word
   "word",
   "layout",
 ]);
+/** /words/sort?pile=stop:A2|level:3|reading|learning|new&word=<key>: Sort new words. */
+const sortRoute = searchScreen("/words/sort", () => import("./screens/words/Words.js"), "Words", [
+  "pile",
+  "word",
+]);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &from=text:<id>|today|library (where the lesson began: its end leads back there)
@@ -259,6 +264,7 @@ const routeTree = rootRoute.addChildren([
   importRoute,
   wordsHomeRoute,
   wordsRoute,
+  sortRoute,
   practiceRoute,
   talkRoute,
   converseAlias,

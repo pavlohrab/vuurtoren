@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { loadStarterIndex } from "./WordsRoom.js";
 
 /** The `autoPlay` keys that the card's play button was drawn with. */
 const autoPlayed = vi.hoisted(() => [] as string[]);
@@ -84,11 +85,12 @@ describe("sorting new words", () => {
       mock({ wordsToDecide: async () => [row("fiets")], wordsGoal: async () => null }),
     );
     await card();
-    expect(screen.getByText("The last word here")).toBeInTheDocument();
+    await waitFor(() => expect(toGo()).toBe(1));
+    expect(document.querySelector(".word-stack-count")).toHaveTextContent("1 word to go");
   });
 
   it("says No words here for an empty set", async () => {
-    const { user } = open("/words/all?layout=cards&level=3", mock({ words: async () => [] }));
+    const { user } = open("/words/sort?pile=level:3", mock({ words: async () => [] }));
     await user.click(await screen.findByRole("radio", { name: "Learning" }));
     expect(await screen.findByText("No words here")).toBeInTheDocument();
   });
@@ -100,8 +102,65 @@ describe("sorting new words", () => {
       if (opts?.state === "learning") throw new Error("disk");
       return words(opts);
     };
-    const { user } = open("/words/all?layout=cards&level=3", services);
+    const { user } = open("/words/sort?pile=level:3", services);
     await user.click(await screen.findByRole("radio", { name: "Learning" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The words could not be loaded.");
+  });
+});
+
+/** The number of "486 words to go". */
+const toGo = () => {
+  const line = document.querySelector(".word-stack-count");
+  return Number(/([\d,]+) words? to go/.exec(line?.textContent ?? "")?.[1]?.replace(",", ""));
+};
+
+describe("Sort new words, the page", () => {
+  it("Words' number is the number under the card", async () => {
+    const { history, user } = open("/words?next=1");
+    const link = await screen.findByRole("link", { name: /Sort new words.*to sort/ });
+    const n = Number(/([\d,]+) new words? to sort/.exec(link.textContent!)![1]!.replace(",", ""));
+    await user.click(link);
+    await card();
+    expect(history.location.pathname).toBe("/words/sort");
+    expect(history.location.search).toContain("pile=");
+    await waitFor(() => expect(toGo()).toBe(n));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sort new words");
+    expect(screen.getAllByRole("radio")[0]).toBeChecked();
+    expect(screen.getAllByRole("radio")[0]).toHaveTextContent(/^(A1|A2|B1|B2)$/);
+  });
+
+  it("the count goes on past 200", async () => {
+    const { user } = open("/words/sort?pile=stop:A2");
+    await card();
+    await waitFor(() => expect(toGo()).toBeGreaterThan(200));
+    const n = toGo();
+    (await card()).focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(toGo()).toBe(n - 1));
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(toGo()).toBe(n));
+  });
+
+  it("the end keeps Undo", async () => {
+    const key = [...(await loadStarterIndex()).rank.keys()][0]!;
+    const { user } = open("/words/sort?pile=level:1", mock({ words: async () => [row(key)] }));
+    (await card()).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByText("All new words are sorted.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /I know it/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await card();
+    expect(screen.queryByText("All new words are sorted.")).not.toBeInTheDocument();
+  });
+
+  it("leads the old address of the cards on", async () => {
+    const { history } = open("/words/all?layout=cards&level=3");
+    await card();
+    expect(history.location.pathname).toBe("/words/sort");
+    expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
+    expect(await screen.findByRole("radio", { name: /1,001 to 1,500$/ })).toBeChecked();
   });
 });
