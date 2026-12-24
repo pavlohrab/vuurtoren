@@ -72,6 +72,8 @@ export interface SyncStatus {
   deviceName: string;
   /** This device started the sync data itself, so it took over nothing. */
   began?: boolean;
+  /** This device joined, and none of the others has brought a language profile so far. */
+  noProfile?: boolean;
   /** The last sync that finished. */
   last: { at: number; sent: number; received: number } | null;
   /** Why the last attempt did not finish, or null. */

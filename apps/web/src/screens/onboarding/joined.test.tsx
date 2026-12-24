@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
+import { firstLevelOf } from "../../services/startStop.js";
 import { createMockServices } from "../../services/mock.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 import { MoveStopped } from "../../services/errors.js";
@@ -43,12 +44,13 @@ const READY = "You are ready";
 const title = (name: string) => screen.findByRole("heading", { name });
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
 
-/** A computer whose words live in Anki, and a second device in its first visit. */
-async function second(kind: "browser" | "android") {
+/** A computer whose words live in Anki (or without a profile), and a second device in its first visit. */
+async function second(kind: "browser" | "android", theirs: LanguageProfile | null = IN_ANKI) {
   vi.mocked(currentDevice).mockReturnValue({ ...real, kind });
   const acc = account();
   const first = await acc.device();
-  await first.save(IN_ANKI);
+  if (theirs) await first.save(theirs);
+  else await first.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
   await first.start();
   const device = await acc.device();
   let paired: string | null = "https://home.example.org";
@@ -237,6 +239,59 @@ describe.each(["browser", "android"] as const)("%s that joined words in Anki", (
     expect(v.addStarterLevels).not.toHaveBeenCalled();
   });
 });
+
+describe.each(["browser", "android"] as const)(
+  "%s that joined an account without a profile",
+  (kind) => {
+    /** The level and the rest, then Today. Both devices then have what was answered. */
+    async function answers(v: Visit) {
+      await title("How much Dutch do you know?");
+      await v.press(/^I can read short texts/);
+      await title("How many minutes a day do you want to study at most?");
+      await v.press("Continue");
+      await v.press("Not now");
+      await title(READY);
+      await v.press("Open Today");
+      await waitFor(() => expect(localStorage.getItem(DRAFT)).toBeNull());
+      await v.acc.settle(v.device, v.first);
+      for (const d of [v.device, v.first])
+        expect(await d.profile()).toMatchObject({
+          mode: "native",
+          starterFrom: firstLevelOf("A2"),
+        });
+    }
+
+    it("is asked the questions, and its answers count", async () => {
+      const v = await second(kind, null);
+      await v.pass();
+      await title(USES);
+      await v.press("No");
+      await answers(v);
+    });
+
+    it("Yes leads to the ways to bring the Anki cards", async () => {
+      const v = await second(kind, null);
+      await v.pass();
+      await title(USES);
+      await v.press("Yes");
+      await title("Your Anki cards");
+    });
+
+    it("No before it is known: nothing is written until then, and it is not asked again", async () => {
+      const v = await second(kind, null);
+      const { release, waiting } = holdFirstSync(v);
+      await v.pass();
+      await waiting;
+      await v.back();
+      await v.press("No");
+      if (kind === "android") await v.press(/^(Continue|Not now)$/);
+      await title(v.last);
+      expect(await v.device.profile()).toBeNull();
+      release();
+      await answers(v);
+    });
+  },
+);
 
 /** The app at its first visit, with a sync that says `sync`. */
 async function visit(draft: object | null, sync: object, patch: Partial<AppServices> = {}) {

@@ -386,6 +386,56 @@ describe("a device that joins takes the account's minutes a day", () => {
   });
 });
 
+describe("an account that has no profile (`noProfile`)", () => {
+  const said = async (d: Device) => (await d.sync.syncStatus()).noProfile;
+
+  it("is said once the join is done, and no more when another device's profile comes", async () => {
+    const { device, settle } = account();
+    const computer = await device();
+    await computer.start();
+    const phone = await device();
+    expect(await said(phone)).toBeUndefined();
+    await phone.join();
+    expect(await said(phone)).toBe(true);
+    await phone.sync.syncNow();
+    expect(await said(phone)).toBe(true);
+    await computer.save(ANKI);
+    await settle(computer, phone);
+    expect(await said(phone)).toBeUndefined();
+  });
+
+  it("is said of the first sync that brought everything in, also when its sending fails", async () => {
+    const { device } = account();
+    await (await device()).start();
+    const phone = await device();
+    await phone.save(NATIVE);
+    phone.line.before = (method) => {
+      if (method === "PUT") throw new TypeError("Failed to fetch");
+    };
+    expect((await phone.join()).error).not.toBeNull();
+    delete phone.line.before;
+    await phone.sync.syncNow();
+    expect(await said(phone)).toBe(true);
+  });
+
+  it("is not said with a profile there, nor while a file of the account waits", async () => {
+    const { files, device } = account();
+    const computer = await device();
+    await computer.save(ANKI);
+    await computer.start();
+    const path = [...files.keys()].find((k) => /\/[0-9A-Z]{26}\.kev$/.test(k))!;
+    const whole = files.get(path)!;
+    files.set(path, whole.slice(0, 40));
+    const phone = await device();
+    await phone.join();
+    expect(await said(phone)).toBeUndefined();
+    files.set(path, whole);
+    await phone.sync.syncNow();
+    expect(await phone.profile()).toEqual(ANKI);
+    expect(await said(phone)).toBeUndefined();
+  });
+});
+
 describe("a deck file imported while the join comes through (S67)", () => {
   it.each(["during the import", "between opening the file and Import"] as const)(
     "%s: the computer's words stay in Anki and the cards are kept",

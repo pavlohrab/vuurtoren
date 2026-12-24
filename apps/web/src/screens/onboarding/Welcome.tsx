@@ -156,6 +156,18 @@ export function Welcome() {
   )
     setDraft({ step: nextStep(draft.step, facts) });
 
+  /** The first question without an answer, for a person whose account has none either. */
+  const firstOpen = (): StepId => {
+    if (draft.usesAnki === null) return "uses";
+    let step = nextStep("uses", facts);
+    if (step === "level" && draft.level) step = nextStep(step, facts);
+    if (step === "minutes" && draft.minutes) step = nextStep(step, facts);
+    return step;
+  };
+  // The questions were passed over before the first sync said that the account has no answers.
+  if (sync.data?.noProfile && !draft.level && ["phone", "ready"].includes(draft.step))
+    setDraft({ step: firstOpen() });
+
   const finish = () => writeDraft(null);
   // The deck file is in, or not: what it brought says which pages follow.
   const [leaving, setLeaving] = useState(false);
@@ -384,7 +396,7 @@ export function Welcome() {
   useBackClose(showBack, stepBack);
   const joinOther = () => {
     // A computer that synced before this visit has joined already. The mark is for a join here.
-    if (place && !sync.data?.began && !phone) go("ready");
+    if (place && !sync.data?.began && !sync.data?.noProfile && !phone) go("ready");
     else setDraft({ otherDevice: true, step: "join" });
   };
 
@@ -445,8 +457,8 @@ export function Welcome() {
             ) : draft.step === "join" ? (
               <Join
                 {...step}
-                // Sync that began here has no answers: the first question was not asked yet.
-                next={() => (joinedData ? next() : go("uses"))}
+                // Sync that began here, or data without a profile, has no answers.
+                next={() => (joinedData ? next() : go(firstOpen()))}
                 joined={!!place}
               />
             ) : draft.step === "server" ? (

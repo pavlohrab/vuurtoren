@@ -15,6 +15,7 @@ export function MinutesStep({ draft, set, next }: StepProps) {
   const save = useMutation({
     mutationFn: () => services.saveSettings({ minutesPerDay: minutes }),
     onSuccess: async () => {
+      set({ minutes });
       await qc.invalidateQueries({ queryKey: ["settings"] });
       next();
     },

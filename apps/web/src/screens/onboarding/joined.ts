@@ -19,10 +19,11 @@ export interface Visitor {
 /**
  * Joined in this visit: the data of another device is here. A computer can only join by the way of
  * the other device, so one that syncs without it did so before and may choose its decks. A device
- * that began the sync itself (`began`) did not join, nor did a phone that is alone there.
+ * that began the sync itself (`began`) did not join, nor did a phone that is alone there. Where the
+ * others have no profile (`noProfile`), nobody has answered yet: the questions are for this person.
  */
 export function joinedHere(s: SyncStatus | undefined, { phone, otherDevice }: Visitor): boolean {
-  if (!s?.place || s.began) return false;
+  if (!s?.place || s.began || s.noProfile) return false;
   if (otherDevice) return true;
   return phone && !(!!s.last && s.devices.length === 1 && s.devices[0]!.self);
 }
