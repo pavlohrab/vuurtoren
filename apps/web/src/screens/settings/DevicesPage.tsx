@@ -135,6 +135,14 @@ export function DevicesPage({
         ?.focus();
     before.current = own;
   }, [own]);
+  // Connected on this page itself, on a computer: the form with the focus is gone.
+  const joinsBefore = useRef(true);
+  useEffect(() => {
+    if (!status) return;
+    if (joins && !joinsBefore.current && !own && document.activeElement === document.body)
+      page.current?.querySelector<HTMLElement>(".dev-join button")?.focus();
+    joinsBefore.current = joins;
+  }, [status, joins, own]);
   return (
     <>
       {own === "key" ? (

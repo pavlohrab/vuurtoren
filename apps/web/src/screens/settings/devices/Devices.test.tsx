@@ -337,6 +337,8 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(
       await screen.findByText("This device is connected to vuurtoren.example.org."),
     ).toBeVisible();
+    // The form is gone, so the focus goes to the first way on.
+    expect(document.activeElement).toBe(document.querySelector(".dev-join button"));
     await openJoin(user);
     expect(screen.getByRole("heading", { name: "Join your synced data" })).toBeVisible();
     expect(screen.queryByLabelText("Link or server address")).toBeNull();
