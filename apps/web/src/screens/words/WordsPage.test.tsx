@@ -224,4 +224,37 @@ describe("Words, the new page", () => {
     );
     expect(screen.queryByText(/You study your cards in Anki/)).toBeNull();
   });
+
+  const onPhone = async (state: "not-running" | "connected", deck: string) => {
+    platform.kind = "android";
+    const asked = vi.fn(async () => ({ connected: state === "connected", state }));
+    setup(
+      PAGE,
+      {
+        ankiStatus: asked as unknown as AppServices["ankiStatus"],
+        nativeDecks: (async () => [
+          { total: 500, name: deck },
+        ]) as unknown as AppServices["nativeDecks"],
+      },
+      false,
+    );
+    await screen.findByText(/^You study your cards in Anki/, {}, { timeout: 8000 });
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(screen.queryByText(/^Your words are in Anki on your computer/)).toBeNull();
+  };
+
+  it("text 32 is not said to a person who saved no word: the starter words are not saved", async () => {
+    await onPhone("not-running", "Vuurtoren · Woorden 1–500");
+  });
+
+  it("text 32 is not said while the phone reaches Anki", async () => {
+    await onPhone("connected", "Reading");
+  });
+
+  it("Review's number counts the cards that wait for another try", async () => {
+    setup(PAGE, {
+      reviewOverview: async () => ({ native: true, due: 2, fresh: 0, waiting: 3 }),
+    });
+    expect(await row(/^Review 5 cards$/)).toBeVisible();
+  });
 });

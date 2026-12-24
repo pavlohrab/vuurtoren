@@ -4,6 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { starterLevelOf } from "@app/anki";
 import { useState } from "react";
 import { Meter, NoticeLine, PageHead, RowLink, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { currentDevice } from "../../platform/index.js";
@@ -81,7 +82,8 @@ export function WordsPage() {
     queryKey: ["words", "kept-on-phone"],
     queryFn: async () =>
       (await services.ankiStatus()).state === "not-running" &&
-      (await services.nativeDecks()).some((d) => d.total > 0),
+      // The starter words are cards too, and no one saved them.
+      (await services.nativeDecks()).some((d) => d.total > 0 && starterLevelOf(d.name) === null),
     enabled: known && !native && currentDevice().kind === "android",
   });
 
