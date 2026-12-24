@@ -489,7 +489,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const p = s.press;
     s.press = null;
-    opts.current.el?.removeAttribute("data-drag");
+    for (const mark of ["data-drag", "data-held"]) opts.current.el?.removeAttribute(mark);
     return p;
   };
   const lost = () => {
@@ -624,6 +624,8 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           target: e.target,
         };
         s.press = p;
+        // Its layers are there before the first move (sheet.css).
+        if (p.free) el.setAttribute("data-held", "");
         s.tracker.reset();
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         // On the pressed element, so that its click stays its own.

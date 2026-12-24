@@ -296,3 +296,19 @@ describe("the page's edge", () => {
       expect(read(f), f).not.toMatch(/36px 40px/);
   });
 });
+
+// A word card that moves changes attributes on the page. Each rule here made the browser work out
+// the style of every word of the text again for that, and the card stuttered.
+describe("a change outside the text leaves its words alone", () => {
+  it.each(CSS_FILES)("%s", (f) => {
+    for (const { selector, body } of cssRules(read(f))) {
+      expect(selector, "a :has() over the words").not.toMatch(
+        /:has\((?:[^()]|\([^()]*\))*\)\)?\s+\.k-tok/,
+      );
+      if (/:has\([^)]*\.k-sheet[^)]*\)$/.test(selector.trim()))
+        expect(body, `${selector} sets a value that every word inherits`).not.toMatch(
+          /--[\w-]+\s*:/,
+        );
+    }
+  });
+});
