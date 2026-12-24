@@ -88,6 +88,42 @@ test("Start lesson can be pressed while it plays", async ({ page }) => {
   await expect(page).toHaveURL(/\/lesson/);
 });
 
+/** A real press where the button is, without Playwright's wait until it takes one. */
+for (const touch of [false, true])
+  for (const [name, day] of [
+    ["Start lesson", "walk"],
+    ["Learn 10 more new words", "walkend"],
+  ] as const)
+    test.describe(`a ${touch ? "touch" : "mouse"} press on ${name}`, () => {
+      test.use({ viewport: { width: 412, height: 915 }, hasTouch: touch });
+      for (const ms of [0, 20, 60, 120])
+        test(`${ms} ms after Today came back opens one lesson`, async ({ page }) => {
+          await page.goto(`/?demo&day=${day}`);
+          await lesson(page);
+          const at = page.evaluate(
+            (name) =>
+              new Promise<{ x: number; y: number }>((done) => {
+                const look = () => {
+                  const el = [...document.querySelectorAll(".td-plate .td-act :is(a, button)")].find(
+                    (e) => e.textContent?.startsWith(name),
+                  );
+                  if (!el) return void requestAnimationFrame(look);
+                  const r = el.getBoundingClientRect();
+                  done({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+                };
+                look();
+              }),
+            name,
+          );
+          await back(page).click();
+          const { x, y } = await at;
+          await page.waitForTimeout(ms);
+          if (touch) await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+          await expect(page).toHaveURL(/\/lesson/);
+        });
+    });
+
 test("a tap ends it in its last state", async ({ page }) => {
   await page.goto("/?demo&day=walklit");
   await lesson(page);
