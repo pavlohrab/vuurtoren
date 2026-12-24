@@ -307,6 +307,33 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     move(m, scene);
   }
 
+  /**
+   * The finished logo of a first start stands where the loading screen has it, to the pixel. A
+   * scaled drawing is put on the screen a fraction of a pixel beside a laid out one, so until it
+   * moves it is laid out in the same way.
+   */
+  function placeTower(x: number, y: number, scale: number): void {
+    const { cur, places, step } = story;
+    const logo = places?.[0];
+    const laid =
+      o.start === "drawn" &&
+      step <= 1 &&
+      !!logo &&
+      cur.lx === logo.lx &&
+      cur.ly === logo.ly &&
+      cur.z === logo.z;
+    const s = tower.style;
+    // A layout engine counts in 1/64 of a pixel and cuts off the rest.
+    const cut = (v: number) => Math.floor(v * 64 + 1e-6) / 64;
+    const high = cut(540 * scale);
+    const wide = cut((high * 40) / 72);
+    s.left = laid ? `${cut(x + 150 * scale - wide / 2)}px` : "";
+    s.top = laid ? `${cut(y)}px` : "";
+    s.width = laid ? `${wide}px` : "";
+    s.height = laid ? `${high}px` : "";
+    s.transform = laid ? "none" : `translate3d(${x}px,${y}px,0) scale(${scale})`;
+  }
+
   /** The drawings above the canvas follow the same camera. */
   function move(m: Moment, { corner }: Scene): void {
     const { W, H, wide, safeTop } = view;
@@ -340,7 +367,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       dayText.style.clipPath = `circle(${day * m.reach}px at ${cur.lx - textLeft}px ${cur.ly - textTop}px)`;
     }
 
-    tower.style.transform = `translate3d(${cur.lx - 150 * scale}px,${cur.ly - LAMP * U}px,0) scale(${scale})`;
+    placeTower(cur.lx - 150 * scale, cur.ly - LAMP * U, scale);
     night.style.opacity = String(Math.min(m.night, 1 - clamp(day * 5)));
     const glowSize = (15 + 60 * front * (H / 500)) * U;
     halo.style.transform = `translate3d(${cur.lx}px,${cur.ly}px,0) scale(${glowSize / 100})`;

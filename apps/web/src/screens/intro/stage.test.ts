@@ -170,6 +170,31 @@ afterEach(() => {
   Reflect.deleteProperty(document, "fonts");
 });
 
+describe("the finished logo of a first start", () => {
+  it("is laid out as the loading screen lays it, and scaled once it moves", async () => {
+    await openAt(0);
+    // 36 % of 892 high, its foot at 60 %, in the middle of 412. A layout engine cuts each of
+    // these to 1/64 of a pixel: the numbers are the loading screen's box in Chromium.
+    const style = tower().style;
+    expect(style.transform).toBe("none");
+    expect([style.left, style.top, style.width, style.height]).toEqual([
+      "116.797px",
+      "216.297px",
+      "178.391px",
+      "321.109px",
+    ]);
+    stage.next();
+    frame(100);
+    expect(style.transform).toContain("scale(");
+    expect([style.left, style.top, style.width, style.height]).toEqual(["", "", "", ""]);
+  });
+
+  it("is only scaled when the lines draw themselves", async () => {
+    await openAt(0, { start: "draw" });
+    expect(tower().style.transform).toContain("scale(");
+  });
+});
+
 describe("taps", () => {
   it("a double tap counts once", async () => {
     await openAt(1);

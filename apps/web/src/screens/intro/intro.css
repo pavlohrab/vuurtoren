@@ -173,6 +173,10 @@
   position: absolute;
   inset: 0;
   display: block;
+  /* The box is not always 300 x 540 (stage.ts, placeTower). */
+  width: 100%;
+  height: 100%;
+  max-width: none;
   overflow: visible;
 }
 .intro .tw-n {
