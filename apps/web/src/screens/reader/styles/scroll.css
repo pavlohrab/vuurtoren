@@ -28,6 +28,14 @@
   /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */
   padding: var(--scroll-fade, 12px) var(--scroll-side, 32px) 0;
 }
+/* Every word's box is as tall as that of a word to learn, which has 1px for its line (styles.css).
+   ScrollFlow reads the first line from these boxes: with one taller box, a word in the middle of a
+   line that had just left was the first word, and the text opened on another one. */
+:where(.scroll-flow) .k-tok:where(:not(.k-tok--spot)) {
+  --under: 1px;
+  padding-bottom: 1px;
+  margin-bottom: -1px;
+}
 /* The end card sits in the text's column, as the book's finish screen does. */
 .scroll-flow .page-end,
 .scroll-flow .reader-story-credit {
