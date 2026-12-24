@@ -221,7 +221,7 @@ export const compare = (id, here) => {
 };
 
 /* "Where it is going" stands on About. The route: the app's strip, drawn wide.
-   Next is the check at each level, planned for 0.5.1. */
+   Next is the check at each level. */
 const coast = (() => {
   let wv = "";
   for (let r = 0; r < 4; r++) {
