@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OutlineRow } from "../../services/courseTypes.js";
-import { addUnit, outlineProblem, withIds } from "./outlineRows.js";
+import { addUnit, draftOf, keepDraft, outlineProblem, withIds } from "./outlineRows.js";
 
 const row = (from: number, to: number): OutlineRow => ({
   title: `P${from}`,
@@ -42,5 +42,14 @@ describe("addUnit", () => {
   it("without a free page it says so at the field", () => {
     const { rows } = addUnit(withIds([row(1, 40)]), 40);
     expect(outlineProblem(rows, 40)).toMatchObject({ row: 1, end: 1 });
+  });
+});
+
+describe("draftOf", () => {
+  it("is nothing when a change was taken back", () => {
+    const stored = [row(1, 9), row(10, 20)];
+    keepDraft("c", stored, withIds(stored));
+    expect(draftOf("c", stored)).toBeNull();
+    keepDraft("c", stored, null);
   });
 });

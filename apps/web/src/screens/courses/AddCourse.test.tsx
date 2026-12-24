@@ -402,4 +402,34 @@ describe("Edit outline", () => {
     expect(await screen.findByText("The course is ready.")).toBeVisible();
     expect(mapDecks).toHaveBeenCalledWith("demo-course", { 1: ["Mijn deck"], 2: [] });
   });
+
+  it("a kept change that comes back says so and can be left for the stored outline", async () => {
+    const line = "These are the changes you have not saved yet.";
+    const back = { name: "Go back to the saved outline" };
+    const { user, history } = outline();
+    await screen.findByRole("region", { name: "Pages of the book" });
+    await menu(user, 2, /^Remove/);
+    // Changes of this visit are no news.
+    expect(screen.queryByText(line)).toBeNull();
+
+    const again = async () => {
+      act(() => history.push("/courses"));
+      await screen.findByRole("heading", { level: 1, name: /Courses/ });
+      act(() => history.push("/courses/demo-course/edit"));
+      await screen.findByRole("region", { name: "Pages of the book" });
+    };
+    await again();
+    expect(titles()).toEqual(["Kennismaken", "Wonen"]);
+    // In a status that was there before the line, so it is read once.
+    expect(screen.getByText(line).closest('[role="status"]')).not.toBeNull();
+    await user.click(screen.getByRole("button", back));
+    expect(titles()).toEqual(["Kennismaken", "Familie", "Wonen"]);
+    expect(screen.getByLabelText("Title of unit 1")).toHaveFocus();
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByRole("button", back)).toBeNull();
+
+    await again();
+    expect(titles()).toEqual(["Kennismaken", "Familie", "Wonen"]);
+    expect(screen.queryByText(line)).toBeNull();
+  });
 });

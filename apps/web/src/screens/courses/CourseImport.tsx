@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { wordsHere } from "@app/core";
 import { Button, Chip, PageHead, Select } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -62,6 +63,8 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
   // The outline as it is stored, which a draft is kept beside.
   const base = useRef<OutlineRow[]>([]);
   const [saving, setSaving] = useState(false);
+  // The rows are unsaved changes from an earlier visit.
+  const [restored, setRestored] = useState(false);
   const [mapping, setMapping] = useState<DeckMapping | null>(null);
   const [chosen, setChosen] = useState<Record<number, string[]>>({});
   const [pages, setPages] = useState<PagePreview[] | undefined>(undefined);
@@ -106,7 +109,18 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
   const openOutline = (id: string, stored: OutlineRow[]) => {
     base.current = stored;
-    setRows(withIds(draftOf(id, stored) ?? stored));
+    const draft = draftOf(id, stored);
+    setRestored(draft !== null);
+    setRows(withIds(draft ?? stored));
+  };
+  const toStored = () => {
+    if (!courseId) return;
+    keepDraft(courseId, base.current, null);
+    flushSync(() => {
+      setRestored(false);
+      setRows(withIds(base.current));
+    });
+    page.current?.querySelector<HTMLElement>(".cs-ol-title input")?.focus();
   };
   const editRows = (next: EditRow[]) => {
     setRows(next);
@@ -177,6 +191,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       if (units(outline) !== units(base.current)) forgetUnit(courseId);
       base.current = outline;
       keepDraft(courseId, outline, null);
+      setRestored(false);
       const m = await services.deckMapping(courseId);
       // Words in Vuurtoren: nothing is asked, and only what was mapped before is stored.
       const here = wordsHere(await services.languageProfile());
@@ -282,6 +297,17 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       {step === "outline" ? (
         <>
           {existing ? null : <p className="page-lede">{lede}</p>}
+          <div className="cs-restored">
+            {/* There before its line, so that the line is read when it comes. */}
+            <p className="cs-note" role="status">
+              {restored ? "These are the changes you have not saved yet." : null}
+            </p>
+            {restored ? (
+              <Button variant="ghost" size="sm" onClick={toStored}>
+                Go back to the saved outline
+              </Button>
+            ) : null}
+          </div>
           <OutlineEditor
             rows={rows}
             onChange={editRows}

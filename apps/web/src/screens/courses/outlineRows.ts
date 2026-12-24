@@ -95,7 +95,9 @@ export function draftOf(courseId: string, base: readonly OutlineRow[]): OutlineR
     const raw = sessionStorage.getItem(key(courseId));
     if (!raw) return null;
     const draft = JSON.parse(raw) as { base: string; rows: OutlineRow[] };
-    return draft.base === stored(base) ? draft.rows : null;
+    const at = stored(base);
+    // A change that was typed and taken back again is none.
+    return draft.base === at && stored(draft.rows) !== at ? draft.rows : null;
   } catch {
     // storage blocked or an unreadable draft: the stored outline
     return null;

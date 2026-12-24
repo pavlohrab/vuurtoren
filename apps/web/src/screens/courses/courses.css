@@ -628,6 +628,18 @@
 }
 
 /* ---------- Edit outline ---------- */
+.cs-restored {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+.cs-restored p {
+  margin: 0;
+}
+.cs-restored:has(button) {
+  margin-bottom: 14px;
+}
 .cs-ol {
   container-type: inline-size;
 }
