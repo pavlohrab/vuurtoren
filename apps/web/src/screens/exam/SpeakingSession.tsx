@@ -190,6 +190,8 @@ function PromptRunner({
   const rec = useRef<Recording | null>(null);
   const clock = useExamClock(prompt.seconds * 1000, phase === "answering", () => void stop());
 
+  /** Start was pressed: a second press would open a second microphone. */
+  const asked = useRef(false);
   const gone = useRef(false);
   useEffect(() => {
     gone.current = false;
@@ -200,6 +202,8 @@ function PromptRunner({
   }, []);
 
   async function start() {
+    if (asked.current) return;
+    asked.current = true;
     setMicError(null);
     if (record) {
       try {
