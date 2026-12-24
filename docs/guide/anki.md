@@ -13,10 +13,11 @@ first start, use a deck file, as described below. Your decks come in with their 
 from then on you review in Vuurtoren. Nothing changes in Anki itself.
 
 The Dutch words in your decks become Vuurtoren words. If a word is there twice, you get one card with
-the reviews of both. Your own meanings, sentences and pictures are saved with it, but Vuurtoren
-doesn't show all of them yet. Sentence and cloze cards stay as they are. On a phone that is not
-connected to your computer or your own server, some rarer words also stay as they were in Anki. They
-become Vuurtoren words at a later start of the app, once the phone is connected.
+the reviews of both. Your own meanings, sentences and pictures are saved with it. When you open the
+word, your sentences are on the **Sentence** tab, and your meanings and notes are under **Your
+card**. Sentence and cloze cards stay as they are. On a phone that is not connected to your computer
+or your own server, some rarer words also stay as they were in Anki. They become Vuurtoren words at
+a later start of the app, once the phone is connected.
 
 You can also use a deck file, on the computer and on the phone. Export the deck from Anki as `.apkg`
 (or the whole collection as `.colpkg`), then open **Settings → Cards and new words → Import a deck
