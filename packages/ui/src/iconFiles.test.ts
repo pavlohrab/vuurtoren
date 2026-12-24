@@ -69,6 +69,9 @@ const SIZES: [string, number, number][] = [
   ["apps/web/public/icon-512.png", 512, 6],
   ["apps/web/public/icon-maskable-512.png", 512, 2],
   ["apps/web/public/apple-touch-icon.png", 180, 2],
+  ["site/favicon-16.png", 16, 6],
+  ["site/favicon-32.png", 32, 6],
+  ["site/apple-touch-icon.png", 180, 2],
   ["apps/desktop/src-tauri/icons/32x32.png", 32, 6],
   ["apps/desktop/src-tauri/icons/128x128.png", 128, 6],
   ["apps/desktop/src-tauri/icons/128x128@2x.png", 256, 6],
@@ -89,12 +92,10 @@ describe("the icon files", () => {
   });
 
   it("nothing is missing", () => {
-    const names = git("ls-files").filter(
-      (f) =>
-        !f.startsWith("site/") &&
-        /(^|\/)(icon|favicon|apple-touch|logo-|ic_launcher|\d+x\d+)[^/]*\.(png|svg|ico|icns)$/.test(
-          f,
-        ),
+    const names = git("ls-files").filter((f) =>
+      /(^|\/)(icon|favicon|apple-touch|logo-|ic_launcher|\d+x\d+)[^/]*\.(png|svg|ico|icns)$/.test(
+        f,
+      ),
     );
     expect(names.filter((f) => !(f in made().files))).toEqual([]);
   });
@@ -105,9 +106,7 @@ describe("the icon files", () => {
 
   it("the old drawing is gone", () => {
     for (const old of ["M9 24h14l3.5 33h-21z", 'x="44.5" y="36"', "#3DDC84"])
-      expect(
-        git("grep", "-lF", old, "--", ":!site", ":!packages/ui/src/iconFiles.test.ts"),
-      ).toEqual([]);
+      expect(git("grep", "-lF", old, "--", ":!packages/ui/src/iconFiles.test.ts")).toEqual([]);
   });
 
   it("the tower is inside Android's safe zone and the maskable one", () => {
