@@ -178,3 +178,7 @@
   padding-top: 0;
   border-top: 0;
 }
+/* Under Advanced the other places are a part of their own, above the language server. */
+.settings-stack > :is(.dev-connect, .stack):has(~ [data-setting="nlpUrl"]) {
+  margin-bottom: 16px;
+}
