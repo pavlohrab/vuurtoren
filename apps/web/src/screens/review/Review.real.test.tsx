@@ -40,6 +40,7 @@ async function review(n: number) {
   /** With `on`, each save waits for `next`, the oldest first; `next(true)` makes it fail. */
   const slow = {
     on: false,
+    undoFails: false,
     waiting: [] as ((fail: boolean) => void)[],
     async next(fail = false) {
       await waitFor(() => expect(slow.waiting.length).toBeGreaterThan(0));
@@ -50,14 +51,17 @@ async function review(n: number) {
     ...createMockServices({ latencyMs: 0, synced: true, native: true }),
     reviewOverview: real.reviewOverview,
     reviewQueue: real.reviewQueue,
-    undoReview: real.undoReview,
+    undoReview: async (...args) => {
+      if (slow.undoFails) throw new Error("");
+      return real.undoReview(...args);
+    },
     lastReview: real.lastReview,
     moreDueCards: real.moreDueCards,
-    answerReview: async (cardId, rating, ms, at) => {
+    answerReview: async (cardId, rating, ms, at, seen) => {
       answered.push(cardId);
       if (slow.on && (await new Promise<boolean>((go) => slow.waiting.push(go))))
         throw new Error("");
-      return real.answerReview(cardId, rating, ms, at);
+      return real.answerReview(cardId, rating, ms, at, seen);
     },
   };
   const open = (path = "/review") => {
@@ -338,5 +342,132 @@ describe("Fast answers, while the last ones are still being saved", () => {
     for (let i = 0; i < 10; i++) await run.slow.next();
     expect(await screen.findByText(/^20 answers this session\./)).toBeVisible();
     expect((await stored(run)).slice(10).map((a) => a.word)).toEqual(words);
+  }, 60_000);
+});
+
+/** The card on screen is answered on another device, and its events are here. */
+async function elsewhere({ kit }: Run): Promise<string> {
+  const shown = shownWord()!;
+  vi.setSystemTime(Date.now() + 5_000);
+  const real = kit.services as unknown as AppServices;
+  await real.answerReview(100 + Number(shown.slice(4)), 3, 1000);
+  return shown;
+}
+/** The app comes to the foreground: the queue is read again. */
+const reading = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+const finger = (kind: "pointerDown" | "pointerUp") =>
+  fireEvent[kind](document.querySelector<HTMLElement>(".review-card")!, {
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    clientX: 100,
+    clientY: 300,
+    buttons: kind === "pointerUp" ? 0 : 1,
+  });
+const rates = () => screen.getAllByRole("button", { name: /Again|Hard|Good|Easy/ });
+
+describe("A card that another device has answered", () => {
+  it("goes with the next reading when it is not turned", async () => {
+    const run = await review(5);
+    await front();
+    const word = await elsewhere(run);
+    await reading();
+    await waitFor(() => expect(shownWord()).not.toBe(word));
+    await waitFor(() => expect(counts()).toMatch(/^4 cards to go/));
+  }, 60_000);
+
+  it("stays under a finger, and goes when the finger lets go", async () => {
+    const run = await review(5);
+    await front();
+    finger("pointerDown");
+    const word = await elsewhere(run);
+    await reading();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(shownWord()).toBe(word);
+    finger("pointerUp");
+    await waitFor(() => expect(shownWord()).not.toBe(word));
+  }, 60_000);
+
+  it.each(["before", "after"])(
+    "stores no second answer when turned, read %s the press",
+    async (when) => {
+      const run = await review(5);
+      await front();
+      fireEvent.keyDown(window, { key: " " });
+      const word = await elsewhere(run);
+      if (when === "before") {
+        await reading();
+        await new Promise((r) => setTimeout(r, 300));
+        expect(shownWord()).toBe(word);
+      }
+      fireEvent.keyDown(window, { key: "1" });
+      await waitFor(() => expect(shownWord()).not.toBe(word));
+      await waitFor(() => expect(counts()).toMatch(/^4 cards to go/));
+      expect((await stored(run)).map((a) => [a.word, a.rating])).toEqual([[word, 3]]);
+      const next = key(3);
+      await waitFor(async () =>
+        expect((await stored(run)).map((a) => a.word)).toEqual([word, next]),
+      );
+    },
+    60_000,
+  );
+});
+
+describe("What is said when a save fails or takes long", () => {
+  it.each([
+    ["answer", "The answer could not be saved."],
+    ["undo", "The answer could not be taken back."],
+  ])(
+    "an %s that fails after Review was left is said in a toast",
+    async (what, sentence) => {
+      const run = await review(5);
+      await front();
+      run.slow.on = true;
+      run.slow.undoFails = true;
+      key(3);
+      if (what === "undo") undoKey();
+      fireEvent.click(screen.getByRole("button", { name: "Close Review" }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: /Show answer/ })).toBeNull());
+      await run.slow.next(what === "answer");
+      expect(await screen.findByText(new RegExp(`^${sentence}`))).toBeVisible();
+    },
+    60_000,
+  );
+
+  it("the answer buttons are off while an undo takes long, and back with the card", async () => {
+    const run = await review(5);
+    await front();
+    run.slow.on = true;
+    const word = key(3);
+    fireEvent.keyDown(window, { key: " " });
+    undoKey();
+    for (const b of rates()) expect(b).not.toHaveAttribute("aria-disabled");
+    await waitFor(() => {
+      for (const b of rates()) expect(b).toHaveAttribute("aria-disabled", "true");
+    });
+    await run.slow.next();
+    await waitFor(() => expect(shownWord()).toBe(word));
+    fireEvent.keyDown(window, { key: " " });
+    for (const b of rates()) expect(b).not.toHaveAttribute("aria-disabled");
+  }, 60_000);
+
+  it("a failed undo leaves the end page, and Try again takes the answer back", async () => {
+    const run = await review(1);
+    const n = Number(/^\d+/.exec((await front(), counts()!))![0]);
+    for (let i = 0; i < n; i++) {
+      await front();
+      key(3);
+    }
+    await screen.findByRole("heading", { name: "Done for today" });
+    run.slow.undoFails = true;
+    const last = word(run.answered.at(-1)!);
+    fireEvent.click(await screen.findByRole("button", { name: /Undo/ }));
+    expect(await screen.findByText(/^The answer could not be taken back\./)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(screen.queryByText("The review could not be saved.")).toBeNull();
+    run.slow.undoFails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(shownWord()).toBe(last));
+    expect(screen.queryByText(/^The answer could not be taken back/)).toBeNull();
   }, 60_000);
 });

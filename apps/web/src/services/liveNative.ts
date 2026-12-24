@@ -251,6 +251,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       stripTags(fields[vocab.word] ?? "") !== "";
     const out: ReviewCard = {
       cardId: card.id,
+      ...(card.schedule ? { lastReview: card.schedule.lastReview } : {}),
       deck: card.deck,
       ...(v.origin !== "vuurtoren" ? { fromAnki: true } : {}),
       isNew: !card.schedule,
@@ -720,12 +721,15 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return { ...q, cards };
     },
 
-    async answerReview(shownId, rating, durationMs, answeredAt) {
+    async answerReview(shownId, rating, durationMs, answeredAt, seen) {
       const lang = await deps.lang();
       // A merge that came in while the card was open: the answer is for the card that stayed.
       const cardId = await repo.nativeCardNow(lang, shownId);
       const v = await repo.nativeCard(lang, cardId);
       if (!v) throw new Error("This card no longer exists.");
+      // Not for a merged card: the one that stayed has its own answers.
+      if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
+        return { reviewId: "", elsewhere: true };
       const at = answeredAt ?? now();
       const prev = v.card.schedule;
       let schedule = answerCard(prev, rating, at, {
