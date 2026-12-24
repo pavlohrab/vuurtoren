@@ -122,6 +122,38 @@ describe("moveToAnki", () => {
     expect(col.revlog).toHaveLength(1);
   });
 
+  it("gives the word's field only the word, and what a note keeps beside it the others", async () => {
+    const c = collection();
+    const { col, client } = anki();
+    const type: NativeNotetype = {
+      ...IMPORTED,
+      id: "anki:7",
+      fields: ["Betekenis", "Notitie", "Woord"],
+    };
+    c.notetypes.push(type);
+    c.notes[2] = {
+      id: 103,
+      notetypeId: "anki:7",
+      fields: ["my shed", "", "schuurtje"],
+      tags: [],
+      key: "schuurtje",
+      more: {
+        glosses: ["small shed"],
+        sentences: [{ text: "Ons schuurtje.", translation: "Our shed." }],
+        fields: ["van oma"],
+      },
+    };
+    await moveToAnki(client, { ...c, withHistory: false });
+    const moved = [...col.notes.values()].find((n) => n.deck === "Opmaat")!;
+    expect(moved.fields).toEqual({
+      Word: "schuurtje",
+      Gloss: "my shed",
+      Sentence: "Ons schuurtje.",
+      SentenceTranslation: "Our shed.",
+      Source: "small shed<br>van oma",
+    });
+  });
+
   it("with history: exact intervals and the answers Anki does not have yet", async () => {
     const c = collection();
     const { col, client } = anki();

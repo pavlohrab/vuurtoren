@@ -12,6 +12,7 @@ import {
   answerCard,
 } from "@app/core";
 import { VUURTOREN_NOTETYPE } from "../native.js";
+import { buildNativeImport } from "./convert.js";
 import { type OpenSqlite, readAnkiPackage } from "./read.js";
 import { type CreateSqlite, VUURTOREN_NOTETYPE_ANKI_ID, writeAnkiPackage } from "./write.js";
 
@@ -185,6 +186,47 @@ describe("writeAnkiPackage", () => {
     const note = (await readAnkiPackage(bytes, open)).notes.find((n) => n.id === 102)!;
     expect(note.fields[2]).toBe("Mijn huis.<br>Het huis is groot.");
   });
+
+  it.each([
+    [
+      ["Betekenis", "Woord"],
+      ["my shed", "schuurtje"],
+    ],
+    [
+      ["Zin", "Betekenis", "Woord"],
+      ["Mijn schuurtje.", "my shed", "schuurtje"],
+    ],
+    [["Woord"], ["schuurtje"]],
+  ])(
+    "a word has the same key after its file comes in elsewhere, fields %j",
+    async (names, fields) => {
+      const inp = input();
+      const type = {
+        ...VUURTOREN_NOTETYPE,
+        id: "anki:77",
+        name: "Mine",
+        fields: names,
+        vocab: { word: "Woord", ...(names.length > 1 ? { gloss: "Betekenis" } : {}) },
+      };
+      inp.notetypes.push(type);
+      Object.assign(inp.notes[1]!, {
+        notetypeId: type.id,
+        fields,
+        key: "schuurtje",
+        more: { glosses: ["small shed"], sentences: [{ text: "Ons schuurtje." }], fields: ["oma"] },
+      });
+      const { bytes } = await writeAnkiPackage(inp, create);
+      const col = await readAnkiPackage(bytes, open);
+      const { events } = await buildNativeImport(
+        col,
+        col.decks.map((d) => d.name),
+        { lang: "nl", origin: "apkg" },
+      );
+      const note = events.flatMap((e) => e.notes).find((n) => n.id === 102)!;
+      expect(note.key).toBe("schuurtje");
+      expect(note.fields[names.indexOf("Woord")]).toBe("schuurtje");
+    },
+  );
 
   it("keeps the FSRS memory in the card's data and the parameters in the deck preset", async () => {
     const inp = input();

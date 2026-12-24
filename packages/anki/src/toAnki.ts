@@ -20,7 +20,8 @@ import {
 import { revlogRows } from "./apkg/write.js";
 import type { AnkiConnectClient } from "./client.js";
 import { fieldsWithMore } from "./convert.js";
-import { NOTE_TYPE, ensureNoteType } from "./note.js";
+import { VUURTOREN_NOTETYPE } from "./native.js";
+import { NOTE_FIELDS, NOTE_TYPE, ensureNoteType } from "./note.js";
 
 const DAY_MS = 86_400_000;
 const BATCH = 100;
@@ -62,21 +63,21 @@ export function wordFields(
   type: NativeNotetype | undefined,
 ): Record<string, string> | null {
   if (!type) return null;
-  const fields = fieldsWithMore(note, type);
+  const named = (names: readonly string[], fields: readonly string[]) =>
+    Object.fromEntries(names.map((f, i) => [f, fields[i] ?? ""]));
+  if (type.id === VUURTOREN_NOTETYPE.id) return named(type.fields, fieldsWithMore(note, type));
   const field = (name: string | undefined) =>
-    name === undefined ? "" : (fields[type.fields.indexOf(name)] ?? "");
-  if (type.id === "vuurtoren-word") {
-    return Object.fromEntries(type.fields.map((f, i) => [f, fields[i] ?? ""]));
-  }
+    name === undefined ? "" : (note.fields[type.fields.indexOf(name)] ?? "");
   const v = type.vocab;
   if (!v || !strip(field(v.word))) return null;
-  return {
-    Word: field(v.word),
-    Gloss: field(v.gloss) || (note.gloss ?? ""),
-    Sentence: field(v.sentence),
-    SentenceTranslation: field(v.sentenceTranslation),
-    Source: "",
-  };
+  const fields = [
+    field(v.word),
+    field(v.gloss) || (note.gloss ?? ""),
+    field(v.sentence),
+    field(v.sentenceTranslation),
+  ];
+  // What the note keeps beside them goes where Vuurtoren's own words have it.
+  return named(NOTE_FIELDS, fieldsWithMore({ ...note, fields }, VUURTOREN_NOTETYPE));
 }
 
 /** The card a moved note's single Anki card stands for: its most advanced native card. */

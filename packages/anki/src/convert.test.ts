@@ -4,6 +4,7 @@ import {
   RARER_DECK,
   convertWordNote,
   convertedPosition,
+  fieldsWithMore,
   keyOfMeaning,
   picturesOf,
   rarerGroupOf,
@@ -230,5 +231,58 @@ describe("Anki words to Vuurtoren words", () => {
     // It is no rare word: the list of rarer words has it under no frequency.
     expect(c!.note.zipf).toBeUndefined();
     expect(c!.position).toBeGreaterThan(10_000);
+  });
+});
+
+describe("fieldsWithMore", () => {
+  const more = {
+    glosses: ["small shed"],
+    sentences: [{ text: "Ons schuurtje.", translation: "Our shed." }],
+    pictures: ['<img src="a.jpg">'],
+    fields: ["van oma"],
+  };
+  const written = (names: string[], fields: string[], vocab?: NativeNotetype["vocab"]) => {
+    const type: NativeNotetype = { ...BASIC, fields: names };
+    if (vocab) type.vocab = vocab;
+    else delete type.vocab;
+    return fieldsWithMore({ ...note(1, fields, "schuurtje"), more }, type);
+  };
+
+  it("leaves the word's field alone, wherever it stands", () => {
+    const roles = { word: "Woord", gloss: "Betekenis" };
+    const all = 'my shed<br>Ons schuurtje.<br>Our shed.<br>small shed<br>van oma <img src="a.jpg">';
+    expect(written(["Betekenis", "Woord"], ["my shed", "schuurtje"], roles)).toEqual([
+      all,
+      "schuurtje",
+    ]);
+    expect(written(["Woord", "Betekenis"], ["schuurtje", "my shed"], roles)).toEqual([
+      "schuurtje",
+      all,
+    ]);
+    // A field with a name of ours can hold the word.
+    for (const word of ["Source", "Picture"])
+      expect(
+        written(["Target", word], ["my shed", "schuurtje"], { word, gloss: "Target" }),
+      ).toEqual([all, "schuurtje"]);
+  });
+
+  it("takes a field of its own over one that has a part on the card, but never the first", () => {
+    const roles = { word: "Woord", gloss: "Betekenis" };
+    expect(
+      written(["Nr", "Notitie", "Betekenis", "Woord"], ["7", "", "my shed", "schuurtje"], roles),
+    ).toEqual([
+      "7",
+      'Ons schuurtje.<br>Our shed.<br>small shed<br>van oma <img src="a.jpg">',
+      "my shed",
+      "schuurtje",
+    ]);
+    expect(written(["Nr", "Betekenis", "Woord"], ["7", "my shed", "schuurtje"], roles)[0]).toBe(
+      "7",
+    );
+  });
+
+  it("leaves out what fits nowhere, and finds the word when the note type does not name it", () => {
+    expect(written(["Woord"], ["schuurtje"], { word: "Woord" })).toEqual(["schuurtje"]);
+    expect(written(["A", "B"], ["my shed", "het schuurtje"])[1]).toBe("het schuurtje");
   });
 });

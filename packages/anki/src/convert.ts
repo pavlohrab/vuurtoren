@@ -45,11 +45,24 @@ export function picturesOf(fields: readonly string[]): string {
 
 const joinLines = (...parts: (string | undefined)[]) => parts.filter(Boolean).join("<br>");
 
+/** Where a note has its word. A note type that does not name the field has it where the key says. */
+function wordPlace(note: NativeNote, type: NativeNotetype): number {
+  const named = type.vocab ? type.fields.indexOf(type.vocab.word) : -1;
+  if (named >= 0) return named;
+  const forms = [splitMeaningKey(note.key ?? "").lemma, ...(note.aliases ?? [])].map(sameText);
+  const word = (f: string) => sameText(cleanField(f)).replace(/^(?:de|het) /, "");
+  return Math.max(
+    0,
+    note.fields.findIndex((f) => forms.includes(word(f))),
+  );
+}
+
 /**
- * A note's fields for Anki, with what it keeps beside them (`more`), so that nothing stays behind:
- * sentences by the sentence, the other texts in Source, pictures and sounds in Picture. A note type
- * without such a field has them in its last one. The number of fields stays, since Anki does not
- * update notes whose note type changed.
+ * A note's fields for Anki, with what it keeps beside them (`more`): sentences by the sentence, the
+ * other texts in Source, pictures and sounds in Picture. A note type without such a field has them
+ * in its last one without a part on the card, else by the meaning. The word's field has the word
+ * alone, since its text is the key of the card, so in a note type with no other field they stay in
+ * Vuurtoren. The number of fields stays, since Anki does not update notes whose note type changed.
  */
 export function fieldsWithMore(note: NativeNote, type: NativeNotetype): string[] {
   const fields = type.fields
@@ -57,32 +70,33 @@ export function fieldsWithMore(note: NativeNote, type: NativeNotetype): string[]
     .concat(note.fields.slice(type.fields.length));
   const { more } = note;
   if (!more) return fields;
-  const last = type.fields.length - 1;
+  const word = wordPlace(note, type);
+  const { gloss, sentence, sentenceTranslation } = type.vocab ?? {};
   const place = (name: string | undefined, otherwise: number) => {
     const i = name === undefined ? -1 : type.fields.indexOf(name);
-    return i < 0 ? otherwise : i;
+    return i < 0 || i === word ? otherwise : i;
   };
+  const parts = [gloss, sentenceTranslation, sentence].map((name) => place(name, -1));
+  // Not the first field: Anki sorts notes by it and finds duplicates with it.
+  const free = type.fields.findLastIndex((_, i) => i > 0 && i !== word && !parts.includes(i));
+  const spare = [free, ...parts, word === 0 ? -1 : 0].find((i) => i >= 0) ?? -1;
   const add = (i: number, before: string, after: string, join = joinLines) => {
-    fields[i] = join(before, fields[i], after);
+    if (i >= 0) fields[i] = join(before, fields[i], after);
   };
   const html = (texts: readonly (string | undefined)[]) =>
     joinLines(...texts.map((t) => escapeHtml(t ?? "")));
-  const texts = place("Source", last);
+  const texts = place("Source", spare);
   const { before, after } = furtherSentences(note);
+  add(place(sentence, texts), html(before.map((s) => s.text)), html(after.map((s) => s.text)));
   add(
-    place(type.vocab?.sentence, texts),
-    html(before.map((s) => s.text)),
-    html(after.map((s) => s.text)),
-  );
-  add(
-    place(type.vocab?.sentenceTranslation, texts),
+    place(sentenceTranslation, texts),
     html(before.map((s) => s.translation)),
     html(after.map((s) => s.translation)),
   );
   add(texts, "", html([...(more.glosses ?? []), ...(more.fields ?? [])]));
   // Clip ids are ours, and only `[sound:…]` tags name a file of the learner's.
   const media = [...(more.pictures ?? []), ...(more.audio ?? []).filter((a) => a.startsWith("["))];
-  add(place("Picture", last), "", media.join(" "), (...p) => p.filter(Boolean).join(" "));
+  add(place("Picture", spare), "", media.join(" "), (...p) => p.filter(Boolean).join(" "));
   return fields;
 }
 
