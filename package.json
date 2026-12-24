@@ -23,7 +23,7 @@
     "e2e": "turbo run build --filter=@app/web && pnpm --filter @app/web e2e",
     "site:docs": "node site/build-docs.mjs",
     "site:pages": "node site/build-pages.mjs",
-    "site:check": "node --test site/build-pages.test.mjs site/src/*.test.mjs && node site/build-pages.mjs --check && node site/check.mjs"
+    "site:check": "node --test site/*.test.mjs site/src/*.test.mjs && node site/build-pages.mjs --check && node site/check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
