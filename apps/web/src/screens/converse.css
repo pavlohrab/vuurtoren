@@ -148,8 +148,12 @@
 }
 .cv-compose .cv-send {
   flex: none;
+}
+/* As high as the field with a mouse too: over the look's smaller icon buttons. */
+:root [data-look="0.5"] .cv-compose .k-btn.k-btn--icon.cv-send {
   width: 44px;
   height: 44px;
+  min-height: 44px;
 }
 .cv-compose > p {
   flex-basis: 100%;
