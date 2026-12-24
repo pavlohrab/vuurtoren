@@ -1747,6 +1747,8 @@ export interface Repository {
   nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]>;
   /** Native mode: the latest answer given in Vuurtoren (the one Undo takes back), or null. */
   nativeLastReview(lang: string): Promise<{ cardId: number; reviewId: string; at: number } | null>;
+  /** The id of the answer that a card got at `at`, also under the card it was merged into. */
+  nativeReviewAt(lang: string, cardId: number, at: number): Promise<string | null>;
   /** Native mode: one card with its note, note type and deck options. */
   nativeCard(lang: string, cardId: number): Promise<NativeCardView | null>;
   /** Native mode: the whole review history (imported and answered in Vuurtoren), oldest first. */

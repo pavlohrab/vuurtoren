@@ -627,7 +627,8 @@ export function createLiveServices(
     await replay(letIn);
     await asked.again({
       review: native.services.answerReview,
-      undoReview: native.services.undoReview,
+      undoReview: (...undo: Parameters<NonNullable<AppServices["keepUndo"]>>) =>
+        native.services.keepUndo!(...undo)(),
       profile: profile.services.saveLanguageProfile,
       cloze: (...blank: Parameters<typeof native.evidence.keepCloze>) =>
         native.evidence.keepCloze(...blank)(),

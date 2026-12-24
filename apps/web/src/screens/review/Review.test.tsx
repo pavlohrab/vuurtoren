@@ -725,6 +725,33 @@ describe("Review", () => {
     expect(answerReview).toHaveBeenCalledTimes(2);
   });
 
+  it("Undo of an answer that is still being saved is kept from the press", async () => {
+    let save!: () => void;
+    const saving = new Promise<void>((done) => (save = done));
+    const { user, services } = setup();
+    const answerReview = services.answerReview.bind(services);
+    const at = vi.fn();
+    services.keepReview = (...answer) => {
+      at(answer[3]);
+      return async () => {
+        await saving;
+        return answerReview(...answer);
+      };
+    };
+    const undone = vi.fn(async () => undefined);
+    const keepUndo = (services.keepUndo = vi.fn(() => undone));
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await user.keyboard("1");
+    expect(await screen.findByText("gezellig")).toBeVisible();
+    fireEvent.keyDown(window, { key: "z" });
+    expect(keepUndo).toHaveBeenCalledExactlyOnceWith(expect.any(Number), at.mock.calls[0]![0]);
+    expect(undone).not.toHaveBeenCalled();
+    save();
+    expect(await screen.findByText("de fiets")).toBeVisible();
+    expect(undone).toHaveBeenCalledOnce();
+  });
+
   describe("a press the card loses answers nothing later", () => {
     const card = () => document.querySelector<HTMLElement>(".review-card:not(.k-swipe-copy)")!;
     const send = (

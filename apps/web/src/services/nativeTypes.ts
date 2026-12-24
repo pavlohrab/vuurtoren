@@ -213,8 +213,11 @@ export interface NativeServices {
     ...answer: Parameters<NativeServices["answerReview"]>
   ): () => ReturnType<NativeServices["answerReview"]>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
-  /** `undoReview`, kept from now as `keepReview`. */
-  keepUndo?(cardId: number, reviewId: string): () => Promise<void>;
+  /**
+   * `undoReview`, kept from now as `keepReview`. An answer that is not saved yet has no id: it is
+   * named by the time it was given, and nothing is written when it was never saved.
+   */
+  keepUndo?(cardId: number, answer: string | number): () => Promise<void>;
   /** An image or sound of a card. */
   mediaFile(blobId: string): Promise<Blob | null>;
   /** Decks with their options, counts and the reviews a day each target recall would mean. */

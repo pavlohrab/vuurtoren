@@ -194,6 +194,36 @@ it("presses that wait in a line behind a slow save are there afterwards", async 
   expect(d.items.get("vuurtoren.asked")).toBeUndefined();
 });
 
+it.each([
+  ["neither is written", 0],
+  ["the answer is on its way to the data", 14],
+])("Undo of an answer that is not saved yet takes it out when %s", async (_, messages) => {
+  const { data, d, first } = await withCard();
+  first.leaveAfter(messages);
+  const answer = first.services.keepReview!(11, 3, 900, NOW)();
+  const undo = first.services.keepUndo!(11, NOW);
+  void answer.then(undo).catch(() => undefined);
+  await new Promise((r) => setTimeout(r, 100));
+  first.leave();
+  await data.exec("ROLLBACK").catch(() => undefined);
+  const next = await start(data, d);
+  expect((await next.repo.nativeCard("nl", 11))?.card.schedule).toBeUndefined();
+  expect(await next.services.lastReview()).toBeNull();
+  // Once, also at the start after it, and a later answer stays.
+  await next.services.answerReview(11, 3, 900, NOW + 1);
+  const last = await start(data, d);
+  expect((await last.services.lastReview())?.at).toBe(NOW + 1);
+  const types = (await last.repo.events()).map((e) => e.event.type);
+  expect(types.filter((t) => t === "CardReviewUndone")).toHaveLength(1);
+  expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+});
+
+it("Undo of an answer that was never saved writes nothing", async () => {
+  const { first } = await withCard();
+  await first.services.keepUndo!(11, NOW)();
+  expect((await first.repo.events()).map((e) => e.event.type)).not.toContain("CardReviewUndone");
+});
+
 it("a profile saved before it was read keeps the start level that is in the data", async () => {
   const { data, d, first } = await withCard();
   const profile = defaultProfile("nl", [], "native");

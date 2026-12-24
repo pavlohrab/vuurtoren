@@ -56,6 +56,8 @@ import "./review.css";
 /** Answers that can be taken back (newest last). */
 interface Answered {
   card: ReviewCard;
+  /** When it was given. */
+  at: number;
   /** Missing until it is saved, and for good when that failed. */
   reviewId?: string;
   /** It used up one of the extra cards, so an undo gives that place back. */
@@ -388,7 +390,7 @@ export function Review() {
       const { cardId } = card;
       // As it was first shown: a later reading brings the card with what happened since.
       const seen = ahead.find((a) => a.card.cardId === cardId)?.card ?? card;
-      const own: Answered = { card, counted: false };
+      const own: Answered = { card, at, counted: false };
       setError(null);
       riseNext.current = thrown;
       // A key answers on purpose: its next card takes a press at once.
@@ -465,8 +467,8 @@ export function Review() {
     setError(null);
     undoing.current++;
     setHeld(true);
-    // Kept from the press, as an answer is; one that is not saved yet has no id to name.
-    const undoOwn = own?.reviewId && services.keepUndo?.(own.card.cardId, own.reviewId);
+    // Kept from the press, as an answer is, also when that answer is still on its way.
+    const undoOwn = own && services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at);
     const release = () => {
       undoing.current--;
       setHeld(undoing.current > 0);
@@ -475,7 +477,10 @@ export function Review() {
       async () => {
         try {
           // Its save failed, so there is nothing to take back but the card.
-          if (own && !own.reviewId) return bring(own.card, false);
+          if (own && !own.reviewId) {
+            await undoOwn?.();
+            return bring(own.card, false);
+          }
           const last = own
             ? { cardId: own.card.cardId, reviewId: own.reviewId! }
             : await services.lastReview();

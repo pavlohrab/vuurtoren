@@ -875,9 +875,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
 
     undoReview: (cardId, reviewId) => services.keepUndo!(cardId, reviewId)(),
 
-    keepUndo: (cardId, reviewId) =>
-      (deps.asked ?? keepsNothing).hold("undoReview", [cardId, reviewId], async (kept) => {
+    keepUndo: (cardId, answer) =>
+      (deps.asked ?? keepsNothing).hold("undoReview", [cardId, answer], async (kept) => {
         const lang = await deps.lang();
+        const reviewId =
+          typeof answer === "string" ? answer : await repo.nativeReviewAt(lang, cardId, answer);
+        if (reviewId === null) return;
         const saving = repo.append({ type: "CardReviewUndone", lang, cardId, reviewId });
         kept.done();
         await saving;
