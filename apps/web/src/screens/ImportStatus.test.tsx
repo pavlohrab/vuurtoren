@@ -5,7 +5,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TextImport } from "../services/textImports.js";
 import { ImportStatus } from "./ImportStatus.js";
 
@@ -39,12 +39,22 @@ describe("a text being prepared", () => {
 });
 
 describe("a text that failed", () => {
+  const failed: TextImport = {
+    ...job,
+    state: "failed",
+    error: "The server that prepares texts could not process it.",
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("does not name Send feedback where the app has none", () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "");
+    render(<ImportStatus job={failed} />);
+    expect(screen.getByText("Press Try again.")).toBeVisible();
+    expect(document.body).not.toHaveTextContent("Send feedback");
+  });
+
   it("links the way to Send feedback to Settings", async () => {
-    const failed: TextImport = {
-      ...job,
-      state: "failed",
-      error: "The server that prepares texts could not process it.",
-    };
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const router = createRouter({
       routeTree: createRootRoute({ component: () => <ImportStatus job={failed} /> }),
       history: createMemoryHistory({ initialEntries: ["/"] }),

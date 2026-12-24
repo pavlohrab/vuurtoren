@@ -1,21 +1,25 @@
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Button } from "@app/ui";
+import { feedbackOn } from "../feedback/feedback.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { describeError, OurError } from "../services/errors.js";
 import { type TextImport, textImports } from "../services/textImports.js";
 
 const UNFINISHED = "The server that prepares texts could not process it.";
-const SAID_UNFINISHED = {
+/** The way to tell us stands only where Settings has Send feedback. */
+const saidUnfinished = () => ({
   message: "The server that prepares texts could not finish it.",
-  next: (
+  next: feedbackOn() ? (
     <>
       Press Try again. If it fails again, open{" "}
       <Link to="/settings">Settings → This app → Send feedback</Link> and add the technical details
       below.
     </>
+  ) : (
+    "Press Try again."
   ),
-};
+});
 
 interface ImportStatusProps {
   job: TextImport;
@@ -39,7 +43,7 @@ export function ImportStatus({ job, onRetry, busy = false, onCheck }: ImportStat
       <ErrorNotice
         error={error}
         // The server said no more than that it failed.
-        {...(describeError(error).message === UNFINISHED ? { said: SAID_UNFINISHED } : {})}
+        {...(describeError(error).message === UNFINISHED ? { said: saidUnfinished() } : {})}
         // Failed in an earlier visit: shown, not announced again.
         role={cause === undefined ? "status" : "alert"}
         title="This text could not be added."
