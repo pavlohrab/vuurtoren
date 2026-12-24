@@ -22,3 +22,13 @@ export function useRoll(fetchedAfterMount: boolean): boolean {
   }, [fetchedAfterMount]);
   return roll;
 }
+
+/** The days on record, asked in one way by the calendar and the postcard under it. */
+export function useDays() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["todayHistory", "progress"],
+    queryFn: () => services.todayHistory(),
+    refetchOnMount: "always",
+  });
+}
