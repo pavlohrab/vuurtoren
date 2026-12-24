@@ -177,6 +177,7 @@ body {
   font-weight: 800;
   letter-spacing: -0.025em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 :where(.v) h1:where(:not(.app *)) {
   font-size: clamp(44px, 7vw, 96px);
@@ -531,10 +532,10 @@ body {
   }
 }
 
-/* Below 340 px the name gives way when the header is too full, for example with wider letter spacing. */
-@media (max-width: 339px) {
+/* On a phone the name gives way when the header is too full, for example with large text or wider letter
+   spacing. It wraps to a second line, which doesn't show. */
+@media (max-width: 820px) {
   .v-brand {
-    flex: 1 1 34px;
     min-width: 34px;
     height: 44px;
     flex-wrap: wrap;
@@ -547,6 +548,8 @@ body {
   .v-brand-n {
     line-height: 44px;
   }
+}
+@media (max-width: 339px) {
   .v-foot .rv-bs {
     gap: 4px;
   }

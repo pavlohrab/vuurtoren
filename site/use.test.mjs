@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDocs } from "./build-docs.mjs";
 import { buildSite } from "./build-pages.mjs";
 import { PAGES } from "./src/pages.mjs";
 import { unseen } from "./src/seen.mjs";
@@ -15,7 +16,7 @@ const require = createRequire(join(here, "..", "apps", "web", "package.json"));
 const { chromium } = require("@playwright/test");
 const HOST = "http://site.test/";
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml" };
-const built = buildSite({ drafts: true });
+const built = new Map([...buildSite({ drafts: true }), ...buildDocs()]);
 
 let browser;
 before(async () => (browser = await chromium.launch()));
@@ -60,6 +61,47 @@ test("every section, title and exercise stands inside the page and has a size", 
       await page.goto(HOST + file);
       for (const problem of await page.evaluate(unseen))
         found.push(`${file} @ ${width}: ${problem}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+// Runs in the page: every text twice as large, as with the large text of a phone, and then what is outside.
+function largeText() {
+  const all = [...document.querySelectorAll("body *")].filter((e) => !e.closest("svg"));
+  const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+  all.forEach((e, i) => e.style.setProperty("font-size", sizes[i] * 2 + "px", "important"));
+  const out = [];
+  let end = 0;
+  for (const e of document.querySelectorAll(".v-nav .v-in > *")) {
+    if (!e.checkVisibility()) continue;
+    const { left, right, bottom } = e.getBoundingClientRect();
+    if (left < end || right > innerWidth || bottom > 64) out.push(`${e.className} in the header`);
+    end = right;
+  }
+  for (const e of document.querySelectorAll("main :is(h1, h2, h3)")) {
+    if (e.closest('[role="img"]') || !e.checkVisibility()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const { left, right } = range.getBoundingClientRect();
+    if (left < 0 || right > innerWidth + 1) out.push(`"${e.textContent}" ends at ${right}`);
+  }
+  return out;
+}
+
+test("with text of 200% the header and the titles stay inside a phone", async (t) => {
+  const found = [];
+  for (const width of [360, 412]) {
+    const { page } = await open(t, "404.html", { viewport: { width, height: 800 } });
+    const docs = ["docs/index.html", "docs/self-host.html"];
+    // Below their titles these three still have something wider: the tabs and covers of Home, the table and a
+    // button of Phone, and the folds and names in code of the docs.
+    const wide = ["index.html", "phone.html", "docs/self-host.html"];
+    for (const file of [...PAGES.map((p) => p.file), ...docs]) {
+      await page.goto(HOST + file);
+      for (const what of await page.evaluate(largeText)) found.push(`${file} @ ${width}: ${what}`);
+      const more = await page.evaluate("document.documentElement.scrollWidth - innerWidth");
+      if (more > 1 && !wide.includes(file)) found.push(`${file} @ ${width}: ${more} px too wide`);
     }
   }
   assert.deepEqual(found, []);
