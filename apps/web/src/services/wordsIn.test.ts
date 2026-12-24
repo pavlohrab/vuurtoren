@@ -7,6 +7,7 @@ import { VUURTOREN_NOTETYPE } from "@app/anki";
 import { type NativeNote, contentOf, wordsHere } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MoveStopped } from "./errors.js";
 import {
   collection,
   closeAll,
@@ -52,6 +53,34 @@ describe("moving words in", () => {
     ]);
     expect([wordsHere(s.profile()), s.profile().starterFrom]).toEqual([true, 1]);
     expect(s.anki.writes).toEqual([]);
+  });
+
+  it("stops before it stores anything when the words turn out to live elsewhere", async () => {
+    const s = await setup({ anki: collection({ kat: 12 }) });
+    const before = await types(s);
+    await expect(s.live.moveFromAnki(undefined, async () => true)).rejects.toThrow(MoveStopped);
+    expect(await types(s)).toEqual(before);
+  });
+
+  it("stops before the profile when that turns out while the words move in", async () => {
+    const s = await setup({ anki: collection({ kat: 12, hond: 4 }) });
+    let asked = 0;
+    await expect(s.live.moveFromAnki(undefined, async () => ++asked > 1)).rejects.toThrow(
+      MoveStopped,
+    );
+    // What was copied stays, and no screen shows it while the words are in Anki.
+    expect(await types(s)).toContain("NativeNotesAdded");
+    expect((await types(s)).filter((t) => t === "LanguageProfileSet")).toHaveLength(1);
+    expect(wordsHere(s.profile())).toBe(false);
+    // The next start of the app leaves it alone too, and a move that is asked for finishes.
+    await s.live.finishWords();
+    expect(wordsHere(s.profile())).toBe(false);
+    await s.live.moveFromAnki();
+    expect(wordsHere(s.profile())).toBe(true);
+    expect((await wordsOf(s.repo)).map((n) => [n.key, n.answers])).toEqual([
+      ["hond", 4],
+      ["kat", 12],
+    ]);
   });
 
   it("two of our meanings are two cards", async () => {
