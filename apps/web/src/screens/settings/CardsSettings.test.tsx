@@ -310,7 +310,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await openSchedule(user);
     expect(
       await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
-    ).toHaveValue("0.9");
+    ).toHaveTextContent(/^90%/);
     const file = new File([new Uint8Array([1])], "deck.apkg");
     await open(user, "Import a deck file");
     await user.upload(screen.getByLabelText("Choose a file"), file);
@@ -420,9 +420,11 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     const { user, services } = setup(true);
     await openSchedule(user);
     const recall = await screen.findAllByRole("combobox", { name: /^Target recall for/ });
+    await user.click(recall[0]!);
     expect(
-      within(recall[0]!).getByRole("option", { name: /^90%, about \d+ a day$/ }),
+      await screen.findByRole("option", { name: /^90%, about \d+ a day$/ }),
     ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("combobox", { name: "Saturday" }));
     await user.click(await screen.findByRole("option", { name: "Minimum" }));
     await waitFor(async () =>

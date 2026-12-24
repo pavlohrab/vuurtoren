@@ -74,22 +74,18 @@ export function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
                 </span>
               </td>
               <td data-label="Target recall">
-                <select
-                  className="k-input"
+                <Select
                   aria-label={`Target recall for ${d.name}`}
                   value={String(d.options.desiredRetention)}
-                  onChange={(e) => set(d, { desiredRetention: Number(e.target.value) })}
-                >
-                  {[...new Set([...RETENTIONS, d.options.desiredRetention])].sort().map((r) => {
-                    const perDay = d.load.find((l) => l.retention === r)?.perDay;
-                    return (
-                      <option key={r} value={String(r)}>
-                        {Math.round(r * 100)}%
-                        {perDay !== undefined ? `, about ${perDay} a day` : ""}
-                      </option>
-                    );
-                  })}
-                </select>
+                  onValueChange={(v) => set(d, { desiredRetention: Number(v) })}
+                  options={[...new Set([...RETENTIONS, d.options.desiredRetention])]
+                    .sort()
+                    .map((r) => {
+                      const perDay = d.load.find((l) => l.retention === r)?.perDay;
+                      const load = perDay !== undefined ? `, about ${perDay} a day` : "";
+                      return { value: String(r), label: `${Math.round(r * 100)}%${load}` };
+                    })}
+                />
               </td>
             </tr>
           ))}
@@ -98,7 +94,7 @@ export function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
       {folds ? (
         <button
           type="button"
-          className="link-button cards-waiting"
+          className="k-link k-link--sm cards-waiting"
           aria-expanded={showWaiting}
           onClick={() => setShowWaiting((v) => !v)}
         >

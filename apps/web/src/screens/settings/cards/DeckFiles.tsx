@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Select, Spinner, useToast } from "@app/ui";
+import { Button, Checkbox, Select, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { saveFile } from "../../../saveFile.js";
 import { useServices } from "../../../services/context.js";
@@ -173,38 +173,33 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
       ) : open.data && !run.isSuccess ? (
         <fieldset className="stack cards-decks" style={{ gap: 6 }}>
           <legend className="k-label">Decks to import</legend>
-          <label className="row" style={{ gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={chosen.size === open.data.decks.length}
-              onChange={(e) =>
-                setChosen(new Set(e.target.checked ? open.data!.decks.map((d) => d.name) : []))
-              }
-            />
-            <span>All decks</span>
-          </label>
+          <Checkbox
+            checked={chosen.size === open.data.decks.length}
+            onCheckedChange={(on) =>
+              setChosen(new Set(on ? open.data!.decks.map((d) => d.name) : []))
+            }
+          >
+            All decks
+          </Checkbox>
           {open.data.decks.map((d) => (
-            <label key={d.name} className="row" style={{ gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={chosen.has(d.name)}
-                onChange={(e) =>
-                  setChosen((s) => {
-                    const n = new Set(s);
-                    if (e.target.checked) n.add(d.name);
-                    else n.delete(d.name);
-                    return n;
-                  })
-                }
-              />
-              <span>
-                {d.name}{" "}
-                <span className="k-hint">
-                  {plural(d.cards, "card")}
-                  {d.reviews ? `, ${plural(d.reviews, "review")}` : ""}
-                </span>
+            <Checkbox
+              key={d.name}
+              checked={chosen.has(d.name)}
+              onCheckedChange={(on) =>
+                setChosen((s) => {
+                  const n = new Set(s);
+                  if (on) n.add(d.name);
+                  else n.delete(d.name);
+                  return n;
+                })
+              }
+            >
+              {d.name}{" "}
+              <span className="k-hint">
+                {plural(d.cards, "card")}
+                {d.reviews ? `, ${plural(d.reviews, "review")}` : ""}
               </span>
-            </label>
+            </Checkbox>
           ))}
           {run.isPending ? (
             <p role="status" style={{ margin: 0 }}>

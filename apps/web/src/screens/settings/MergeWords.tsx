@@ -11,8 +11,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { fillFrom, type NearPair } from "../../services/mergeWords.js";
 import { PartRow } from "./cards/DeckFiles.js";
-
-const AFFECTED = ["learner", "review", "words", "home", "practice"];
+import { AFFECTED } from "./cards/imported.js";
 
 /** After this many pairs, one button merges the rest. */
 const ALL_AFTER = 3;

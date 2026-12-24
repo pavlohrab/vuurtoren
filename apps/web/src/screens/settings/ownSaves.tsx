@@ -15,19 +15,31 @@ export function useOwnSaves() {
   const qc = useQueryClient();
   const saved = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
   const [chosen, setChosen] = useState<Partial<Settings>>({});
-  const [save, setSave] = useState<{ status: SaveStatus; error?: unknown }>({ status: "idle" });
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  // Kept by field: another field's save must not hide that this one failed.
+  const [failed, setFailed] = useState<{ [K in keyof Settings]?: { error: unknown } }>({});
   const last = useRef<{ [K in keyof Settings]?: number }>({});
   const count = useRef(0);
   const set = async (patch: Partial<Settings>) => {
     const mine = ++count.current;
     for (const k of Object.keys(patch) as (keyof Settings)[]) last.current[k] = mine;
     setChosen((c) => ({ ...c, ...patch }));
-    setSave({ status: "saving" });
+    const keys = Object.keys(patch) as (keyof Settings)[];
+    const settle = (result?: { error: unknown }) =>
+      setFailed((f) => {
+        const rest = { ...f };
+        for (const k of keys)
+          if (result) rest[k] = result;
+          else delete rest[k];
+        return rest;
+      });
+    settle();
+    setStatus("saving");
     try {
       await services.saveSettings(patch);
-      setSave({ status: "saved" });
+      setStatus("saved");
     } catch (error) {
-      setSave({ status: "error", error });
+      settle({ error });
     }
     await Promise.all(
       ["settings", "today", "review"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
@@ -40,6 +52,10 @@ export function useOwnSaves() {
       return rest;
     });
   };
+  const [first] = Object.values(failed);
+  const save: { status: SaveStatus; error?: unknown } = first
+    ? { status: "error", error: first.error }
+    : { status };
   return { form: saved.data ? { ...saved.data, ...chosen } : null, set, save };
 }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { Button, Spinner, useToast } from "@app/ui";
+import { Button, Checkbox, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
@@ -44,16 +44,13 @@ export function MoveToAnki() {
       ref={row}
       result={failed}
     >
-      <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
-        <input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} />
-        <span>
-          Also copy the review history and exact intervals (experimental)
-          <span className="k-hint" style={{ display: "block" }}>
-            Every answer with its real time. Open the deck options in Anki afterwards so FSRS reads
-            it.
-          </span>
+      <Checkbox checked={history} onCheckedChange={setHistory}>
+        Also copy the review history and exact intervals (experimental)
+        <span className="k-hint" style={{ display: "block" }}>
+          Every answer with its real time. Open the deck options in Anki afterwards so FSRS reads
+          it.
         </span>
-      </label>
+      </Checkbox>
       <p style={{ margin: 0 }}>
         Your words become notes in the same decks, due on the same day as here. Keep Anki open while
         it runs.

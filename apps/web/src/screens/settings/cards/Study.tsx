@@ -1,10 +1,10 @@
 /** Cards and new words: where the cards are, and what you study in a day. */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { SettingRow, Switch } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { lessonSizeOf } from "../../../services/todayInput.js";
-import type { Settings } from "../../../services/types.js";
 import { MinutesPerDay } from "../MinutesPerDay.js";
+import { useOwnSaves } from "../ownSaves.js";
 import { SavedNote } from "../SavedNote.js";
 import { Segment } from "../Segment.js";
 
@@ -33,32 +33,13 @@ export function CardsCount() {
   );
 }
 
-/**
- * One setting that is saved the moment it is chosen. While it is on its way the choice shows;
- * after a save that failed, the saved value does, with what went wrong.
- */
-function useChoice<K extends "daysInARow" | "lessonSize">(key: K) {
-  const services = useServices();
-  const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const save = useMutation({
-    mutationFn: (value: Settings[K]) => services.saveSettings({ [key]: value }),
-    onSettled: () =>
-      Promise.all(
-        ["settings", "today", "review"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
-      ),
-  });
-  return {
-    settings: settings.data,
-    chosen: save.isPending ? save.variables : undefined,
-    choose: save.mutate,
-    failed: save.isError ? <SavedNote status="error" error={save.error} /> : null,
-  };
-}
+/** What went wrong with a save, under its row. */
+const failed = (save: ReturnType<typeof useOwnSaves>["save"]) =>
+  save.status === "error" ? <SavedNote status="error" error={save.error} /> : null;
 
 export function DaysInARow() {
-  const { settings, chosen, choose, failed } = useChoice("daysInARow");
-  if (!settings) return null;
+  const { form, set, save } = useOwnSaves();
+  if (!form) return null;
   return (
     <div data-setting="daysInARow">
       <SettingRow
@@ -69,12 +50,12 @@ export function DaysInARow() {
           <Switch
             id="days-in-a-row"
             aria-describedby="days-in-a-row-line"
-            checked={chosen ?? settings.daysInARow}
-            onCheckedChange={choose}
+            checked={form.daysInARow}
+            onCheckedChange={(daysInARow) => void set({ daysInARow })}
           />
         }
       />
-      {failed}
+      {failed(save)}
     </div>
   );
 }
@@ -83,8 +64,8 @@ const SIZES = [5, 10, 15, 20] as const;
 const SIZE_OPTIONS = SIZES.map((n) => ({ value: String(n), label: String(n) }));
 
 function LessonSize() {
-  const { settings, chosen, choose, failed } = useChoice("lessonSize");
-  if (!settings) return null;
+  const { form, set, save } = useOwnSaves();
+  if (!form) return null;
   return (
     <div data-setting="lessonSize">
       <SettingRow
@@ -93,15 +74,15 @@ function LessonSize() {
           <Segment
             aria-labelledby="lesson-size"
             options={SIZE_OPTIONS}
-            value={String(chosen ?? lessonSizeOf(settings))}
+            value={String(lessonSizeOf(form))}
             onValueChange={(v) => {
               const size = SIZES.find((n) => String(n) === v);
-              if (size) choose(size);
+              if (size) void set({ lessonSize: size });
             }}
           />
         }
       />
-      {failed}
+      {failed(save)}
     </div>
   );
 }

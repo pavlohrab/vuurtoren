@@ -2,8 +2,14 @@
 .settings-layout {
   display: grid;
   grid-template-columns: clamp(200px, 30%, 300px) minmax(0, 760px);
-  gap: clamp(24px, 4vw, 56px);
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(24px, 4vw, 56px);
   align-items: start;
+}
+/* The list and, under it, "This app"; the page stands beside both. */
+.settings-layout > .settings-panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
 .settings-panel {
   min-width: 0;
@@ -409,13 +415,15 @@
 .cards-table tbody th {
   font-weight: 500;
   max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
-.cards-table .k-input {
+/* Target recall wraps with large text, so nothing of it is cut. */
+.cards-table .k-select-trigger {
   width: auto;
+  height: auto;
   min-width: 72px;
+  min-height: 34px;
+  padding-block: 4px;
 }
 .cards-metrics {
   max-width: 420px;
@@ -445,6 +453,7 @@
   /* A label on the left, the value or setting on the right. */
   .cards-table:not(.cards-metrics) td {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-3);

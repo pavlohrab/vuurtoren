@@ -1483,19 +1483,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   font: 700 28px var(--font-display);
   font-variant-numeric: tabular-nums;
 }
-/* Settings → Cards and new words → Practice: a switch per line. */
-.feel-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 10px;
-  align-items: start;
-}
-.feel-row input {
-  margin-top: 3px;
-}
-.feel-row small {
-  display: block;
-}
 /* The end of a reader page: practice the words tapped on it. */
 .page-end {
   display: flex;
@@ -1564,10 +1551,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-box .practice-more {
   border: 0;
 }
-/* In the side column the options stand open: no summary line to repeat them, no indent, and
-   the switches without their longer notes (Settings has those). */
-.practice-box .practice-more[open] .k-disclosure-hint,
-.practice-box .feel-row small {
+/* In the side column the options stand open: no summary line to repeat them, no indent. */
+.practice-box .practice-more[open] .k-disclosure-hint {
   display: none;
 }
 .practice-keys {
