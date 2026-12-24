@@ -74,7 +74,10 @@ const ROWS: Row[] = [
     "no card, Anki, a meaning card",
     {
       native: false,
-      entry: word({}, { meaning: { gloss: "bench", wordKey: "bank" }, lemma: "bank" }),
+      entry: word(
+        {},
+        { meaning: { gloss: "bench", wordKey: "bank" }, lemma: "bank", glosses: ["bench"] },
+      ),
     },
     ["Not in Anki", ["*add:Learn “bench”", KNOW]],
   ],
@@ -108,8 +111,45 @@ const ROWS: Row[] = [
   ],
   [
     "new card with the meaning it teaches",
-    { entry: word(card("new"), { studyGloss: "to give up, relinquish" }) },
+    {
+      entry: word(card("new"), {
+        glosses: ["to give up, relinquish"],
+        studyGloss: "to give up, relinquish",
+      }),
+    },
     ["New card", ["*learn:Learn “to give up”", KNOW]],
+  ],
+  [
+    "new card with another English word than the card shows",
+    { entry: word(card("new"), { glosses: ["afraid", "scared"], studyGloss: "scared" }) },
+    ["New card", ["*learn:Learn wonen", KNOW]],
+  ],
+  [
+    "new card whose English has the word that the card shows",
+    { entry: word(card("new"), { glosses: ["scared"], studyGloss: "to be afraid, scared" }) },
+    ["New card", ["*learn:Learn “scared”", KNOW]],
+  ],
+  [
+    "the meaning of the sentence, first on the card",
+    {
+      entry: word(undefined, {
+        glosses: ["to live"],
+        senseHere: "to reside",
+        studyGloss: "to reside",
+      }),
+    },
+    ["Not in your words", ["*add:Learn “to reside”", KNOW]],
+  ],
+  [
+    "no card, and the sentence says something that the new card does not",
+    {
+      entry: word(undefined, {
+        glosses: ["to go up"],
+        sentenceGloss: "go out into",
+        studyGloss: "to go up",
+      }),
+    },
+    ["Not in your words", ["*add:Learn wonen", KNOW]],
   ],
   [
     "new card buried",

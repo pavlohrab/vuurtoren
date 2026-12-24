@@ -30,7 +30,7 @@ export function DoneCard({ view }: { view: TodayView }) {
       {firstWeek ? (
         // Its room is kept while tomorrow is asked, and when the card itself says the line.
         <p className="td-tomorrow">
-          {tomorrow && now.name !== "tomorrow" ? tomorrowLine(tomorrow, true) : null}
+          {tomorrow && now.name !== "tomorrow" ? tomorrowLine(tomorrow) : null}
         </p>
       ) : null}
     </>
