@@ -13,7 +13,8 @@ import { ExportPackage, ImportPackage } from "./cards/DeckFiles.js";
 import { MoveToAnki } from "./cards/Move.js";
 import { MoveFromAnki } from "./cards/MoveFromAnki.js";
 import { DeckTable, ReverseCards, ReviewWeek, Tuning } from "./cards/Schedule.js";
-import { Study } from "./cards/Study.js";
+import { CardsCount, DaysInARow, Study } from "./cards/Study.js";
+import { Fold } from "./Fold.js";
 import { useWordsPlace } from "./useWordsPlace.js";
 
 export function CardsPage() {
@@ -21,7 +22,12 @@ export function CardsPage() {
   return (
     <div className="stack settings-stack">
       {place === "anki" ? <AnkiConnection /> : null}
-      <LanguageDecksSettings cards={{ vuurtoren: <CardsHere />, anki: <CardsInAnki /> }} />
+      <LanguageDecksSettings
+        cards={{
+          vuurtoren: { head: <CardsCount />, rows: <Study />, rest: <CardsHere /> },
+          anki: { rows: <DaysInARow />, rest: <CardsInAnki /> },
+        }}
+      />
       <PracticeFeelSettings />
       {place === "anki" ? <AnkiAdvanced /> : null}
     </div>
@@ -42,33 +48,25 @@ function CardsHere() {
   const decks = useQuery({ queryKey: ["review", "decks"], queryFn: () => services.nativeDecks() });
   return (
     <>
-      <section className="stack" aria-labelledby="cards-h">
-        <h3 className="settings-h3" id="cards-h">
-          Your cards
-        </h3>
+      <Fold id="schedule" label="How your cards are scheduled">
         {decks.data ? (
           decks.data.length ? (
-            <DeckTable decks={decks.data} />
-          ) : (
-            <p style={{ margin: 0 }}>No cards yet. Add words while you read, or import a deck.</p>
-          )
+            <>
+              <DeckTable decks={decks.data} />
+              <ReviewWeek />
+              <ReverseCards />
+            </>
+          ) : null
         ) : (
           <Skeleton style={{ height: 80 }} />
         )}
-      </section>
+        <Tuning />
+      </Fold>
       <ConvertAnki />
       <CommonWords />
       <ImportPackage />
       <MergeWords />
       {decks.data?.length ? <ExportPackage decks={decks.data.map((d) => d.name)} /> : null}
-      <Study />
-      {decks.data?.length ? (
-        <>
-          <ReverseCards />
-          <ReviewWeek />
-        </>
-      ) : null}
-      <Tuning />
       {decks.data?.length ? <MoveToAnki /> : null}
     </>
   );

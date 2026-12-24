@@ -24,7 +24,9 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(await screen.findByText(/Your reviews now happen in Vuurtoren/)).toBeVisible();
     expect((await services.languageProfile())?.mode).toBe("native");
     // The native settings replace the Anki deck detection.
-    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Your cards are in Vuurtoren" }),
+    ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Decks Vuurtoren reads" })).toBeNull();
     const nav = screen.getByRole("navigation", { name: "Main" });
     // Words opens on its home, with Due today from Vuurtoren's own cards.
@@ -45,7 +47,9 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await user.click(button);
     expect(await screen.findByText("Your reviews now happen in Vuurtoren")).toBeVisible();
     expect((await services.languageProfile())?.mode).toBe("native");
-    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Your cards are in Vuurtoren" }),
+    ).toBeVisible();
   });
 
   it("says 'nothing changed' only when nothing did", async () => {
@@ -130,8 +134,13 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(screen.queryByText("New words a day")).toBeNull();
   });
 
+  /** Target recall and what goes with it are behind this line. */
+  const openSchedule = async (user: ReturnType<typeof setup>["user"]) =>
+    user.click(await screen.findByText("How your cards are scheduled"));
+
   it("has no New per day and no Reviews a day, and Target recall stays", async () => {
-    setup(true);
+    const { user } = setup(true);
+    await openSchedule(user);
     expect(
       await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
     ).toBeVisible();
@@ -150,6 +159,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       { ...waiting, name: "Level 2" },
       { ...waiting, name: "Level 3" },
     ]);
+    await openSchedule(user);
     const line = await screen.findByRole("button", { name: "2 more decks not started yet" });
     expect(screen.getByRole("rowheader", { name: "Begun" })).toBeVisible();
     expect(screen.queryByRole("rowheader", { name: "Level 2" })).toBeNull();
@@ -171,6 +181,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       })),
     );
     vi.spyOn(services, "starterLevels").mockResolvedValue({ held: [], all: 10, from });
+    await openSchedule(user);
     await screen.findByRole("table", { name: "Decks" });
     const rows = () => screen.getAllByRole("rowheader").map((r) => r.textContent);
     return { user, rows };
@@ -233,7 +244,10 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
 
   it("imports chosen decks of a file, sets target recall and optimises", async () => {
     const { user } = setup(true);
-    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Your cards are in Vuurtoren" }),
+    ).toBeVisible();
+    await openSchedule(user);
     expect(
       await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
     ).toHaveValue("0.9");
@@ -285,6 +299,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
 
   it("shows the load of each target recall and saves lighter review days", async () => {
     const { user, services } = setup(true);
+    await openSchedule(user);
     const recall = await screen.findAllByRole("combobox", { name: /^Target recall for/ });
     expect(
       within(recall[0]!).getByRole("option", { name: /^90% · about \d+ a day$/ }),
@@ -305,6 +320,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       await gate;
       return save(patch);
     });
+    await openSchedule(user);
     await user.click(await screen.findByRole("combobox", { name: "Saturday" }));
     await user.click(await screen.findByRole("option", { name: "Minimum" }));
     await user.click(screen.getByRole("combobox", { name: "Sunday" }));

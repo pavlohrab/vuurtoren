@@ -10,7 +10,7 @@ import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import { firstLevelOf } from "../../services/startStop.js";
 import type { AppServices, Settings } from "../../services/types.js";
-import { MinutesPerDay } from "./MinutesPerDay.js";
+import { MinutesPerDay, MinutesSlider } from "./MinutesPerDay.js";
 
 type Row = Partial<Settings> & {
   level?: StopLevel;
@@ -142,6 +142,18 @@ describe("Minutes a day, at most", () => {
     cleanup();
     row();
     expect(await slider()).toBeVisible();
+  });
+});
+
+describe("the slider with its sentence, without saving", () => {
+  it("shows the value it is given and tells the caller each step", () => {
+    const onChange = vi.fn();
+    render(<MinutesSlider value={20} start="A2" label="Minutes a day" onChange={onChange} />);
+    const s = screen.getByRole("slider", { name: "Minutes a day" });
+    expect(s).toHaveAttribute("aria-valuetext", "20 minutes");
+    expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
+    stepUp(s);
+    expect(onChange).toHaveBeenCalledWith(30);
   });
 });
 

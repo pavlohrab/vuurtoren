@@ -1,15 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { type LanguageProfile, defaultProfile, profileMode } from "@app/core";
-import { Button, Skeleton, Spinner, useToast } from "@app/ui";
+import { type LanguageProfile, PROFILE_LANGUAGES, defaultProfile, profileMode } from "@app/core";
+import { Button, SettingRow, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
-import {
-  DeckChecklist,
-  DestinationFields,
-  LanguageChoice,
-  deckRows,
-} from "../onboarding/deckParts.js";
+import { DeckChecklist, DestinationFields, deckRows } from "../onboarding/deckParts.js";
 
 import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
@@ -19,7 +14,7 @@ import { errorText } from "../../services/errors.js";
 export function LanguageDecksSettings({
   cards,
 }: {
-  cards: { vuurtoren: ReactNode; anki: ReactNode };
+  cards: Record<"vuurtoren" | "anki", { head?: ReactNode; rows: ReactNode; rest: ReactNode }>;
 }) {
   const services = useServices();
   const qc = useQueryClient();
@@ -55,6 +50,9 @@ export function LanguageDecksSettings({
   // The saved mode decides (a move to Vuurtoren changes it outside this form).
   const native = profileMode(saved.data ?? profile) === "native";
 
+  const here = native ? cards.vuurtoren : cards.anki;
+  const language = PROFILE_LANGUAGES.find((l) => l.code === profile.lang);
+
   return (
     <section className="stack" aria-label="Cards and new words">
       <SavedNote status={save.status} error={save.error} />
@@ -64,9 +62,21 @@ export function LanguageDecksSettings({
           choose them here.
         </p>
       ) : null}
-      <LanguageChoice value={profile.lang} onChange={(lang) => change({ lang })} />
-
-      {native ? cards.vuurtoren : cards.anki}
+      <div className="cards-rows">
+        {here.head}
+        <SettingRow
+          label="Language you are learning"
+          control={
+            language ? (
+              <span className="k-hint">
+                <span lang={language.code}>{language.name}</span> ({language.english})
+              </span>
+            ) : null
+          }
+        />
+        {here.rows}
+      </div>
+      {here.rest}
 
       {native ? null : (
         <>

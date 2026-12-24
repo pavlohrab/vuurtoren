@@ -34,7 +34,7 @@ const onComputer = {
   admin: { info: async () => ({ sizeBytes: 1, eventCount: 1 }) },
 } as unknown as NonNullable<AppInfo["data"]>;
 
-const HERE: readonly string[] = ["reviewWeek", "minutesPerDay", "reverseCards"];
+const HERE: readonly string[] = ["reviewWeek", "minutesPerDay", "lessonSize", "reverseCards"];
 
 /** The page and the fold of a setting, with an AI provider and the words where it shows. */
 async function openPlace(key: string, { section, fold }: SettingPlace) {
@@ -110,18 +110,12 @@ describe("the place of each setting", () => {
   const placed = Object.entries({ ...SETTING_PLACES, ...PREF_PLACES }).filter(
     (e): e is [string, SettingPlace] => !("none" in e[1]),
   );
-  // Task 2 builds these two on Cards and new words.
-  const later = ["daysInARow", "lessonSize"];
-  it.each(placed.filter(([k]) => !later.includes(k)))(
-    "every setting has a control or a reason: %s",
-    async (key, place) => {
-      await openPlace(key, place);
-      await waitFor(() => expect(document.querySelector(`[data-setting="${key}"]`)).not.toBeNull());
-      const fold = document.querySelector(`[data-setting="${key}"]`)!.closest("details");
-      if (fold) expect(fold).toHaveAttribute("open");
-    },
-  );
-  for (const key of later) it.todo(`every setting has a control or a reason: ${key}`);
+  it.each(placed)("every setting has a control or a reason: %s", async (key, place) => {
+    await openPlace(key, place);
+    await waitFor(() => expect(document.querySelector(`[data-setting="${key}"]`)).not.toBeNull());
+    const fold = document.querySelector(`[data-setting="${key}"]`)!.closest("details");
+    if (fold) expect(fold).toHaveAttribute("open");
+  });
 
   it("a setting without a control has its reason in words", () => {
     for (const place of Object.values({ ...SETTING_PLACES, ...PREF_PLACES }))
@@ -130,7 +124,9 @@ describe("the place of each setting", () => {
 
   it("AnkiConnect's address and key show only with words in Anki", async () => {
     renderSettings("?section=words&fold=advanced", { native: true });
-    expect(await screen.findByRole("heading", { name: "Your cards" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Your cards are in Vuurtoren" }),
+    ).toBeVisible();
     expect(screen.queryByLabelText("AnkiConnect address")).toBeNull();
     cleanup();
     renderSettings("?section=devices&fold=advanced");
@@ -173,7 +169,7 @@ describe("a save", () => {
       native: true,
       services: { ...services },
     });
-    await user.click(await screen.findByRole("checkbox", { name: /Also review English → Dutch/ }));
+    await user.click(await screen.findByRole("switch", { name: "English → Dutch cards" }));
     const slider = screen.getByRole("slider", { name: "Minutes a day, at most" });
     const before = (await base.getSettings()).minutesPerDay;
     // jsdom moves no range input by its arrow keys: the change that a browser makes.

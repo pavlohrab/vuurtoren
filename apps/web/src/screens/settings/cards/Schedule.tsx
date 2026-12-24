@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { DEFAULT_DECK_OPTIONS, type DeckOptions } from "@app/core";
-import { Button, Select, Spinner, useToast } from "@app/ui";
+import { Button, Select, SettingRow, Spinner, Switch, useToast } from "@app/ui";
 import { plural, relativeTime } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import type { DeckWithLoad, NativeDeckSummary } from "../../../services/nativeTypes.js";
 import { errorText } from "../../../services/errors.js";
+import { SavedNote } from "../SavedNote.js";
 
 const RETENTIONS = [0.8, 0.85, 0.87, 0.9, 0.92, 0.95, 0.97];
 
@@ -134,24 +135,22 @@ export function ReverseCards() {
   });
   if (!settings.data) return null;
   return (
-    <section className="stack" aria-labelledby="reverse-h" data-setting="reverseCards">
-      <h3 className="settings-h3" id="reverse-h">
-        English → Dutch
-      </h3>
-      <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
-        <input
-          type="checkbox"
-          checked={settings.data.reverseCards === true}
-          onChange={(e) => save.mutate(e.target.checked)}
-          style={{ marginTop: 4 }}
-        />
-        <span>
-          Also review English → Dutch
-          <br />
-          <small className="k-hint">A second card for each word once you know it.</small>
-        </span>
-      </label>
-    </section>
+    <div data-setting="reverseCards">
+      <SettingRow
+        htmlFor="reverse-cards"
+        label="English → Dutch cards"
+        line="A second card for each word once you know it."
+        control={
+          <Switch
+            id="reverse-cards"
+            aria-describedby="reverse-cards-line"
+            checked={save.isPending ? save.variables : settings.data.reverseCards === true}
+            onCheckedChange={(on) => save.mutate(on)}
+          />
+        }
+      />
+      {save.isError ? <SavedNote status="error" error={save.error} /> : null}
+    </div>
   );
 }
 
@@ -181,13 +180,12 @@ export function ReviewWeek() {
     save.mutate(next);
   };
   return (
-    <section className="stack" aria-labelledby="review-week-h" data-setting="reviewWeek">
-      <h3 className="settings-h3" id="review-week-h">
-        Review days
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Days you want fewer reviews. Vuurtoren moves cards away from them where it can.
-      </p>
+    <section aria-label="Review days" data-setting="reviewWeek">
+      <SettingRow
+        label="Review days"
+        line="Days you want fewer reviews. Vuurtoren moves cards away from them where it can."
+        control={null}
+      />
       <div className="cards-week">
         {WEEKDAYS.map((day, i) => (
           <Select
@@ -199,6 +197,7 @@ export function ReviewWeek() {
           />
         ))}
       </div>
+      {save.isError ? <SavedNote status="error" error={save.error} /> : null}
     </section>
   );
 }
@@ -219,14 +218,18 @@ export function Tuning() {
   });
   const t = run.data ?? info.data;
   return (
-    <section className="stack" aria-labelledby="tuning-h">
-      <h3 className="settings-h3" id="tuning-h">
-        Tuned to you
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Vuurtoren learns how quickly you forget from your past reviews. It does this by itself every
-        30 days.
-      </p>
+    <section className="stack" aria-label="Tuned to you">
+      <SettingRow
+        label="Tuned to you"
+        line="Vuurtoren learns how quickly you forget from your past reviews. It does this by itself every 30 days."
+        control={
+          <Button disabled={run.isPending} onClick={() => run.mutate()}>
+            {run.isPending ? <Spinner label="Optimizing" /> : null}
+            Optimize now
+          </Button>
+        }
+      />
+      {run.isPending && progress ? <p className="k-hint">{progress}</p> : null}
       {t ? (
         <p style={{ margin: 0 }} role="status">
           {t.tuned
@@ -271,13 +274,6 @@ export function Tuning() {
           The new settings were not better, so the old ones stay.
         </p>
       ) : null}
-      <div className="row">
-        <Button disabled={run.isPending} onClick={() => run.mutate()}>
-          {run.isPending ? <Spinner label="Optimizing" /> : null}
-          Optimize now
-        </Button>
-        {run.isPending && progress ? <span className="k-hint">{progress}</span> : null}
-      </div>
       {run.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
           {errorText(run.error)}

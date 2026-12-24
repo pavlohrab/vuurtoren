@@ -5,10 +5,10 @@ import { minutesStart, minutesText } from "./minutesText.js";
 describe("the line under Minutes a day", () => {
   it("the kept texts, word for word", () => {
     expect(minutesText("A2", 20)).toBe(
-      "If you study 20 minutes on 5 days a week, you reach the A2 goals in about 9 to 21 months. This is an estimate. Reading is not counted in the minutes.",
+      "If you study 20 minutes on 5 days a week, you reach the A2 goals in about 9 to 21 months. This is an estimate. If you save many words, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
     );
     expect(minutesText("zero", 20)).toBe(
-      "If you study 20 minutes on 5 days a week, you reach the A1 goals in about 4 to 9 months and the A2 goals in about 10 to 23 months. This is an estimate. Reading is not counted in the minutes.",
+      "If you study 20 minutes on 5 days a week, you reach the A1 goals in about 4 to 9 months and the A2 goals in about 10 to 23 months. This is an estimate. If you save many words, you reach the goals later, because you learn those words in the same minutes. Reading is not counted in the minutes.",
     );
     expect(minutesText("A2", 10)).toBe(
       "We have no good estimate of how long A2 takes at 10 minutes a day. Reading is not counted in the minutes.",
@@ -33,6 +33,14 @@ describe("the line under Minutes a day", () => {
       ...["-", "-", "13 to 30", "9 to 21", "6 to 12|12 to 26", "4 to 8|8 to 15"],
       ...["-", "-", "-", "-", "14 to 27", "7 to 14"],
     ]);
+  });
+
+  it("saved words are named only next to a number", () => {
+    for (const s of ["zero", "A2", "B1", "B2"] as const)
+      for (const m of MINUTES) {
+        const line = minutesText(s, m);
+        expect(line.includes("If you save many words")).toBe(/\d+ to \d+/.test(line));
+      }
   });
 
   it("with no number, a start from zero hears about A1", () => {
