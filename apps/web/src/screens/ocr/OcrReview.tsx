@@ -426,6 +426,9 @@ export interface OcrReviewProps {
   pages?: number[];
   /** Show the headings above the text and let the learner mark and unmark them. */
   headings?: boolean;
+  /** The whole text while it is edited (null: it is not), kept by the parent; else kept here. */
+  whole?: string | null;
+  onWhole?: (whole: string | null) => void;
 }
 
 /**
@@ -446,6 +449,8 @@ export function OcrReview({
   label,
   pages = [1],
   headings = false,
+  whole,
+  onWhole,
 }: OcrReviewProps) {
   const [active, setActive] = useState(() => Math.max(0, nextOpen(value, -1, 1)));
   // Careful mode's chosen change (null: the chosen word to check shows): the first pending one.
@@ -466,7 +471,9 @@ export function OcrReview({
   useLayoutEffect(() => {
     if (editAt) input.current?.select();
   }, [editAt]);
-  const [editingAll, setEditingAll] = useState<string | null>(null);
+  const [ownWhole, setOwnWhole] = useState<string | null>(null);
+  const editingAll = onWhole ? (whole ?? null) : ownWhole;
+  const setEditingAll = onWhole ?? setOwnWhole;
   const [marking, setMarking] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());

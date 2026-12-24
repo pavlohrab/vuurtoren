@@ -23,13 +23,15 @@ interface ImportStatusProps {
   onRetry?: (() => void) | undefined;
   /** Another text is being prepared: Try again waits. */
   busy?: boolean;
+  /** Open the check screen of a text whose words wait to be checked. */
+  onCheck?: (() => void) | undefined;
 }
 
 /**
  * One text being added, on Add text: while it is prepared, the steps so far (the last one
  * running) with Cancel; once it failed, the error with Try again and Remove.
  */
-export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) {
+export function ImportStatus({ job, onRetry, busy = false, onCheck }: ImportStatusProps) {
   if (job.state === "failed") {
     const cause = textImports.cause(job.id);
     const error = cause ?? new OurError(job.error ?? "");
@@ -90,6 +92,11 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
       </p>
       {/* Saved to Your texts already: too late to cancel, so Remove only takes it off the list. */}
       <div className="row">
+        {job.review && onCheck ? (
+          <Button size="sm" onClick={onCheck}>
+            Check this text
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="ghost"

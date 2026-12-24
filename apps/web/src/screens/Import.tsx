@@ -64,6 +64,18 @@ const PARAM_OF: Record<Tab, string> = {
   story: "story",
 };
 
+/**
+ * The corrections made on each check screen, and its whole text while that is edited. They wait
+ * with the text and go with it, once it is added or dropped.
+ */
+const checks = new WeakMap<OcrReviewDoc, { state: ReviewState; whole: string | null }>();
+function checkOf(doc: OcrReviewDoc) {
+  let check = checks.get(doc);
+  if (!check)
+    checks.set(doc, (check = { state: initReview(doc.text, doc.flags, doc), whole: null }));
+  return check;
+}
+
 /** The page photos of each check screen, loaded so far (null: it could not be loaded). */
 const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
 
@@ -245,7 +257,8 @@ export function ImportScreen() {
   }
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
-  const busy = imports.some((j) => j.state === "preparing");
+  // A text that waits for its check runs nothing: another one can be added meanwhile.
+  const busy = imports.some((j) => j.state === "preparing" && !j.review);
   // The scans being added now: Saved scans leaves them out.
   const addingScans = new Set(
     imports.flatMap((j) => {
@@ -255,23 +268,21 @@ export function ImportScreen() {
   );
   // The OCR review step: the recognized text waits on its import (textImports) until the
   // learner checks it, also when they leave this page and come back.
-  const waiting = imports.find((j) => j.review);
-  const [checking, setChecking] = useState<{ id: string; state: ReviewState } | null>(null);
-  if (waiting?.review && checking?.id !== waiting.id)
-    setChecking({
-      id: waiting.id,
-      state: initReview(waiting.review.text, waiting.review.flags, waiting.review),
-    });
-  const review: { doc: OcrReviewDoc; state: ReviewState } | null =
-    waiting?.review && checking?.id === waiting.id
-      ? { doc: waiting.review, state: checking.state }
-      : null;
+  // The way back to Add text leaves the check open to come back to (Check this text).
+  const [steppedOut, setSteppedOut] = useState<ReadonlySet<string>>(new Set());
+  const waiting = imports.find((j) => j.review && !steppedOut.has(j.id));
+  const openCheck = (id: string) =>
+    setSteppedOut(new Set(imports.flatMap((j) => (j.review && j.id !== id ? [j.id] : []))));
+  const [, redrawCheck] = useReducer((x: number) => x + 1, 0);
+  const review = waiting?.review ? { doc: waiting.review, ...checkOf(waiting.review) } : null;
   const picture = usePagePictures(review?.doc);
-  const setReview = (next: { state: ReviewState }) =>
-    waiting && setChecking({ id: waiting.id, state: next.state });
+  const setReview = (next: { state?: ReviewState; whole?: string | null }) => {
+    if (!waiting?.review) return;
+    checks.set(waiting.review, { ...checkOf(waiting.review), ...next });
+    redrawCheck();
+  };
   const finishReview = (checked: CheckedText | null) => {
     if (waiting) textImports.answer(waiting.id, checked);
-    setChecking(null);
   };
 
   const input = (): ImportInput | null => {
@@ -528,7 +539,11 @@ export function ImportScreen() {
       <div className="page check-page" data-look="0.5">
         <PageHead
           back={
-            <button type="button" className="k-back" onClick={() => finishReview(null)}>
+            <button
+              type="button"
+              className="k-back"
+              onClick={() => waiting && setSteppedOut((ids) => new Set(ids).add(waiting.id))}
+            >
               <ArrowLeft size={16} aria-hidden /> Add text
             </button>
           }
@@ -542,7 +557,9 @@ export function ImportScreen() {
         ) : null}
         <OcrReview
           value={state}
-          onChange={(next) => setReview({ ...review, state: next })}
+          onChange={(next) => setReview({ state: next })}
+          whole={review.whole}
+          onWhole={(whole) => setReview({ whole })}
           image={picture}
           pages={doc.pages.map((p) => p.n)}
           label={blank ? <span>{blank} </span> : undefined}
@@ -553,7 +570,7 @@ export function ImportScreen() {
               ? [
                   {
                     label: "Accept all suggestions",
-                    onSelect: () => setReview({ ...review, state: acceptAllSuggestions(state) }),
+                    onSelect: () => setReview({ state: acceptAllSuggestions(state) }),
                   },
                 ]
               : []),
@@ -580,7 +597,7 @@ export function ImportScreen() {
                   size="sm"
                   variant="secondary"
                   className="check-main"
-                  onClick={() => setReview({ ...review, state: acceptAll(state) })}
+                  onClick={() => setReview({ state: acceptAll(state) })}
                 >
                   Accept all AI changes
                 </Button>
@@ -800,6 +817,7 @@ export function ImportScreen() {
                     job={job}
                     // Not while the server can't be reached: the text waits, as Add text does.
                     busy={busy || serverAway}
+                    onCheck={() => openCheck(job.id)}
                     onRetry={() => {
                       if (!serverAway) void retryJob(job.id, job.kind);
                     }}
