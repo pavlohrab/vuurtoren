@@ -177,8 +177,7 @@ export function wordCardState({
       ? of(`${row}, new card${buried}`, row, acts)
       : of(`New card${buried}`, "New card", acts);
   }
-  if (status === "suspended" || anki.detail?.includes("suspended"))
-    return after("Suspended");
+  if (status === "suspended" || anki.detail?.includes("suspended")) return after("Suspended");
   // The line keeps its place until it can say which of the two it is.
   if (state !== "known" && credited === null) return of("\u00a0", undefined, acts);
   const word = state === "known" || credited ? "Known" : "Learning";

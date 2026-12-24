@@ -165,7 +165,12 @@ export function searchRows(rows: readonly WordRow[], query: string): WordRow[] {
   const found = rows
     .filter((r) => r.key.toLowerCase().includes(q) || (r.gloss ?? "").toLowerCase().includes(q))
     // The meanings are put under their words again: one of the two may not be found.
-    .map(({ meaning: _meaning, hasMeanings: _hasMeanings, ...r }) => r);
+    .map((r) => {
+      const plain = { ...r };
+      delete plain.meaning;
+      delete plain.hasMeanings;
+      return plain;
+    });
   return groupMeanings(bestFirst(found, q));
 }
 
