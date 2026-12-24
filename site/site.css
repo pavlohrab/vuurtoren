@@ -622,7 +622,7 @@ label.set > .meta{display: block;}
 [data-wx="3"]{--wall: color-mix(in srgb, var(--tower) 11%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 50%, var(--sheet));}
 :root[data-theme="dark"] [data-wx="2"]{--wall: color-mix(in srgb, var(--tower) 5%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 62%, var(--sheet));}
 :root[data-theme="dark"] [data-wx="3"]{--wall: color-mix(in srgb, var(--tower) 5%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 45%, var(--sheet));}
-.m-beam [data-lv]{opacity: var(--lv);}
+.m-beam [data-lv]{opacity: var(--lv, 1);}
 [data-draft]{text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px;}
 .app--phone .route-goals{grid-template-columns: fit-content(40%) fit-content(40%) minmax(0, 1fr) 16px; gap: 10px 14px;}
 .wc[data-st="failed"] .wc-foot > [data-for="failed"]{visibility: visible;}
