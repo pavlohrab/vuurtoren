@@ -395,6 +395,34 @@ for (const { width, height, touch } of [
   });
 }
 
+test.describe("the panel after an answer at 360 x 640", () => {
+  test.use({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("is as high as its words, with Continue under them", async ({ page }) => {
+    await movement(page, false);
+    await threeKinds(page);
+    await page.locator(".ex-choice", { hasText: "garden" }).click();
+    const text = page.locator(".k-lesson > .ex-strip .k-result-text");
+    const bottom = async () => {
+      const b = (await page.locator(".ex-continue").boundingBox())!;
+      return b.y + b.height;
+    };
+    const was = await bottom();
+    await text.evaluate((el) => {
+      const p = el.appendChild(document.createElement("p"));
+      p.textContent = "One more line that explains the answer, and a link to its grammar page.";
+    });
+    expect(await text.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await expect(text).not.toHaveAttribute("data-more");
+    expect(await bottom()).toBeCloseTo(was, 0);
+    const top = (await page.locator(".k-lesson > .ex-strip").boundingBox())!.y;
+    for (const answer of ["wrong", "right"]) {
+      const b = (await page.locator(`[data-result="${answer}"]`).boundingBox())!;
+      expect(b.y + b.height, answer).toBeLessThanOrEqual(top);
+    }
+  });
+});
+
 /** 120 letters, the longest sentence that a lesson asks. */
 const LONG =
   "Op maandag werk ik in de bibliotheek aan de overkant van het water, omdat het daar altijd rustig is en ook lekker warm.";
@@ -447,7 +475,7 @@ for (const { width, height, touch } of [
       await page.locator(".ex-choice", { hasText: "garden" }).click();
       const panel = page.locator(".k-lesson > .ex-strip");
       await panel.locator(".k-result-text").evaluate((el, long) => {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < 12; i++) {
           const p = el.appendChild(document.createElement("p"));
           p.textContent = long;
         }
@@ -462,6 +490,8 @@ for (const { width, height, touch } of [
         .locator(".k-result-text")
         .evaluate((el) => [el.scrollHeight > el.clientHeight, el.clientHeight >= 24]);
       expect(text).toEqual([true, true]);
+      // The fade that says so.
+      await expect(panel.locator(".k-result-text")).toHaveAttribute("data-more");
       await expect(page.locator(".ex-continue")).toBeInViewport({ ratio: 1 });
       expect((await page.locator(".ex-continue").boundingBox())!.height).toBeGreaterThanOrEqual(48);
     });
