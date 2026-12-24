@@ -55,11 +55,14 @@ describe("the word card over the text", () => {
     await cardOf(/trein/);
     expect(sheet()).not.toBeNull();
     expect(inspect).toHaveBeenCalledTimes(1);
+    const back = vi.spyOn(flowWord("trein"), "focus");
     await press(flowWord("neemt"), LONG_PRESS_MS + 50);
     expect(await screen.findByRole("dialog", { name: "Selection" }, SLOW)).toBeInTheDocument();
     expect(inspect).toHaveBeenCalledTimes(1);
     expect(sheet()).toBeNull();
     expect(document.querySelector('[data-selected="true"]')).toBeNull();
+    // Once: the closing sheet. The page does not send the focus to the word after it.
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it("a hold that ends early, or moves, leaves the card", async () => {
@@ -102,15 +105,20 @@ describe("the word card over the text", () => {
         return s.inspect(id, i);
       },
     }));
+    await userEvent.click(flowWord("neemt"));
+    await cardOf(/nemen/);
+    await screen.findByRole("button", { name: "I know it" }, SLOW);
     await userEvent.click(flowWord("trein"));
-    await waitFor(() => expect(sheet()).not.toBeNull());
+    // While the next word loads, nothing of the one before stands on the card.
+    expect(shows() ?? "").not.toMatch(/nemen/);
+    expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     await userEvent.click(flowWord("grachten"));
     await cardOf(/gracht/);
     await screen.findByRole("button", { name: "I know it" }, SLOW);
     await act(async () => late());
     await wait(50);
     expect(shows()).toMatch(/gracht/);
-    expect(inspect).toHaveBeenCalledTimes(2);
+    expect(inspect).toHaveBeenCalledTimes(3);
   });
 
   it("the line under the word says the form and that it is a verb", async () => {
@@ -138,6 +146,7 @@ describe("the word card over the text", () => {
   });
 
   it("I know it changes the word on the page at once, and the card says it with no toast", async () => {
+    pulse.mockClear();
     await open("t-utrecht", undefined, true);
     await userEvent.click(flowWord("grachten"));
     await cardOf(/gracht/);
@@ -147,7 +156,39 @@ describe("the word card over the text", () => {
     expect(await screen.findByText(/, marked just now$/)).toBeInTheDocument();
     expect(screen.queryByText("Marked as known")).toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(pulse).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    "Learn pulses the saved word, and no other that was tapped while it saved (%s)",
+    async (away) => {
+      pulse.mockClear();
+      let land: () => void = () => {};
+      await open(
+        "t-utrecht",
+        (s) => ({
+          ...s,
+          addToAnki: async (...a) => {
+            await new Promise<void>((r) => (land = r));
+            return s.addToAnki(...a);
+          },
+        }),
+        true,
+      );
+      await userEvent.click(flowWord("grachten"));
+      await cardOf(/gracht/);
+      await userEvent.click(await screen.findByRole("button", { name: /^(Add to|Learn)/ }, SLOW));
+      if (away) {
+        await userEvent.click(flowWord("trein"));
+        await cardOf(/trein/);
+        await screen.findByRole("button", { name: "I know it" }, SLOW);
+      }
+      await act(async () => land());
+      await wait(100);
+      if (away) expect(pulse).not.toHaveBeenCalled();
+      else expect(pulse).toHaveBeenCalledWith(flowWord("grachten"));
+    },
+  );
 
   it.each([
     [/^(Add to|Learn)/, /^Could not add/],

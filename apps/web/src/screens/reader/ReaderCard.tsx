@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { type GrammarHit, hitsInSentence } from "@app/core";
+import { type GrammarHit, hitsInSentence, splitMeaningKey } from "@app/core";
 import { WordCardSheet } from "@app/ui";
 import type { ReadingView } from "../../services/types.js";
 import { usePhoneWindow } from "../../shell/revealAboveSheet.js";
@@ -139,8 +139,11 @@ export function ReaderCard({
       source={data.text.sourceKind === "ai" ? "ai" : "reading"}
       refresh={refresh}
       changed={changed}
-      onDone={(act) => {
-        if (act === "add") pulseSaved(document.querySelector(`.reader-turn .k-tok[data-i="${i}"]`));
+      onDone={(act, key) => {
+        // A save can land late: only the word it saved pulses, not one tapped since.
+        if (act !== "add" || !entry || opened) return;
+        if (splitMeaningKey(key).lemma !== splitMeaningKey(entry.key).lemma) return;
+        pulseSaved(document.querySelector(`.reader-turn .k-tok[data-i="${i}"]`));
       }}
       form={formInfo}
       grammar={

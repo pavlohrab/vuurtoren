@@ -100,6 +100,7 @@ describe("grammar in the Sentence tab", () => {
     expect(container.querySelector(".sentence-panel")!.textContent).toMatch(
       /bel … op.*Common in every text.*Ik is the subject/,
     );
+    expect(screen.getAllByText("Ik is the subject.")).toHaveLength(1);
   });
 
   it("no label without frequent topics", async () => {
