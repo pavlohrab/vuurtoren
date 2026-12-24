@@ -273,6 +273,19 @@ describe("the reader: Esc and Back", () => {
     },
   );
 
+  it.each(KEYS)("a menu over the reader closes first with %s, and the card stays", async (_, press) => {
+    await open();
+    await userEvent.click(word("zus"));
+    await waitFor(() => expect(is.card()).toBe(true));
+    await userEvent.click(button("More reading options"));
+    await screen.findByRole("menu");
+    press();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(is.card()).toBe(true);
+    press();
+    await waitFor(() => expect(is.card()).toBe(false));
+  });
+
   it("Back closes Contents and keeps the search", async () => {
     await open();
     await userEvent.click(document.querySelector<HTMLElement>(".rbar-contents--desk")!);

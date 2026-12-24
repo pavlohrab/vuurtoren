@@ -1476,6 +1476,35 @@ describe("ReaderPage: what counts as read", () => {
     await waitFor(() => expect(seen.mock.calls.some(([start]) => start === four)).toBe(true));
   });
 
+  it("Book: a text opened at its place counts from that word, not from the page's first", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", turn: "none", size: 2 }),
+    );
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const seen = vi.fn();
+    let char = 0;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = (await s.getReading(id))!;
+        // The page starts at token 8.
+        char = v.tokens[10]!.start;
+        return { ...v, text: { ...v.text, place: { segment: 0, char } } };
+      },
+      recordSeen: async (_, start, end) => void seen(start, end),
+    }));
+    await screen.findByText("trein");
+    await waitFor(() =>
+      expect(document.querySelector(".book-left")!.textContent).toMatch(/^Page 3 of/),
+    );
+    await passTime(2100);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    expect(seen.mock.calls[0]![0]).toBe(char);
+  });
+
   it("Scroll's minutes drop as screens are read for 2 s", async () => {
     localStorage.setItem("vuurtoren-reading-wpm", "10");
     open();
