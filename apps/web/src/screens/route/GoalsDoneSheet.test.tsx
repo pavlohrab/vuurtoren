@@ -58,9 +58,13 @@ async function reached(place: StopLevel = "A2", day: Parameters<typeof demo>[0] 
 }
 
 describe("the sheet", () => {
-  it.each(["/", "/route"])("comes on %s, with the goals and the way on", async (url) => {
+  it.each([
+    ["/", "Today"],
+    ["/route", "Your route"],
+  ])("comes on %s, with the goals and the way on", async (url, page) => {
     const services = await reached();
     renderApp(url, services);
+    await screen.findByRole("heading", { level: 1, name: page });
     const it = await sheet();
     const goals = within(it).getAllByRole("listitem");
     expect(goals.map((g) => g.textContent)).toEqual([

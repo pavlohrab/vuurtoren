@@ -15,7 +15,9 @@ export function NextLevel() {
   if (!data || !level || !next) return null;
   return (
     <p className="co-next">
-      {data.listUsedUp && data.current.words ? <span>You have started every {level} word.</span> : null}{" "}
+      {data.listUsedUp && data.current.words ? (
+        <span>You have started every {level} word.</span>
+      ) : null}{" "}
       <GoOn from={level} to={next} className="co-go" onAsk={setAsking} />
     </p>
   );
