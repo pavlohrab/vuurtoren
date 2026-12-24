@@ -73,7 +73,7 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
             Your route <ArrowRight size={14} aria-hidden />
           </Link>
         </div>
-        <RouteStrip stops={stopsOf(route)} at={at} />
+        <RouteStrip stops={stopsOf(route)} at={at} upTo={340} />
         <ul className="pl-goals" data-two={goals.length === 2 || undefined}>
           {goals.map((g) => (
             <li key={g.key}>

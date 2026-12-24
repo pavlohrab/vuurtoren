@@ -48,22 +48,26 @@ export function Tower({ lit, faint, under }: { lit: boolean; faint: boolean; und
 export function RouteStrip({
   stops,
   at,
+  upTo,
 }: {
   stops: readonly { stop: StopLevel; look: StopLook }[];
   at: number;
+  /** Drawn at most this wide: in a wider place the whole coast grows, towers and names with it. */
+  upTo?: number;
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(PHONE);
   // Drawn at the width it has, so that the levels keep their size.
   useLayoutEffect(() => {
     const svg = ref.current!;
-    const measure = () => setWidth(Math.round(svg.getBoundingClientRect().width) || PHONE);
+    const measure = () =>
+      setWidth(Math.min(Math.round(svg.getBoundingClientRect().width) || PHONE, upTo ?? Infinity));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const seen = new ResizeObserver(measure);
     seen.observe(svg);
     return () => seen.disconnect();
-  }, []);
+  }, [upTo]);
 
   const xs = stops.map((_, i) => 28 + (i * (width - 56)) / (stops.length - 1));
   const wave = " q4 -2.4 8 0 t8 0".repeat(Math.ceil(width / 16));

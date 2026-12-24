@@ -4,7 +4,7 @@
   height: 397px;
 }
 :root :where(.shell[data-frame="computer"]) .pl-room {
-  height: 349px;
+  height: 386px;
 }
 .pl-none {
   visibility: hidden;
@@ -127,7 +127,7 @@
 }
 .pl-ladder li {
   display: grid;
-  grid-template-columns: minmax(0, max(104px, 5.3em)) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max(104px, 5.6em)) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 48px;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { wordsToBuild } from "../../services/progressData.js";
 import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WordRungRow } from "@app/core";
 import { demo, renderApp } from "../today/testKit.js";
 import { ProgressPlate } from "./ProgressPlate.js";
@@ -112,5 +112,15 @@ describe("the plate of Progress", () => {
     });
     expect(await screen.findByRole("heading", { name: "B2 reached" })).toBeVisible();
     await waitFor(() => expect(screen.queryByText(/Practice building/)).toBeNull());
+  });
+
+  it("draws the coast at most 340 wide, so it grows with a wider plate", async () => {
+    const at = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 471 } as DOMRect);
+    renderSection(<ProgressPlate />, demo({ day: "normal" }));
+    await meter("Grammar");
+    expect(document.querySelector(".co-strip")).toHaveAttribute("viewBox", "0 0 340 96");
+    at.mockRestore();
   });
 });
