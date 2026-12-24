@@ -34,8 +34,8 @@ Leave it empty for the standard one.
 | `-slim` | No photos and no Dutch speech from the server; scans use the words the phone found | You don't need those, and want it smaller |
 | `-full` | The standard one with the dictionary, sentences and translation inside             | The server has no internet access         |
 
-All three download what they lack on the first start (`-full` only the voices and speech
-recognition, `-slim` not the Dutch voice, which it can't use). **Settings → Your
+All three download what they lack on the first start (`-full` only the recordings and the Dutch
+voice, `-slim` not the Dutch voice, which it can't use). **Settings → Your
 devices → Advanced → Server status** in the app shows what is still missing.
 
 ### Scans on a small server
