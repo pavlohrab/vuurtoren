@@ -1,3 +1,9 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { TextImport } from "../services/textImports.js";
@@ -29,5 +35,25 @@ describe("a text being prepared", () => {
   it("can be taken off the list with Remove once it is saved", () => {
     render(<ImportStatus job={{ ...job, saved: true }} />);
     expect(screen.getByRole("button", { name: 'Remove "krant.pdf"' })).toBeVisible();
+  });
+});
+
+describe("a text that failed", () => {
+  it("links the way to Send feedback to Settings", async () => {
+    const failed: TextImport = {
+      ...job,
+      state: "failed",
+      error: "The server that prepares texts could not process it.",
+    };
+    const router = createRouter({
+      routeTree: createRootRoute({ component: () => <ImportStatus job={failed} /> }),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    render(<RouterProvider router={router} />);
+    const link = await screen.findByRole("link", { name: "Settings → This app → Send feedback" });
+    expect(link).toHaveAttribute("href", "/settings");
+    expect(link.parentElement).toHaveTextContent(
+      "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
+    );
   });
 });

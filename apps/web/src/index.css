@@ -1398,6 +1398,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .error-notice-next {
   color: var(--ink-muted);
 }
+.error-notice-next a {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .error-notice-details {
   color: var(--ink-muted);
   font-size: 12px;

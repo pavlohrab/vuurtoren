@@ -8,7 +8,7 @@ import { TellPavlo } from "../feedback/FeedbackSheet.js";
 interface ErrorNoticeProps {
   error: unknown;
   /** A screen's own words for this error; its details and links stay. */
-  said?: { message: string; next: string };
+  said?: { message: string; next: ReactNode };
   /** Shown when the error has no plain message of its own. */
   fallback?: string;
   /** Prefix such as "The import did not work." */

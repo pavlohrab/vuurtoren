@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { Button } from "@app/ui";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
@@ -7,7 +8,13 @@ import { type TextImport, textImports } from "../services/textImports.js";
 const UNFINISHED = "The server that prepares texts could not process it.";
 const SAID_UNFINISHED = {
   message: "The server that prepares texts could not finish it.",
-  next: "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
+  next: (
+    <>
+      Press Try again. If it fails again, open{" "}
+      <Link to="/settings">Settings → This app → Send feedback</Link> and add the technical details
+      below.
+    </>
+  ),
 };
 
 interface ImportStatusProps {
