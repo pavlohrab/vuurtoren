@@ -2780,7 +2780,6 @@ export function createLivePractice(deps: LivePracticeDeps) {
         newItems,
         now,
         dueOnly: opts.dueOnly ?? false,
-        allowUpcoming: !!focus,
         skills,
         othersOnly: others,
       },

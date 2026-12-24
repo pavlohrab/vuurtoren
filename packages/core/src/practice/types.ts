@@ -286,7 +286,6 @@ export interface ItemState {
 
 export interface SessionOptions {
   dueOnly?: boolean;
-  allowUpcoming?: boolean;
   /** Number of exercises (default 20). */
   size: number;
   /** Max (key, skill) pairs never practised before (default 8). */
