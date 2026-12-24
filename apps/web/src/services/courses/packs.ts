@@ -33,7 +33,7 @@ export function createCoursePacks(ctx: CourseContext, importer: CourseImport) {
 
   /**
    * The units' texts in Your texts. A failure does not fail the import: the course is there, and
-   * its texts can be added later (Edit outline → analyse again).
+   * its texts can be added later (Edit outline → Save the outline).
    */
   async function unitTexts(
     courseId: string,

@@ -28,7 +28,7 @@ function fakeBackend() {
   const uploads: string[] = [];
   let polls = 0;
   /** Polls to fail with a network error (the client retries a failed request once). */
-  const state = { failPoll: 0, flagged: false, analyzeDown: false };
+  const state = { failPoll: 0, flagged: false, analyzeDown: false, forms: {} };
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     if (u.includes("/nlp/course/ocr")) {
@@ -84,6 +84,7 @@ function fakeBackend() {
       if (state.analyzeDown) return new Response("down", { status: 503 });
       return Response.json((body["texts"] as string[]).map(() => ({ tokens: [] })));
     }
+    if (u.includes("/nlp/forms")) return Response.json(state.forms);
     if (u.includes("/nlp/")) return Response.json({});
     if (u.endsWith("/api/v1")) {
       anki.push({
@@ -499,6 +500,134 @@ describe("course packs", () => {
       answer: "woont",
       answerSource: "user",
     });
+  });
+
+  /**
+   * A full pack of the prepared course with what its maker corrected by hand, imported while no
+   * text could be analysed. The server is back when this returns.
+   */
+  async function correctedPack() {
+    const a = await preparedCourse();
+    const pack = parseCoursePack(
+      JSON.parse((await a.services.exportCoursePack(a.id, "full")).json),
+    );
+    await a.repo.close();
+    repoToClose = null;
+    const u = pack.units[0]!;
+    u.exercises[0] = {
+      number: 1,
+      page: 2,
+      type: "gapfill",
+      instruction: "Vul de goede vorm in.",
+      example: "Ik woon hier.",
+      grammar: "present",
+      raw: "corrected",
+      items: [
+        { key: "a", prompt: "Anne ____ hier.", answer: "woont", answerSource: "ai", confidence: 1 },
+        {
+          key: "b",
+          prompt: "Wij ____ (wonen) hier.",
+          hint: "wonen",
+          answer: "wonen",
+          accept: ["wonen wij"],
+          answerSource: "derived",
+          confidence: 0.4,
+        },
+      ],
+    };
+    // An exercise the text has no heading of, and a word list without "naam", with a meaning.
+    u.exercises.push({ ...u.exercises[0], number: 7 });
+    u.words = [
+      { lemma: "straat", article: "de", gloss: "street", source: "wordlist" },
+      { lemma: "huis", article: "het", source: "wordlist" },
+    ];
+    const b = await setup();
+    b.backend.state.analyzeDown = true;
+    const r = await b.services.importCoursePack(pack);
+    expect(r).toMatchObject({ texts: 0, textsFailed: 1 });
+    b.backend.state.analyzeDown = false;
+    return { ...b, id: r.courseId };
+  }
+
+  /** What Edit outline does when Save the outline is pressed. */
+  async function saveOutline(
+    services: Awaited<ReturnType<typeof setup>>["services"],
+    id: string,
+    rows?: Parameters<typeof services.editOutline>[1],
+  ) {
+    await services.editOutline(id, rows ?? (await services.outline(id)));
+    await services.mapDecks(id, (await services.deckMapping(id)).current);
+    await services.analyzeCourse(id);
+  }
+
+  it("saving the outline adds the texts that failed and leaves the pack's exercises and words", async () => {
+    const { repo, services, id } = await correctedPack();
+    const exercises = await repo.unitExercises(id, 1);
+    const words = await repo.unitWords(id, 1);
+    expect(exercises.map((e) => e.number)).toEqual([1, 7]);
+
+    await saveOutline(services, id);
+    expect((await services.unit(id, 1))?.texts[0]?.textId).toBeDefined();
+    expect(await repo.unitExercises(id, 1)).toEqual(exercises);
+    expect(await repo.unitWords(id, 1)).toEqual(words);
+  });
+
+  it("saving the outline reads an exercise and a word list the course does not have", async () => {
+    const { repo, services, id } = await correctedPack();
+    const pack7 = (await repo.unitExercises(id, 1))[1]!;
+    await repo.appendAll([
+      { type: "BookExerciseExtracted", courseId: id, unitN: 1, exercises: [pack7] },
+      { type: "UnitWordsSet", courseId: id, unitN: 1, words: [] },
+    ]);
+    await saveOutline(services, id);
+    const after = await repo.unitExercises(id, 1);
+    expect(after.map((e) => e.number)).toEqual([1, 7]);
+    expect(after[0]?.raw).toContain("Nijmegen");
+    expect(after[1]).toEqual(pack7);
+    expect((await repo.unitWords(id, 1)).map((w) => w.lemma)).toContain("fiets");
+  });
+
+  it("saving the outline fills in an answer that is not there and keeps the others", async () => {
+    const { backend, repo, services, id } = await correctedPack();
+    const [one] = await repo.unitExercises(id, 1);
+    const { answer: _none, accept: _nor, ...open } = one!.items[1]!;
+    void [_none, _nor];
+    const items = [one!.items[0]!, open, { ...one!.items[1]!, answer: "wonen wij" }];
+    await repo.append({
+      type: "BookExerciseExtracted",
+      courseId: id,
+      unitN: 1,
+      exercises: [{ ...one!, items }],
+    });
+    const present = { ik: "woon", jij: "woont", hij: "woont", wij: "wonen", jullie: "wonen" };
+    backend.state.forms = { wonen: { present: { ...present, zij: "wonen" } } };
+    await saveOutline(services, id);
+    const after = (await repo.unitExercises(id, 1))[0]!.items;
+    expect(after.map((it) => it.answer)).toEqual(["woont", "wonen", "wonen wij"]);
+  });
+
+  it("exercises and words go with their unit when a new unit before it gives it another number", async () => {
+    const { repo, services, id } = await correctedPack();
+    const exercises = await repo.unitExercises(id, 1);
+    const words = await repo.unitWords(id, 1);
+    const [theme, list] = await services.outline(id);
+    await saveOutline(services, id, [
+      { title: "Inhoud", pages: [1, 1], kind: "theme" },
+      theme!,
+      list!,
+    ]);
+    expect(await repo.unitExercises(id, 1)).toEqual([]);
+    expect(await repo.unitWords(id, 1)).toEqual([]);
+    expect(await repo.unitExercises(id, 2)).toEqual(exercises);
+    expect(await repo.unitWords(id, 2)).toEqual(words);
+  });
+
+  it("exercises stay with their pages when a unit gets other pages and another title", async () => {
+    const { repo, services, id } = await correctedPack();
+    const exercises = await repo.unitExercises(id, 1);
+    const [, list] = await services.outline(id);
+    await saveOutline(services, id, [{ title: "Begin", pages: [1, 2], kind: "theme" }, list!]);
+    expect(await repo.unitExercises(id, 1)).toEqual(exercises);
   });
 
   it("a pack of a course that is here already makes a second course and leaves the first as it is", async () => {
