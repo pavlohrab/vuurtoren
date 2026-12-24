@@ -49,7 +49,7 @@ export function ReadingPage() {
   });
   if (!form) return <Skeleton style={{ height: 160 }} />;
   return (
-    <div className="stack settings-stack">
+    <div className="stack settings-stack settings-reading">
       <SavedNote status={save.status} error={save.error} />
       <div>
         <div data-setting="help">

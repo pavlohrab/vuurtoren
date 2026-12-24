@@ -74,3 +74,34 @@ describe("Test the voice", () => {
     );
   });
 });
+
+describe("RecordingsPack in Settings", () => {
+  it("R12 installed: its size and line, and Remove is off while it removes", async () => {
+    const remove = vi.fn(() => new Promise<void>(() => {}));
+    const real = currentDevice();
+    const audio = {
+      status: async () => ({ installed: true, bytes: 229_959_398, download: 229_959_398 }),
+      remove,
+    };
+    vi.mocked(currentDevice).mockReturnValue({
+      ...real,
+      kind: "android",
+      bridge: { audio } as unknown as NonNullable<typeof real.bridge>,
+    });
+    render(
+      <ServicesProvider services={createMockServices({ latencyMs: 0 })}>
+        <QueryClientProvider client={new QueryClient()}>
+          <RecordingsPack />
+        </QueryClientProvider>
+      </ServicesProvider>,
+    );
+    expect(await screen.findByText("Installed (219 MB)")).toBeVisible();
+    expect(
+      screen.getByText("The recorded words, sentences and stories, in both voices."),
+    ).toBeVisible();
+    const button = screen.getByRole("button", { name: "Remove the recordings" });
+    await userEvent.click(button);
+    expect(remove).toHaveBeenCalledOnce();
+    expect(button).toBeDisabled();
+  });
+});

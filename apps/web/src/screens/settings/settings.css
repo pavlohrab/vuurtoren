@@ -743,3 +743,20 @@
 .settings-downloads:not(:has(.k-setting)) {
   display: none;
 }
+.settings-stack > section > .k-section-head ~ .k-setting-line {
+  margin-bottom: 10px;
+}
+.settings-stack > section[aria-labelledby="voice-h"],
+.settings-stack > section[aria-labelledby="downloads-h"],
+.settings-stack > section[aria-labelledby="tour-h"] {
+  margin-top: 12px;
+}
+/* "Saved" takes no room above the first row. */
+.settings-reading {
+  position: relative;
+}
+.settings-reading > .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: 0;
+  right: 0;
+}

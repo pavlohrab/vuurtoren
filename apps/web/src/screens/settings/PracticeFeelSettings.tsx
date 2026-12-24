@@ -34,7 +34,7 @@ export function PracticeFeelSettings() {
   return (
     <section aria-labelledby="practice-feel-h">
       <SectionHead id="practice-feel-h" title="Sound and movement" />
-      <SavedNote status={save.status === "error" ? "error" : "idle"} error={save.error} />
+      {save.status === "error" ? <SavedNote status="error" error={save.error} /> : null}
       {row(
         "sayDutch",
         "Say Dutch words and sentences by themselves",
