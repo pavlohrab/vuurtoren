@@ -40,9 +40,9 @@ test("D1: the word sheet rises on the sheet spring; fills use the old curve", as
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
-  // Today draws no meter; the course list does.
-  await page.goto("/courses?demo");
-  const fill = page.locator(".k-meter-fill").first();
+  // The course list draws no meter any more; the bars of Progress fill on the same curve.
+  await page.goto("/progress?demo");
+  const fill = page.locator(".wchart-bars[data-grow] > .wchart-bar > i").first();
   await expect(fill).toBeAttached({ timeout: 20000 });
   expect(await fill.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toBe(
     "cubic-bezier(0.2, 0.7, 0.2, 1)",
@@ -916,19 +916,19 @@ for (const w of WIDTHS) {
   test(`I3: the onboarding bar grows by scale (${w})`, async ({ page }, info) => {
     await page.setViewportSize({ width: w, height: w === 412 ? 915 : 900 });
     await page.goto("/welcome");
-    await expect(page.getByText("Step 1 of 2")).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText("Step 1 of 5")).toBeVisible({ timeout: 20000 });
     const bar = page.locator(".ob-progress b");
-    await expect(bar).toHaveCSS("transform", "matrix(0.5, 0, 0, 1, 0, 0)");
+    await expect(bar).toHaveCSS("transform", "matrix(0.2, 0, 0, 1, 0, 0)");
     await finishAll(page);
     await holdNext(page, ".ob-progress", 150, () =>
-      page.getByRole("button", { name: "No" }).click(),
+      page.getByRole("button", { name: "No", exact: true }).click(),
     );
     const mid = await bar.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
-    expect(mid).toBeGreaterThan(0.5);
-    expect(mid).toBeLessThan(1);
+    expect(mid).toBeGreaterThan(0.2);
+    expect(mid).toBeLessThan(0.4);
     await still(page, info, `i3-bar-${w}`);
     await finishAll(page);
-    await expect(bar).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+    await expect(bar).toHaveCSS("transform", "matrix(0.4, 0, 0, 1, 0, 0)");
   });
 }
 
@@ -956,7 +956,7 @@ test("H5 H6 H7: the stack card follows by transform, takes a flick and throws a 
   await page.setViewportSize({ width: 412, height: 915 });
   const card = await demoStack(page);
   const word = await card.locator("h2").textContent();
-  expect(word).toBe("strand");
+  expect(word).toBe("het strand");
   const box = (await card.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
