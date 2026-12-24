@@ -353,15 +353,15 @@ describe("saves kept until they are in the data", () => {
     "a %s that a sync changed is not taken back by the one kept before it",
     async (what) => {
       const kept = memory();
-      let stopAt: string | undefined;
+      let stopped = false;
       const p = await page(kept, (d) => ({
         ...d,
         exec: (sql, params) =>
-          stopAt && sql.startsWith(stopAt)
+          stopped && sql.startsWith("BEGIN")
             ? Promise.reject(new DatabaseTerminatedError())
             : d.exec(sql, params),
         async transaction(fn) {
-          if (stopAt) throw new DatabaseTerminatedError();
+          if (stopped) throw new DatabaseTerminatedError();
           return d.transaction(fn);
         },
       }));
@@ -396,7 +396,7 @@ describe("saves kept until they are in the data", () => {
             }));
       const failed = expect(mine).rejects.toThrow(DatabaseTerminatedError);
       await sync;
-      stopAt = "BEGIN";
+      stopped = true;
       await failed;
       await p.leave();
 
