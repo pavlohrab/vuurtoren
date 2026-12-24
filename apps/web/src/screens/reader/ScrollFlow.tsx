@@ -74,6 +74,8 @@ interface Props {
   justify?: boolean;
   /** The text's language, for hyphenation. */
   lang?: string;
+  /** Some words have the dots of Show grammar, so every word has their room (scroll.css). */
+  dots?: boolean;
   /** A layer over the text that scrolls and lifts with it: the bookmarks' margin marks. */
   margin?: ReactNode;
   children: ReactNode;
@@ -410,6 +412,7 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
       aria-label={props.label}
       lang={props.lang}
       {...(props.justify ? { "data-justify": "" } : {})}
+      {...(props.dots ? { "data-dots": "" } : {})}
     >
       <div ref={innerRef} className="scroll-flow-inner">
         <div
