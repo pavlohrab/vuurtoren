@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSite, resolveLinks, staleFiles, writeFiles } from "./build-pages.mjs";
+import { buildSite, head, resolveLinks, staleFiles, writeFiles } from "./build-pages.mjs";
 import { PAGES } from "./src/pages.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,13 @@ test("a page sets the theme before its styles and asks nothing from another addr
     /<(?:script|img|link|iframe|source|video)\b[^>]*\bsrc="(?:https?:)?\/\//,
   );
   assert.doesNotMatch(buildSite({ drafts: true }).get("site.css"), /url\(["']?(?:https?:)?\/\//);
+});
+
+test("a page that stands alone is not indexed, sends no referrer and offers no picture to share", () => {
+  const html = head({ key: "connect", file: "connect.html", title: "Connect", alone: true });
+  assert.match(html, /name="robots" content="noindex"/);
+  assert.ok(html.indexOf('content="no-referrer"') < html.indexOf("href="));
+  assert.doesNotMatch(html, /og:|canonical/);
 });
 
 test("every variable of the style sheet is defined", () => {
