@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { type LanguageProfile, defaultProfile, profileMode } from "@app/core";
 import { Button, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -11,13 +11,16 @@ import {
   deckRows,
 } from "../onboarding/deckParts.js";
 
-import { CardsSettings } from "./CardsSettings.js";
 import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
 import { errorText } from "../../services/errors.js";
 
-/** Settings → Cards and new words: the language profile. */
-export function LanguageDecksSettings() {
+/** Settings → Cards and new words: the language profile, with the parts for where the words are. */
+export function LanguageDecksSettings({
+  cards,
+}: {
+  cards: { vuurtoren: ReactNode; anki: ReactNode };
+}) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -63,7 +66,7 @@ export function LanguageDecksSettings() {
       ) : null}
       <LanguageChoice value={profile.lang} onChange={(lang) => change({ lang })} />
 
-      <CardsSettings native={native} />
+      {native ? cards.vuurtoren : cards.anki}
 
       {native ? null : (
         <>

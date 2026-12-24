@@ -40,7 +40,7 @@ import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
 import { AnkiConnectionHelp } from "../settings/AnkiSettings.js";
 import { ConnectYourServer } from "../settings/SyncSettings.js";
-import { ImportPackage } from "../settings/CardsSettings.js";
+import { ImportPackage } from "../settings/cards/DeckFiles.js";
 import { useAnkiConversion, useConvert } from "../settings/ConvertAnki.js";
 import { useLevelProgress } from "../words/WordsRoom.js";
 import { DictionaryPack } from "../settings/DictionaryPack.js";
