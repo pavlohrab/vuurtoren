@@ -1,0 +1,89 @@
+/** Progress and Your route in the demo, as a person walks through them. */
+import { type Locator, type Page, expect, test } from "@playwright/test";
+
+const h1 = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+const top = (page: Page) => page.locator("#content").evaluate((el) => el.scrollTop);
+const GOALS = [
+  ["1,202", "1,600"],
+  ["9", "17 topics"],
+  ["2,350", "5,000 words"],
+] as const;
+
+for (const [name, phone] of [
+  ["a phone", true],
+  ["a computer", false],
+] as const) {
+  test.describe(name, () => {
+    test.use(
+      phone
+        ? { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
+    /** A tap on a phone, Enter on a computer. */
+    const press = async (page: Page, link: Locator) => {
+      if (phone) return link.tap();
+      await link.focus();
+      await page.keyboard.press("Enter");
+    };
+    /** The page is there from its top, with the focus on its title. */
+    const opened = async (page: Page, title: string) => {
+      await expect(h1(page, title)).toBeFocused();
+      await expect.poll(() => top(page)).toBe(0);
+    };
+
+    test("from Today to Progress to Your route and back", async ({ page }) => {
+      await page.goto("/?demo&day=normal");
+      const coast = page.locator("a.co-row");
+      for (const [have, need] of GOALS) await expect(coast).toContainText(`${have} of ${need}`);
+      await press(page, coast);
+      await opened(page, "Progress");
+      const plate = page.getByRole("region", { name: "On your way to A2" });
+      for (const [have, need] of GOALS) {
+        // The digits roll, so the number stands once in words for a screen reader.
+        await expect(plate.locator(".k-count .k-sr").getByText(have, { exact: true })).toHaveCount(
+          1,
+        );
+        await expect(plate.getByText(`of ${need}`, { exact: true })).toBeVisible();
+      }
+      await press(page, plate.getByRole("link", { name: "Your route" }));
+      await opened(page, "Your route");
+      const stops = page.getByRole("list", { name: "Your route" });
+      for (const [have, need] of GOALS)
+        await expect(stops.getByText(`${have} of ${need}`, { exact: true })).toBeVisible();
+      const content = page.locator("#content");
+      await press(page, content.getByRole("link", { name: "Progress" }));
+      await expect(h1(page, "Progress")).toBeFocused();
+      if (phone) await content.getByRole("link", { name: "Today" }).tap();
+      else await page.goBack();
+      await expect(h1(page, "Today")).toBeVisible();
+    });
+
+    test("the first day", async ({ page }) => {
+      await page.goto("/progress?demo&day=first");
+      const plate = page.getByRole("region", { name: "On your way to A1" });
+      await expect(plate.getByText("of 800", { exact: true })).toBeVisible();
+      await expect(plate.getByRole("link", { name: /^Practice building/ })).toHaveCount(0);
+      await expect(page.getByText("Your first week shows here as you study.")).toHaveCount(2);
+      await expect(page.getByRole("heading", { name: /^Days that counted in/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Reading", exact: true })).toHaveCount(0);
+      const wide = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(await wide()).toBeLessThanOrEqual(0);
+    });
+
+    test("words in Anki", async ({ page }) => {
+      await page.goto("/progress?demo");
+      const plate = page.getByRole("region", { name: "On your way to A2" });
+      await expect(plate.getByRole("link", { name: "Move my words" })).toBeVisible();
+      await expect(plate.getByText("of 17 topics")).toBeVisible();
+      await expect(page.getByText(/^Words for/)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Practice per week" })).toBeVisible();
+      for (const gone of ["Words", "Reviews per week"])
+        await expect(page.getByRole("heading", { name: gone, exact: true })).toHaveCount(0);
+      await press(page, plate.getByRole("link", { name: "Your route" }));
+      await opened(page, "Your route");
+      await expect(page.getByRole("link", { name: "Move my words" })).toBeVisible();
+      await expect(page.getByText(/^Words for/)).toHaveCount(0);
+    });
+  });
+}
