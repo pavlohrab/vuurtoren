@@ -148,6 +148,8 @@ export function wordCardState({
         : met
           ? "Met while reading"
           : "Not in your words";
+    // Known from practice without a card of its own, as the list says it.
+    if (native && !setKnown && credited) return of("Known", "Known", acts);
     const made = acts.some((a) => a.act === "add");
     return {
       ...of(line, setKnown ? "Known" : undefined, acts),

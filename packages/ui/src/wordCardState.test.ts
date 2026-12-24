@@ -291,3 +291,10 @@ describe("wordCardState and the rung the word counts at (S61)", () => {
     expect(said({ ...due, credited: null })).toEqual(["\u00a0", [KNOW]]);
   });
 });
+
+it("says Known for a word known from practice without a card, and keeps its buttons", () => {
+  expect(said({ meaning: "to live", credited: true })).toEqual([
+    "Known",
+    ["*add:Learn “to live”", KNOW],
+  ]);
+});
