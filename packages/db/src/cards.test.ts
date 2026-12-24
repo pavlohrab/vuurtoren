@@ -571,6 +571,58 @@ describe("native card store", () => {
     );
   });
 
+  it("gets the full word list and the new cards without a row for each", async () => {
+    const driver = await createNodeDriver();
+    const answers: { sql: string; rows: number }[] = [];
+    const repo = await createRepository(
+      {
+        ...driver,
+        exec: async (sql, params) => {
+          const rows = await driver.exec(sql, params);
+          answers.push({ sql, rows: rows.length });
+          return rows;
+        },
+      },
+      { deviceId: "dev1", now: () => T0 },
+    );
+    const [huis, fiets, boom] = imported.notes;
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    await repo.append({
+      ...imported,
+      notes: [
+        { ...huis!, aliases: ["huizen"], article: "het", sentence: "Het huis is groot." },
+        { ...fiets!, gloss: "bike", sentence: "Mijn fiets.", sentenceTranslation: "My bike." },
+        boom!,
+        // A second note of the word, whose English comes after the first one's.
+        { ...huis!, id: 14, gloss: "home" },
+      ],
+      cards: [
+        ...imported.cards,
+        { id: 104, noteId: 14, ord: 0, deck: "Second", position: 3, suspended: true },
+      ],
+    });
+    answers.length = 0;
+    const all = await repo.words("nl");
+    expect(answers.filter((a) => a.rows > 1)).toEqual([]);
+    const fresh = await repo.nativeFresh("nl");
+    expect(fresh.map((c) => [c.id, c.key, c.deck, c.position])).toEqual([
+      [102, "fiets", "Dutch", 1],
+      [103, "boom", "Dutch", 2],
+    ]);
+    expect(answers.filter((a) => a.rows > 1)).toEqual([]);
+    // The same words as when they are asked for by name, which reads the rows themselves.
+    const named = await repo.wordsByKeys("nl", ["huis", "huizen", "fiets", "boom"]);
+    const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : 1);
+    expect([...all].sort(byKey)).toEqual([...named].sort(byKey));
+    expect(all.find((w) => w.key === "huis")).toMatchObject({
+      gloss: "house",
+      article: "het",
+      sentence: "Het huis is groot.",
+      noteIds: [11, 14],
+      decks: ["Dutch", "Second"],
+    });
+  });
+
   it("a word added in Vuurtoren is learning until its first answer", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
