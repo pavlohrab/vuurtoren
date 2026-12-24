@@ -175,16 +175,25 @@ describe("Review goes on", () => {
     },
   );
 
-  it("Try again after an undo that failed takes the message away", async () => {
-    const undoReview = () => Promise.reject(new Error("no"));
-    const { user } = review({ ...(await cardsThen(1)), undoReview });
+  it("Try again after an undo that failed takes the answer back", async () => {
+    let failed = false;
+    const base = await cardsThen(1);
+    const real = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const undoReview = vi.fn(async (cardId: number, reviewId: string) => {
+      if (failed) return real.undoReview(cardId, reviewId);
+      failed = true;
+      throw new Error("no");
+    });
+    const { user } = review({ ...base, undoReview });
     await answerAll(user, 1);
     await screen.findByRole("heading", { name: "Done for today" });
     await user.keyboard("z");
-    await screen.findByText("The review could not be saved.");
+    await screen.findByText("no");
+    expect(screen.getByRole("heading", { name: "Done for today" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    expect(screen.queryByText("The review could not be saved.")).toBeNull();
+    expect(await screen.findByRole("button", { name: /Show answer/ })).toBeVisible();
+    expect(screen.queryByText("no")).toBeNull();
+    expect(undoReview).toHaveBeenCalledTimes(2);
   });
 });
 

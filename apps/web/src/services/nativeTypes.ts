@@ -9,6 +9,8 @@ export type { CardRating, NativeDeckSummary };
 /** One card ready for the review screen. */
 export interface ReviewCard {
   cardId: number;
+  /** When the card was last answered, as this reading found it; absent for a new card. */
+  lastReview?: number;
   deck: string;
   /** The card came from Anki (an imported deck or a move from Anki), not made by the app. */
   fromAnki?: boolean;
@@ -187,12 +189,19 @@ export interface NativeServices {
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
   ): Promise<ReviewSession>;
-  /** Answer a card; returns the id that `undoReview` takes back. */
+  /**
+   * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer
+   * was given, which can be before it is saved; now when left out. `seen` is the card's
+   * `lastReview` as it was shown (0 for none): when the card has a later answer by now, from
+   * another device, nothing is stored and `elsewhere` says so.
+   */
   answerReview(
     cardId: number,
     rating: CardRating,
     durationMs: number,
-  ): Promise<{ reviewId: string }>;
+    answeredAt?: number,
+    seen?: number,
+  ): Promise<{ reviewId: string; elsewhere?: true }>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
   /** An image or sound of a card. */
   mediaFile(blobId: string): Promise<Blob | null>;

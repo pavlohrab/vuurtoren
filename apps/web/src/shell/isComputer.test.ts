@@ -122,11 +122,13 @@ describe("the stylesheets", () => {
       (f) => `../../packages/ui/src/${f}.css`,
     ),
   ])("%s: a query for a computer is the one of isComputer.ts", (f) => {
-    // With a mouse there is no phone on its side to think of.
+    // With a mouse there is no phone on its side to think of. In a lesson 439 px high the width
+    // alone says whether × has a place beside the column.
+    const CLOSE_IN_THE_LINE = "(max-height: 439px) and (max-width: 699px)";
     for (const q of queries(f).filter(
       (q) => /(699|700)px/.test(q) && !/ and \(pointer: fine\)$/.test(q),
     ))
-      expect([COMPUTER, PHONE]).toContain(q);
+      expect([COMPUTER, PHONE, CLOSE_IN_THE_LINE]).toContain(q);
   });
   it("the frame's sizes hang on `data-frame`, and its pages' on the same", () => {
     // What is left on the width alone is the reader's.

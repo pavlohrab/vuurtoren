@@ -113,12 +113,29 @@ function Actions({
   );
 }
 
+/** An undo that could not be saved, with no card to show it under. */
+type UndoFailed = { text: string; onRetry: () => void } | undefined;
+
+function UndoNotice({ failed }: { failed: UndoFailed }) {
+  return failed ? (
+    <>
+      <p className="error-text review-error" role="alert">
+        {failed.text}
+      </p>
+      <Button variant="secondary" onClick={failed.onRetry}>
+        Try again
+      </Button>
+    </>
+  ) : null;
+}
+
 /** Nothing due: a page of its own, with the app around it. */
 export function EmptyReview({
   nextDue,
   onUndo,
+  undoFailed,
   ...ways
-}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined }) {
+}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined; undoFailed: UndoFailed }) {
   const home = reviewHome(ways.from);
   const next = dueLine(nextDue, ways.readAt);
   const due = useMoreDue(ways.readAt);
@@ -144,6 +161,7 @@ export function EmptyReview({
       {none ? (
         <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
       ) : null}
+      <UndoNotice failed={undoFailed} />
       <Actions {...ways} due={due} dueFirst />
     </div>
   );
@@ -153,8 +171,9 @@ export function EmptyReview({
 export function ReviewEnd({
   answers,
   waiting,
+  undoFailed,
   ...ways
-}: Ways & { answers: number; waiting: number }) {
+}: Ways & { answers: number; waiting: number; undoFailed?: UndoFailed }) {
   const due = useMoreDue(ways.readAt);
   return (
     <section className="review-end" aria-labelledby="review-end-title">
@@ -167,6 +186,7 @@ export function ReviewEnd({
           ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
           : "More cards are optional."}
       </p>
+      <UndoNotice failed={undoFailed} />
       <Actions {...ways} due={due} />
     </section>
   );

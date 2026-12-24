@@ -13,6 +13,8 @@ export interface RateButtonsProps {
   lean?: Rate;
   /** When the answer side started to come in, a `performance.now()` time. */
   arrivedAt: number;
+  /** A press would do nothing now: the buttons look and say so, and keep the focus. */
+  off?: boolean;
 }
 
 const RATES = [
@@ -26,7 +28,7 @@ const RATES = [
 const ARRIVES = 200;
 
 /** Review's four answers, each in its color with the arrow of its swipe (decision 206). */
-export function RateButtons({ rates, onRate, keys, lean, arrivedAt }: RateButtonsProps) {
+export function RateButtons({ rates, onRate, keys, lean, arrivedAt, off }: RateButtonsProps) {
   return (
     <div className="k-rates" role="group" aria-label="How well did you know it?">
       {RATES.map(({ rate, label, Arrow }, i) => (
@@ -38,7 +40,10 @@ export function RateButtons({ rates, onRate, keys, lean, arrivedAt }: RateButton
           aria-keyshortcuts={keys ? String(i + 1) : undefined}
           arrivedAt={arrivedAt}
           wait={ARRIVES}
-          onClick={() => onRate(rate)}
+          aria-disabled={off || undefined}
+          onClick={() => {
+            if (!off) onRate(rate);
+          }}
         >
           <span className="k-rate-name">
             {keys ? (

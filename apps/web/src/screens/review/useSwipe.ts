@@ -10,7 +10,7 @@
  * card flies off from the frame, so the next card is there at once.
  */
 import { type Direction, useSwipeCard } from "@app/ui";
-import type { PointerEvent, RefObject } from "react";
+import { type PointerEvent, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 
 /** As in useSwipeCard: how far under the status bar a press is still the system's (px). */
 const TOP_EDGE = 24;
@@ -37,7 +37,30 @@ export function useSwipe(opts: {
    * answer). `target` is where the press started.
    */
   onTap?(target: EventTarget | null): void;
+  /** The finger that was down is up, or its press is lost; an answer it gave came first. */
+  onRelease?(): void;
+  /** Holds the pointer that is down on the review. */
+  fingerRef?: RefObject<number | null>;
 }) {
+  const ownRef = useRef<number | null>(null);
+  const fingerRef = opts.fingerRef ?? ownRef;
+  const release = useEffectEvent((e: Event) => {
+    if (fingerRef.current === null) return;
+    if ("pointerId" in e) {
+      const p = e as globalThis.PointerEvent;
+      if (p.pointerId !== fingerRef.current || (p.type === "pointermove" && p.buttons)) return;
+    }
+    fingerRef.current = null;
+    opts.onRelease?.();
+  });
+  useEffect(() => {
+    const kinds = ["pointerup", "pointercancel", "pointermove", "contextmenu", "blur"];
+    const on = (e: Event) => release(e);
+    for (const k of kinds) window.addEventListener(k, on);
+    return () => {
+      for (const k of kinds) window.removeEventListener(k, on);
+    };
+  }, []);
   const swipe = useSwipeCard({
     card: opts.card,
     axes: "xy",
@@ -67,6 +90,7 @@ export function useSwipe(opts: {
         const bar =
           zone instanceof Element ? parseFloat(getComputedStyle(zone).scrollMarginTop) || 0 : 0;
         if (bar && e.clientY < bar + TOP_EDGE) return;
+        if (e.isPrimary) fingerRef.current = e.pointerId;
         swipe.handlers.onPointerDown(e);
       },
     },
