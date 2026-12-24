@@ -282,7 +282,12 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   const withDetails = (f: Omit<FriendlyError, "details">): FriendlyError =>
     details ? { ...f, details } : f;
 
-  if (e instanceof OurError && raw) return { source: "other", message: raw };
+  if (e instanceof OurError && raw)
+    return {
+      source: "other",
+      message: raw,
+      ...(raw === NO_LANGUAGE_SERVER_SAID ? { go: SETTINGS_PLACES.server } : {}),
+    };
 
   if (e instanceof AILockedError)
     return { source: "other", ...AI_TEXTS.locked, go: SETTINGS_PLACES.ai };

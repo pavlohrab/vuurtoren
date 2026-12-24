@@ -4,7 +4,9 @@ import {
   AICheckError,
   describeError,
   errorText,
+  NO_LANGUAGE_SERVER_SAID,
   OurError,
+  SETTINGS_PLACES,
   underlyingError,
   waitingForAnalysis,
 } from "./errors.js";
@@ -319,5 +321,12 @@ describe("AI errors", () => {
     const e = new AICheckError(ai("auth", 401));
     expect(describeError(e).message).toBe("Your AI provider did not accept your API key.");
     expect(describeError(e).go?.section).toBe("ai");
+  });
+});
+
+describe("the server that prepares texts is away", () => {
+  it("leads to the page with its address, and another message of ours to none", () => {
+    expect(describeError(new OurError(NO_LANGUAGE_SERVER_SAID)).go).toEqual(SETTINGS_PLACES.server);
+    expect(describeError(new OurError("This text has no words.")).go).toBeUndefined();
   });
 });
