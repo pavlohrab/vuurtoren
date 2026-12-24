@@ -66,6 +66,7 @@ export function makeLesson(
     dueOnly,
     noVoice,
     focus,
+    atRung,
   }: {
     size: number;
     skills: Skill[];
@@ -73,6 +74,8 @@ export function makeLesson(
     dueOnly: boolean;
     noVoice: boolean;
     focus: string[] | null;
+    /** The rung that the words of `focus` are asked at. */
+    atRung?: 1 | 2 | 3 | undefined;
   },
 ) {
   return services.startPractice({
@@ -80,7 +83,7 @@ export function makeLesson(
     skills,
     ...(noVoice ? { noVoice } : {}),
     ...(dueOnly ? { dueOnly: true } : {}),
-    ...(focus ? { keys: focus } : {}),
+    ...(focus ? { keys: focus, ...(atRung ? { atRung } : {}) } : {}),
     ...(aiSentences ? { aiSentences } : {}),
   });
 }

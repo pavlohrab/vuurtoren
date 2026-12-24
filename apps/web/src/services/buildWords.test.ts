@@ -14,13 +14,15 @@ import {
   closeAll,
   starterList,
   stateSet,
+  storyText,
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
 
 afterEach(closeAll);
 
-const WORDS = Array.from({ length: 12 }, (_, i) => `w${i + 1}`);
+const STARTER = starterList(1, 30, { 1: "huis" });
+const WORDS = Array.from({ length: 12 }, (_, i) => STARTER[i]!.word);
 const understood = (key: string): AppEvent[] =>
   [9, 7].map((days) =>
     answered(key, DAY0 - days * DAY, {
@@ -36,8 +38,8 @@ const builtOnce = (key: string) =>
 const person = (once: readonly string[], o: Kit = {}) =>
   todaySetup({
     ...o,
-    starter: starterList(1, 30),
-    practice: { starter: { words: async () => starterList(1, 30), stop: async () => "A1" } },
+    starter: STARTER,
+    practice: { starter: { words: async () => STARTER, stop: async () => "A1" } },
     events: [
       { type: "SettingChanged", key: "start:nl", value: DAY0 - 30 * DAY },
       ...usedApp(),
@@ -87,6 +89,20 @@ describe("the lesson of Practice building", () => {
     await answer(kit, lesson[0]!, false);
     expect((await kit.services.comeBack(lesson[0]!))!.key).toBe(lesson[0]!.key);
     expect(await toBuild(kit)).toHaveLength(12);
+  });
+
+  it("looks for a short sentence of a word that the texts have in long ones only", async () => {
+    const long = "Wij zien vandaag alweer huis niet want wij zien vandaag bijna niets.";
+    const kit = await person(["huis"], {
+      events: [
+        ...storyText("t1", long, { huis: "NOUN" }),
+        ...storyText("t2", long.replace("vandaag", "morgen"), { huis: "NOUN" }),
+      ],
+    });
+    const at = (o: { atRung?: 2 }) =>
+      kit.services.startPractice({ keys: ["huis"], size: 10, ...o });
+    expect(rungs(graded(await at({})))).toEqual([1]);
+    expect(rungs(graded(await at({ atRung: 2 })))).toEqual([2]);
   });
 
   it("without a rung the words are asked as before", async () => {

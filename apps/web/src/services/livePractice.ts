@@ -1878,7 +1878,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
       texts,
-      { limit: look },
+      // A lesson at Build looks for sentences short enough to build.
+      { limit: look, ...(byName?.atRung === 2 ? { short: SHORT_WORDS } : {}) },
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));

@@ -63,6 +63,8 @@ describe("the plate of Progress", () => {
     expect(url.pathname).toBe("/practice");
     expect(url.searchParams.get("words")).toBe(wordsToBuild(rows, "A1", 10).join(","));
     expect(url.searchParams.get("words")!.split(",")).toHaveLength(10);
+    // The router puts quotes around a text that reads as a number, as for `start`.
+    expect(url.searchParams.get("rung")).toBe(`"2"`);
   });
 
   it("says nothing when the route fails", async () => {

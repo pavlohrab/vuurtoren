@@ -156,12 +156,13 @@ const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Word
 ]);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
+ * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
  * &from=text:<id>|today|library (where the lesson began: its end leads back there)
  */
 const practiceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/practice",
-  validateSearch: fromSearch("words", "start"),
+  validateSearch: fromSearch("words", "rung", "start"),
   component: lazyRouteComponent(() => import("./screens/Practice.js"), "Practice"),
 });
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */
