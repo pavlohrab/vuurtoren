@@ -1019,11 +1019,13 @@ test.describe("phone landscape 844x390", () => {
 
 test.describe("computer width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-  test("Your devices: Set up sync keeps its hairline above the heading", async ({ page }) => {
+  test("Your devices: one line stands above Set up sync, the head's", async ({ page }) => {
     await page.goto("/settings?section=devices&demo");
     const h = page.locator("#sync-h");
     await expect(h).toBeVisible();
-    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+    const head = page.locator(".settings-panel .k-pagehead");
+    expect(await head.evaluate((el) => getComputedStyle(el).borderBottomWidth)).not.toBe("0px");
   });
 });
 

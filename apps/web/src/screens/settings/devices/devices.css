@@ -173,10 +173,8 @@
   padding-top: 0;
   border-top: 0;
 }
-/* On a phone, a form that opens the page needs no second rule under the head's. */
-@media (max-width: 699px) {
-  .dev-page > .dev-connect:first-child #sync-h {
-    padding-top: 0;
-    border-top: 0;
-  }
+/* A form that opens the page needs no second rule under the head's. */
+.dev-page > .dev-connect:first-child #sync-h {
+  padding-top: 0;
+  border-top: 0;
 }
