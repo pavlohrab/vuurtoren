@@ -19,7 +19,7 @@ import { doneAtEnd } from "./todayDone.js";
 import { lessonSizeOf, lessonSizeOn } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 /** The marks a calendar shows: six weeks. */
 const HISTORY_DAYS = 42;
 

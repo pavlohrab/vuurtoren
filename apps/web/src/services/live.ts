@@ -127,6 +127,16 @@ export function createLiveServices(
   const lookRepo = takeTurn(repo, () =>
     [...looks].some((turn) => turn() === "first") ? "first" : "normal",
   );
+  const lookAs = async <T>(turn: (() => Turn) | undefined, work: () => Promise<T>): Promise<T> => {
+    // A turn of its own, so that two looks of one caller end apart.
+    const look = () => turn?.() ?? "normal";
+    looks.add(look);
+    try {
+      return await work();
+    } finally {
+      looks.delete(look);
+    }
+  };
   const learner = createLearnerCache(lookRepo, lang);
   const dictionary = createLiveDictionary({
     repo,
@@ -398,17 +408,10 @@ export function createLiveServices(
     practice: {
       lessonFromRefs,
       grammarAhead,
-      askableKeys,
-      wordNames,
-      askableRefs: async (refs, { turn, ...opts }) => {
-        const look = turn ?? (() => "normal" as const);
-        looks.add(look);
-        try {
-          return await askableRefs(refs, opts);
-        } finally {
-          looks.delete(look);
-        }
-      },
+      askableKeys: (keys, textId, { turn, ...opts } = {}) =>
+        lookAs(turn, () => askableKeys(keys, textId, opts)),
+      wordNames: (keys, { turn } = {}) => lookAs(turn, () => wordNames(keys)),
+      askableRefs: (refs, { turn, ...opts }) => lookAs(turn, () => askableRefs(refs, opts)),
       englishAsked,
       englishOpen,
       serverLimit,

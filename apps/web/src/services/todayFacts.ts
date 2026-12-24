@@ -1,4 +1,5 @@
 /** The small facts that decide what Today, Words and the end of a story show. */
+import { takeTurn } from "@app/db";
 import { starterLevelsHeld } from "@app/anki";
 import { EXAM_PARTS, type ExamPart, examPartInfo, grammarTopic } from "@app/content";
 import {
@@ -76,11 +77,13 @@ export function createTodayFacts(
   | "storyEndSeen"
 > {
   const { repo } = deps;
+  /** The day's card waits for the answer, so it is read with the plan. */
+  const early = takeTurn(repo, () => "first");
   const clock = deps.now ?? Date.now;
 
   /** The study days since the start day, or null before it is written. */
-  async function daysSinceStart(lang: string): Promise<number | null> {
-    const start = await repo.startDay(lang);
+  async function daysSinceStart(lang: string, from = repo): Promise<number | null> {
+    const start = await from.startDay(lang);
     return start === null ? null : daysBetween(studyDayHere(start), studyDayStart(clock()));
   }
 
@@ -123,13 +126,13 @@ export function createTodayFacts(
     async todayFirst() {
       if (!wordsHere(await deps.profile())) return "reading";
       const lang = await deps.lang();
-      if (((await daysSinceStart(lang)) ?? 0) < NO_LESSON_DAYS) return "lesson";
+      if (((await daysSinceStart(lang, early)) ?? 0) < NO_LESSON_DAYS) return "lesson";
       const today = studyDayStart(clock());
       const since = addDays(today, -NO_LESSON_DAYS);
-      const days = await studiedDays(repo, lang, since);
+      const days = await studiedDays(early, lang, since);
       if (await finishedLesson(lang, since, days)) return "lesson";
       const read = new Set([...days].flatMap(([day, d]) => (d.pages > 0 ? [day] : [])));
-      for (const r of await repo.readRanges(lang, since)) read.add(studyDayStart(r.at));
+      for (const r of await early.readRanges(lang, since)) read.add(studyDayStart(r.at));
       const readingDays = [...read].filter((day) => day >= since && day < today).length;
       return readingDays >= READING_DAYS ? "reading" : "lesson";
     },

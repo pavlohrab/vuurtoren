@@ -96,10 +96,10 @@ export interface LiveTodayDeps {
     askableKeys?(
       keys: readonly string[],
       textId?: string | null,
-      opts?: Pick<TodayOptions, "noVoice">,
+      opts?: Pick<TodayOptions, "noVoice"> & { turn?: () => Turn },
     ): Promise<Set<string>>;
     /** The words with their article, as far as this device knows. Without it the words alone. */
-    wordNames?(keys: readonly string[]): Promise<string[]>;
+    wordNames?(keys: readonly string[], opts?: { turn?: () => Turn }): Promise<string[]>;
     /** The open question to the server for the English of words that it was not asked about before. */
     englishAsked?(): Promise<void> | null;
     /** That question for as long as it has no answer, also when no number waits for it any more. */
@@ -986,7 +986,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     dayCounted,
     dayListed,
     doneFacts,
-    listNow: () => waitingFor("normal", listNow),
+    listNow: ({ first = false } = {}) => waitingFor(first ? "first" : "normal", listNow),
     doneDays,
     noteDone,
     notAskedOn,

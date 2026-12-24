@@ -82,5 +82,6 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
     return { items: Math.min(...plans.map(words)) };
   }
 
-  return { tomorrowDue };
+  // One look with what else a done day asks at the same time.
+  return { tomorrowDue: () => repo.oneLook(tomorrowDue) };
 }

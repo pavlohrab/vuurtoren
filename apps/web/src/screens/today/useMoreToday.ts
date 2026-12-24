@@ -21,14 +21,14 @@ type MoreToday =
  * nothing there, and the next one takes its place. Without an answer about due words nobody knows
  * whether some are left, so no new words are offered.
  */
-export function useMoreToday() {
+export function useMoreToday(enabled = true) {
   const services = useServices();
   const qc = useQueryClient();
   const { dataUpdatedAt } = useQuery({ ...todayQuery(services, qc), enabled: false });
   const ask = <T>(name: string, queryFn: () => Promise<T>) => ({
     queryKey: ["moreToday", dataUpdatedAt, name],
     queryFn,
-    enabled: dataUpdatedAt > 0,
+    enabled: enabled && dataUpdatedAt > 0,
     staleTime: Infinity,
     placeholderData: keepPreviousData<T>,
   });
