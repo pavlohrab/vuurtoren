@@ -474,6 +474,14 @@ export function createMockServices(
     undos.set(noteId, { key, before });
     return { noteId };
   };
+  const putBack = (id: number): boolean => {
+    const back = undos.get(id);
+    const e = back && lexicon.get(back.key);
+    if (!e) return false;
+    delete e.planLabel;
+    Object.assign(e, back.before);
+    return true;
+  };
   // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
   const suggestions = new Map<string, SuggestedWord>(
     [
@@ -1292,6 +1300,7 @@ export function createMockServices(
       sessionActivity.push({ kind: "added", at: Date.now() });
       const e = held(entry.key);
       const noteId = nextNoteId++;
+      if (e) undos.set(noteId, { key: entry.key, before: { ...e, decks: [...e.decks] } });
       const deck = profile.deckFor("reading", opts?.deck);
       if (e) {
         e.inAnki = true;
@@ -1309,10 +1318,16 @@ export function createMockServices(
       return { noteId, deck };
     },
 
+    async removeWord(noteId) {
+      await wait();
+      return putBack(noteId);
+    },
+
     async learnNext(entry) {
       await wait();
       const e = lexicon.get(entry.key);
       if (!e) throw new Error("Unknown word");
+      const { noteId: cardId } = rememberUndo(entry.key, { ...e, decks: [...e.decks] });
       e.anki = {
         ...e.anki,
         status: "new",
@@ -1322,7 +1337,17 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.ankiState = { state: "learning", pKnown: 0.2 };
-      return { deck: e.anki.deck ?? "" };
+      return {
+        deck: e.anki.deck ?? "",
+        ...(options.native
+          ? { undo: { cards: [{ cardId, position: 0, suspended: false }], after: [] } }
+          : {}),
+      };
+    },
+
+    async undoLearnNext(undo) {
+      await wait();
+      return undo.cards.every((c) => putBack(c.cardId));
     },
 
     async markKnown(entry, opts) {
@@ -1357,12 +1382,7 @@ export function createMockServices(
 
     async undoKnown(undo) {
       await wait();
-      if (!("noteId" in undo)) return;
-      const back = undos.get(undo.noteId);
-      const e = back && lexicon.get(back.key);
-      if (!e) return;
-      delete e.planLabel;
-      Object.assign(e, back.before);
+      return "noteId" in undo && putBack(undo.noteId);
     },
 
     // The demo has no answers: a known word counts as Understand.

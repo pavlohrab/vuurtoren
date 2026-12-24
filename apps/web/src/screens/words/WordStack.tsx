@@ -9,9 +9,10 @@
  * (`services.learnNext`, Learn next); a word without a card is added to your words first; a
  * word already being learned just goes by. A tap opens the word sheet with everything else.
  *
- * Each answer waits a few seconds before it is saved, with a small Undo toast; the next
- * answer, leaving the page or hiding the app saves it at once. Nothing new is stored on a
- * card, so .apkg export is unchanged.
+ * Each answer waits a few seconds before it is saved; the next answer, leaving the page or
+ * hiding the app saves it at once. Undo takes back one answer after another, to the first of the
+ * visit (sortAnswers.ts); with words in Anki only one that is not saved yet. Nothing new is stored
+ * on a card, so .apkg export is unchanged.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Undo2 } from "lucide-react";
@@ -43,15 +44,22 @@ import {
 import { PlayButton, useSay } from "../../audio/useSay.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
-import type { AppServices, InspectorEntry } from "../../services/types.js";
+import type { InspectorEntry } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { bandName, levelOf } from "./levels.js";
-import { type Pile, loadPile } from "./wordPiles.js";
+import {
+  type SavedAnswer,
+  type StackAnswer,
+  saveAnswer,
+  sortLine,
+  takeBack,
+} from "./sortAnswers.js";
+import { type Pile, type StackCard, loadPile } from "./wordPiles.js";
 import { ALL_WORDS, loadStarterIndex, useCurrentLevel } from "./WordsRoom.js";
 import "./wordStack.css";
 
-export type StackAnswer = "known" | "learn";
+export { saveAnswer };
 
 /** How long (ms) an answer waits for Undo before it is saved. */
 const UNDO_MS = 5000;
@@ -61,40 +69,41 @@ const UNDO_MS = 5000;
  */
 const WHOLE = { from: 0, size: ALL_WORDS };
 
-/**
- * Save one answer with the word sheet's own actions: I know it is `markKnown`; Keep learning is
- * Learn next for a new or suspended card, adds a word without a card first, and leaves a word
- * already being learned as it is.
- */
-export async function saveAnswer(
-  services: AppServices,
-  entry: InspectorEntry,
-  answer: StackAnswer,
-  deck: string | undefined,
-): Promise<void> {
-  const opts = deck ? { deck } : undefined;
-  if (answer === "known") {
-    await services.markKnown(entry, opts);
-    return;
-  }
-  const status = entry.anki.status;
-  if (status === "absent") {
-    await services.addToAnki(entry, opts);
-    await services.learnNext(await services.inspectWord(entry.key));
-  } else if (status === "new" || status === "suspended") {
-    await services.learnNext(entry);
-  }
-}
-
 /** Cached views that show word states; refreshed after a saved answer. */
 const WORD_VIEWS = ["words", "learner", "home", "textWords", "texts", "practice", "review"];
 
-interface Pending {
-  key: string;
+/** An answer of this visit. */
+interface Given {
+  card: StackCard;
+  pile: Pile;
   answer: StackAnswer;
-  /** Undefined for an answer saved at once. */
-  timer?: ReturnType<typeof setTimeout> | undefined;
+  deck: string | undefined;
+  /** Its place in the visit. */
+  at: number;
+  /** The word as it was read before the answer; missing when the answer came sooner. */
+  before?: InspectorEntry | undefined;
+  timer?: ReturnType<typeof setTimeout>;
+  /** Being saved, or saved. */
+  sent?: true;
+  saved?: SavedAnswer;
 }
+
+/** A card that came back, on top of its pile. */
+interface Back {
+  card: StackCard;
+  pile: Pile;
+  /** The write that brought it: a pile read before that may miss it. */
+  write: number;
+}
+
+/** Counts what was written, for the piles kept in the cache too, so it is not of one visit. */
+let writes = 0;
+
+/** A meaning met while reading is its own card, with the sentence it was met in. */
+const entryOf = (card: StackCard, word: InspectorEntry): InspectorEntry =>
+  card.sentence && card.gloss
+    ? metMeaningEntry(word, card.gloss, card.sentence, card.sentenceHighlight)
+    : word;
 
 export function WordStack({
   initialChoice,
@@ -122,9 +131,16 @@ export function WordStack({
   const stop = goal.data?.stop;
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
   const [answered, setAnswered] = useState<readonly string[]>([]);
-  const [pending, setPending] = useState<Pending | null>(null);
-  const pendingRef = useRef<Pending | null>(null);
-  const entries = useRef(new Map<string, InspectorEntry>());
+  const [back, setBack] = useState<readonly Back[]>([]);
+  /** The answers of this visit that Undo can still take back, the last one at the end. */
+  const [given, showGiven] = useState<readonly Given[]>([]);
+  const givenRef = useRef(given);
+  const setGiven = useCallback((list: readonly Given[]) => {
+    givenRef.current = list;
+    showGiven([...list]);
+  }, []);
+  /** Undos of saved answers that are not done yet. */
+  const [undoing, setUndoing] = useState(0);
 
   const index = useQuery({
     queryKey: ["starter-index"],
@@ -132,16 +148,20 @@ export function WordStack({
     staleTime: Infinity,
   });
   const noGoal = goal.isSuccess && goal.data === null;
+  const readPile = async (pile: Pile) => {
+    const after = writes;
+    return { cards: await loadPile(services, pile, WHOLE), after };
+  };
   const reading = useQuery({
     queryKey: ["words", "stack", "reading"],
-    queryFn: () => loadPile(services, "reading", WHOLE),
+    queryFn: () => readPile("reading"),
     enabled: picked === null && noGoal,
   });
   const [opened, setOpened] = useState<Pile | null>(null);
   if (picked === null && opened === null) {
     if (stop) setOpened(`stop:${stop}`);
     else if (noGoal && reading.data) {
-      if (reading.data.length > 0) setOpened("reading");
+      if (reading.data.cards.length > 0) setOpened("reading");
       else if (current) setOpened(`level:${current.level}`);
       else if (index.data?.levels.length === 0) setOpened("reading");
     }
@@ -149,10 +169,18 @@ export function WordStack({
   const choice: Pile = picked ?? opened ?? "reading";
   const stack = useQuery({
     queryKey: ["words", "stack", choice],
-    queryFn: () => loadPile(services, choice, WHOLE),
+    queryFn: () => readPile(choice),
     enabled: picked !== null || opened !== null,
   });
-  const cards = (stack.data ?? []).filter((c) => !answered.includes(c.key));
+  const pile = (stack.data?.cards ?? []).filter((c) => !answered.includes(c.key));
+  const onTop = back.flatMap((b) => {
+    if (b.pile !== choice || answered.includes(b.card.key)) return [];
+    const now = pile.find((c) => c.key === b.card.key);
+    if (now) return [now];
+    // A pile read since without it: the word was changed somewhere else.
+    return stack.data && stack.data.after < b.write ? [b.card] : [];
+  });
+  const cards = [...onTop, ...pile.filter((c) => !onTop.some((b) => b.key === c.key))];
   const top = cards[0] ?? null;
   const next = cards[1] ?? null;
   const entry = useQuery({
@@ -160,16 +188,7 @@ export function WordStack({
     queryFn: () => services.inspectWord(top!.key),
     enabled: top !== null,
   });
-  // A meaning met while reading is its own card, with the sentence it was met in.
-  const loaded =
-    top && entry.data
-      ? top.sentence && top.gloss
-        ? metMeaningEntry(entry.data, top.gloss, top.sentence, top.sentenceHighlight)
-        : entry.data
-      : null;
-  useEffect(() => {
-    if (top && loaded) entries.current.set(top.key, loaded);
-  }, [top, loaded]);
+  const loaded = top && entry.data ? entryOf(top, entry.data) : null;
   // The card under the top one is ready before it shows.
   useEffect(() => {
     if (next)
@@ -186,67 +205,130 @@ export function WordStack({
    */
   const [enter, setEnter] = useState(false);
 
-  const deck = deckChoice.chosen;
+  const alive = useRef(true);
+  /** The set on the screen, for an Undo that ends later. */
+  const shown = useRef(choice);
+  useEffect(() => {
+    shown.current = choice;
+  }, [choice]);
+  /** Saves after what was given before; the views are read again after the last of them. */
+  const inLine = useCallback(
+    async (job: () => Promise<void>) => {
+      await sortLine.run(job);
+      if (sortLine.last()) return;
+      for (const k of WORD_VIEWS) void qc.invalidateQueries({ queryKey: [k] });
+    },
+    [qc],
+  );
+  /** The card is on top of its pile again. */
+  const bring = useCallback(({ card, pile }: Given) => {
+    const write = ++writes;
+    setBack((list) => [{ card, pile, write }, ...list.filter((b) => b.card.key !== card.key)]);
+    setAnswered((list) => list.filter((k) => k !== card.key));
+  }, []);
+
   const commit = useCallback(
-    (p: Pending) => {
-      clearTimeout(p.timer);
-      if (pendingRef.current === p) {
-        pendingRef.current = null;
-        setPending(null);
-      }
-      void (async () => {
+    (g: Given) => {
+      clearTimeout(g.timer);
+      g.sent = true;
+      setGiven(givenRef.current);
+      const { key } = g.card;
+      void inLine(async () => {
         try {
-          const e = entries.current.get(p.key) ?? (await services.inspectWord(p.key));
-          await saveAnswer(services, e, p.answer, deck);
-          void qc.invalidateQueries({ queryKey: ["inspect-word", p.key] });
-          for (const k of WORD_VIEWS) void qc.invalidateQueries({ queryKey: [k] });
+          const word = g.before ?? (await services.inspectWord(key));
+          g.before = word;
+          g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck);
         } catch (err) {
           // Back on the list as it was: just there, as after an undo.
-          setAnswered((a) => a.filter((k) => k !== p.key));
+          setGiven(givenRef.current.filter((o) => o !== g));
+          bring(g);
           toast(
-            p.answer === "known"
+            g.answer === "known"
               ? "Could not mark the word as known"
               : "Could not keep the word for learning",
             errorText(err),
           );
         }
-      })();
+        void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
+      });
     },
-    [services, deck, qc, toast],
+    [services, qc, toast, inLine, bring, setGiven],
   );
+  /** The last answer, while it waits for its Undo. */
+  const commitWaiting = useCallback(() => {
+    const last = givenRef.current.at(-1);
+    if (last && !last.sent) commit(last);
+  }, [commit]);
 
-  const answer = useCallback(
-    (key: string, a: StackAnswer) => {
-      // The answer before this one is saved now.
-      if (pendingRef.current) commit(pendingRef.current);
-      setAnswered((list) => [...list, key]);
-      const p: Pending = { key, answer: a, timer: setTimeout(() => commit(p), UNDO_MS) };
-      pendingRef.current = p;
-      setPending(p);
-    },
-    [commit],
-  );
+  const answer = (card: StackCard, a: StackAnswer) => {
+    // The answer before this one is saved now.
+    commitWaiting();
+    setAnswered((list) => [...list, card.key]);
+    const g: Given = {
+      card,
+      pile: choice,
+      answer: a,
+      deck: deckChoice.chosen,
+      at: (givenRef.current.at(-1)?.at ?? 0) + 1,
+      before: entry.data,
+    };
+    g.timer = setTimeout(() => commit(g), UNDO_MS);
+    setGiven([...givenRef.current, g]);
+  };
 
+  const last = given.at(-1);
+  const pending = last && !last.sent ? last : null;
+  const canUndo = !!last && (!last.sent || native);
+
+  /** The card is back, in the set where it was answered. */
+  const showAgain = (g: Given) => {
+    bring(g);
+    if (!alive.current || g.pile === shown.current) return;
+    setChoice(g.pile);
+    onChoose(g.pile);
+  };
   const undo = () => {
-    const p = pendingRef.current;
-    if (!p) return;
-    clearTimeout(p.timer);
-    pendingRef.current = null;
-    setPending(null);
-    setAnswered((list) => list.filter((k) => k !== p.key));
+    // Each press takes the answer before, also while that one is being saved.
+    const g = givenRef.current.at(-1);
+    if (!g || (g.sent && !native)) return;
+    setGiven(givenRef.current.slice(0, -1));
+    if (!g.sent) {
+      clearTimeout(g.timer);
+      showAgain(g);
+      return;
+    }
+    setUndoing((n) => n + 1);
+    const { key } = g.card;
+    void inLine(async () => {
+      try {
+        // Its save failed: the card is back already. A word changed since stays as it is.
+        if (!g.saved || !(await takeBack(services, g.saved))) return;
+        // The next answer goes by the word as it is again.
+        qc.setQueryData(["inspect-word", key], g.before);
+        void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
+        showAgain(g);
+      } catch (err) {
+        setGiven([...givenRef.current, g].sort((a, b) => a.at - b.at));
+        toast("Could not undo", errorText(err));
+      } finally {
+        setUndoing((n) => n - 1);
+      }
+    });
   };
 
   // Leaving the page or hiding the app saves the waiting answer.
   useEffect(() => {
+    alive.current = true;
     const flush = () => {
-      if (document.visibilityState === "hidden" && pendingRef.current) commit(pendingRef.current);
+      if (document.visibilityState === "hidden") commitWaiting();
     };
     document.addEventListener("visibilitychange", flush);
     return () => {
+      alive.current = false;
       document.removeEventListener("visibilitychange", flush);
-      if (pendingRef.current) commit(pendingRef.current);
+      commitWaiting();
     };
-  }, [commit]);
+  }, [commitWaiting]);
 
   // The card follows the finger on the shared swipe card (`useSwipeCard`, sideways): past 90 px,
   // or a quick flick a shorter way, it answers at once and a copy of it flies off, so the card is
@@ -258,13 +340,13 @@ export function WordStack({
   const swipe = useSwipeCard({
     card: cardRef,
     axes: "x",
-    enabled: top !== null,
+    enabled: top !== null && !undoing,
     // The copy is cloned from the card as it is: it does not rise again where it flies.
     copyStrip: ["data-enter"],
     onDecide(dir, via) {
-      if (!top) return;
+      if (!top || undoing) return;
       riseNext.current = via !== "key";
-      answer(top.key, dir === "right" ? "known" : "learn");
+      answer(top, dir === "right" ? "known" : "learn");
     },
     // A drag that was captured but ended near where it started is still a tap: the card's own
     // click does not come once the pointer was captured, so the word opens here.
@@ -332,6 +414,8 @@ export function WordStack({
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (!top || e.altKey || e.ctrlKey || e.metaKey) return;
+    // While an Undo is under way its card is still to come: an answer would go to another one.
+    if (undoing && e.key.startsWith("Arrow")) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
       swipe.decide("right", "key");
@@ -347,7 +431,7 @@ export function WordStack({
   const button = (dir: Direction) => ({
     onPointerDownCapture: armed.onPointerDownCapture,
     onClick: () => {
-      if (armed.take()) swipe.decide(dir, "button");
+      if (!undoing && armed.take()) swipe.decide(dir, "button");
     },
   });
 
@@ -511,14 +595,14 @@ export function WordStack({
         </>
       )}
 
-      {stack.isSuccess && (top || done || pending) ? (
+      {stack.isSuccess && (top || done || canUndo) ? (
         <div className="word-stack-foot">
           {/* It keeps its place with nothing to take back, so the count does not move. */}
           <button
             type="button"
             className="k-link word-stack-undo"
-            data-idle={!pending && !done ? "" : undefined}
-            disabled={!pending}
+            data-idle={!canUndo && !done ? "" : undefined}
+            disabled={!canUndo}
             onClick={undo}
           >
             <Undo2 size={14} aria-hidden /> Undo
@@ -534,7 +618,7 @@ export function WordStack({
       {pending ? (
         <p className="sr-only" role="status">
           {pending.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}
-          <span lang="nl">{pending.key}</span>
+          <span lang="nl">{pending.card.key}</span>
         </p>
       ) : null}
     </section>

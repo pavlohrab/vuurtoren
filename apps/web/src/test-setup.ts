@@ -3,12 +3,14 @@ import { cleanup, configure, getConfig, prettyDOM } from "@testing-library/react
 import { afterEach } from "vitest";
 import { clearLesson } from "./screens/practiceReturn.js";
 import { forgetRetries } from "./screens/review/reviewRetries.js";
+import { sortLine } from "./screens/words/sortAnswers.js";
 
-// A lesson kept for coming back is the app's memory: each test starts without one.
+// A lesson kept for coming back and the saves that wait are the app's memory: each test starts without one.
 afterEach(() => {
   cleanup();
   clearLesson();
   forgetRetries();
+  sortLine.forget();
 });
 
 // The DOM shims apply to jsdom suites only (a few suites run in plain Node).
