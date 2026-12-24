@@ -181,7 +181,7 @@ export function CoastMap({
             y={coast.TOWERS[i]!.tag[1]}
           >
             <tspan className="cm-lv">{s.stop}</tspan>
-            <tspan className="cm-name" dx="5">
+            <tspan className="cm-name" dx={+(5 * Math.min(1, unit)).toFixed(1)}>
               {s.name}
             </tspan>
           </text>
