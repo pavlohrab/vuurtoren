@@ -280,6 +280,39 @@ describe("Courses", () => {
     expect(nav.closest("[inert]")).toBeNull();
   });
 
+  it("keeps Check able to hold the focus while it checks, and checks once", async () => {
+    const checkBookItem = vi.fn(() => new Promise<never>(() => {}));
+    const { user } = setup("/courses/demo-course/1", { checkBookItem });
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    await user.type(within(ex).getByLabelText("Answer 1"), "woont");
+    await user.click(within(ex).getByRole("button", { name: "Check answers" }));
+    const busy = within(ex).getByRole("button", { name: "Checking…" });
+    // A disabled button loses the focus in a browser.
+    expect(busy).toBeEnabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    await user.click(busy);
+    expect(checkBookItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves the focus into a fix and back to its item, and back to the course's menu", async () => {
+    const { user, history } = setup("/courses/demo-course/1");
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    const menu = within(ex).getByRole("button", { name: "Menu of item 4" });
+    await user.click(menu);
+    await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
+    await waitFor(() => expect(within(ex).getByLabelText("Correct answer")).toHaveFocus());
+    await user.click(within(ex).getByRole("button", { name: "Cancel" }));
+    expect(menu).toHaveFocus();
+
+    act(() => history.push("/courses/demo-course"));
+    const course = await screen.findByRole("button", { name: `Menu of ${COURSE}` });
+    await user.click(course);
+    await user.click(screen.getByRole("menuitem", { name: "Export course pack" }));
+    await screen.findByRole("dialog", { name: "Export course pack" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(course).toHaveFocus());
+  });
+
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
     const { user } = setup("/courses/demo-course/1");
     expect(

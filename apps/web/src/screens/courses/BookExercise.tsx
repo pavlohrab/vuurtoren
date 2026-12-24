@@ -103,9 +103,22 @@ function Item({
     checkRef.current = check;
   });
   useEffect(() => register(index, () => checkRef.current(false)), [register, index]);
+  // The fix takes the focus, and gives it back to the item's menu.
+  const row = useRef<HTMLLIElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!fixing) return;
+    // After the menu has put the focus back on its button.
+    const at = setTimeout(() => field.current?.focus(), 50);
+    return () => clearTimeout(at);
+  }, [fixing]);
+  const closeFix = () => {
+    setFixing(false);
+    row.current?.querySelector<HTMLElement>(".cs-item-menu")?.focus();
+  };
   const saveFix = async () => {
     await services.setBookAnswer(courseId, unitN, exercise.number, index, fix);
-    setFixing(false);
+    closeFix();
     setResult(null);
     onChanged();
   };
@@ -116,7 +129,7 @@ function Item({
   const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
   return (
-    <li className="cs-item" style={{ listStyle: "none" }}>
+    <li ref={row} className="cs-item" style={{ listStyle: "none" }}>
       {building ? (
         <div className="ex-scramble cs-build">
           <p className="ex-built ex-dutch" lang="nl">
@@ -249,6 +262,7 @@ function Item({
       {fixing ? (
         <span className="row">
           <input
+            ref={field}
             className="k-input ex-input ex-dutch"
             lang="nl"
             aria-label="Correct answer"
@@ -258,7 +272,7 @@ function Item({
           <Button size="sm" variant="primary" disabled={!fix.trim()} onClick={() => void saveFix()}>
             Save
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setFixing(false)}>
+          <Button size="sm" variant="ghost" onClick={closeFix}>
             Cancel
           </Button>
         </span>
@@ -290,6 +304,7 @@ export function BookExercise(props: Props) {
   }, []);
   const [checking, setChecking] = useState(false);
   const checkAll = async () => {
+    if (checking) return;
     setChecking(true);
     try {
       await Promise.all([...checks.current.values()].map((fn) => fn()));
@@ -362,7 +377,7 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" disabled={checking} onClick={() => void checkAll()}>
+            <Button size="sm" aria-disabled={checking || undefined} onClick={() => void checkAll()}>
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}

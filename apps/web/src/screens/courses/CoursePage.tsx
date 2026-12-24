@@ -78,6 +78,14 @@ export function CourseRoute({ courseId }: { courseId: string }) {
   const { units, course: c, ankiReady } = course.data;
   const missing = units.reduce((n, r) => n + r.status.missing, 0);
   const next = unitToContinue(courseId, units);
+  // These dialogs leave the page when they close, and the focus would be lost with them.
+  const back = (set: (open: boolean) => void) => (open: boolean) => {
+    set(open);
+    if (!open)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(".courses .lib-menu-btn")?.focus(),
+      );
+  };
   const menu = [
     ...(missing > 0
       ? [
@@ -137,10 +145,15 @@ export function CourseRoute({ courseId }: { courseId: string }) {
         </div>
       ) : null}
       {adding ? (
-        <AddWordsDialog courseId={courseId} scope="all" open={adding} onOpenChange={setAdding} />
+        <AddWordsDialog
+          courseId={courseId}
+          scope="all"
+          open={adding}
+          onOpenChange={back(setAdding)}
+        />
       ) : null}
       {exporting ? (
-        <ExportPackDialog courseId={courseId} open={exporting} onOpenChange={setExporting} />
+        <ExportPackDialog courseId={courseId} open={exporting} onOpenChange={back(setExporting)} />
       ) : null}
       <Dialog
         open={deleting}
