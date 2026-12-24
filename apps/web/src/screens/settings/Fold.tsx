@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { opensAtOwnPlace } from "../../shell/openAtTop.js";
 import type { SettingsFold } from "./places.js";
 
 /** The fold that the address opens (`?fold=advanced`), or null. */
@@ -50,6 +51,7 @@ export function Fold({
     const fold = ref.current;
     if (!named || !fold) return;
     fold.open = true;
+    opensAtOwnPlace();
     const show = () => fold.scrollIntoView?.({ block: "start" });
     show();
     const page = fold.closest(".settings-panel");

@@ -41,6 +41,7 @@ import {
 
 import "./textWords.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { opensAtOwnPlace } from "../../shell/openAtTop.js";
 import { OPENED } from "../../shell/pages.js";
 
 /** The states the brief words itself; the others keep the chip's words. */
@@ -150,7 +151,9 @@ export function TextWords({ textId }: { textId: string }) {
     const key = readSaved<string | null>(`${PLACE}${textId}`, null);
     if (!key) return;
     const row = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
-    row?.scrollIntoView?.({ block: "start" });
+    if (!row) return;
+    opensAtOwnPlace();
+    row.scrollIntoView?.({ block: "start" });
   }, [words.data, textId]);
   // Kept while scrolling: when the page goes, the list is already detached.
   useEffect(() => {
