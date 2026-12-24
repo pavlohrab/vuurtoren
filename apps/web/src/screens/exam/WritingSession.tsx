@@ -7,7 +7,7 @@ import { SettingsButton } from "../../shell/SettingsButton.js";
 import { SETTINGS_PLACES } from "../../services/errors.js";
 import { plural } from "../../format.js";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronRight, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { type WritingTask, countAnswerWords, examBank, scoreRubric } from "@app/content";
 import { Button, Checkbox, Dialog, Input, Textarea } from "@app/ui";
