@@ -468,6 +468,7 @@ export function createLiveServices(
   let carriedSomething = false;
   const carrying = carryOver050({
     stored: config.stored,
+    inTurn: config.inTurn,
     save: async (s) => {
       await config.keep050(s);
       carriedSomething = true;

@@ -29,6 +29,7 @@ export { ensureStartDay } from "./today.js";
 export { type Turn, takeTurn } from "./turns.js";
 export type { VuurtorenRepository, RepositoryOptions, RepositoryProbe } from "./repository.js";
 export type { SyncDb, SqlRow } from "./driver-core.js";
+export { DatabaseTerminatedError } from "./driver-core.js";
 export { projectConversations } from "./conversations.js";
 export type { Conversation, ConversationMessage } from "./conversations.js";
 export { projectGeneratedSentences } from "./generated.js";

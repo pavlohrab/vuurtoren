@@ -2,7 +2,7 @@
  * Main-thread side of the web driver: a promise-based RPC client for the SQLite worker.
  * Kept free of worker construction so it can be tested with a fake worker.
  */
-import { makeDriver } from "../driver-core.js";
+import { DatabaseTerminatedError, makeDriver } from "../driver-core.js";
 import type { Replayed, SqlDriver } from "../types.js";
 import { DatabaseBusyError } from "./open.js";
 import type { WorkerRequest, WorkerResponse, WorkerResult } from "./protocol.js";
@@ -128,7 +128,7 @@ export async function createWorkerDriver(
   const terminate = (): void => {
     if (dead) return;
     worker.terminate();
-    failAll(new Error("Driver terminated"));
+    failAll(new DatabaseTerminatedError());
   };
   const exportFile = async (): Promise<Uint8Array> => {
     const r = await call({ op: "export" });
