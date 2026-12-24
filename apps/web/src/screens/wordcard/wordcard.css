@@ -209,6 +209,11 @@
   width: 100%;
   font-size: 15px;
 }
+/* A row is as high as its button, as in the mock. */
+.k-wc .card-forms :is(th, td) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .k-wc .card-forms th {
   width: 42%;
   white-space: normal;
@@ -263,7 +268,11 @@
   grid-template-columns: 92px minmax(0, 1fr);
   margin: 0;
 }
+.k-wc .card-related .card-word[data-plain] {
+  color: var(--ink);
+}
 .k-wc .card-related dd {
+  color: var(--ink-muted);
   gap: 0 8px;
   overflow-wrap: anywhere;
 }
@@ -450,6 +459,9 @@
   inset: 50% 0 auto;
   height: 44px;
   transform: translateY(-50%);
+}
+.k-wc .k-wc-foot .k-btn {
+  font-size: 15px;
 }
 /* The reader's Sentence tab, while the card shows a word opened from it. */
 .k-wc .sentence-panel-text [lang="en"] {

@@ -32,4 +32,19 @@ describe("the look of the word card and of Aa", () => {
       /@media \(min-width: 900px\) \{\s*\.aa-size \.aa-opt \{\s*border: 1px solid var\(--line-strong\);/,
     );
   });
+
+  it("a row of Forms is as high as its 44 px button", () => {
+    expect(card).toMatch(
+      /\.k-wc \.card-forms :is\(th, td\) \{\s*padding-top: 0;\s*padding-bottom: 0;/,
+    );
+  });
+
+  it("the commas between related words are muted, and a word without a card stays ink", () => {
+    expect(card).toMatch(/\.k-wc \.card-related dd \{[^}]*color: var\(--ink-muted\);/);
+    expect(card).toMatch(/\.card-related \.card-word\[data-plain\] \{\s*color: var\(--ink\);/);
+  });
+
+  it("the foot's buttons have the body size", () => {
+    expect(card).toMatch(/\.k-wc \.k-wc-foot \.k-btn \{\s*font-size: 15px;/);
+  });
 });
