@@ -95,3 +95,19 @@ it("Finish pressed right after a tap ends the text with that word", async () => 
   expect(drawn.find((d) => d.ended)!.taps).toEqual([words[0]!.key]);
   expect(drawn.at(-1)).toMatchObject({ ended: true, taps: [words[0]!.key] });
 });
+
+it("an 'I know it' that lands after Finish takes only its word from the end, and Undo puts it back", async () => {
+  const { result, words } = await reading();
+  const [a, b, c] = [...new Map(words.map((w) => [w.key, w])).values()];
+  act(() => {
+    for (const w of [a, b, c]) result.current.session.onTap(w!.i);
+  });
+  await act(async () => {
+    await result.current.session.finishFlow();
+  });
+  act(() => result.current.session.tapsFollow(b!.key!, "know"));
+  expect(result.current.taps).toEqual([a!.key, c!.key]);
+  act(() => result.current.session.tapsFollow(b!.key!, "undo"));
+  expect(result.current.taps).toEqual([a!.key, c!.key, b!.key]);
+  expect(localStorage.getItem("vuurtoren-tapped-words")).toBeNull();
+});
