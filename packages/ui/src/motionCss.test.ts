@@ -597,7 +597,7 @@ describe("the page head (R8)", () => {
     expect(title).toMatch(/(^|;)\s*width:\s*min-content/);
     expect(title).toMatch(/flex:\s*1 1 auto/);
     expect(title).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*44px/);
+    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*calc\(44px \* var\(--title-fit, 1\)\)/);
     const row = rule(".k-pagehead-row");
     expect(row).toMatch(/flex-wrap:\s*wrap/);
     // No height of its own: with no action the title starts at the page's top padding.

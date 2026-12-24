@@ -50,10 +50,16 @@
   min-width: 0;
   margin: 0;
   font: 800 34px/0.95 var(--font-title);
+  font-size: calc(34px * var(--title-fit, 1));
   letter-spacing: -0.02em;
   text-wrap: balance;
   overflow-wrap: break-word;
   hyphens: auto;
+}
+/* While PageHead measures its longest word. */
+.k-pagehead .k-pagehead-title[data-measure] {
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .k-pagehead-action {
   flex: none;
@@ -77,7 +83,7 @@
   margin-bottom: 28px;
 }
 :where(.shell[data-frame="computer"]) .k-pagehead .k-pagehead-title {
-  font-size: 44px;
+  font-size: calc(44px * var(--title-fit, 1));
 }
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,

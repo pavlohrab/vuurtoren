@@ -1063,10 +1063,14 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     font-weight: 600;
   }
   .nav-label {
-    max-width: 100%;
-    text-align: center;
-    overflow-wrap: anywhere;
-    hyphens: auto;
+    flex: none;
+    white-space: nowrap;
+  }
+  /* A name has no room at a large text size (TabBar.tsx): a screen reader still says it. */
+  .tabbar[data-icons] .nav-label {
+    position: absolute;
+    clip-path: inset(50%);
+    pointer-events: none;
   }
   /* Today's dot: there are lessons left. */
   .tab-dot {
