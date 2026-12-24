@@ -29,6 +29,8 @@ const SHEET_PEEK = 0.3;
 /** The new word card's peek, at most half the screen. */
 const CARD_PEEK = 401;
 const MARGIN = 24;
+/** How many frames the card's sheet is waited for. */
+const SHEET_WAIT = 30;
 /** In a lesson the room over the card is low: as far as an answer keeps from the panel (result.css). */
 const LESSON_MARGIN = 10;
 
@@ -101,11 +103,17 @@ export function revealAboveSheet(target: Element | null): void {
   const band = frame?.querySelector<HTMLElement>(".ex-strip") ?? null;
   if (lesson) remember(lesson, band);
   const was = band?.getBoundingClientRect();
-  requestAnimationFrame(() => {
+  const place = (frames: number) => {
     if (lesson) {
       revealInLesson(lesson, band, target);
       if (band && was && cardSheet() && band.dataset["motion"] === "on")
         flipFrom(band, was, { duration: MOTION.slow, property: "translate" });
+      return;
+    }
+    // The card's sheet can come some frames after the tap. Until then the shell's panel, which a
+    // phone does not draw, would be measured as a sheet at the screen's top.
+    if (!cardSheet() && !document.querySelector(".inspector-panel")?.getClientRects().length) {
+      if (frames) requestAnimationFrame(() => place(frames - 1));
       return;
     }
     if (!cardSheet() && !isSheet()) return;
@@ -120,7 +128,8 @@ export function revealAboveSheet(target: Element | null): void {
       remember(content, target);
       content.scrollBy({ top: r.top - content.getBoundingClientRect().top - MARGIN * 2 });
     }
-  });
+  };
+  requestAnimationFrame(() => place(SHEET_WAIT));
 }
 
 /**

@@ -157,3 +157,29 @@ it("a phone that is turned keeps the word over the card", async () => {
   fireEvent(window, new Event("resize"));
   await waitFor(() => expect(page.scrollBy).toHaveBeenCalled());
 });
+
+describe("a tap on a word, before the card's sheet is on the page", () => {
+  afterEach(() => void (document.body.innerHTML = ""));
+  /** The shell's panel is in the page on a phone, and not drawn. */
+  const EARLY = `${PAGE}<aside class="inspector-panel"></aside>`;
+
+  it("waits for the sheet, and the word ends just above it", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 899px)" }));
+    document.body.innerHTML = EARLY;
+    const box = scrolls(document.querySelector<HTMLElement>("[data-box]")!);
+    const target = document.querySelector<HTMLElement>("b")!;
+    target.getBoundingClientRect = rect(680, 700);
+    revealAboveSheet(target);
+    await frame();
+    await frame();
+    expect(box.scrollTop).toBe(100);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div class="k-sheet" data-live="page" data-state="open"></div>`,
+    );
+    await frame();
+    await frame();
+    const top = window.innerHeight - Math.min(401, window.innerHeight / 2);
+    expect(box.scrollTop).toBe(100 + 700 - top + 48);
+  });
+});
