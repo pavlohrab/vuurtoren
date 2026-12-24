@@ -139,6 +139,12 @@ export function AppShell() {
     setMenuHolds((n) => n + 1);
     return () => setMenuHolds((n) => n - 1);
   }, []);
+  // A page that no list can name takes the top bar off itself (useNoTopBar).
+  const [barHolds, setBarHolds] = useState(0);
+  const holdTopBarOff = useCallback(() => {
+    setBarHolds((n) => n + 1);
+    return () => setBarHolds((n) => n - 1);
+  }, []);
   const [menuShows, setMenuShows] = useState(0);
   const showMenus = useCallback(() => {
     setMenuShows((n) => n + 1);
@@ -270,6 +276,7 @@ export function AppShell() {
     () => ({
       setHeader,
       holdMenusOff,
+      holdTopBarOff,
       showMenus,
       mode,
       setMode,
@@ -281,7 +288,7 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [holdMenusOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [holdMenusOff, holdTopBarOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
   );
 
   const title =
@@ -417,7 +424,7 @@ export function AppShell() {
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
-  const bare = hasNewLook(path, session);
+  const bare = barHolds > 0 || hasNewLook(path, session);
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;
   const sidebar = useRef<HTMLElement>(null);

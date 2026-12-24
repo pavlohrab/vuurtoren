@@ -11,6 +11,12 @@ export function useNoMenus(): void {
   useLayoutEffect(() => holdMenusOff(), [holdMenusOff]);
 }
 
+/** No top bar while the caller is mounted: a page at an address that no list has. */
+export function useNoTopBar(): void {
+  const { holdTopBarOff } = useShell();
+  useLayoutEffect(() => holdTopBarOff(), [holdTopBarOff]);
+}
+
 /** Menus on a page of NO_MENUS while `on`: Review with nothing due is a page, not a lesson. */
 export function useMenus(on: boolean): void {
   const { showMenus } = useShell();

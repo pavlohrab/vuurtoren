@@ -10,10 +10,12 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
 import { LonePage } from "./shell/LonePage.js";
+import { useNoTopBar } from "./shell/pages.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
 function NotFound() {
+  useNoTopBar();
   return (
     <LonePage title="Page not found">
       <p>This page does not exist.</p>
