@@ -184,6 +184,25 @@ describe("Undo of answers", () => {
     expect(await rows(d)).toEqual(now);
   });
 
+  it.each(["nieuw", "wachtend", "new to the app"] as const)(
+    "Undo of Keep learning says no after Learn it again on the word (%s)",
+    async (kind) => {
+      const d = await setup();
+      const key = kind === "new to the app" ? d.bare : kind;
+      const saved = await saveAnswer(
+        d.services,
+        await d.services.inspectWord(key),
+        "learn",
+        undefined,
+      );
+      await new Promise((r) => setTimeout(r, 5));
+      await d.services.relearnWord!(await d.services.inspectWord(key));
+      const now = await rows(d);
+      expect(await takeBack(d.services, saved)).toBe(false);
+      expect(await rows(d)).toEqual(now);
+    },
+  );
+
   it("an I know it that another device gave meanwhile stays, also its mark", async () => {
     const a = await setup();
     const b = await device("two");

@@ -517,6 +517,8 @@ export interface WrittenCard {
   schedule: CardSchedule | null;
   suspended: boolean;
   position: number;
+  /** When it was last made new again: on a new card Learn it again leaves no other trace. */
+  again?: number;
   /** The fields of a note that was added. */
   note?: string;
 }

@@ -1421,9 +1421,9 @@ export function nativeQueries(driver: SqlDriver) {
         cardId,
       ]);
       if (!rows[0]) return null;
-      return (
-        (await views(driver, lang, [toCard(rows[0])], await deckOptions(driver, lang)))[0] ?? null
-      );
+      const [view] = await views(driver, lang, [toCard(rows[0])], await deckOptions(driver, lang));
+      const again = rows[0]["again_at"];
+      return view ? { ...view, ...(again === null ? {} : { again: Number(again) }) } : null;
     },
 
     async nativeReviews(lang: string): Promise<CardReview[]> {
