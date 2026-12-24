@@ -68,7 +68,14 @@ export function DataSettings() {
 
   const device = data.mode === "desktop" ? "computer" : data.mode === "phone" ? "phone" : "browser";
   const place = status.data?.place;
-  const sync: RestoreSync = !place ? "none" : place.code ? "code" : "keeps";
+  // Restored data has a new device id. A server takes it only from the device that started the
+  // sync, and a computer from none.
+  const goesOn = status.data?.began === true && !place?.computer;
+  const sync: RestoreSync = !place
+    ? "none"
+    : (place.code || place.syncToken) && !goesOn
+      ? "code"
+      : "keeps";
   return (
     <section className="stack" aria-label="Your data">
       <p style={{ margin: 0 }}>

@@ -697,7 +697,17 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
   const services: SyncServices = {
     async syncStatus() {
-      return status(read());
+      const saved = read();
+      const now = status(saved);
+      const place = saved?.place;
+      if (!now.place || place?.kind !== "server" || now.place.code) return now;
+      const token = place.kept
+        ? (keptToken ?? (await tokens.load().catch(() => null)))
+        : place.token;
+      // The server's own token takes any device, and starts otherwise.
+      return token?.startsWith("ksync_")
+        ? { ...now, place: { ...now.place, syncToken: true } }
+        : now;
     },
 
     // Asks the database, so it can wait behind an import. `syncStatus` must not.

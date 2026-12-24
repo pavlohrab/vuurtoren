@@ -7,7 +7,7 @@ const DEVICES = {
   browser: { on: "in this browser", it: "this browser" },
 } as const;
 
-/** A device connected with a pairing code. The owner has not seen this sentence yet. */
+/** A device whose place does not take it after a restore. The owner has not seen this sentence yet. */
 const connectAgain = (it: string): string =>
   `After the restore, ${it} stops syncing until you connect it again.`;
 
