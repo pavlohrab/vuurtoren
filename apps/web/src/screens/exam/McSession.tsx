@@ -30,6 +30,7 @@ import {
 } from "../../exam/openExam.js";
 import { useExamClock } from "../../exam/timer.js";
 import { RATES, speakLines } from "../../exam/tts.js";
+import { buzz, play as playSound, useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable } from "../../practice/speech.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { useNoMenus } from "../../shell/pages.js";
@@ -110,6 +111,8 @@ function Round({
   onRestart: () => void;
 }) {
   const exam = mode === "exam";
+  // Practice sounds like a lesson. A mock exam says nothing before its end, so it has no sounds.
+  useSoundUnlock(!exam);
   const screens = useMemo(() => screensOf(groups), [groups]);
   const questions = useMemo(() => groupQuestions(groups), [groups]);
   const [seed] = useState(() => open?.seed ?? newId());
@@ -215,7 +218,10 @@ function Round({
       if (!keepAttempt(seed, attempt)) return taken();
       clearOpenExam(part, setId);
       recordExam.mutate();
-    } else recordAttempt.mutate(attempt);
+    } else {
+      recordAttempt.mutate(attempt);
+      if (Object.keys(answers).length > 0) playSound("done");
+    }
     over.current = true;
     leave.reset?.();
     onResult?.(true);
@@ -326,6 +332,10 @@ function Round({
               onChoose={(opt) => {
                 if (!exam && now.current.answers[q.id] !== undefined) return;
                 change({ answers: { ...now.current.answers, [q.id]: opt } });
+                if (exam) return;
+                const right = opt === q.answer;
+                playSound(right ? "right" : "wrong");
+                if (!right) buzz();
               }}
             />
           ))}

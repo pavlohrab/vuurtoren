@@ -20,17 +20,19 @@ import {
   PinnedBar,
   makeInert,
 } from "@app/ui";
+import { buzz, moving, play as playSound, useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { Arriving, footPlace } from "../lesson/Session.js";
+import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
 
 /** The exercise's main button, or the panel after an answer, in the frame's bottom. */
 function Foot({ place, at }: { place: ReturnType<typeof footPlace>; at: string }) {
   const { node, result } = useSyncExternalStore(place.listen, place.get);
+  useAnswersInSight(result, at);
   useLayoutEffect(() => {
     if (result)
       document.querySelector<HTMLElement>(".k-lesson .ex-continue")?.focus({ preventScroll: true });
@@ -71,6 +73,8 @@ export function GeneratedSession({
   const [saving, setSaving] = useState(false);
   const [ended, setEnded] = useState(false);
   const [foot] = useState(footPlace);
+  const feel = useFeel();
+  useSoundUnlock();
   const card = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
   // An answer is saved once, also when it is sent twice before the first is in.
@@ -126,6 +130,8 @@ export function GeneratedSession({
       setSubmitted(s.answer);
       setFeedback({ correct: result.correct, ...(result.note ? { note: result.note } : {}) });
       if (result.correct) setCorrect((c) => c + 1);
+      playSound(result.correct ? "right" : "wrong", feel);
+      if (!result.correct) buzz(feel);
     } catch (e) {
       sent.current = false;
       setError(errorText(e, "The answer could not be saved."));
@@ -138,6 +144,7 @@ export function GeneratedSession({
     foot.put(null);
     if (index + 1 >= exercises.length) {
       setEnded(true);
+      playSound("done", feel);
       return;
     }
     sent.current = false;
@@ -160,6 +167,7 @@ export function GeneratedSession({
             share={done / exercises.length}
             barText={`${index + 1} of ${exercises.length}`}
             counts={{ answered: done, toRetry: 0, toGo: exercises.length - done, unit: "exercise" }}
+            motion={moving(feel)}
           />
         )
       }
@@ -194,7 +202,7 @@ export function GeneratedSession({
         <Arriving
           key={current.id}
           meet={current.kind === "meet"}
-          className="practice-card"
+          className={`practice-card${moving(feel) ? " practice-move" : ""}${index === 0 ? " practice-first" : ""}`}
           ref={card}
         >
           <ExerciseCard
@@ -206,7 +214,10 @@ export function GeneratedSession({
             onSubmit={(s) => void submit(s)}
             onContinue={next}
             continueLabel={index + 1 >= exercises.length ? "Finish" : "Continue"}
-            motion={false}
+            motion={moving(feel)}
+            onTick={() => playSound(current.kind === "pairs" ? "pair" : "tick", feel)}
+            onMiss={() => playSound("wrong", feel)}
+            onRight={() => playSound("right", feel)}
             onFoot={foot.put}
           />
           {error ? (

@@ -341,7 +341,8 @@ export function Session({
           {...(topic ? { topic } : {})}
           onSaidRight={() => void saidRight()}
           sayDutch={feel.sayDutch}
-          onTick={() => playSound("tick", feel)}
+          onTick={() => playSound(current.kind === "pairs" ? "pair" : "tick", feel)}
+          onRight={() => playSound("right", feel)}
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}
@@ -462,6 +463,47 @@ function keepQuestion(answers: Iterable<Element>) {
   if (from < top && Math.max(...ends) - from <= height) room.scrollTop -= top - from;
 }
 
+const PANEL = ".k-lesson > .k-result";
+
+/**
+ * The panel takes room from the exercise: the answer that was given and the right one stay in sight.
+ * What has to move for it glides, unless Movement is off.
+ */
+function showAnswers() {
+  const room = document.querySelector<HTMLElement>(".k-lesson-scroll");
+  const answers = document.querySelectorAll(
+    ".practice-card :is([data-result], .ex-built, .ex-input)",
+  );
+  if (!room || !answers.length) return;
+  const was = room.scrollTop;
+  // The higher of two comes last, so it wins where there is no room for both.
+  for (const el of [...answers].reverse()) el.scrollIntoView?.({ block: "nearest" });
+  keepQuestion(answers);
+  const to = room.scrollTop;
+  if (to === was || document.querySelector<HTMLElement>(PANEL)?.dataset["motion"] !== "on") return;
+  room.scrollTop = was;
+  room.scrollTo?.({ top: to, behavior: "smooth" });
+}
+
+/** Keeps the answers in sight over the panel: when it comes, and when its words change its height. */
+export function useAnswersInSight(result: boolean, question: string) {
+  useLayoutEffect(() => {
+    if (!result) return;
+    showAnswers();
+    const panel = document.querySelector<HTMLElement>(PANEL);
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    let high = panel.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      if (panel.offsetHeight === high) return;
+      high = panel.offsetHeight;
+      // Over an open word card the question stays in sight instead (revealAboveSheet.ts).
+      if (!document.querySelector('.k-sheet[data-live="page"][data-state="open"]')) showAnswers();
+    });
+    ro.observe(panel);
+    return () => ro.disconnect();
+  }, [result, question]);
+}
+
 /** The bottom bar with the exercise's main button, which rests as the question does, or the result. */
 function Foot({
   place,
@@ -474,16 +516,9 @@ function Foot({
 }) {
   const { node, result } = useSyncExternalStore(place.listen, place.get);
   useBand();
+  useAnswersInSight(result, question);
   useLayoutEffect(() => {
-    if (!result) return;
-    // The panel takes room from the exercise: the answer that was given and the right one stay in
-    // sight. The higher of two comes last, so it wins where there is no room for both.
-    const answers = document.querySelectorAll(
-      ".practice-card :is([data-result], .ex-built, .ex-input)",
-    );
-    for (const el of [...answers].reverse()) el.scrollIntoView?.({ block: "nearest" });
-    keepQuestion(answers);
-    if (!focusElsewhere())
+    if (result && !focusElsewhere())
       document.querySelector<HTMLElement>(".k-lesson .ex-continue")?.focus({ preventScroll: true });
   }, [result, question]);
   if (!node) return null;

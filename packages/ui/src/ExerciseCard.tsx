@@ -98,6 +98,8 @@ export interface ExerciseCardProps {
   onTick?: () => void;
   /** The not-quite sound, for a pair that doesn't match. */
   onMiss?: () => void;
+  /** The sound of a right answer, for the last pair: the pairs send no answer that would play it. */
+  onRight?: () => void;
   /** Said after a miss that comes back, for an exercise about a grammar topic. */
   topicBack?: string;
   /** "I said it right" was not saved: the panel says so, and the miss stays. */
@@ -241,6 +243,7 @@ export function ExerciseCard({
   sayDutch = false,
   onTick,
   onMiss,
+  onRight,
   toWrite,
   comesBack = false,
   again = false,
@@ -469,6 +472,7 @@ export function ExerciseCard({
           onSay={sayDutch ? onSpeak : undefined}
           onTick={onTick}
           onMiss={onMiss}
+          onRight={onRight}
           onFoot={onFoot}
         />
       </section>

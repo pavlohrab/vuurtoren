@@ -1,18 +1,21 @@
 /* The text to continue, or the next story: the cover beside its title, time, first line and the way
-   on. Sizes are those of the mock (today-nat-0, .cr). */
+   on. The cover is as high as a title of one line with the rest, so the button ends where the cover
+   does. Under a longer title the button follows the words. */
 .td-reading {
   container: cr / inline-size;
 }
 .cr {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
 }
 :is(.cr-cover, .opt-cover) {
   position: relative;
   display: block;
   overflow: hidden;
+}
+.cr-cover {
+  align-self: start;
 }
 :is(.cr-cover, .opt-cover) > .k-cover {
   width: 100%;
@@ -70,7 +73,13 @@
   background: var(--accent);
 }
 .cr-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
+}
+.cr-text > :not(.cr-go) {
+  align-self: stretch;
 }
 .cr-t,
 .cr-q {
@@ -108,7 +117,8 @@
 .cr-q {
   box-sizing: content-box;
   height: 2lh;
-  margin: 6px 0 0;
+  /* 8 px over the button also where the words are higher than the cover. */
+  margin: 4px 0 8px;
   font: italic 400 16px/1.45 var(--font-reading);
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -119,16 +129,12 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  margin-top: 10px;
+  margin-top: auto;
 }
+
 .cr-none p {
   margin: 0 0 4px;
   color: var(--ink-muted);
-}
-:where(.shell[data-frame="computer"]) {
-  .cr {
-    grid-template-columns: 112px minmax(0, 1fr);
-  }
 }
 /* A narrow page or large text: the words need the whole width, so the cover stands above them, and
    its own title, which the words say again, goes. */

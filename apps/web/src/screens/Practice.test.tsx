@@ -773,6 +773,7 @@ describe("Practice session", () => {
       answer: "",
     } as Exercise;
     const { answers, user } = setup([meet, pairs, gender]);
+    vi.mocked(playSound).mockClear();
     await beginRested(user);
     expect(await screen.findByText("canal")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Got it/ }));
@@ -787,6 +788,12 @@ describe("Practice session", () => {
       await user.click(within(dutch).getByRole("button", { name: nl }));
       await user.click(within(meanings).getByRole("button", { name: en }));
     }
+    // Each pair has its reward, and the last one that of a right answer.
+    expect(vi.mocked(playSound).mock.calls.map(([sound]) => sound)).toEqual([
+      "pair",
+      "pair",
+      "right",
+    ]);
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("group", { name: "Answers" })).toBeVisible();
     expect(answers).toHaveLength(0);

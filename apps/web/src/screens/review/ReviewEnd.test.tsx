@@ -4,9 +4,15 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { dueLine } from "./ReviewEnd.js";
+
+vi.mock("../../practice/feel.js", async (load) => ({
+  ...(await load<typeof import("../../practice/feel.js")>()),
+  play: vi.fn(),
+}));
 
 const mock = () => createMockServices({ latencyMs: 0, synced: true, native: true });
 
@@ -72,10 +78,12 @@ describe("Review's ends", () => {
   });
 
   it("R40: the end counts the answers", async () => {
+    vi.mocked(play).mockClear();
     const { user } = review(await cardsThen(3));
     await answerAll(user, 3);
     expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
     expect(screen.getByText(/3 answers in this review\./)).toBeVisible();
+    expect(vi.mocked(play).mock.calls).toEqual([["done"]]);
   });
 
   it("R40: with a missed card it is almost done, and says how many come back", async () => {

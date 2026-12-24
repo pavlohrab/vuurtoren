@@ -64,20 +64,19 @@ export function ResultSheet({
   const moves = useMotion(motion);
   const say = useContext(SayResult);
   useEffect(() => (alert ? undefined : say?.(said)), [say, said, alert]);
-  // How high it is with all of its words, for CSS that lets it shrink (exercise/result.css).
+  // Whether words are left under its edge, for the fade that shows it.
   const text = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const sheet = text.current?.parentElement;
-    const buttons = text.current?.nextElementSibling as HTMLElement | null | undefined;
-    if (!sheet || !text.current || !buttons) return;
-    const s = getComputedStyle(sheet);
-    const edges = [s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth];
-    const whole = edges.reduce((n, e) => n + (parseFloat(e) || 0), 0);
-    sheet.style.setProperty(
-      "--whole",
-      `${Math.ceil(whole + text.current.scrollHeight + buttons.offsetHeight)}px`,
-    );
-  });
+  const markMore = () => {
+    const el = text.current;
+    el?.toggleAttribute("data-more", el.scrollHeight - el.clientHeight - el.scrollTop > 2);
+  };
+  useLayoutEffect(markMore);
+  useEffect(() => {
+    if (!text.current || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(markMore);
+    ro.observe(text.current);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div
       {...rest}
@@ -92,7 +91,12 @@ export function ResultSheet({
         e.stopPropagation();
       }}
     >
-      <div className="k-result-text" ref={text} role={alert ? "alert" : undefined}>
+      <div
+        className="k-result-text"
+        ref={text}
+        role={alert ? "alert" : undefined}
+        onScroll={markMore}
+      >
         <p className="k-result-title">{heading ?? title}</p> {children}
       </div>
       <div className="k-result-actions">{actions}</div>
