@@ -23,9 +23,10 @@ async function showGrammar(page: Page): Promise<void> {
   await expect(chip(page)).toBeVisible();
 }
 
-for (const [name, use] of [
-  ["phone 412px", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }],
-  ["computer 1440px", { viewport: { width: 1440, height: 900 } }],
+/** The last value: the highest window in which the button to practice can be at the page's foot. */
+for (const [name, use, highest] of [
+  ["phone 412px", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, 400],
+  ["computer 1440px", { viewport: { width: 1440, height: 900 } }, 360],
 ] as const)
   test.describe(name, () => {
     test.use(use);
@@ -63,7 +64,7 @@ for (const [name, use] of [
       const width = page.viewportSize()!.width;
       let above = 0;
       // The text is one page: in some of these windows the button is at its foot.
-      for (let height = 360; height >= 304; height -= 4) {
+      for (let height = highest; height >= highest - 56; height -= 4) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(300);
         // A phone puts its bars and the chip away by itself after 4 s.
