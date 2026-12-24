@@ -20,7 +20,7 @@
 .lv-head .k-section-title {
   margin: 0;
 }
-.lv-fold {
+.lv-h > .lv-fold.lv-fold {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -32,7 +32,7 @@
   border-bottom: 1px solid var(--hairline);
   background: none;
   color: var(--ink);
-  font: 500 16px/1.4 var(--font-body);
+  font: 500 16px/1.4 var(--font-ui);
   text-align: left;
   cursor: pointer;
 }
@@ -70,7 +70,7 @@
   border-radius: var(--radius-sm);
   background: none;
   color: var(--ink);
-  font-family: var(--font-body);
+  font-family: var(--font-ui);
   text-align: left;
 }
 button.lv-band,
@@ -155,8 +155,7 @@ button.lv-band,
 }
 @media (pointer: coarse) {
   button.lv-band,
-  .lv-text,
-  .lv-head .k-link {
+  .lv-text {
     min-height: 44px;
   }
 }
