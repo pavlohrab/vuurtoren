@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Sheet } from "@app/ui";
+import { useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { addDays } from "../../services/todayDays.js";
 import { Postcard } from "../today/Postcard.js";
@@ -18,6 +19,7 @@ function lastMonday(now: number): number {
 
 export function PostcardSheet() {
   const services = useServices();
+  const { movement } = useFeel();
   const [monday] = useState(() => lastMonday(Date.now()));
   // A query of its own: opening it here says nothing about the one on Today.
   const card = useQuery({
@@ -44,9 +46,19 @@ export function PostcardSheet() {
       >
         Last week's postcard <ArrowRight size={14} aria-hidden />
       </button>
-      <Sheet kind="menu" open={open} onOpenChange={setOpen} label="Last week's postcard">
-        <div className="ps-card">
-          <Postcard card={card.data} marks={days.data?.marks ?? {}} onClose={() => setOpen(false)} />
+      <Sheet
+        kind="menu"
+        open={open}
+        onOpenChange={setOpen}
+        label="Last week's postcard"
+        motion={movement}
+      >
+        <div className="ps-card" data-look="0.5">
+          <Postcard
+            card={card.data}
+            marks={days.data?.marks ?? {}}
+            onClose={() => setOpen(false)}
+          />
         </div>
       </Sheet>
     </>

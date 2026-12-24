@@ -92,10 +92,10 @@
 .ps-key .ps-sun {
   display: inline-block;
   vertical-align: -1px;
-  margin-right: 2px;
+  margin-right: 6px;
 }
 .ps-pc {
-  margin-top: 12px;
+  margin-top: 0;
 }
 /* The sheet is the card itself: no paper behind it, so the postcard keeps its one frame. */
 .k-sheet.k-sheet--menu:has(.ps-card) {
@@ -117,6 +117,15 @@
   padding-right: 40px;
   font: 800 24px/1.05 var(--font-title);
   letter-spacing: -0.02em;
+}
+/* The card's × stands in its corner, as on Today. */
+.ps-card .k-btn.k-btn--icon.k-btn--ghost.pc-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
 }
 .ps-board {
   display: grid;
@@ -195,12 +204,21 @@
 .ps-cover .k-cover {
   width: 100%;
 }
+/* The title on a cover this small, and no sign of the kind over a picture. */
+.ps-cover .k-cover-title {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.ps-cover .lib-illustrated-cover .k-cover-top {
+  display: none;
+}
 .ps-band {
   position: absolute;
   top: 6px;
   left: -26px;
   width: 84px;
   height: 9px;
+  z-index: 1;
   background: var(--accent);
   transform: rotate(-45deg);
   pointer-events: none;
@@ -208,6 +226,7 @@
 .ps-read {
   position: absolute;
   inset: auto 0 0;
+  z-index: 1;
   height: 4px;
   background: var(--accent);
   transform: scaleX(var(--done));
