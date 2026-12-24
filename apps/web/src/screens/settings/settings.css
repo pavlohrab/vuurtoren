@@ -820,3 +820,7 @@
 .anki-check.k-link {
   white-space: normal;
 }
+/* The tick stays beside its text on a phone. */
+.part-row-body label.row {
+  flex-wrap: nowrap;
+}
