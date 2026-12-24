@@ -6,14 +6,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, Skeleton } from "@app/ui";
+import { Button, PageHead } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import type { Before } from "../../services/todayTypes.js";
 import type { AppServices, TodayLesson, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { TODAY_KEY, todayQuery } from "../../todayQuery.js";
 import { answersSaved } from "../answerSaves.js";
@@ -31,6 +30,7 @@ import type { Answered, SessionState } from "../practiceSession.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { DaySummary } from "./DaySummary.js";
 import { useLeaveLesson } from "./leave.js";
+import { LessonWaiting } from "./LessonWaiting.js";
 import { offSkills, useLessonSaved } from "./prepare.js";
 import { Session } from "./Session.js";
 import { BackLink, backFor, Summary } from "./Summary.js";
@@ -268,28 +268,21 @@ function Lesson({ which }: { which: Which }) {
   };
 
   if (phase.name === "ending") return <div className="page page--list practice" aria-busy />;
-  if (phase.name === "loading" || phase.name === "failed")
+  if (phase.name === "loading")
     return (
       <div className="page page--list practice">
-        {/* A lesson has no menus: while it has not begun, this is the way out. */}
-        <div className="page-back">
-          <BackLink back={backFor(from) ?? { to: "/", label: "Back to Today" }} quiet />
-        </div>
-        {phase.name === "failed" ? (
-          <>
-            <PageHeader title="Lesson" />
-            <ErrorNotice
-              error={phase.error}
-              title="The lesson could not be prepared."
-              onRetry={make}
-            />
-          </>
-        ) : (
-          <>
-            <PageHeader title="Lesson" lede="Preparing…" />
-            <Skeleton style={{ height: 160, width: "100%", borderRadius: 10 }} />
-          </>
-        )}
+        <LessonWaiting title="Lesson" onLeave={() => void leave()} />
+      </div>
+    );
+  if (phase.name === "failed")
+    return (
+      <div className="page page--list practice">
+        <PageHead
+          title="Lesson"
+          // A lesson has no menus: this is the way out.
+          back={<BackLink back={backFor(from) ?? { to: "/", label: "Back to Today" }} quiet />}
+        />
+        <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
       </div>
     );
   return (

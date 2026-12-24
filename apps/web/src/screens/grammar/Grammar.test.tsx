@@ -532,7 +532,7 @@ describe("Topic exercises", () => {
   /** The lede of an empty topic session. */
   const emptyLede = async () => {
     await screen.findByRole("link", { name: /^Back to / });
-    return document.querySelector(".page-lede") as HTMLElement;
+    return document.querySelector(".k-pagehead-line") as HTMLElement;
   };
 
   it("explains when there is nothing to practise", async () => {

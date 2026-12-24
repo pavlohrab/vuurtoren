@@ -186,7 +186,7 @@ A surface (`--surface` fill, hairline edge) only **groups interactive objects**:
 
 `PageHead` in `@app/ui` is the page head of almost every screen. It has a back link when there is a page above (muted, 13px, 44px tall), the h1 (Bricolage 800, 34px, 44px from 700px), at most one muted 13px line (max 62ch), at most one secondary action at the right of the title, and a 2px `--tower` rule under it all. The h1 takes the focus as the page opens, with no ring.
 
-The lesson, its summary, the topic lesson and Practice with chosen words still have the older `PageHeader` (`apps/web/src/shell/`): h1 (Bricolage 800, 44px, 34 on phones), one muted line on what the page is for (max 62ch, left out where the title says enough), actions on the right (at most one primary, plus up to two secondary or ghost), and a 2px `--tower` rule under it.
+Practice with chosen words still has the older `PageHeader` (`apps/web/src/shell/`): h1 (Bricolage 800, 44px, 34 on phones), one muted line on what the page is for (max 62ch, left out where the title says enough), actions on the right (at most one primary, plus up to two secondary or ghost), and a 2px `--tower` rule under it.
 
 The top bar does not repeat the h1: its title fades in only once the h1 has scrolled out of view (the reader keeps its text title there).
 

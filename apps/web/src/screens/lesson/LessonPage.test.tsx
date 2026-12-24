@@ -424,6 +424,20 @@ describe("the start", () => {
     expect(counts()).toBe("5 exercises to go");
   });
 
+  it("waits in the lesson's own frame, and says Preparing only when it takes long", async () => {
+    const app = open(await day(), {
+      at: "/lesson",
+      more: { startToday: () => new Promise(() => {}) },
+    });
+    const close = await screen.findByRole("button", { name: "Close the lesson" });
+    expect(screen.getByRole("heading", { level: 1, name: "Lesson" })).toBeInTheDocument();
+    expect(screen.queryByText("Preparing…")).toBeNull();
+    expect(document.querySelector(".k-skeleton")).toBeNull();
+    expect(await screen.findByText("Preparing…")).toBeVisible();
+    await app.user.click(close);
+    await waitFor(() => expect(app.at()).toBe("/"));
+  });
+
   it("is named Lesson for a screen reader", async () => {
     open(await day(), { at: "/lesson" });
     await inLesson();

@@ -160,6 +160,13 @@
     background: var(--surface-2);
   }
 }
+.cs-last {
+  white-space: nowrap;
+}
+.cs-last > .cs-info {
+  margin-left: var(--s-1);
+  vertical-align: middle;
+}
 .cs-hint {
   color: var(--ink-muted);
   font-size: 14px;
@@ -425,6 +432,10 @@
   margin-top: var(--s-4);
   white-space: normal;
 }
+/* The head has its own room under it. */
+.courses > .k-pagehead + .k-btn {
+  margin-top: 0;
+}
 .cs-course > .k-list {
   margin-top: var(--s-4);
 }
@@ -438,10 +449,20 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-2) var(--s-5);
-  margin: var(--s-3) 0 0;
+  margin: var(--s-1) 0 0;
 }
+/* The links above are 44 px high for a finger, most of it empty. */
 .courses > .cs-tabs {
-  margin-top: var(--s-5);
+  margin-top: var(--s-1);
+}
+.courses .cs-tabpanel {
+  padding-top: 0;
+}
+.courses .cs-tabpanel > :first-child {
+  margin-top: 0;
+}
+.courses .cs-tabpanel > .cs-ex:first-child {
+  padding-top: var(--s-1);
 }
 /* Four tabs share the row, over one line, as the mock. */
 .courses .cs-tabs .k-tabs-list {

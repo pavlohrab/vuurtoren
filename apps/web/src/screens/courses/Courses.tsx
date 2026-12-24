@@ -38,7 +38,7 @@ export function Courses() {
         }
       />
       {courses.isPending ? (
-        <Skeleton style={{ height: 90, borderRadius: 10 }} />
+        <Skeleton style={{ height: 90 }} />
       ) : courses.isError ? (
         <ErrorNotice
           title="The courses could not be loaded."
