@@ -95,6 +95,16 @@
   margin: 0 0 8px;
   font-weight: 500;
 }
+/* The four sizes in one row, also on a 360 px phone. */
+:root .po-size .k-tabs-list.settings-segment {
+  display: flex;
+  flex-wrap: nowrap;
+}
+:root .po-size .settings-segment .k-tabs-trigger.k-tabs-trigger {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-inline: var(--s-1);
+}
 @media (prefers-reduced-motion: reduce) {
   .po-chevron,
   .po[data-motion="on"] .po-body,

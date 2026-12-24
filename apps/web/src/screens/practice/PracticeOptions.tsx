@@ -97,7 +97,8 @@ export function PracticeOptions({
 }: PracticeOptionsProps) {
   const [open, setOpen] = useState(false);
   const motion = moving(useFeel());
-  const sizeName = useId();
+  const name = useId();
+  const sizeName = `${name}-size`;
   return (
     <section className="po" data-motion={motion ? "on" : "off"}>
       <button
