@@ -249,7 +249,8 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   /**
    * Sync, a device that joins: the account's language profiles replace this device's own. For
    * each language with a profile from one of `devices`, this device's profiles after `sentId`
-   * (never sent) leave the log, and the newest profile left is the one in force.
+   * (never sent) leave the log, and the newest profile left is the one in force. Its minutes a
+   * day too, when one of `devices` has them.
    */
   takeJoinedProfiles(devices: string[], sentId?: string): Promise<JoinedProfiles>;
   /**
@@ -267,9 +268,9 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
 interface JoinedProfiles {
   /** Languages that have a profile from one of the devices. */
   found: number;
-  /** This device's own profiles that left the log. */
+  /** This device's own profiles and minutes a day that left the log. */
   replaced: number;
-  /** This device's own profiles not sent yet, in languages without one from the devices. */
+  /** Its own that are not sent yet and stay: the devices have no profile in that language, or no minutes. */
   unsent: number;
 }
 
@@ -1646,10 +1647,28 @@ export async function createRepository(
               [lang, JSON.stringify(newest.profile), newest.hlc],
             );
           }
+          // The minutes a day, as the app stores them (`KEYS_050` in its liveSettings.ts).
+          const key = "settings050.minutesPerDay";
+          const minutes = (
+            await driver.exec(
+              "SELECT * FROM events WHERE type = 'SettingChanged' AND json_extract(payload, '$.key') = ? ORDER BY hlc, id",
+              [key],
+            )
+          ).map(toSync);
+          const ownMinutes = minutes.filter((e) => e.deviceId === deviceId && e.id > sentId);
+          const gone = minutes.some((e) => devices.includes(e.deviceId)) ? ownMinutes : [];
+          if (gone.length > 0) {
+            for (const e of gone) await driver.exec("DELETE FROM events WHERE id = ?", [e.id]);
+            const { event } = minutes.findLast((e) => !gone.includes(e))!;
+            await driver.exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", [
+              key,
+              JSON.stringify((event.type === "SettingChanged" && event.value) ?? null),
+            ]);
+          }
           return {
             found: langs.size,
-            replaced: replaced.length,
-            unsent: own.length - replaced.length,
+            replaced: replaced.length + gone.length,
+            unsent: own.length + ownMinutes.length - replaced.length - gone.length,
           };
         }),
       ),

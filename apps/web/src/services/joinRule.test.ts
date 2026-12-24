@@ -346,6 +346,14 @@ describe("a device that joins takes the account's minutes a day", () => {
     expect(await all([phone, computer, tablet])).toEqual([45, 45, 45]);
   });
 
+  it("a choice on the computer that it has not sent yet wins over the account's older one", async () => {
+    const { computer, phone, settle } = await joining(45);
+    await choose(computer, 30);
+    await phone.join();
+    await settle(phone, computer);
+    expect(await all([phone, computer])).toEqual([30, 30]);
+  });
+
   it("an account without minutes takes those of the person who joins", async () => {
     const { computer, phone, settle } = await joining();
     await phone.join();
