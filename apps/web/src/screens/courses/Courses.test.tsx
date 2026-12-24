@@ -170,6 +170,24 @@ describe("Courses", () => {
     );
   });
 
+  it("keeps what is typed and not checked across the unit's tabs", async () => {
+    const { user } = setup("/courses/demo-course/1");
+    let ex = await screen.findByRole("article", { name: "Exercise 1" });
+    await user.type(within(ex).getByLabelText("Answer 1"), "woo");
+    await user.click(within(ex).getByRole("button", { name: "Menu of item 4" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));
+    await user.clear(within(ex).getByLabelText("Correct answer"));
+    await user.type(within(ex).getByLabelText("Correct answer"), "wer");
+
+    await user.click(screen.getByRole("tab", { name: /^Grammar/ }));
+    expect(screen.queryByRole("article", { name: "Exercise 1" })).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /^Exercises/ }));
+
+    ex = screen.getByRole("article", { name: "Exercise 1" });
+    expect(within(ex).getByLabelText("Answer 1")).toHaveValue("woo");
+    expect(within(ex).getByLabelText("Correct answer")).toHaveValue("wer");
+  });
+
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
     const { user } = setup("/courses/demo-course/1");
     expect(

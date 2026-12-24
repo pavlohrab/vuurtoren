@@ -416,7 +416,8 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
       {adding ? (
         <AddWordsDialog courseId={courseId} scope={n} open={adding} onOpenChange={setAdding} />
       ) : null}
-      <div className="cs-tabs">
+      {/* Another unit starts clean. */}
+      <div className="cs-tabs" key={`${courseId}/${n}`}>
         <Tabs
           aria-label="Unit sections"
           value={tab}
@@ -444,6 +445,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
             {
               value: "exercises",
               label: "Exercises",
+              keep: true,
               count: u.exercises.length + u.generated.length,
               content: (
                 <div className="cs-tabpanel">

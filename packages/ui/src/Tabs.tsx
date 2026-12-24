@@ -12,6 +12,8 @@ export interface TabItem {
   count?: number;
   /** Panel content; omit to use the tabs purely as a segmented control. */
   content?: ReactNode;
+  /** The panel stays, hidden, while another tab shows: what was typed in it is still there. */
+  keep?: boolean;
 }
 
 export interface TabsProps {
@@ -74,7 +76,12 @@ export function Tabs({ items, value, onValueChange, "aria-label": ariaLabel, rul
       </RTabs.List>
       {items.map((t) =>
         t.content !== undefined ? (
-          <RTabs.Content key={t.value} value={t.value} className="k-tabs-content">
+          <RTabs.Content
+            key={t.value}
+            value={t.value}
+            className="k-tabs-content"
+            {...(t.keep ? { forceMount: true, hidden: t.value !== value } : {})}
+          >
             {t.content}
           </RTabs.Content>
         ) : null,
