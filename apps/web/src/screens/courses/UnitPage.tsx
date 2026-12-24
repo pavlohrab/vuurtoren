@@ -1,14 +1,15 @@
 import { pct, plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, MessagesSquare, Sparkles } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import { grammarTopic } from "@app/content";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   AnkiStatusChip,
   Button,
   Chip,
   Lemma,
+  PageHead,
   Skeleton,
   Tabs,
   Tooltip,
@@ -17,16 +18,15 @@ import {
   useToast,
 } from "@app/ui";
 import { storySearch, useAIReady } from "../StoryForm.js";
-import { MenuButton } from "../library/MenuButton.js";
 import { type WordInspectorHandle, useWordInspector } from "../useWordInspector.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import type { UnitGrammarTopic, UnitView, UnitWordView } from "../../services/courseTypes.js";
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { BookExercise } from "./BookExercise.js";
 import "./courses.css";
+import { rememberUnit } from "./lastUnit.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { PracticeWait, practiceOffer, useTopicReady } from "../grammar/GrammarCommon.js";
 import { OPENED } from "../../shell/pages.js";
@@ -52,7 +52,7 @@ function ReadTab({ unit }: { unit: UnitView }) {
           <span lang="nl">{t.label}</span>
           <Chip>{t.kind === "transcript" ? "listening transcript" : "reading text"}</Chip>
           <span className="cs-gloss">
-            page {t.page} · {t.words} words
+            page {t.page}, {plural(t.words, "word")}
           </span>
           {t.textId ? (
             <>
@@ -93,8 +93,8 @@ function WordsTab({
   if (unit.words.length === 0) {
     return (
       <p className="cs-note">
-        This unit has no word list yet. Map it to {native ? "a deck" : "an Anki deck"} and its notes
-        become the unit&rsquo;s words.
+        This unit has no word list yet.
+        {native ? null : " Map it to an Anki deck and its notes become the unit\u2019s words."}
       </p>
     );
   }
@@ -103,6 +103,7 @@ function WordsTab({
   return (
     <>
       <div className="cs-actions" style={{ marginBottom: 12 }}>
+        {anki}
         <Link
           to="/practice"
           search={{ words: (toLearn.length ? toLearn : keys).slice(0, 60).join(",") }}
@@ -110,7 +111,6 @@ function WordsTab({
         >
           Practice these words
         </Link>
-        {anki}
         <Link
           to="/words"
           search={{ source: `unit:${courseId}/${n}` }}
@@ -273,7 +273,6 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  const navigate = useNavigate();
   const aiReady = useAIReady();
   const inspector = useWordInspector("course");
   const native = useNativeMode();
@@ -287,6 +286,10 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     queryKey: ["unit-grammar", courseId, n],
     queryFn: () => services.unitGrammar(courseId, n),
   });
+  const found = !!unit.data;
+  useEffect(() => {
+    if (found) rememberUnit(courseId, n);
+  }, [found, courseId, n]);
   usePageHeader(unit.data?.unit.title ?? "Unit", {
     parent: { label: unit.data?.course.title ?? "Courses", to: `/courses/${courseId}` },
   });
@@ -310,7 +313,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   });
   if (unit.isPending) {
     return (
-      <div className="page">
+      <div className="page page--list courses" data-look="0.5">
         <Skeleton style={{ height: 120, borderRadius: 10 }} />
       </div>
     );
@@ -318,10 +321,10 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
   const u = unit.data;
   if (unit.isError || !u) {
     return (
-      <div className="page">
-        <PageHeader
+      <div className="page page--list courses" data-look="0.5">
+        <PageHead
           title="Unit not found"
-          lede={
+          back={
             <UpLink to="/courses/$courseId" params={{ courseId }}>
               Back to the course
             </UpLink>
@@ -340,35 +343,16 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     .slice(0, 6)
     .map((w) => w.key)
     .join(",");
-  const more = [
-    {
-      label: "Talk about this unit",
-      icon: <MessagesSquare size={16} aria-hidden />,
-      onSelect: () =>
-        void navigate({ to: "/talk", search: { words: talkWords, topic: u.unit.title } }),
-    },
-    ...(aiReady
-      ? [
-          {
-            label: "Write a story",
-            icon: <Sparkles size={16} aria-hidden />,
-            onSelect: () =>
-              void navigate({
-                to: "/import",
-                search: storySearch({
-                  topic: u.unit.title,
-                  unit: { courseId, unitN: n },
-                  ...(grammar.data?.[0] ? { grammarTopic: grammar.data[0].topicId } : {}),
-                }),
-              }),
-          },
-        ]
-      : []),
-  ];
   // The unit's card actions live with its words.
+  // The unit's card actions live with its words; adding them shows first.
   const anki =
     s.total > 0 ? (
       <>
+        {s.missing > 0 ? (
+          <Button size="sm" onClick={() => setAdding(true)}>
+            Add this unit&apos;s new words
+          </Button>
+        ) : null}
         {s.newInAnki > 0 ? (
           <Tooltip content={learnNextHint}>
             <Button
@@ -381,24 +365,18 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
             </Button>
           </Tooltip>
         ) : null}
-        {s.missing > 0 ? (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            Add {plural(s.missing, "word")}
-            {native ? "" : " to Anki"}…
-          </Button>
-        ) : null}
       </>
     ) : null;
   return (
-    <div className="page">
-      <PageHeader
+    <div className="page page--list courses" data-look="0.5">
+      <PageHead
         back={
           <UpLink to="/courses/$courseId" params={{ courseId }}>
-            <ArrowLeft size={14} aria-hidden /> {u.course.title}
+            <ArrowLeft size={16} aria-hidden /> <span dir="auto">{u.course.title}</span>
           </UpLink>
         }
-        title={u.unit.title}
-        lede={
+        title={<span dir="auto">{u.unit.title}</span>}
+        line={
           s.total > 0 ? (
             <>
               {pct(s.knownRatio)} of the words known, {s.learning} learning, {fresh} new.
@@ -409,29 +387,39 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
             </>
           )
         }
-        actions={
-          <>
-            {firstText ? (
-              <Link
-                to="/read/$textId"
-                params={{ textId: firstText }}
-                className="k-btn k-btn--primary"
-              >
-                Continue the unit
-              </Link>
-            ) : (
-              <Button variant="primary" onClick={() => setTab("exercises")}>
-                Continue the unit
-              </Button>
-            )}
-            <MenuButton label="Menu of this unit" items={more} />
-          </>
-        }
       />
+      {firstText ? (
+        <Link to="/read/$textId" params={{ textId: firstText }} className="k-btn k-btn--primary">
+          Continue the unit
+        </Link>
+      ) : (
+        <Button variant="primary" onClick={() => setTab("exercises")}>
+          Continue the unit
+        </Button>
+      )}
+      <p className="cs-links">
+        <Link to="/talk" search={{ words: talkWords, topic: u.unit.title }} className="k-link">
+          Talk about this unit
+        </Link>
+        {aiReady ? (
+          <Link
+            to="/import"
+            search={storySearch({
+              topic: u.unit.title,
+              unit: { courseId, unitN: n },
+              ...(grammar.data?.[0] ? { grammarTopic: grammar.data[0].topicId } : {}),
+            })}
+            className="k-link"
+          >
+            Write a story
+          </Link>
+        ) : null}
+      </p>
       {adding ? (
         <AddWordsDialog courseId={courseId} scope={n} open={adding} onOpenChange={setAdding} />
       ) : null}
-      <div className="cs-tabs">
+      {/* Another unit starts clean. */}
+      <div className="cs-tabs" key={`${courseId}/${n}`}>
         <Tabs
           aria-label="Unit sections"
           value={tab}
@@ -439,7 +427,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
           items={[
             {
               value: "read",
-              label: "Read",
+              label: "Text",
               content: (
                 <div className="cs-tabpanel">
                   <ReadTab unit={u} />
@@ -447,8 +435,20 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
               ),
             },
             {
+              value: "words",
+              label: "Words",
+              count: u.words.length,
+              content: (
+                <div className="cs-tabpanel">
+                  <WordsTab unit={u} courseId={courseId} n={n} inspector={inspector} anki={anki} />
+                </div>
+              ),
+            },
+            {
               value: "exercises",
-              label: `Exercises (${u.exercises.length + u.generated.length})`,
+              label: "Exercises",
+              keep: true,
+              count: u.exercises.length + u.generated.length,
               content: (
                 <div className="cs-tabpanel">
                   {u.exercises.length === 0 ? (
@@ -484,17 +484,9 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
               ),
             },
             {
-              value: "words",
-              label: `Words (${u.words.length})`,
-              content: (
-                <div className="cs-tabpanel">
-                  <WordsTab unit={u} courseId={courseId} n={n} inspector={inspector} anki={anki} />
-                </div>
-              ),
-            },
-            {
               value: "grammar",
               label: "Grammar",
+              count: grammar.data?.length ?? 0,
               content: (
                 <div className="cs-tabpanel">
                   <GrammarTab unit={u} topics={grammar.data} />

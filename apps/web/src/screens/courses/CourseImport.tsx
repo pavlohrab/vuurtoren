@@ -1,105 +1,53 @@
-import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
-import { DOWNLOAD_URL } from "../../platform/demoSite.js";
-import { useBrowserAppState } from "../../platform/canAddTexts.js";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, UploadCloud } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { validateOutline } from "@app/core";
-import { Button, Chip, Input, Select, Spinner, Textarea, useNativeMode } from "@app/ui";
+import { flushSync } from "react-dom";
+import { wordsHere } from "@app/core";
+import { Button, Chip, PageHead, Select } from "@app/ui";
 import { useServices } from "../../services/context.js";
-import { PageHeader } from "../../shell/PageHeader.js";
-import { useAppInfo } from "../../shell/AppInfo.js";
-import { useOcrAvailable } from "../../desktop/DesktopSetup.js";
 import type {
+  CourseSourceInput,
   DeckMapping,
   ImportProgress,
   OutlineRow,
   PagePreview,
   PendingImport,
 } from "../../services/courseTypes.js";
-import { OutlineEditor } from "./OutlineEditor.js";
-import { CourseReview } from "./CourseReview.js";
 import type { CourseReviewPage, TextEdit } from "../../services/ocrReview.js";
+import { useBrowserAppState } from "../../platform/canAddTexts.js";
+import { useIsComputer } from "../../shell/isComputer.js";
+import { usePageHeader } from "../../shell/ShellContext.js";
+import { UpLink } from "../../shell/UpLink.js";
+import { useWordsPlace } from "../settings/useWordsPlace.js";
+import { AddCourse, type Chosen, Elsewhere } from "./AddCourse.js";
+import { CourseReview } from "./CourseReview.js";
+import { ImportSteps, ProgressBar, type Step } from "./ImportSteps.js";
+import { forgetUnit } from "./lastUnit.js";
+import { OutlineEditor } from "./OutlineEditor.js";
+import {
+  draftOf,
+  type EditRow,
+  keepDraft,
+  outlineProblem,
+  withIds,
+  withoutIds,
+} from "./outlineRows.js";
 import "./courses.css";
 
-type Step = "upload" | "ocr" | "check" | "outline" | "decks" | "analyze" | "done";
-const STEPS: [Step, string][] = [
-  ["upload", "Book"],
-  ["ocr", "Reading"],
-  ["check", "Check"],
-  ["outline", "Outline"],
-  ["decks", "Anki decks"],
-  ["analyze", "Exercises"],
-];
-
-function Steps({ step }: { step: Step }) {
-  const native = useNativeMode();
-  const current = STEPS.findIndex(([s]) => s === step);
-  return (
-    <ol className="cs-steps" aria-label="Import steps">
-      {STEPS.map(([s, label], i) => (
-        <li
-          key={s}
-          aria-current={i === current ? "step" : undefined}
-          data-done={i < current || undefined}
-        >
-          <span className="cs-step-n" aria-hidden>
-            {i < current ? <Check size={12} /> : i + 1}
-          </span>
-          {s === "decks" && native ? "Decks" : label}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Where the book ends up, by storage mode (server, this browser, or the demo). */
-function privacyCopy(mode: "server" | "browser" | "desktop" | "phone" | undefined): string {
-  if (mode === "desktop")
-    return "It is read by the language tools on this computer and kept only in your Vuurtoren data file. Nothing is shared.";
-  if (mode === "server")
-    return "It is read on your own Vuurtoren server and kept only in its storage. Nothing is shared.";
-  if (mode === "browser")
-    return "Its pages are read by the server that prepares texts, and the course is kept only in this browser. Nothing is shared.";
-  if (mode === "phone")
-    return "Its pages are read by the server that prepares texts, and the course is kept only in this app. Nothing is shared.";
-  return "";
-}
-
-export function ProgressBar({ p }: { p: ImportProgress | null }) {
-  if (!p) return <Spinner label="Starting" />;
-  const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
-  return (
-    <div>
-      <div
-        className="cs-bar"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={p.message}
-      >
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      <p className="cs-meta" role="status">
-        {p.message}
-      </p>
-    </div>
-  );
-}
-
 /**
- * Import wizard: upload, OCR progress, outline editor, deck mapping, exercise recognition.
- * With `courseId` it reopens an existing course at the outline step.
+ * Add a course: the tabs, reading, the check, the outline, the Anki decks and the exercises.
+ * With `courseId` it is Edit outline, which starts at the outline of that course.
  */
 export function CourseImportScreen({ courseId: existing }: { courseId?: string }) {
   const services = useServices();
-  const storageMode = useAppInfo().data?.mode;
+  const computer = useIsComputer(false);
+  // The browser app without a server can't read the units' texts again, so it has no editor.
   const appState = useBrowserAppState();
-  const native = useNativeMode();
-  // Photos and scanned pages need text recognition on the language server.
-  const ocr = useOcrAvailable();
+  const closed = existing !== undefined && (appState === "alone" || appState === "unknown");
+  const place = useWordsPlace();
+  const anki = place === null ? null : place === "anki";
+  usePageHeader("Courses");
   const qc = useQueryClient();
   const mounted = useRef(true);
   useEffect(() => {
@@ -111,18 +59,20 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
   const [step, setStep] = useState<Step>(existing ? "outline" : "upload");
   const [courseId, setCourseId] = useState<string | null>(existing ?? null);
-  const [files, setFiles] = useState<File[]>([]);
-  const [title, setTitle] = useState("");
+  const [chosenBook, setChosenBook] = useState<Chosen>({ files: [], urls: "", title: "" });
+  const page = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [rows, setRows] = useState<OutlineRow[]>([]);
+  const [rows, setRows] = useState<EditRow[]>([]);
+  // The outline as it is stored, which a draft is kept beside.
+  const base = useRef<OutlineRow[]>([]);
+  const [saving, setSaving] = useState(false);
+  // The rows are unsaved changes from an earlier visit.
+  const [restored, setRestored] = useState(false);
   const [mapping, setMapping] = useState<DeckMapping | null>(null);
   const [chosen, setChosen] = useState<Record<number, string[]>>({});
   const [pages, setPages] = useState<PagePreview[] | undefined>(undefined);
   const [pending, setPending] = useState<PendingImport | null>(null);
-  const [source, setSource] = useState<"file" | "web">("file");
-  const [urls, setUrls] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
   // The Check step: flagged pages wait here until the learner continues or skips.
   const [check, setCheck] = useState<CourseReviewPage[] | null>(null);
   const resolveCheck = useRef<((edits: Map<number, TextEdit[]> | null) => void) | null>(null);
@@ -149,9 +99,41 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
   };
 
+  // What was pressed is gone with its step: the focus goes to the new one.
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    const at = page.current;
+    (
+      at?.querySelector<HTMLElement>("[data-step-focus]") ??
+      at?.querySelector<HTMLElement>(".k-pagehead-title")
+    )?.focus();
+  }, [step]);
+
+  const openOutline = (id: string, stored: OutlineRow[]) => {
+    base.current = stored;
+    const draft = draftOf(id, stored);
+    setRestored(draft !== null);
+    setRows(withIds(draft ?? stored));
+  };
+  const toStored = () => {
+    if (!courseId) return;
+    keepDraft(courseId, base.current, null);
+    flushSync(() => {
+      setRestored(false);
+      setRows(withIds(base.current));
+    });
+    page.current?.querySelector<HTMLElement>(".cs-ol-title input")?.focus();
+  };
+  const editRows = (next: EditRow[]) => {
+    setRows(next);
+    if (courseId) keepDraft(courseId, base.current, next);
+  };
+
   useEffect(() => {
     if (!existing) return;
-    void services.outline(existing).then(setRows, fail);
+    void services.outline(existing).then((r) => openOutline(existing, r), fail);
     void services.pagePreviews(existing).then(setPages, () => setPages(undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existing]);
@@ -165,7 +147,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
   const toOutline = async (id: string) => {
     setCourseId(id);
-    setRows(await services.outline(id));
+    openOutline(id, await services.outline(id));
     setPages(await services.pagePreviews(id).catch(() => undefined));
     setStep("outline");
   };
@@ -184,23 +166,16 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
     }
   };
 
-  const startWeb = async () => {
-    const list = urls
-      .split(/\s+/)
-      .map((u) => u.trim())
-      .filter((u) => /^https?:\/\//i.test(u));
-    if (list.length === 0) {
-      setError("Paste the addresses of the web pages, one per line.");
-      return;
-    }
+  const start = async (input: CourseSourceInput) => {
     setError(null);
     setProgress(null);
     setStep("ocr");
+    const onProgress = (p: ImportProgress) => mounted.current && setProgress(p);
     try {
-      const id = await services.importCourse(
-        { kind: "url", urls: list, title: title.trim() || "Web course" },
-        (p) => mounted.current && setProgress(p),
-      );
+      // A web page has no words to check.
+      const id = await (input.kind === "url"
+        ? services.importCourse(input, onProgress)
+        : services.importCourse(input, onProgress, review));
       if (mounted.current) await toOutline(id);
     } catch (e) {
       fail(e);
@@ -208,93 +183,90 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
     }
   };
 
-  const isPdf = (f: File) => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-  const start = async () => {
-    if (files.length === 0) return;
-    if (files.length > 1 && files.some(isPdf)) {
-      setError("Choose one PDF, or several photos of pages, not both.");
-      return;
-    }
-    setError(null);
-    setProgress(null);
-    setStep("ocr");
-    try {
-      const id = await services.importCourse(
-        {
-          kind: files.some(isPdf) ? "pdf" : "images",
-          files,
-          ...(title.trim() ? { title: title.trim() } : {}),
-        },
-        (p) => mounted.current && setProgress(p),
-        review,
-      );
-      if (!mounted.current) return;
-      await toOutline(id);
-    } catch (e) {
-      fail(e);
-      setStep("upload");
-    }
-  };
-
   const saveOutline = async () => {
-    if (!courseId) return;
+    if (!courseId || saving) return;
     setError(null);
+    setSaving(true);
     try {
-      await services.editOutline(courseId, rows);
+      const outline = withoutIds(rows);
+      await services.editOutline(courseId, outline);
+      // Merge, Remove and Add renumber the units.
+      const units = (of: OutlineRow[]) => JSON.stringify(of.map((r) => r.pages));
+      if (units(outline) !== units(base.current)) forgetUnit(courseId);
+      base.current = outline;
+      keepDraft(courseId, outline, null);
+      setRestored(false);
       const m = await services.deckMapping(courseId);
+      // Words in Vuurtoren: nothing is asked, and only what was mapped before is stored.
+      const here = wordsHere(await services.languageProfile());
+      const decks = here
+        ? m.current
+        : {
+            ...m.current,
+            ...Object.fromEntries(
+              Object.entries(m.suggested).filter(
+                ([n]) => (m.current[Number(n)] ?? []).length === 0,
+              ),
+            ),
+          };
       setMapping(m);
-      setChosen({
-        ...m.current,
-        ...Object.fromEntries(
-          Object.entries(m.suggested).filter(([n]) => (m.current[Number(n)] ?? []).length === 0),
-        ),
-      });
-      setStep("decks");
+      setChosen(decks);
+      if (!mounted.current) return;
+      if (here) await finish(decks, "outline");
+      else setStep("decks");
     } catch (e) {
       fail(e);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const finish = async () => {
+  const finish = async (decks: Record<number, string[]>, from: Step) => {
     if (!courseId) return;
     setError(null);
     setProgress(null);
     setStep("analyze");
     try {
-      await services.mapDecks(courseId, chosen);
+      await services.mapDecks(courseId, decks);
       await services.analyzeCourse(courseId, (p) => mounted.current && setProgress(p));
       await qc.invalidateQueries({ queryKey: ["courses"] });
       await qc.invalidateQueries({ queryKey: ["texts"] });
       if (mounted.current) setStep("done");
     } catch (e) {
       fail(e);
-      setStep("decks");
+      setStep(from);
     }
   };
 
-  // The page count is checked by the service; here only the shape of the outline.
-  const outlineProblem = validateOutline(rows, pages?.length ?? 0);
-
-  if (appState !== "server" && appState !== "elsewhere") {
-    return (
-      <div className="page page--narrow">
-        <PageHeader title={existing ? "Edit course" : "Add a course"} />
-        {appState === "alone" ? (
-          <p className="k-hint" role="note">
-            {ADD_COURSE_ELSEWHERE}{" "}
-            <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-              Download the desktop app
-            </a>
-          </p>
-        ) : null}
-      </div>
-    );
-  }
+  const lede = `Check the units. ${computer ? "Click" : "Tap"} the page where a unit starts to move it.`;
+  const problem = outlineProblem(rows, pages?.length ?? 0);
+  // The outline of a course that is there has no steps before it, so it shows none.
+  const bar = step !== "upload" && !(existing && step === "outline");
 
   return (
-    <div className={step === "outline" || step === "check" ? "page" : "page page--narrow"}>
-      <PageHeader title={existing ? "Edit course" : "Add a course"} />
-      <Steps step={step === "done" ? "analyze" : step} />
+    <div
+      ref={page}
+      className={
+        step === "outline" || step === "check" ? "page courses" : "page page--list courses"
+      }
+      data-look="0.5"
+    >
+      <PageHead
+        title={existing ? "Edit outline" : "Add a course"}
+        back={
+          existing ? (
+            <UpLink to="/courses/$courseId" params={{ courseId: existing }}>
+              <ArrowLeft size={16} aria-hidden /> <CourseTitle courseId={existing} />
+            </UpLink>
+          ) : (
+            <UpLink to="/courses">
+              <ArrowLeft size={16} aria-hidden /> Courses
+            </UpLink>
+          )
+        }
+        {...(existing && step === "outline" && !closed ? { line: lede } : {})}
+      />
+      {bar && anki !== null ? <ImportSteps step={step} anki={anki} /> : null}
       {error ? (
         <p className="error-text" role="alert">
           {error}
@@ -302,133 +274,19 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       ) : null}
 
       {step === "upload" ? (
-        <div className="stack">
-          {pending ? (
-            <div className="banner cs-resume" role="note">
-              <span>
-                You started reading <strong>{pending.title}</strong> ({pending.total} pages).
-                Vuurtoren can pick it up where it is.
-              </span>
-              <span className="cs-actions">
-                <Button variant="primary" size="sm" onClick={() => void resume()}>
-                  Continue
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    void services.discardPendingImport();
-                    setPending(null);
-                  }}
-                >
-                  Start over
-                </Button>
-              </span>
-            </div>
-          ) : null}
-          <p className="page-lede">
-            {ocr
-              ? "Upload your own copy of a textbook: a PDF (scanned or not), an EPUB, or photos of the pages."
-              : "Upload your own copy of a textbook: a PDF with a text layer or an EPUB."}{" "}
-            You can use any textbook. {privacyCopy(storageMode)}
-          </p>
-          {ocr ? null : (
-            <p className="cs-note" role="note">
-              Photos and scanned PDFs need text recognition, which the server that prepares texts
-              does not have.
-            </p>
-          )}
-          <div className="cs-source" role="group" aria-label="What to import">
-            <Button
-              size="sm"
-              variant={source === "file" ? "secondary" : "ghost"}
-              aria-pressed={source === "file"}
-              onClick={() => setSource("file")}
-            >
-              A book file or photos
-            </Button>
-            <Button
-              size="sm"
-              variant={source === "web" ? "secondary" : "ghost"}
-              aria-pressed={source === "web"}
-              onClick={() => setSource("web")}
-            >
-              Web pages
-            </Button>
-          </div>
-          {source === "file" ? (
-            <div
-              className="dropzone"
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInput.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  fileInput.current?.click();
-                }
-              }}
-            >
-              <UploadCloud size={24} aria-hidden />
-              <span>
-                {files.length === 0
-                  ? ocr
-                    ? "Choose a PDF or EPUB, or photos of the pages"
-                    : "Choose a PDF or EPUB"
-                  : files.length === 1
-                    ? files[0]?.name
-                    : `${files.length} photos, read in name order`}
-              </span>
-              <input
-                ref={fileInput}
-                type="file"
-                accept={
-                  ocr
-                    ? "application/pdf,application/epub+zip,.epub,image/*"
-                    : "application/pdf,application/epub+zip,.epub"
-                }
-                multiple
-                hidden
-                aria-label="Book file"
-                onChange={(e) =>
-                  setFiles(
-                    [...(e.target.files ?? [])].sort((a, b) =>
-                      a.name.localeCompare(b.name, undefined, { numeric: true }),
-                    ),
-                  )
-                }
-              />
-            </div>
-          ) : (
-            <Textarea
-              label="Web pages, one address per line"
-              value={urls}
-              onChange={(e) => setUrls(e.target.value)}
-              hint="Each page becomes one unit, in this order."
-              rows={5}
-            />
-          )}
-          <Input
-            label={source === "file" ? "Title (optional)" : "Title"}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            {...(source === "file" ? { hint: "Taken from the file name when left empty." } : {})}
-          />
-          {source === "file" && ocr ? (
-            <p className="cs-note">A book of about 300 pages takes a few minutes.</p>
-          ) : null}
-          <div className="row">
-            {source === "file" ? (
-              <Button variant="primary" disabled={files.length === 0} onClick={() => void start()}>
-                Start reading the book
-              </Button>
-            ) : (
-              <Button variant="primary" disabled={!urls.trim()} onClick={() => void startWeb()}>
-                Read the pages
-              </Button>
-            )}
-          </div>
-        </div>
+        <AddCourse
+          chosen={chosenBook}
+          onChosen={setChosenBook}
+          onStart={(input) => void start(input)}
+          onError={setError}
+          pending={pending}
+          onResume={() => void resume()}
+          onStartOver={() => {
+            void services.discardPendingImport();
+            setPending(null);
+          }}
+          anki={anki}
+        />
       ) : null}
 
       {step === "ocr" ? (
@@ -440,57 +298,50 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
       {step === "check" && check ? <CourseReview pages={check} onDone={endCheck} /> : null}
 
-      {step === "outline" ? (
+      {closed && appState === "alone" ? <Elsewhere /> : null}
+
+      {step === "outline" && !closed ? (
         <>
-          <p className="page-lede">
-            Check the units. Click the page where a unit starts to move it.
-          </p>
-          <OutlineEditor rows={rows} onChange={setRows} pages={pages} />
-          {outlineProblem && rows.length > 0 ? (
-            <p className="cs-bad" role="status">
-              {outlineProblem}
+          {existing ? null : <p className="page-lede">{lede}</p>}
+          <div className="cs-restored" inert={saving}>
+            {/* There before its line, so that the line is read when it comes. */}
+            <p className="cs-note" role="status">
+              {restored ? "These are the changes you have not saved yet." : null}
             </p>
-          ) : null}
-          <div className="row" style={{ marginTop: 12 }}>
-            <Button
-              onClick={() =>
-                setRows((rs) => [
-                  ...rs,
-                  {
-                    title: `Unit ${rs.length + 1}`,
-                    pages: [
-                      (rs[rs.length - 1]?.pages[1] ?? 0) + 1,
-                      (rs[rs.length - 1]?.pages[1] ?? 0) + 10,
-                    ],
-                    kind: "theme",
-                  },
-                ])
-              }
-            >
-              Add a unit
-            </Button>
-            <Button
-              variant="primary"
-              disabled={outlineProblem !== null}
-              onClick={() => void saveOutline()}
-            >
-              Continue
-            </Button>
+            {restored ? (
+              <Button variant="ghost" size="sm" onClick={toStored}>
+                Go back to the saved outline
+              </Button>
+            ) : null}
           </div>
+          <OutlineEditor
+            rows={rows}
+            onChange={editRows}
+            pages={pages}
+            problem={problem}
+            locked={saving}
+            actions={
+              <Button
+                variant="primary"
+                disabled={problem !== null}
+                aria-disabled={saving || undefined}
+                onClick={() => void saveOutline()}
+              >
+                {existing ? "Save the outline" : "Continue"}
+              </Button>
+            }
+          />
         </>
       ) : null}
 
       {step === "decks" && mapping ? (
         <>
           <p className="page-lede">
-            Match each unit to the {native ? "decks" : "Anki decks"} that hold its words, or skip
-            this step.
+            Match each unit to the Anki decks that hold its words, or skip this step.
           </p>
           {mapping.decks.length === 0 ? (
             <p className="cs-note" role="note">
-              {native
-                ? "You have no decks yet, so none can be suggested. You can map them later."
-                : "Anki is not reachable, so no decks can be suggested. You can map them later."}
+              Anki is not reachable, so no decks can be suggested. You can map them later.
             </p>
           ) : null}
           {rows
@@ -500,7 +351,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
               const picked = chosen[n] ?? [];
               return (
                 <div className="cs-deck-row" key={n}>
-                  <strong>{r.title}</strong>
+                  <strong dir="auto">{r.title}</strong>
                   <div>
                     <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                       {picked.map((d) => (
@@ -535,9 +386,9 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
                 </div>
               );
             })}
-          <div className="row" style={{ marginTop: 16 }}>
+          <div className="cs-actions">
             <Button onClick={() => setStep("outline")}>Back</Button>
-            <Button variant="primary" onClick={() => void finish()}>
+            <Button variant="primary" onClick={() => void finish(chosen, "decks")}>
               Find the exercises
             </Button>
           </div>
@@ -555,7 +406,9 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
 
       {step === "done" && courseId ? (
         <>
-          <p className="page-lede">The course is ready.</p>
+          <p className="page-lede" role="status" tabIndex={-1} data-step-focus="">
+            The course is ready.
+          </p>
           <div className="row">
             <Link to="/courses/$courseId" params={{ courseId }} className="k-btn k-btn--primary">
               Open the course
@@ -565,4 +418,14 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       ) : null}
     </div>
   );
+}
+
+/** The course's name, for the way back to it. */
+function CourseTitle({ courseId }: { courseId: string }) {
+  const services = useServices();
+  const course = useQuery({
+    queryKey: ["course", courseId],
+    queryFn: () => services.course(courseId),
+  });
+  return <span dir="auto">{course.data?.course.title ?? "Back"}</span>;
 }

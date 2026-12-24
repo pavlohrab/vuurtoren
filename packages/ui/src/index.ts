@@ -64,3 +64,4 @@ export * from "./ItemMenu.js";
 export * from "./SelectBar.js";
 export * from "./Radio.js";
 export { makeInert, tabFrom } from "./sheetFocus.js";
+export { Mark } from "./exercise/shared.js";

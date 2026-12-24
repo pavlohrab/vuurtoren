@@ -213,3 +213,11 @@ describe("ItemMenu", () => {
     expect(css.match(/\.k-item-row \{[^}]*\}/)![0]).toContain("font-weight: 500;");
   });
 });
+
+it.each([412, 1440])("the line under a row's label stands in the menu at %i", async (width) => {
+  const user = userEvent.setup();
+  await user.click(
+    show(width, [{ label: "Remove", line: "Its pages are left out.", onSelect: () => {} }]),
+  );
+  expect(item("Remove Its pages are left out.")).toBeVisible();
+});

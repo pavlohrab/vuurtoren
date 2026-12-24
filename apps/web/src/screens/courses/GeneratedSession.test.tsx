@@ -26,12 +26,18 @@ describe("GeneratedSession", () => {
     render(
       <QueryClientProvider client={client}>
         <ServicesProvider services={services as never}>
-          <GeneratedSession exercises={[{ id: "e1" } as Exercise]} onDone={() => {}} />
+          <GeneratedSession
+            label="Exercise 1"
+            exercises={[{ id: "e1" } as Exercise]}
+            onDone={() => {}}
+          />
         </ServicesProvider>
       </QueryClientProvider>,
     );
     expect(client.getQueryState(RUNGS)?.isInvalidated).toBe(false);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Answer" }));
+    // By key: a new question takes no tap for a moment.
+    screen.getByRole("button", { name: "Answer" }).focus();
+    await userEvent.setup().keyboard("{Enter}");
     await waitFor(() => expect(client.getQueryState(RUNGS)?.isInvalidated).toBe(true));
   });
 });

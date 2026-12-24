@@ -9,7 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { dangerLast, DropdownMenu, type DropdownMenuEntry, SwitchMark } from "./DropdownMenu.js";
+import {
+  dangerLast,
+  DropdownMenu,
+  type DropdownMenuEntry,
+  MenuItemLabel,
+  SwitchMark,
+} from "./DropdownMenu.js";
 import { Sheet } from "./Sheet.js";
 
 export type ItemMenuEntry = DropdownMenuEntry;
@@ -144,7 +150,7 @@ export function ItemMenu({
                 }}
               >
                 {it.icon}
-                <span>{it.label}</span>
+                <MenuItemLabel item={it} />
               </button>
             ),
           )}

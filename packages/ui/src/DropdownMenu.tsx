@@ -6,6 +6,8 @@ import { Switch } from "./Switch.js";
 
 export interface DropdownMenuItem {
   label: string;
+  /** A line under the label, for what the action does. */
+  line?: string;
   icon?: ReactNode;
   onSelect(): void;
   danger?: boolean;
@@ -27,6 +29,16 @@ export type DropdownMenuEntry =
 export function dangerLast(items: DropdownMenuEntry[]): DropdownMenuEntry[] {
   const danger = (it: DropdownMenuEntry) => ("danger" in it && it.danger ? 1 : 0);
   return [...items].sort((a, b) => danger(a) - danger(b));
+}
+
+/** An action's name, with the line under it when it has one. */
+export function MenuItemLabel({ item }: { item: DropdownMenuItem }) {
+  if (!item.line) return <span>{item.label}</span>;
+  return (
+    <span>
+      {item.label} <span className="k-menu-line">{item.line}</span>
+    </span>
+  );
 }
 
 /** A switch row's knob, as a picture: the row itself says whether it is on. */
@@ -143,7 +155,7 @@ export function DropdownMenu({
                   data-danger={it.danger ? "" : undefined}
                 >
                   {it.icon}
-                  <span>{it.label}</span>
+                  <MenuItemLabel item={it} />
                 </button>
               </RMenu.Item>
             ),

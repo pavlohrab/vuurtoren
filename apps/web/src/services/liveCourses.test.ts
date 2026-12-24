@@ -478,6 +478,22 @@ describe("course packs", () => {
     });
   });
 
+  it("a pack of a course that is here already makes a second course and leaves the first as it is", async () => {
+    const a = await preparedCourse();
+    const pack = parseCoursePack(
+      JSON.parse((await a.services.exportCoursePack(a.id, "full")).json),
+    );
+    const before = await snapshot(a.repo, a.services, a.id);
+    const texts = (await a.services.listTexts()).length;
+    const r = await a.services.importCoursePack(pack);
+    expect(r.courseId).not.toBe(a.id);
+    expect((await a.repo.courses()).map((c) => c.id).sort()).toEqual([a.id, r.courseId].sort());
+    expect(await snapshot(a.repo, a.services, a.id)).toEqual(before);
+    // Its texts are in Your texts already: they are counted and not added again.
+    expect(r).toMatchObject({ texts: 1, textsFailed: 0 });
+    expect(await a.services.listTexts()).toHaveLength(texts);
+  });
+
   it("a pack whose save failed halfway makes one course when it is imported again", async () => {
     const a = await preparedCourse();
     const pack = parseCoursePack(

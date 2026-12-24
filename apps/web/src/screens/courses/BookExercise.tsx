@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
-import { Button, Chip, Textarea, Tooltip } from "@app/ui";
+import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
 import { GeneratedSession } from "./GeneratedSession.js";
@@ -79,7 +79,7 @@ function Item({
   );
   const [used, setUsed] = useState<number[]>([]);
   const pieces = used.map((i) => item.chunks?.[i] ?? "");
-  const [result, setResult] = useState<BookCheckResult | null>(null);
+  const [result, setResult] = useState<(BookCheckResult & { answer: string }) | null>(null);
   const [fixing, setFixing] = useState(false);
   const [fix, setFix] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +90,8 @@ function Item({
     if (!answer.replace(/\|/g, "").trim()) return;
     setError(null);
     try {
-      setResult(await services.checkBookItem(courseId, unitN, exercise.number, index, answer));
+      const r = await services.checkBookItem(courseId, unitN, exercise.number, index, answer);
+      setResult({ ...r, answer });
       if (refresh) onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not check the answer.");
@@ -102,38 +103,57 @@ function Item({
     checkRef.current = check;
   });
   useEffect(() => register(index, () => checkRef.current(false)), [register, index]);
+  // The fix takes the focus, and gives it back to the item's menu.
+  const row = useRef<HTMLLIElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!fixing) return;
+    // After the menu has put the focus back on its button.
+    const at = setTimeout(() => field.current?.focus(), 50);
+    return () => clearTimeout(at);
+  }, [fixing]);
+  const closeFix = () => {
+    setFixing(false);
+    row.current?.querySelector<HTMLElement>(".cs-item-menu")?.focus();
+  };
   const saveFix = async () => {
     await services.setBookAnswer(courseId, unitN, exercise.number, index, fix);
-    setFixing(false);
+    closeFix();
     setResult(null);
     onChanged();
   };
-  const verdict =
+  const verdict: (Pick<BookCheckResult, "note"> & { correct: boolean | null }) | null =
     result ?? (prior?.answer !== undefined ? { correct: prior.correct ?? null } : null);
+  // The mark stands on what was checked, not on what is typed or chosen since.
+  const right = answer === (result?.answer ?? prior?.answer) ? verdict?.correct : undefined;
+  const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
   return (
-    <li className="cs-item" style={{ listStyle: "none" }}>
+    <li ref={row} className="cs-item" style={{ listStyle: "none" }}>
       {building ? (
-        <div style={{ width: "100%" }}>
-          <div className="cs-pieces" aria-label="Words to place">
+        <div className="ex-scramble cs-build">
+          <p className="ex-built ex-dutch" lang="nl">
+            {pieces.length ? (
+              pieces.join(" ")
+            ) : (
+              <span className="cs-hint" lang="en">
+                Tap the words in order.
+              </span>
+            )}
+          </p>
+          <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
             {(item.chunks ?? []).map((c, i) => (
-              <Button
+              <button
                 key={`${c}-${i}`}
-                size="sm"
+                type="button"
+                className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
                 disabled={used.includes(i)}
                 onClick={() => setUsed((u) => [...u, i])}
               >
                 {c}
-              </Button>
+              </button>
             ))}
           </div>
-          <p lang="nl">
-            {pieces.length ? (
-              pieces.join(" ")
-            ) : (
-              <span className="cs-hint">Tap the words in order.</span>
-            )}
-          </p>
           <Button
             size="sm"
             variant="ghost"
@@ -146,17 +166,33 @@ function Item({
       ) : exercise.type === "choice" && item.options ? (
         <>
           <span lang="nl">{item.prompt}</span>
-          {item.options.map((o) => (
-            <label key={o} className="tw-check">
-              <input
-                type="radio"
-                name={`ex-${exercise.number}-${index}`}
-                checked={values[0] === o}
-                onChange={() => setValues([o])}
-              />
-              {o}
-            </label>
-          ))}
+          <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
+            {item.options.map((o) => {
+              const state = values[0] === o ? mark : undefined;
+              return (
+                <label
+                  key={o}
+                  className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
+                  data-chosen={values[0] === o || undefined}
+                >
+                  <input
+                    type="radio"
+                    name={`ex-${exercise.number}-${index}`}
+                    checked={values[0] === o}
+                    onChange={() => setValues([o])}
+                  />
+                  <span className="ex-dutch" lang="nl">
+                    {o}
+                  </span>
+                  {state ? (
+                    <span className="ex-mark-place">
+                      <Mark right={state === "right"} />
+                    </span>
+                  ) : null}
+                </label>
+              );
+            })}
+          </div>
         </>
       ) : (
         blanks.map((part, i) => (
@@ -164,7 +200,9 @@ function Item({
             {part}
             {i < blanks.length - 1 ? (
               <input
-                className="k-input"
+                className="k-input ex-input ex-blank-field ex-dutch"
+                style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
+                data-s={mark}
                 aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
                 value={values[i] ?? ""}
                 autoCapitalize="off"
@@ -181,11 +219,13 @@ function Item({
       )}
       {verdict?.correct === true ? (
         <span className="cs-ok" role="status">
+          <Mark right />
           Correct{verdict.note ? `. ${verdict.note}` : ""}
         </span>
       ) : null}
       {verdict?.correct === false ? (
         <span className="cs-bad" role="status">
+          <Mark right={false} />
           Not quite{result?.expected ? `. Expected: ${result.expected}` : ""}
         </span>
       ) : null}
@@ -222,7 +262,9 @@ function Item({
       {fixing ? (
         <span className="row">
           <input
-            className="k-input"
+            ref={field}
+            className="k-input ex-input ex-dutch"
+            lang="nl"
             aria-label="Correct answer"
             value={fix}
             onChange={(e) => setFix(e.target.value)}
@@ -230,7 +272,7 @@ function Item({
           <Button size="sm" variant="primary" disabled={!fix.trim()} onClick={() => void saveFix()}>
             Save
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setFixing(false)}>
+          <Button size="sm" variant="ghost" onClick={closeFix}>
             Cancel
           </Button>
         </span>
@@ -253,6 +295,7 @@ export function BookExercise(props: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const article = useRef<HTMLElement>(null);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
   const checks = useRef(new Map<number, () => Promise<void>>());
@@ -261,6 +304,7 @@ export function BookExercise(props: Props) {
   }, []);
   const [checking, setChecking] = useState(false);
   const checkAll = async () => {
+    if (checking) return;
     setChecking(true);
     try {
       await Promise.all([...checks.current.values()].map((fn) => fn()));
@@ -289,7 +333,7 @@ export function BookExercise(props: Props) {
   };
 
   return (
-    <article className="cs-ex" aria-label={`Exercise ${exercise.number}`}>
+    <article ref={article} className="cs-ex ex-look" aria-label={`Exercise ${exercise.number}`}>
       <div className="cs-ex-head">
         <h3>{made ? TYPE_LABEL[exercise.type] : `Exercise ${exercise.number}`}</h3>
         <Chip>{made ? "AI, checked" : TYPE_LABEL[exercise.type]}</Chip>
@@ -333,12 +377,18 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" disabled={checking} onClick={() => void checkAll()}>
+            <Button size="sm" aria-disabled={checking || undefined} onClick={() => void checkAll()}>
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}
           {canMore ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void more()}>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-more=""
+              disabled={busy}
+              onClick={() => void more()}
+            >
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}
@@ -351,10 +401,15 @@ export function BookExercise(props: Props) {
       ) : null}
       {generated ? (
         <GeneratedSession
+          label={`Exercise ${exercise.number}`}
           exercises={generated}
           onDone={(c, t) => {
             setGenerated(null);
             setSummary(`${c} of ${t} correct.`);
+            // Back where the lesson was started, once the page takes the focus again.
+            requestAnimationFrame(() =>
+              article.current?.querySelector<HTMLElement>("[data-more]")?.focus(),
+            );
           }}
         />
       ) : null}

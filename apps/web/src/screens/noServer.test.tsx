@@ -66,7 +66,21 @@ describe("the browser app without a server", () => {
   it("Courses says a course book needs the desktop app or a server", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Add a course book" })).toBeNull();
+    // A course pack is the one way to add a course here.
+    expect(await screen.findByRole("link", { name: "Add a course" })).toHaveAttribute(
+      "href",
+      "/courses/import?tab=pack",
+    );
+    expect(screen.getByText(/Adding a course book needs the desktop app/)).toBeVisible();
+  });
+
+  it("Edit outline shows the line of Add a course, not the editor", async () => {
+    setup("/courses/demo-course/edit");
+    expect(await screen.findByText(COURSE)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Edit outline" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Download the desktop app" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Units" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save the outline" })).toBeNull();
   });
 
   it("Settings says the same next to the language server address", async () => {
@@ -199,7 +213,8 @@ describe("the browser app without a server", () => {
 
   it("with a server address set, Courses offers the course book", async () => {
     setup("/courses", "https://my.server/nlp");
-    expect(await screen.findByRole("link", { name: "Nederlands voor beginners" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Nederlands voor beginners" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Add a course" })).toBeVisible();
     expect(screen.queryByText(COURSE)).toBeNull();
   });
 });

@@ -57,7 +57,7 @@ describe("accessibility and redraws", () => {
 const CONFIRM_DIALOGS = [
   ["screens/library/DeleteDialogs.tsx", "Delete this text?"],
   ["screens/library/DeleteDialogs.tsx", "Delete this shelf"],
-  ["screens/courses/Courses.tsx", "Delete this course"],
+  ["screens/courses/CoursePage.tsx", "Delete this course?"],
   ["screens/import/SavedScans.tsx", "Delete this scan?"],
   ["screens/settings/DataSettings.tsx", "Replace your data with this backup?"],
   ["screens/exam/WritingSession.tsx", "Leave the timed exam?"],
@@ -100,7 +100,12 @@ describe("dialogs that confirm a loss", () => {
   it.each([
     ["/library", /^Menu of /, /^Delete this text$/, "Delete this text?"],
     ["/library", "Shelf News", "Delete shelf", "Delete this shelf"],
-    ["/courses", "Menu of Nederlands voor beginners", "Delete course…", "Delete this course"],
+    [
+      "/courses/demo-course",
+      "Menu of Nederlands voor beginners",
+      "Delete course",
+      "Delete this course?",
+    ],
   ] as const)("%s, from the menu %s: Cancel has the focus", async (path, menu, item, title) => {
     const services = createMockServices({ latencyMs: 0, synced: true });
     await services.createShelf("News", []);

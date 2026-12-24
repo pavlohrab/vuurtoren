@@ -247,10 +247,12 @@ const introRoute = searchScreen("/intro", loadIntro, "Intro", ["from"]);
 introRoute.update({ errorComponent: IntroError });
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
-const courseImportRoute = screen(
+/** /courses/import?tab=web|pack */
+const courseImportRoute = searchScreen(
   "/courses/import",
   () => import("./screens/courses/routes.js"),
   "CourseImportRoute",
+  ["tab"],
 );
 const courseEditRoute = screen(
   "/courses/$courseId/edit",
