@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { CoverageMeter, WordStateChip } from "@app/ui";
 import { Check } from "lucide-react";
 import { type DragEvent, type FocusEvent, type KeyboardEvent, useRef } from "react";
 import type { TextListItem } from "../../services/types.js";
@@ -69,22 +68,18 @@ export function LibraryItem({
   const item = useRef<HTMLLIElement>(null);
   const band = useBand(item, t.id, read?.at, moves);
   const minutes = minutesLeft(t, readingWpm());
+  const line = shelfLine({
+    waiting,
+    finished,
+    newWords: t.newTypes,
+    started: state.kind === "reading",
+    minutes,
+  });
+  // In All texts the line also says how much of the whole text you know.
   const status =
-    variant === "shelf"
-      ? shelfLine({
-          waiting,
-          finished,
-          newWords: t.newTypes,
-          started: state.kind === "reading",
-          minutes,
-        })
-      : waiting
-        ? "Waiting for your computer"
-        : finished
-          ? "Finished"
-          : state.kind === "reading"
-            ? `${plural(minutes, "minute")} left`
-            : `${t.wordCount.toLocaleString("en")} words`;
+    variant === "grid" && t.coverage !== null
+      ? `${line}, ${Math.round(t.coverage * 100)}% known`
+      : line;
   const onDragStart = (e: DragEvent<HTMLElement>) => {
     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(dragIds()));
     if (fromShelf) e.dataTransfer.setData(FROM_SHELF_TYPE, fromShelf);
@@ -170,29 +165,7 @@ export function LibraryItem({
       </div>
       <div className="lib-item-meta">
         <span>{status}</span>
-        {t.level && variant === "grid" ? <span className="lib-level">about {t.level}</span> : null}
-        {/* Your own texts: a rough level from the common words (stories have their own). */}
-        {variant === "grid" && !t.level && t.roughLevel ? (
-          <span className="lib-level" title="How common its words are">
-            about {t.roughLevel}
-          </span>
-        ) : null}
-        {variant === "grid" && t.newTypes !== null ? (
-          <WordStateChip state="unknown" count={t.newTypes} />
-        ) : null}
       </div>
-      {variant === "grid" ? (
-        <>
-          {[t.author, t.note].map((fact, i) =>
-            fact ? (
-              <p key={i} className="lib-item-note" dir="auto">
-                {fact}
-              </p>
-            ) : null,
-          )}
-          <CoverageMeter value={t.coverage} block label="Whole text" />
-        </>
-      ) : null}
     </li>
   );
 }
