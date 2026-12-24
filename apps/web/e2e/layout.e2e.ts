@@ -264,10 +264,10 @@ for (const [name, use] of [
         await expect(button).toHaveAttribute("aria-expanded", "true");
         await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeFocused();
       };
-      const closed = async () => {
+      const closed = async (focus = button) => {
         await expect(shell).not.toHaveAttribute("data-over");
         await expect(button).toHaveAttribute("aria-expanded", "false");
-        await expect(button).toBeFocused();
+        await expect(focus).toBeFocused();
         expect((await nav.boundingBox())!.width).toBe(56);
       };
 
@@ -294,7 +294,8 @@ for (const [name, use] of [
       await open();
       await nav.getByRole("link", { name: "Practice" }).click();
       await expect(page).toHaveURL(/\/practice/);
-      await closed();
+      // After a choice the new page's title has it, as after any link.
+      await closed(page.getByRole("heading", { level: 1, name: "Practice" }));
       // What was chosen for a wide window is as it was.
       await expect(shell).toHaveAttribute("data-sidebar", "expanded");
     });
