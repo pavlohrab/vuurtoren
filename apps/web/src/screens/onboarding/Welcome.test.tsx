@@ -25,11 +25,22 @@ vi.mock("../../platform/index.js", async (load) => {
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
 });
 
+const site = vi.hoisted(() => ({ on: false }));
+vi.mock("../../platform/demoSite.js", async (load) => ({
+  ...(await load<typeof import("../../platform/demoSite.js")>()),
+  get DEMO_SITE() {
+    return site.on;
+  },
+}));
+
 // The wizard is a lazy route: allow for a slow first import when the whole suite runs at once.
 configure({ asyncUtilTimeout: 10_000 });
 // A whole wizard per test: more than the default 5 s when the full run is busy.
 vi.setConfig({ testTimeout: 30_000 });
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  site.on = false;
+  localStorage.clear();
+});
 
 function setup(patch: Partial<AppServices> = {}, path = "/") {
   const base = createMockServices({ latencyMs: 0 });
@@ -48,6 +59,8 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
   return { services, history, saveLanguageProfile, user: userEvent.setup() };
 }
 
+/** What ends the first visit. */
+const LAST = "Start reading";
 const cont = () => screen.getByRole("button", { name: "Continue" });
 
 describe("Android Back in the welcome steps", () => {
@@ -673,6 +686,46 @@ describe("onboarding", () => {
     );
     expect(await screen.findByRole("navigation", { name: "Main" })).toBeVisible();
     expect(history.location.pathname).toBe("/words");
+  });
+});
+
+describe("the first visit, before its new order", () => {
+  const real = currentDevice();
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+  const atEnd = () =>
+    localStorage.setItem(
+      "vuurtoren.onboarding",
+      JSON.stringify({ step: "first", usesAnki: false }),
+    );
+
+  it("one language: no question about it, also for a draft that stands there (V5)", async () => {
+    localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "language" }));
+    setup();
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Welcome to Vuurtoren" })).toBeNull();
+  });
+
+  it("the last step offers Add my own text where the app adds texts (V20, V21)", async () => {
+    atEnd();
+    const { user, history } = setup({ languageProfile: async () => defaultProfile("nl") });
+    await user.click(await screen.findByRole("button", { name: "Add my own text" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/import"));
+    // The visit is over, and its tour does not start over Add text.
+    expect(localStorage.getItem("vuurtoren.onboarding")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBeNull();
+  });
+
+  it.each(["phone", "browser"])("not on a %s alone (V20)", async (where) => {
+    atEnd();
+    if (where === "phone")
+      vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    else site.on = true;
+    const base = createMockServices({ latencyMs: 0 });
+    setup({ getSettings: async () => ({ ...(await base.getSettings()), nlpUrl: "/nlp" }) });
+    expect(await screen.findByRole("button", { name: LAST })).toBeVisible();
+    // Long enough for the settings and the sync to be read.
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(screen.queryByRole("button", { name: "Add my own text" })).toBeNull();
   });
 });
 
