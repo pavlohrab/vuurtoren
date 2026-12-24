@@ -25,13 +25,14 @@ import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { Arriving, footPlace } from "../lesson/Session.js";
+import { Arriving, footPlace, useAnswersInSight } from "../lesson/Session.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
 
 /** The exercise's main button, or the panel after an answer, in the frame's bottom. */
 function Foot({ place, at }: { place: ReturnType<typeof footPlace>; at: string }) {
   const { node, result } = useSyncExternalStore(place.listen, place.get);
+  useAnswersInSight(result, at);
   useLayoutEffect(() => {
     if (result)
       document.querySelector<HTMLElement>(".k-lesson .ex-continue")?.focus({ preventScroll: true });
