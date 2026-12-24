@@ -8,14 +8,14 @@ import type { CourseListItem } from "../../services/courseTypes.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
 import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
-import { useBrowserAppAlone } from "../../platform/canAddTexts.js";
+import { useCanAddCourse } from "../../platform/canAddTexts.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { unitToContinue } from "./lastUnit.js";
 
 /** Courses: the books you study along, with progress and a way to continue. */
 export function Courses() {
   const services = useServices();
-  const alone = useBrowserAppAlone();
+  const alone = useCanAddCourse() === "no";
   // Where a book can't be added, a course pack is the one way to add a course.
   const search = alone ? { tab: "pack" } : {};
   usePageHeader("Courses");

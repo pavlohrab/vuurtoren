@@ -504,4 +504,27 @@ describe("Courses", () => {
       expect(screen.queryByRole("link", { name: "Write a story" }) !== null).toBe(configured),
     );
   });
+
+  it("a phone without a server says on Courses where a course book can be added", async () => {
+    Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
+      value: { home: true, os: "android" },
+      configurable: true,
+    });
+    try {
+      const base = createMockServices({ latencyMs: 0 });
+      setup("/courses", {
+        getSettings: async () => ({ ...(await base.getSettings()), nlpUrl: "/nlp" }),
+        syncStatus: async () => ({ ...(await base.syncStatus()), place: null }),
+      });
+      expect(
+        await screen.findByText("Adding a course book needs the desktop app or your own server."),
+      ).toBeVisible();
+      expect(screen.getByRole("link", { name: "Add a course" })).toHaveAttribute(
+        "href",
+        "/courses/import?tab=pack",
+      );
+    } finally {
+      Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
+    }
+  });
 });

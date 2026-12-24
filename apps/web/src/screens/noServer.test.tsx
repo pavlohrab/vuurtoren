@@ -71,6 +71,7 @@ describe("the browser app without a server", () => {
       "href",
       "/courses/import?tab=pack",
     );
+    expect(screen.getByText(/Adding a course book needs the desktop app/)).toBeVisible();
   });
 
   it("Settings says the same next to the language server address", async () => {
