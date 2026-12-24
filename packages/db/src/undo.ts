@@ -10,6 +10,19 @@ import type { AppEvent, CardWas, NativeCardChange, SqlDriver, SqlValue } from ".
 
 type Changed = Extract<AppEvent, { type: "NativeCardsChanged" }>;
 
+/**
+ * Note where the log has these changes, so an Undo finds those of its card without reading all of
+ * them. The two reasons left out can list every card, and change neither hold nor place.
+ */
+export async function noteChanges(driver: SqlDriver, e: Changed, id: string): Promise<void> {
+  if (e.reason === "memory" || e.reason === "reading") return;
+  await driver.exec(
+    `INSERT OR IGNORE INTO card_changes (card, event, ord)
+      SELECT value, ?, key FROM json_each(?)`,
+    [id, JSON.stringify(e.changes.map((c) => c.cardId))],
+  );
+}
+
 export interface UndoNow<E> {
   /** The event as it applies here. */
   event: E;
@@ -82,10 +95,9 @@ async function againLater(
 ): Promise<boolean> {
   const [last] = await driver.exec(
     `SELECT json_extract(e.payload, '$.again') IS NOT NULL AS again
-       FROM events e CROSS JOIN json_each(e.payload, '$.changes') c
-      WHERE e.type = 'NativeCardsChanged' AND e.hlc < ?2
+       FROM card_changes c JOIN events e ON e.id = c.event
+      WHERE c.card IN (SELECT value FROM json_each(?4)) AND e.hlc < ?2
         AND json_extract(e.payload, '$.lang') = ?3
-        AND json_extract(c.value, '$.cardId') IN (SELECT value FROM json_each(?4))
         AND (json_extract(e.payload, '$.again') IS NOT NULL
           OR (json_extract(e.payload, '$.reason') = 'first'
             AND e.device_id = (SELECT device_id FROM events WHERE id = ?1)))
@@ -120,13 +132,10 @@ async function beforeAnswer(
   const rows = await driver.exec(
     `SELECT e.device_id = (SELECT device_id FROM events WHERE id = ?1) AS own, e.created_at AS at,
             json_extract(e.payload, '$.reason') AS reason,
-            json_extract(e.payload, '$.notSooner') AS not_sooner, c.value AS change
-       FROM events e CROSS JOIN json_each(e.payload, '$.changes') c
-      WHERE e.type = 'NativeCardsChanged' AND e.hlc < ?2
-        -- These two list every card and change neither hold nor place.
-        AND json_extract(e.payload, '$.reason') NOT IN ('memory', 'reading')
-        AND json_extract(e.payload, '$.lang') = ?3
-        AND json_extract(c.value, '$.cardId') = ?4
+            json_extract(e.payload, '$.notSooner') AS not_sooner,
+            json_extract(e.payload, '$.changes[' || c.ord || ']') AS change
+       FROM card_changes c JOIN events e ON e.id = c.event
+      WHERE c.card = ?4 AND e.hlc < ?2 AND json_extract(e.payload, '$.lang') = ?3
         AND e.id NOT IN (SELECT id FROM undos_left)
       ORDER BY e.hlc DESC`,
     [undo.id, undo.hlc, e.lang, cardId],

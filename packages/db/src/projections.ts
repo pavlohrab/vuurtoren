@@ -26,7 +26,7 @@ import { contentHash } from "./hash.js";
 import { compareHlc, parseHlc } from "./ids.js";
 import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
-import { undoBesideOthers } from "./undo.js";
+import { noteChanges, undoBesideOthers } from "./undo.js";
 import type {
   AnkiWordEntry,
   AppEvent,
@@ -950,6 +950,7 @@ export async function applyOne(
     case "NativeCardsChanged":
     case "FsrsParamsSet": {
       if (CHANGES_WORDS.has(e.type)) await facts.wordsBefore(driver, e.lang);
+      if (e.type === "NativeCardsChanged") await noteChanges(driver, e, ctx.id);
       const { event, left, knownAt } = await undoBesideOthers(driver, e, ctx);
       await applyNativeMarks(driver, ctx.createdAt, event);
       if (knownAt !== undefined && event.type === "NativeCardsChanged")
