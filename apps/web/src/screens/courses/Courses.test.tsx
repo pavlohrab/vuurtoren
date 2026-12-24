@@ -350,7 +350,8 @@ describe("Courses", () => {
     expect(screen.getAllByLabelText(/^Title of unit/)).toHaveLength(5);
     expect(screen.getByLabelText("Last page of unit 1")).toHaveValue(9);
     expect(screen.getByLabelText("First page of unit 2")).toHaveValue(10);
-    await user.click(screen.getByRole("button", { name: "Merge unit 2 into the one above" }));
+    await user.click(screen.getByRole("button", { name: "Menu of unit 2" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Merge with the unit above/ }));
     expect(screen.getAllByLabelText(/^Title of unit/)).toHaveLength(4);
   });
 
@@ -416,7 +417,7 @@ describe("Courses", () => {
     const { user } = setup("/courses/demo-course", { exportCoursePack });
     await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
     await user.click(screen.getByRole("menuitem", { name: "Export course pack" }));
-    let dialog = await screen.findByRole("dialog", { name: "Export course pack" });
+    const dialog = await screen.findByRole("dialog", { name: "Export course pack" });
     await user.click(within(dialog).getByRole("radio", { name: /Full/ }));
     expect(within(dialog).getByText(/has the book.s text in it/)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Download" }));
@@ -427,38 +428,36 @@ describe("Courses", () => {
     const importCoursePack = vi.fn(base.importCoursePack);
     cleanup();
     const second = setup("/courses", { importCoursePack });
-    await second.user.click(await screen.findByRole("button", { name: /Import a course pack/ }));
-    dialog = await screen.findByRole("dialog", { name: "Import a course pack" });
+    await second.user.click(await screen.findByRole("link", { name: /Import a course pack/ }));
+    expect(second.history.location.href).toBe("/courses/import?tab=pack");
+    let tab = await screen.findByRole("tabpanel", { name: "Course pack" });
     await second.user.upload(
-      within(dialog).getByLabelText("Course pack file"),
+      within(tab).getByLabelText("Course pack file"),
       new File([json], "pack.vuurtoren-course.json", { type: "application/json" }),
     );
-    expect(await within(dialog).findByTestId("pack-counts")).toHaveTextContent(
-      /^4 units · \d+ words · \d+ exercises/,
+    expect(await within(tab).findByTestId("pack-counts")).toHaveTextContent(
+      /^4 units, \d+ words, \d+ exercises/,
     );
-    await second.user.click(within(dialog).getByRole("button", { name: "Import" }));
+    await second.user.click(within(tab).getByRole("button", { name: "Import" }));
     await waitFor(() => expect(importCoursePack).toHaveBeenCalled());
-    await second.user.click(await within(dialog).findByRole("button", { name: "Open the course" }));
+    await second.user.click(await within(tab).findByRole("button", { name: "Open the course" }));
     await waitFor(() => expect(second.history.location.pathname).toBe("/courses/demo-course"));
 
     // A pack of a newer app: a clear message, no import.
     cleanup();
-    setup("/courses");
-    await second.user.click(await screen.findByRole("button", { name: /Import a course pack/ }));
-    dialog = await screen.findByRole("dialog", { name: "Import a course pack" });
+    setup("/courses/import?tab=pack");
+    tab = await screen.findByRole("tabpanel", { name: "Course pack" });
     await second.user.upload(
-      within(dialog).getByLabelText("Course pack file"),
+      within(tab).getByLabelText("Course pack file"),
       new File([JSON.stringify({ format: "vuurtoren-course-pack", version: 9 })], "x.json"),
     );
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /newer version of Vuurtoren/,
-    );
+    expect(await within(tab).findByRole("alert")).toHaveTextContent(/newer version of Vuurtoren/);
   });
 
   it("makes a course of web pages, one unit for each address", async () => {
     const { user, services, history } = setup("/courses/import");
     const importCourse = vi.spyOn(services, "importCourse");
-    await user.click(await screen.findByRole("button", { name: "Web pages" }));
+    await user.click(await screen.findByRole("tab", { name: "Web pages" }));
     const field = screen.getByLabelText("Web pages, one address per line");
     const read = screen.getByRole("button", { name: "Read the pages" });
     expect(read).toBeDisabled();

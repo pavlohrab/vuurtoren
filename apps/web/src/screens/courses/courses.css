@@ -1,11 +1,4 @@
 /* Courses: calm lists, thin progress bars, no tables. */
-.cs-list {
-  display: grid;
-  gap: 12px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-}
 .cs-meta {
   color: var(--ink-muted);
   font-size: 14px;
@@ -18,9 +11,8 @@
 }
 /* Import job progress (coverage uses the shared CoverageMeter). */
 .cs-bar {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface-2);
+  height: 4px;
+  background: var(--line-strong);
   overflow: hidden;
   min-width: 80px;
 }
@@ -29,43 +21,43 @@
   height: 100%;
   background: var(--accent);
 }
-.cs-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 12px 0 24px;
-  padding: 0;
-  list-style: none;
-  color: var(--ink-muted);
-  font-size: 14px;
+/* "Step 2 of 6: Reading" and the bar of the first visit (onboarding.css, .ob-progress). */
+.cs-progress {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-4) 0 var(--s-5);
 }
-.cs-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+.cs-progress > p {
+  margin: 0;
+  font-size: 13px;
 }
-.cs-step-n {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.cs-progress > p:focus:not(:focus-visible) {
+  outline: none;
 }
-.cs-steps [aria-current="step"] {
-  color: var(--ink);
-  font-weight: 600;
+.cs-progress > i {
+  display: block;
+  height: 4px;
+  background: var(--line-strong);
+  overflow: hidden;
 }
-.cs-steps [aria-current="step"] .cs-step-n {
+.cs-progress b {
+  display: block;
+  height: 100%;
   background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
+  transform: scaleX(var(--p));
+  transform-origin: left;
+  transition: transform var(--dur-slow) var(--ease-out);
 }
-.cs-steps [data-done] .cs-step-n {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+@media (prefers-reduced-motion: reduce) {
+  .cs-progress b {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .cs-progress b {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 .cs-deck-row {
   display: grid;
@@ -160,11 +152,6 @@
   color: var(--danger);
   font-size: 14px;
 }
-.cs-pieces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 .cs-raw {
   white-space: pre-wrap;
   font-family: var(--font-reading);
@@ -196,125 +183,6 @@
   .cs-deck-row {
     grid-template-columns: 1fr;
   }
-}
-
-/* Outline editor: units on the left, the book's pages on the right. */
-.cs-outline {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
-  gap: 24px;
-  align-items: start;
-}
-.cs-outline-units {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cs-outline-unit {
-  display: grid;
-  gap: 6px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-.cs-outline-meta,
-.cs-outline-tools,
-.cs-range {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  align-items: center;
-}
-.cs-outline-meta .k-field {
-  min-width: 9rem;
-}
-.cs-range input.k-input {
-  width: 5rem;
-  font-variant-numeric: tabular-nums;
-}
-.cs-outline-tools {
-  margin-left: -8px;
-}
-.cs-pages {
-  position: sticky;
-  top: 72px;
-}
-.cs-page-strip {
-  max-height: 70vh;
-  overflow-y: auto;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.cs-page {
-  display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr);
-  gap: 2px 8px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
-  scroll-margin-top: 8px;
-}
-.cs-page[data-start] {
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.cs-page[data-outside] .cs-page-lines {
-  color: var(--ink-muted);
-}
-.cs-page-n {
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  padding-top: 2px;
-}
-.cs-page-lines {
-  display: grid;
-  font-size: 13px;
-  line-height: 1.4;
-  min-width: 0;
-}
-.cs-page-lines > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cs-page-unit {
-  color: var(--ink);
-  font-size: 13px;
-}
-.cs-page-split {
-  grid-column: 2;
-  justify-self: start;
-  margin-left: -8px;
-  opacity: 0;
-}
-.cs-page:focus-within .cs-page-split {
-  opacity: 1;
-}
-@media (hover: hover) {
-  .cs-page:hover .cs-page-split {
-    opacity: 1;
-  }
-}
-@media (hover: none) {
-  .cs-page-split {
-    opacity: 1;
-  }
-}
-.cs-resume {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  align-items: center;
-  justify-content: space-between;
-}
-.cs-source {
-  display: flex;
-  gap: 6px;
 }
 
 /* Add words to Anki: a quiet checklist with the book's sentence under each word. */
@@ -425,17 +293,6 @@
 .cs-tabpanel > .cs-actions:last-child {
   margin-top: 16px;
 }
-@media (max-width: 899px) {
-  .cs-outline {
-    grid-template-columns: 1fr;
-  }
-  .cs-pages {
-    position: static;
-  }
-  .cs-page-strip {
-    max-height: 50vh;
-  }
-}
 @media (max-width: 640px) {
   .cs-grammar-list > li {
     grid-template-columns: 1fr auto;
@@ -480,17 +337,17 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 220px;
-  overflow-y: auto;
   border-top: 1px solid var(--line);
 }
 .cs-pack-units > li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 2px 12px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
+  font-size: 15px;
+  overflow-wrap: anywhere;
 }
 
 /* Course import, Check step: page switcher in the review bar. */
@@ -673,4 +530,258 @@
 }
 .cs-build > .k-btn {
   align-self: flex-start;
+}
+
+/* ---------- Add a course ---------- */
+/* One field under the other, as Add text. */
+.cs-form {
+  display: grid;
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+.cs-form > p {
+  margin: 0;
+  max-width: 68ch;
+}
+.cs-form > .k-btn--block {
+  margin-top: var(--s-2);
+}
+/* The name of a file can be long. */
+.courses .cs-choose {
+  justify-self: start;
+  align-self: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding-block: 8px;
+  text-align: left;
+  white-space: normal;
+}
+.cs-choose svg {
+  flex: none;
+}
+.cs-choose span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cs-drop[data-active="true"] {
+  outline: 2px dashed var(--accent);
+  outline-offset: 8px;
+}
+.cs-pack {
+  display: grid;
+  gap: var(--s-1);
+}
+.cs-pack p {
+  margin: 0;
+}
+.cs-pack-units {
+  margin-top: var(--s-2);
+}
+/* An import that was left, before anything else. */
+.cs-resume {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--line-strong);
+}
+.cs-resume p {
+  margin: 0;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.courses .page-lede:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ---------- Edit outline ---------- */
+.cs-ol {
+  container-type: inline-size;
+}
+.cs-ol-grid {
+  display: grid;
+  gap: var(--s-6);
+}
+.cs-ol-grid > * {
+  min-width: 0;
+}
+.cs-ol-units,
+.cs-ol-pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cs-ol-units {
+  border-top: 1px solid var(--line);
+}
+/* The kind and the pages under the title, the menu beside the name. */
+.cs-ol-unit {
+  display: grid;
+  grid-template:
+    "n n m" auto
+    "t t m" auto
+    "k r r" auto
+    "p p p" auto / auto minmax(0, 1fr) 44px;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.cs-ol-n {
+  grid-area: n;
+  font-size: 13px;
+}
+.cs-ol-title {
+  grid-area: t;
+}
+.cs-ol-kind {
+  grid-area: k;
+}
+.cs-ol-range {
+  grid-area: r;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cs-ol-range .cs-ol-num {
+  width: 64px;
+  padding: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.cs-ol-num::-webkit-inner-spin-button,
+.cs-ol-num::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.courses .cs-ol-num[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.cs-ol-menu {
+  grid-area: m;
+}
+.cs-ol-menu .lib-menu-btn {
+  width: 44px;
+  height: 44px;
+}
+.cs-ol-problem {
+  grid-area: p;
+  margin: 0;
+}
+.cs-ol-actions {
+  margin-top: 14px;
+}
+/* The book's pages: a row that scrolls sideways. */
+.cs-ol-pages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 96px;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 4px 4px 8px;
+  overflow-x: auto;
+}
+.cs-ol-page {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  font-size: 13px;
+}
+.cs-ol-page:not([data-start]) {
+  cursor: pointer;
+}
+.cs-ol-page .cs-meta {
+  font-size: 13px;
+}
+/* A page of the book is paper, also in the dark. */
+.cs-ol-pic {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  margin-bottom: 4px;
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #faf8f3;
+  color: #4a4843;
+  font: 10px/1.35 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.cs-ol-pic > span:first-child:not(:only-child) {
+  color: #26241f;
+  font-weight: 600;
+}
+.cs-ol-page[data-start] > .cs-ol-pic {
+  padding: 9px;
+  border: 2px solid var(--accent);
+}
+.cs-ol-page[data-outside] > .cs-ol-pic {
+  opacity: 0.6;
+}
+.cs-ol-start {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cs-ol-split {
+  text-align: left;
+}
+.cs-ol-page:has(.cs-ol-split:focus-visible) > .cs-ol-pic {
+  outline: 2px dashed var(--ink-muted);
+  outline-offset: 2px;
+}
+/* A mouse finds "Start a unit here" on the page it is over; a finger sees it on every page. */
+@media (hover: hover) and (pointer: fine) {
+  .cs-ol-split:not(:focus-visible) {
+    opacity: 0;
+  }
+  .cs-ol-page:hover > .cs-ol-split {
+    opacity: 1;
+  }
+  .cs-ol-page:not([data-start]):hover > .cs-ol-pic {
+    outline: 2px dashed var(--ink-muted);
+    outline-offset: 2px;
+  }
+}
+/* The whole width: the units at the left, the pages at 120 px beside them, two or four to a row.
+   In rem, so large text falls back to one column. */
+@container (min-width: 43rem) {
+  .cs-ol-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-6) 40px;
+    align-items: start;
+  }
+  .cs-ol-book {
+    position: sticky;
+    top: var(--s-5);
+  }
+  .cs-ol-pages {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 120px);
+    gap: 18px 14px;
+    max-height: calc(100dvh - 120px);
+    overflow: hidden auto;
+  }
+}
+@container (min-width: 60rem) {
+  .cs-ol-unit {
+    grid-template:
+      "n n n m" auto
+      "t k r m" auto
+      "p p p p" auto / minmax(0, 1fr) 120px auto 44px;
+    column-gap: 12px;
+  }
+  .cs-ol-pages {
+    grid-template-columns: repeat(4, 120px);
+  }
+}
+/* The kinds are the same width in every row. */
+.cs-ol-kind .k-select-trigger {
+  width: 120px;
 }

@@ -4,12 +4,23 @@ import { RowLink, Sheet } from "@app/ui";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
 
-/** A course's menu: a small menu on a computer, on a phone the sheet with the course's name. */
-export function CourseMenu({ title, items }: { title: string; items: MenuItem[] }) {
+/**
+ * The menu of a course or of a unit in its outline: a small menu on a computer, on a phone the
+ * sheet with the name of what it acts on.
+ */
+export function CourseMenu({
+  title,
+  label = `Menu of ${title}`,
+  items,
+}: {
+  title: string;
+  /** The button's name, when the title is not in it. */
+  label?: string;
+  items: MenuItem[];
+}) {
   const computer = useIsComputer(false);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const label = `Menu of ${title}`;
   if (computer) return <MenuButton label={label} items={items} />;
   return (
     <>
@@ -32,6 +43,7 @@ export function CourseMenu({ title, items }: { title: string; items: MenuItem[] 
               <RowLink
                 icon={i.icon}
                 label={i.label}
+                {...(i.line ? { line: i.line } : {})}
                 end={null}
                 onOpen={() => {
                   setOpen(false);

@@ -76,3 +76,30 @@ export function useCanAddTexts(): boolean {
 export function useAddTextOffered(): boolean {
   return useAddTexts().offered;
 }
+
+/**
+ * Whether a course book or web pages can be read here: the browser app and a phone need a server
+ * for it. "unknown" while that is being read.
+ */
+export function useCanAddCourse(): "yes" | "no" | "unknown" {
+  const services = useServices();
+  const state = useBrowserAppState();
+  const phone = currentDevice().kind === "android";
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => services.getSettings(),
+    enabled: phone,
+  });
+  const sync = useQuery({
+    queryKey: ["sync", "status"],
+    queryFn: () => services.syncStatus(),
+    enabled: phone,
+  });
+  if (state === "unknown") return "unknown";
+  if (state === "alone") return "no";
+  if (!phone) return "yes";
+  if (settings.isPending || sync.isPending) return "unknown";
+  const own = settings.isSuccess && settings.data.nlpUrl !== DEFAULT_NLP_URL;
+  const synced = sync.isSuccess && sync.data.place?.kind === "server";
+  return own || synced ? "yes" : "no";
+}

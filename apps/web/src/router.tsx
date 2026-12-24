@@ -216,10 +216,12 @@ const examPartRoute = searchScreen(
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
-const courseImportRoute = screen(
+/** /courses/import?tab=web|pack */
+const courseImportRoute = searchScreen(
   "/courses/import",
   () => import("./screens/courses/routes.js"),
   "CourseImportRoute",
+  ["tab"],
 );
 const courseEditRoute = screen(
   "/courses/$courseId/edit",

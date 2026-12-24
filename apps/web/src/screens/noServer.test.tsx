@@ -66,7 +66,11 @@ describe("the browser app without a server", () => {
   it("Courses says a course book needs the desktop app or a server", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Add a course" })).toBeNull();
+    // A course pack is the one way to add a course here.
+    expect(await screen.findByRole("link", { name: "Add a course" })).toHaveAttribute(
+      "href",
+      "/courses/import?tab=pack",
+    );
   });
 
   it("Settings says the same next to the language server address", async () => {

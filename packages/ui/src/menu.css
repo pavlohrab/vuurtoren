@@ -36,6 +36,11 @@
   color: var(--ink);
   cursor: pointer;
 }
+.k-menu-line {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 .k-menu-item svg {
   color: var(--ink-muted);
 }

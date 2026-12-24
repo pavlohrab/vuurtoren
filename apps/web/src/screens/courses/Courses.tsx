@@ -2,11 +2,9 @@ import { pct, plural } from "../../format.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileUp, GraduationCap, Plus } from "lucide-react";
-import { useState } from "react";
-import { Button, EmptyState, Meter, PageHead, RowLink, Skeleton, TextCover } from "@app/ui";
+import { EmptyState, Meter, PageHead, RowLink, Skeleton, TextCover } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
-import { ImportPackDialog } from "./CoursePacks.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
 import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
@@ -18,7 +16,8 @@ import { unitToContinue } from "./lastUnit.js";
 export function Courses() {
   const services = useServices();
   const alone = useBrowserAppAlone();
-  const [importing, setImporting] = useState(false);
+  // Where a book can't be added, a course pack is the one way to add a course.
+  const search = alone ? { tab: "pack" } : {};
   usePageHeader("Courses");
   const courses = useQuery({ queryKey: ["courses"], queryFn: () => services.courseList() });
 
@@ -32,16 +31,9 @@ export function Courses() {
         }
         action={
           courses.data?.length ? (
-            // Where a book can't be added, a course pack is the one way to add a course.
-            alone ? (
-              <Button onClick={() => setImporting(true)}>
-                <Plus size={16} aria-hidden /> Add a course
-              </Button>
-            ) : (
-              <Link to="/courses/import" className="k-btn k-btn--secondary">
-                <Plus size={16} aria-hidden /> Add a course
-              </Link>
-            )
+            <Link to="/courses/import" search={search} className="k-btn k-btn--secondary">
+              <Plus size={16} aria-hidden /> Add a course
+            </Link>
           ) : null
         }
       />
@@ -60,15 +52,9 @@ export function Courses() {
             title="No courses yet"
             description="You have no course yet. Press Add a course to add your course book or a course pack from your teacher."
             action={
-              alone ? (
-                <Button variant="primary" onClick={() => setImporting(true)}>
-                  Add a course
-                </Button>
-              ) : (
-                <Link to="/courses/import" className="k-btn k-btn--primary">
-                  Add a course
-                </Link>
-              )
+              <Link to="/courses/import" search={search} className="k-btn k-btn--primary">
+                Add a course
+              </Link>
             }
           />
           {alone ? <p className="k-hint">{ADD_COURSE_ELSEWHERE}</p> : null}
@@ -81,15 +67,13 @@ export function Courses() {
           ))}
         </>
       )}
-      {/* Until Add a course has its own Course pack tab. */}
       {!alone ? (
         <p className="cs-links">
-          <Button variant="ghost" onClick={() => setImporting(true)}>
+          <Link to="/courses/import" search={{ tab: "pack" }} className="k-btn k-btn--ghost">
             <FileUp size={16} aria-hidden /> Import a course pack
-          </Button>
+          </Link>
         </p>
       ) : null}
-      <ImportPackDialog open={importing} onOpenChange={setImporting} />
     </div>
   );
 }

@@ -4,6 +4,8 @@ import { cn } from "./cn.js";
 
 export interface DropdownMenuItem {
   label: string;
+  /** A line under the label, for what the action does. */
+  line?: string;
   icon?: ReactNode;
   onSelect(): void;
   danger?: boolean;
@@ -73,7 +75,13 @@ export function DropdownMenu({
                 data-danger={it.danger ? "" : undefined}
               >
                 {it.icon}
-                <span>{it.label}</span>
+                {it.line ? (
+                  <span>
+                    {it.label} <span className="k-menu-line">{it.line}</span>
+                  </span>
+                ) : (
+                  <span>{it.label}</span>
+                )}
               </button>
             </RMenu.Item>
           ))}

@@ -57,8 +57,8 @@ export function CourseReview({ pages, onDone }: Props) {
   };
 
   return (
-    <div className="stack">
-      <p className="page-lede" style={{ margin: 0 }}>
+    <div className="cs-check">
+      <p className="page-lede" tabIndex={-1}>
         {words === 0
           ? "You checked every marked word."
           : `${words} ${words === 1 ? "word" : "words"} on ${pages.length} ${
