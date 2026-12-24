@@ -2137,8 +2137,8 @@ body {
   .x-scr--s {
     display: block;
   }
-  /* The card ends under "Same meaning", 14 px above its foot. */
-  .x-scr--s .wc-senses :is(.wc-ex, .wc-ex + p) {
+  /* The card ends under its first meaning: the next line would be cut by the foot. */
+  .x-scr--s .wc-senses :is(.wc-gl1 + .wc-m, .wc-ex, .wc-ex + p) {
     display: none;
   }
   .x-scr--s .side-foot {

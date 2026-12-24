@@ -124,7 +124,7 @@ test("a clip never plays by itself, in a figure or alone", () => {
   ).html;
   for (const html of [alone, htmlOf("practice"), htmlOf("quick-start")]) {
     assert.match(html, /<figure class="v-clip" data-vid><video [^>]*preload="none"[^>]*><\/video>/);
-    assert.match(html, /<video [^>]*width="390" height="780"/);
+    assert.match(html, /<video [^>]*width="412" height="844"/);
     assert.doesNotMatch(html, /autoplay|\sloop/);
   }
 });
