@@ -424,6 +424,15 @@ describe("the start", () => {
     expect(counts()).toBe("5 exercises to go");
   });
 
+  it("Esc on a lesson that could not be made does what Back does", async () => {
+    const kit = await day();
+    const startToday = vi.fn<AppServices["startToday"]>().mockRejectedValue(new Error("no"));
+    const app = open(kit, { at: "/lesson", more: { startToday } });
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    await app.user.keyboard("{Escape}");
+    await waitFor(() => expect(app.at()).toBe("/"));
+  });
+
   it("waits in the lesson's own frame, and says Preparing only when it takes long", async () => {
     const app = open(await day(), {
       at: "/lesson",
