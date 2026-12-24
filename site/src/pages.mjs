@@ -44,7 +44,7 @@ export const PAGES = [
     file: "desktop.html",
     title: "Vuurtoren for Desktop",
     description: "Vuurtoren for Windows, macOS and Linux.",
-    scripts: ["order.js", "desktop.js"],
+    scripts: ["order.js", "fill.js", "desktop.js"],
     html: desktopPage,
   },
   {

@@ -3249,7 +3249,7 @@ html:has(#how:not([hidden])) {
 }
 /* Without JavaScript the exercise shows its answer instead of the words to press. */
 @media (scripting: none) {
-  .v .v-ord :is(.v-ord-a, .v-ord-p, .v-ord-r, .v-btn) {
+  .v .v-ord :is(.v-ord-a, .v-ord-p, .v-ord-r, .v-btn, input, .v-fill-h) {
     display: none;
   }
   .v-ord[data-ord]::after {
