@@ -1,7 +1,13 @@
 /** Native services over a real repository: the move from Anki, a deck file, reviews, tuning. */
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
-import { AnkiConnectClient, addStarterWords, readAnkiPackage, starterKey } from "@app/anki";
+import {
+  AnkiConnectClient,
+  VUURTOREN_NOTETYPE,
+  addStarterWords,
+  readAnkiPackage,
+  starterKey,
+} from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
@@ -46,6 +52,7 @@ import {
   todaySetup,
   usedApp,
 } from "./todayTestKit.js";
+import { markFoundLevel } from "./stories.js";
 import { nodeSqlite } from "./wordsInTestKit.js";
 
 const DAY = 86_400_000;
@@ -244,8 +251,11 @@ async function setup(
   return {
     live: live.services,
     evidence: live.evidence,
+    saveFoundStart: live.saveFoundStart,
     anki,
     profile: () => current,
+    /** The profile that the learner saves meanwhile. */
+    say: (p: LanguageProfile) => void (current = p),
     tick: (ms: number) => (t += ms),
     at: () => t,
   };
@@ -391,6 +401,42 @@ describe("native services", () => {
     expect(
       wordCardState({ entry: again, error: null, native: true, busy: false, canUndo: null }).line,
     ).toBe("New card");
+    vi.unstubAllGlobals();
+  });
+
+  it("a word that moved in brings the learner's sentence and notes to the word card", async () => {
+    await setup(defaultProfile("nl", [], "native"));
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    await repo!.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "anki",
+      notetypes: [VUURTOREN_NOTETYPE],
+      notes: [
+        {
+          id: 71,
+          notetypeId: VUURTOREN_NOTETYPE.id,
+          fields: ["boot", "boat", "De boot vaart.", "", "", ""],
+          tags: [],
+          key: "boot",
+          gloss: "boat",
+          sentence: "De boot vaart.",
+          sentenceAudio: "sentence-boot",
+          more: {
+            glosses: ["ship"],
+            sentences: [{ text: "Mijn boot is lek.", translation: "My boat leaks." }],
+            fields: ["van oma"],
+          },
+        },
+      ],
+      cards: [{ id: 72, noteId: 71, ord: 0, deck: "Dutch", position: 0 }],
+    });
+    expect((await app.inspectWord("boot")).anki.further).toEqual({
+      before: [{ text: "Mijn boot is lek.", translation: "My boat leaks." }],
+      after: [],
+      texts: ["ship", "van oma"],
+    });
     vi.unstubAllGlobals();
   });
 
@@ -1366,6 +1412,39 @@ describe("the start level of someone who brings words (S39)", () => {
     await know(1000);
     await importDeck(live);
     expect(profile().starterFrom).toBe(3);
+  });
+
+  it("a level said while the words from Anki are read stays", async () => {
+    const { profile, saveFoundStart, say } = await setup(
+      defaultProfile("nl", [{ deck: "Dutch" }], "connected"),
+    );
+    const model = repo!.learnerModel.bind(repo!);
+    vi.spyOn(repo!, "learnerModel").mockImplementationOnce(async (...a) => {
+      const read = await model(...a);
+      say({ ...profile(), starterFrom: 2 });
+      return read;
+    });
+    await saveFoundStart();
+    expect(profile().starterFrom).toBe(2);
+  });
+
+  it("a found level is known as one until the learner says a level", async () => {
+    const found = () => localStorage.getItem("vuurtoren.foundLevel");
+    markFoundLevel(null);
+    const moved = await setup(defaultProfile("nl", [], "native"));
+    await importDeck(moved.live);
+    expect(found()).toBe("A1");
+    await know(1000);
+    await importDeck(moved.live);
+    expect(found()).toBe("A2");
+    // The same level, now said in Settings.
+    await moved.live.setStarterFrom(3);
+    expect(found()).toBeNull();
+    await repo!.close();
+    const read = await setup(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
+    await read.saveFoundStart();
+    expect(found()).toBe("A1");
+    markFoundLevel(null);
   });
 
   it("an import never lowers the level the learner gave", async () => {

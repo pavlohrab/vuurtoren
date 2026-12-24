@@ -17,7 +17,6 @@ export {
 export { collectionFromAnki } from "./connect.js";
 export {
   type CreateSqlite,
-  VUURTOREN_NOTETYPE_ANKI_ID,
   type PackageInput,
   type PackageSummary,
   type SqliteWriter,

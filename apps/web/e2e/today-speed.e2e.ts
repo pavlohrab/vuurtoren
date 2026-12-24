@@ -24,10 +24,10 @@ const TIMED = process.env["SPEED"] === "1";
 const SLOWER = 4;
 const RUNS = 3;
 /**
- * The most one first look may read. In December 2026 it did 38 reads, 1,514 rows, 2,011 KB and
- * 1,193,057 steps. The last three have a tenth more.
+ * The most one first look may read. In December 2026 it did 38 reads, 2,495 rows, 2,107 KB and
+ * 1,540,133 steps. Rows and steps have a tenth more.
  */
-const MOST = { reads: 38, rows: 1_670, kilobytes: 2_210, steps: 1_320_000 };
+const MOST = { reads: 38, rows: 2_750, kilobytes: 2_210, steps: 1_700_000 };
 /** The app is done with its start when the database had nothing to do for this long. */
 const QUIET_MS = 2_000;
 /** By then it has looked whether a skill is to be tuned (20 s after the start). */

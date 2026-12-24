@@ -20,6 +20,8 @@ import {
   stripHtml,
   studyDayStart,
 } from "@app/core";
+import { fieldsWithMore } from "../convert.js";
+import { VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
 import { mediaRefs } from "./convert.js";
 
 /** A new, empty SQLite database that can be written and then serialised. */
@@ -54,8 +56,6 @@ export interface PackageSummary {
 }
 
 const DAY_MS = 86_400_000;
-/** Anki's id of Vuurtoren's own note type ("vuurtoren-word"), the same in every export. */
-export const VUURTOREN_NOTETYPE_ANKI_ID = 1_761_000_000_000;
 const FIRST_DECK_ID = 1_761_000_000_001;
 
 const SCHEMA_11 = [
@@ -356,7 +356,7 @@ export async function writeAnkiPackage(
   }
 
   const typeIds = new Map(input.notetypes.map((t, i) => [t.id, ankiNotetypeId(t, i)]));
-  const fieldCount = new Map(input.notetypes.map((t) => [t.id, t.fields.length]));
+  const types = new Map(input.notetypes.map((t) => [t.id, t]));
   const models: Record<string, unknown> = {};
   for (const t of input.notetypes)
     models[typeIds.get(t.id)!] = modelJson(typeIds.get(t.id)!, t, now);
@@ -394,21 +394,22 @@ export async function writeAnkiPackage(
     const used = new Set<string>();
     for (const n of input.notes) {
       const mid = typeIds.get(n.notetypeId);
-      if (mid === undefined) continue;
+      const type = types.get(n.notetypeId);
+      if (mid === undefined || !type) continue;
       noteIds.add(n.id);
-      const more = [...(n.more?.pictures ?? []), ...(n.more?.audio ?? [])];
-      for (const f of [...n.fields, ...more]) for (const m of mediaRefs(f)) used.add(m);
-      const sfld = stripHtml(n.fields[0] ?? "").trim();
+      // As many fields as its note type has (an older note of a type that grew a field).
+      const fields = fieldsWithMore(n, type);
+      for (const f of fields) for (const m of mediaRefs(f)) used.add(m);
+      const sfld = stripHtml(fields[0] ?? "").trim();
       await db.exec("INSERT INTO notes VALUES (?,?,?,?,0,?,?,?,?,0,'')", [
         n.id,
         guidOf(n.id),
         mid,
         Math.floor(now / 1000),
         n.tags.length ? ` ${n.tags.join(" ")} ` : "",
-        // As many fields as its note type has (an older note of a type that grew a field).
-        padFields(n.fields, fieldCount.get(n.notetypeId) ?? n.fields.length).join("\x1f"),
+        fields.join("\x1f"),
         sfld,
-        await checksum(n.fields[0] ?? ""),
+        await checksum(fields[0] ?? ""),
       ]);
     }
     for (const t of input.notetypes) {
@@ -492,11 +493,4 @@ export async function writeAnkiPackage(
   } finally {
     await db.close();
   }
-}
-
-/** Fields filled up with empty ones to the note type's count. */
-function padFields(fields: readonly string[], count: number): string[] {
-  return fields.length >= count
-    ? [...fields]
-    : [...fields, ...Array(count - fields.length).fill("")];
 }

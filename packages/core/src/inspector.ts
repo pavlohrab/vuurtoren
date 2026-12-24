@@ -35,8 +35,18 @@ export interface InspectorAnki {
   knownByYou?: boolean;
   /** Native mode: the word's latest answers, newest first, with the interval each gave. */
   reviews?: InspectorReview[];
+  /**
+   * Native mode: what the word's cards keep beside their own meaning and sentence, mostly of a card
+   * that moved in: sentences to stand before and after the card's own, and other texts.
+   */
+  further?: { before: FurtherSentence[]; after: FurtherSentence[]; texts: string[] };
   /** Native mode: when the first answer was given; `reviews` keeps only the latest. */
   since?: number;
+}
+
+export interface FurtherSentence {
+  text: string;
+  translation?: string;
 }
 
 /** One answer from a word's review history (native mode). */

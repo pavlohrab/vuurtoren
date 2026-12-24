@@ -10,6 +10,7 @@ export const AFFECTED = [
   "review",
   "words",
   "texts",
+  "stories",
   "home",
   "practice",
 ];

@@ -88,6 +88,16 @@ export function cleanField(html: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+/** The lines of a field as plain text. A field whose markup runs over its lines is one line. */
+export function fieldLines(html: string): string[] {
+  const whole = cleanField(html);
+  const lines = html
+    .split(/<br\s*\/?>|<\/?(?:div|p|li)\b[^>]*>/i)
+    .map(cleanField)
+    .filter(Boolean);
+  return lines.join(" ") === whole ? lines : [whole];
+}
+
 /** Bold/cloze-marked words in a sentence field: the card's target word on sentence cards. */
 export function extractMarked(html: string): string[] {
   const out: string[] = [];

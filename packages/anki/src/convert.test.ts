@@ -4,6 +4,7 @@ import {
   RARER_DECK,
   convertWordNote,
   convertedPosition,
+  fieldsWithMore,
   keyOfMeaning,
   picturesOf,
   rarerGroupOf,
@@ -185,6 +186,70 @@ describe("Anki words to Vuurtoren words", () => {
     expect(position).toBe(1083);
   });
 
+  it("keeps a field in the learner's own form of the word", async () => {
+    const own: NativeNote = { ...note(11, ["fietsen", "bike"], "fiets"), aliases: ["fietsen"] };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more!.fields).toContain("fietsen");
+  });
+
+  it("does not keep a line of a field twice", async () => {
+    const own: NativeNote = {
+      ...note(12, ["fiets", "bike", "Mijn fiets.<br>Een oude fiets.", ""], "fiets"),
+      sentence: "Mijn fiets.",
+    };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toMatchObject({
+      sentences: [{ text: "Mijn fiets." }],
+      fields: ["bike", "Een oude fiets."],
+    });
+  });
+
+  it("keeps the rest of a line whose first sentence is the card's", async () => {
+    const own: NativeNote = {
+      ...note(
+        15,
+        ["hond", "dog", "Mijn hond. Hij is lief.", "My dog. He is sweet.", "Mijn hondje."],
+        "hond",
+      ),
+      gloss: "dog",
+      sentence: "Mijn hond.",
+      sentenceTranslation: "My dog.",
+    };
+    const starter = { rank: 300, word: "hond", pos: "noun", article: "de", gloss: "dog" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toEqual({
+      sentences: [{ text: "Mijn hond.", translation: "My dog." }],
+      fields: ["Hij is lief.", "He is sweet.", "Mijn hondje."],
+    });
+  });
+
+  it("keeps each line of a field and of the meaning as its own text", async () => {
+    const own: NativeNote = {
+      ...note(13, ["fiets", "bike<br>cycle", "van oma<br>kapot", "<div>één</div><div>twee</div>"]),
+      key: "fiets",
+      gloss: "bike cycle",
+    };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toEqual({
+      glosses: ["bike", "cycle"],
+      fields: ["van oma", "kapot", "één", "twee"],
+    });
+  });
+
+  it("a line whose markup goes on in the next one stays whole", async () => {
+    const own = note(
+      14,
+      ["fiets", "bike", "<style>a {<br>}</style>Van {{c1::oma<br>Bep}}"],
+      "fiets",
+    );
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more!.fields).toEqual(["bike", "Van oma Bep"]);
+  });
+
   it("makes the starter's second meaning its own note, a level later", async () => {
     const c = await convertWordNote(note(80, ["bank", "bank"], "bank"), bank, undefined, {
       key: SECOND,
@@ -210,5 +275,58 @@ describe("Anki words to Vuurtoren words", () => {
     // It is no rare word: the list of rarer words has it under no frequency.
     expect(c!.note.zipf).toBeUndefined();
     expect(c!.position).toBeGreaterThan(10_000);
+  });
+});
+
+describe("fieldsWithMore", () => {
+  const more = {
+    glosses: ["small shed"],
+    sentences: [{ text: "Ons schuurtje.", translation: "Our shed." }],
+    pictures: ['<img src="a.jpg">'],
+    fields: ["van oma"],
+  };
+  const written = (names: string[], fields: string[], vocab?: NativeNotetype["vocab"]) => {
+    const type: NativeNotetype = { ...BASIC, fields: names };
+    if (vocab) type.vocab = vocab;
+    else delete type.vocab;
+    return fieldsWithMore({ ...note(1, fields, "schuurtje"), more }, type);
+  };
+
+  it("leaves the word's field alone, wherever it stands", () => {
+    const roles = { word: "Woord", gloss: "Betekenis" };
+    const all = 'my shed<br>Ons schuurtje.<br>Our shed.<br>small shed<br>van oma <img src="a.jpg">';
+    expect(written(["Betekenis", "Woord"], ["my shed", "schuurtje"], roles)).toEqual([
+      all,
+      "schuurtje",
+    ]);
+    expect(written(["Woord", "Betekenis"], ["schuurtje", "my shed"], roles)).toEqual([
+      "schuurtje",
+      all,
+    ]);
+    // A field with a name of ours can hold the word.
+    for (const word of ["Source", "Picture"])
+      expect(
+        written(["Target", word], ["my shed", "schuurtje"], { word, gloss: "Target" }),
+      ).toEqual([all, "schuurtje"]);
+  });
+
+  it("takes a field of its own over one that has a part on the card, but never the first", () => {
+    const roles = { word: "Woord", gloss: "Betekenis" };
+    expect(
+      written(["Nr", "Notitie", "Betekenis", "Woord"], ["7", "", "my shed", "schuurtje"], roles),
+    ).toEqual([
+      "7",
+      'Ons schuurtje.<br>Our shed.<br>small shed<br>van oma <img src="a.jpg">',
+      "my shed",
+      "schuurtje",
+    ]);
+    expect(written(["Nr", "Betekenis", "Woord"], ["7", "my shed", "schuurtje"], roles)[0]).toBe(
+      "7",
+    );
+  });
+
+  it("leaves out what fits nowhere, and finds the word when the note type does not name it", () => {
+    expect(written(["Woord"], ["schuurtje"], { word: "Woord" })).toEqual(["schuurtje"]);
+    expect(written(["A", "B"], ["my shed", "het schuurtje"])[1]).toBe("het schuurtje");
   });
 });
