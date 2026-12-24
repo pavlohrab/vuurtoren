@@ -18,7 +18,7 @@ const HEADINGS = [
   "Menu sheet",
   "Drag sheet",
   "Menu",
-  "Switch and Checkbox",
+  "Switch, Checkbox and Radio",
   "Page head",
   "Count",
   "Buttons",

@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
 import { placeName } from "@app/db";
-import { Button, Input, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
+import { Button, Input, Radio, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../../services/syncTypes.js";
@@ -464,8 +464,7 @@ export function SetUp({
             <legend className="k-label">This device</legend>
             {HOWS.map((h) => (
               <label key={h.how} className="sync-kind">
-                <input
-                  type="radio"
+                <Radio
                   name="sync-how"
                   checked={how === h.how}
                   onChange={() => {
@@ -494,8 +493,7 @@ export function SetUp({
               <legend className="k-label">Where</legend>
               {options.map((k) => (
                 <label key={k.id} className="sync-kind">
-                  <input
-                    type="radio"
+                  <Radio
                     name="sync-kind"
                     checked={choice === k.id}
                     onChange={() => setChoice(k.id)}

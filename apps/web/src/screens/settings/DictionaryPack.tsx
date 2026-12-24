@@ -12,7 +12,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button, SettingRow } from "@app/ui";
+import { Button, Checkbox, SettingRow } from "@app/ui";
 import { formatBytes } from "../../format.js";
 import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
 import { useServices } from "../../services/context.js";
@@ -195,14 +195,9 @@ export function DictionaryPack({
           onChange={allowMobile}
         />
       ) : !s.installed ? (
-        <label className="row" style={{ gap: 8, alignItems: "center" }}>
-          <input
-            type="checkbox"
-            checked={mobileOk}
-            onChange={(e) => allowMobile(e.target.checked)}
-          />
+        <Checkbox checked={mobileOk} onCheckedChange={allowMobile}>
           Also download on mobile data
-        </label>
+        </Checkbox>
       ) : null}
     </section>
   );

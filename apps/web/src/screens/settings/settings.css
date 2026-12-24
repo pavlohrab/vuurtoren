@@ -488,6 +488,10 @@
   border-bottom: 1px solid var(--hairline);
   cursor: pointer;
 }
+/* The ring sits on the middle of its name's line. */
+.sync-kind > .k-radio {
+  margin-top: 2px;
+}
 .sync-kind > span {
   display: flex;
   flex-direction: column;
