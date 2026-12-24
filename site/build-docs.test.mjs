@@ -44,6 +44,26 @@ test("every page has the words of its Markdown, all of them and no others", () =
   }
 });
 
+test("the pages on disk are the ones that the build makes, with the picture and the icons of the main pages", () => {
+  const wanted = [
+    /<meta property="og:image" content="https:\/\/vuurtoren\.app\/og-2\.png">/,
+    /<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">/,
+    /href="\.\.\/favicon-32\.png"/,
+    /href="\.\.\/favicon-16\.png"/,
+    /<link rel="apple-touch-icon" href="\.\.\/apple-touch-icon\.png">/,
+    /<meta name="apple-mobile-web-app-title" content="Vuurtoren">/,
+  ];
+  const alt = /<meta property="og:image:alt" content="[^"]+">/;
+  const [home] = alt.exec(buildSite().get("index.html"));
+  for (const [file, body] of docs) {
+    if (!file.endsWith(".html")) continue;
+    const page = readFileSync(join(here, file), "utf8");
+    assert.ok(page === body, `${file} is out of date, run "pnpm site:docs"`);
+    for (const line of wanted) assert.match(page, line, file);
+    assert.equal(alt.exec(page)[0], home);
+  }
+});
+
 test("the docs link only to pages, headings and files that are there, and load nothing from elsewhere", () => {
   const all = new Map([
     ...buildSite(),

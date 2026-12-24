@@ -1,8 +1,8 @@
 // Check the website at phone and computer widths: nothing wider than the screen, no text cut
 // off inside a box, no text squeezed into a column too narrow to read.
 //   node site/check.mjs            (uses the repository's Playwright)
-// The pages that build-pages.mjs and build-docs.mjs make, drafts too, are also checked for links, ids, files from
-// another address and their size, and once more without JavaScript.
+// The pages are the ones that build-pages.mjs and build-docs.mjs make, drafts too. They are also checked for links,
+// ids, files from another address and their size, and once more without JavaScript.
 // Exits with 1 and lists the problems when there are any.
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,19 +21,6 @@ const { chromium } = require("@playwright/test");
 
 const docs = buildDocs();
 const docsPages = [...docs.keys()].filter((f) => f.endsWith(".html")).map((file) => ({ file }));
-const ready = new Set([...PAGES.filter((p) => !p.draft), ...docsPages].map((p) => p.file));
-// The pages from before the build. A page leaves this list by itself when its new version is ready.
-const pages = [
-  "index.html",
-  "desktop.html",
-  "phone.html",
-  "how.html",
-  "about.html",
-  "docs/index.html",
-  "docs/reading.html",
-  "docs/ai.html",
-].filter((page) => !ready.has(page));
-const widths = [390, 768, 1280];
 const problems = [];
 
 // Runs in the page. clipped: the boxes that cut off their content on purpose, such as a 1px box for
@@ -77,37 +64,6 @@ function measure(clipped) {
 }
 
 const browser = await chromium.launch();
-for (const width of widths) {
-  for (const page of pages) {
-    const p = await browser.newPage({ viewport: { width, height: 900 } });
-    await p.goto("file://" + join(here, page));
-    // Let every section play its entrance, as a reader scrolling down would.
-    for (const el of await p.$$("section, header")) {
-      await el.scrollIntoViewIfNeeded();
-      await p.waitForTimeout(150);
-    }
-    await p.waitForTimeout(1600);
-    // A late entrance (how.html's practice result comes in after 3.4 s) is measured once it ends:
-    // until then it sits a few px lower, unseen, and looks cut off.
-    await p.evaluate(() =>
-      Promise.race([
-        Promise.all(
-          document
-            .getAnimations()
-            .filter(
-              (a) =>
-                a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity,
-            )
-            .map((a) => a.finished.catch(() => {})),
-        ),
-        new Promise((r) => setTimeout(r, 10000)),
-      ]),
-    );
-    const found = await p.evaluate(measure, ".peek, .phone, .win, .page, .visually-hidden");
-    for (const f of found) problems.push(`${page} @ ${width}px: ${f}`);
-    await p.close();
-  }
-}
 
 // The built pages come from the build itself and the files beside them, at an address that exists
 // only in this check. A request to any other address is a problem.
@@ -177,5 +133,4 @@ if (problems.length) {
   console.log(problems.join("\n"));
   process.exit(1);
 }
-console.log(`ok: ${pages.length} pages at ${widths.join(", ")} px`);
 console.log(`ok: built pages, with the drafts: ${sizes.join(", ")}`);
