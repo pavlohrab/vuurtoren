@@ -133,13 +133,7 @@ function Round({
   const over = useRef(false);
   const recordAttempt = useRecordAttempt();
   const recordExam = useRecordKept();
-  const clock = useExamClock(
-    exam && timed ? limitMs : null,
-    !finished,
-    () => finish(),
-    250,
-    startMs,
-  );
+  const clock = useExamClock(exam && timed ? limitMs : null, !finished, undefined, 250, startMs);
 
   // One window has the exam: the one that opened it last.
   const [me] = useState(newId);
@@ -184,6 +178,15 @@ function Round({
     };
   }, [exam, part, setId, me]);
 
+  // Leaving a mock exam asks: Close, Esc, Android's Back and the browser's.
+  const guarded = exam && !finished;
+  const [asking, setAsking] = useState(false);
+  const leave = useBlocker({
+    shouldBlockFn: () => guarded && !over.current,
+    enableBeforeUnload: false,
+    withResolver: true,
+  });
+
   function finish() {
     if (over.current) return;
     const { answers } = now.current;
@@ -210,14 +213,12 @@ function Round({
     setFinished(true);
   }
 
-  // Leaving a mock exam asks: Close, Esc, Android's Back and the browser's.
-  const guarded = exam && !finished;
-  const [asking, setAsking] = useState(false);
-  const leave = useBlocker({
-    shouldBlockFn: () => guarded && !over.current,
-    enableBeforeUnload: false,
-    withResolver: true,
-  });
+  const onTimeUp = useEffectEvent(finish);
+  const timeUp = clock.remaining === 0;
+  useEffect(() => {
+    if (timeUp) onTimeUp();
+  }, [timeUp]);
+
   const close = () => {
     if (guarded) setAsking(true);
     else onExit();

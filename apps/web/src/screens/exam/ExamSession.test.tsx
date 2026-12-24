@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { examBank } from "@app/content";
 import { App } from "../../App.js";
-import { recordKept } from "../../exam/openExam.js";
 import { createMockServices } from "../../services/mock.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";

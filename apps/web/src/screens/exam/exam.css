@@ -107,7 +107,13 @@
 /* Lezen, Luisteren and KNM run in a lesson's frame, with no room kept over the text. */
 .k-lesson-column:has(.exam-screen) .k-lesson-head {
   min-height: 0;
-  padding-bottom: 14px;
+  padding-bottom: 24px;
+}
+.k-lesson-column:has(.exam-screen) .k-lesson-head:has(.exam-time) {
+  padding-bottom: 10px;
+}
+.k-lesson-line .exam-clock {
+  margin-inline: 8px;
 }
 .exam-screen:focus {
   outline: none;
@@ -128,7 +134,7 @@
   min-height: 44px;
 }
 .exam-time {
-  margin-top: 6px;
+  margin-top: 24px;
 }
 .k-lesson .exam-clock {
   color: var(--ink-muted);
@@ -151,6 +157,9 @@
   margin-bottom: 8px;
   font: 600 17px/1.3 var(--font-display);
 }
+:root .k-lesson .exam-q .ex-choices {
+  margin-top: 0;
+}
 .k-lesson .exam-option[data-chosen]:not(.ex-choice--right, .ex-choice--wrong) {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -166,6 +175,9 @@
 .exam-option:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+.k-lesson .exam-option > [lang="nl"] {
+  font-family: var(--font-reading);
 }
 .exam-letter {
   flex: none;
