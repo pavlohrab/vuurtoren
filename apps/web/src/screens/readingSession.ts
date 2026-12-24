@@ -410,13 +410,20 @@ export function useReadingSession(deps: SessionDeps) {
    */
   const tapsFollow = useStableHandler((key: string, act: string) => {
     const taps = newestTaps.current;
+    // After the text ended nothing is kept: only the list on the finish screen changes.
+    const ended = latest.current.complete;
     if (act === "know") {
       const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
       if (pages.length) knownTaps.current.set(key, pages);
-      setPageTaps(dropTapped(textId, taps, key));
+      const without = () =>
+        new Map([...taps].map(([seg, words]) => [seg, words.filter((k) => k !== key)]));
+      setPageTaps(ended ? without() : dropTapped(textId, taps, key));
     } else if (act === "undo") {
       let next = taps;
-      for (const seg of knownTaps.current.get(key) ?? []) next = addTapped(textId, next, seg, key);
+      for (const seg of knownTaps.current.get(key) ?? [])
+        next = ended
+          ? new Map(next).set(seg, [...(next.get(seg) ?? []), key])
+          : addTapped(textId, next, seg, key);
       knownTaps.current.delete(key);
       setPageTaps(next);
     }
@@ -425,11 +432,12 @@ export function useReadingSession(deps: SessionDeps) {
   /** The finish screen goes: a new reading of the text starts with no tapped words. */
   const leaveEnd = useCallback(
     (next: false) => {
+      forgetTapped(textId);
       setPageTaps(new Map());
       knownTaps.current.clear();
       setComplete(next);
     },
-    [setPageTaps],
+    [textId, setPageTaps],
   );
 
   /** A new page, or the text planned again: its answers and taps start over. */
