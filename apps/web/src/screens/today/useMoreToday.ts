@@ -33,7 +33,10 @@ export function useMoreToday() {
     placeholderData: keepPreviousData<T>,
   });
   const due = useQuery(ask("due", () => services.moreDue()));
-  const slips = useQuery(ask("slips", () => services.slips("today", { noVoice: noVoiceNow() })));
+  // On its own: the button does not wait for what Optional shows.
+  const slips = useQuery(
+    ask("slips", () => services.slips("today", { noVoice: noVoiceNow(), only: "more" })),
+  );
   const tomorrow = useQuery(ask("tomorrow", () => services.tomorrowDue()));
 
   const more = slips.data?.more;

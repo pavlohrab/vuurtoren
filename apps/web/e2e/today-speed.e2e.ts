@@ -159,10 +159,11 @@ test("Today's first look reads little of 20,000 answers", async ({ page }) => {
   await openNew(page);
   await loadDatabase(page, bytes);
   await started(page);
-  await quiet(page);
   await record(page);
   // Two days without a plan yet.
   for (const day of [1, 2]) {
+    // The count of sentences after the look before reads on for a while.
+    await quiet(page);
     await setDay(page, day);
     const before = await databaseOf(page);
     await page.evaluate(() => void ((window as unknown as TestWindow).asked = []));

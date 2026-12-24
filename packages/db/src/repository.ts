@@ -47,6 +47,7 @@ import { projectSuggestedWords } from "./suggested.js";
 import { projectExamAttempts } from "./exam.js";
 import { SHELF_EVENT_TYPES, blobId, blobProblem, isBlobId, projectShelves } from "./library.js";
 import { DatabaseTerminatedError, packedRows } from "./driver-core.js";
+import { type Looks, createLooks } from "./looks.js";
 import { type KeptStore, canPass, keptActs } from "./kept.js";
 import { applyGuarded, replayLog, toSync } from "./replay.js";
 import { StudyFacts, studyQueries, writeStudyTables } from "./studyTables.js";
@@ -163,7 +164,8 @@ export interface RepositoryOptions {
 }
 
 /** `Repository` plus lifecycle, log access and snapshot metadata. */
-export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
+export interface VuurtorenRepository
+  extends Repository, Pick<Turns, "inTurn">, Pick<Looks, "oneLook"> {
   /** The time of a press now, for a save that a later page may have to make (`append`). */
   press(): Press;
   /** Close the underlying driver. */
@@ -439,7 +441,7 @@ function ankiEntry(r: Row): AnkiWordEntry {
 }
 
 /**
- * Open (migrating if needed) a repository on `driver`.
+ * Open (migrating if needed) a repository on `database`.
  *
  * All public calls are serialised internally, because a driver is a single connection and
  * transactions must not interleave.
@@ -449,9 +451,11 @@ function ankiEntry(r: Row): AnkiWordEntry {
  * await repo.append({ type: "SettingChanged", key: "theme", value: "dark" });
  */
 export async function createRepository(
-  driver: SqlDriver,
+  database: SqlDriver,
   opts: RepositoryOptions = {},
 ): Promise<VuurtorenRepository> {
+  const looks = createLooks(database);
+  const { driver } = looks;
   const now = opts.now ?? Date.now;
   const startZone = opts.timeZone?.();
   const probe = opts.probe;
@@ -500,7 +504,7 @@ export async function createRepository(
     }, kind);
   };
   /** Writes nothing: a call with a better turn may pass it. */
-  const read = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "read");
+  const read = <T>(fn: () => Promise<T>): Promise<T> => queue(() => looks.reading(fn), "read");
   /** May write: every call asked after it waits for it. */
   const write = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "write");
 
@@ -979,6 +983,8 @@ export async function createRepository(
     deviceId,
 
     inTurn: turns.inTurn,
+
+    oneLook: looks.oneLook,
 
     press: () => ({ hlc: hlc.tick(), at: now() }),
 
