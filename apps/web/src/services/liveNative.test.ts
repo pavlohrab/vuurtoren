@@ -1158,7 +1158,7 @@ describe("a card answered today waits for the next day", () => {
     tick(15 * MIN);
     const q = await run([20]);
     expect(q.cards.map((c) => c.cardId)).not.toContain(20);
-    expect(q).toMatchObject({ waiting: 0, nextDue: null });
+    expect(q).toMatchObject({ waiting: 0, nextDue: tomorrow });
   });
 
   it.each([1, 3] as const)(
@@ -1175,7 +1175,7 @@ describe("a card answered today waits for the next day", () => {
       await live.answerReview(20, retry, 3000);
       expect((await card(20)).schedule!.due).toBeGreaterThanOrEqual(tomorrow);
       tick(15 * MIN);
-      expect(await run([20])).toMatchObject({ waiting: 0, nextDue: null });
+      expect(await run([20])).toMatchObject({ waiting: 0, nextDue: tomorrow });
       expect(await ids([20])).not.toContain(20);
     },
   );
