@@ -89,6 +89,22 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  # The website: its tests, whether the built pages are up to date, and every page in Chromium.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm --filter @app/web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm site:check
+
   python:
     runs-on: ubuntu-latest
     defaults:
