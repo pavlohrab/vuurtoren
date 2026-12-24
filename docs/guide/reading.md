@@ -129,7 +129,7 @@ to C1.
 
 ## Sound
 
-The common words, their sentences and the stories are recorded by a real person. You can choose a
+You can listen to the common words, their sentences and the stories. You can choose a
 female or a male voice in **Settings → Reading → Voice**. Other words are read by your computer's
 or phone's own Dutch voice. Linux computers often don't have one, so there Vuurtoren uses its own.
 
