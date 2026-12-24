@@ -51,6 +51,7 @@ import { plural } from "../format.js";
 import { useAddTextOffered, useBrowserAppState } from "../platform/canAddTexts.js";
 import { useAway } from "./library/useAway.js";
 import { LibraryLoading } from "./library/LibraryLoading.js";
+import { forgetTapped } from "./reader/tappedWords.js";
 
 const VIEW_KEY = "vuurtoren.library.view";
 const SORT_KEY = "vuurtoren.library.sort";
@@ -150,7 +151,8 @@ export function Library() {
 
   const remove = useMutation({
     mutationFn: (id: string) => services.deleteText(id),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      forgetTapped(id);
       await qc.invalidateQueries({ queryKey: ["texts"] });
       toast("Text deleted");
     },
