@@ -6,6 +6,7 @@ import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { INTRO_SEEN } from "./due.js";
 import type { Stage, StageOptions } from "./stage.js";
 
@@ -155,7 +156,8 @@ async function open(
   return { history, ...view };
 }
 const question = () => screen.findByRole("heading", { level: 1, name: "Do you use Anki?" });
-const settings = () => screen.findByRole("heading", { level: 1, name: "Settings" });
+/** A page of Settings, by its title. */
+const settings = (name = "Reading") => screen.findByRole("heading", { level: 1, name });
 
 describe("the page", () => {
   it("one h1, a region, and names for both buttons, with no shell around them", async () => {
@@ -334,24 +336,37 @@ describe("leaving", () => {
     expect(stage().destroyed).toBe(true);
   });
 
-  it("on a phone a section of Settings hides the page's title, and its own gets the focus", async () => {
-    const real = Element.prototype.checkVisibility;
-    Element.prototype.checkVisibility = function () {
-      return this.tagName !== "H1";
-    };
-    try {
-      await open(["/settings?section=reading", "/intro?from=settings"]);
-      act(() => stage().o.onLeave("skip"));
-      expect(await screen.findByRole("heading", { level: 2, name: "Reading" })).toHaveFocus();
-    } finally {
-      Element.prototype.checkVisibility = real;
-    }
+  it("on a phone the page of Settings it was opened from has the focus on its title", async () => {
+    layout("phone");
+    await open(["/settings?section=reading", "/intro?from=settings"]);
+    act(() => stage().o.onLeave("skip"));
+    expect(await settings()).toHaveFocus();
   });
+
+  it.each(["skip", "start", "Back"] as const)(
+    "the row in This app opens it, and %s leads back to that row",
+    async (how) => {
+      const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+      render(<App services={createMockServices({ latencyMs: 0 })} history={history} demo />);
+      const row = await screen.findByRole("button", { name: "Show the intro" });
+      expect(row.closest("section")).toHaveAccessibleName("This app");
+      expect(row.closest("li")).toHaveTextContent("The intro");
+      act(() => row.click());
+      await screen.findByRole("region", { name: "First start" });
+      expect(history.location.href).toBe("/intro?from=settings");
+      await waitFor(() => expect(made.stages.length).toBeGreaterThan(0));
+      if (how === "Back") back();
+      else act(() => stage().o.onLeave(how));
+      expect(await screen.findByRole("button", { name: "Show the intro" })).toHaveFocus();
+      expect(history.location.href).toBe("/settings?section=reading");
+      expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    },
+  );
 
   it("from Settings, opened by its address, it goes there with Start", async () => {
     const { history } = await open(["/intro?from=settings"]);
     act(() => stage().o.onLeave("start"));
-    expect(await settings()).toHaveFocus();
+    expect(await settings("Cards and new words")).toHaveFocus();
     expect(history.location.href).toBe("/settings");
     expect(history.length).toBe(1);
   });
@@ -379,7 +394,7 @@ describe("the mark", () => {
   it("is not written from Settings", async () => {
     await open(["/intro?from=settings"]);
     act(() => stage().o.onLeave("start"));
-    await settings();
+    await settings("Cards and new words");
     expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
   });
 });
