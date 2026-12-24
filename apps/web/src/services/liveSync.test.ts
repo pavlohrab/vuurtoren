@@ -261,6 +261,12 @@ describe("sync on a device", () => {
     await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
     const first = await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
     expect(first).toMatchObject({ began: true, last: null });
+    // 0.4.7 to 0.4.9 did not write that down, only that the first sync still has to send all.
+    const saved = JSON.parse(phone.storage.m.get("vuurtoren.sync")!) as Record<string, unknown>;
+    expect(saved).toMatchObject({ fill: true, began: true });
+    delete saved.began;
+    phone.storage.m.set("vuurtoren.sync", JSON.stringify(saved));
+    expect(await phone.reopen().services.syncStatus()).toMatchObject({ began: true, last: null });
     const laptop = await device("aaaaaaaaaaaa", server as typeof globalThis.fetch, clock);
     const joined = await laptop.sync.services.setUpSync(place, "join", PASS, "Laptop");
     expect(joined.began).toBeUndefined();

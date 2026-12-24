@@ -474,7 +474,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
-      ...(s?.began ? { began: true } : {}),
+      // 0.4.7 to 0.4.9 kept only `fill`, until the first sync was done.
+      ...(s?.began || s?.fill ? { began: true } : {}),
       ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
       ...(s?.restored === "refused" ? { restored: true } : {}),
     };
