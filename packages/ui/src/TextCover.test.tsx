@@ -32,6 +32,35 @@ describe("a small cover whose title has a word wider than the cover", () => {
   it("has smaller letters until the word fits", () => {
     expect(Number(show(66))).toBeCloseTo(0.9, 2);
   });
+  it("keeps its letters when the word fits, though a browser's scroll width is never less than the width inside", () => {
+    const inside = (el: HTMLElement) => 76 - (parseFloat(el.style.borderRightWidth) || 0);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return inside(this);
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return Math.max(inside(this), 11 + 40);
+    });
+    const { container } = render(
+      <TextCover
+        title="De kat"
+        kind="story"
+        size="sm"
+        titleSlot={
+          <span className="k-cover-title" style={{ padding: "0 5px 9px 11px" }}>
+            De kat
+          </span>
+        }
+      />,
+    );
+    const title = container.querySelector<HTMLElement>(".k-cover-title")!;
+    expect(title.style.getPropertyValue("--title-fit")).toBe("");
+    expect(title.style.paddingRight).toBe("5px");
+    expect(title.style.borderRightWidth).toBe("");
+  });
   it("keeps its letters when the word fits", () => {
     expect(show(60)).toBe("");
   });

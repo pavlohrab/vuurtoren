@@ -433,7 +433,7 @@
   white-space: normal;
 }
 /* The head has its own room under it. */
-.courses > .k-pagehead + .k-btn {
+.courses > .cs-continue {
   margin-top: 0;
 }
 .cs-course > .k-list {
