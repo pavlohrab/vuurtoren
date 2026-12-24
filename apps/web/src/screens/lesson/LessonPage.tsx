@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, PageHead } from "@app/ui";
+import { Button, PageHead, shortcutBlocked } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -33,7 +33,7 @@ import { useLeaveLesson } from "./leave.js";
 import { LessonWaiting } from "./LessonWaiting.js";
 import { offSkills, useLessonSaved } from "./prepare.js";
 import { Session } from "./Session.js";
-import { BackLink, backFor, Summary } from "./Summary.js";
+import { BackLink, backFor, type BackTo, Summary } from "./Summary.js";
 
 type Which = "day" | "due" | "more";
 /** Under this a lesson is kept; no list of words has this name. */
@@ -280,7 +280,7 @@ function Lesson({ which }: { which: Which }) {
         <PageHead
           title="Lesson"
           // A lesson has no menus: this is the way out.
-          back={<BackLink back={backFor(from) ?? { to: "/", label: "Back to Today" }} quiet />}
+          back={<EscBack back={backFor(from) ?? { to: "/", label: "Back to Today" }} />}
         />
         <ErrorNotice error={phase.error} title="The lesson could not be prepared." onRetry={make} />
       </div>
@@ -381,3 +381,22 @@ function NextDue({ onStart }: { onStart: () => void }) {
 /** Whether today counts. False where it can't be read. */
 const dayCounts = async (services: AppServices): Promise<boolean> =>
   (await services.todayCounts?.().catch(() => null))?.counts ?? false;
+
+/** The way out of a lesson that could not be prepared, by Esc too. */
+function EscBack({ back }: { back: BackTo }) {
+  const way = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.repeat || shortcutBlocked(e)) return;
+      e.preventDefault();
+      way.current?.querySelector("a")?.click();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return (
+    <span ref={way} style={{ display: "contents" }}>
+      <BackLink back={back} quiet />
+    </span>
+  );
+}

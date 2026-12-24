@@ -30,7 +30,7 @@ import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
 import { seenClock } from "./reader/seenClock.js";
-import { forgetTapped, keepTapped, readTapped } from "./reader/tappedWords.js";
+import { addTapped, dropTapped, forgetTapped, readTapped } from "./reader/tappedWords.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
@@ -396,6 +396,33 @@ export function useReadingSession(deps: SessionDeps) {
     pageStart.current = Date.now();
   }, [current]);
 
+  /** The pages each word marked known was taken from, for its Undo. */
+  const knownTaps = useRef(new Map<string, number[]>());
+  /**
+   * After an action on a word's card: "I know it" takes the word out of the words tapped, and Undo
+   * puts it back. The label "known" alone does not: a tap on a known word can mean it was forgotten.
+   */
+  const tapsFollow = useStableHandler((key: string, act: string) => {
+    const { pageTaps: taps } = latest.current;
+    if (act === "know") {
+      const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
+      if (pages.length) knownTaps.current.set(key, pages);
+      setPageTaps(dropTapped(textId, taps, key));
+    } else if (act === "undo") {
+      let next = taps;
+      for (const seg of knownTaps.current.get(key) ?? []) next = addTapped(textId, next, seg, key);
+      knownTaps.current.delete(key);
+      setPageTaps(next);
+    }
+  });
+
+  /** The finish screen goes: a new reading of the text starts with no tapped words. */
+  const leaveEnd = useCallback((next: false) => {
+    setPageTaps(new Map());
+    knownTaps.current.clear();
+    setComplete(next);
+  }, []);
+
   /** A new page, or the text planned again: its answers and taps start over. */
   const resetPage = useCallback(() => {
     setRevealed(new Set());
@@ -419,13 +446,7 @@ export function useReadingSession(deps: SessionDeps) {
     if (key && t && shown && !shown.has(t.i) && !blank)
       plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
     if (key && !(t && contextGloss(t).notTheCard)) {
-      const { pageTaps: taps } = latest.current;
-      const cur = taps.get(seg) ?? [];
-      if (!cur.includes(key)) {
-        const next = new Map(taps).set(seg, [...cur, key]);
-        setPageTaps(next);
-        keepTapped(textId, next);
-      }
+      setPageTaps(addTapped(textId, latest.current.pageTaps, seg, key));
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
         console.warn("Could not record the lookup:", e);
@@ -668,6 +689,7 @@ export function useReadingSession(deps: SessionDeps) {
       s.onFinished();
       setComplete(true);
       forgetTapped(textId);
+      knownTaps.current.clear();
       void s.qc.invalidateQueries({ queryKey: ["activity"] });
     } finally {
       setFinishing(false);
@@ -685,6 +707,8 @@ export function useReadingSession(deps: SessionDeps) {
     try {
       await services.markNotRead!(textId);
       forgetTapped(textId);
+      knownTaps.current.clear();
+      setPageTaps(new Map());
     } catch (e) {
       saves.go();
       seen.go();
@@ -698,9 +722,10 @@ export function useReadingSession(deps: SessionDeps) {
     reveal: (blanks: readonly number[]) => setRevealed((r) => new Set([...r, ...blanks])),
     credits,
     pageTaps,
+    tapsFollow,
     finishing,
     complete,
-    setComplete,
+    leaveEnd,
     wpm,
     resetPage,
     onTap,
