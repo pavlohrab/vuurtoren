@@ -27,3 +27,25 @@ it("Write it in Dutch takes every word of the list that the English is right for
   expect(checkAnswer(de, "het").correct).toBe(true);
   expect(checkAnswer(de, "en").correct).toBe(false);
 });
+
+const LETTER = [
+  { rank: 1, word: "brief", article: "de", pos: "noun", gloss: "letter" },
+  { rank: 2, word: "kunnen", pos: "verb", gloss: "can" },
+  { rank: 3, word: "blik", article: "het", pos: "noun", gloss: "can" },
+];
+
+it("Write keeps a noun and a verb apart, as the starter list has them", async () => {
+  const kit = await todaySetup({
+    starter: LETTER,
+    events: usedApp(),
+    practice: {
+      ...bare(LETTER.map((w) => w.word)),
+      starter: { words: async () => LETTER, stop: async () => "A2" },
+    },
+  });
+  const can = (await kit.services.startPractice({ keys: ["kunnen"] })).find(
+    (e) => e.kind === "write",
+  )!;
+  expect(checkAnswer(can, "kunnen").correct).toBe(true);
+  expect(checkAnswer(can, "blik").correct).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { sortOf } from "./inBlank.js";
 import { shuffle, type Rng } from "./rng.js";
 import type { SameWord, WordData } from "./types.js";
 
@@ -34,44 +35,65 @@ export function sharesMeaning(a: readonly string[], b: readonly string[]): boole
   return va.some((x) => vb.some((y) => x === y || containsWords(x, y) || containsWords(y, x)));
 }
 
-/** The parts of a shown meaning, without those in brackets split: "so, therefore" is two. */
+/**
+ * The parts of a shown meaning, as they are written: "so, therefore" is two. Beside `glossVariants`,
+ * since here "to", the brackets and the capitals tell words apart.
+ */
 const shownParts = (gloss: string): string[] =>
   gloss
-    .toLowerCase()
     .split(/[,;/](?![^(]*\))/)
-    .map((p) => p.trim().replace(/\s+/g, " "))
+    .map(oneSpace)
     .filter(Boolean);
 
-const withoutBrackets = (s: string) =>
-  s
-    .replace(/\([^)]*\)/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
+const oneSpace = (s: string) => s.trim().replace(/\s+/g, " ");
+const withoutBrackets = (s: string) => oneSpace(s.replace(/\([^)]*\)/g, " "));
 
 const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
+
+/** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
+const APART = new Set(["NOUN", "PROPN", "VERB"]);
 
 /**
  * For a word and its shown English, the other words whose own English says all of it: "the" is
  * right for "de" and "het". What tells two words apart counts: "to work" is not "work", and
- * "you (plural)" is not every "you".
+ * "you (plural)" is not every "you". A noun and a verb count for their own sort only, and a word of
+ * no known sort only when its whole meaning is the one shown.
  */
 export function sameAnswers(
   words: Iterable<SameWord & { glosses: readonly string[] }>,
 ): (asked: { word: string; pos?: string | undefined }, shown: string) => SameWord[] {
-  const byPart = new Map<string, Map<string, SameWord>>();
+  interface Found {
+    same: SameWord;
+    glosses: readonly string[];
+    /** The part has it as it is written, with nothing in brackets left out. */
+    whole: boolean;
+  }
+  const byPart = new Map<string, Map<string, Found>>();
   for (const { word, pos, glosses } of words)
     for (const part of glosses.flatMap(shownParts))
       for (const p of new Set([part, withoutBrackets(part)])) {
         let of = byPart.get(p);
         if (!of) byPart.set(p, (of = new Map()));
-        if (!of.has(nameOf(word))) of.set(nameOf(word), { word, ...(pos ? { pos } : {}) });
+        const same = { word, ...(pos ? { pos } : {}) };
+        const had = of.get(nameOf(word));
+        if (!had || (p === part && !had.whole))
+          of.set(nameOf(word), { same: had?.same ?? same, glosses, whole: p === part });
       }
-  return ({ word }, shown) => {
-    const [first, ...rest] = shownParts(shown).map((p) => byPart.get(p));
-    if (!first) return [];
-    return [...first]
-      .filter(([name]) => name !== nameOf(word) && rest.every((of) => of?.has(name)))
-      .map(([, other]) => other);
+  return ({ word, pos }, shown) => {
+    const parts = shownParts(shown).map((p) => byPart.get(p));
+    const fits = (name: string, { same, glosses }: Found): boolean => {
+      if (!pos || !same.pos) return glosses.some((g) => oneSpace(g) === oneSpace(shown));
+      const [mine, its] = [sortOf(pos), sortOf(same.pos)];
+      if (mine === its) return true;
+      if (APART.has(mine) || APART.has(its)) return false;
+      return parts.every((of) => of?.get(name)?.whole);
+    };
+    return [...(parts[0] ?? [])]
+      .filter(
+        ([name, found]) =>
+          name !== nameOf(word) && parts.every((of) => of?.has(name)) && fits(name, found),
+      )
+      .map(([, found]) => found.same);
   };
 }
 

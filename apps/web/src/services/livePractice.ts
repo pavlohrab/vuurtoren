@@ -2073,12 +2073,22 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
       glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
     }));
-    const own = infos.flatMap((w) =>
-      w.gloss ? [{ word: splitMeaningKey(w.key).lemma, glosses: [w.gloss] }] : [],
+    const sorts = new Map(
+      starters.map((s) => [normalizeKey(s.word.replace(/^(de|het) /, "")), s.pos]),
     );
+    const sortIn = (lemma: string, known?: string) =>
+      known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
+    const own = infos.flatMap((w) => {
+      if (!w.gloss) return [];
+      const { lemma } = splitMeaningKey(w.key);
+      const pos = sortIn(lemma);
+      return [{ word: lemma, ...(pos ? { pos } : {}), glosses: [w.gloss] }];
+    });
     const others = sameAnswers([...starters, ...own]);
     words.forEach((w, i) => {
-      const same = w.glosses[0] ? others({ word: w.lemma, pos: w.pos }, w.glosses[0]) : [];
+      const same = w.glosses[0]
+        ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
+        : [];
       if (same.length > 0) words[i] = { ...w, sameAnswers: same };
     });
   }

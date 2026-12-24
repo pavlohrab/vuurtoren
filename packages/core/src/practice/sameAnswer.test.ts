@@ -36,6 +36,52 @@ describe("the other words that a meaning is right for", () => {
   });
 });
 
+describe("the sorts in Write", () => {
+  const words = [
+    { word: "kunnen", pos: "VERB", glosses: ["can"] },
+    { word: "de blik", pos: "NOUN", glosses: ["look", "tin, can"] },
+    { word: "de mei", pos: "NOUN", glosses: ["May"] },
+    { word: "mogen", pos: "VERB", glosses: ["may, to be allowed to"] },
+    { word: "de hand", pos: "NOUN", glosses: ["hand"] },
+    { word: "aangeven", pos: "VERB", glosses: ["to pass, hand"] },
+    { word: "terug", pos: "ADV", glosses: ["back"] },
+    { word: "de rug", pos: "NOUN", glosses: ["back"] },
+    { word: "de", pos: "DET", glosses: ["the"] },
+    { word: "des te", pos: "ADV", glosses: ["the (comparative)"] },
+    { word: "erg", pos: "ADV", glosses: ["very"] },
+    { word: "heel", pos: "ADJ", glosses: ["whole", "very"] },
+    { word: "de brief", pos: "NOUN", glosses: ["letter"] },
+    { word: "epistel", glosses: ["letter"] },
+    { word: "letterteken", glosses: ["letter, character"] },
+    { word: "mars", glosses: ["march"] },
+  ];
+  const find = sameAnswers(words);
+  const of = (word: string, shown: string, pos?: string) =>
+    find({ word, pos }, shown).map((x) => x.word);
+
+  it("a noun and a verb do not count for each other or for another sort", () => {
+    expect(of("kunnen", "can", "AUX")).toEqual([]);
+    expect(of("hand", "hand", "NOUN")).toEqual([]);
+    expect(of("terug", "back", "ADV")).toEqual([]);
+    expect(of("rug", "back", "NOUN")).toEqual([]);
+  });
+
+  it("the other sorts count for each other, but not by leaving out what is in brackets", () => {
+    expect(of("erg", "very", "ADV")).toEqual(["heel"]);
+    expect(of("de", "the", "DET")).toEqual([]);
+  });
+
+  it("compares capitals as they are written", () => {
+    expect(of("mei", "May", "NOUN")).toEqual([]);
+    expect(of("maart", "March")).toEqual([]);
+  });
+
+  it("a word of no known sort counts only when the whole meaning is the same", () => {
+    expect(of("brief", "letter", "NOUN")).toEqual(["epistel"]);
+    expect(of("epistel", "letter")).toEqual(["de brief"]);
+  });
+});
+
 describe("Write it in Dutch", () => {
   const de = word("de", {
     pos: "DET",
