@@ -97,7 +97,7 @@ export function Result({
       ref={e.kind === "use" ? writingFeedback : undefined}
       tone={right ? "right" : "wrong"}
       title={title}
-      say={inTitle || !showDutch ? title : `${title}. ${resultDutch}`}
+      say={asSentences([title, !inTitle && showDutch && resultDutch, feedback.note])}
       heading={
         <>
           {right ? (
@@ -258,6 +258,13 @@ export function Result({
     </ResultSheet>
   );
 }
+
+/** What a screen reader hears: each part ends like a sentence before the next one. */
+const asSentences = (parts: (string | false | undefined)[]): string =>
+  parts
+    .filter((p) => !!p)
+    .map((p, i, all) => (i < all.length - 1 && !/[.!?…]$/.test(p as string) ? `${p}.` : p))
+    .join(" ");
 
 /** An English line with its Dutch word in the reading letters, and read as Dutch. */
 function WithDutch({ text, dutch }: { text: string; dutch: string }) {
