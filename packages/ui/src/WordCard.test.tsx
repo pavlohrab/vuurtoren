@@ -996,6 +996,15 @@ describe("what a fault would go unnoticed in", () => {
     await user.click(button("Word details"));
     await settle();
     expect(word()).not.toHaveAttribute("aria-live");
+    // On its way down the text is live again, so the next word is said.
+    await user.click(button("Show less"));
+    expect(card()).toHaveAttribute("data-moving");
+    expect(word()).toHaveAttribute("aria-live", "polite");
+    // Sent up again before it came to rest.
+    act(() => button("Word details").click());
+    expect(word()).not.toHaveAttribute("aria-live");
+    await settle();
+    expect(word()).not.toHaveAttribute("aria-live");
   });
   it("more text than fits at the peek gets the line over the foot", async () => {
     vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(300);
