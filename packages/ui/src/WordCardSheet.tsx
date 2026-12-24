@@ -38,7 +38,7 @@ function OnGone({ then }: { then(): void }) {
 }
 
 /**
- * The word card as a sheet on a phone (element 8): it rises to its peek, where the text stays live
+ * The word card as a sheet on a phone: it rises to its peek, where the text stays live
  * for the next word, and goes all the way up by a drag, its handle or Word details. `children` is
  * the `WordCard`, given the size the sheet last rested at: drawing it again takes longer than a
  * frame, so that waits until the sheet is still, and one on its way out stays as it was.

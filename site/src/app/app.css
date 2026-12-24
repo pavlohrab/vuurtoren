@@ -173,7 +173,7 @@
 
 /* ---------- Covers ---------- */
 /* The typographic cover is a mounted card: --sheet, a 1.5 px --tower edge, the title at the top
-   with a 10 px inset, the kind's icon at the bottom left. No tint; the same tokens in dark (1.9). */
+   with a 10 px inset, the kind's icon at the bottom left. No tint; the same tokens in dark. */
 .cov { position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 4 / 5; padding: 10px 10px 12px; background: var(--sheet); border: 1.5px solid var(--tower); overflow: hidden; min-width: 0; }
 .cov-k { color: var(--ink-muted); display: flex; }
 /* On both kinds the title breaks inside a Dutch word before it breaks anywhere, and keeps 3 lines. */

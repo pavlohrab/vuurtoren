@@ -3,7 +3,7 @@ import { Button, PageHead, Spinner } from "@app/ui";
 import type { StepProps } from "../unfinished.js";
 import { useFocusResult } from "./useFocusResult.js";
 
-/** The most common words of the level: Yes adds every level, Not now none (decision 17). */
+/** The most common words of the level: Yes adds every level, Not now none. */
 export function CommonWords({
   draft,
   next,

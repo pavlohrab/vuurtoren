@@ -87,11 +87,6 @@
 .lib-fold[open] > summary > svg {
   transform: rotate(90deg);
 }
-.lib-fold-hint {
-  font-size: var(--fs-13);
-  font-weight: 400;
-  color: var(--ink-muted);
-}
 @media (prefers-reduced-motion: reduce) {
   .lib-fold > summary > svg {
     transition: none;

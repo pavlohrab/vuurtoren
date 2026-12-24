@@ -1,4 +1,4 @@
-// Minutes a day (Pavlo, 22 Dec, questions-0.5.0): the slider's steps, the months per level and the
+// Minutes a day: the slider's steps, the months per level and the
 // line under it. The months are the simulation's; build.mjs hands the same function to proto.js.
 export const STEP = [5, 10, 15, 20, 30, 45];
 // By the level the learner starts from: minutes, then the levels with an estimate and their months.

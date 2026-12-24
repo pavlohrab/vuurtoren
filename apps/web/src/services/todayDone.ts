@@ -1,4 +1,4 @@
-/** What of a day's list is done (spec 5.5), for the day itself and for a day that is over. */
+/** What of a day's list is done, for the day itself and for a day that is over. */
 import {
   type DayPlan,
   type DoneFacts,

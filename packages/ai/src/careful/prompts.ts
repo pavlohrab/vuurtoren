@@ -1,7 +1,4 @@
-/**
- * Careful mode's two prompts, copied verbatim from the research notes
- * (.plan/notes/mlkit/compare-4-data/cloud/prompt-correct.md and prompt-read-v2.md).
- */
+/** Careful mode's two prompts, word for word as they were measured. */
 
 /** Checks the app's blocks against the page photo and answers with corrections as JSON. */
 export const CORRECT_PROMPT = `You check a text that a reading app made from one photographed page of printed Dutch text. You get the photo and the app's text as numbered blocks. Blocks the app left out are listed as D1, D2 and so on.

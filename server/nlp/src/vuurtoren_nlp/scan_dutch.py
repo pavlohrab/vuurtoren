@@ -1,9 +1,8 @@
 """The Dutch gate, the gated repairs and the check-screen flags of a scanned page.
 
-Port of the compare-2 prototype (``.plan/notes/mlkit/compare-2-data/rules.py``) with its
-constants and rule order unchanged; the evidence for each rule is in
-``.plan/notes/mlkit/ocr-rules.md``. Rule names G1-G3 (the gate) and A1-A9 (the repairs) are
-that file's. A repair is made without asking only when the gate says the result is a Dutch word
+The rules, their constants and their order were measured on nine reference pages
+(``tests/test_scan_regression.py``). Rule names G1-G3 (the gate) and A1-A9 (the repairs) are
+used in the comments below. A repair is made without asking only when the gate says the result is a Dutch word
 and the original is not; everything else goes to the check screen as a suggestion.
 
 The gate is the server's own word knowledge: the Kaikki dictionary (``lexicon``, through

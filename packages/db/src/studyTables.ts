@@ -1,5 +1,5 @@
 /**
- * The tables Today reads, so that it does not have to go through years of answers (spec 5.7):
+ * The tables Today reads, so that it does not have to go through years of answers:
  * `word_rung`, `topic_score`, `study_day` and `last_active`.
  *
  * An event says what it adds as `StudyFact`s, and `writeStudyTables` works the rows out from the

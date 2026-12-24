@@ -1,4 +1,4 @@
-// Stage C, area 4: the reader (.plan/notes/redesign/stage-c/04-reader.md). The screens 0.4.7 ships,
+// the reader. The screens 0.4.7 ships,
 // restyled in the mock's look, and the word card in place. Same items, same order, same states as
 // the reference shots in notes/redesign/reference-0.4.x/; only the look changes. The Book page turn
 // is never drawn here. Frames RD-01 to RD-58; phone frames are stills (P), computer frames DESK
@@ -81,8 +81,8 @@ const sbRow = (nl, en, f = (x) => x) => `<p class="rx-sb"><span lang="nl">${f(nl
 const SBS = (f) => `<h3 class="rx-h" lang="nl">${P.h1}</h3>${SENT.map(([nl, en]) => sbRow(nl, en, f)).join("")}`;
 
 /* ---------- The bar ---------- */
-// Bars up on a phone (M9, C1): back with the title, the mode menu, Contents, Aa, ⋯ and the bookmark
-// at the far right. A phone has no focus mode (Pavlo, 22 Dec, decision 201).
+// Bars up on a phone: back with the title, the mode menu, Contents, Aa, ⋯ and the bookmark
+// at the far right. A phone has no focus mode.
 const MODES = { read: "Read", cloze: "Cloze", gloss: "Gloss", side: "Side by side" };
 function barUp({ bm = false, rmode = "read", title = "De koe op de toren", open = "" } = {}) {
   const on = (k) => (open === k ? ' aria-expanded="true" data-open' : ' aria-expanded="false"');
@@ -115,12 +115,12 @@ export function rdPhone(o = {}) {
   const inner = bars === "up" ? page : `${barDown({ bm, title })}${page}`;
   return `<div class="rd rx" data-mode="${mode}" data-rmode="${rmode}" data-bars="${bars}"${w360 ? " data-w360" : ""}>${bars === "up" ? barUp({ bm, rmode, open, title }) : ""}<div class="rx-page">${inner}</div>${chip}${over}</div>`;
 }
-// Focus mode (G13), on a computer only (decision 201): no bar and no floats; its two quiet buttons fade in at the top right (F4).
-// "Back to Library" as decided (T32, W18).
+// Focus mode, on a computer only: no bar and no floats; its two quiet buttons fade in at the top right.
+// "Back to Library" as decided.
 const FOCUS = `<div class="rx-focus"><a class="rx-q" data-go="library" data-dir="back">Back to Library</a><button type="button" class="rx-q">Leave focus mode</button></div>`;
 
 /* ---------- Layers ---------- */
-// The selection bar and the highlight bar (element 18, C13): in the reading theme, 360 px on a
+// The selection bar and the highlight bar: in the reading theme, 360 px on a
 // phone with the five 44 px swatches on their own row, one row of 440 px on a computer. It opens
 // above the words when it fits there with its note pane, else under them, and keeps that side.
 const SW = ["yellow", "green", "blue", "pink", "purple"];
@@ -138,8 +138,8 @@ export function selBar({ at = "above", line = 0, kind = "sel", color = "", tr = 
   const inner = `${one ? "" : swatches(color)}<div class="rx-acts">${one ? swatches(color) : ""}${acts}</div>${pane}`;
   return `<div class="rx-pop rx-bar2${one ? " rx-bar2--one" : ""}" role="toolbar" aria-label="${kind === "sel" ? "Selection" : "Highlight"}" data-at="${at}" style="${pos}${x ? `;left:${x}px` : ""}">${inner}</div><!--/pop-->`;
 }
-// The note pane (G8): the field, Cancel and Save. dir="auto" on the note.
-// A long note scrolls inside a field of fixed height, so the bar never grows over its words (I18).
+// The note pane: the field, Cancel and Save. dir="auto" on the note.
+// A long note scrolls inside a field of fixed height, so the bar never grows over its words.
 const notePane = (val = "") => `<label class="rx-nf"><span class="sr">Note</span><span class="rx-ta" dir="auto"${val ? "" : " data-ph"}><span class="rx-tai">${val || "Write a note"}<i class="caret"></i></span></span></label><div class="rx-nb"><button type="button" class="k-btn k-btn--ghost">Cancel</button><button type="button" class="k-btn k-btn--primary">Save</button></div>`;
 const LONG = "nadenken is a separable verb: dacht … na. Ask Marieke whether “Hoe krijg je” is a question with inversion, like “Toen begon het”, and why it is “de kroeg” and not “het kroeg”. Look up “daarboven” and “erboven” too.";
 
@@ -147,11 +147,11 @@ const LONG = "nadenken is a separable verb: dacht … na. Ask Marieke whether �
 const KB = [["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l"], ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"], ["123", "space", "↵"]];
 const keyboard = () => `<div class="kbd rx-kb" aria-hidden="true">${KB.map((r, i) => `<div class="kbd-r kbd-r${i}">${r.map((k) => `<span${k.length > 1 ? ` class="${k === "space" ? "kbd-sp" : "kbd-f"}"` : ""}>${k === "space" ? "spatie" : k}</span>`).join("")}</div>`).join("")}</div>`;
 
-// The toast (element 17, C11): 16 px above the bottom edge, above the page bar when it shows.
+// The toast: 16 px above the bottom edge, above the page bar when it shows.
 const toast = (t, act) => `<div class="rx-toast" role="status">${t}<button type="button" class="k-btn k-btn--ghost">${act}</button></div>`;
 
-/* ---------- Contents, Highlights and Search (G2, G9, G10, G11) ---------- */
-// One panel: on a phone a sheet (element 7's look), on a computer the 330 px column (C12).
+/* ---------- Contents, Highlights and Search ---------- */
+// One panel: on a phone a sheet, on a computer the 330 px column.
 // The page shows in Book only (G2, 0.4.7); Scroll has no pages.
 const crow = (t, pg, { here = false, scroll = false } = {}) => `<a class="rx-crow"${here ? ' aria-current="location"' : ""}><span class="rx-ct" lang="nl" dir="auto">${t}</span>${here ? `<span class="rx-cm">You are here</span>` : scroll ? "" : `<span class="rx-cm">Page ${pg}</span>`}</a>`;
 const brow = (t, pg, scroll) => `<a class="rx-crow rx-crow--bm"><span class="rx-bmi">${RIB}</span><span class="rx-ct" lang="nl" dir="auto">${t}</span>${scroll ? "" : `<span class="rx-cm">Page ${pg}</span>`}</a>`;
@@ -163,7 +163,7 @@ function contentsList({ bms = false, scroll = false, here = 3 } = {}) {
     return r;
   }).join("");
 }
-// One note on "dacht na" in every frame (N9): the long one RD-29 edits.
+// One note on "dacht na" in every frame: the long one RD-29 edits.
 const HLS = [
   ["De boer", [["riep haar naam", "purple", ""]]],
   ["De regen", [["dacht na", "yellow", LONG], ["Hoe krijg je een koe van een toren?", "green", ""], ["met een natte jas", "blue", "nat → natte, before a de-word."], ["het grootste brood", "pink", "Ask Marieke about -ste."]]],
@@ -204,12 +204,12 @@ function panel({ caret = false, tab = "contents", q = null, bms = false, scroll 
       : (hlEmpty ? `${exportRow("")}<p class="rx-lone">Press and hold a word to highlight it or to add a note.</p>` : hlList({ notfound, many }));
     body = tabs + `<div class="rx-plist">${inner}</div>`;
   }
-  // The grip is decoration (0.4.7, ContentsPanel.tsx): the sheet has no drag (F20).
+  // The grip is decoration (0.4.7, ContentsPanel.tsx): the sheet has no drag.
   return `<div class="rx-panel${side ? " rx-panel--side" : ""}" id="${uid("rxc")}">${side ? "" : `<div class="rx-grab" aria-hidden="true"></div>`}${top}${body}</div>`;
 }
 const sheetOf = (inner, cls = "") => `<div class="dlg-scrim rx-scrim" data-close></div><div class="sheet rx-sheet ${cls}" role="dialog" aria-modal="true" aria-label="Contents">${inner}</div>`;
 
-/* ---------- The "…" popover and the Show grammar picker (C3, G12) ---------- */
+/* ---------- The "…" popover and the Show grammar picker ---------- */
 const mitem = (t, x = "") => `<button type="button" role="menuitem" class="rx-mi"><span>${t}</span>${x}</button>`;
 function moreMenu({ cloze = false, keys = false } = {}) {
   // The share known, then the text's levels line when it has one (0.4.7, ReaderMenu.tsx).
@@ -221,20 +221,20 @@ const T_SUG = [["Separable verbs", "<b class='lv'>A2</b> 2"], ["The verb bracket
 const T_ALL = [["Plural nouns (-en and -s)", "<b class='lv'>A1</b> 2"], ["The verb in second place (V2)", "<b class='lv'>A1</b> 9"], ["Questions with a question word", "<b class='lv'>A1</b> 1"], ["The simple past", "<b class='lv'>A2</b> 11"], ["Adjective endings (the -e rule)", "<b class='lv'>A2</b> 2"], ["Separable verbs", "<b class='lv'>A2</b> 2"], ["The verb bracket (two verbs, two places)", "<b class='lv'>A2</b> 1"], ["Inversion", "<b class='lv'>A2</b> 2"], ["Subordinate clauses (verb at the end)", "<b class='lv'>A2</b> 1"], ["The superlative (-st)", "<b class='lv'>A2</b> 1"]];
 const trow = ([t, m], freq) => `<button type="button" role="option" class="rx-tr"${freq ? " data-freq" : ""}><span>${t}</span><span class="rx-cm">${m}</span></button>`;
 function picker({ full = false } = {}) {
-  // Suggested lists the frequent topics last (G12): the present tense and personal pronouns.
+  // Suggested lists the frequent topics last: the present tense and personal pronouns.
   const list = full ? `<h4 class="rx-gh">In this text</h4>${T_ALL.map((r) => trow(r)).join("")}`
     : `<h4 class="rx-gh">Suggested</h4>${T_SUG.map((r, i) => trow(r, i >= 4)).join("")}<h4 class="rx-gh">In this text</h4>${T_ALL.slice(0, 2).map((r) => trow(r)).join("")}`;
   return `<button type="button" class="rx-pback">${icon("chevron-left", 16)}Show grammar</button><div class="field rx-tf">${icon("search", 16)}<span data-ph>Search topics</span></div><div class="rx-tl${full ? " rx-tl--down" : ""}" role="listbox" aria-label="Grammar topics">${list}</div>`;
 }
 const pop = (inner, cls = "") => `<div class="rx-pop rx-menu ${cls}">${inner}</div>`;
 
-// The Show grammar chip as shipped (decision 36): the topic as a button that changes it, "2/4"
+// The Show grammar chip as shipped: the topic as a button that changes it, "2/4"
 // or "none", ‹ and › only when there is a hit to go to, and × to stop. 44 px targets.
-// With none, a topic that has no hit on the page (N8).
+// With none, a topic that has no hit on the page.
 const chip = (none = false) => { const t = none ? "The perfect tense" : "Separable verbs"; return `<div class="rx-chip" role="group" aria-label="Show grammar"><button type="button" class="rx-ct2" aria-label="Show grammar: ${t}. Change">${t}</button><span class="rx-cn">${none ? "none" : "2/4"}</span>${none ? "" : `${ib("chevron-left", "Previous")}${ib("chevron-right", "Next")}`}${ib("x", "Stop showing grammar")}</div>`; };
 const gHit = (t, cur) => `<span class="rx-gh2"${cur ? " data-cur" : ""}>${t}</span>`;
 
-/* ---------- The Aa sheet and panel (section 3, M12, C2) ---------- */
+/* ---------- The Aa sheet and panel ---------- */
 const arow = (label, ctl, hint = "") => `<div class="rx-ar"><div class="rx-arl"><b>${label}</b>${hint ? `<span class="meta">${hint}</span>` : ""}</div>${ctl}</div>`;
 const asec = (t, body) => `<section class="rx-as"><h3 class="k-section-title">${t}</h3>${body}</section>`;
 const select = (v, nm) => `<button type="button" class="field rx-select" aria-haspopup="listbox" aria-label="${nm}">${v}${icon("chevron-down", 16)}</button>`;
@@ -243,7 +243,7 @@ function aa({ mode = "book", rmode = "gloss", desk = false } = {}) {
     ? arow("Translations", `<span class="rx-sl"><span class="meta">Fewer</span><span class="rx-slt"><i style="--f:0.5"></i></span><span class="meta">More</span></span>`) + arow("Blanks", sw(false, "Blanks"))
     : "";
   const m = asec(rmode === "gloss" ? "Gloss mode" : "Read mode", `${help}${arow("New words to learn per 150 words", select("3", "New words to learn per 150 words"))}${arow("Grammar marks", sw(true, "Grammar marks"))}`);
-  // Five dots for the size, as 0.4.7; "Size 3 of 5" is for a screen reader only (N11).
+  // Five dots for the size, as 0.4.7; "Size 3 of 5" is for a screen reader only.
   const size = `<span class="rx-size"><button type="button" class="icon-b" aria-label="Smaller text">A−</button><span class="rx-dots" role="img" aria-label="Size 3 of 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= 3 ? " data-on" : ""}></i>`).join("")}</span><button type="button" class="icon-b" aria-label="Larger text">A+</button></span>`;
   const t = asec("Text", `${arow("Text size", size)}${arow("Line spacing", seg(["Compact", "Normal", "Relaxed"], 1, "Line spacing"))}${arow("Margins", seg(["Narrow", "Normal", "Wide"], 1, "Margins"))}${arow("Font", seg(["Literata", "Inter", "Atkinson"], 0, "Font"))}${arow("Theme", seg(["App", "Paper", "Sepia", "Night"], 1, "Theme", true))}${desk ? `<p class="meta rx-ah">Ctrl + / − changes the size while reading.</p>` : ""}`);
   const pages = mode === "book"
@@ -252,8 +252,8 @@ function aa({ mode = "book", rmode = "gloss", desk = false } = {}) {
   return `${m}${t}${asec("Pages", pages)}`;
 }
 
-/* ---------- The end of a story (R16, T27, F12, F13) ---------- */
-// The end of a story (Pavlo, 22 Dec): from 90% it says how many of the words you knew; below that it
+/* ---------- The end of a story ---------- */
+// The end of a story: from 90% it says how many of the words you knew; below that it
 // says that you finished it. level: after the third text of a reader without known words, once.
 const LAST = `<p lang="nl">Die avond stond de koe weer in de wei. Ze at gras en keek naar de toren, alsof er niets was gebeurd.</p>`;
 const END = (kind = "") => { const say = kind ? `<p class="rx-endt">You finished the story.</p>${kind === "level" ? `<p class="rx-endc">Mark the words you know already, many at once. <a class="inl" data-go="words-stack" data-dir="push">Check your level</a></p>` : ""}` : `<p class="rx-endt">You knew 94% of the words in this story.</p><p class="rx-endc">You finished a text, so today counts.</p>`; return `<div class="rx-end"><svg class="rx-mark" width="46" height="46" viewBox="0 0 40 40" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle pathLength="100" cx="20" cy="20" r="16"/><path pathLength="30" d="M12 20.5l5.5 5.5L28.5 14"/></svg>${say}
@@ -263,7 +263,7 @@ const END = (kind = "") => { const say = kind ? `<p class="rx-endt">You finished
 // The line of p2 that "dacht na" ends on at 360 px (counted from 0).
 const RD29_LINE = 2;
 export const P_FRAMES = {
-  // RD-02 to RD-06: the bar (M9).
+  // RD-02 to RD-06: the bar.
   "rd-02": () => rdPhone(),
   "rd-03": () => rdPhone({ bm: true }),
   "rd-04": () => rdPhone({ bars: "down", bm: true }),
@@ -316,7 +316,7 @@ export const P_FRAMES = {
   "rd-45": () => rdPhone({ rmode: "gloss", open: "aa", body: text({ rmode: "gloss" }), over: `<div class="dlg-scrim rx-scrim" data-close></div><div class="sheet rx-sheet rx-aa-s" role="dialog" aria-modal="true" aria-label="Reading controls"><button type="button" class="grab rx-grab" aria-label="Close"></button>${aa({ rmode: "gloss" })}</div>` }),
   "rd-45b": () => P_FRAMES["rd-45"]().replace("rx-aa-s\"", "rx-aa-s\" data-down"),
   "rd-46": () => rdPhone({ mode: "scroll", open: "aa", over: `<div class="dlg-scrim rx-scrim" data-close></div><div class="sheet rx-sheet rx-aa-s" role="dialog" aria-modal="true" aria-label="Reading controls"><button type="button" class="grab rx-grab" aria-label="Close"></button>${aa({ mode: "scroll", rmode: "read" })}</div>` }),
-  // RD-48: the "…" menu, a popover on every width (C3).
+  // RD-48: the "…" menu, a popover on every width.
   "rd-48": () => rdPhone({ open: "more", over: pop(moreMenu()) }),
   // RD-57: the end of a story.
   "rd-57": () => rdPhone({ bars: "down", ft: { page: 7, of: 7, left: "", ticks: [] }, body: `<p lang="nl">Die avond stond de koe weer in de wei. Ze at gras en keek naar de toren, alsof er niets was gebeurd.</p>${END()}` }),
@@ -324,7 +324,7 @@ export const P_FRAMES = {
   "rd-57c": () => rdPhone({ bars: "down", ft: { page: 7, of: 7, left: "", ticks: [] }, body: `${LAST}${END("level")}` }),
 };
 
-/* ---------- The word card in place (G16, G17, C5, decision 37) ---------- */
+/* ---------- The word card in place ---------- */
 const UT = (w = "woont", lift = false) => `<h2 lang="nl">Een dag in Utrecht</h2><p lang="nl">Ik bel mijn zus op. Ze ${w} in Utrecht, een mooie stad met veel <u>grachten</u>.</p><p lang="nl">Vandaag staat zij vroeg op omdat de <u>trein</u> om acht uur <u>vertrekt</u>. Ze neemt een boek mee, want de <u>reis</u> duurt lang.</p>${lift ? `<p lang="nl">In de trein leest ze haar boek. Bij Amersfoort kijkt ze naar buiten.</p>` : ""}`;
 const woont = (on = true) => `<button type="button" class="rd-w"${on ? " data-sel" : ""}>woont</button>`;
 const utrecht = (o = {}) => rdPhone({ title: "Een dag in Utrecht", ft: { page: 1, of: 1, left: "1 min left", ticks: [] }, ...o });
@@ -332,9 +332,9 @@ Object.assign(P_FRAMES, {
   // RD-50: a hold on "grachten" with the card at its peek (1), then the card closes and the word is selected (2).
   "rd-50a": () => utrecht({ bars: "down", body: UT(woont()).replace("<u>grachten</u>", `<span class="rx-hold" style="--p:0.6"><u>grachten</u></span>`), over: `</div>${wordCard("wonen", { snap: "peek", st: "learning" })}<div hidden>` }),
   "rd-50b": () => utrecht({ bars: "down", body: UT(woont(false)).replace("<p lang=\"nl\">Ik bel", `<div class="rx-pp">${selBar({ at: "below", line: 1 }).replace("<!--/pop-->", "")}<p lang="nl">Ik bel`).replace("grachten</u>.</p>", "grachten</u>.</p></div>").replace("<u>grachten</u>", sel("<u>grachten</u>")) }),
-  // RD-52: "Grammar in this sentence" on the card (G17): the frequent topics last, muted.
+  // RD-52: "Grammar in this sentence" on the card: the frequent topics last, muted.
   "rd-52": () => utrecht({ bars: "down", body: UT(woont()), over: `</div><div class="rx-g17">${wordCard("wonen", { snap: "full", tab: "sentence", st: "learning", freq: true })}</div><div hidden>` }),
-  // RD-58: Scroll, the card at its peek, the tapped word lifted above it with scrollBy (C5).
+  // RD-58: Scroll, the card at its peek, the tapped word lifted above it with scrollBy.
   "rd-58": () => utrecht({ mode: "scroll", bars: "down", ft: {}, body: `<p lang="nl">In de trein naar Utrecht zit een man met een grote hond. De hond kijkt naar buiten.</p>` + UT(`<button type="button" class="rd-w" data-sel>woont</button>`, true).replace('<h2 lang="nl">Een dag in Utrecht</h2>', ""), over: `</div>${wordCard("wonen", { snap: "peek", st: "learning" })}<div hidden>` }),
 });
 // RD-56: Esc and Back, three stills: the card over Show grammar, then each Esc or Back.
@@ -346,7 +346,7 @@ const ESC = (n) => {
 for (let n = 0; n < 3; n++) P_FRAMES[`rd-56-${n + 1}`] = () => ESC(n);
 
 /* ---------- The computer frames ---------- */
-// The reader's bar on a computer (C1): the sidebar toggle, Contents, back with the title; the mode
+// The reader's bar on a computer: the sidebar toggle, Contents, back with the title; the mode
 // segment, Focus mode, Aa, ⋯ and the bookmark at the far right.
 // tight (1024): the title stays and gives way first (…), before the four modes, as 0.4.7's bar
 // does at every computer width (reader.css at origin/main: .rbar-title, flex 1 1 0, ellipsis).
@@ -355,21 +355,21 @@ function barDesk({ bm = false, rmode = "read", open = "", title = "De koe op de 
   const modes = `<span class="tabs rx-seg rx-modes" role="radiogroup" aria-label="Reading mode">${Object.entries(MODES).map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === rmode}">${l}</button>`).join("")}</span>`;
   return `<header class="rx-bar rx-bar--desk" role="toolbar" aria-label="Reader">${ib("panel-left", "Collapse the sidebar")}${ib("table-of-contents", "Contents", on("contents"))}<a class="rx-back rx-back--desk" data-go="library" data-dir="back"><span aria-hidden="true">‹</span> Library</a><span class="rx-tt rx-tt--desk${tight ? " rx-tt--give" : ""}" lang="nl" dir="auto">${title}</span><span class="rx-kn">92% known</span><span class="rx-sp"></span>${modes}${ib("maximize-2", "Focus mode")}<button type="button" class="rx-ib rx-aa" aria-label="Reading controls"${on("aa")}>Aa</button>${ib("ellipsis", "More reading options", ` aria-haspopup="true"${on("more")}`)}${rib(bm)}</header>`;
 }
-// Book on a computer: two pages side by side while each stays 300 px wide (C12), in a ruled frame.
+// Book on a computer: two pages side by side while each stays 300 px wide, in a ruled frame.
 const MORE_L = `<p lang="nl">Buiten viel de regen op de daken. In de kroeg werd het warm en druk, en iedereen had een idee.</p>`;
 const MORE_R = `<p lang="nl">„Kom maar”, riep de bakker zacht. Hij hield een groot stuk brood omhoog.</p><p lang="nl">De koe deed een stap naar voren. De kinderen hielden hun adem in.</p>`;
 const PAGE_L = () => `<h3 class="rx-h" lang="nl">${P.h1}</h3><p lang="nl">${P.p1}</p><p lang="nl">${P.p2}</p><p lang="nl">${P.p3}</p>${MORE_L}`;
 const PAGE_R = () => `<h3 class="rx-h" lang="nl">${P.h2}</h3><p lang="nl">${P.p4}</p><p lang="nl">${P.p5}</p><p lang="nl">Toen de koe het brood rook, draaide ze langzaam haar kop naar het plein.</p>${MORE_R}`;
 function rdDesk(o = {}) {
   const { mode = "book", bars = "up", bm = false, rmode = "read", contents = "", card = "", L, R, scroll, ft = {}, over = "", spread = true, open = "", tight = false } = o;
-  // Focus mode keeps the scrub line and the place, as 0.4.7 does (N7).
+  // Focus mode keeps the scrub line and the place, as 0.4.7 does.
   const top = bars === "focus" ? FOCUS : bars === "up" ? barDesk({ bm, rmode, open, tight }) : `<div class="rd-top rx-down rx-down--desk"><span class="rd-left"><span class="rd-title" lang="nl">De koe op de toren</span></span><span class="rd-float"><button type="button" class="rd-more" aria-label="More reading options">${icon("ellipsis", 18)}</button>${rib(bm)}</span></div>`;
   const textEl = mode === "book"
     ? `<div class="rx-book${spread ? "" : " rx-book--one"}"><div class="rx-pg">${L ?? PAGE_L()}</div>${spread ? `<div class="rx-pg">${R ?? PAGE_R()}</div>` : ""}</div>`
     : `<div class="rx-scroll">${scroll ?? `${text({})}<p lang="nl">Toen de koe het brood rook, draaide ze langzaam haar kop naar het plein.</p>`}</div>`;
   const f = mode === "book" ? foot({ mode, bars: bars === "focus" ? "up" : bars, page: 4, of: 7, ticks: [2, 4], ...ft }) : foot({ mode });
   // Only .rx-main, the text and its foot, takes a reading theme. The word panel, the Contents
-  // column and the popovers keep the app's theme (open point 3, I1).
+  // column and the popovers keep the app's theme.
   return `<div class="rx-dw${o.narrow ? " rx-dw--narrow" : ""}${tight ? " rx-dw--tight" : ""}"><div class="rd rx rx--desk" data-mode="${mode}" data-rmode="${rmode}" data-bars="${bars}">${top}<div class="rx-cols">${contents ? `<aside class="rx-col" aria-label="Contents">${contents}</aside>` : ""}<div class="rx-main">${textEl}${f}</div>${over}</div></div>${card ? `<aside class="rx-wp">${card}</aside>` : ""}</div>`;
 }
 // build.mjs puts each in T.desk("library", …) with these options.

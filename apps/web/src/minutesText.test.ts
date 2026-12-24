@@ -18,7 +18,6 @@ describe("the line under Minutes a day", () => {
     );
   });
 
-  // The numbers of spec 4.10 and decision 233.
   it("every cell of the table", () => {
     const cells = (["zero", "A2", "B1"] as const).flatMap((s) =>
       MINUTES.map(

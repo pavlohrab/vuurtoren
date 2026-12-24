@@ -902,7 +902,7 @@ for (const colorScheme of ["light", "dark"] as const)
     };
     const right = await fill("A right answer");
     expect([right.fill, right.text]).toEqual([right.green, right.paper]);
-    // Decision 243: the sheet is light green too. A muted line is added, since a sheet may hold one.
+    // The sheet is light green too. A muted line is added, since a sheet may hold one.
     const sheet = await page.locator(".k-result").evaluate(SHEET_COLORS);
     expect(sheet.own).toEqual(sheet.green);
     for (const ratio of sheet.texts) expect(ratio).toBeGreaterThanOrEqual(4.5);
@@ -914,8 +914,8 @@ for (const colorScheme of ["light", "dark"] as const)
   });
 
 /**
- * In the page: the sheet's own colors, the ones of decision 243 and the plain ones, the contrast
- * of each of its texts, and of its button against the sheet.
+ * In the page: the sheet's own colors, the ones after a right answer and the plain ones, the
+ * contrast of each of its texts, and of its button against the sheet.
  */
 function SHEET_COLORS(sheet: Element) {
   const muted = sheet.querySelector(".k-result-text")!.appendChild(document.createElement("p"));

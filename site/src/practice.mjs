@@ -1,4 +1,4 @@
-// The Practice part of Desktop and Phone (decision 219): the app's own exercises, as a computer or a phone shows them.
+// The Practice part of Desktop and Phone: the app's own exercises, as a computer or a phone shows them.
 import * as A from "./app/screens.mjs";
 import { desk, still } from "./app/screens2.mjs";
 import { fill, inert, order, phone } from "./parts.mjs";

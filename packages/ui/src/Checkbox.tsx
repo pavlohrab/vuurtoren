@@ -10,7 +10,7 @@ export interface CheckboxProps {
   children?: ReactNode;
 }
 
-/** A real checkbox in our own drawing (element 16). */
+/** A real checkbox in our own drawing. */
 export function Checkbox({ checked, onCheckedChange, disabled, children }: CheckboxProps) {
   const box = (
     <span className="k-check-box">

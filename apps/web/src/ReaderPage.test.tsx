@@ -402,7 +402,7 @@ describe("the reader bar and word panel", () => {
       expect.stringMatching(/^\d+% of this text known$/),
     );
     expect(screen.getByRole("tablist", { name: "Reading mode" })).toBeInTheDocument();
-    // The bar's own title is the page's h1 while the text is open (review of task 2.4).
+    // The bar's own title is the page's h1 while the text is open.
     expect(screen.getByRole("heading", { level: 1, name: "Een dag in Utrecht" })).toHaveClass(
       "rbar-title",
     );

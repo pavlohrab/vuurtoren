@@ -1,7 +1,7 @@
 import { parseRef } from "./refs.js";
 import type { DayPlan, DoneFacts, ItemRef, StepKind } from "./types.js";
 
-/** Done rules of spec 5.5, read against the facts of the plan's window. */
+/** When an item is done, read against the facts of the plan's window. */
 export function isDone(r: ItemRef, facts: DoneFacts): boolean {
   const p = parseRef(r);
   switch (p.type) {

@@ -1,6 +1,6 @@
-/* Stage C, area 4: the reader (reader.mjs). 0.4.7's reader restyled in the mock's look: square,
+/* the reader (reader.mjs). 0.4.7's reader restyled in the mock's look: square,
    ruled in --line-strong and --tower, Inter for the controls, Literata 19 / 1.7 for the text.
-   The five highlight colors live on the reading surface only (C9). */
+   The five highlight colors live on the reading surface only. */
 
 /* ---------- Highlight colors and reading themes (styles.css, readingThemes.ts at origin/main) ---------- */
 .rd { --hl-yellow: #f4e28b; --hl-green: #c4e0b4; --hl-blue: #c9dcea; --hl-pink: #f4ced8; --hl-purple: #dcd3f4; }
@@ -15,7 +15,7 @@
 [data-rtheme="night"] { color-scheme: dark; --bg: #0f0e0d; --sheet: #161412; --surface: #161412; --surface-2: #1d1a17; --ink: #c9c0b3; --ink-muted: #8d8478; --line: #27231f; --line-strong: #35302a; --accent: #c49558; --accent-ink: #15100b; --accent-soft: #2a2117; --tower: #a89580; --known: #88aa85; --learn: #cf8b6a; --learn-soft: #2f2019;
   --hl-yellow: #4f4622; --hl-green: #38472c; --hl-blue: #2b3946; --hl-pink: #583541; --hl-purple: #544671; }
 
-/* ---------- The paper (coordinator ruling, 21 Dec): the shipped reader's page, --bg with the
+/* ---------- The paper: the shipped reader's page, --bg with the
    matte grain of reader.css (paper-grain.png, a 256 px tile; the night grain in dark and Night). ---------- */
 .rd { --grain: url("img/paper-grain.webp"); }
 :root[data-theme="dark"] .rd, [data-rtheme="night"] { --grain: url("img/paper-grain-night.webp"); }
@@ -44,7 +44,7 @@
 .app--phone:has(.rx[data-w360]) { width: 360px; }
 .rx[data-mode="scroll"] .rx-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
 
-/* ---------- The bar, bars up (M9, C1) ---------- */
+/* ---------- The bar, bars up ---------- */
 .rx-bar { flex: none; display: flex; align-items: center; gap: 0; min-height: 52px; padding: 4px 6px 4px 2px; border-bottom: 1px solid var(--hairline); background: transparent; position: relative; z-index: 6; }
 .rx-ib { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ink-muted); font: inherit; cursor: pointer; }
 .rx-ib[data-open], .rx-mode[data-open] { color: var(--ink); background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -57,7 +57,7 @@
 .rx-mode .m-ic { color: var(--ink-muted); }
 .rx-rib { flex: none; width: 44px; height: 44px; margin-left: 2px; }
 .rx-rib[data-on] path, .rd-rib[data-on] path { fill: var(--accent); stroke: var(--accent); }
-/* Bars down: ⋯ and the bookmark keep the bar's x and y (F18): the same row height and right
+/* Bars down: ⋯ and the bookmark keep the bar's x and y: the same row height and right
    padding, the bookmark in a 44 px box, ⋯ centered in 44 px. */
 .rx-down { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 4px 6px 4px 22px; border-bottom: 1px solid transparent; position: relative; z-index: 6; }
 .rx-down .rd-float { margin-right: 0; gap: 0; }
@@ -108,7 +108,7 @@
 .rx-pw { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
 .rx p[data-fade], .rx .rx-h[data-fade] { opacity: 0.28; }
 
-/* ---------- Popovers: the bars, ⋯ and the picker (element 18, C13) ---------- */
+/* ---------- Popovers: the bars, ⋯ and the picker ---------- */
 .rx-pop { position: absolute; z-index: 20; left: -6px; right: -6px; max-width: 360px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop); font: 400 15px/1.4 var(--font-ui); color: var(--ink); }
 .rx-sws { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); }
 .rx-swb { height: 44px; display: grid; place-items: center; border: 0; background: none; padding: 0; cursor: pointer; }
@@ -140,7 +140,7 @@
 /* The keyboard of a phone (as the lesson's, lesson.css). */
 .rx-kb { --kbd-h: 262px; position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; }
 
-/* The toast in the reader (element 17, C11): 16 px above the bottom edge, above the page bar. */
+/* The toast in the reader: 16 px above the bottom edge, above the page bar. */
 .rx-toast { position: absolute; z-index: 30; left: 16px; right: 16px; bottom: calc(16px + 30px); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 6px 14px; background: color-mix(in srgb, var(--surface) 96%, var(--ink)); border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop); font: 400 16px/1.4 var(--font-ui); color: var(--ink); }
 .rx-toast .k-btn { color: var(--accent); min-height: 44px; padding-inline: 12px; }
 
@@ -206,7 +206,7 @@
 .rx-tr { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 44px; padding: 10px 14px; border: 0; background: none; font: 400 15px/1.35 var(--font-ui); color: var(--ink); text-align: left; cursor: pointer; }
 .rx-tr[data-freq] span:first-child { color: var(--ink-muted); }
 
-/* The Show grammar chip (decision 36): one ruled row under the bar, 44 px targets. */
+/* The Show grammar chip: one ruled row under the bar, 44 px targets. */
 /* It floats over the top of the text, as 0.4.7's does, so the text and Book's pages never move. */
 .rx-chip { display: flex; align-items: center; position: absolute; top: 60px; left: 16px; right: 16px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow-pop); z-index: 7; }
 .rx[data-bars="focus"] .rx-chip { top: 50px; }
@@ -214,12 +214,12 @@
 .rx-cn { flex: 1 0 auto; font: 400 14px/1 var(--font-ui); color: var(--ink-muted); font-variant-numeric: tabular-nums; padding-right: 4px; }
 .rx-chip .rx-ib { color: var(--ink); }
 
-/* Focus mode (G13). */
+/* Focus mode. */
 .rx-focus { flex: none; display: flex; justify-content: end; gap: 8px; padding: 10px 16px 0; position: relative; z-index: 6; }
 .rx-q { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--sheet) 70%, transparent); font: 400 12px/1 var(--font-ui); color: var(--ink); opacity: 0.6; text-decoration: none; position: relative; }
 .rx-q::before { content: ""; position: absolute; inset: -6px 0; }
 
-/* The Aa sheet and panel (section 3, M12). */
+/* The Aa sheet and panel. */
 .rx-aa-s { overflow: hidden; padding: 0 16px 20px; max-height: calc(100% - 56px); display: block; }
 .rx-aa-s[data-down] > .rx-as:first-of-type { margin-top: -520px; }
 .rx-aa-s[data-down] > .rx-grab { position: relative; z-index: 1; background: var(--sheet); }
@@ -246,7 +246,7 @@
 .rx-dots i[data-on] { background: var(--accent); }
 .rd .rx-ah { margin-top: 6px; }
 
-/* The end of a story (R16, T27). */
+/* The end of a story. */
 .rx-end { display: grid; justify-items: center; gap: 12px; margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--hairline); text-align: center; }
 .rx-mark { stroke: var(--known); }
 .rd .rx-endt { font: 600 17px/1.35 var(--font-display); color: var(--ink); max-width: 28ch; }
@@ -296,7 +296,7 @@
 .rx--desk .rx-pop.rx-menu { top: 0; right: 24px; }
 .rx-aa-p { width: 380px !important; max-width: 380px; padding: 4px 16px 12px; max-height: calc(100% - 16px); overflow: hidden; }
 .rx-more-p { width: 300px !important; }
-/* Scroll's margin marks (G3): a bookmark at the text's right edge, as 0.4.7 draws it; with the mouse
+/* Scroll's margin marks: a bookmark at the text's right edge, as 0.4.7 draws it; with the mouse
    over it, × beside it removes it. */
 .rx-mm { position: absolute; right: -32px; top: 6px; display: flex; align-items: center; }
 .rx-mmr svg { display: block; width: 12px; height: 20px; }

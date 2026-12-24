@@ -1154,7 +1154,6 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  // The line "Today · 4 cards" went with the CARDS box (row W5): the row Review says the number.
   it("counts its cards in the row Review on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });

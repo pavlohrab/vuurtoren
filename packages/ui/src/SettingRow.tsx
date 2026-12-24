@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /**
- * A label, its control and a line under both (element 16). With `htmlFor` the label names the
+ * A label, its control and a line under both. With `htmlFor` the label names the
  * control and a tap anywhere on the row reaches it; the line's id is `<htmlFor>-line`, for the
  * control's `aria-describedby`.
  */

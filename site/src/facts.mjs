@@ -8,7 +8,7 @@ import { book, B } from "./app/screens.mjs";
 export const TODAY = { left: 40, cards: 32 },
   SYNC = "2 minutes ago";
 // Today's story and the news: title, words, how much they know, cover, and where the news is from. They are the real ones
-// of DAY, published on data.vuurtoren.app and copied from .plan/notes/translations/news-cache/2026-12-14.json: the A2 story
+// of DAY, as published on data.vuurtoren.app: the A2 story
 // and the first news text, each with its first sentences. The covers are the ones the app gives them (coverArtwork.ts).
 // How much this person knows is made up, as everything about them.
 export const DAY = ["2026-12-14", "14 December 2026"];

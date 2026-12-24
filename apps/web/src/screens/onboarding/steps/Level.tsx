@@ -35,7 +35,7 @@ export function Level({
   canCheck,
   onMarking,
 }: StepProps & {
-  /** Not with words in Anki: their reviews show what you know (decision 11). */
+  /** Not with words in Anki: their reviews show what you know. */
   canCheck: boolean;
   /** The words of the check are being saved: the common words are added after them. */
   onMarking: (saved: Promise<unknown>) => void;

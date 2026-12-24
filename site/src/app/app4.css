@@ -51,7 +51,7 @@
 /* The sparks of a right answer: round, 5 px. */
 .spark { width: 5px; height: 5px; border-radius: 50%; }
 
-/* The speaker while it speaks: a ring leaves it (G6), so the button itself does not repaint. */
+/* The speaker while it speaks: a ring leaves it, so the button itself does not repaint. */
 .d-play i { content: ""; position: absolute; inset: -1.5px; border: 1.5px solid var(--accent); border-radius: inherit; opacity: 0; pointer-events: none; }
 .d-play { position: relative; display: inline-block; }
 :root[data-rm] .c-tick path { transition-duration: 200ms !important; transition-delay: 0s !important; }
@@ -73,10 +73,10 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .tw-bar > * { width: 100%; }
 .tw-bar .set-r .meta { white-space: nowrap; }
 
-/* ---------- Round M-a (review 5): Today and the lesson ---------- */
+/* ---------- Round M-a: Today and the lesson ---------- */
 
 /* The lesson card: the button row holds only the button, and the day's count is always the last
-   row, 44 px tall and 12 px under it (1.1). On a done day the line takes one line and the hint
+   row, 44 px tall and 12 px under it. On a done day the line takes one line and the hint
    under Learn 10 more new words takes the other, so the card keeps its height. */
 .lc-line { text-wrap: pretty; }
 .lc-count { margin-top: 12px; }
@@ -87,11 +87,11 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .app--phone .plate-txt { min-height: 0; }
 .app--phone .plate-txt .lc-line--one { min-height: 1lh; margin-bottom: -6px !important; }
 /* Continue and the filled Continue share one 44 px box, so the day's end changes only color and
-   words (M14). */
+   words. */
 .cr .cr-go, .app--desk .cr .cr-go { height: 44px; min-height: 44px; margin-top: auto; }
 
 /* The task line sits at one height on every kind: 228 px from the frame top on a phone, and the
-   content grows down toward the pinned button (1.2). The A2 check's reading passage stays
+   content grows down toward the pinned button. The A2 check's reading passage stays
    centered; the exam's passage sits above its task. */
 .ls-body { justify-content: flex-start; padding-top: 164px; }
 .app--bare .ls-body { padding-top: 144px; }
@@ -100,12 +100,12 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .ls-task:focus { outline: none; }
 .ls-task:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
-/* A wrong answer is named: a × where the tick sits on a right one, and "Not quite" first (1.4). */
+/* A wrong answer is named: a × where the tick sits on a right one, and "Not quite" first. */
 .c-x { display: none; margin-left: auto; color: var(--danger); }
 .choice[data-s="wrong"] .c-x { display: flex; }
 .fb[data-fb="wrong"] .fb-x { margin-top: 4px !important; }
 
-/* Where you met it, after every answer that has a sentence to show (1.3). It sits on
+/* Where you met it, after every answer that has a sentence to show. It sits on
    --surface-2, so it is --ink at 13 px, with the Dutch in Literata. */
 .fb-met { margin-top: 8px !important; font-size: 13px; line-height: 1.45; color: var(--ink); }
 .fb-met[hidden] { display: none; }
@@ -117,7 +117,7 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .app--bare .fb--still { border: 0; }
 
 /* Before the first word counts, the words goal says how many are started, on its own line under
-   the number on a phone (L11). The labels stay on one line across the row. */
+   the number on a phone. The labels stay on one line across the row. */
 .rg-more { font-weight: 400; }
 .app--phone .rg-sep { display: none; }
 .app--phone .rg-more { display: block; }
@@ -138,7 +138,7 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .rv-card .ls-word { font-size: 28px; }
 .rv-card .ls-word--long { font-size: 22px; }
 
-/* Reduced motion: every sheet fades in and out in 150 ms where it rests, and nothing moves (M10). */
+/* Reduced motion: every sheet fades in and out in 150 ms where it rests, and nothing moves. */
 :root[data-rm] .more, :root[data-rm] .app[data-more] .more, :root[data-rm] .fb, :root[data-rm] .fb[data-on] { transform: none; }
 :root[data-rm] .more, :root[data-rm] .fb { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out), visibility 0s var(--dur-fast) !important; }
 :root[data-rm] .app[data-more] .more, :root[data-rm] .fb[data-on] { opacity: 1; transition: opacity var(--dur-fast) var(--ease-out), visibility 0s !important; }
@@ -149,27 +149,27 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wk, .route-row, .cal > span { position: relative; }
 /* An empty page, a page with nothing to do and an error page share one look: the page head, one
-   sentence in Inter 16 --ink, then the filled action. No box, no icon, no red rule (1.8). */
+   sentence in Inter 16 --ink, then the filled action. No box, no icon, no red rule. */
 .lone { margin: 0 0 16px !important; max-width: 40ch; font-size: 16px; color: var(--ink); text-wrap: pretty; }
-/* The menu in a page head: an unboxed 44 px "···" in --ink-muted (1.7). */
+/* The menu in a page head: an unboxed 44 px "···" in --ink-muted. */
 .ph-more { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px -6px 0; color: var(--ink-muted); flex: none; }
 .ph-more:hover { color: var(--ink); }
-/* The route row's numbers are Inter 16 / 600 with their nouns; Progress keeps the inline number (V11, T31). */
+/* The route row's numbers are Inter 16 / 600 with their nouns; Progress keeps the inline number. */
 .route-goals { font-size: 16px; grid-template-columns: auto auto auto 16px; justify-content: space-between; }
 .route-goals > span { min-width: 0; }
-/* Under the Words goal on Progress: what is left, and a lesson for it (L4). */
+/* Under the Words goal on Progress: what is left, and a lesson for it. */
 .goal-next { margin: 14px 0 0 !important; font-size: 13px; color: var(--ink); }
 .goal-next + .k-link { margin-top: 2px; }
-/* Chart axes keep one line each (E21). */
+/* Chart axes keep one line each. */
 .chart-x span { white-space: nowrap; }
-/* On computer Words the goal's label sits on its own line, and its number never breaks (V21). */
+/* On computer Words the goal's label sits on its own line, and its number never breaks. */
 .lvl--desk .lvl-l { display: grid; gap: 4px; justify-content: start; }
 .lvl--desk .lvl-l b { white-space: nowrap; }
-/* On computer Today, Optional's three covers stay in one row at 112 px (V21). */
+/* On computer Today, Optional's three covers stay in one row at 112 px. */
 .app--desk .dk-today .shelf { flex-wrap: nowrap; gap: 12px; }
 .app--desk .dk-today .book { width: 112px; }
-/* A slider as element 16 has it: a 4 px track, a 20 px round --sheet knob with a 1.5 px --ink-muted
-   edge, so it no longer reads as a progress bar (V13). */
+/* A slider: a 4 px track, a 20 px round --sheet knob with a 1.5 px --ink-muted
+   edge, so it no longer reads as a progress bar. */
 .slider { position: relative; display: inline-flex; align-items: center; height: 24px; }
 .slider .bar { flex: 1; }
 .slider-th { position: absolute; top: 2px; left: calc(var(--f) * 100% - 10px); width: 20px; height: 20px; border-radius: 50%; background: var(--sheet); border: 1.5px solid var(--ink-muted); box-shadow: 0 1px 2px rgb(0 0 0 / 0.16); }

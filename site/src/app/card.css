@@ -57,7 +57,7 @@
 .wc[data-snap="peek"]:not([data-live]) .wc-track { display: block; transform: none; }
 .wc[data-snap="peek"]:not([data-live]) .wc-body { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .wc[data-snap="peek"]:not([data-live]) .wc-pane { overflow: visible; padding-bottom: 16px; }
-/* At the peek the meaning keeps to 2 lines and the sentence to 3, so the peek keeps one height (1.14). */
+/* At the peek the meaning keeps to 2 lines and the sentence to 3, so the peek keeps one height. */
 .wc[data-snap="peek"]:not([data-live]) :is(.wc-mean, .wc-sent > .wc-nl) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .wc[data-snap="peek"]:not([data-live]) .wc-sent > .wc-nl { -webkit-line-clamp: 3; }
 .wc[data-snap="full"]:not([data-live]) .wc-details { display: none; }
@@ -143,7 +143,7 @@
 .wc-btn { flex: 1 1 9rem; display: inline-flex !important; align-items: center; justify-content: center; min-height: 48px; padding: 6px 16px !important; font-weight: 600; line-height: 1.25; border: 1.5px solid var(--ink) !important; text-align: center !important; }
 .wc-btn--p { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-ink); }
 .wc-btn--fit { flex: none; }
-/* The deck line is one line; a long deck name ends in an ellipsis (1.13). */
+/* The deck line is one line; a long deck name ends in an ellipsis. */
 .wc-deck { display: flex !important; width: 100%; align-items: center; justify-content: flex-start; gap: 4px; min-height: 32px; margin-top: 8px; }
 .wc-deck > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wc-deck svg { flex: none; margin-left: auto; }
@@ -173,6 +173,6 @@
 .wc--side .wc-foot { padding: 12px 0 0; }
 .wc--side .wc-details { display: none !important; }
 .wc--side, .wc--side :is(.wc-pane, .wc-foot) { background: var(--bg); }
-/* The panel's height is set by .wd-card in app5.css (V14). */
+/* The panel's height is set by .wd-card in app5.css. */
 
 :root[data-rm] .wc-rule, :root[data-rm] [data-saved]::after { transition-duration: 0s !important; }

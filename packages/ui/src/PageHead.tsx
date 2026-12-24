@@ -19,7 +19,7 @@ export interface PageHeadProps {
 /** The smallest a title gets, as a part of its size. A word that needs less is broken. */
 const SMALLEST = 0.6;
 
-/** The head every page starts with (element 3). */
+/** The head every page starts with. */
 export function PageHead({ title, line, action, back, focusOnOpen = true }: PageHeadProps) {
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {

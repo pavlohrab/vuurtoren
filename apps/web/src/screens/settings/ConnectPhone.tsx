@@ -94,7 +94,7 @@ export function ConnectPhone({
       setShown((s) => (s ? { ...s, ...fresh } : s));
     },
   });
-  // Linux with firewalld keeps the phone out unless the port is open (Pavlo's case): ask, and
+  // Linux with firewalld keeps the phone out unless the port is open: ask, and
   // offer to open it.
   const firewall = useQuery({
     queryKey: ["lan-firewall", shown?.at.port],

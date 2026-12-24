@@ -1,6 +1,5 @@
 /**
- * The coast of the map, worked out once from the mock's `coastMap` (.plan/html/img/map/src/art.mjs)
- * at 380 wide. Natural Earth 1:10m, public domain. Only CoastMap reads it.
+ * The coast of the map, worked out once from the mock's `coastMap` at 380 wide. Natural Earth 1:10m, public domain. Only CoastMap reads it.
  */
 export const WIDTH = 380;
 export const HEIGHT = 433;

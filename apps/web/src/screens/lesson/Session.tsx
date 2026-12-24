@@ -207,7 +207,7 @@ export function Session({
   useBackClose(true, leave);
 
   /**
-   * "Another example" (VAR, Pavlo's variety wish): once per exercise, not for a second go or an
+   * "Another example": once per exercise, not for a second go or an
    * extra one itself.
    */
   const canAnother =

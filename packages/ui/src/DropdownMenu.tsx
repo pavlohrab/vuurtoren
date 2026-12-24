@@ -51,7 +51,7 @@ export function SwitchMark({ checked }: { checked: boolean }) {
 }
 
 /**
- * A short list of actions that opens from a button (element 18): arrow keys, Home, End, type to
+ * A short list of actions that opens from a button: arrow keys, Home, End, type to
  * find, Esc, and the focus back to the button. The page stays usable while it is open. A mouse
  * opens it as it presses down; a finger or a pen opens it as it taps, so a scroll that starts
  * on the button opens nothing.
