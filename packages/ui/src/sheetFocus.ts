@@ -31,6 +31,7 @@ const OVER_SCRIM = ".k-toast-viewport, .pwa-update";
  * browser work out the style of each word of the text again, in the middle of the movement. This
  * keeps the same without it: a screen reader finds nothing in `els`, the focus goes `back` out of
  * them, Tab is `tabFrom`'s and the scrim takes the presses. What lies over the scrim is inert.
+ * Only Ctrl+A and the browser's find still reach the covered text.
  */
 export function makeAway(els: Element[], back: () => void): () => void {
   const hidden = els.filter((el) => el.getAttribute("aria-hidden") !== "true");

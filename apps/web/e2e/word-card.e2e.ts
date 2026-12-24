@@ -203,6 +203,46 @@ test.describe("the word card on a phone", () => {
     await expect(sheet(page)).toHaveCount(0);
     await expect(word(page, "afspraak")).toBeFocused();
   });
+
+  test("at full a drag, the wheel and a tap on the scrim do not reach the text under it", async ({
+    page,
+  }) => {
+    await openFull(page);
+    // Another word in the strip over the card. It is hidden from a screen reader, so not by role.
+    const under = page.locator("[data-card-text] button", { hasText: /^afspraak$/ });
+    await under.evaluate((el) => {
+      const over = el.getBoundingClientRect().top - 12;
+      for (let box = el.parentElement; box; box = box.parentElement)
+        if (/auto|scroll/.test(getComputedStyle(box).overflowY))
+          return void (box.scrollTop += over);
+      window.scrollBy(0, over);
+    });
+    const at = (await under.boundingBox())!;
+    const [x, y]: Point = [at.x + at.width / 2, at.y + at.height / 2];
+    expect(y).toBeLessThan(40);
+    const stays = async () => {
+      await page.waitForTimeout(300);
+      expect((await under.boundingBox())!.y).toBeCloseTo(at.y, 0);
+      await expect(sheet(page)).toHaveAccessibleName("wonen");
+      await rests(page, "full");
+    };
+
+    await page.mouse.move(x, y);
+    await page.mouse.wheel(0, 300);
+    await stays();
+    const f = await finger(page);
+    await f.down([x, y]);
+    await f.to([x, y + 200]);
+    await f.up();
+    await stays();
+
+    // The tap closes the card, and the word under it opens none.
+    await page.touchscreen.tap(x, y);
+    await expect(sheet(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(sheet(page)).toHaveCount(0);
+    expect((await under.boundingBox())!.y).toBeCloseTo(at.y, 0);
+  });
 });
 
 test.describe("a long word", () => {
