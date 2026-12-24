@@ -213,6 +213,9 @@ describe("Undo through every answer", () => {
     await waitFor(() => expect(undoKnown).toHaveBeenCalled());
     await waitFor(() => expect(undoButton()).toBeDisabled());
     await act(() => wait(30));
+    // The page says so, and does not ask for another try.
+    expect(screen.getByText("Could not undo")).toBeVisible();
+    expect(screen.queryByText(/Try again/)).toBeNull();
     // The second came back, the first did not.
     expect(word()).toBe(words[1]);
     expect(left.at(-1)).toBe(total - 1);

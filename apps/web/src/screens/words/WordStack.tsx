@@ -316,7 +316,11 @@ export function WordStack({
     void inLine(async () => {
       try {
         // Its save failed: the card is back already. A word changed since stays as it is.
-        if (!g.saved || !(await takeBack(services, g.saved))) return;
+        if (!g.saved) return;
+        if (!(await takeBack(services, g.saved))) {
+          toast("Could not undo");
+          return;
+        }
         // The next answer goes by the word as it is again.
         qc.setQueryData(["inspect-word", key], g.before);
         void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
