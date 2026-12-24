@@ -60,6 +60,8 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
   let saved: LanguageProfile | null = null;
   const saveLanguageProfile = vi.fn(async (p: LanguageProfile) => {
     saved = p;
+    // The mock's own too: its Today goes by it.
+    await base.saveLanguageProfile(p);
   });
   const services: AppServices = {
     ...base,
@@ -72,6 +74,9 @@ function setup(patch: Partial<AppServices> = {}, path = "/") {
   return { services, history, saveLanguageProfile, user: userEvent.setup() };
 }
 
+/** What the last page says of Today. */
+const LESSON_TOO = "Today has your first lesson and your first story.";
+const STORY_ONLY = "Today has your first story.";
 /** What ends the first visit. */
 const LAST = "Open Today";
 const HOW_MUCH = "How much Dutch do you know?";
@@ -707,6 +712,19 @@ describe("the first visit, before its new order", () => {
   });
 });
 
+/** The mock's day for words in Vuurtoren, which has a lesson. */
+const aLesson: AppServices["today"] = async () => {
+  const base = createMockServices({ latencyMs: 0 });
+  await base.saveLanguageProfile(defaultProfile("nl"));
+  return base.today();
+};
+/** A day without a word or a grammar lesson. */
+const nothingToLearn: AppServices["today"] = async () => {
+  const view = (await aLesson())!;
+  const progress = { ...view.progress, total: 0, done: 0, finished: true };
+  return { ...view, progress, counting: false, next: null };
+};
+
 /** The whole first visit of a person without Anki, on a computer. */
 async function visit({
   level = "A1",
@@ -744,7 +762,7 @@ describe("the first visit in its new order", () => {
   });
 
   it("Not now adds no common word, and Today leads with the story", async () => {
-    const s = await visit({ common: "Not now" });
+    const s = await visit({ common: "Not now", today: nothingToLearn });
     expect(s.addStarterLevels).not.toHaveBeenCalled();
     expect(screen.getByText("Today has your first story.")).toBeVisible();
   });
@@ -1295,12 +1313,27 @@ describe("the steps of Task 15", () => {
       reviewsKnown: true,
       sources: [{ deck: "Dutch::Core 2k", wordField: "Front" }],
     });
-    const { user } = setup({ convertAnkiWords: convertAnkiWords as never, ankiConversion });
+    const { user } = setup({
+      convertAnkiWords: convertAnkiWords as never,
+      ankiConversion,
+      words: (async (q: { keys?: string[] }) =>
+        (q.keys ?? []).slice(0, 1200).map((key) => ({ key, state: "known" }))) as never,
+    });
     await user.click(await screen.findByRole("button", { name: "Keep my Anki cards" }));
     expect(
-      await screen.findByRole("heading", { name: /You know about|You start at A1/ }),
+      await screen.findByRole("heading", { name: "You know about 1,200 words" }),
     ).toBeVisible();
     expect(convertAnkiWords).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a lesson: words of 0.4.x, cards that moved in", aLesson, LESSON_TOO],
+    ["nothing to learn yet", nothingToLearn, STORY_ONLY],
+    ["words in Anki", async () => null, STORY_ONLY],
+  ])("the last page says what Today has: %s", async (_, today, line) => {
+    at({ step: "ready", usesAnki: false });
+    setup({ languageProfile: async () => defaultProfile("nl"), today });
+    expect(await screen.findByText(line)).toBeVisible();
   });
 
   it("the ticked words are saved as known, and the level follows", async () => {

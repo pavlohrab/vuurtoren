@@ -496,7 +496,7 @@ export function Welcome() {
               />
             ) : (
               <Ready
-                today={joinedData ? null : draft.words ? "lesson" : "story"}
+                joined={joinedData}
                 asksRecordings={phone && !joinedData}
                 busy={openToday.isPending}
                 error={openToday.error}

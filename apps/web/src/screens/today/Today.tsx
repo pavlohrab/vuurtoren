@@ -25,7 +25,7 @@ import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
 import { useWeekPostcard } from "./usePostcard.js";
 import { useRoute } from "./useRoute.js";
-import { useTodayView } from "./useTodayView.js";
+import { hasLesson, useTodayView } from "./useTodayView.js";
 import { useWeatherToday } from "./useWeather.js";
 import { WeatherNote } from "./WeatherNote.js";
 import "./today.css";
@@ -35,8 +35,7 @@ type SectionName = "TodayNotes" | CardName | "ContinueReading" | "MoveWords" | "
 
 function cardOf(view: TodayView | null): CardName {
   if (!view) return "SetupCard";
-  // A list that is still made can be empty for now, which is not a day with nothing to do.
-  if (view.next || view.counting) return "LessonPlate";
+  if (hasLesson(view)) return "LessonPlate";
   return view.progress.total > 0 ? "DoneCard" : "NothingToday";
 }
 

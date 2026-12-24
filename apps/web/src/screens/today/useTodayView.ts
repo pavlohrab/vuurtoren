@@ -16,6 +16,13 @@ const ORDER_MS = 400;
 const unsure = (view: TodayView) => view.next === null && !view.counting && !view.progress.finished;
 const isOpen = (view: TodayView | null | undefined) => !!view && (view.counting || unsure(view));
 
+/**
+ * The day has a lesson, or a list that is still made: it can be empty for now, which is not a day
+ * with nothing to do.
+ */
+export const hasLesson = (view: TodayView | null | undefined): boolean =>
+  !!view && (view.next !== null || view.counting);
+
 export function useTodayView() {
   const services = useServices();
   const qc = useQueryClient();
