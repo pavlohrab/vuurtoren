@@ -10,6 +10,7 @@ import { CAREFUL_DROPPED } from "../services/errors.js";
 import type { OcrReviewDoc } from "../services/ocrReview.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { installShare } from "../platform/share.js";
 import { dropDraft } from "./import/draft.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}) {
@@ -92,6 +93,10 @@ describe("the corrections of a scan", () => {
     expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
     expect(pdf.got).toEqual([]);
     // Another text can be added meanwhile, as before.
+    await user.upload(
+      await pdfField(),
+      new File(["%PDF"], "boek.pdf", { type: "application/pdf" }),
+    );
     expect(screen.getByRole("button", { name: "Add text" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Check this text" }));
     await screen.findByRole("heading", { name: "Check the text" });
@@ -340,4 +345,207 @@ describe("a story's topic, options and notes", () => {
       await waitFor(() => expect(screen.getByLabelText("Topic (optional)")).toHaveValue(""));
     },
   );
+});
+
+const pdfField = () => screen.findByLabelText("Choose a PDF or drop it here");
+const krant = () =>
+  new File(["%PDF"], "krant.pdf", { type: "application/pdf", lastModified: 1_700_000_000_000 });
+const stepOut = async (user: User) => {
+  await user.click(document.querySelector<HTMLElement>(".k-back")!);
+  await screen.findByRole("heading", { name: "Add text" });
+};
+
+describe("a file that waits for its check", () => {
+  it("has left the form, so one press can't add it again, and comes back on Cancel", async () => {
+    const pdf = scannedPdf();
+    const { user } = setup("/import?tab=pdf", { importText: pdf.importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "De krant");
+    await addPdf(user);
+    await stepOut(user);
+    expect(screen.queryByText("krant.pdf")).toBeNull();
+    expect(screen.getByText("Choose a PDF first.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
+    // Its title is not the next text's.
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: 'Cancel "De krant"' }));
+    expect(await screen.findByText("krant.pdf")).toBeVisible();
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue("De krant");
+    expect(pdf.importText).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not come back over what was typed or chosen meanwhile", async () => {
+    const pdf = scannedPdf();
+    const { user } = setup("/import?tab=pdf", { importText: pdf.importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "De krant");
+    await addPdf(user);
+    await stepOut(user);
+    await user.upload(
+      await pdfField(),
+      new File(["%PDF"], "boek.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: 'Cancel "De krant"' }));
+    await waitFor(() => expect(textImports.list()).toEqual([]));
+    expect(screen.getByText("boek.pdf")).toBeVisible();
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
+  });
+
+  it("stays open when another text is ready", async () => {
+    let finish!: (id: string) => void;
+    const importText = vi.fn<AppServices["importText"]>(async (input, _step, opts) => {
+      if (input.kind === "pdf") await opts?.review?.(doc());
+      return new Promise<string>((r) => (finish = r));
+    });
+    const { user, history } = setup("/import?tab=pdf", { importText });
+    await addPdf(user);
+    await stepOut(user);
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    await user.type(await screen.findByLabelText("Dutch text"), "Mijn tekst.");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await user.click(await screen.findByRole("button", { name: "Check this text" }));
+    await screen.findByRole("heading", { name: "Check the text" });
+    await act(async () => finish("t1"));
+    expect(await screen.findByText("It is in Library.")).toBeVisible();
+    expect(history.location.pathname).toBe("/import");
+    expect(screen.getByRole("heading", { name: "Check the text" })).toBeVisible();
+  });
+});
+
+describe("a failed save after the check", () => {
+  it("Add text with the same file goes on from the corrections, as Try again", async () => {
+    const importText = vi.fn<AppServices["importText"]>(async (_input, _step, opts) => {
+      if (importText.mock.calls.length > 1) return new Promise<string>(() => {});
+      const checked = await opts?.review?.(doc());
+      opts?.onChecked?.({ ...checked!, title: "De winkel" });
+      throw new Error("offline");
+    });
+    const { user } = setup("/import?tab=pdf", { importText });
+    await user.upload(await pdfField(), krant());
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await takeSuggestion(user);
+    await user.click(within(checkBar()).getByRole("button", { name: "Add text" }));
+    await screen.findByText("This text could not be added.");
+    await user.upload(await pdfField(), krant());
+    await user.type(screen.getByLabelText("Title (optional)"), "Nieuwe titel");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    expect(importText.mock.calls[1]![0]).toMatchObject({
+      checked: { text: "De verkoper gaf kaas.", title: "Nieuwe titel" },
+    });
+    expect(textImports.list()).toHaveLength(1);
+  });
+
+  it("two presses on Try again add it once", async () => {
+    const importText = vi.fn<AppServices["importText"]>(async () => {
+      if (importText.mock.calls.length > 1) return new Promise<string>(() => {});
+      throw new Error("offline");
+    });
+    const answers: (() => void)[] = [];
+    let asked = false;
+    const status = { available: true, provider: "Mistral" };
+    const { user } = setup("/import?tab=photo", {
+      importText,
+      // The server is slow to say whether careful mode is still there.
+      carefulStatus: () =>
+        asked ? new Promise((r) => answers.push(() => r(status))) : Promise.resolve(status),
+      readsPhotoPages: async () => true,
+    });
+    await user.click(await screen.findByRole("checkbox"));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    const again = await screen.findByRole("button", { name: "Try again" });
+    asked = true;
+    await user.dblClick(again);
+    await act(async () => answers.forEach((a) => a()));
+    await waitFor(() => expect(importText.mock.calls.length).toBeGreaterThan(1));
+    expect(importText).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a text or a link from outside", () => {
+  afterEach(() => delete window.VuurtorenShare);
+  const share = (raw: string) => {
+    let id = "";
+    // Android hands a share over once.
+    const waiting = [raw];
+    window.VuurtorenShare = { take: () => waiting.pop() ?? "" };
+    installShare((_s, given) => (id = given))();
+    return id;
+  };
+
+  it.each([
+    ["a shared link", "web", "https://b.nl/2", "Mijn tekst.", "https://b.nl/2"],
+    ["a shared text", "paste", "Gedeelde tekst.", "Gedeelde tekst.", "https://a.nl"],
+  ])("%s replaces only its own field", async (_what, tab, raw, content, url) => {
+    const typed = JSON.stringify({ title: "T", content: "Mijn tekst.", url: "https://a.nl" });
+    sessionStorage.setItem("vuurtoren-add-text", typed);
+    const { user } = setup(`/import?tab=${tab}&shared=${share(raw)}`);
+    await user.click(await screen.findByRole("tab", { name: "Paste" }));
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue(content);
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    expect(await screen.findByLabelText("Web address")).toHaveValue(url);
+    expect(JSON.parse(sessionStorage.getItem("vuurtoren-add-text")!)).toEqual({
+      title: "T",
+      content,
+      url,
+    });
+  });
+
+  it("a shared text changed by hand is not filled in again on the way back", async () => {
+    const { user, history } = setup(`/import?shared=${share("Gedeelde tekst.")}`);
+    const box = await screen.findByLabelText("Dutch text");
+    await waitFor(() => expect(box).toHaveValue("Gedeelde tekst."));
+    await user.type(box, " En meer.");
+    const { href } = history.location;
+    cleanup();
+    setup(href);
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("Gedeelde tekst. En meer.");
+  });
+});
+
+describe("the form in a second tab", () => {
+  /** What the browser tells the other tabs when this one runs `write`. */
+  const told = (write: () => void) => {
+    const set = vi.spyOn(Storage.prototype, "setItem");
+    write();
+    const events = set.mock.calls.map(
+      ([key, newValue]) => new StorageEvent("storage", { key, newValue }),
+    );
+    set.mockRestore();
+    return events;
+  };
+
+  it("lets go of a text that the first tab added, and keeps its link", async () => {
+    const mine = { title: "", content: "Mijn tekst.", url: "https://a.nl" };
+    const events = told(() => dropDraft({ kind: "paste", content: "Mijn tekst." }));
+    localStorage.setItem("vuurtoren-add-text", JSON.stringify(mine));
+    const { user } = setup("/import");
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("Mijn tekst.");
+    act(() => events.forEach((e) => window.dispatchEvent(e)));
+    expect(screen.getByLabelText("Dutch text")).toHaveValue("");
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl");
+  });
+});
+
+describe("a store that is full", () => {
+  it("does not bring an older version back once the text was added", async () => {
+    const slow = slowImport();
+    const { user, history } = setup("/import", { importText: slow.importText });
+    const box = await screen.findByLabelText("Dutch text");
+    await user.type(box, "Mijn tekst");
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("no", "QuotaExceededError");
+    });
+    await user.type(box, " is langer.");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await slow.finish("t1");
+    await waitFor(() => expect(history.location.pathname).toMatch(/read/));
+    full.mockRestore();
+    cleanup();
+    setup("/import");
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("");
+  });
 });

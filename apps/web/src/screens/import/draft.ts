@@ -50,6 +50,15 @@ type Typed = Pick<Draft, "title" | "content" | "url">;
 const KEPT = "vuurtoren-add-text";
 const STORES = [() => sessionStorage, () => localStorage];
 
+function held(store: () => Storage): string | null {
+  try {
+    return store().getItem(KEPT);
+  } catch {
+    // storage blocked: nothing kept
+    return null;
+  }
+}
+
 function readTyped(store: () => Storage): Typed | null {
   try {
     const v = JSON.parse(store().getItem(KEPT) ?? "null") as Record<string, unknown> | null;
@@ -63,16 +72,24 @@ function readTyped(store: () => Storage): Typed | null {
 }
 
 function writeTyped(store: () => Storage, { title, content, url }: Typed): void {
+  behind.delete(store);
   try {
     if (title || content || url)
       store().setItem(KEPT, JSON.stringify({ title, content, url } satisfies Typed));
     else store().removeItem(KEPT);
   } catch {
     // storage full or blocked: the form keeps it for this visit
+    behind.set(store, held(store));
   }
 }
 
+/** What was typed last, for a store that had no room for it and still holds an older version. */
+let typedLast: Typed = EMPTY;
+/** What such a store holds; once it holds something else, another tab wrote it. */
+const behind = new Map<() => Storage, string | null>();
+
 const keep = (typed: Typed) => {
+  typedLast = typed;
   for (const store of STORES) writeTyped(store, typed);
 };
 const typedBefore = () => readTyped(STORES[0]!) ?? readTyped(STORES[1]!);
@@ -90,14 +107,56 @@ function change(f: (d: Draft) => Draft): void {
 /** The story was written: its form is empty for the next one. */
 export const dropStory = () => change((d) => ({ ...d, story: null }));
 
-/** The text was added: nothing of it stays in the form, on the way back to it or in a store. */
-export function dropDraft(added: Added): void {
+/** Nothing of a text stays in the form, on the way back to it or in a store. */
+function takeOut(added: Added): void {
   change((d) => without(d, added));
   // Each store by itself: localStorage may hold what is typed in another open tab.
   for (const store of STORES) {
-    const typed = readTyped(store);
+    const typed = behind.get(store) === held(store) ? typedLast : readTyped(store);
     if (typed) writeTyped(store, without({ ...EMPTY, ...typed }, added));
   }
+  typedLast = without({ ...EMPTY, ...typedLast }, added);
+}
+
+/** Written and removed at once, so that other tabs hear which text was added. */
+const ADDED = `${KEPT}:added`;
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (e.key !== ADDED || !e.newValue) return;
+    try {
+      takeOut(JSON.parse(e.newValue) as Added);
+    } catch {
+      // not written by this app: nothing was added
+    }
+  });
+
+/** The text was added: it leaves the form, also in another tab that opened with the same text. */
+export function dropDraft(added: Added): void {
+  takeOut(added);
+  if (!("content" in added || "url" in added)) return;
+  try {
+    localStorage.setItem(ADDED, JSON.stringify(added));
+    localStorage.removeItem(ADDED);
+  } catch {
+    // storage full or blocked: the other tabs keep it
+  }
+}
+
+/** A photo or a PDF waits for its check: the form is free for another text. */
+export const lendDraft = (sent: ImportInput) => takeOut(sent);
+
+/**
+ * Its check was canceled: the file and its title are in the form again, unless another file was
+ * chosen or another text typed meanwhile.
+ */
+export function returnDraft(sent: ImportInput): void {
+  if (!("file" in sent)) return;
+  const field = sent.kind === "pdf" ? "pdfFile" : "imageFile";
+  change((d) => {
+    if (d[field]) return d;
+    const free = !d.title && !d.content && !d.url;
+    return { ...d, [field]: sent.file, ...(free && sent.title ? { title: sent.title } : {}) };
+  });
 }
 
 /**

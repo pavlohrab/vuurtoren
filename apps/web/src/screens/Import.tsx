@@ -31,7 +31,7 @@ import {
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
-import { dropDraft, dropStory, useDraft } from "./import/draft.js";
+import { dropDraft, dropStory, lendDraft, returnDraft, useDraft } from "./import/draft.js";
 import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
@@ -269,17 +269,18 @@ export function ImportScreen() {
   }
   // The field has it: out of the address, so a reload keeps what the person made of it.
   useEffect(() => {
-    if (search.url)
+    if (search.url || search.shared)
       void navigate({
         to: "/import",
         search: (now) => {
           const rest = { ...now };
           delete rest.url;
+          delete rest.shared;
           return rest;
         },
         replace: true,
       });
-  }, [search.url, navigate]);
+  }, [search.url, search.shared, navigate]);
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
   // A text that waits for its check runs nothing: another one can be added meanwhile.
@@ -301,6 +302,11 @@ export function ImportScreen() {
   const [, redrawCheck] = useReducer((x: number) => x + 1, 0);
   const review = waiting?.review ? { doc: waiting.review, ...checkOf(waiting.review) } : null;
   const picture = usePagePictures(review?.doc);
+  // A text that is ready meanwhile does not take the person out of the check.
+  const checking = useRef(false);
+  useEffect(() => {
+    checking.current = review !== null;
+  });
   const setReview = (next: { state?: ReviewState; whole?: string | null }) => {
     if (!waiting?.review) return;
     checks.set(waiting.review, { ...checkOf(waiting.review), ...next });
@@ -335,6 +341,12 @@ export function ImportScreen() {
     (payload, { onProgress, ...opts }) =>
       services.importText(payload, onProgress, {
         ...opts,
+        review: async (doc) => {
+          lendDraft(payload);
+          const checked = await opts.review(doc);
+          if (!checked) returnDraft(payload);
+          return checked;
+        },
         ...(carefulRun ? { careful: true } : {}),
       });
   /** Careful mode for `payload`: ticked, available, and a photo or a scan. */
@@ -352,7 +364,8 @@ export function ImportScreen() {
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
-      if (mounted.current && router.latestLocation.pathname === "/import")
+      const here = mounted.current && router.latestLocation.pathname === "/import";
+      if (here && !checking.current)
         await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Library.");
     } catch (e) {

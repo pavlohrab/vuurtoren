@@ -553,12 +553,19 @@ export function createTextImports({
     },
     /**
      * Start an import; `done` settles as the import does. A failed try of the same text is
-     * dropped, since this one replaces it.
+     * dropped, since this one replaces it and goes on from its checked text, if it has one.
      */
-    start(input: ImportInput, go: ImportRun): { id: string; done: Promise<string> } {
+    start(given: ImportInput, go: ImportRun): { id: string; done: Promise<string> } {
+      let input = given;
       for (const j of jobs) {
         const before = j.state === "failed" ? (inputs.get(j.id) ?? readInput(j.id)) : undefined;
-        if (before && same(before, input)) remove(j.id);
+        if (!before || !same(before, given)) continue;
+        // Its text was checked: kept, under the title typed now.
+        if ("checked" in before && before.checked && (given.kind === "scan" || "file" in given)) {
+          const title = given.title?.trim() || before.checked.title;
+          input = { ...given, checked: { ...before.checked, title } };
+        }
+        remove(j.id);
       }
       const id = `imp-${Date.now().toString(36)}-${(seq++).toString(36)}`;
       inputs.set(id, input);
@@ -584,6 +591,9 @@ export function createTextImports({
     retry(id: string, go: ImportRun): Promise<string> {
       const input = inputs.get(id) ?? readInput(id);
       if (!input) return Promise.reject(new Error(IMPORT_STOPPED));
+      // Pressed twice, or removed or added again meanwhile: only one of them adds the text.
+      if (jobs.find((j) => j.id === id)?.state !== "failed")
+        return Promise.reject(new ImportCancelledError());
       update(id, (j) => {
         const next: Stored = { ...j, state: "preparing", steps: [], owner: me };
         delete next.error;
