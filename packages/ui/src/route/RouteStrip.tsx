@@ -2,14 +2,11 @@
  * The coast drawn, one lighthouse for each level (the mock's `routeStrip`). Today draws it, and
  * Progress draws the same one. It is not read aloud: the goals beside it are.
  */
+import type { StopLevel } from "@app/core";
 import { useLayoutEffect, useRef, useState } from "react";
-import "./coast.css";
 
-export interface CoastStop {
-  level: string;
-  /** Lit is reached, next is where the learner is, past is behind them and not reached. */
-  state: "lit" | "next" | "past" | "later";
-}
+/** Lit is reached, next is where the learner is, past is behind them and not reached. */
+export type StopLook = "lit" | "next" | "past" | "later";
 
 const HEIGHT = 96;
 const SHORE = 62;
@@ -19,8 +16,8 @@ const xl = (y: number) => (14.5 - (y - 27) * 0.0909).toFixed(2);
 const xr = (y: number) => (25.5 + (y - 27) * 0.0909).toFixed(2);
 const band = (a: number, b: number) => `M${xl(a)} ${a}L${xr(a)} ${a}L${xr(b)} ${b}L${xl(b)} ${b}Z`;
 
-/** A small lighthouse, 40 by 72. */
-function Tower({ lit, faint }: { lit: boolean; faint: boolean }) {
+/** A small lighthouse, 40 by 72. `under` keeps the unlit glass behind the fire, to fade it in. */
+export function Tower({ lit, faint, under }: { lit: boolean; faint: boolean; under?: boolean }) {
   return (
     <g className={faint ? "co-lh co-lh--faint" : "co-lh"}>
       <path className="co-rock" d="M1.5 71.5C5 67.2 9 65.6 13 65.6H27C31 65.6 35 67.2 38.5 71.5Z" />
@@ -36,6 +33,7 @@ function Tower({ lit, faint }: { lit: boolean; faint: boolean }) {
         className="co-rail"
         d="M12.6 21.2H27.4M12.6 21.2V25M16.3 21.2V25M20 21.2V25M23.7 21.2V25M27.4 21.2V25"
       />
+      {under ? <rect className="co-glass" x="15.4" y="12.6" width="9.2" height="8.6" /> : null}
       <rect className={lit ? "co-fire" : "co-glass"} x="15.4" y="12.6" width="9.2" height="8.6" />
       {lit ? <circle className="co-core" cx="20" cy="16.9" r="2.6" /> : null}
       <path className="co-rail" d="M15.4 12.6h9.2v8.6h-9.2zM18.5 12.6v8.6M21.5 12.6v8.6" />
@@ -46,8 +44,14 @@ function Tower({ lit, faint }: { lit: boolean; faint: boolean }) {
   );
 }
 
-/** `part` is how far the learner is from the stop before to the one they are on, 0 to 1. */
-export function CoastStrip({ stops, part }: { stops: readonly CoastStop[]; part: number }) {
+/** `at` is how far the learner is from the last lit stop to the next, 0 to 1. */
+export function RouteStrip({
+  stops,
+  at,
+}: {
+  stops: readonly { stop: StopLevel; look: StopLook }[];
+  at: number;
+}) {
   const ref = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(PHONE);
   // Drawn at the width it has, so that the levels keep their size.
@@ -64,12 +68,12 @@ export function CoastStrip({ stops, part }: { stops: readonly CoastStop[]; part:
   const xs = stops.map((_, i) => 28 + (i * (width - 56)) / (stops.length - 1));
   const wave = " q4 -2.4 8 0 t8 0".repeat(Math.ceil(width / 16));
   const shore = `M0 ${SHORE}C${width * 0.2} ${SHORE - 4} ${width * 0.35} ${SHORE + 3} ${width * 0.5} ${SHORE}S${width * 0.8} ${SHORE - 3} ${width} ${SHORE + 1}`;
-  const at = Math.max(
+  const next = Math.max(
     0,
-    stops.findIndex((s) => s.state === "next"),
+    stops.findIndex((s) => s.look === "next"),
   );
-  const from = at > 0 ? xs[at - 1]! : 6;
-  const reach = (from + (xs[at]! - from) * part).toFixed(1);
+  const from = next > 0 ? xs[next - 1]! : 6;
+  const reach = (from + (xs[next]! - from) * at).toFixed(1);
   const track = SHORE + 12;
 
   return (
@@ -96,12 +100,12 @@ export function CoastStrip({ stops, part }: { stops: readonly CoastStop[]; part:
       <path className="co-done" d={`M6 ${track}H${reach}`} />
       <circle className="co-you" cx={reach} cy={track} r="3.6" />
       {stops.map((s, i) => (
-        <g key={s.level}>
+        <g key={s.stop}>
           <g transform={`translate(${xs[i]! - 11} ${SHORE + 3 - 39.6}) scale(0.55)`}>
-            <Tower lit={s.state === "lit"} faint={s.state === "later"} />
+            <Tower lit={s.look === "lit"} faint={s.look === "later"} />
           </g>
-          <text className={`co-lv co-lv--${s.state}`} x={xs[i]} y={HEIGHT - 6} textAnchor="middle">
-            {s.level}
+          <text className={`co-lv co-lv--${s.look}`} x={xs[i]} y={HEIGHT - 6} textAnchor="middle">
+            {s.stop}
           </text>
         </g>
       ))}

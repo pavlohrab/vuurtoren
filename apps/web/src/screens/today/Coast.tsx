@@ -3,18 +3,23 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Fragment } from "react";
 import { STOPS, type StopGoals } from "@app/core";
-import { Skeleton } from "@app/ui";
+import { RouteStrip, Skeleton, type StopLook } from "@app/ui";
 import type { RouteView } from "../../services/types.js";
-import { CoastStrip, type CoastStop } from "./CoastStrip.js";
 import { useRoute } from "./useRoute.js";
 
 const n = (count: number) => count.toLocaleString("en-US");
 
-function stopsOf({ state }: RouteView): CoastStop[] {
+function stopsOf({ state }: RouteView) {
   const here = STOPS.indexOf(state.place);
   return state.stops.map(({ stop, reachedAt }, i) => ({
-    level: stop,
-    state: i === here ? "next" : reachedAt !== null ? "lit" : i < here ? "past" : "later",
+    stop,
+    look: (i === here
+      ? "next"
+      : reachedAt !== null
+        ? "lit"
+        : i < here
+          ? "past"
+          : "later") as StopLook,
   }));
 }
 
@@ -59,7 +64,7 @@ export function Coast() {
     goals.reduce((sum, g) => sum + (g.need ? Math.min(1, g.have / g.need) : 0), 0) / goals.length;
   return (
     <Link to="/progress" className="co-row">
-      <CoastStrip stops={stopsOf(data)} part={part} />
+      <RouteStrip stops={stopsOf(data)} at={part} />
       <span className="co-goals" data-two={goals.length === 2 || undefined}>
         {goals.map((g) => (
           <Fragment key={g.name}>

@@ -31,6 +31,7 @@
 @import "./look050.css";
 @import "./logo.css";
 @import "./wordCard.css";
+@import "./route/route.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {

@@ -59,3 +59,5 @@ export * from "./wordCardState.js";
 export { WordCardFooter } from "./WordCardFooter.js";
 export { WordCard, WordCardSentence, type CardTab, type WordCardProps } from "./WordCard.js";
 export { WordCardSheet } from "./WordCardSheet.js";
+export { RouteStrip, type StopLook } from "./route/RouteStrip.js";
+export { CoastMap, type MapStop } from "./route/CoastMap.js";

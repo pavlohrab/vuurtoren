@@ -1,0 +1,186 @@
+/* The coast as a map, on Your route. Colors and lines are the mock's. */
+/* The real italic for the Dutch names, as the mock has it. It loads with the map. */
+@import "@fontsource-variable/literata/wght-italic.css";
+
+.cm-box {
+  container-type: inline-size;
+}
+.cm-map {
+  --sea: var(--sheet);
+  --sea-line: color-mix(in srgb, var(--tower) 38%, var(--sheet));
+  --land: color-mix(in srgb, var(--tower) 11%, var(--sheet));
+  --abroad: color-mix(in srgb, var(--tower) 5%, var(--sheet));
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--tower);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cm-map {
+    --sea-line: color-mix(in srgb, var(--tower) 30%, var(--sheet));
+    --land: color-mix(in srgb, var(--tower) 13%, var(--sheet));
+    --abroad: color-mix(in srgb, var(--tower) 4%, var(--sheet));
+  }
+}
+:root[data-theme="dark"] .cm-map {
+  --sea-line: color-mix(in srgb, var(--tower) 30%, var(--sheet));
+  --land: color-mix(in srgb, var(--tower) 13%, var(--sheet));
+  --abroad: color-mix(in srgb, var(--tower) 4%, var(--sheet));
+}
+.cm-sea {
+  fill: var(--sea);
+}
+.cm-ring {
+  fill: none;
+  stroke: var(--sea-line);
+  stroke-linejoin: round;
+}
+.cm-sea-st {
+  fill: none;
+  stroke: var(--sea);
+  stroke-linejoin: round;
+}
+.cm-abroad {
+  fill: var(--abroad);
+  stroke: var(--tower);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+  stroke-opacity: 0.6;
+}
+.cm-land {
+  fill: var(--land);
+  stroke: var(--tower);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.cm-lake {
+  fill: var(--sea);
+  stroke: var(--tower);
+  stroke-width: 0.9;
+  stroke-linejoin: round;
+}
+.cm-water {
+  font-family: var(--font-reading);
+  font-size: 12px;
+  font-style: italic;
+  fill: var(--ink-muted);
+}
+.cm-lane {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.6;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.cm-lane-done {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.cm-you {
+  fill: var(--accent);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.cm-you-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  opacity: 0.6;
+}
+/* These lines keep their width where the map is drawn larger. The travelled lane cannot: its
+   length is measured by its dashes. */
+.cm-abroad,
+.cm-land,
+.cm-lake,
+.cm-lane,
+.cm-you,
+.cm-you-ring {
+  vector-effect: non-scaling-stroke;
+}
+.cm-beam {
+  fill: var(--beam-c);
+  opacity: 0.5;
+}
+.cm-tag {
+  font-family: var(--font-ui);
+  font-size: 11.2px;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--land);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.cm-lv {
+  font-weight: 700;
+}
+.cm-name {
+  font-family: var(--font-reading);
+  font-style: italic;
+  font-weight: 500;
+}
+.cm-tag--next .cm-lv {
+  fill: var(--accent);
+}
+.cm-tag--later {
+  fill: var(--ink-muted);
+}
+/* Beside the rows on a computer the map is about 560 wide, 1.47 times its own units: the names,
+   the lines in the sea and the travelled lane keep the mock's size on the screen. */
+@container (min-width: 470px) {
+  .cm-tag {
+    font-size: 10.2px;
+    stroke-width: 2.7px;
+  }
+  .cm-water {
+    font-size: 8.15px;
+  }
+  .cm-ring {
+    stroke-width: calc(var(--i) * 5.07px + 0.61px);
+  }
+  .cm-sea-st {
+    stroke-width: calc(var(--i) * 5.07px - 0.61px);
+  }
+  .cm-lane-done {
+    stroke-width: 2.04px;
+  }
+}
+/* The lighthouses are the strip's (route.css); on the map a lit one has its fire. */
+.cm-map .co-glass {
+  fill: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+}
+.cm-map .co-fire {
+  fill: var(--accent);
+}
+.cm-map .co-core {
+  display: inline;
+  fill: color-mix(in srgb, var(--accent) 35%, #fff6df);
+}
+/* A lighthouse lights (the mock's R13): the lantern in 300 ms, then the beam opens. */
+[data-lighting] :is(.co-fire, .co-core) {
+  animation: cm-fire 300ms ease-out both;
+}
+[data-lighting] .cm-beam {
+  transform-box: fill-box;
+  animation: cm-beam 700ms var(--ease-fill) 150ms both;
+}
+[data-lighting] .cm-beam--west {
+  transform-origin: right center;
+}
+[data-lighting] .cm-beam--east {
+  transform-origin: left center;
+}
+@keyframes cm-fire {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cm-beam {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}

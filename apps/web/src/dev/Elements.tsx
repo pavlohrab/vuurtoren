@@ -69,6 +69,7 @@ import {
 import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { Coasts } from "./Coasts.js";
 import { WordCards } from "./WordCards.js";
 
 const LONG = "verzekeringsmaatschappij";
@@ -1383,6 +1384,7 @@ export function Elements() {
         <Notices />
         <CardFooters />
         <WordCards />
+        <Coasts />
         <Input label="A field at the end of the page" />
       </div>
     </div>
