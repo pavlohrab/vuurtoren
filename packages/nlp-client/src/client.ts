@@ -509,6 +509,9 @@ export class NlpError extends Error {
   }
 }
 
+/** A request that failed later than this is not sent again. */
+const RETRY_WITHIN_MS = 500;
+
 export class NlpClient {
   readonly url: string;
   private readonly fetchImpl: typeof fetch;
@@ -531,13 +534,17 @@ export class NlpClient {
         signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
       });
     };
+    const began = performance.now();
     try {
       try {
         res = await send();
       } catch (e) {
         // A kept-alive connection the server already closed fails once ("fetch failed"); every
-        // JSON endpoint is a pure function, so one retry is safe. Uploads are not retried.
+        // JSON endpoint is a pure function, so one retry is safe. Uploads are not retried. That
+        // failure comes at once: after a slow one the server is out of reach, and a second try
+        // would only double the wait.
         if (!(e instanceof TypeError) || init.body instanceof FormData) throw e;
+        if (performance.now() - began > RETRY_WITHIN_MS) throw e;
         res = await send();
       }
     } catch (e) {
