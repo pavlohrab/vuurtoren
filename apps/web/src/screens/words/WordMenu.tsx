@@ -33,20 +33,22 @@ export function WordMenu({
   rows,
   columns,
   onColumns,
-  selecting,
+  chosenItems,
   onSelect,
   onSelectAll,
 }: WordsPageProps & {
   rows: WordRow[];
   columns: WordColumns;
   onColumns: (columns: WordColumns) => void;
-  selecting: boolean;
+  /** While words are chosen: what the menu does with them. */
+  chosenItems: DropdownMenuEntry[] | null;
   onSelect: () => void;
   onSelectAll: () => void;
 }) {
   const services = useServices();
   const navigate = useNavigate();
   const computer = useIsComputer(false);
+  const selecting = chosenItems !== null;
   const source = parseSource(params.source);
   const index = useQuery({
     queryKey: ["starter-index"],
@@ -126,19 +128,21 @@ export function WordMenu({
     },
     { label: "Recall", checked: columns.recall, onChange: (on) => column("recall", on) },
     { label: "Decks", checked: columns.decks, onChange: (on) => column("decks", on) },
-    {
-      label: "Practice these words",
-      onSelect: () =>
-        void navigate({
-          to: "/practice",
-          search: {
-            words: rows
-              .slice(0, PRACTICE_MAX)
-              .map((r) => r.key)
-              .join(","),
-          },
-        }),
-    },
+    ...(chosenItems ?? [
+      {
+        label: "Practice these words",
+        onSelect: () =>
+          void navigate({
+            to: "/practice",
+            search: {
+              words: rows
+                .slice(0, PRACTICE_MAX)
+                .map((r) => r.key)
+                .join(","),
+            },
+          }),
+      },
+    ]),
     {
       label: "Show as cards",
       onSelect: () => {
@@ -172,7 +176,7 @@ export function WordMenu({
   );
 
   return (
-    <div className="wm">
+    <div className="wm" data-choosing={selecting ? "" : undefined}>
       {sourceName || levelName ? (
         <ul className="wm-on" aria-label="Active filters">
           {sourceName ? chip(`From: ${sourceName}`, () => setSearch({ source: undefined })) : null}
@@ -202,7 +206,7 @@ export function WordMenu({
           leave it.
         </p>
       ) : null}
-      {rows.length ? (
+      {rows.length || selecting ? (
         <div className="wm-head">
           <span className="wm-count" role="status">
             {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}

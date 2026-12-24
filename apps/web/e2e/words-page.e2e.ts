@@ -325,11 +325,19 @@ test("12,000 words: select all, the menu, Esc twice, and the bar at 360 px", asy
   await menu.getByRole("menuitem", { name: "Select all" }).click();
   await expect(choosing(page).getByRole("status")).toHaveText(`${count!} to add`);
   await expect(choosing(page)).toBeInViewport();
+  // The bar stands in the place of the tab bar, at the screen's foot.
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeHidden();
+  const foot = (await choosing(page).boundingBox())!;
+  expect(Math.round(foot.y + foot.height)).toBe(800);
+  // The menu's line stays at the top after scrolling.
+  await scrollTo(page, 200_000);
+  await expect(page.getByRole("button", { name: "Menu of the word list" })).toBeInViewport();
   for (const button of await choosing(page).getByRole("button").all()) {
     const box = (await button.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(360);
   }
-  menu = await openMenu(page, "Menu of the chosen words");
+  menu = await openMenu(page, "Menu of the word list");
+  await expect(menu.getByRole("menuitem", { name: "Talk about these" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(choosing(page)).toBeVisible();

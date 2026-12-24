@@ -171,11 +171,39 @@
   padding-inline: 0;
 }
 
+/* While words are chosen the line with the menu stays at the top of the screen. */
+.wm[data-choosing] {
+  display: contents;
+}
+.wm[data-choosing] .wm-head {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  background: var(--bg);
+}
+.wm[data-choosing] ~ .wl .wl-open {
+  scroll-margin-block: 56px;
+}
+
+/* A phone: the bar stands in the place of the tab bar, and the floating title gives its room to
+   the menu's line. */
+:root:has(.shell[data-frame="phone"] .wp .k-selectbar) {
+  --tabbar-h: var(--safe-bottom);
+}
+.shell[data-frame="phone"]:has(.wp .k-selectbar) :is(.tabbar, .topbar) {
+  display: none;
+}
+.shell[data-frame="phone"] .wp:has(.k-selectbar) {
+  /* Room for the bar under the last row, also with large text. */
+  padding-bottom: 12rem;
+}
+.shell[data-frame="phone"] .wp .k-selectbar {
+  position: fixed;
+  inset: auto 0 var(--safe-bottom);
+}
+
 /* A phone: the chips and the bar run to the edges of the window. */
 :where(.shell[data-frame="phone"]) {
-  .wp .k-selectbar {
-    margin-inline: -16px;
-  }
   .wp .wf-chips {
     margin-inline: -16px;
     padding-inline: 16px;

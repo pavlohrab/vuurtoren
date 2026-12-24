@@ -20,7 +20,7 @@ import type { WordsSearch } from "./Words.js";
 import { WordsColumns } from "./WordsColumns.js";
 import { useLevelProgress } from "./WordsRoom.js";
 import { readColumns, type WordRow } from "./wordsList.js";
-import { WordSelection } from "./WordSelection.js";
+import { useChoosing, WordSelection } from "./WordSelection.js";
 import "./wordsPage.css";
 
 /** What the page gives each of its parts. */
@@ -59,6 +59,7 @@ export function WordsPage() {
   const [columns, setColumns] = useState(readColumns);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [rows, setRows] = useState<WordRow[]>([]);
+  const choosing = useChoosing(rows, selected);
   const setSearch: WordsPageProps["setSearch"] = (patch) =>
     void navigate({
       to: "/words",
@@ -100,7 +101,7 @@ export function WordsPage() {
           rows={rows}
           columns={columns}
           onColumns={setColumns}
-          selecting={selected !== null}
+          chosenItems={selected ? choosing.items : null}
           onSelect={() => setSelected(new Set())}
           onSelectAll={() =>
             setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)]))
@@ -124,7 +125,11 @@ export function WordsPage() {
         <WordLevels {...parts} as="folds" />
         <WordTexts {...parts} as="folds" />
         {selected ? (
-          <WordSelection rows={rows} selected={selected} onDone={() => setSelected(null)} />
+          <WordSelection
+            chosen={choosing.chosen}
+            deck={choosing.deck}
+            onDone={() => setSelected(null)}
+          />
         ) : null}
       </WordsColumns>
     </div>

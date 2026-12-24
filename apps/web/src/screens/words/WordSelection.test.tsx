@@ -159,20 +159,42 @@ describe("selecting on the new page", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Selection" })).toBeNull());
   });
 
-  it("W50: the bar's menu has practice and talk, at most 8 words to talk about", async () => {
+  it("W50: the list's menu has practice and talk for the chosen words, at most 8 to talk", async () => {
     phone();
     const keys = Array.from({ length: 12 }, (_, i) => `woord${i}`);
     const { user, history } = setup(PAGE, four(keys));
     await screen.findByText("12 words", {}, slow);
     let m = await menu(user, "Menu of the word list");
+    expect(within(m).queryByRole("menuitem", { name: "Talk about these" })).toBeNull();
     await user.click(within(m).getByRole("menuitem", { name: "Select all" }));
     await bar();
-    m = await menu(user, "Menu of the chosen words");
+    m = await menu(user, "Menu of the word list");
     expect(within(m).getByRole("menuitem", { name: "Practice these words" })).toBeVisible();
     await user.click(within(m).getByRole("menuitem", { name: "Talk about these" }));
     await waitFor(() => expect(history.location.pathname).toBe("/talk"));
     const words = new URLSearchParams(history.location.search).get("words")!;
     expect(words.split(",")).toHaveLength(8);
+  });
+
+  it("the bar holds the count, Cancel and Add to my words only", async () => {
+    phone();
+    const { user } = setup(PAGE);
+    await start(user);
+    const buttons = within(await bar()).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Cancel", "Add to my words"]);
+  });
+
+  it("Practice these words takes the chosen words, also in a view without any", async () => {
+    phone();
+    const { user, history } = setup(PAGE);
+    await start(user);
+    await user.click(await row("tuin"));
+    await user.click(screen.getByRole("button", { name: "Known" }));
+    await screen.findByText("You have no known words.");
+    const m = await menu(user, "Menu of the word list");
+    await user.click(within(m).getByRole("menuitem", { name: "Practice these words" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/practice"));
+    expect(new URLSearchParams(history.location.search).get("words")).toBe("tuin");
   });
 
   it("Esc closes the menu first, then leaves selecting", async () => {

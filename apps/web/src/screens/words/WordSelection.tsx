@@ -1,14 +1,12 @@
 /**
- * The bar of the chosen words: how many, Cancel, adding them, and a menu with the deck, Practice
- * these words and Talk about these.
+ * Choosing words: the bar with how many, Cancel and adding them, and what the menu over the list
+ * does with them (the deck, Practice these words, Talk about these).
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
-  DropdownMenu,
   type DropdownMenuEntry,
   SelectBar,
   deckName,
@@ -31,13 +29,13 @@ const TALK_MAX = 8;
  * The chosen words that are still there. A filter takes a word out of the list but not out of the
  * words; a word that a sync removed is in neither, and is not counted.
  */
-function useChosen(rows: WordRow[], selected: ReadonlySet<string>): WordRow[] {
+function useChosen(rows: WordRow[], selected: ReadonlySet<string> | null): WordRow[] {
   const services = useServices();
   const [seen, setSeen] = useState<{ rows: WordRow[]; byKey: Map<string, WordRow> }>({
     rows: [],
     byKey: new Map(),
   });
-  if (seen.rows !== rows)
+  if (selected && seen.rows !== rows)
     setSeen({ rows, byKey: new Map([...seen.byKey, ...rows.map((r) => [r.key, r] as const)]) });
   const all = useQuery({
     queryKey: ["words", "all-keys"],
@@ -49,9 +47,10 @@ function useChosen(rows: WordRow[], selected: ReadonlySet<string>): WordRow[] {
       return new Set([...words, ...met].map((w) => w.key));
     },
     placeholderData: keepPreviousData,
+    enabled: !!selected,
   }).data;
   const here = new Set(rows.map((r) => r.key));
-  return [...selected].flatMap((key) => {
+  return [...(selected ?? [])].flatMap((key) => {
     const row = seen.byKey.get(key);
     return row && (!all || all.has(key) || here.has(key)) ? [row] : [];
   });
@@ -76,67 +75,12 @@ function useEsc(onEsc: () => void) {
   }, []);
 }
 
-export function WordSelection({
-  rows,
-  selected,
-  onDone,
-  extra,
-}: {
-  rows: WordRow[];
-  selected: ReadonlySet<string>;
-  onDone: () => void;
-  extra?: ReactNode;
-}) {
-  const services = useServices();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const native = useNativeMode();
+/** The chosen words, the deck they go to, and what the list's menu does with them. */
+export function useChoosing(rows: WordRow[], selected: ReadonlySet<string> | null) {
   const navigate = useNavigate();
   const deckChoice = useDeckChoice("reading");
   const chosen = useChosen(rows, selected);
   const keys = chosen.map((r) => r.key);
-  useBackClose(true, onDone);
-  useEsc(onDone);
-
-  // Words that have a card already are counted and left as they are.
-  const add = useMutation({
-    mutationFn: async (picked: WordRow[]) => {
-      let added = 0;
-      let skipped = 0;
-      let failed = 0;
-      let deck = "";
-      const opts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
-      for (const r of picked) {
-        try {
-          const e = r.entry ?? (await services.inspectWord(r.key));
-          if (e.anki.status !== "absent") {
-            skipped++;
-            continue;
-          }
-          deck = (await services.addToAnki(e, opts)).deck;
-          added++;
-        } catch {
-          failed++;
-        }
-      }
-      return { added, skipped, failed, deck };
-    },
-    onSuccess: ({ added, skipped, failed, deck }) => {
-      const notes = [
-        added ? deckName(deck) : "",
-        skipped ? `${skipped} already ${native ? "in your words" : "in Anki"}` : "",
-        failed ? `${failed} could not be added` : "",
-      ].filter(Boolean);
-      toast(
-        added ? `Added ${plural(added, "word")}${native ? "" : " to Anki"}` : "Nothing to add",
-        notes.join(", ") || undefined,
-      );
-      onDone();
-      for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords"])
-        void qc.invalidateQueries({ queryKey: [k] });
-    },
-    onError: (e) => toast("Could not add the words", errorText(e)),
-  });
 
   const deck = deckChoice.addDeck;
   const items: DropdownMenuEntry[] = [
@@ -167,6 +111,66 @@ export function WordSelection({
     },
   ];
 
+  return { chosen, deck: deckChoice.chosen, items };
+}
+
+export function WordSelection({
+  chosen,
+  deck,
+  onDone,
+}: {
+  chosen: WordRow[];
+  /** The deck picked in the menu. */
+  deck: string | undefined;
+  onDone: () => void;
+}) {
+  const services = useServices();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const native = useNativeMode();
+  useBackClose(true, onDone);
+  useEsc(onDone);
+
+  // Words that have a card already are counted and left as they are.
+  const add = useMutation({
+    mutationFn: async (picked: WordRow[]) => {
+      let added = 0;
+      let skipped = 0;
+      let failed = 0;
+      let into = "";
+      const opts = deck ? { deck } : undefined;
+      for (const r of picked) {
+        try {
+          const e = r.entry ?? (await services.inspectWord(r.key));
+          if (e.anki.status !== "absent") {
+            skipped++;
+            continue;
+          }
+          into = (await services.addToAnki(e, opts)).deck;
+          added++;
+        } catch {
+          failed++;
+        }
+      }
+      return { added, skipped, failed, into };
+    },
+    onSuccess: ({ added, skipped, failed, into }) => {
+      const notes = [
+        added ? deckName(into) : "",
+        skipped ? `${skipped} already ${native ? "in your words" : "in Anki"}` : "",
+        failed ? `${failed} could not be added` : "",
+      ].filter(Boolean);
+      toast(
+        added ? `Added ${plural(added, "word")}${native ? "" : " to Anki"}` : "Nothing to add",
+        notes.join(", ") || undefined,
+      );
+      onDone();
+      for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords"])
+        void qc.invalidateQueries({ queryKey: [k] });
+    },
+    onError: (e) => toast("Could not add the words", errorText(e)),
+  });
+
   return (
     <SelectBar
       count={
@@ -179,17 +183,6 @@ export function WordSelection({
       }
       onCancel={onDone}
     >
-      {extra}
-      <DropdownMenu
-        align="end"
-        className="wm-menu"
-        items={items}
-        trigger={
-          <Button variant="ghost" icon aria-label="Menu of the chosen words">
-            <MoreHorizontal size={18} aria-hidden />
-          </Button>
-        }
-      />
       <Button
         variant="primary"
         disabled={!chosen.length || add.isPending}
