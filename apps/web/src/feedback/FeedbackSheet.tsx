@@ -325,11 +325,19 @@ function FeedbackForm({
     return () => document.removeEventListener("keydown", key);
   }, [picking, drawing, onClose]);
 
+  const lastError = error ?? recentErrors()[0];
   const textLength = text.trim().length;
   const showTextCount = textLength >= REPORT_TEXT_LIMIT - 1000;
   const send = () => {
     if (textLength > REPORT_TEXT_LIMIT) {
       setErr("Feedback can contain up to 8,000 characters.");
+      return;
+    }
+    // Words, a voice note or a picture that is there (not still being taken).
+    const hasPicture =
+      mode === "point" ? !!picked?.crop : mode === "window" ? !!(drawn ?? shot) : false;
+    if (!text.trim() && !voice && !hasPicture) {
+      setErr("Say what went wrong first.");
       return;
     }
     const report = newReport({
@@ -339,15 +347,9 @@ function FeedbackForm({
       userAgent: navigator.userAgent,
       picked: mode === "point" ? picked?.name : undefined,
       error,
-      withErrors,
+      // Only when the sheet has shown that there are errors.
+      withErrors: withErrors && lastError !== undefined,
     });
-    // Words, a voice note or a picture that is there (not still being taken).
-    const hasPicture =
-      mode === "point" ? !!picked?.crop : mode === "window" ? !!(drawn ?? shot) : false;
-    if (!text.trim() && !voice && !hasPicture) {
-      setErr("Say what went wrong first.");
-      return;
-    }
     const pointed = mode === "point" ? (picked?.crop ?? null) : null;
     const window_ = mode === "window";
     // Read now: in the time for Undo another text can be opened.
@@ -380,7 +382,6 @@ function FeedbackForm({
   };
 
   const facts = [appVersionLabel(), deviceLine(navigator.userAgent, kind), screen];
-  const lastError = error ?? recentErrors()[0];
   /** A choice of what goes with the message: on, or struck through. */
   const choice = (label: string, chosen: boolean, set: (on: boolean) => void) => (
     <button

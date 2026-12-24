@@ -34,6 +34,23 @@ afterEach(() => {
 });
 
 describe("the phone's tab bar", () => {
+  it("More has no Talk without an AI provider", async () => {
+    phone();
+    const services = demo();
+    const status = await services.aiStatus();
+    services.aiStatus = async () => ({ ...status, configured: false });
+    renderApp("/library", services);
+    await main();
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    const sheet = within(screen.getByRole("dialog", { name: "More" }));
+    expect(sheet.getByRole("link", { name: "Settings" })).toBeVisible();
+    // The answer about the provider has come by then.
+    await act(async () => {
+      await new Promise((ok) => setTimeout(ok, 50));
+    });
+    expect(sheet.queryByRole("link", { name: "Talk" })).toBeNull();
+  });
+
   it("five tabs, one dot", async () => {
     phone();
     renderApp("/library", demo({ day: "normal" }));

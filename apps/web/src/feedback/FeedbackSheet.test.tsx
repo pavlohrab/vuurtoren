@@ -1,10 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LessonFrame, Sheet } from "@app/ui";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { recordError } from "./feedback.js";
 import { setReadingFacts } from "./readingFacts.js";
 
 /** jsdom takes no picture of the screen: a test that needs one puts it here. */
@@ -297,4 +298,94 @@ describe("the feedback button", () => {
     expect(log).toContain("t42");
     expect(log).not.toContain("t43");
   }, 15_000);
+
+  it("an error that came after the sheet was drawn does not go unshown", async () => {
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "Hi");
+    expect(within(panel).queryByRole("button", { name: "Last errors" })).toBeNull();
+    recordError("An error nobody was shown.");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    expect(JSON.parse(String(sent[0]!.get("report"))).errors).toEqual([]);
+  }, 15_000);
+
+  it("a Send with nothing to send makes no number for this device", async () => {
+    const { user, panel } = await openSheet();
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    expect(within(panel).getByRole("alert")).toBeVisible();
+    expect(localStorage.getItem("vuurtoren.feedback.replyId")).toBeNull();
+  });
+
+  it("pointing shows the whole name that goes, and leaving it out takes it away", async () => {
+    camera.shot = new Blob(["x"], { type: "image/jpeg" });
+    const word = document.createElement("button");
+    word.setAttribute("aria-label", "Een heel lange titel van een tekst ".repeat(3).trim());
+    document.body.append(word);
+    document.elementsFromPoint = () => [word];
+    const point = async (leaveOut: boolean) => {
+      const { user, panel, sent } = await openSheet();
+      await user.type(messageBox(panel), "Hi");
+      await user.click(await within(panel).findByRole("button", { name: "Point at it instead" }));
+      await user.click(document.querySelector(".fb-point")!);
+      const shown = (await within(panel).findByText(/Een heel lange titel/)).textContent;
+      if (leaveOut)
+        await user.click(within(panel).getByRole("button", { name: "Leave the screen out" }));
+      await user.click(within(panel).getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+      const report = JSON.parse(String(sent[0]!.get("report"))) as { picked?: string };
+      cleanup();
+      return { shown, picked: report.picked, picture: sent[0]!.get("screenshot") };
+    };
+    const kept = await point(false);
+    expect(kept.picked).toBe(kept.shown);
+    expect(kept.picked).toContain(word.getAttribute("aria-label"));
+    const without = await point(true);
+    expect(without.picked).toBeUndefined();
+    expect(without.picture).toBeNull();
+    word.remove();
+  }, 25_000);
+
+  describe("each choice alone decides its own part of the report", () => {
+    const choices = {
+      "Leave the screen out": "screenshot",
+      "Last errors": "errors",
+      "Language server log": "server",
+      "Facts about the text you are reading": "facts",
+    } as const;
+    it.each([null, ...(Object.keys(choices) as (keyof typeof choices)[])])(
+      "switched off: %s",
+      async (off) => {
+        camera.shot = new Blob(["x"], { type: "image/jpeg" });
+        vi.stubGlobal("__VUURTOREN_DESKTOP__", { nlpLog: async () => "SERVERLOG" });
+        recordError("A last error.");
+        setReadingFacts({ text: "t42" });
+        const { user, panel, sent } = await openSheet();
+        await within(panel).findByRole("img");
+        await user.type(messageBox(panel), "Hi");
+        if (off) await user.click(within(panel).getByRole("button", { name: off }));
+        await user.click(within(panel).getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+        setReadingFacts(null);
+        const form = sent[0]!;
+        const report = JSON.parse(String(form.get("report"))) as Record<string, unknown>;
+        const log = (await (form.get("log") as Blob | null)?.text()) ?? "";
+        const there = {
+          screenshot: form.get("screenshot") !== null,
+          errors: (report["errors"] as string[]).length > 0,
+          server: log.includes("SERVERLOG"),
+          facts: log.includes("t42"),
+        };
+        const all = { screenshot: true, errors: true, server: true, facts: true };
+        expect(there).toEqual(off ? { ...all, [choices[off]]: false } : all);
+        // Nothing else: these are all the parts there are.
+        const parts = Object.keys(report).filter((k) => k !== "name");
+        expect(parts.sort()).toEqual(
+          ["device", "errors", "id", "kind", "replyTo", "screen", "text", "version"].sort(),
+        );
+        expect(report["screen"]).toBe("Settings");
+        for (const k of [...form.keys()]) expect(["report", "screenshot", "log"]).toContain(k);
+      },
+      15_000,
+    );
+  });
 });
