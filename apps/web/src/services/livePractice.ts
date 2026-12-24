@@ -55,7 +55,7 @@ import { grammarTopic } from "@app/content";
 import { serverAnswered } from "./liveDictionary.js";
 import { withoutMerged } from "./liveLearner.js";
 import type { LessonReview } from "./liveNative.js";
-import { knownCredit, missedCheck } from "./liveToday.js";
+import { missedCheck } from "./liveToday.js";
 import {
   TOPIC_MEMORY_MS,
   countedAt,
@@ -350,6 +350,8 @@ interface NamedWords {
   avoid: ReadonlySet<Skill>;
   /** The screen found no Dutch voice. */
   noVoice: boolean;
+  /** The rung they are asked at. */
+  atRung?: 1 | 2 | 3 | undefined;
 }
 
 /** A question to the server that has no answer yet. */
@@ -1071,17 +1073,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const { lemma } = splitMeaningKey(key);
       return moved.get(lemma) ?? lemma;
     };
-    const [rows, infos, marked, startDay, starter] = await Promise.all([
+    const [rows, infos, marks, startDay, starter] = await Promise.all([
       only === undefined
         ? repo.practiceAnswers(lang)
         : Promise.all(only.map((key) => repo.practiceAnswers(lang, key))).then((of) => of.flat()),
       only === undefined
         ? repo.words(lang, { statesOnly: true })
         : repo.wordsByKeys(lang, [...new Set(only.flatMap((key) => [key, wordOf(key)]))]),
-      knownCredit(repo, lang),
+      repo.knownMarks(lang),
       repo.startDay(lang),
       deps.starter?.words() ?? [],
     ]);
+    const marked = new Map(marks.map((m) => [m.key, m.at]));
     // A word of the learner model that is known has a known card, or is marked. A merged name reads
     // as the word that stayed, which has its own entry.
     const known = new Set(
@@ -1109,11 +1112,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // An ignored word is in no count and no goal, and neither are its meanings.
     const ignored = new Set(infos.flatMap((w) => (w.state === "ignored" ? [w.key] : [])));
-    const keys = only ?? new Set([...answers.keys(), ...marked, ...known]);
+    const keys = only ?? new Set([...answers.keys(), ...marked.keys(), ...known]);
     return [...keys]
       .filter((key) => !ignored.has(key) && !ignored.has(wordOf(key)))
       .map((key) => {
         const of = answers.get(key) ?? [];
+        const markedAt = marked.get(key);
         return {
           key,
           rank: ranks.get(splitMeaningKey(key).lemma) ?? null,
@@ -1123,6 +1127,12 @@ export function createLivePractice(deps: LivePracticeDeps) {
           }),
           use: of.some((a) => a.result >= 0.5 && stageOf(STEP_OF[a.kind]) === 4),
           pKnown: pKnown.get(key) ?? 0,
+          ...(markedAt !== undefined &&
+          startDay !== null &&
+          markedAt >= startDay &&
+          !of.some((a) => a.at > markedAt)
+            ? { unchecked: true as const }
+            : {}),
         };
       });
   }
@@ -1876,7 +1886,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
       pool.filter((key) => !isAlong(key)).map((key) => ({ key, info: byKey.get(key)! })),
       model,
       texts,
-      { limit: look },
+      // A lesson at Build looks for sentences short enough to build.
+      { limit: look, ...(byName?.atRung === 2 ? { short: SHORT_WORDS } : {}) },
     );
     if (opts.aiSentences) {
       const own = words.filter((w) => !others.has(w.key));
@@ -1973,6 +1984,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),
+        ...(byName?.atRung ? { atRung: byName.atRung } : {}),
         ...rules,
         knownChecks: checks,
         ...(plan
@@ -2568,7 +2580,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const size = opts.size ?? Math.max(LESSON_WORDS, new Set(opts.keys).size);
       const rest = { ...opts, size };
       delete rest.skills;
-      return startLesson(rest, lang, now, { named: { avoid: new Set(left), noVoice } });
+      return startLesson(rest, lang, now, {
+        named: { avoid: new Set(left), noVoice, atRung: opts.atRung },
+      });
     }
     const some = limited(opts);
     return some ? lessonOfSkills(opts, some, lang, now) : startLesson(opts, lang, now);

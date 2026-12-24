@@ -62,6 +62,11 @@ export interface LessonInput {
   beginner?: boolean;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
+  /**
+   * The words of `only` are asked at this rung. A word that has nothing there gets what the plan
+   * would give it: the next rung down, else its lowest kind above.
+   */
+  atRung?: 1 | 2 | 3 | undefined;
   dueOnly?: boolean;
   /**
    * The learner's start day (S29b), null before there is one. Given, a rung must be opened, a word does
@@ -426,12 +431,13 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const word = byKey.get(key)!;
     const s = sig.get(key);
     const planned = input.scheduled !== undefined && item !== undefined;
+    const atRung = !planned && !check && input.only?.has(key) ? input.atRung : undefined;
     const made = candidates(word, input.words, rng, input);
     const available =
       !check && (planned || input.only?.has(key)) ? switchedOn(made, input.avoid) : made;
-    // A planned item takes any kind; a due one only those of its skill.
+    // A planned item takes any kind, and so does a word at a rung; a due one only those of its skill.
     const choices =
-      item && !planned ? available.filter((ex) => ex.skill === item.skill) : available;
+      item && !planned && !atRung ? available.filter((ex) => ex.skill === item.skill) : available;
     const hasCard = s?.hasCard ?? false;
     const ask: ChooseInput = {
       key,
@@ -454,6 +460,10 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
       chosen =
         rotate((avoid) => askAt({ ...ask, avoid }, open), leaveOut, hasCard) ??
         askAbove(ask, item.skill, leaveOut);
+    } else if (atRung) {
+      chosen =
+        rotate((avoid) => askAt({ ...ask, avoid }, atRung), leaveOut, hasCard) ??
+        askAbove(ask, item?.skill ?? "recall", leaveOut);
     } else if (input.startDay === undefined) {
       chosen =
         chooseExercise(ask) ??
@@ -484,6 +494,8 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     if (!chosen) return null;
     const ex = withTopic(withExtraTile(withMetIn(chosen, word)));
     if (check) return { ...ex, knownCheck: true };
+    // The answer is for the item that was due, as in the plan.
+    if (atRung) return item ? { ...ex, skill: item.skill } : ex;
     if (!planned) return ex;
     given.set(key, new Set([...(had ?? []), ex.kind]));
     return {

@@ -58,6 +58,37 @@ describe("Practice these words", () => {
     );
   });
 
+  it("the address can name the rung, and keeps it once the lesson has started", async () => {
+    const start = vi.fn(async () => []);
+    const { history } = renderApp("/practice?words=huis,kat&rung=2&start=1", {
+      ...demo({ day: "normal" }),
+      startPractice: start,
+    } as AppServices);
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(
+        expect.objectContaining({ keys: ["huis", "kat"], atRung: 2 }),
+      ),
+    );
+    await waitFor(() => expect(history.location.search).not.toContain("start"));
+    const search = new URLSearchParams(history.location.search);
+    expect(search.get("words")).toBe("huis,kat");
+    expect(search.get("rung")).toMatch(/^"?2"?$/);
+  });
+
+  it.each(["", "&rung=", "&rung=0", "&rung=4", "&rung=x", "&rung=2.5"])(
+    "an address with no rung or a wrong one starts the lesson as before (%s)",
+    async (rung) => {
+      const start = vi.fn<AppServices["startPractice"]>(async () => []);
+      renderApp(`/practice?words=huis,kat&start=1${rung}`, {
+        ...demo({ day: "normal" }),
+        startPractice: start,
+      } as AppServices);
+      await waitFor(() => expect(start).toHaveBeenCalledOnce());
+      expect(start.mock.calls[0]![0]).toMatchObject({ keys: ["huis", "kat"] });
+      expect(start.mock.calls[0]![0]).not.toHaveProperty("atRung");
+    },
+  );
+
   it("start=1 with words in Anki starts a lesson by choice", async () => {
     const start = vi.fn(async () => []);
     renderApp("/practice?start=1", {

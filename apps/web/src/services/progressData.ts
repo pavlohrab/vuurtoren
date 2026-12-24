@@ -110,7 +110,8 @@ export function monthCalendar(
 
 /**
  * At most `most` words of `level` that count for Understand and not for Build yet, the best known
- * first and then the most common. A word whose meanings have cards is named by the first meaning
+ * first and then the most common. Words marked known come last until their check is done, since a
+ * lesson asks that check and not Build. A word whose meanings have cards is named by the first meaning
  * that is understood.
  */
 export function wordsToBuild(
@@ -124,10 +125,13 @@ export function wordsToBuild(
     if (row.credit === 1 && (row.key === lemma || !named.has(lemma))) named.set(lemma, row);
   }
   const known = (lemma: string) => named.get(lemma)!.pKnown ?? 0;
+  const waits = (lemma: string) => named.get(lemma)!.unchecked === true;
   // `byWord` has the words by their rank, and the sort keeps that order among equals.
   return byWord(rows)
     .filter((w) => w.level === level && w.credit === 1)
-    .sort((a, b) => known(b.lemma) - known(a.lemma))
+    .sort(
+      (a, b) => Number(waits(a.lemma)) - Number(waits(b.lemma)) || known(b.lemma) - known(a.lemma),
+    )
     .slice(0, most)
     .map((w) => named.get(w.lemma)!.key);
 }

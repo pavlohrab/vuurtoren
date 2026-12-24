@@ -123,7 +123,7 @@ function Build({ parts }: { parts: NonNullable<RouteView["current"]["words"]>["p
   return (
     <Link
       to="/practice"
-      search={{ words: keys.join(","), start: "1" }}
+      search={{ words: keys.join(","), rung: "2", start: "1" }}
       className="k-link k-link--sm pl-build"
     >
       {label} <ArrowRight size={14} aria-hidden />

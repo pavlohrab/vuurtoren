@@ -51,9 +51,12 @@ import { useWideDesk } from "./words/WordsHome.js";
 export { readStartOptions };
 export { TopicPractice, TopicPracticeRoute } from "./lesson/TopicLesson.js";
 
+/** The rungs that `?rung=` can name; any other value names none. */
+const RUNGS = [1, 2, 3] as const;
+
 /** Practice: start view, one exercise per screen, then a quiet summary. */
 export function Practice() {
-  const params: { words?: string; start?: string; from?: string } = useSearch({
+  const params: { words?: string; rung?: string; start?: string; from?: string } = useSearch({
     from: "/practice",
   });
   // "Practise these words" from Words, Words from this text or a summary: only these words.
@@ -71,6 +74,7 @@ export function Practice() {
     <PracticeSession
       key={params.words ?? ""}
       focus={focus}
+      atRung={RUNGS.find((r) => String(r) === params.rung)}
       autoStart={params.start === "1"}
       origin={params.from}
     />
@@ -85,10 +89,13 @@ function useNoServer(): boolean {
 
 function PracticeSession({
   focus,
+  atRung,
   autoStart,
   origin,
 }: {
   focus: string[] | null;
+  /** The rung the words are asked at (`rung`). */
+  atRung?: 1 | 2 | 3 | undefined;
   autoStart: boolean;
   /** Where the lesson began (`from`): its end leads back there. */
   origin?: string | undefined;
@@ -111,9 +118,9 @@ function PracticeSession({
   useSoundUnlock();
 
   const startedAt = useRef(0);
-  const [, setLastOptions] = useState<
-    StartOptions & { size?: number; noVoice?: boolean }
-  >(readStartOptions);
+  const [, setLastOptions] = useState<StartOptions & { size?: number; noVoice?: boolean }>(
+    readStartOptions,
+  );
   const [reviewOnly, setReviewOnly] = useState(false);
   const [foundNone, setFoundNone] = useState(false);
   const start = async (
@@ -137,6 +144,7 @@ function PracticeSession({
         dueOnly,
         noVoice,
         focus,
+        atRung,
       });
       if (exercises.length === 0) {
         setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
@@ -217,6 +225,7 @@ function PracticeSession({
       to: "/practice",
       search: (prev: { from?: string }) => ({
         ...(focus ? { words: focus.join(",") } : {}),
+        ...(focus && atRung ? { rung: String(atRung) } : {}),
         ...(prev.from ? { from: prev.from } : {}),
       }),
       replace: true,
