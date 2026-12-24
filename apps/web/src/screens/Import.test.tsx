@@ -1668,3 +1668,19 @@ describe("Add text on a phone paired with its computer", () => {
     expect(screen.queryByText(COMPUTER_AWAY)).toBeNull();
   });
 });
+
+describe("when Add text is off", () => {
+  const button = () => screen.getByRole("button", { name: "Add text" });
+
+  it("is off with nothing typed or chosen, on each tab, and on with something", async () => {
+    const user = setup("/import");
+    await screen.findByLabelText("Dutch text");
+    expect(button()).toBeDisabled();
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    expect(button()).toBeEnabled();
+    for (const tab of ["Web link", "PDF", "Photo"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(button()).toBeDisabled();
+    }
+  });
+});
