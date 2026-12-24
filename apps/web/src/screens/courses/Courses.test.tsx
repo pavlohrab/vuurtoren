@@ -272,4 +272,21 @@ describe("Courses", () => {
       /newer version of Vuurtoren/,
     );
   });
+
+  it("shows the way to add a course while there is none", async () => {
+    const { user, history } = setup("/courses", { courseList: async () => [] });
+    await user.click(await screen.findByRole("button", { name: "Add a course book" }));
+    expect(history.location.pathname).toBe("/courses/import");
+  });
+
+  it.each([true, false])("has the unit's links to Talk and a story, AI %s", async (configured) => {
+    const base = createMockServices({ latencyMs: 0 });
+    const aiStatus = async () => ({ ...(await base.aiStatus()), configured });
+    const { user } = setup("/courses/demo-course/1", { aiStatus });
+    await user.click(await screen.findByRole("button", { name: "Menu of this unit" }));
+    expect(await screen.findByRole("menuitem", { name: "Talk about this unit" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole("menuitem", { name: "Write a story" }) !== null).toBe(configured),
+    );
+  });
 });
