@@ -3,7 +3,7 @@
 // A proof is [file, text on a line, what it shows]. { today, new } is for the two feedback servers.
 // ["paths", /pattern/, what it shows, "none"] proves that nothing like it is there. A line without a text is a page
 // of another company, to read by hand. V36 and V37, the owner's address and name, are his to check, and so is
-// a tracker that Cloudflare adds (V38).
+// a tracker that Cloudflare adds (V38). V66 is Cloudflare's own rule for the free plan (D1 Time Travel).
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";

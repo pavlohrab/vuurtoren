@@ -212,6 +212,10 @@ export const PARTS = [
         text: "At Cloudflare, we delete your message and what came with it after 90 days.",
       },
       {
+        id: "V66",
+        text: "After we delete a message, it stays in a backup at Cloudflare for 7 more days.",
+      },
+      {
         id: "V62",
         server: "today",
         text: "The copy in Telegram has no end date and stays until we delete it.",

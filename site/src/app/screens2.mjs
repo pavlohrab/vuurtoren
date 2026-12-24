@@ -194,9 +194,10 @@ export function settingsDevices(state = "on") {
   const act = locked ? `${passForm(`${inp("Enter passphrase", { type: "password", ac: "current-password", hint: "You can also enter your recovery key." })}${showPass()}`)}<div>${btn("Unlock sync", "primary", 'aria-disabled="true"')}</div>`
     : stopped ? `<div style="margin-top:6px">${btn("Stop syncing…", "primary", 'data-go="settings-devices-new" data-dir="push"')}</div>`
     : state === "away" ? `<div style="margin-top:6px">${btn("Scan the code again", "secondary", "")}</div>` : "";
+  // Only a computer connects others.
   const connect = desk
     ? `${row("Connect a phone", "Your phone gets your words and texts from this computer when both are on the same Wi-Fi.", { end: chev, a: dis })}${row("Username and password", "For a server you run yourself.", { end: chev, a: dis })}${row("A folder on this computer", "For Syncthing or a shared folder.", { end: chev, a: dis })}`
-    : `${row("Scan the QR code", "On your computer, open Settings → Your devices → Connect a phone and press Show the QR code. Then press Scan the QR code here.", { end: chev, a: dis })}${row("Type the pairing code", "It works once, for 10 minutes.", { end: chev, a: dis })}${row("Username and password", "For a server you run yourself.", { end: chev, a: dis })}<div class="only-desk">${row("A folder on this computer", "For Syncthing or a shared folder.", { end: chev, a: dis })}</div>`;
+    : "";
   // Advanced: the language server's address and Server status (three of its rows; the
   // address, data updates, analysis version, sentence structure and Anki stay in the app's report).
   // "Analyze texts on your server" shows on a computer only (the desktop app, as Settings.tsx's
@@ -207,7 +208,7 @@ export function settingsDevices(state = "on") {
   return page(head("Your devices", back), `${note}<section class="sec" style="margin-top:0"><div class="sec-h"><h2 class="k-section-title">${desk ? "This computer" : "This phone"}</h2></div><div class="set" style="padding-top:0"><div class="set-r"><span style="display:flex;align-items:center;gap:10px"><span class="status-dot${off ? " status-dot--off" : ""}"></span><b>${stateLine}</b></span>${off ? "" : link("Sync now", "", true).replace(" " + arrow, "")}</div><p class="meta">${meta}</p>${act}</div></section>
   ${sec("Your other devices", `<div class="rows">${other}</div>`)}
   ${stopped ? "" : `<div class="rows" style="margin-top:24px">${row("Passphrase and recovery key", "Change your passphrase or make a new recovery key.", { end: chev, to: away ? "" : "settings-secrets", a: dis })}</div>
-  ${sec("Connect another device", `<div class="rows">${connect}</div>`)}`}
+  ${desk ? sec("Connect another device", `<div class="rows">${connect}</div>`) : ""}`}
   <div style="margin-top:16px">${adv}</div>
   ${stopped ? "" : `<p style="margin-top:16px !important"><a class="k-link k-link--sm k-link--danger">Stop syncing</a></p>`}`);
 }
