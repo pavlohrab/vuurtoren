@@ -790,7 +790,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             margins={prefs.margins}
             justify={prefs.justify}
             lang={data.text.lang}
-            dots={!english.side && grammar.spotlights !== undefined}
             margin={
               contents.bookmarkMarks.length > 0 && ribbonPlace !== null ? (
                 <MarginMarks
