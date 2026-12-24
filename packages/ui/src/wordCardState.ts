@@ -51,6 +51,7 @@ export function wordCardState({
   canUndo,
   meaning,
   deck,
+  credited,
 }: {
   entry: InspectorEntry | null;
   /** What was thrown when the word was asked for, or nothing while there is no fault. */
@@ -62,6 +63,8 @@ export function wordCardState({
   /** The meaning on the card, for a word whose entry names none to study. */
   meaning?: string | undefined;
   deck?: string | undefined;
+  /** Known by the rung the word counts at; null while that is read; left out with Anki. */
+  credited?: boolean | null | undefined;
 }): CardFooterState {
   if (!entry) {
     if (!error) return { line: "Loading the word", acts: [], pending: true };
@@ -158,7 +161,9 @@ export function wordCardState({
   }
   if (status === "suspended" || anki.detail?.includes("suspended"))
     return of("Suspended", "Suspended", acts);
-  const word = state === "known" ? "Known" : "Learning";
+  // The line keeps its place until it can say which of the two it is.
+  if (state !== "known" && credited === null) return of("\u00a0", undefined, acts);
+  const word = state === "known" || credited ? "Known" : "Learning";
   const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
   return of(due ? `${word}, ${due}` : word, word, acts);
 }

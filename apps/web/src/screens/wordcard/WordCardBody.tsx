@@ -24,6 +24,7 @@ import {
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import type { AddSource } from "../../services/profileTypes.js";
 import { useWordActions } from "../useWordActions.js";
+import { useCredited } from "./useCredited.js";
 import { type FormSaid, WordPeek, WordTab } from "./WordTab.js";
 import { YourCardTab } from "./YourCardTab.js";
 
@@ -107,6 +108,7 @@ export function WordCardBody(p: WordCardBodyProps) {
     onDone: (k, act) => p.onDone?.(act, k),
   });
   const does = actions.props(entry);
+  const credited = useCredited(entry);
   // Undo acts on its save and not on the copy.
   const busy = !!does.busy || (rereading && !does.onUndo);
   const study = actions.senseStudy(entry);
@@ -232,6 +234,7 @@ export function WordCardBody(p: WordCardBodyProps) {
               canUndo: !does.onUndo ? null : does.undoLabel ? "known" : "added",
               meaning: entry?.glosses[0],
               deck: addDeck?.deck,
+              credited,
             })}
             stateKey={wordId}
             onAct={onAct}

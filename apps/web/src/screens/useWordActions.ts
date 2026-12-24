@@ -8,6 +8,7 @@ import { type SenseCard, type WordChange, senseEntry, splitMeaningKey } from "@a
 import { type CardAct, type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
+import { RUNGS } from "../shell/todayBadge.js";
 import type { AddSource } from "../services/profileTypes.js";
 import type { InspectorEntry, KnownUndo } from "../services/types.js";
 import { useDeckChoice } from "./useDeckChoice.js";
@@ -92,6 +93,8 @@ export function useWordActions(
     };
     // A read that began before the save would come back after it as a new copy.
     await qc.cancelQueries({ predicate: old });
+    // Before the card hears the new state, so that no old rung speaks for it.
+    void qc.invalidateQueries({ queryKey: RUNGS });
     if (change) tell(key, change);
     // Only the word card's pane keeps its buttons off on an old copy, so elsewhere none is left.
     qc.removeQueries({ type: "inactive", predicate: (q) => old(q) && q.queryKey[1] !== "card" });

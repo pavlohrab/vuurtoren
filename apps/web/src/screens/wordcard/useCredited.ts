@@ -1,0 +1,30 @@
+import { useQuery } from "@tanstack/react-query";
+import { type InspectorEntry, splitMeaningKey, type WordRungRow } from "@app/core";
+import { useNativeMode } from "@app/ui";
+import { useServices } from "../../services/context.js";
+import { RUNGS } from "../../shell/todayBadge.js";
+
+/**
+ * Whether the list on Words calls this word Known by the rung it counts at (S61). Null while the
+ * rungs are read, or read again after a save or an answer. With words in Anki there is no say.
+ */
+export function useCredited(entry: InspectorEntry | null): boolean | null | undefined {
+  const native = useNativeMode();
+  const services = useServices();
+  // One read for all cards: it stands until something marks it old.
+  const rungs = useQuery({
+    queryKey: RUNGS,
+    queryFn: () => services.wordRungs(),
+    enabled: native && !!entry,
+    staleTime: Infinity,
+    gcTime: 60 * 60_000,
+  });
+  if (!native || !entry) return undefined;
+  if (rungs.isError) return false;
+  if (!rungs.data || (rungs.isStale && rungs.isFetching)) return null;
+  return rungs.data.some((r) => r.credit >= 1 && counts(r, entry.key));
+}
+
+/** A word counts by any of its meanings, a meaning for itself. */
+const counts = (row: WordRungRow, key: string) =>
+  row.key === key || splitMeaningKey(row.key).lemma === key;
