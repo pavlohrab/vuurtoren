@@ -382,6 +382,8 @@ function Visit() {
     openToday.mutate(undefined, {
       onSuccess: () => {
         finish();
+        // Read before the level was known, when the app opened: Today would show A1 for a moment.
+        qc.removeQueries({ queryKey: ["route"] });
         // A short tour of the reader follows, once, when a text is open.
         waitForTour();
         // In its place: Back from the first Today does not lead here again.
