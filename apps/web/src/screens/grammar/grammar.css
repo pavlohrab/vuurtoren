@@ -17,13 +17,14 @@
 
 /* ---------- Index ---------- */
 .grammar-level + .grammar-level {
-  margin-top: var(--s-7);
+  margin-top: 24px;
 }
 .grammar-level-line {
   color: var(--ink-muted);
   font-size: 13.5px;
   max-width: 68ch;
-  margin: 0 0 var(--s-2);
+  /* 4 px under its heading, whose own space is 12. */
+  margin: -8px 0 var(--s-2);
 }
 .grammar-tools {
   display: flex;
@@ -69,6 +70,9 @@
 }
 .grammar-section + .grammar-section {
   margin-top: var(--s-7);
+}
+.grammar-practice-slot + .grammar-section {
+  margin-top: 25px;
 }
 .grammar-prose {
   line-height: 1.6;
@@ -150,9 +154,9 @@
   margin: 0 0 var(--s-2);
 }
 .grammar-pattern figcaption + ul {
-  padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--hairline);
-  background: var(--surface);
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
 }
 .grammar-pattern ul {
   list-style: none;

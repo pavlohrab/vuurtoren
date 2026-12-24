@@ -1,5 +1,5 @@
 /** A mock exam in the browser: leaving it, a reload, the browser's Back and going on. */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const left = async (page: Page) => {
   const [h, m, s] = /(\d+):(\d+):(\d+)/.exec(await page.getByRole("timer").innerText())!.slice(1);
@@ -99,4 +99,52 @@ test("the result: its title has the focus, the folds open by keyboard, and a rel
   await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Continue the mock exam" })).toHaveCount(0);
+});
+
+test("Schrijven, Spreken and Lezen stand on the same plate, and the result's rows start with a line", async ({
+  page,
+}) => {
+  const look = (selector: string, name: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e, n) => getComputedStyle(e).getPropertyValue(n), name);
+  await page.goto("/exam/lezen?demo&mode=exam&set=1");
+  await page.getByRole("radio").first().press("Space");
+  const plate = await look(".exam-paper", "background-color");
+  await page
+    .getByRole("button", { name: /^Hand in/ })
+    .first()
+    .click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(await look(".exam-fold", "border-top-width")).toBe("1px");
+  for (const [part, card] of [
+    ["schrijven", ".exam-task"],
+    ["spreken", ".exam-prompt"],
+  ] as const) {
+    await page.goto(`/exam/${part}?demo&mode=exam&set=1`);
+    await expect(page.locator(card).first()).toBeVisible();
+    expect(await look(card, "background-color")).toBe(plate);
+    expect(await look(`${card} > .exam-eyebrow`, "text-transform")).toBe("none");
+  }
+});
+
+test("Grammar has the mock's space over Examples, under a level and between two levels", async ({
+  page,
+}) => {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  await page.setViewportSize({ width: 412, height: 900 });
+  await page.goto("/grammar?demo");
+  const level = page.locator(".grammar-level");
+  const title = await box(level.first().getByRole("heading"));
+  const line = await box(level.first().locator(".grammar-level-line"));
+  expect(Math.round(line.y - title.y - title.height)).toBe(4);
+  const [one, two] = [await box(level.first()), await box(level.nth(1))];
+  expect(Math.round(two.y - one.y - one.height)).toBe(24);
+  await page.goto("/grammar/de-het?demo");
+  const practice = page.locator(".grammar-practice-slot").getByText("Practice", { exact: true });
+  const examples = await box(page.getByRole("heading", { name: "Examples", exact: true }));
+  const button = await box(practice);
+  const space = examples.y - button.y - button.height;
+  expect(Math.abs(space - 45)).toBeLessThanOrEqual(3);
 });

@@ -1,17 +1,10 @@
 /* Exam preparation (/exam): the list, a part and the exam-like session screens. */
-.exam-h2 {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 32px 0 12px;
-}
 .exam-muted {
   color: var(--ink-muted);
 }
 .exam-eyebrow {
   margin: 0 0 4px;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
   color: var(--ink-muted);
 }
 .exam-error {
@@ -95,12 +88,6 @@
 .exam-set-links {
   display: flex;
   gap: var(--s-4);
-}
-.exam-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: var(--s-3);
 }
 
 /* ---------- Session ---------- */
@@ -339,9 +326,9 @@
 .exam-task,
 .exam-prompt {
   padding: 20px 24px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--sheet);
   margin-bottom: 20px;
 }
 .exam-task h2 {
@@ -494,6 +481,9 @@
   min-height: 64px;
   border-bottom: 1px solid var(--hairline);
 }
+.exam-results > .exam-fold:first-of-type {
+  border-top: 1px solid var(--hairline);
+}
 .exam-fold.k-disclosure > summary > .k-row-main {
   display: grid;
   flex: 1;
@@ -517,9 +507,9 @@
   gap: 12px 24px;
   align-items: center;
   padding: 20px 24px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
-  background: var(--surface);
+  background: var(--sheet);
   margin-bottom: 20px;
 }
 .exam-score[data-passed] {
@@ -597,7 +587,7 @@
   font-size: 15px;
   margin: 8px 0;
   padding: 12px;
-  background: var(--surface);
+  background: var(--sheet);
   border-radius: var(--radius-control);
 }
 .exam-review-qs li {
@@ -618,14 +608,6 @@
   .exam-prompt,
   .exam-score {
     padding: 16px;
-  }
-  .exam-set-actions {
-    margin-left: 0;
-    width: 100%;
-  }
-  .exam-set-actions .k-btn {
-    flex: 1;
-    justify-content: center;
   }
   .exam-transcript-line {
     grid-template-columns: 1fr;

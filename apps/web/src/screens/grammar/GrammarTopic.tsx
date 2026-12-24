@@ -149,7 +149,11 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
           )
         }
         title={topic.title}
-        line={topicLine({ level: topic.level, state: topicState(topic, scores) })}
+        line={topicLine({
+          level: topic.level,
+          group: topic.group,
+          state: topicState(topic, scores),
+        })}
       />
       {count && count.hits > 0 && !frequent(topic) ? (
         <p className="grammar-seen">

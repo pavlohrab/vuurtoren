@@ -1046,7 +1046,7 @@ describe("Grammar in the new look", () => {
     setup("/grammar/separable-verbs");
     await screen.findByRole("heading", { level: 1, name: "Separable verbs" });
     await waitFor(() =>
-      expect(document.querySelector(".k-pagehead-line")).toHaveTextContent(/^A2, Mastered$/),
+      expect(document.querySelector(".k-pagehead-line")).toHaveTextContent(/^A2, Verbs, mastered$/),
     );
     expect(document.querySelector(".k-pagehead-line b")).toHaveTextContent("A2");
     await screen.findByRole("heading", { name: "Examples from your reading" });

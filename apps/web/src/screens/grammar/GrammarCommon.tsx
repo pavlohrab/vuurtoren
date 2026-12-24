@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import type { CefrLevel, GrammarTopic } from "@app/content";
+import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
 import type { TopicScore } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
@@ -64,8 +64,16 @@ export function topicState(
   return score.state === "mastered" ? "Mastered" : `${score.percent}% right`;
 }
 
-/** The level in bold, then the state after a comma. */
-export function topicLine(t: { level: CefrLevel; state: string }) {
+/** The level in bold, then the group and the state after commas. */
+export function topicLine(t: { level: CefrLevel; state: string; group?: GrammarTopic["group"] }) {
+  const group = GRAMMAR_GROUPS.find((g) => g.id === t.group)?.title;
+  if (group)
+    return (
+      <>
+        <b>{t.level}</b>, {group}
+        {t.state ? `, ${t.state[0]!.toLowerCase()}${t.state.slice(1)}` : null}
+      </>
+    );
   return (
     <>
       <b>{t.level}</b>
