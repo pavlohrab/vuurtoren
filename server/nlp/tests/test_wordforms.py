@@ -317,3 +317,11 @@ def test_real_db_aux_validation() -> None:
 def test_evidence_decides_without_the_dutch_wiktionary() -> None:
     assert resolve_aux(None, (0, 5), "werken", None) == "zijn"
     assert resolve_aux(None, (0, 5), "werken", None, nl_aux="hebben") == "hebben"
+
+
+def test_curated_zijn_verbs_win_over_the_dutch_wiktionary() -> None:
+    """Without the sentence file a "hebben" of nl.wiktionary would fail "is vertrokken"."""
+    for verb in ("vertrekken", "lukken"):
+        assert resolve_aux(None, None, verb, None, nl_aux="hebben") == "zijn"
+    assert resolve_aux(None, None, "verhuizen", None, nl_aux="both") == "both"
+    assert resolve_aux(None, None, "wennen", None, nl_aux="hebben") == "both"
