@@ -108,6 +108,7 @@
 .ld-acts.ld-acts-topic > .k-btn {
   flex: 1 0 auto;
   max-width: 100%;
+  text-wrap: balance;
 }
 .ld-acts > .ld-place {
   flex: 1 1 9rem;
