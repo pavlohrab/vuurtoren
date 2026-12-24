@@ -177,3 +177,37 @@ describe("toast stack moves (FLIP)", () => {
     expect(moves).toHaveLength(1);
   });
 });
+
+describe("a toast that just came", () => {
+  // Radix lets presses through to its list one step after the toast is drawn.
+  it("takes a press on its button from the first moment", async () => {
+    let push: ReturnType<typeof useToast>;
+    const Page = () => {
+      push = useToast();
+      return null;
+    };
+    render(
+      <ToastProvider>
+        <Page />
+      </ToastProvider>,
+    );
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const button = document.querySelector(".k-toast-action");
+      if (button) seen.push(getComputedStyle(button).pointerEvents);
+    });
+    watch.observe(document.body, { subtree: true, childList: true });
+    // As in the page, where nothing waits for React's effects.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const was = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      push!("Marked as known", undefined, { label: "Undo", onAct: () => {} });
+      await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = was;
+      watch.disconnect();
+    }
+    expect(seen[0]).not.toBe("none");
+  });
+});
