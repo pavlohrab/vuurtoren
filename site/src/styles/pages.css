@@ -1072,6 +1072,10 @@
 .v-ph--saf .v-ph-s > .app {
   height: 720px;
 }
+/* Safari leaves less room, so Today starts higher and Continue stands whole above the tabs. */
+.v-ph--saf .view > :first-child {
+  margin-top: -34px;
+}
 .v-saf {
   display: grid;
   align-content: start;

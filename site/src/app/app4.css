@@ -88,7 +88,7 @@ section[id], h2[id], h3[id], [id].sec, article[id] { scroll-margin-top: 96px; }
 .app--phone .plate-txt .lc-line--one { min-height: 1lh; margin-bottom: -6px !important; }
 /* Continue and the filled Continue share one 44 px box, so the day's end changes only color and
    words (M14). */
-.cr .cr-go, .app--desk .cr .cr-go { height: 44px; min-height: 44px; margin-top: 10px; }
+.cr .cr-go, .app--desk .cr .cr-go { height: 44px; min-height: 44px; margin-top: auto; }
 
 /* The task line sits at one height on every kind: 228 px from the frame top on a phone, and the
    content grows down toward the pinned button (1.2). The A2 check's reading passage stays
