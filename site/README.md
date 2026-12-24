@@ -1,7 +1,15 @@
 # site
 
-vuurtoren.app: static pages, no build step. The pages in `docs/` are made from the repository's
-`docs/` folder with `pnpm site:docs` and committed. Open `index.html` in a browser to see it.
+vuurtoren.app: static pages that our own Node scripts make. Don't edit the HTML files or `site.css`,
+because the next build writes over them.
+
+- `pnpm site:pages` makes the pages and `site.css` from their parts in `src/`.
+- `pnpm site:docs` makes the pages in `docs/` from the repository's `docs/` folder.
+- `pnpm site:check` tests everything in Chromium and takes about 3 minutes.
+
+The scripts of the pages, such as `site.js`, are plain files and you edit them directly. Commit the built
+files too, because Cloudflare Pages publishes this folder as it is. Open `index.html` in a browser to
+see the site.
 
 ## Publish
 

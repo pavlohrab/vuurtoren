@@ -150,7 +150,7 @@ All words on the site are the owner's. Design never adds copy to fill a layout: 
 
 ## Colors
 
-Warm paper and brown ink, one amber accent, and a small set of learning-state colors that come from the app itself. Light values are in the frontmatter; the dark set lives in `site/chart.css` (`prefers-color-scheme: dark` and `[data-theme="dark"]`) and in the sidecar.
+Warm paper and brown ink, one amber accent, and a small set of learning-state colors that come from the app itself. Light values are in the frontmatter; the dark set lives in `site/src/styles/site.css` (`[data-theme="dark"]`) and in the sidecar.
 
 ### Primary
 
