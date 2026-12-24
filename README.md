@@ -71,8 +71,9 @@ You can see it on [vuurtoren.app](https://vuurtoren.app).
 ## Your data
 
 Your words and texts stay on your devices and work offline, with no account. When you sync them,
-they're locked first, and only your passphrase or recovery key can open them. Your phone can sync with your computer at home, or your
-devices can sync through your own server, WebDAV or a synced folder.
+they're locked first, and only your passphrase or recovery key can open them. Your phone can sync
+with your computer at home, or your devices can sync through your own server, WebDAV or a synced
+folder.
 
 How it works is on [vuurtoren.app/how](https://vuurtoren.app/how.html), and the technical side is in
 [docs/dev](docs/dev/README.md).
