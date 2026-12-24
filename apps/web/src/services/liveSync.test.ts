@@ -2563,6 +2563,59 @@ describe("what Your devices says about a sync that fails", () => {
   });
 });
 
+describe("the names of the other devices", () => {
+  /** A laptop and a phone that synced in one place, and what the phone asks of it. */
+  async function two() {
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const asked: string[] = [];
+    const line = { cut: false };
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).searchParams.get("path") ?? "";
+      asked.push(`${init?.method ?? "GET"} ${path}`);
+      if (line.cut && path !== "vuurtoren/vault.json") throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", server as typeof globalThis.fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    await phone.sync.services.syncNow();
+    return { phone, place, asked, line };
+  }
+  const NAMES = ["Phone", "Laptop"];
+
+  it("are there at once after connecting again, with nothing to send or receive", async () => {
+    const { phone, place, asked } = await two();
+    asked.length = 0;
+    await phone.sync.services.syncNow();
+    const quiet = [...asked];
+
+    await phone.sync.services.stopSync();
+    const again = await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect(again.last).toMatchObject({ sent: 0, received: 0 });
+    expect(again.devices.map((d) => d.name)).toEqual(NAMES);
+
+    // Read once: the next sync asks what it asked before.
+    asked.length = 0;
+    expect((await phone.sync.services.syncNow()).devices.map((d) => d.name)).toEqual(NAMES);
+    expect(asked).toEqual(quiet);
+  });
+
+  it("come with the first sync that finishes, also after the app was closed", async () => {
+    const { phone, place, line } = await two();
+    await phone.sync.services.stopSync();
+    line.cut = true;
+    const again = await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect(again).toMatchObject({ last: null, devices: [] });
+    line.cut = false;
+    const later = await phone.reopen().services.syncNow();
+    expect(later.error).toBeNull();
+    expect(later.devices.map((d) => d.name)).toEqual(NAMES);
+  });
+});
+
 describe("only a place connected with a pairing code says so", () => {
   // The code's own case: "the link from the camera pairs the phone" above.
   const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
