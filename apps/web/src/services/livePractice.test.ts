@@ -1480,7 +1480,8 @@ describe("topic sentences (400 a topic, none twice within 60 days)", () => {
         }),
       });
     }
-    for (const e of o.events ?? []) await repo.append(e);
+    // Together: one by one each answer counts its topic and its day again.
+    await repo.appendAll(o.events ?? []);
     const server = { examples: o.serverExamples ?? {}, down: false, asked: 0 };
     const client = {
       url: "http://nlp",
