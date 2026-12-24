@@ -20,7 +20,7 @@ import {
   PinnedBar,
   makeInert,
 } from "@app/ui";
-import { buzz, moving, play as playSound, useFeel, useSoundUnlock } from "../../practice/feel.js";
+import { buzz, moving, play as playSound, useFeel, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
@@ -79,6 +79,7 @@ export function GeneratedSession({
   const head = useRef<HTMLHeadingElement>(null);
   // An answer is saved once, also when it is sent twice before the first is in.
   const sent = useRef(false);
+  const here = useHere();
   // When the current card was shown (set after render; Date.now() is impure during render).
   const shownAt = useRef(0);
   useEffect(() => {
@@ -130,6 +131,7 @@ export function GeneratedSession({
       setSubmitted(s.answer);
       setFeedback({ correct: result.correct, ...(result.note ? { note: result.note } : {}) });
       if (result.correct) setCorrect((c) => c + 1);
+      if (!here.current) return;
       playSound(result.correct ? "right" : "wrong", feel);
       if (!result.correct) buzz(feel);
     } catch (e) {
