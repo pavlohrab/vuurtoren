@@ -37,4 +37,12 @@ describe("live exam service", () => {
     });
     expect(await exam.examAttempts()).toMatchObject([{ part: "knm", correct: 30, missed: [] }]);
   });
+
+  it("keeps the time of an attempt that was handed in before", async () => {
+    const repo = await createRepository(await createNodeDriver(":memory:"));
+    const exam = createLiveExam({ repo, lang: async () => "nl", now: () => 1234 });
+    const scores = { correct: 1, total: 25, passMark: 18, durationMs: 1000 };
+    await exam.recordExamAttempt({ part: "lezen", mode: "exam", setId: "set:1", ...scores, at: 7 });
+    expect((await exam.examAttempts())[0]!.at).toBe(7);
+  });
 });

@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 
-/** A page with a top bar, which has the button. */
+/** The button at the foot of the sidebar: the pages in the new look have no top bar. */
+const OPEN = /^Command menu/;
+
 function setup(path = "/grammar") {
   const services = createMockServices({ latencyMs: 0 });
   const history = createMemoryHistory({ initialEntries: [path] });
@@ -14,7 +16,7 @@ function setup(path = "/grammar") {
 }
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Open command palette" }));
+  await user.click(await screen.findByRole("button", { name: OPEN }));
   return screen.findByRole("dialog", { name: "Command palette" });
 }
 
@@ -61,7 +63,7 @@ describe("command palette", () => {
   });
   it("focus goes to the search on open and back to the trigger on close", async () => {
     const { user } = setup();
-    const trigger = await screen.findByRole("button", { name: "Open command palette" });
+    const trigger = await screen.findByRole("button", { name: OPEN });
     await openPalette(user);
     expect(screen.getByRole("combobox")).toHaveFocus();
     await user.keyboard("{Escape}");
@@ -69,7 +71,7 @@ describe("command palette", () => {
   });
   it("a chosen entry that opens a screen leaves focus there, not on the trigger", async () => {
     const { user, history } = setup();
-    const trigger = await screen.findByRole("button", { name: "Open command palette" });
+    const trigger = await screen.findByRole("button", { name: OPEN });
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "Start lesson");
     await user.keyboard("{Enter}");
@@ -79,7 +81,7 @@ describe("command palette", () => {
     // The lesson it started has no menus. After it, closed without a choice, it still goes back
     // to the trigger.
     await user.click(await screen.findByRole("button", { name: "Close the lesson" }));
-    const again = await screen.findByRole("button", { name: "Open command palette" });
+    const again = await screen.findByRole("button", { name: OPEN });
     await openPalette(user);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(again).toHaveFocus());

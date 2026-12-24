@@ -9,13 +9,15 @@ export interface WordTextProps {
   onWord: (form: string, el: HTMLElement) => void;
   /** The word whose inspector is open (marked like a selected reader word). */
   selected?: string | null;
+  /** Words to mark as new, in lower case. */
+  marked?: ReadonlySet<string> | undefined;
 }
 
 /**
  * Dutch text whose words open the word inspector, as in the reader: one tab stop for the
  * whole text, arrow keys move between words, Enter or Space opens one.
  */
-export function WordText({ text, onWord, selected }: WordTextProps) {
+export function WordText({ text, onWord, selected, marked }: WordTextProps) {
   const parts = text.split(WORD);
   const [stop, setStop] = useState(1);
   const words = parts.length;
@@ -50,6 +52,7 @@ export function WordText({ text, onWord, selected }: WordTextProps) {
             data-word=""
             data-at={i}
             className="k-tok"
+            data-new={marked?.has(p.toLowerCase()) || undefined}
             role="button"
             tabIndex={i === (stop < words ? stop : 1) ? 0 : -1}
             data-selected={selected != null && p.toLowerCase() === selected.toLowerCase()}

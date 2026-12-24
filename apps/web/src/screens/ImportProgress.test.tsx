@@ -45,8 +45,8 @@ describe("a text being added", () => {
     await addPasted(user);
     const status = await screen.findByRole("status", { name: "Preparing your text" });
     expect(within(status).getByText("Analyzing the text…")).toBeVisible();
-    expect(within(status).getByText(/You can leave this page/)).toHaveTextContent(
-      "The text goes to Your texts in Library when it is ready.",
+    expect(within(status).getByText(/You can go back to Library/)).toHaveTextContent(
+      "You can go back to Library. The text appears there when it is ready.",
     );
   });
 
@@ -94,6 +94,22 @@ describe("a text being added", () => {
     await user.click(within(adding).getByRole("link", { name: /De buurvrouw/ }));
     await user.click(await screen.findByRole("button", { name: /^Remove "De buurvrouw/ }));
     expect(screen.queryByText(/incomplete text analysis/)).toBeNull();
+  });
+
+  it("says in our words that the server could not finish it, with the way to tell us", async () => {
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    const status = await screen.findByRole("status", { name: "Preparing your text" });
+    expect(status).toHaveTextContent("Vuurtoren is finding the words you know.");
+    slow.fail(new Error("NLP /analyze/text: HTTP 500"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The server that prepares texts could not finish it.");
+    expect(alert).toHaveTextContent(
+      "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
+    );
+    expect(within(alert).getByText("Technical details")).toBeInTheDocument();
+    expect(alert).toHaveTextContent("NLP /analyze/text: HTTP 500");
   });
 
   it("keeps a scanned PDF's check of the words when Add text is left, and imports it after", async () => {

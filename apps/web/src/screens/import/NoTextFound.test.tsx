@@ -1,5 +1,34 @@
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { emptyPagesLine } from "./NoTextFound.js";
+import { NoTextFound, emptyPagesLine } from "./NoTextFound.js";
+
+describe("No text found", () => {
+  const nothing = () => {};
+  const show = (onChoosePhoto: ((f: File) => void) | null) =>
+    render(
+      <NoTextFound
+        canTryAgain
+        onTryAgain={nothing}
+        onChoosePhoto={onChoosePhoto}
+        onBack={nothing}
+        onCancel={nothing}
+      />,
+    );
+  const filled = (root: HTMLElement) =>
+    [...root.querySelectorAll(".k-btn--primary")].map((b) => b.textContent?.trim());
+
+  it("fills Choose photo where there is no scanner", () => {
+    const { container } = show(nothing);
+    expect(filled(container)).toEqual(["Choose photo"]);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+  });
+
+  it("fills Try again where the scanner opens", () => {
+    const { container } = show(null);
+    expect(filled(container)).toEqual(["Try again"]);
+  });
+});
 
 describe("emptyPagesLine", () => {
   it("names the pages where no text was found", () => {

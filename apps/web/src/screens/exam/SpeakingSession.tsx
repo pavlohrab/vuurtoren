@@ -5,10 +5,10 @@
  * feedback on a typed transcript.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Mic, Sparkles, Square } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Mic, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type SpeakingPrompt, examBank, scoreRubric } from "@app/content";
-import { Button, Textarea } from "@app/ui";
+import { Button, Checkbox, Textarea } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { ExamFeedback } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
@@ -19,7 +19,8 @@ import {
   startRecording,
 } from "../../exam/recorder.js";
 import { formatClock, useExamClock } from "../../exam/timer.js";
-import { GrammarLinks, SaveScore, ScoreCard, useRecordAttempt } from "./shared.js";
+import { SessionFrame } from "./SessionFrame.js";
+import { Fold, GrammarLinks, SaveScore, ScoreCard, useRecordAttempt } from "./shared.js";
 import { FeedbackView } from "./WritingSession.js";
 
 function speakingChecklist(p: SpeakingPrompt): string[] {
@@ -30,14 +31,17 @@ export function SpeakingSession({
   mode,
   prompts,
   setId,
-  title,
+  label,
   onExit,
+  onResult,
 }: {
   mode: "exam" | "practice";
   prompts: SpeakingPrompt[];
   setId: string;
-  title: string;
+  /** The session's name for a screen reader, "Spreken, set 1, mock exam". */
+  label: string;
   onExit: () => void;
+  onResult: (shown: boolean) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -52,6 +56,10 @@ export function SpeakingSession({
   // Audio lives only in memory: release it when the session ends.
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
+  const showReview = () => {
+    onResult(true);
+    setReview(true);
+  };
   const prompt = prompts[index];
   const finishPrompt = (id: string, blob: Blob | null) => {
     setDone((d) => ({ ...d, [id]: true }));
@@ -63,7 +71,7 @@ export function SpeakingSession({
     // Exam mode moves on by itself, like the exam computer.
     if (mode === "exam") {
       if (index < prompts.length - 1) setIndex((i) => i + 1);
-      else setReview(true);
+      else showReview();
     }
   };
 
@@ -84,89 +92,83 @@ export function SpeakingSession({
     });
   };
 
-  const bar = (
-    <div className="exam-bar" role="region" aria-label="Session">
-      <span className="exam-bar-title">{title}</span>
-      <span className="exam-bar-progress">
-        {review ? "Check your answers" : `Question ${index + 1} of ${prompts.length}`}
-      </span>
-      {recordingSupported() && !review ? (
-        <label className="exam-toggle">
-          <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} />
-          Record my answers
-        </label>
-      ) : null}
-    </div>
-  );
-
-  if (review || !prompt) {
-    return (
-      <div className="exam-session" data-mode={mode}>
-        {bar}
-        <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
-        {prompts.map((p, n) => (
-          <PromptReview
-            key={p.id}
-            n={n + 1}
-            prompt={p}
-            audio={audio[p.id]}
-            ticks={ticks[p.id] ?? []}
-            locked={scoreLocked}
-            onTicks={(l) => {
-              if (!scoreLocked) setTicks((t) => ({ ...t, [p.id]: l }));
-            }}
-          />
-        ))}
-        <div className="exam-nav">
-          <Button variant="ghost" onClick={onExit}>
-            <ArrowLeft size={16} aria-hidden /> Back
-          </Button>
-          <SaveScore attempt={recordAttempt} score={score} onSave={save} />
-        </div>
-      </div>
-    );
-  }
-
+  const checking = review || !prompt;
   return (
-    <div className="exam-session" data-mode={mode}>
-      {bar}
-      <PromptRunner
-        key={prompt.id}
-        n={index + 1}
-        prompt={prompt}
-        record={record}
-        onDone={(blob) => finishPrompt(prompt.id, blob)}
-      />
-      {mode === "practice" && done[prompt.id] ? (
-        <PromptReview
-          n={index + 1}
-          prompt={prompt}
-          audio={audio[prompt.id]}
-          ticks={ticks[prompt.id] ?? []}
-          onTicks={(l) => setTicks((t) => ({ ...t, [prompt.id]: l }))}
-          hideQuestion
-        />
-      ) : null}
-      {mode === "practice" ? (
-        <div className="exam-nav">
-          <Button variant="ghost" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
-            <ArrowLeft size={16} aria-hidden /> Previous
-          </Button>
-          {index < prompts.length - 1 ? (
-            <Button
-              variant={done[prompt.id] ? "primary" : "secondary"}
-              onClick={() => setIndex((i) => i + 1)}
-            >
-              Next <ArrowRight size={16} aria-hidden />
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={() => setReview(true)}>
-              See results
-            </Button>
-          )}
-        </div>
-      ) : null}
-    </div>
+    <SessionFrame
+      label={label}
+      place={checking ? "Check your answers" : `Question ${index + 1} of ${prompts.length}`}
+      screenKey={checking ? "review" : prompt.id}
+      share={checking ? 1 : index / prompts.length}
+      onClose={onExit}
+    >
+      {checking ? (
+        <>
+          <ScoreCard part="spreken" score={score} mode={mode} unit="checklist points" />
+          {prompts.map((p, n) => (
+            <PromptReview
+              key={p.id}
+              n={n + 1}
+              prompt={p}
+              audio={audio[p.id]}
+              ticks={ticks[p.id] ?? []}
+              locked={scoreLocked}
+              onTicks={(l) => {
+                if (!scoreLocked) setTicks((t) => ({ ...t, [p.id]: l }));
+              }}
+            />
+          ))}
+          <div className="exam-nav exam-nav--end">
+            <SaveScore attempt={recordAttempt} score={score} onSave={save} />
+          </div>
+        </>
+      ) : (
+        <>
+          {recordingSupported() ? (
+            <div className="exam-toggle">
+              <Checkbox checked={record} onCheckedChange={setRecord}>
+                Record my answers
+              </Checkbox>
+            </div>
+          ) : null}
+          <PromptRunner
+            key={prompt.id}
+            n={index + 1}
+            prompt={prompt}
+            record={record}
+            onDone={(blob) => finishPrompt(prompt.id, blob)}
+          />
+          {mode === "practice" && done[prompt.id] ? (
+            <PromptReview
+              n={index + 1}
+              prompt={prompt}
+              audio={audio[prompt.id]}
+              ticks={ticks[prompt.id] ?? []}
+              onTicks={(l) => setTicks((t) => ({ ...t, [prompt.id]: l }))}
+              hideQuestion
+            />
+          ) : null}
+          {mode === "practice" ? (
+            <div className="exam-nav">
+              <Button variant="ghost" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+                <ChevronLeft size={16} aria-hidden /> Previous
+              </Button>
+              {index < prompts.length - 1 ? (
+                <Button
+                  variant={done[prompt.id] ? "primary" : "secondary"}
+                  onClick={() => setIndex((i) => i + 1)}
+                >
+                  Next <ChevronRight size={16} aria-hidden />
+                </Button>
+              ) : (
+                <Button variant="primary" onClick={showReview}>
+                  See results
+                </Button>
+              )}
+            </div>
+          ) : null}
+        </>
+      )}
+    </SessionFrame>
   );
 }
 
@@ -188,18 +190,27 @@ function PromptRunner({
   const rec = useRef<Recording | null>(null);
   const clock = useExamClock(prompt.seconds * 1000, phase === "answering", () => void stop());
 
-  useEffect(
-    () => () => {
+  /** Start was pressed: a second press would open a second microphone. */
+  const asked = useRef(false);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       void rec.current?.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   async function start() {
+    if (asked.current) return;
+    asked.current = true;
     setMicError(null);
     if (record) {
       try {
-        rec.current = await startRecording();
+        const started = await startRecording();
+        // Left while the microphone was asked for: it is closed, and what it has is dropped.
+        if (gone.current) return void started.stop();
+        rec.current = started;
         setRecording(true);
       } catch (e) {
         setMicError(micErrorText(e));
@@ -213,6 +224,8 @@ function PromptRunner({
     setPhase("done");
     const blob = rec.current ? await rec.current.stop() : null;
     rec.current = null;
+    // Left while the recording was closing: nothing of it is kept.
+    if (gone.current) return;
     setRecording(false);
     onDone(blob);
   }
@@ -324,28 +337,26 @@ function PromptReview({
       ) : (
         <p className="exam-muted">No recording for this answer.</p>
       )}
-      <details className="exam-model" open>
-        <summary>Model answer</summary>
+      <Fold className="exam-model" title="Model answer" open>
         <p className="exam-paper-body" lang="nl">
           {prompt.model}
         </p>
-      </details>
+      </Fold>
       <fieldset className="exam-checklist">
         <legend>Check your answer</legend>
         {list.map((item, i) => (
-          <label key={i} className="exam-check-item">
-            <input
-              type="checkbox"
-              checked={ticks[i] ?? false}
-              disabled={locked}
-              onChange={(e) => {
-                const next = list.map((_, k) => ticks[k] ?? false);
-                next[i] = e.target.checked;
-                onTicks(next);
-              }}
-            />
+          <Checkbox
+            key={i}
+            checked={ticks[i] ?? false}
+            disabled={locked}
+            onCheckedChange={(on) => {
+              const next = list.map((_, k) => ticks[k] ?? false);
+              next[i] = on;
+              onTicks(next);
+            }}
+          >
             <span lang="nl">{item}</span>
-          </label>
+          </Checkbox>
         ))}
       </fieldset>
       <GrammarLinks ids={prompt.grammar} />

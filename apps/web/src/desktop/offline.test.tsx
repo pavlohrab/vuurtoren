@@ -270,7 +270,7 @@ describe("offline app screens", () => {
     expect(await screen.findByRole("tab", { name: "PDF" })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Photo" })).toBeNull());
     expect(screen.getByRole("tab", { name: "Paste" })).toBeVisible();
-    expect(screen.getByRole("tab", { name: "Web link" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Link" })).toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: "PDF" }));
     expect(await screen.findByRole("note")).toHaveTextContent(/can't read scanned pages/);
   });

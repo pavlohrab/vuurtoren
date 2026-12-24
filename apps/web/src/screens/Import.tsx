@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, Camera, FileText, UploadCloud } from "lucide-react";
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
-import { Button, Input, Spinner, Tabs, Textarea, useToast } from "@app/ui";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { Fragment, useEffect, useReducer, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { Button, Input, PageHead, Spinner, Tabs, Textarea, useToast } from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
 import { sharedFor } from "../platform/share.js";
 import { useServices } from "../services/context.js";
@@ -28,22 +28,19 @@ import {
   ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
-import { OcrReview } from "./ocr/OcrReview.js";
+import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
+import { FilePick } from "./import/AddTextForm.js";
+import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
+import { useDraft } from "./import/draft.js";
+import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
 import { scanUnavailableLine, type ScanUnavailable } from "../platform/pageScan.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
-import {
-  ADD_TEXTS_ELSEWHERE,
-  CAREFUL_DROPPED,
-  CAREFUL_SKIPPED,
-  NO_LANGUAGE_SERVER_SAID,
-} from "../services/errors.js";
-import { DOWNLOAD_URL } from "../platform/demoSite.js";
+import { CAREFUL_DROPPED, CAREFUL_SKIPPED } from "../services/errors.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
-import { PageHeader } from "../shell/PageHeader.js";
 import { refreshTexts } from "../shell/useResumeImports.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
 import { UpLink } from "../shell/UpLink.js";
@@ -66,147 +63,6 @@ const PARAM_OF: Record<Tab, string> = {
   image: "photo",
   story: "story",
 };
-
-/** A finger, not a mouse: no drag and drop, and a camera may be at hand. */
-function useTouch(): boolean {
-  const [touch] = useState(
-    () =>
-      typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true,
-  );
-  return touch;
-}
-
-interface FilePickProps {
-  kind: "pdf" | "image";
-  file: File | null;
-  onFile: (f: File | null) => void;
-}
-
-/**
- * Choose a PDF or a photo. With a mouse: a box to click or drop on. With a finger: Choose PDF,
- * or Choose photo and Take photo (the camera). Once chosen, the file stays in view (a photo as
- * a preview) with Replace and Remove, also when the import fails, until it is removed.
- */
-function FilePick({ kind, file, onFile }: FilePickProps) {
-  const touch = useTouch();
-  const pick = useRef<HTMLInputElement>(null);
-  const camera = useRef<HTMLInputElement>(null);
-  const [active, setActive] = useState(false);
-  const preview = useMemo(
-    () =>
-      file && kind === "image" && typeof URL.createObjectURL === "function"
-        ? URL.createObjectURL(file)
-        : null,
-    [file, kind],
-  );
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
-  const accept = kind === "pdf" ? "application/pdf" : "image/*";
-  const noun = kind === "pdf" ? "PDF" : "photo";
-  const inputs = (
-    <>
-      <input
-        ref={pick}
-        type="file"
-        accept={accept}
-        hidden
-        aria-label={touch ? `Choose ${noun}` : `Choose a ${noun} or drop it here`}
-        onChange={(e) => {
-          onFile(e.target.files?.[0] ?? null);
-          e.target.value = "";
-        }}
-      />
-      {kind === "image" ? (
-        <input
-          ref={camera}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          aria-label="Take photo"
-          onChange={(e) => {
-            onFile(e.target.files?.[0] ?? null);
-            e.target.value = "";
-          }}
-        />
-      ) : null}
-    </>
-  );
-  if (file) {
-    return (
-      <div className="file-chosen">
-        {inputs}
-        {preview ? (
-          <img
-            className="file-chosen-preview"
-            src={preview}
-            alt={`The chosen photo, ${file.name}`}
-          />
-        ) : null}
-        <p className="file-chosen-name">
-          <FileText size={16} aria-hidden /> {file.name}
-        </p>
-        <div className="row">
-          <Button size="sm" onClick={() => pick.current?.click()}>
-            Replace
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => onFile(null)}>
-            Remove
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (touch) {
-    return (
-      <div className="file-picks row">
-        {inputs}
-        <Button variant="primary" onClick={() => pick.current?.click()}>
-          <UploadCloud size={16} aria-hidden /> Choose {noun}
-        </Button>
-        {kind === "image" ? (
-          <Button onClick={() => camera.current?.click()}>
-            <Camera size={16} aria-hidden /> Take photo
-          </Button>
-        ) : null}
-      </div>
-    );
-  }
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setActive(false);
-    onFile(e.dataTransfer.files[0] ?? null);
-  };
-  return (
-    <div
-      className="dropzone"
-      data-active={active}
-      role="button"
-      tabIndex={0}
-      onClick={() => pick.current?.click()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          pick.current?.click();
-        }
-      }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setActive(true);
-      }}
-      onDragLeave={() => setActive(false)}
-      onDrop={onDrop}
-    >
-      <UploadCloud size={24} aria-hidden />
-      <span>{`Choose a ${noun} or drop it here`}</span>
-      {inputs}
-    </div>
-  );
-}
 
 /** The page photos of each check screen, loaded so far (null: it could not be loaded). */
 const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
@@ -311,11 +167,9 @@ export function ImportScreen() {
   // phone, and Paste, Web link and PDF say that they need the server.
   const serverAway = importServer === "ready" && !canAddTexts;
   const finishWaits =
-    importServer === "none"
-      ? "You can finish a saved scan once your phone is connected to your server or your computer."
-      : serverAway
-        ? "You can finish a saved scan when your server can be reached."
-        : null;
+    importServer === "none" || serverAway
+      ? "You can finish this scan when your phone is connected to your server or your computer."
+      : null;
   // Choose photo sends the photo to the server: not while it can't be reached, whatever its
   // last `/health` said. Scan pages stays, and keeps the scan on the phone.
   const readsPhotos = ocr && !serverAway;
@@ -372,28 +226,23 @@ export function ImportScreen() {
   const [careful, setCareful] = useState(false);
   // The texts whose Try again went without careful mode: each says so under its status.
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [url, setUrl] = useState("");
+  const { draft, set, drop } = useDraft();
+  const { title, content, url, pdfFile, imageFile } = draft;
+  const setImageFile = (f: File | null) => set("imageFile", f);
   // Shared from another app (Android): fill the link or the text in, for the learner to add.
   // Each share has its own id; it fills the fields once (state set while rendering, as React
   // recommends for state that follows a prop).
-  const [sharedSeen, setSharedSeen] = useState<string | undefined>(undefined);
-  if (search.shared && search.shared !== sharedSeen) {
-    setSharedSeen(search.shared);
+  if (search.shared && search.shared !== draft.sharedSeen) {
+    set("sharedSeen", search.shared);
     const shared = sharedFor(search.shared);
-    if (shared?.kind === "url") setUrl(shared.url);
-    else if (shared?.kind === "paste") setContent(shared.text);
+    if (shared?.kind === "url") set("url", shared.url);
+    else if (shared?.kind === "paste") set("content", shared.text);
   }
   // A link given in ?url (the full article of a news text) fills the field once, the same way.
-  const [urlSeen, setUrlSeen] = useState<string | undefined>(undefined);
-  if (search.url && search.url !== urlSeen) {
-    setUrlSeen(search.url);
-    setUrl(search.url);
+  if (search.url && search.url !== draft.urlSeen) {
+    set("urlSeen", search.url);
+    set("url", search.url);
   }
-  // One file per tab, so a PDF can never be submitted as a photo (or the other way round).
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [imageFile, setImageFile] = useState<File | null>(null);
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
   const busy = imports.some((j) => j.state === "preparing");
@@ -430,7 +279,10 @@ export function ImportScreen() {
       return content.trim()
         ? { kind, content, ...(title.trim() ? { title: title.trim() } : {}) }
         : null;
-    if (kind === "url") return url.trim() ? { kind, url: url.trim() } : null;
+    if (kind === "url")
+      return url.trim()
+        ? { kind, url: url.trim(), ...(title.trim() ? { title: title.trim() } : {}) }
+        : null;
     if (kind === "image" && !readsPhotos) return null;
     const file = kind === "pdf" ? pdfFile : imageFile;
     return file ? { kind, file, ...(title.trim() ? { title: title.trim() } : {}) } : null;
@@ -439,7 +291,7 @@ export function ImportScreen() {
   // that the tab needs the server stays off the Photo tab then.
   const scansHere = scanState === "checking" || scanState?.ok === true;
   const needsServer = serverAway && tab !== "story" && !(kind === "image" && scansHere);
-  const ready = input() !== null && !serverAway;
+  const ready = input() !== null && !serverAway && !noServer;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
   const runWith =
@@ -459,6 +311,7 @@ export function ImportScreen() {
   const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
     try {
       const id = await done;
+      drop();
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
@@ -578,7 +431,7 @@ export function ImportScreen() {
   }, [scanning, qc]);
 
   const titleField = (
-    <Input label="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
+    <Input label="Title (optional)" value={title} onChange={(e) => set("title", e.target.value)} />
   );
   // Scan pages and Choose photo only; like Check the Dutch on Write with AI.
   const carefulTick = carefulStatus?.available ? (
@@ -615,7 +468,7 @@ export function ImportScreen() {
 
   if (review && review.doc.text.trim() === "") {
     return (
-      <div className="page import-page">
+      <div className="page page--list" data-look="0.5">
         <NoTextFound
           canTryAgain={!scanning && !busyBut(waiting?.id)}
           onTryAgain={() => {
@@ -672,15 +525,15 @@ export function ImportScreen() {
               ? "Underlined words may be misread. Fix them, then press Add text."
               : "Nothing is left to check. Press Add text.";
     return (
-      <div className="page import-page">
-        <PageHeader
+      <div className="page check-page" data-look="0.5">
+        <PageHead
           back={
-            <button type="button" className="link-button" onClick={() => finishReview(null)}>
-              <ArrowLeft size={14} aria-hidden /> Add text
+            <button type="button" className="k-back" onClick={() => finishReview(null)}>
+              <ArrowLeft size={16} aria-hidden /> Add text
             </button>
           }
           title="Check the text"
-          lede={lede}
+          line={lede}
         />
         {doc.carefulSkipped ? (
           <p className="k-hint" role="note" style={{ margin: 0 }}>
@@ -713,6 +566,7 @@ export function ImportScreen() {
               <Button
                 size="sm"
                 variant="ghost"
+                className="check-cancel"
                 onClick={() => {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
                   discardScan();
@@ -725,6 +579,7 @@ export function ImportScreen() {
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="check-main"
                   onClick={() => setReview({ ...review, state: acceptAll(state) })}
                 >
                   Accept all AI changes
@@ -733,7 +588,9 @@ export function ImportScreen() {
               <Button
                 size="sm"
                 variant="primary"
+                className="check-main"
                 disabled={pending > 0}
+                aria-describedby={pending > 0 ? OCR_LEFT_ID : undefined}
                 onClick={() => finishReview(checkedText(state))}
               >
                 Add text
@@ -752,41 +609,41 @@ export function ImportScreen() {
           label="Dutch text"
           rows={10}
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          placeholder="Paste or type Dutch text here"
+          onChange={(e) => set("content", e.target.value)}
         />
         {titleField}
       </div>
     ),
     url: (
-      <Input
-        label="Web address"
-        type="url"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        placeholder="https://"
-      />
+      <div className="stack">
+        <Input
+          label="Web address"
+          type="url"
+          value={url}
+          onChange={(e) => set("url", e.target.value)}
+          placeholder="https://"
+        />
+        {titleField}
+      </div>
     ),
     pdf: (
       <div className="stack">
+        <p className="import-label">PDF</p>
+        <FilePick kind="pdf" file={pdfFile} onFile={(f) => set("pdfFile", f)} />
         {titleField}
-        <FilePick kind="pdf" file={pdfFile} onFile={setPdfFile} />
       </div>
     ),
     image: !pageScan ? (
       <div className="stack">
-        {titleField}
-        {readsPhotos && photoPages ? carefulTick : null}
+        <p className="import-label">Photo of a page</p>
         {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
+        {readsPhotos && photoPages ? carefulTick : null}
+        {titleField}
       </div>
     ) : (
       <div className="stack">
-        {titleField}
-        {/* Scan pages reads every page as a page; a chosen file needs the server to. */}
-        {scanState === "checking"
-          ? null
-          : scanState?.ok || (readsPhotos && photoPages)
-            ? carefulTick
-            : null}
+        <p className="import-label">Photo of a page</p>
         {scanState === "checking" ? null : scanState?.ok ? (
           <>
             <div className="row">
@@ -796,6 +653,11 @@ export function ImportScreen() {
                 disabled={busy || scanning}
               />
             </div>
+            {noServer || serverAway ? (
+              <p className="k-hint import-scanline">
+                Each page is saved on this phone as you scan it.
+              </p>
+            ) : null}
             {readsPhotos && imageFile ? (
               <FilePick kind="image" file={imageFile} onFile={setImageFile} />
             ) : null}
@@ -825,6 +687,13 @@ export function ImportScreen() {
             {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
           </>
         )}
+        {/* Scan pages reads every page as a page; a chosen file needs the server to. */}
+        {scanState === "checking"
+          ? null
+          : scanState?.ok || (readsPhotos && photoPages)
+            ? carefulTick
+            : null}
+        {titleField}
         {readsPhotos ? (
           <input
             ref={gallery}
@@ -856,52 +725,46 @@ export function ImportScreen() {
     ),
   };
 
+  // Why Add text is off: the notice above says it, or the line under the button. A link has no
+  // line, and a text being prepared says so itself.
+  const missing: Record<Kind, string | null> = {
+    paste: "Paste or type a text first.",
+    url: null,
+    pdf: "Choose a PDF first.",
+    image: "Choose a photo or scan pages first.",
+  };
+  const noticed = noServer || needsServer;
+  const why = busy || noticed || input() !== null ? null : missing[kind];
+
   return (
-    <div className="page page--list import-page">
-      <PageHeader
+    <div className="page page--list import-page" data-look="0.5">
+      <PageHead
+        title="Add text"
         back={
           <UpLink to="/library">
-            <ArrowLeft size={14} aria-hidden /> Library
+            <ArrowLeft size={16} aria-hidden /> Library
           </UpLink>
         }
-        title="Add text"
       />
-      {alone ? (
-        <div className="k-hint import-needs-server" role="note">
-          {ADD_TEXTS_ELSEWHERE}{" "}
-          <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-            Download the desktop app
-          </a>
-        </div>
-      ) : noServer ? (
-        <div className="k-hint import-needs-server" role="note">
-          Your phone needs a computer or a server to read new texts.{" "}
-          <Link to="/settings" search={{ section: "devices" }}>
-            Connect your server
-          </Link>
-          , or add the text on your computer: it comes here when you sync.
-        </div>
-      ) : needsServer ? (
-        <div className="k-hint import-needs-server" role="note">
-          {NO_LANGUAGE_SERVER_SAID}
-        </div>
-      ) : typeof importServer === "object" ? (
-        <div className="k-hint import-needs-server" role="note">
-          {importServer.trouble}
-        </div>
-      ) : null}
+      <AloneNotice
+        alone={alone}
+        noServer={noServer}
+        needsServer={needsServer}
+        trouble={typeof importServer === "object" ? importServer.trouble : null}
+      />
       {alone || appState === "unknown" ? null : (
         <>
           <Tabs
+            ruled
             aria-label="Add text from"
             value={tab}
             onValueChange={(v) => setTab(v as Tab)}
             items={[
               { value: "paste", label: "Paste" },
-              { value: "url", label: "Web link" },
+              { value: "url", label: "Link" },
               { value: "pdf", label: "PDF" },
               ...(photoTab ? [{ value: "image", label: "Photo" }] : []),
-              ...(aiReady ? [{ value: "story", label: "Write with AI" }] : []),
+              ...(aiReady ? [{ value: "story", label: "AI" }] : []),
             ]}
           />
           {tab === "story" ? (
@@ -949,12 +812,22 @@ export function ImportScreen() {
                 </Fragment>
               ))}
 
-              <div className="row">
-                <Button type="submit" variant="primary" disabled={!ready || busy}>
-                  {busy ? <Spinner label="Adding" /> : null}
-                  {busy ? "Adding…" : "Add text"}
-                </Button>
-              </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="import-submit"
+                disabled={!ready || busy}
+                aria-describedby={noticed ? NOTICE_ID : why ? "add-why" : undefined}
+              >
+                {busy ? <Spinner label="Adding" /> : null}
+                {busy ? "Adding…" : "Add text"}
+              </Button>
+              {why ? (
+                <p id="add-why" className="import-why">
+                  {why}
+                </p>
+              ) : null}
             </form>
           )}
         </>

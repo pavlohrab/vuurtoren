@@ -1683,7 +1683,9 @@ describe("Your devices: the focus when what was pressed goes", { timeout: 20_000
     await user.type(await screen.findByLabelText("Enter passphrase"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Unlock sync" }));
     expect(await screen.findByText("In sync")).toBeVisible();
-    expect(screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ })).toHaveFocus();
+    expect(
+      screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ }),
+    ).toHaveFocus();
   });
 
   it("Yes, it was this device puts it on the other devices, or on this one when none is left", async () => {
@@ -1705,7 +1707,9 @@ describe("Your devices: the focus when what was pressed goes", { timeout: 20_000
     expect(screen.getByRole("heading", { name: "Your other devices" })).toHaveFocus();
     await user.click(screen.getByRole("button", yes));
     await waitFor(() => expect(screen.queryByRole("button", yes)).toBeNull());
-    expect(screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ })).toHaveFocus();
+    expect(
+      screen.getByRole("heading", { level: 2, name: /^This (phone|computer)$/ }),
+    ).toHaveFocus();
   });
 
   it.each(["Change passphrase", "Make a new recovery key"])(

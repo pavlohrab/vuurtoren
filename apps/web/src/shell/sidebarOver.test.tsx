@@ -60,13 +60,14 @@ describe("the sidebar over the page, under 1200 px", () => {
     const history = await open();
     await userEvent.click(within(nav()).getByRole("link", { name: "Today" }));
     await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    expect(button()).toHaveFocus();
     await userEvent.click(button());
     await userEvent.click(within(nav()).getByRole("link", { name: "Grammar" }));
     await screen.findByRole("heading", { level: 1, name: "Grammar" });
     expect(history.location.pathname).toBe("/grammar");
     await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
-    // A page that keeps its top bar has the button too.
-    expect(button()).toHaveFocus();
+    // Another page gives its heading the focus.
+    expect(screen.getByRole("heading", { level: 1, name: "Grammar" })).toHaveFocus();
   });
 
   it("closes with the browser's Back, which changes the page", async () => {

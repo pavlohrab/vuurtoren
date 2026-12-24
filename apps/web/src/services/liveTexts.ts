@@ -886,7 +886,10 @@ export function createLiveTexts({
       // The line endings are normalised below, so the server's offsets move with them.
       content = page.text.replace(/\r\n?/g, "\n");
       outline = shiftOutline(page.text, page.outline);
-      title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
+      title =
+        input.title?.trim() ||
+        (page.title && pageTitle(page.title, page.url)) ||
+        titleFrom(content);
       ref = page.url;
     } else if (input.kind === "pdf") {
       onProgress?.("Reading the PDF…");

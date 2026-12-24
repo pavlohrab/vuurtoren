@@ -1028,3 +1028,20 @@ describe("OcrReview careful changes", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("the menu of the text", () => {
+  // Needs ItemMenu (feat/words-library); MenuButton is a popover on a phone too.
+  it.todo("the menu is a sheet on a phone and a popover on a computer");
+});
+
+describe("the keys and a field", () => {
+  it("do nothing while the word is typed", async () => {
+    const { user } = await toReview();
+    await user.keyboard("e");
+    const box = screen.getByLabelText("Correct word");
+    await user.clear(box);
+    await user.type(box, "1k{ArrowLeft}2e");
+    expect(box).toHaveValue("12ek");
+    expect(screen.getByRole("status")).toHaveTextContent("4 words to check");
+  });
+});

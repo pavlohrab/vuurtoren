@@ -98,7 +98,7 @@ const SCAN_TITLE = "Scanned pages";
 
 /** The title the text will get, for the list. */
 function titleOf(input: ImportInput): string {
-  if (input.kind === "url") return input.url;
+  if (input.kind === "url") return input.title?.trim() || input.url;
   if (input.kind === "scan") return input.title?.trim() || SCAN_TITLE;
   if ("file" in input) return input.title?.trim() || input.file.name;
   return input.title?.trim() || titleFrom(input.content);
@@ -150,7 +150,12 @@ function valid(v: unknown): Stored | null {
 function validInput(v: unknown): KeptInput | undefined {
   if (!v || typeof v !== "object") return undefined;
   const o = v as Record<string, unknown>;
-  if (o["kind"] === "url" && typeof o["url"] === "string") return { kind: "url", url: o["url"] };
+  if (o["kind"] === "url" && typeof o["url"] === "string")
+    return {
+      kind: "url",
+      url: o["url"],
+      ...(typeof o["title"] === "string" ? { title: o["title"] } : {}),
+    };
   if (o["kind"] === "paste" && typeof o["content"] === "string")
     return {
       kind: "paste",

@@ -1,8 +1,8 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
-import { examBank } from "@app/content";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { examBank, examSets } from "@app/content";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { currentDevice } from "../../platform/index.js";
@@ -24,6 +24,9 @@ vi.mock("../../platform/index.js", async (load) => {
 
 const bank = examBank();
 
+// A mock exam that a test leaves open would go on in the next one.
+beforeEach(() => localStorage.clear());
+
 describe("the part used last", () => {
   const kept = () => JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null") as unknown;
 
@@ -40,7 +43,7 @@ describe("Exam overview", () => {
   it("lists the five parts with official durations, the check date and official links", async () => {
     setup("/exam");
     const parts = (
-      await screen.findAllByRole("link", { name: /Lezen|Luisteren|Schrijven|Spreken|KNM/ })
+      await screen.findAllByRole("link", { name: /Lezen|Luisteren|Schrijven|Spreken|Kennis/ })
     ).filter((l) => l.getAttribute("href")?.startsWith("/exam/"));
     expect(parts.map((l) => l.getAttribute("href"))).toEqual([
       "/exam/lezen",
@@ -49,13 +52,177 @@ describe("Exam overview", () => {
       "/exam/spreken",
       "/exam/knm",
     ]);
-    expect(within(parts[0]!).getByText("65 min")).toBeInTheDocument();
-    expect(within(parts[4]!).getByText("45 min")).toBeInTheDocument();
+    expect(parts[0]).toHaveTextContent("65 minutes, about 25 questions");
+    expect(parts[4]).toHaveTextContent("Kennis van de Nederlandse Maatschappij");
+    expect(parts[4]).toHaveTextContent("45 minutes, about 40 questions");
     expect(await screen.findAllByText("Not started")).toHaveLength(5);
+    const about = screen.getByText("About the exam").closest("details")!;
+    expect(about.open).toBe(false);
     expect(screen.getByText(/Last checked 18 November 2026/)).toBeInTheDocument();
     const official = screen.getByRole("link", { name: /Official practice exams/ });
     expect(official).toHaveAttribute("href", "https://www.inburgeren.nl/examen-doen/oefenen.jsp");
     expect(official).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("Results and unknown addresses", () => {
+  it("shows the last 12 results, the newest first", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    for (let n = 1; n <= 13; n++) {
+      await services.recordExamAttempt({
+        part: "lezen",
+        mode: "exam",
+        setId: "set:1",
+        correct: n,
+        total: 25,
+        passMark: 18,
+        durationMs: 1000,
+      });
+    }
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/exam/lezen"] })}
+      />,
+    );
+    const results = await screen.findByRole("region", { name: "Your results" });
+    const items = within(results).getAllByRole("listitem");
+    expect(items).toHaveLength(12);
+    expect(items[0]).toHaveTextContent("13");
+    expect(items[11]).toHaveTextContent("2");
+  });
+
+  it("says that a part or a set is not there", async () => {
+    setup("/exam/zingen");
+    expect(await screen.findByText("No such exam part")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Exam" })).toHaveAttribute("href", "/exam");
+    cleanup();
+    setup("/exam/lezen?mode=exam&set=9");
+    expect(await screen.findByText("This practice set does not exist")).toBeInTheDocument();
+  });
+});
+
+async function done(services: AppServices, setId: string, mode: "practice" | "exam", correct = 19) {
+  await services.recordExamAttempt({
+    part: "lezen",
+    mode,
+    setId,
+    correct,
+    total: 25,
+    passMark: 18,
+    durationMs: 1000,
+  });
+}
+
+describe("a part", () => {
+  const filled = () =>
+    [...document.querySelectorAll(".exam .k-btn--primary")].map((e) => e.textContent);
+
+  it("the filled button is the first set not done, and the first set when all are done", async () => {
+    for (const [sets, next] of [
+      [[], 1],
+      [["set:1"], 2],
+      [["set:1", "set:2", "set:3"], 1],
+    ] as const) {
+      cleanup();
+      const services = createMockServices({ latencyMs: 0 });
+      for (const id of sets) await done(services, id, "practice");
+      const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+      render(<App services={services} history={history} />);
+      await screen.findByRole("link", { name: `Practice set ${next}` });
+      expect(filled()).toEqual([`Practice set ${next}`]);
+    }
+  });
+
+  it("says on each set and on the list how it went", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await done(services, "set:1", "practice");
+    await done(services, "set:1", "exam");
+    const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+    render(<App services={services} history={history} />);
+    expect(await screen.findByText("Practiced, mock exam 76%")).toBeInTheDocument();
+    expect(screen.getAllByText("Not started")).toHaveLength(examSets("lezen").length - 1);
+    expect(
+      screen.getByText("19 of 25 (76%)", { selector: "li:first-child *" }),
+    ).toBeInTheDocument();
+    act(() => history.push("/exam"));
+    expect(await screen.findByRole("link", { name: /Lezen/ })).toHaveTextContent("Best mock 76%");
+  });
+
+  it("Without the timer starts a session without a limit", async () => {
+    const { user } = setup("/exam/lezen");
+    const sw = await screen.findByRole("switch", { name: "Without the timer" });
+    expect(sw).not.toBeChecked();
+    await user.click(sw);
+    await user.click(screen.getAllByRole("link", { name: /^Mock exam/ })[0]!);
+    expect(await screen.findByRole("timer")).toHaveTextContent("Time spent: 0:00");
+  });
+
+  it("the switch is off again after a visit to another page", async () => {
+    const history = createMemoryHistory({ initialEntries: ["/exam/lezen"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Without the timer" }));
+    act(() => history.push("/exam"));
+    await screen.findByText("About the exam");
+    act(() => history.push("/exam/lezen"));
+    expect(await screen.findByRole("switch", { name: "Without the timer" })).not.toBeChecked();
+  });
+
+  it("no switch for Schrijven and Spreken", async () => {
+    for (const part of ["schrijven", "spreken"]) {
+      cleanup();
+      setup(`/exam/${part}`);
+      await screen.findByRole("heading", { name: "Sets" });
+      expect(screen.queryByRole("switch")).toBeNull();
+    }
+  });
+
+  it("offline the new text waits", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const generate = vi.fn();
+      const { user } = setup("/exam/lezen", { generateExamItem: generate });
+      const button = await screen.findByRole("button", { name: "Generate a new practice text" });
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /^A new practice text needs a connection to your AI provider\. Your sets and results are saved on this (phone|computer)\.$/,
+      );
+      await user.click(button);
+      expect(generate).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it("offline an AI on this computer writes a new text", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const base = createMockServices({ latencyMs: 0 });
+      const generate = vi.fn(base.generateExamItem);
+      const { user } = setup("/exam/lezen", {
+        generateExamItem: generate,
+        aiStatus: async () => ({ ...(await base.aiStatus()), configured: true, local: true }),
+      });
+      const button = await screen.findByRole("button", { name: "Generate a new practice text" });
+      expect(screen.queryByText(/needs a connection/)).toBeNull();
+      await user.click(button);
+      expect(generate).toHaveBeenCalledWith("lezen");
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it("says once that the results could not be read, and tries again", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    let fail = true;
+    const { user } = setup("/exam/lezen", {
+      examAttempts: () => (fail ? Promise.reject(new Error("disk full")) : base.examAttempts()),
+    });
+    const again = await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
+    expect(screen.getAllByText(/disk full/)).toHaveLength(1);
+    fail = false;
+    await user.click(again);
+    await waitFor(() => expect(screen.queryByText(/disk full/)).toBeNull());
   });
 });
 
@@ -70,7 +237,9 @@ describe("Multiple-choice sessions", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Right.");
     expect(screen.getByRole("status")).toHaveTextContent(q.explain);
     await user.click(screen.getByRole("button", { name: "Finish" }));
-    expect(await screen.findByRole("heading", { name: "Your result" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Likely pass|Not there yet/ }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -94,7 +263,7 @@ describe("Multiple-choice sessions", () => {
     expect(screen.queryByText("Not quite.")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
     expect(await screen.findByText("Not there yet")).toBeInTheDocument();
-    expect(screen.getByText(/Pass mark about 18 questions of 25/)).toBeInTheDocument();
+    expect(screen.getByText("18 of 25")).toBeInTheDocument();
     const practise = screen.getByRole("link", { name: /Practice these/ });
     expect(practise.getAttribute("href")).toContain("words=");
     expect(practise.getAttribute("href")).toContain("aanvragen");
@@ -146,6 +315,9 @@ describe("Multiple-choice sessions", () => {
     await user.click(await screen.findByRole("button", { name: /Generate a new practice text/ }));
     expect(await screen.findByText("AI practice text")).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Nieuwe openingstijden" })).toBeInTheDocument();
+    // Practice does not ask, and Close goes back to the part.
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
   });
 });
 
@@ -183,7 +355,7 @@ describe("Writing and speaking", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Your text"), "Beste meneer");
     // Practice: Back leaves at once, and coming back finds the text.
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(history.location.search).toBe(""));
     act(() => history.push(practice));
     expect(await screen.findByLabelText("Your text")).toHaveValue("Beste meneer");
@@ -197,7 +369,7 @@ describe("Writing and speaking", () => {
     render(<App services={base} history={exam} />);
     const [first] = await screen.findAllByRole("textbox");
     await user.type(first!, "Ik kom morgen");
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     const ask = await screen.findByRole("alertdialog", { name: "Leave the timed exam?" });
     await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -206,7 +378,8 @@ describe("Writing and speaking", () => {
     act(() => void systemBack("/exam/writing", { toTab: () => {}, exit: () => {} }));
     expect(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Keep writing" }));
-    await user.click(screen.getAllByRole("link", { name: /Grammar/ })[0]!);
+    // No menus beside a session: another page is reached as a link or an address does.
+    act(() => exam.push("/grammar"));
     await user.click(
       within(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).getByRole(
         "button",
@@ -232,12 +405,13 @@ describe("Writing and speaking", () => {
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByText("Result saved")).toBeNull();
     const checklist = screen.getByRole("group", { name: "Check your answer" });
-    expect(within(checklist).getAllByRole("checkbox")[0]).toBeEnabled();
+    expect(within(checklist).getAllByRole("checkbox")[0]).not.toHaveAttribute("aria-disabled");
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Result saved")).toBeInTheDocument();
     expect(recordExamAttempt).toHaveBeenCalledTimes(2);
-    for (const box of within(checklist).getAllByRole("checkbox")) expect(box).toBeDisabled();
+    for (const box of within(checklist).getAllByRole("checkbox"))
+      expect(box).toHaveAttribute("aria-disabled", "true");
   });
 
   it("Spreken: answer against the clock, then the model answer (no recording in tests)", async () => {
@@ -249,6 +423,11 @@ describe("Writing and speaking", () => {
     await user.click(screen.getByRole("button", { name: /I'm done/ }));
     expect(await screen.findByText(p.model)).toBeInTheDocument();
     expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "See results" }));
+    expect(screen.getByRole("heading", { name: /Not there yet/ })).toHaveFocus();
   });
 
   it("Spreken: a refused microphone says where to allow it and the answer goes on", async () => {

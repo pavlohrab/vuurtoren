@@ -6,11 +6,12 @@
 import { pct } from "../format.js";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronRight, Sparkles } from "lucide-react";
+import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
-import { Button, Input, Spinner, useToast } from "@app/ui";
+import { Button, Input, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
+import { useAIWaits } from "./useAIWaits.js";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
 import { useServices } from "../services/context.js";
 import { errorText, STORY_NOT_WRITTEN } from "../services/errors.js";
@@ -75,10 +76,16 @@ export function WriteStoryLink({
   variant = "secondary",
 }: {
   preset?: StoryPreset;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "link";
 }) {
   const ready = useAIReady();
   if (!ready) return null;
+  if (variant === "link")
+    return (
+      <Link to="/import" search={storySearch(preset)} className="k-link">
+        Write a story <ArrowRight size={16} aria-hidden />
+      </Link>
+    );
   return (
     <Link to="/import" search={storySearch(preset)} className={`k-btn k-btn--${variant}`}>
       <Sparkles size={16} aria-hidden /> Write a story
@@ -139,6 +146,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
   const [learning, setLearning] = useState(15);
   // New words: a few per page; each is used twice or more (story.ts).
   const [fresh, setFresh] = useState(FRESH_SUGGESTED);
+  const waits = useAIWaits();
   const progress = useSyncExternalStore(subscribeStep, () => writingStep);
   // Two linked sliders: moving one past the 50% cap takes the room from the other.
   const setLearningPct = (v: number) => {
@@ -256,9 +264,10 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     <>
       <form
         className="stack story-form"
+        data-look="0.5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (writing) return;
+          if (writing || waits) return;
           create.mutate();
           toast(
             "Writing your story",
@@ -266,13 +275,12 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           );
         }}
       >
-        <fieldset className="practice-group">
-          <legend className="k-label">Format</legend>
-          <div className="practice-options">
-            {STYLES.map((st) => option(st.value, style, setStyle, st.label))}
-          </div>
-        </fieldset>
-
+        {waits ? (
+          <NoticeLine>
+            Write with AI needs a connection to your AI provider. Your earlier stories are saved in
+            Library.
+          </NoticeLine>
+        ) : null}
         <Input
           label="Topic (optional)"
           value={topic}
@@ -281,33 +289,31 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           onChange={(e) => setTopic(e.target.value)}
         />
 
-        {/* Length as stops on one line: the chosen one in full above. */}
-        <label className="story-length">
-          <span className="k-label">Length</span>
-          <b className="story-length-now">
-            {LENGTHS[lengthAt]!.label} · about {STORY_WORDS[length].toLocaleString("en")} words
-            {STORY_WORDS[length] > 1000 ? (
-              <span className="k-hint story-length-slow"> · takes a few minutes</span>
-            ) : null}
-          </b>
-          <input
-            type="range"
-            min={0}
-            max={LENGTHS.length - 1}
-            step={1}
-            value={lengthAt}
-            disabled={writing}
-            aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length].toLocaleString("en")} words`}
-            onChange={(e) => setLength(LENGTHS[Number(e.target.value)]!.value)}
+        <fieldset className="story-choice" disabled={writing}>
+          <legend className="k-label">Format</legend>
+          <Tabs
+            aria-label="Format"
+            items={STYLES}
+            value={style}
+            onValueChange={(v) => setStyle(v as StoryStyle)}
           />
-          <span className="story-length-stops" aria-hidden>
-            {LENGTHS.map((l, i) => (
-              <span key={l.value} data-on={i === lengthAt ? "" : undefined}>
-                {l.label}
-              </span>
-            ))}
-          </span>
-        </label>
+        </fieldset>
+
+        <fieldset className="story-choice story-length" disabled={writing}>
+          <legend className="k-label">Length</legend>
+          <Tabs
+            aria-label="Length"
+            items={LENGTHS}
+            value={length}
+            onValueChange={(v) => setLength(v as StoryLength)}
+          />
+          <p className="k-hint story-length-now">
+            {LENGTHS[lengthAt]!.label}, about {STORY_WORDS[length].toLocaleString("en")} words
+          </p>
+          {STORY_WORDS[length] > 1000 ? (
+            <p className="k-hint story-length-slow">takes a few minutes</p>
+          ) : null}
+        </fieldset>
 
         {/* The rest folds away: the words to practice, grammar, the mix and notes. */}
         <details className="k-disclosure story-options">
@@ -448,19 +454,21 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           </div>
         </details>
 
-        <p className="k-hint" style={{ margin: 0 }}>
-          Your AI provider gets the request, up to {PROMPT_LEMMAS} of your words and your practice
-          words.
-        </p>
         <details className="k-disclosure story-usage">
           <summary>
             <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
             Usage details
           </summary>
-          <p className="k-hint k-disclosure-body">
-            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out. Your AI
-            provider sets the price.
-          </p>
+          <div className="k-disclosure-body">
+            <p className="k-hint">
+              Your AI provider gets the request, up to {PROMPT_LEMMAS} of your words and your
+              practice words.
+            </p>
+            <p className="k-hint">
+              About {tokensText(est.input)} tokens in and {tokensText(est.output)} out. Your AI
+              provider sets the price.
+            </p>
+          </div>
         </details>
         {/* What happened, and the way on beside it; the form keeps what was chosen. */}
         {create.isError ? (
@@ -468,16 +476,17 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             <p className="error-text" style={{ margin: 0 }}>
               {writeError(create.error)}
             </p>
-            <Button type="submit" variant="secondary" size="sm">
+            <Button type="submit" variant="secondary" size="sm" disabled={waits}>
               Try again
             </Button>
           </div>
         ) : null}
-        <div className="row">
+        <div className="story-write">
           <Button
             type="submit"
             variant="primary"
-            disabled={writing || (focus === "grammar" && !topicPage)}
+            size="lg"
+            disabled={writing || waits || (focus === "grammar" && !topicPage)}
           >
             {writing ? <Spinner label="Writing" /> : null}
             Write the {WRITE_WHAT[style]}

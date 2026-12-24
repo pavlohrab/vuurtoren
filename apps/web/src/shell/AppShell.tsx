@@ -62,7 +62,7 @@ import { useOpenAtTop } from "./openAtTop.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { MOVED, NO_MENUS, OPENED, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
+import { hasNewLook, NO_MENUS, OPENED, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -109,6 +109,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
+  const session = useRouterState({ select: (s) => (s.location.search as { mode?: unknown }).mode });
   const inReader = pageOf(pathname) === READER;
   const phone = !useIsComputer(inReader);
   const narrow = useNarrow();
@@ -404,7 +405,7 @@ export function AppShell() {
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
-  const bare = MOVED.includes(path);
+  const bare = hasNewLook(path, session);
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;
   const sidebar = useRef<HTMLElement>(null);

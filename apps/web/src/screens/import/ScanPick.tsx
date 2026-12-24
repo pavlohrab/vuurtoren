@@ -42,7 +42,7 @@ export function ScanPick({
 }) {
   return (
     <>
-      <Button variant="primary" onClick={onScan} disabled={disabled}>
+      <Button onClick={onScan} disabled={disabled}>
         <ScanLine size={16} aria-hidden /> Scan pages
       </Button>
       {onChoosePhoto ? (

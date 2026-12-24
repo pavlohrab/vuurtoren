@@ -1,8 +1,14 @@
 import { Check } from "lucide-react";
 import { Button } from "@app/ui";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
-import { OurError } from "../services/errors.js";
+import { describeError, OurError } from "../services/errors.js";
 import { type TextImport, textImports } from "../services/textImports.js";
+
+const UNFINISHED = "The server that prepares texts could not process it.";
+const SAID_UNFINISHED = {
+  message: "The server that prepares texts could not finish it.",
+  next: "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
+};
 
 interface ImportStatusProps {
   job: TextImport;
@@ -19,9 +25,12 @@ interface ImportStatusProps {
 export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) {
   if (job.state === "failed") {
     const cause = textImports.cause(job.id);
+    const error = cause ?? new OurError(job.error ?? "");
     return (
       <ErrorNotice
-        error={cause ?? new OurError(job.error ?? "")}
+        error={error}
+        // The server said no more than that it failed.
+        {...(describeError(error).message === UNFINISHED ? { said: SAID_UNFINISHED } : {})}
         // Failed in an earlier visit: shown, not announced again.
         role={cause === undefined ? "status" : "alert"}
         title="This text could not be added."
@@ -63,8 +72,11 @@ export function ImportStatus({ job, onRetry, busy = false }: ImportStatusProps) 
           ))}
         </ol>
       ) : null}
+      {job.steps[last] === "Analyzing the text…" ? (
+        <p>Vuurtoren is finding the words you know.</p>
+      ) : null}
       <p className="import-status-hint">
-        You can leave this page. The text goes to Your texts in Library when it is ready.
+        You can go back to Library. The text appears there when it is ready.
         {file
           ? " If text recognition may have misread some words in a photo or a scanned PDF, Add text asks you to check them."
           : null}

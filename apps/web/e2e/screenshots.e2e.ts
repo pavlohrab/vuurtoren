@@ -85,7 +85,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Exam");
-      await expect(page.getByText("The five parts")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Exam" })).toBeVisible();
     },
   },
   {

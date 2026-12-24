@@ -7,6 +7,8 @@ import { TellPavlo } from "../feedback/FeedbackSheet.js";
 
 interface ErrorNoticeProps {
   error: unknown;
+  /** A screen's own words for this error; its details and links stay. */
+  said?: { message: string; next: string };
   /** Shown when the error has no plain message of its own. */
   fallback?: string;
   /** Prefix such as "The import did not work." */
@@ -24,6 +26,7 @@ interface ErrorNoticeProps {
 /** A plain error: cause, next step, Try again, a Settings link when it helps, details on demand. */
 export function ErrorNotice({
   error,
+  said,
   fallback,
   title,
   onRetry,
@@ -32,7 +35,7 @@ export function ErrorNotice({
   retryDisabled = false,
   role = "alert",
 }: ErrorNoticeProps) {
-  const f = describeError(error, fallback);
+  const f = { ...describeError(error, fallback), ...said };
   const settings = settingsLink && (f.go || f.source === "nlp" || f.source === "anki");
   recordError(f.message);
   return (

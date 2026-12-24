@@ -30,7 +30,7 @@ export function createLiveExam(
         total: input.total,
         passMark: input.passMark,
         durationMs: Math.max(0, Math.round(input.durationMs)),
-        at: now(),
+        at: input.at ?? now(),
         ...(input.missed?.length ? { missed: input.missed } : {}),
         ...(input.words?.length ? { words: input.words } : {}),
       });

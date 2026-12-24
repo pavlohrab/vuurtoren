@@ -80,14 +80,14 @@ export const SCREENS: Screen[] = [
     id: "exam",
     open: async (page, phone) => {
       await nav(page, phone, "Exam");
-      await expect(page.getByText("The five parts")).toBeVisible();
+      await h1(page, "Exam");
     },
   },
   {
     id: "exam-part",
     open: async (page, phone) => {
       await nav(page, phone, "Exam");
-      await page.getByRole("link", { name: /^Lezen · Reading/ }).click();
+      await page.getByRole("link", { name: /^Lezen/ }).click();
       await h1(page, /Lezen/);
     },
   },

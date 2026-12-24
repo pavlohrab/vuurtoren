@@ -27,7 +27,7 @@ export function useMenus(on: boolean): void {
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
  */
-export const MOVED: readonly string[] = [
+const MOVED: readonly string[] = [
   "/",
   "/library",
   READER,
@@ -37,7 +37,19 @@ export const MOVED: readonly string[] = [
   "/progress",
   "/route",
   "/settings",
+  "/grammar",
+  "/import",
+  "/talk",
 ];
+
+/**
+ * A page of MOVED, a grammar topic, or Exam and a part of it. A topic's practice is a lesson and
+ * keeps its bar, and so does an exam session, which has `mode` in its address.
+ */
+export const hasNewLook = (path: string, mode?: unknown): boolean =>
+  MOVED.includes(path) ||
+  /^\/grammar\/[^/]+$/.test(path) ||
+  (!mode && /^\/exam(\/[^/]+)?$/.test(path));
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
 export const OWN_SYNC_LINE: readonly string[] = ["/", "/library", "/words"];

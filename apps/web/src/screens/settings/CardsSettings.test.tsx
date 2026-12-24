@@ -347,7 +347,9 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     const input = screen.getByLabelText<HTMLInputElement>("Choose a file");
     await user.upload(input, new File(["x"], "words.apkg"));
     await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
-    await waitFor(() => expect(screen.queryByRole("group", { name: "Decks to import" })).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole("group", { name: "Decks to import" })).toBeNull(),
+    );
     // A browser says nothing about a file that the field still holds.
     expect(input.files).toHaveLength(0);
   });

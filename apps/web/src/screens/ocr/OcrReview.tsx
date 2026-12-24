@@ -1,5 +1,16 @@
 import { type MenuItem, MenuButton } from "../library/MenuButton.js";
-import { Check, ChevronLeft, ChevronRight, Pilcrow, Plus, Undo2 } from "lucide-react";
+import {
+  Check,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  Heading,
+  Pencil,
+  Pilcrow,
+  Plus,
+  SkipForward,
+  Undo2,
+} from "lucide-react";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { paragraphStarts } from "@app/core";
@@ -53,6 +64,17 @@ const REASON: Record<ReviewFlag["reason"], string> = {
   hyphen: "Word split over a line end",
   confusable: "Often a misreading",
   low: "Unclear in the scan",
+};
+
+/** The line that says what is left to check; a button that waits for it points at it. */
+export const OCR_LEFT_ID = "ocr-left";
+
+/** The icons of the menu's rows, also of those a caller adds. */
+const MENU_ICONS: Record<string, ReactNode> = {
+  "Edit the whole text": <Pencil size={16} aria-hidden />,
+  "Mark headings": <Heading size={16} aria-hidden />,
+  "Accept all suggestions": <CheckCheck size={16} aria-hidden />,
+  "Skip review": <SkipForward size={16} aria-hidden />,
 };
 
 /** Natural size of an image (from the props when known, else measured once loaded). */
@@ -126,7 +148,7 @@ type Piece =
   | { kind: "mark"; m: number }
   | { kind: "leftOut"; page: number }
   | { kind: "back"; i: number; lead: string; block: string; tail: string }
-  | { kind: "change"; id: string; k: number }
+  | { kind: "change"; id: string; k: number; heading?: 1 | 2 | 3 }
   | { kind: "readings"; id: string }
   | { kind: "readRow"; id: string }
   | { kind: "asRead"; page: number; failed: boolean }
@@ -236,6 +258,12 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   const sorted = [...cuts].filter((c) => c >= 0 && c <= text.length && !inFlag(c) && !inSpan(c));
   sorted.sort((a, b) => a - b);
 
+  /** The heading `pos` is in, if it is in one. */
+  const headingAt = (pos: number): RunStyle => {
+    const level = heads.find((o) => inside(pos, o.char, o.text.length))?.level;
+    return level ? { heading: level } : {};
+  };
+
   const list: Piece[] = [];
   for (let k = 0; k < sorted.length; k++) {
     const a = sorted[k] as number;
@@ -247,14 +275,13 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
       list.push(
         span.c.op === "reread" && span.c.state === "pending"
           ? { kind: "readings", id: span.c.id }
-          : { kind: "change", id: span.c.id, k: span.k },
+          : { kind: "change", id: span.c.id, k: span.k, ...headingAt(a) },
       );
       continue;
     }
-    const level = heads.find((o) => inside(a, o.char, o.text.length))?.level;
     const struck = marks.some(({ m }) => m.struck && inside(a, m.offset, m.length));
     const style: RunStyle = {
-      ...(level ? { heading: level } : {}),
+      ...headingAt(a),
       ...(struck ? { struck } : {}),
     };
     const i = flags.find(({ f }) => f.start === a)?.i ?? -1;
@@ -441,7 +468,9 @@ export function OcrReview({
   }, [editAt]);
   const [editingAll, setEditingAll] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const flagEls = useRef(new Map<number, HTMLSpanElement>());
+  const changeEls = useRef(new Map<string, HTMLElement>());
   const input = useRef<HTMLInputElement>(null);
   const flag = flagHidden(value, active) ? undefined : value.flags[active];
   const left = openCount(value);
@@ -471,9 +500,39 @@ export function OcrReview({
     setDraft(null);
   }, [value, firstPage]);
 
+  // The panel with the chosen word lies over the text: at a phone's foot, at the top of a
+  // computer's column. Once the learner has chosen a word it stays in sight beside the panel, also
+  // when the panel grows, the keyboard opens or the phone is turned. Paging the photo leaves the
+  // text where it is.
+  const panel = useRef<HTMLDivElement>(null);
+  const follow = useRef(false);
+  const chosenEl = () =>
+    change ? changeEls.current.get(change.id) : flag ? flagEls.current.get(active) : undefined;
+  const keepInSight = useRef(() => {});
+  useLayoutEffect(() => {
+    keepInSight.current = () => {
+      root.current?.style.setProperty("--ocr-panel-h", `${panel.current?.offsetHeight ?? 0}px`);
+      if (follow.current) chosenEl()?.scrollIntoView({ block: "nearest" });
+    };
+  });
+  const typing = draft !== null;
+  useLayoutEffect(() => keepInSight.current(), [active, chosen, typing]);
+  useEffect(() => {
+    const again = () => keepInSight.current();
+    window.addEventListener("resize", again);
+    const el = panel.current;
+    const sizes = el && typeof ResizeObserver === "function" ? new ResizeObserver(again) : null;
+    if (el) sizes?.observe(el);
+    return () => {
+      window.removeEventListener("resize", again);
+      sizes?.disconnect();
+    };
+  }, [editingAll]);
+
   /** Turn to a page; its first open word (else its first word) becomes the chosen one. */
   const turn = (page: number | undefined) => {
     if (page === undefined) return;
+    follow.current = false;
     setShown(page);
     const on = value.flags.findIndex((f) => f.box.page === page && f.status === "open");
     const i = on >= 0 ? on : value.flags.findIndex((f) => f.box.page === page);
@@ -482,6 +541,7 @@ export function OcrReview({
   };
   const go = (i: number, focus = true) => {
     if (i < 0) return;
+    follow.current = true;
     setChosen(null);
     setActive(i);
     const page = value.flags[i]?.box.page;
@@ -509,8 +569,8 @@ export function OcrReview({
   const take = (s: string) => decide(fixFlag(value, active, s));
 
   // Careful mode's changes: choosing one shows it above the text, with its page.
-  const changeEls = useRef(new Map<string, HTMLElement>());
   const choose = (id: string, focus = true) => {
+    follow.current = true;
     setChosen(id);
     setDraft(null);
     const c = listed.find((x) => x.id === id);
@@ -613,7 +673,6 @@ export function OcrReview({
     return true;
   };
   // A left-out block's control moves between its page's group and the text: the focus follows.
-  const root = useRef<HTMLDivElement>(null);
   const followLeftOut = useRef<number | null>(null);
   useEffect(() => {
     const i = followLeftOut.current;
@@ -638,7 +697,7 @@ export function OcrReview({
       : []),
     // Skip review and the rest would drop what is typed in the box.
     ...(editingAll === null ? more : []),
-  ];
+  ].map((it) => ({ icon: MENU_ICONS[it.label], ...it }));
 
   // Only the words on the text that stands: not those under a change or a reading picked.
   const shownTotal = value.flags.filter((_, i) => !flagHidden(value, i)).length;
@@ -660,13 +719,13 @@ export function OcrReview({
         : toPick.length === 1
           ? `Pick a reading for page ${toPick[0]}.`
           : `Pick a reading for pages ${toPick.slice(0, -1).join(", ")} and ${toPick.at(-1)}.`;
-  const summary = [
+  const counts = [
     changesLeft > 0 ? `${changesLeft} AI ${changesLeft === 1 ? "change" : "changes"} to check` : "",
-    pickLine,
     pending === 0 || left > 0 ? words : "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
+  const summary = [pickLine, counts].filter(Boolean).join(" ");
   // Each change's brought-in words are marked once, across its edits, in this render.
   const marksLeft = new Map<string, Map<string, number>>();
   const wordsOf = (c: ReviewChange) => {
@@ -709,7 +768,7 @@ export function OcrReview({
   return (
     <div className="ocr-review" ref={root}>
       <div className="ocr-review__bar">
-        <p className="ocr-review__summary" role="status">
+        <p className="ocr-review__summary" role="status" id={OCR_LEFT_ID}>
           {label}
           {summary}
         </p>
@@ -794,127 +853,143 @@ export function OcrReview({
             </div>
           ) : (
             <>
-              {change ? (
-                <ChangeCard
-                  state={value}
-                  change={change}
-                  pos={listed.indexOf(change) + 1}
-                  total={listed.length}
-                  onStep={stepChange}
-                  onUndo={() => settle(undoChange(value, change.id))}
-                  onAccept={() => settle(acceptChange(value, change.id))}
-                  wasId={wasId}
-                />
-              ) : flag ? (
-                <div className="ocr-word" aria-label="Chosen word">
-                  {flag.box.page === shown ? (
-                    <WordCrop flag={flag} img={image(flag.box.page)} />
-                  ) : null}
-                  <div className="ocr-word__head">
-                    <span>
-                      <span className="ocr-word__read">{shownWord(value, flag)}</span>
-                      <span className="ocr-word__why">
-                        {flag.status === "fixed"
-                          ? `Changed from “${value.text.slice(flag.start, flag.end)}”`
-                          : flag.status === "kept"
-                            ? "Kept as recognized"
-                            : REASON[flag.reason]}
+              <div className="ocr-panel" ref={panel}>
+                {change ? (
+                  <ChangeCard
+                    state={value}
+                    change={change}
+                    pos={listed.indexOf(change) + 1}
+                    total={listed.length}
+                    onStep={stepChange}
+                    onUndo={() => settle(undoChange(value, change.id))}
+                    onAccept={() => settle(acceptChange(value, change.id))}
+                    wasId={wasId}
+                  />
+                ) : flag ? (
+                  <div className="ocr-word" aria-label="Chosen word">
+                    {flag.box.page === shown ? (
+                      <WordCrop flag={flag} img={image(flag.box.page)} />
+                    ) : null}
+                    <div className="ocr-word__head">
+                      <span>
+                        <span className="ocr-word__read" lang="nl">
+                          {shownWord(value, flag)}
+                        </span>
+                        <span className="ocr-word__why">
+                          {flag.status === "fixed"
+                            ? `Changed from “${value.text.slice(flag.start, flag.end)}”`
+                            : flag.status === "kept"
+                              ? "Kept as recognized"
+                              : REASON[flag.reason]}
+                        </span>
                       </span>
-                    </span>
-                    <span className="ocr-word__nav">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon
-                        aria-label="Previous word to check"
-                        onClick={() => step(-1)}
-                      >
-                        <ChevronLeft size={16} aria-hidden />
-                      </Button>
-                      <span className="ocr-word__pos">
-                        {active + 1} / {total}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon
-                        aria-label="Next word to check"
-                        onClick={() => step(1)}
-                      >
-                        <ChevronRight size={16} aria-hidden />
-                      </Button>
-                    </span>
-                  </div>
-                  {flag.status === "open" ? (
-                    draft === null ? (
-                      <div className="ocr-word__choices">
-                        {flag.suggestions.map((s, k) => (
-                          <Button key={s} size="sm" variant="secondary" onClick={() => take(s)}>
-                            {s}
-                            <kbd aria-hidden>{k + 1}</kbd>
-                          </Button>
-                        ))}
+                      <span className="ocr-word__nav">
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => {
-                            setDraft(shownWord(value, flag));
-                            setEditAt((n) => n + 1);
+                          icon
+                          aria-label="Previous word to check"
+                          onClick={() => step(-1)}
+                        >
+                          <ChevronLeft size={16} aria-hidden />
+                        </Button>
+                        <span className="ocr-word__pos">
+                          {active + 1} / {total}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon
+                          aria-label="Next word to check"
+                          onClick={() => step(1)}
+                        >
+                          <ChevronRight size={16} aria-hidden />
+                        </Button>
+                      </span>
+                    </div>
+                    {flag.status === "open" ? (
+                      draft === null ? (
+                        <>
+                          {flag.suggestions.length ? (
+                            <div className="ocr-word__choices">
+                              {flag.suggestions.map((s, k) => (
+                                <Button
+                                  key={s}
+                                  size="sm"
+                                  variant="secondary"
+                                  className="ocr-word__take"
+                                  onClick={() => take(s)}
+                                >
+                                  <kbd aria-hidden>{k + 1}</kbd>
+                                  <span lang="nl">{s}</span>
+                                </Button>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="ocr-word__choices">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setDraft(shownWord(value, flag));
+                                setEditAt((n) => n + 1);
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => decide(keepFlag(value, active))}
+                            >
+                              Keep
+                            </Button>
+                          </div>
+                        </>
+                      ) : (
+                        <form
+                          className="ocr-word__choices"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (draft.trim()) take(draft.trim());
                           }}
                         >
-                          Edit
-                        </Button>
+                          <input
+                            ref={input}
+                            className="k-input ocr-word__input"
+                            aria-label="Correct word"
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                setDraft(null);
+                                flagEls.current.get(active)?.focus();
+                              }
+                            }}
+                          />
+                          <Button size="sm" variant="secondary" type="submit">
+                            Use
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+                            Cancel
+                          </Button>
+                        </form>
+                      )
+                    ) : (
+                      <div className="ocr-word__choices">
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => decide(keepFlag(value, active))}
+                          onClick={() => onChange(reopenFlag(value, active))}
                         >
-                          Keep
+                          <Undo2 size={14} aria-hidden /> Undo
                         </Button>
                       </div>
-                    ) : (
-                      <form
-                        className="ocr-word__choices"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (draft.trim()) take(draft.trim());
-                        }}
-                      >
-                        <input
-                          ref={input}
-                          className="k-input ocr-word__input"
-                          aria-label="Correct word"
-                          value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                              e.preventDefault();
-                              setDraft(null);
-                              flagEls.current.get(active)?.focus();
-                            }
-                          }}
-                        />
-                        <Button size="sm" variant="secondary" type="submit">
-                          Use
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-                          Cancel
-                        </Button>
-                      </form>
-                    )
-                  ) : (
-                    <div className="ocr-word__choices">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => onChange(reopenFlag(value, active))}
-                      >
-                        <Undo2 size={14} aria-hidden /> Undo
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ) : null}
+                    )}
+                  </div>
+                ) : null}
+              </div>
 
               {showOutline ? (
                 <CheckOutline
@@ -1008,7 +1083,11 @@ export function OcrReview({
                             ))}
                           </span>
                         ) : (
-                          <span className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
+                          <span
+                            className="ocr-change"
+                            data-heading={p.heading}
+                            {...changeAttrs(c, p.k === 0, core)}
+                          >
                             {markedLines(
                               c,
                               p.k,
@@ -1192,8 +1271,18 @@ export function OcrReview({
               </div>
               {flag && !change ? (
                 <p className="ocr-review__keys k-keyhint">
-                  <kbd>←</kbd> <kbd>→</kbd> move between words · <kbd>1</kbd>–<kbd>3</kbd> take a
-                  suggestion · <kbd>E</kbd> edit · <kbd>K</kbd> keep
+                  <span>
+                    <kbd>←</kbd> <kbd>→</kbd> move between words
+                  </span>{" "}
+                  <span>
+                    <kbd>1</kbd>–<kbd>3</kbd> take a suggestion
+                  </span>{" "}
+                  <span>
+                    <kbd>E</kbd> edit
+                  </span>{" "}
+                  <span>
+                    <kbd>K</kbd> keep
+                  </span>
                 </p>
               ) : null}
             </>

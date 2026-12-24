@@ -163,8 +163,8 @@ for (const size of SIZES) {
       if (size.width === 360) expect(before.scroll).toBeGreaterThan(0);
       // Scrolled to its end, the last source ends at the row's edge: nothing cut, no empty cell.
       await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-      await row.getByRole("tab", { name: "Write with AI" }).click();
-      await expect(row.getByRole("tab", { name: "Write with AI" })).toHaveAttribute(
+      await row.getByRole("tab", { name: "AI", exact: true }).click();
+      await expect(row.getByRole("tab", { name: "AI", exact: true })).toHaveAttribute(
         "aria-selected",
         "true",
       );
@@ -219,7 +219,7 @@ for (const size of SIZES) {
         "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
       );
       await expect(line).toBeVisible({ timeout: 20_000 });
-      expect(await overflowing(page, ".exam-part, .exam-part *")).toEqual([]);
+      expect(await overflowing(page, ".exam-parts, .exam-parts *")).toEqual([]);
     });
 
     test("Library, the reader bar and the word sheet fit the screen", async ({ page }) => {

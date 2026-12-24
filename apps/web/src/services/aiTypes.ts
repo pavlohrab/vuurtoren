@@ -39,6 +39,8 @@ export interface AIStatus {
   encrypted: boolean;
   needsKey: boolean;
   label: string;
+  /** The AI runs on this computer, so it works without a connection. */
+  local?: boolean;
 }
 
 /** Rough local tally of this month's calls (not the provider's bill). */
