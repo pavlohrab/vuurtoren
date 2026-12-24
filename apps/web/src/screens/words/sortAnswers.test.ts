@@ -398,6 +398,62 @@ describe("Undo of answers", () => {
     expect([card.suspended ?? false, card.schedule]).toEqual([false, undefined]);
   });
 
+  it.each(["known", "learn"] as const)(
+    "%s here on a word whose second card the setting puts on hold there: the Undo still works",
+    async (answer) => {
+      const a = await setup();
+      const b = await device("two");
+      const second = cards([{ key: "nieuw", id: 11, noteId: 10_000, position: 11 }]);
+      if (second.type !== "NativeNotesAdded") throw new Error("no cards");
+      await a.repo.append({ ...second, notes: [] });
+      const hold = {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "reverse",
+        changes: [{ cardId: 11, suspended: true }],
+      } as const;
+      await a.repo.append(hold);
+      const saved = await saveAnswer(
+        a.services,
+        await a.services.inspectWord("nieuw"),
+        answer,
+        undefined,
+      );
+      await pass(a, b);
+      await NAP();
+      // The setting is off there, so it puts the card on hold again by itself.
+      await b.repo.append(hold);
+      await NAP();
+      expect(await takeBack(a.services, saved)).toBe(true);
+      const undone = (await a.repo.nativeCard("nl", 10))!.card;
+      await pass(b, a);
+      await pass(a, b);
+      for (const d of [a, b]) {
+        expect((await d.repo.nativeCard("nl", 10))!.card).toEqual(undone);
+        expect((await d.repo.nativeCard("nl", 11))!.card.suspended).toBe(true);
+      }
+      expect([undone.schedule, undone.position]).toEqual([undefined, 10]);
+    },
+  );
+
+  it("Learn it again on a device whose clock is ahead: the Undo here still works", async () => {
+    const a = await setup();
+    const ahead = await createRepository(await createNodeDriver(), {
+      deviceId: "ahead",
+      now: () => Date.now() + 180_000,
+    });
+    open.push(ahead);
+    await ahead.importEvents(await a.repo.exportEvents());
+    await createLiveServices(ahead).relearnWord!(await a.services.inspectWord("geleerd"));
+    await a.repo.importEvents(await ahead.exportEvents());
+    const before = (await a.repo.nativeCard("nl", 30))!.card;
+    const word = await a.services.inspectWord("geleerd");
+    const saved = await saveAnswer(a.services, word, "learn", undefined);
+    expect((await a.repo.nativeCard("nl", 30))!.card).not.toEqual(before);
+    expect(await takeBack(a.services, saved)).toBe(true);
+    expect((await a.repo.nativeCard("nl", 30))!.card).toEqual(before);
+  });
+
   it("Today and Progress keep the mark that an Undo left, and drop one it took", async () => {
     const a = await setup();
     const b = await device("two");
