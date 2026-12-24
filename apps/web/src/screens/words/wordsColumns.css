@@ -1,0 +1,169 @@
+/* Words on a computer: one, two or three columns (WordsColumns.tsx). Their widths grow with the
+   text, whose usual size is 14.5 px. */
+.shell[data-frame="computer"] .wp:not(.wp-none) {
+  max-width: none;
+  margin: 0;
+}
+.wp-grid[data-cols] > .wp-side,
+.wp-grid[data-cols] > .wp-mid {
+  min-width: 0;
+}
+.wp-grid[data-cols] .wf {
+  margin-top: 0;
+}
+.wf-top {
+  display: flex;
+  gap: 12px;
+}
+.wf-top > .wf-field {
+  flex: 1;
+  min-width: 0;
+}
+.wf-top > .k-btn {
+  flex: none;
+}
+.wp-grid[data-cols] .wm-head {
+  align-items: baseline;
+}
+.wp-grid[data-cols] .wm-head > .k-section-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.wp-grid[data-cols] .wm-acts {
+  align-self: center;
+  margin-left: 0;
+}
+.wp-grid[data-cols] .wm-acts > .k-btn:last-child {
+  margin-right: 0;
+}
+/* The chosen row has a frame, and the others start where it does. */
+.wp-grid[data-cols] .wl-open {
+  padding-right: 8px;
+}
+
+/* One and two columns: Review and Sort side by side, then the views as chips and the folds. */
+.wp-grid:is([data-cols="1"], [data-cols="2"]) {
+  .wp-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+  }
+  .wp-views {
+    margin: 4px 0 18px;
+  }
+  .lv-part {
+    margin-top: 0;
+  }
+}
+:root [data-look="0.5"] .wp-views .wf-chips {
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: visible;
+}
+
+.wp-grid:is([data-cols="2"], [data-cols="3"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(372rem / 14.5);
+  align-items: start;
+  gap: 0 32px;
+  .wp-side,
+  .wp-mid {
+    grid-column: 1;
+  }
+  .wp-card {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .wp-mid {
+    padding-bottom: 48px;
+  }
+}
+.shell[data-frame="computer"] .wp:has(.wp-card) {
+  padding-bottom: 0;
+}
+.wp-grid[data-cols="3"] {
+  grid-template-columns: calc(250rem / 14.5) minmax(calc(400rem / 14.5), 1fr) calc(372rem / 14.5);
+  .wp-mid {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .wp-card {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .wp-side {
+    padding-bottom: 48px;
+  }
+  .lv-part {
+    margin-top: 18px;
+  }
+  .wp-goal-line {
+    display: grid;
+    justify-content: start;
+  }
+}
+.wp-views-h.wp-views-h {
+  margin: 0 0 6px;
+}
+
+/* The card stays in sight. At rest it starts under the head, and as the page is scrolled past the
+   head it grows by as much, so its foot stays at the bottom of the window. */
+.wp-card {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px));
+  padding-left: 24px;
+  border-left: 1px solid var(--hairline);
+}
+@keyframes wp-grow {
+  from {
+    height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px));
+  }
+  to {
+    height: var(--wp-h, 100dvh);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .wp-card {
+    animation: wp-grow linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 var(--wp-y, 122px);
+  }
+}
+.wp-nav {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.wp-nav > .wp-meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wp-chev {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.wp-pane {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* The room under the foot is there for every word, so the foot stands still. */
+.wp-then {
+  flex: none;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 16px 8px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}

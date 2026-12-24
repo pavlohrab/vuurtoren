@@ -24,18 +24,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The phone: no query for a wide window matches. */
+const phone = async () => {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+};
+
 describe("the old list's tools, before it goes", () => {
   const opened = async () =>
     within(await screen.findByRole("rowgroup", { name: "Words" }, slow)).getAllByRole("button");
-  /** The phone: no query for a wide window matches. */
-  const phone = async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({
-      matches: q.includes("max-width"),
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  };
   const options = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: "List options" }));
 
@@ -75,7 +76,11 @@ describe("the old list's tools, before it goes", () => {
 
 describe("the filters of the new page", () => {
   const PAGE = "/words?next=1";
-  beforeEach(() => localStorage.clear());
+  // A computer has these in other places (WordsColumns.test.tsx).
+  beforeEach(async () => {
+    localStorage.clear();
+    await phone();
+  });
   const list = () => screen.findByRole("list", { name: /./ }, slow);
   const chips = () => screen.findByRole("group", { name: "Show" }, slow);
   const count = () => screen.findByText(/^[\d,]+ words?$/, {}, slow);

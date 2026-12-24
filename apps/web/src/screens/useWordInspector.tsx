@@ -21,6 +21,8 @@ export interface WordInspectorHandle {
   open: (form: string, sentence?: string, el?: Element | null, about?: AboutWord) => void;
   /** Open a word by its lemma key. */
   openKey: (key: string, el?: Element | null) => void;
+  /** Shut the card. */
+  close: () => void;
   /** The form or key shown now (to mark the chosen word), or null. */
   current: string | null;
   /** Render this once in the screen. */
@@ -32,14 +34,15 @@ const LIVE = "a, button, input, textarea, select, label, summary, [role], [tabin
 
 /**
  * `source` picks the deck that words added from this screen go to. `onDone` hears what was done to a
- * word on the card.
+ * word on the card. With `sheet` the card is a sheet on a computer too.
  */
 export function useWordInspector(
   source: AddSource,
   onDone?: WordCardPaneProps["onDone"],
+  { sheet = false }: { sheet?: boolean } = {},
 ): WordInspectorHandle {
   const { inspectorEl, setInspectorAvailable, inspectorOpen, setInspectorOpen } = useShell();
-  const phone = !useIsComputer(false);
+  const phone = !useIsComputer(false) || sheet;
   const [target, setTarget] = useState<Target | null>(null);
   const from = useRef<Element | null>(null);
   const isOpen = inspectorOpen && target !== null;
@@ -130,5 +133,5 @@ export function useWordInspector(
     createPortal(<WordCardPane as="region" shut={!isOpen} {...card} />, inspectorEl)
   ) : null;
 
-  return { open, openKey, current: isOpen ? target.word : null, portal };
+  return { open, openKey, close, current: isOpen ? target.word : null, portal };
 }

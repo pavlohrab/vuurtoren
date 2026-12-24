@@ -13,7 +13,11 @@ import type { WordsPageProps } from "./WordsPage.js";
 import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
 import "./wordLevels.css";
 
-type Shape = WordsPageProps & { as: "folds" | "column" };
+type Shape = WordsPageProps & {
+  as: "folds" | "column";
+  /** The fold has the link to Check your level in it, where the page has no row for it. */
+  check?: boolean;
+};
 
 const num = new Intl.NumberFormat("en");
 /** At most this many texts stand under From texts. */
@@ -79,7 +83,7 @@ function useCardsSearch(): Record<string, string> {
   return current ? { pile: `level:${current.level}` } : {};
 }
 
-export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
+export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, check }) => {
   const index = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
@@ -94,6 +98,11 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
   const anki = read.some((p) => p.fromAnki);
   const known = read.reduce((sum, p) => sum + p.known, 0);
   const most = Math.max(1, ...(rarer ?? []).map((g) => g.count));
+  const link = (
+    <Link to="/words/sort" search={cards} className="k-link k-link--sm">
+      Check your level <ArrowRight size={14} aria-hidden />
+    </Link>
+  );
   return (
     <Part
       as={as}
@@ -102,12 +111,9 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
       line={read.length ? `${num.format(known)} known in ${read.length} bands` : ""}
       // A filter from the address has its band in sight.
       startOpen={typeof on === "number"}
-      act={
-        <Link to="/words/sort" search={cards} className="k-link k-link--sm">
-          Check your level <ArrowRight size={14} aria-hidden />
-        </Link>
-      }
+      act={link}
     >
+      {check ? link : null}
       <ul className="lv-list">
         {read.map((p) => (
           <li key={p.level}>

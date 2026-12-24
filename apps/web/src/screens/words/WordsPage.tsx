@@ -5,21 +5,22 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { starterLevelOf } from "@app/anki";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Meter, NoticeLine, PageHead, RowLink, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
 import { useStoppedSync } from "../../shell/DegradedIndicator.js";
-import { useIsComputer } from "../../shell/isComputer.js";
 import { useHadNoList } from "../today/useHadNoList.js";
 import { currentLevel } from "./levels.js";
-import { WordFilters } from "./WordFilters.js";
+import { useListName } from "./useListName.js";
+import { useViewCounts } from "./useWordRows.js";
+import { WordChips, WordFilters, WordViews } from "./WordFilters.js";
 import { CheckLevel, WordLevels, WordTexts } from "./WordLevels.js";
 import { WordList } from "./WordList.js";
 import { WordMenu } from "./WordMenu.js";
 import { useToSort } from "./wordPiles.js";
 import type { WordsSearch } from "./Words.js";
-import { WordsColumns } from "./WordsColumns.js";
+import { type Columns, WordsColumns } from "./WordsColumns.js";
 import { useLevelProgress } from "./WordsRoom.js";
 import { readColumns, type WordRow } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
@@ -57,7 +58,7 @@ export function WordsPage() {
   const hadNone = useHadNoList();
   const anki = known ? !native : hadNone;
   const stopped = useStoppedSync();
-  const computer = useIsComputer(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   const [columns, setColumns] = useState(readColumns);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
@@ -70,6 +71,7 @@ export function WordsPage() {
       replace: true,
     });
   const parts: WordsPageProps = { params, setSearch, native };
+  const { name } = useListName(params);
 
   const none = useQuery({
     queryKey: ["words", "none"],
@@ -96,48 +98,112 @@ export function WordsPage() {
         line={known && !native ? (keptHere.data ? ON_THE_COMPUTER : IN_ANKI) : undefined}
       />
       <Stopped stopped={stopped} />
-      <div className="wp-top">{anki ? null : <Work read={known} />}</div>
       <WordsColumns>
-        <WordFilters {...parts} />
-        <CheckLevel {...parts} />
-        {/* A person has thousands of words, so on a phone the levels stand over them. */}
-        {computer ? null : <WordLevels {...parts} as="folds" />}
-        <WordMenu
-          {...parts}
-          rows={rows}
-          columns={columns}
-          onColumns={setColumns}
-          chosenItems={selected ? choosing.items : null}
-          onSelect={() => setSelected(new Set())}
-          onSelectAll={() =>
-            setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)]))
-          }
-        />
-        <WordList
-          {...parts}
-          columns={columns}
-          selected={selected}
-          onSelect={(key, on) =>
-            setSelected((now) => {
-              const next = new Set(now);
-              if (on) next.add(key);
-              else next.delete(key);
-              return next;
-            })
-          }
-          onOpen={(word) => setSearch({ word })}
-          onRows={setRows}
-        />
-        {computer ? <WordLevels {...parts} as="folds" /> : null}
-        <WordTexts {...parts} as="folds" />
-        {selected ? (
-          <WordSelection
-            chosen={choosing.chosen}
-            deck={choosing.deck}
-            onDone={() => setSelected(null)}
-          />
-        ) : null}
+        {(cols) => {
+          const desk = cols > 0;
+          return (
+            <>
+              <div className={desk ? "wp-side" : "wp-top"}>
+                {anki ? null : <Work read={known} />}
+                {desk ? <Views {...parts} cols={cols} /> : null}
+              </div>
+              <Middle labelled={!desk}>
+                <WordFilters
+                  {...parts}
+                  desk={desk ? { columns, onColumns: setColumns } : undefined}
+                />
+                {desk ? null : <CheckLevel {...parts} />}
+                {/* A person has thousands of words, so the levels stand over them. */}
+                {desk ? null : <WordLevels {...parts} as="folds" />}
+                <WordMenu
+                  {...parts}
+                  desk={desk}
+                  rows={rows}
+                  columns={columns}
+                  onColumns={setColumns}
+                  chosenItems={selected ? choosing.items : null}
+                  onSelect={() => setSelected(new Set())}
+                  onSelectAll={() =>
+                    setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)]))
+                  }
+                />
+                <WordList
+                  {...parts}
+                  desk={desk ? { card: cols > 1, slot, name } : undefined}
+                  columns={columns}
+                  selected={selected}
+                  onSelect={(key, on) =>
+                    setSelected((now) => {
+                      const next = new Set(now);
+                      if (on) next.add(key);
+                      else next.delete(key);
+                      // The boxes are always there on a computer, so with none ticked it is over.
+                      return desk && !next.size ? null : next;
+                    })
+                  }
+                  onOpen={(word) => setSearch({ word })}
+                  onRows={setRows}
+                />
+                {desk ? null : <WordTexts {...parts} as="folds" />}
+                {selected ? (
+                  <WordSelection
+                    chosen={choosing.chosen}
+                    deck={choosing.deck}
+                    desk={desk}
+                    onDone={(left) => setSelected(left?.length ? new Set(left) : null)}
+                  />
+                ) : null}
+              </Middle>
+              {cols > 1 ? <div ref={setSlot} className="wp-card" /> : null}
+            </>
+          );
+        }}
       </WordsColumns>
+    </div>
+  );
+}
+
+/** The list with what stands over it. */
+function Middle({ labelled, children }: { labelled: boolean; children: ReactNode }) {
+  return (
+    <section className="wp-mid" aria-labelledby={labelled ? "wp-words-h" : undefined}>
+      {labelled ? (
+        <h2 id="wp-words-h" className="k-sr">
+          Your words
+        </h2>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+/** On a computer: the views, the levels and the texts. A choice in one of them clears the others. */
+function Views({ cols, setSearch, ...rest }: WordsPageProps & { cols: Columns }) {
+  const counts = useViewCounts(true);
+  const parts: WordsPageProps = {
+    ...rest,
+    setSearch: (patch) =>
+      setSearch({
+        state: undefined,
+        level: undefined,
+        source: undefined,
+        word: undefined,
+        ...patch,
+      }),
+  };
+  if (cols === 3)
+    return (
+      <>
+        <WordViews {...parts} counts={counts} />
+        <WordLevels {...parts} as="column" />
+        <WordTexts {...parts} as="column" />
+      </>
+    );
+  return (
+    <div className="wp-views">
+      <WordChips {...parts} counts={counts} alone />
+      <WordLevels {...parts} as="folds" check />
+      <WordTexts {...parts} as="folds" />
     </div>
   );
 }

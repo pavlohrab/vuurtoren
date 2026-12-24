@@ -1,0 +1,175 @@
+/** Words on a computer, at /words?next=1: the columns, the card beside the list, and the keys. */
+import { expect, type Page, test } from "@playwright/test";
+
+const PAGE = "/words?next=1&demo&day=normal&group=none";
+const MANY = `${PAGE}&many=12000`;
+const rows = (page: Page) => page.locator(".wl-row");
+const chosen = (page: Page) => page.locator(".wl-row[data-on]");
+const card = (page: Page) => page.locator(".wp-card");
+const cols = (page: Page) => page.locator(".wp-grid");
+const frames = (page: Page, n = 2) =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
+  }, n);
+
+async function open(page: Page, url: string, width = 1440, height = 900) {
+  await page.setViewportSize({ width, height });
+  await page.goto(url);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+}
+/** The rows that show, by their key, with their tops. */
+const seen = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.getElementById("content")!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>(".wl-row")]
+      .map((el) => ({ key: el.dataset["key"]!, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
+      .map(({ key, box }) => ({ key, top: box.top }));
+  });
+const scrollTo = async (page: Page, top: number) => {
+  await page.evaluate((to) => void (document.getElementById("content")!.scrollTop = to), top);
+  await frames(page);
+};
+const past = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.getElementById("content")!;
+    return el.scrollWidth - el.clientWidth;
+  });
+
+for (const [width, height, n] of [
+  [1440, 900, 3],
+  [1280, 800, 2],
+  [1024, 768, 2],
+  [768, 1024, 1],
+] as const)
+  test(`${width} px: ${n} columns, nothing past the page, the foot of the card in sight`, async ({
+    page,
+  }) => {
+    await open(page, MANY, width, height);
+    await expect(cols(page)).toHaveAttribute("data-cols", String(n));
+    expect(await past(page)).toBeLessThanOrEqual(0);
+    if (n === 1) return expect(card(page)).toHaveCount(0);
+    const list = (await page.locator(".wl-rows").boundingBox())!;
+    if (n === 3) expect(list.width).toBeGreaterThanOrEqual(400);
+    // At rest and far down the card's foot ends with the window.
+    for (const top of [0, 60, 40_000]) {
+      await scrollTo(page, top);
+      const box = (await card(page).boundingBox())!;
+      expect(Math.abs(box.y + box.height - height), `at ${top}`).toBeLessThanOrEqual(1);
+    }
+    const box = (await card(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(372);
+  });
+
+test("the list keeps its place when the window's width goes over a border", async ({ page }) => {
+  await open(page, MANY);
+  await scrollTo(page, 50_000);
+  // The word at the top edge, also when only a part of it shows.
+  const top = () =>
+    page.evaluate(() => {
+      const view = document.getElementById("content")!.getBoundingClientRect();
+      const at = [...document.querySelectorAll<HTMLElement>(".wl-row")].find(
+        (el) => el.getBoundingClientRect().bottom > view.top + 1,
+      )!;
+      return { key: at.dataset["key"], y: at.getBoundingClientRect().top };
+    });
+  const before = await top();
+  for (const [width, n] of [
+    [1280, 2],
+    [768, 1],
+    [1280, 2],
+    [1440, 3],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(cols(page)).toHaveAttribute("data-cols", String(n));
+    await frames(page, 12);
+    const now = await top();
+    expect(now.key, `${width}`).toBe(before.key);
+    expect(Math.abs(now.y - before.y), `${width}`).toBeLessThanOrEqual(2);
+  }
+});
+
+test("another word on the card moves no row", async ({ page }) => {
+  await open(page, MANY);
+  await scrollTo(page, 50_000);
+  const before = await seen(page);
+  await page.locator(`[data-key="${before[4]!.key}"] .wl-open`).click();
+  await expect(card(page).getByRole("region")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await seen(page)).toEqual(before);
+  await expect(page).toHaveURL(/word=/);
+});
+
+test("12,000 words: J through hundreds, and the chosen row stays in sight", async ({ page }) => {
+  await open(page, MANY);
+  await rows(page).first().getByRole("button").focus();
+  const at = () => chosen(page).getAttribute("aria-posinset");
+  const inSight = async () => {
+    await frames(page, 4);
+    const box = (await chosen(page).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height).toBeLessThanOrEqual(901);
+  };
+  for (let i = 1; i <= 300; i++) {
+    await page.keyboard.press("j");
+    if (i % 50 === 0) {
+      expect(await at()).toBe(String(i + 1));
+      await inSight();
+    }
+  }
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".wl-row[data-on]"))).toBe(
+    true,
+  );
+  await expect(card(page)).toContainText("All words, 301 of");
+  await expect(card(page).getByRole("heading", { level: 2 }).first()).toBeVisible();
+  for (let i = 0; i < 40; i++) await page.keyboard.press("k");
+  expect(await at()).toBe("261");
+  await inSight();
+  // Scrolled away from it, the chosen word is still the one on the card and J goes on from it.
+  await scrollTo(page, 300_000);
+  expect(await at()).toBe("261");
+  await page.keyboard.press("j");
+  expect(await at()).toBe("262");
+  await inSight();
+});
+
+test("I marks the word on the card, the next one opens, Undo brings it back", async ({ page }) => {
+  await open(page, `${PAGE}&state=decide`);
+  const first = await rows(page).first().getAttribute("data-key");
+  const second = await rows(page).nth(1).getAttribute("data-key");
+  await expect(card(page).locator('button[data-act="know"]:enabled')).toBeVisible();
+  await expect(card(page)).toContainText(/Then .+ opens\./);
+  await rows(page).first().getByRole("button").focus();
+  await page.keyboard.press("i");
+  await expect(chosen(page)).toHaveAttribute("data-key", second!);
+  await expect(page.locator(`.wl-row[data-key="${first}"]`)).toHaveCount(0);
+  // The focus is on the word that is on the card now.
+  await expect(chosen(page).getByRole("button")).toBeFocused();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chosen(page)).toHaveAttribute("data-key", first!);
+});
+
+test("200% zoom has the narrower layout, and works with the keys", async ({ page }) => {
+  await open(page, PAGE, 720, 450);
+  await expect(cols(page)).toHaveAttribute("data-cols", "1");
+  expect(await past(page)).toBeLessThanOrEqual(0);
+  await rows(page).first().getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("200% text has the narrower layout", async ({ page }) => {
+  await open(page, PAGE);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await page.setViewportSize({ width: 1441, height: 900 });
+  await expect(cols(page)).toHaveAttribute("data-cols", "1");
+  expect(await past(page)).toBeLessThanOrEqual(0);
+});
+
+test("less motion: the card's foot stays at the bottom too", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, MANY);
+  await scrollTo(page, 40_000);
+  const box = (await card(page).boundingBox())!;
+  expect(Math.abs(box.y + box.height - 900)).toBeLessThanOrEqual(1);
+});

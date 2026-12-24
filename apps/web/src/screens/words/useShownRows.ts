@@ -128,6 +128,8 @@ export function useShownRows(
 
   return {
     rows: shown.rows,
+    /** What these rows were asked for with. */
+    asked: shown.asked,
     began,
     press,
     /** Something was done to this word on its card. */

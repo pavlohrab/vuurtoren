@@ -11,6 +11,7 @@ import {
   inLevel,
   parseLevel,
 } from "./levels.js";
+import type { WordCounts } from "./wordPiles.js";
 import type { WordsSearch } from "./Words.js";
 import {
   ALL_WORDS,
@@ -23,6 +24,7 @@ import {
 import {
   type WordRow,
   type WordsView,
+  VIEWS,
   groupMeanings,
   inView,
   loadRows,
@@ -81,6 +83,8 @@ export interface WordRows {
   pending: boolean;
   /** Part of the data is being read again, so the rest may not fit it. */
   reading: boolean;
+  /** The rows are still those of the list before. */
+  stale: boolean;
   /** Nothing can be shown. */
   error: unknown;
   /** The last read failed, and what was read before it is shown. */
@@ -165,6 +169,7 @@ export function useWordRows(params: WordsSearch): WordRows {
       (native && starter.isPending) ||
       ((wanted || !!params.level) && !index),
     reading: read.isFetching || credited.isFetching,
+    stale: read.isPlaceholderData,
     // Without the rungs the states of the words are not known.
     error: read.isError && !read.data ? read.error : credited.data ? null : credited.error,
     old: read.isError || credited.isError,
@@ -173,4 +178,39 @@ export function useWordRows(params: WordsSearch): WordRows {
       if (credited.isError) void credited.refetch();
     },
   };
+}
+
+/** How many words each view holds, counted from the rows that it lists. */
+export function useViewCounts(on: boolean): WordCounts | undefined {
+  const services = useServices();
+  const native = useNativeMode();
+  const all = useQuery({
+    // The list's own read of All, so the two say one number.
+    queryKey: ["words", "rows", "page", null, "all", ""],
+    queryFn: () => loadRows(services, null, { view: "all", query: undefined, limit: ALL_WORDS }),
+    gcTime: KEPT_MS,
+    enabled: on,
+  }).data;
+  const own = useQuery({
+    queryKey: ["words", "own-counts", native],
+    queryFn: async () => {
+      const [decide, due] = await Promise.all([
+        services.wordsToDecide({ limit: ALL_WORDS, countOnly: true }),
+        native ? services.dueWords({ limit: ALL_WORDS }) : [],
+      ]);
+      return { decide: decide.length, due: due.length };
+    },
+    placeholderData: keepPreviousData,
+    enabled: on,
+  }).data;
+  const credited = useCredited().data;
+  const words = useKnownWords();
+  return useMemo(() => {
+    if (!all || !own || !credited || !words) return undefined;
+    const rows = byRung(withKnown(all, words), credited, words);
+    const counts = { ...own } as WordCounts;
+    for (const { id } of VIEWS)
+      if (id !== "decide" && id !== "due") counts[id] = rows.filter((r) => inView(id, r)).length;
+    return counts;
+  }, [all, own, credited, words]);
 }

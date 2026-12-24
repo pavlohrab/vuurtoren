@@ -52,6 +52,14 @@ function column(patch: Partial<AppServices> = {}) {
   );
 }
 
+/** The phone's page: a computer has no chip for the level and no row Check your level. */
+const phone = () =>
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 const computer = () =>
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: q.includes("min-width"),
@@ -138,6 +146,7 @@ describe("Words: the levels", () => {
   });
 
   it("a second tap clears the band", async () => {
+    phone();
     const { user, history } = app(PAGE);
     await user.click(await fold());
     const first = await band(FIRST);
@@ -198,6 +207,7 @@ describe("Words: the levels", () => {
 
 describe("Words: Check your level and From texts", () => {
   it("Check your level opens the cards at the learner's level, also with Anki", async () => {
+    phone();
     app(PAGE, {}, false);
     const row = await screen.findByRole("link", { name: /^Check your level/ });
     expect(row).toHaveTextContent("Mark the words you know already, many at once.");

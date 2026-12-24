@@ -3,7 +3,7 @@
  * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
 import { type Query, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { type SenseCard, type WordChange, senseEntry, splitMeaningKey } from "@app/core";
 import { type CardAct, type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
@@ -13,6 +13,12 @@ import type { AddSource } from "../services/profileTypes.js";
 import type { InspectorEntry, KnownUndo } from "../services/types.js";
 import { useDeckChoice } from "./useDeckChoice.js";
 import { forgetOldReads, tellLists, tellRead, tellUndone } from "./words/toldState.js";
+
+/**
+ * On a page that opens the next word after "I know it": whether it leaves this one. The card then
+ * can't hold the Undo, so the toast does.
+ */
+export const CardMovesOn = createContext<(key: string) => boolean>(() => false);
 
 type ActionProps = Pick<
   WordInspectorProps,
@@ -56,6 +62,7 @@ export function useWordActions(
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
+  const movesOn = useContext(CardMovesOn);
   const say = (key: string, ...what: Parameters<typeof toast>) => {
     if (!card.quiet?.(key)) toast(...what);
   };
@@ -156,8 +163,10 @@ export function useWordActions(
     onSuccess: async ({ addedToDeck, undo }, e) => {
       if (undo && services.undoKnown) setJustKnown({ key: e.key, undo });
       // Undo on the toast too: a word list moves on to the next word, and the card with it.
-      say(
-        e.key,
+      const tellIt = movesOn(e.key)
+        ? toast
+        : (...what: Parameters<typeof toast>) => say(e.key, ...what);
+      tellIt(
         "Marked as known",
         addedToDeck
           ? `${isNative(e) ? "Added to your words" : "Added to Anki"}, ${deckName(addedToDeck)}`
