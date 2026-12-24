@@ -86,6 +86,10 @@
   orphans: 2;
   widows: 2;
 }
+/* The room under the last paragraph would make an empty page at the end. */
+.book .k-reader p:last-child {
+  margin-bottom: 0;
+}
 :is(.book-flow, .scroll-flow)[data-justify] .k-reader p {
   text-align: justify;
   hyphens: auto;
