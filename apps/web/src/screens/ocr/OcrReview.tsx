@@ -148,7 +148,7 @@ type Piece =
   | { kind: "mark"; m: number }
   | { kind: "leftOut"; page: number }
   | { kind: "back"; i: number; lead: string; block: string; tail: string }
-  | { kind: "change"; id: string; k: number }
+  | { kind: "change"; id: string; k: number; heading?: 1 | 2 | 3 }
   | { kind: "readings"; id: string }
   | { kind: "readRow"; id: string }
   | { kind: "asRead"; page: number; failed: boolean }
@@ -258,6 +258,12 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
   const sorted = [...cuts].filter((c) => c >= 0 && c <= text.length && !inFlag(c) && !inSpan(c));
   sorted.sort((a, b) => a - b);
 
+  /** The heading `pos` is in, if it is in one. */
+  const headingAt = (pos: number): RunStyle => {
+    const level = heads.find((o) => inside(pos, o.char, o.text.length))?.level;
+    return level ? { heading: level } : {};
+  };
+
   const list: Piece[] = [];
   for (let k = 0; k < sorted.length; k++) {
     const a = sorted[k] as number;
@@ -269,14 +275,13 @@ function pieces(state: ReviewState, marking: boolean): Piece[] {
       list.push(
         span.c.op === "reread" && span.c.state === "pending"
           ? { kind: "readings", id: span.c.id }
-          : { kind: "change", id: span.c.id, k: span.k },
+          : { kind: "change", id: span.c.id, k: span.k, ...headingAt(a) },
       );
       continue;
     }
-    const level = heads.find((o) => inside(a, o.char, o.text.length))?.level;
     const struck = marks.some(({ m }) => m.struck && inside(a, m.offset, m.length));
     const style: RunStyle = {
-      ...(level ? { heading: level } : {}),
+      ...headingAt(a),
       ...(struck ? { struck } : {}),
     };
     const i = flags.find(({ f }) => f.start === a)?.i ?? -1;
@@ -904,37 +909,43 @@ export function OcrReview({
                     </div>
                     {flag.status === "open" ? (
                       draft === null ? (
-                        <div className="ocr-word__choices">
-                          {flag.suggestions.map((s, k) => (
+                        <>
+                          {flag.suggestions.length ? (
+                            <div className="ocr-word__choices">
+                              {flag.suggestions.map((s, k) => (
+                                <Button
+                                  key={s}
+                                  size="sm"
+                                  variant="secondary"
+                                  className="ocr-word__take"
+                                  onClick={() => take(s)}
+                                >
+                                  <kbd aria-hidden>{k + 1}</kbd>
+                                  <span lang="nl">{s}</span>
+                                </Button>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="ocr-word__choices">
                             <Button
-                              key={s}
                               size="sm"
-                              variant="secondary"
-                              className="ocr-word__take"
-                              onClick={() => take(s)}
+                              variant="ghost"
+                              onClick={() => {
+                                setDraft(shownWord(value, flag));
+                                setEditAt((n) => n + 1);
+                              }}
                             >
-                              <kbd aria-hidden>{k + 1}</kbd>
-                              <span lang="nl">{s}</span>
+                              Edit
                             </Button>
-                          ))}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setDraft(shownWord(value, flag));
-                              setEditAt((n) => n + 1);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => decide(keepFlag(value, active))}
-                          >
-                            Keep
-                          </Button>
-                        </div>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => decide(keepFlag(value, active))}
+                            >
+                              Keep
+                            </Button>
+                          </div>
+                        </>
                       ) : (
                         <form
                           className="ocr-word__choices"
@@ -1072,7 +1083,11 @@ export function OcrReview({
                             ))}
                           </span>
                         ) : (
-                          <span className="ocr-change" {...changeAttrs(c, p.k === 0, core)}>
+                          <span
+                            className="ocr-change"
+                            data-heading={p.heading}
+                            {...changeAttrs(c, p.k === 0, core)}
+                          >
                             {markedLines(
                               c,
                               p.k,

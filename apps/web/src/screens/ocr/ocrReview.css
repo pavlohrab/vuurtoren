@@ -674,6 +674,10 @@ s.ocr-change[data-state="pending"][data-active] {
   .ocr-word__choices .k-btn--ghost {
     padding-inline: 12px;
   }
+  /* A quiet button that starts its row lines up with the word above it. */
+  .ocr-word__choices > .k-btn--ghost:first-child {
+    margin-left: -12px;
+  }
   .ocr-word__input {
     flex: 1 1 8rem;
     min-width: 0;

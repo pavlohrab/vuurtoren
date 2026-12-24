@@ -228,6 +228,14 @@ const LONG: OcrResult = {
   },
 };
 
+/** Text at 200%, as a phone's large text: every size of letters, and nothing else. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".check-page, .check-page *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
+  });
+
 /** The chosen word, whole, in sight: under the photo and clear of the panel. */
 async function inSight(page: Page): Promise<void> {
   await expect
@@ -245,15 +253,14 @@ async function inSight(page: Page): Promise<void> {
 }
 
 for (const width of [412, 360])
-  test.describe(`a phone of ${width} px`, () => {
+  test.describe(`a phone of ${width} px${width === 360 ? ", text at 200%" : ""}`, () => {
     test.use({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
 
     test("the panel never covers the chosen word, also with the keyboard open", async ({
       page,
     }) => {
       await toCheck(page, LONG);
-      if (width === 360)
-        await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      if (width === 360) await doubleText(page);
       const panel = page.locator(".ocr-panel");
       // The panel stands at the foot from the start, under the photo.
       await expect(panel).toBeInViewport();
