@@ -127,8 +127,8 @@ export function WordSelection({
   deck: string | undefined;
   /** A computer has I know them beside Add. */
   desk: boolean;
-  /** The words that stay chosen: they could not be changed. */
-  onDone: (left?: string[]) => void;
+  /** These words are done, or Cancel without any. What was chosen meanwhile stays chosen. */
+  onDone: (done?: string[]) => void;
 }) {
   const services = useServices();
   const qc = useQueryClient();
@@ -167,7 +167,7 @@ export function WordSelection({
       }
       return { added, skipped, failed, into };
     },
-    onSuccess: ({ added, skipped, failed, into }) => {
+    onSuccess: ({ added, skipped, failed, into }, picked) => {
       const notes = [
         added ? deckName(into) : "",
         skipped ? `${skipped} already ${native ? "in your words" : "in Anki"}` : "",
@@ -177,7 +177,7 @@ export function WordSelection({
         added ? `Added ${plural(added, "word")}${native ? "" : " to Anki"}` : "Nothing to add",
         notes.join(", ") || undefined,
       );
-      onDone();
+      onDone(picked.map((r) => r.key));
       refresh();
     },
     onError: (e) => toast("Could not add the words", errorText(e)),
@@ -199,7 +199,7 @@ export function WordSelection({
       }
       return { undos, left, error };
     },
-    onSuccess: ({ undos, left, error }) => {
+    onSuccess: ({ undos, left, error }, picked) => {
       // Undo where it really undoes: your own cards. Anki's cards change in Anki.
       const back = undos.filter((u) => u !== undefined);
       const canUndo = back.length > 0 && back.length === undos.length && !!services.undoKnown;
@@ -210,7 +210,7 @@ export function WordSelection({
           canUndo ? { label: "Undo", onAct: () => unknow.mutate(back) } : undefined,
         );
       if (left.length) toast("Could not change the words", errorText(error));
-      onDone(left);
+      onDone(picked.map((r) => r.key).filter((key) => !left.includes(key)));
       refresh();
     },
   });

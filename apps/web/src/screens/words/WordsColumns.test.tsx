@@ -384,6 +384,25 @@ describe("choosing several", () => {
     for (const key of keys) expect(document.querySelector(`.wl-row[data-key="${key}"]`)).toBeNull();
   });
 
+  it("a word chosen after Cancel stays chosen when the save ends", async () => {
+    const real = createMockServices({ latencyMs: 0, native: true });
+    let end = () => {};
+    const { user } = setup(`${PAGE}&state=learning`, {
+      markKnown: async (...a) => {
+        await new Promise<void>((r) => (end = r));
+        return real.markKnown(...a);
+      },
+    });
+    const l = await list("Learning");
+    await user.click(within(rowOf(l, 0)).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "I know them" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(within(rowOf(l, 2)).getByRole("checkbox"));
+    act(() => end());
+    expect(await screen.findByText("Marked as known")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 word");
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;

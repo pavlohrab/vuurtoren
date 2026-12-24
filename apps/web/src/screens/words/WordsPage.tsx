@@ -149,7 +149,12 @@ export function WordsPage() {
                     chosen={choosing.chosen}
                     deck={choosing.deck}
                     desk={desk}
-                    onDone={(left) => setSelected(left?.length ? new Set(left) : null)}
+                    onDone={(done) =>
+                      setSelected((now) => {
+                        const left = [...(now ?? [])].filter((key) => done && !done.includes(key));
+                        return left.length ? new Set(left) : null;
+                      })
+                    }
                   />
                 ) : null}
               </Middle>
