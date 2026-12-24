@@ -70,6 +70,8 @@ const gone = () => screen.queryByRole("dialog", { hidden: true }) === null;
 const scrim = () => document.querySelector<HTMLElement>(".k-sheet-scrim")!;
 const body = () => document.querySelector<HTMLElement>(".k-sheet-body")!;
 const inert = (el: Element) => el.closest("[inert]") !== null;
+/** Out of a screen reader's reach, as the page under a word card at full. */
+const covered = (el: Element) => el.closest('[aria-hidden="true"]') !== null;
 
 type Props = Partial<SheetProps>;
 /** A page with a tab bar and a button that opens the sheet, which holds three rows. */
@@ -284,7 +286,7 @@ describe("focus and what stays live", () => {
     await arrive();
     await user.click(button("Show more"));
     expect(sheet()).toHaveAttribute("aria-modal", "true");
-    expect(inert(button("Open"))).toBe(true);
+    expect(covered(button("Open"))).toBe(true);
     button("Delete").focus();
     await user.tab();
     expect(button("Show less")).toHaveFocus();
@@ -293,6 +295,7 @@ describe("focus and what stays live", () => {
     await arrive();
     await user.click(button("Show less"));
     expect(document.querySelector("[inert]")).toBeNull();
+    expect(covered(button("Open"))).toBe(false);
   });
   it("the page's focus comes into the sheet when it goes modal", () => {
     const card = (size: "peek" | "full") => (
@@ -770,26 +773,41 @@ describe("the drag sheet", () => {
     fire(handle(), "pointerUp", 0);
     expect(sheet()).not.toHaveAttribute("data-held");
   });
-  it("over a live page, a drag to full makes the page inert once the card rests, and no sooner", async () => {
+  it("over a live page, a drag past halfway covers the page, and its words keep their style", async () => {
     await opened({ ...WITH_PEEK, live: "page" });
-    const page = () => document.querySelectorAll("body > [inert]").length;
+    const main = document.querySelector("main")!;
+    main.insertAdjacentHTML(
+      "beforeend",
+      '<div class="k-toast-viewport"><button>Undo</button></div>',
+    );
+    expect(covered(main)).toBe(false);
     pull(handle(), -300, 1, { up: false });
     expect(sheet()).toHaveAttribute("aria-modal", "true");
-    expect(page()).toBe(0);
+    expect(covered(main)).toBe(true);
+    expect(covered(sheet())).toBe(false);
+    // `inert` gives every word of the text its style again. Only what is over the scrim has it.
+    expect([...document.querySelectorAll("[inert]")].map((el) => el.className)).toEqual([
+      "k-toast-viewport",
+    ]);
+    // The focus does not stay in the page.
+    act(() => button("Open").focus());
+    expect(sheet()).toHaveFocus();
     wait(200);
     fire(handle(), "pointerUp", -300);
-    expect(page()).toBe(0);
     await settle();
-    expect(sheet()).toHaveAttribute("aria-modal", "true");
-    expect(page()).toBeGreaterThan(0);
-    // Down again it is live once the card rests at the peek, and at once when the card closes.
+    expect(covered(main)).toBe(true);
     pull(handle(), 300, 1, { up: false });
-    expect(page()).toBeGreaterThan(0);
-    wait(200);
-    fire(handle(), "pointerUp", 300);
-    await settle();
-    expect(sheet()).not.toHaveAttribute("aria-modal");
-    expect(page()).toBe(0);
+    expect(covered(main)).toBe(false);
+    expect(document.querySelector("[inert]")).toBeNull();
+  });
+  it("over a live page, what was hidden before stays hidden", async () => {
+    const own = document.body.appendChild(document.createElement("div"));
+    own.setAttribute("aria-hidden", "true");
+    await opened({ ...WITH_PEEK, live: "page" });
+    pull(handle(), -300, 1, { up: false });
+    pull(handle(), 300, 1, { up: false });
+    expect(own).toHaveAttribute("aria-hidden", "true");
+    own.remove();
   });
   it.each(["pointercancel", "lostpointercapture", "blur"])(
     "a lost pointer (%s) sends it back to its rest",
@@ -797,6 +815,7 @@ describe("the drag sheet", () => {
       const { onOpenChange } = await opened({ ...WITH_PEEK, live: "page" });
       pull(handle(), -300, 1, { up: false });
       expect(sheet()).toHaveAttribute("aria-modal", "true");
+      expect(covered(document.querySelector("main")!)).toBe(true);
       if (how === "pointercancel") fire(handle(), "pointerCancel", -300);
       else if (how === "blur") act(() => void window.dispatchEvent(new Event("blur")));
       else act(() => void fireEvent.lostPointerCapture(sheet(), { pointerId: 1 }));
@@ -806,6 +825,7 @@ describe("the drag sheet", () => {
         opts: { velocity: 0 },
       });
       expect(document.querySelector("[inert]")).toBeNull();
+      expect(covered(document.querySelector("main")!)).toBe(false);
       await settle();
       expect(scrim().style.visibility).toBe("hidden");
       expect(onOpenChange).not.toHaveBeenCalled();
@@ -1392,7 +1412,7 @@ describe("the drag sheet", () => {
       pull(handle(), to === "peek" ? 100 : dy / 3, 1, { up: false });
       rerender(card(to));
       expect(sheet()).not.toHaveAttribute("data-drag");
-      expect(document.querySelector("main")!.closest("[inert]") !== null).toBe(to === "full");
+      expect(covered(document.querySelector("main")!)).toBe(to === "full");
       fire(handle(), "pointerUp", dy);
       await settle();
       expect(sheet().hasAttribute("aria-modal")).toBe(to === "full");
