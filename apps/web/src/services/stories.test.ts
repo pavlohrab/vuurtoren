@@ -152,6 +152,21 @@ describe("stories", () => {
     expect(nextStory(beginner, "A1")?.slug).toBe("easy");
   });
 
+  it("the first story has the level that was said, also for who knows more words", () => {
+    const easy = story({ slug: "easy", level: "A2", content: "Sam slaapt." });
+    const hard = story({ slug: "hard", level: "B1", content: "Sam slaapt niet." });
+    const none = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), []);
+    expect(storyToStart(none)?.slug).toBe("hard");
+    expect(storyToStart(none, "A2")?.slug).toBe("easy");
+    expect(nextStory(none, "A2")?.slug).toBe("easy");
+    expect(storyRows(none, "A2")[0]?.level).toBe("A2");
+    // Once they read, the level goes up with the words.
+    const read = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), [
+      { id: "t1", sourceRef: "story:easy" },
+    ]);
+    expect(nextStory(read, "A2")?.slug).toBe("hard");
+  });
+
   it("bundles every level, with one English line per Dutch sentence", async () => {
     const list = await loadStories();
     for (const level of STORY_LEVELS) {

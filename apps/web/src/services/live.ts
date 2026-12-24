@@ -424,7 +424,7 @@ export function createLiveServices(
       const slug =
         shelf.find((c) => c.textId !== null)?.slug ??
         (stop === "A1" ? null : firstStoryFor(stop, shelf)) ??
-        storyToStart(shelf)?.slug;
+        storyToStart(shelf, readStartLevel())?.slug;
       const story = (await loadStories()).find((s) => s.slug === slug);
       return story?.tokens.map((t) => normalizeKey(t.lemma)) ?? null;
     },

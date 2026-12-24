@@ -496,8 +496,13 @@ export function firstStoryFor(level: StoryLevel, covers: readonly StoryCover[]):
   return (first ?? own[0])?.slug ?? null;
 }
 
-/** The level the shelf starts at: the learner's, or the level the check found when it is higher. */
+/**
+ * The level the shelf starts at: the learner's, or the start level when it is higher. Until a story
+ * is opened the start level holds as it is, since the first visit promises stories of it.
+ */
 function shelfLevel(covers: readonly StoryCover[], start: StoryLevel | null): StoryLevel {
+  if (start && covers.every((c) => c.textId === null) && covers.some((c) => c.level === start))
+    return start;
   const mine = learnerStoryLevel(covers);
   return start && STORY_LEVELS.indexOf(start) > STORY_LEVELS.indexOf(mine) ? start : mine;
 }
