@@ -1,63 +1,73 @@
 # Practice
 
-Open **Practice** to use the Dutch words you're learning. You might fill a gap or put the words
-of a sentence in order. A lesson usually takes a few minutes.
+In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a
+sentence in order. A lesson usually takes a few minutes.
 
-## Start a lesson
+## The lessons of the day
 
-Open **Practice**. You can choose today's exercises, a lesson with the words you tapped in the
-last text you read, a lesson with your new words, a lesson with the words you got wrong this week,
-or the grammar topic you got wrong most this week. If you tapped two or more words on a page while
-reading, the end of the page also offers you a lesson with those words.
+**Today** has your lessons for the day. Press **Start lesson** to do the next one. The lessons hold
+words that are due, new words and grammar, as many as fit in your minutes (see [New
+words](words.md#new-words)). The line under the button says how much is left. Press it to see the
+list of the day.
+
+You can stop in the middle of a lesson and go on with it later. When the list is done, you can stop
+for today or learn more words. A new day starts at 4:00 at night.
+
+If you keep your words in Anki, there are no daily lessons.
+
+## Days in a row
+
+A day counts when you give as many answers as one lesson has, finish the day's list, finish a text
+or read 500 words. You can miss one day a week and your days in a row go on. **Progress** shows the
+number and the days that counted. To hide the number, turn off **Settings → Cards and new words →
+Days in a row**.
+
+## A lesson of your choice
+
+Open **Practice** when you want to do more. You can choose:
+
+- **More new words**, **Your mistakes this week** or **Words you met while reading**.
+- a **Grammar** topic.
+- one kind of exercise, such as **Put the words in order** or **Say this sentence**.
+- **Tap the pairs**, a game that isn't counted.
+
+A lesson with words you chose here doesn't change when their cards come back.
 
 <figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay muted loop playsinline aria-label="Choose an answer in Practice and see if it was right."></video><figcaption>Choose an answer in Practice and see if it was right.</figcaption></figure>
 
 ## The exercises
 
-As you get a word right, the app can offer it in a harder exercise.
+A new word is first shown to you with its sound and, if there is one, a sentence. After that its
+exercises get harder in four stages.
 
-1. **Choose the meaning** of a Dutch word, or the Dutch word for an English one. You only get this
-   for words that don't have a review card yet.
-2. **Fill the gap** in a sentence: choose the right word, **de** or **het**, or the right form.
-3. **Build the sentence** from word tiles, with the English above it. On a phone you can also say
-   the sentence out loud.
-4. **Listen and build**: you hear the sentence and build it from the tiles.
-5. **Type it**: the word in the gap, the Dutch for an English word with **de** or **het**, a verb
-   form, or what you hear.
-6. **Use it**: make your own sentence with the word. This step is only there if you added your own
-   AI key (see [Add your AI](../ai.md)), because the AI checks your sentence.
+1. **Understand**: choose the meaning of a Dutch word, or the right word for a gap, or **de** or
+   **het**.
+2. **Build**: put the words of a sentence in order. Sometimes you hear the sentence first. On Android
+   you can also say it out loud.
+3. **Write**: type the word in the gap, a verb form, or what you hear.
+4. **Use**: make your own sentence with the word. This stage is only there if you added your own AI
+   key (see [Add your AI](../ai.md)), because the AI checks your sentence. If it could not check a
+   sentence, press **Continue**. The sentence then doesn't count as right or wrong.
 
-The first time a word comes up, Practice shows it to you with its sound and a sentence before it
-asks anything. Practice puts the steps in four stages,
-**Understand** (1 and 2), **Build** (3 and 4), **Write** (5) and **Use** (6), and shows how many of
-your words reached each stage. A word's card shows which stage it reached.
-
-## How it chooses
-
-Practice gives priority to words that are ready for another exercise. It uses your past answers
-to estimate how hard each exercise will be. If you've reviewed a flashcard for a word today,
-the regular lesson leaves that word for another day.
-
-With Vuurtoren's own cards, a word you have already reviewed as a card is left to its card.
-Practice doesn't count it as due or put it in a regular lesson. The words from a text and your
-mistakes still include it.
+The next stage opens when you answered a word right on 2 different days. **Progress** shows how many
+of your words reached each stage, and **Your card** on a word's card shows the stage of that word.
 
 ## When you get it wrong
 
-Practice shows you the right answer. For grammar, like **de** or **het** or a verb form, it also
-gives one line about why. The word comes back once at the end of
-the lesson, in an easier exercise.
+Vuurtoren shows you the right answer. For grammar, like **de** or **het** or a verb form, it also
+gives one line about why. The word comes back once at the end of the lesson, in an easier exercise.
 
 ## Saying sentences
 
-On a phone you can say a sentence out loud, and the phone listens. If it heard you wrong, press
-**I said it right**. If you can't talk right now, press **I can't talk now**. On a computer this
-doesn't work yet.
+On an Android phone you can say a sentence out loud, and the phone listens. If it heard you wrong,
+press **I said it right**. If you can't talk right now, press **I can't talk now**. On a computer
+and on an iPhone this doesn't work yet.
 
-## Sound
+## Make it fit you
 
-Practice says the Dutch words for you and plays a short sound when you answer. You can turn this off
-in **Settings → Cards and new words → Practice**.
+- **Settings → Cards and new words → Lesson size** makes a lesson 5, 10, 15 or 20 words long.
+- **Settings → Cards and new words → Sound and movement** has the sounds and the Dutch that is said
+  for you.
 
 ## Keys on a computer
 
@@ -70,5 +80,3 @@ in **Settings → Cards and new words → Practice**.
 | ?         | a hint                      |
 | Backspace | take back the last tile     |
 | Esc       | stop the lesson             |
-
-Under **Practice options** you can make a lesson shorter or longer, and choose which exercises you want.
