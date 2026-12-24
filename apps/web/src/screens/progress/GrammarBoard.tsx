@@ -10,6 +10,7 @@ import { useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { writeLocal } from "../../storage/local.js";
 import { goalTopics } from "../../services/liveRoute.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./sections.css";
 
 const SEEN = "vuurtoren.progress.mastered";
@@ -38,9 +39,10 @@ export function GrammarBoard() {
     queryKey: ["grammarScores"],
     queryFn: () => services.grammarScores(),
   });
-  if ((route.isError && !route.data) || (scores.isError && !scores.data)) return null;
+  // Without the route there is no level to name: the plate says nothing then, and so does this.
+  if (route.isError && !route.data) return null;
   const stop = route.data?.current.stop;
-  if (!stop || !scores.data)
+  if (!stop || (!scores.data && !scores.isError))
     return (
       <div className="ps ps-wait ps-wait--board" aria-hidden="true">
         <Skeleton style={{ height: "100%" }} />
@@ -48,7 +50,7 @@ export function GrammarBoard() {
     );
   const topics = goalTopics(stop).map((topic) => ({
     topic,
-    state: scores.data[topic]?.state ?? "not-met",
+    state: scores.data?.[topic]?.state ?? "not-met",
   }));
   return (
     <section className="ps" data-look="0.5" aria-labelledby={id}>
@@ -61,7 +63,11 @@ export function GrammarBoard() {
           </Link>
         }
       />
-      <Board topics={topics} />
+      {scores.data ? (
+        <Board topics={topics} />
+      ) : (
+        <ErrorNotice error={scores.error} onRetry={() => void scores.refetch()} />
+      )}
     </section>
   );
 }

@@ -60,7 +60,15 @@ export function Progress() {
                 {learner.isPending || (learner.data?.known === 0 && weeksPending) ? (
                   <Skeleton style={{ height: 145 }} />
                 ) : (
-                  <AddedChart firstDay={firstDay} known={learner.data?.known ?? 0} />
+                  <AddedChart
+                    firstDay={firstDay}
+                    known={learner.data?.known ?? 0}
+                    learner={
+                      learner.isError && !learner.data
+                        ? { error: learner.error, retry: () => void learner.refetch() }
+                        : undefined
+                    }
+                  />
                 )}
               </div>
             </>

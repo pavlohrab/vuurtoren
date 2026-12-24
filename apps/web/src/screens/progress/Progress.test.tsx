@@ -178,4 +178,21 @@ describe("Progress", () => {
     await waitFor(() => expect(shown.some((c) => c.value === 4322)).toBe(true));
     expect(shown.find((c) => c.value === 4322)?.animated).toBe(true);
   });
+
+  it("a learner summary that can't be read says so where the added cards stand", async () => {
+    let fail = true;
+    const services = demo();
+    const read = vi.fn(async () => {
+      if (fail) throw new Error("no");
+      return services.learnerSummary();
+    });
+    open(services, { learnerSummary: read });
+    const said = await screen.findByText("The history could not be loaded.");
+    const notice = said.closest<HTMLElement>(".wchart")!;
+    expect(within(notice).getByRole("heading", { level: 3, name: ADDED })).toBeVisible();
+    fail = false;
+    await userEvent.setup().click(within(notice).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("The history could not be loaded.")).toBeNull());
+    expect(await screen.findByRole("table", { name: ADDED })).toBeInTheDocument();
+  });
 });

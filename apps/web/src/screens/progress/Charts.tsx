@@ -159,7 +159,16 @@ const ADDED = "Cards added in the last 12 weeks that you know today";
  * The line of the cards added that the learner knows today, from 20 known words. Empty on the
  * first day. The page leaves it out with words in Anki.
  */
-export function AddedChart({ firstDay, known }: { firstDay: boolean; known: number }) {
+export function AddedChart({
+  firstDay,
+  known,
+  learner,
+}: {
+  firstDay: boolean;
+  known: number;
+  /** Set when the number of known words could not be read. */
+  learner?: { error: unknown; retry: () => void } | undefined;
+}) {
   const services = useServices();
   const shown = !firstDay && known >= KNOWN_CHART_MIN;
   const q = useQuery({
@@ -168,7 +177,7 @@ export function AddedChart({ firstDay, known }: { firstDay: boolean; known: numb
     staleTime: 60_000,
     enabled: shown,
   });
-  if (!firstDay && !shown) return null;
+  if (!firstDay && !shown && !learner) return null;
   return (
     <div className={firstDay ? "wchart wchart--empty" : "wchart"}>
       <h3 className="wchart-t">{ADDED}</h3>
@@ -179,11 +188,11 @@ export function AddedChart({ firstDay, known }: { firstDay: boolean; known: numb
         </>
       ) : q.data ? (
         <Line points={q.data} />
-      ) : q.isError ? (
+      ) : learner || q.isError ? (
         <ErrorNotice
           title="The history could not be loaded."
-          error={q.error}
-          onRetry={() => void q.refetch()}
+          error={learner ? learner.error : q.error}
+          onRetry={learner ? learner.retry : () => void q.refetch()}
         />
       ) : (
         <Skeleton style={{ height: 118 }} />

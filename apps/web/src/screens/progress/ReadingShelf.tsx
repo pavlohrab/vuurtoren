@@ -6,6 +6,7 @@ import { SectionHead, Skeleton } from "@app/ui";
 import { readLastText, readLastTextAt } from "../../lastText.js";
 import { useServices } from "../../services/context.js";
 import type { TextListItem } from "../../services/types.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { minutesLeft, pickOpened, readingState, readingWpm, readShare } from "../../textPages.js";
 import { LibraryTextCover } from "../library/LibraryTextCover.js";
 import "./sections.css";
@@ -16,7 +17,17 @@ export function ReadingShelf() {
   const services = useServices();
   const id = useId();
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
-  if (texts.isError && !texts.data) return null;
+  if (texts.isError && !texts.data)
+    return (
+      <section className="ps" data-look="0.5" aria-labelledby={id}>
+        <SectionHead id={id} title="Reading" />
+        <ErrorNotice
+          title="Your texts could not be loaded."
+          error={texts.error}
+          onRetry={() => void texts.refetch()}
+        />
+      </section>
+    );
   if (!texts.data)
     return (
       <div className="ps ps-wait ps-wait--shelf" aria-hidden="true">

@@ -3,6 +3,7 @@ import { type DayMark, studyDayStart } from "@app/core";
 import { useId, useState } from "react";
 import { SectionHead, Skeleton } from "@app/ui";
 import { monthCalendar } from "../../services/progressData.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { middle, SHAPES } from "../today/WeekMarks.js";
 import { PostcardSheet } from "./PostcardSheet.js";
 import { useDays } from "./reads.js";
@@ -30,11 +31,9 @@ function Sun({ mark }: { mark: Mark }) {
 
 export function CountedDays() {
   const id = useId();
-  const { data, isError } = useDays();
+  const { data, isError, error, refetch } = useDays();
   const [opened] = useState(() => Date.now());
   const now = data?.now ?? opened;
-  if (isError && !data) return null;
-
   const today = new Date(studyDayStart(now));
   // Off, the history has no run: no free day is drawn then.
   const on = data?.current !== undefined;
@@ -44,6 +43,17 @@ export function CountedDays() {
   const has = (mark: Mark) => days.some((d) => d.mark === mark);
   const title = run ? "Days in a row" : `Days that counted in ${MONTH.format(today)}`;
   const before = MONTH.format(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+  if (isError && !data)
+    return (
+      <section className="ps" data-look="0.5" aria-labelledby={id}>
+        <SectionHead id={id} title={title} />
+        <ErrorNotice
+          title="The history could not be loaded."
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      </section>
+    );
   return (
     <section
       className="ps ps-days"

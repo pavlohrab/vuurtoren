@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TopicScore } from "@app/core";
 import { goalTopics } from "../../services/liveRoute.js";
 import type { AppServices } from "../../services/types.js";
@@ -65,5 +65,23 @@ describe("the grammar of the level", () => {
     expect(await visit(2)).toBe(0);
     expect(await visit(3)).toBe(1);
     expect(await visit(3)).toBe(0);
+  });
+
+  it("scores that can't be read keep the title and offer Try again", async () => {
+    let fail = true;
+    const services = demo();
+    const read = vi.fn(async () => {
+      if (fail) throw new Error("no");
+      return services.grammarScores();
+    });
+    renderSection(<GrammarBoard />, { ...services, grammarScores: read });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Grammar at A2" })).toBeVisible();
+    expect(squares()).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(read.mock.calls.length).toBeLessThan(3);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(squares()).toHaveLength(17));
   });
 });

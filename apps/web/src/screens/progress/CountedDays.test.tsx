@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { History } from "../../services/todayTypes.js";
 import { demo } from "../today/testKit.js";
@@ -86,5 +86,24 @@ describe("the days that counted", () => {
     await title("Days in a row");
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("button", { name: /postcard/i })).toBeNull();
+  });
+
+  it("days that can't be read say so, with Try again", async () => {
+    let fail = true;
+    const services = demo();
+    const read = vi.fn(async () => {
+      if (fail) throw new Error("no");
+      return services.todayHistory();
+    });
+    renderSection(<CountedDays />, { ...services, todayHistory: read });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByText("The history could not be loaded.")).toBeVisible();
+    expect(screen.queryByRole("list")).toBeNull();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(read.mock.calls.length).toBeLessThan(3);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await title("Days in a row");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 });

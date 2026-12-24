@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TextListItem } from "../../services/types.js";
 import { demo } from "../today/testKit.js";
 import { ReadingShelf } from "./ReadingShelf.js";
@@ -50,5 +50,22 @@ describe("reading", () => {
     show([text("new", {})]);
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByRole("heading", { name: "Reading" })).toBeNull();
+  });
+
+  it("texts that can't be read say so, with Try again", async () => {
+    let fail = true;
+    const services = demo();
+    const read = vi.fn(async () => {
+      if (fail) throw new Error("no");
+      return [done("texel", 2)];
+    });
+    renderSection(<ReadingShelf />, { ...services, listTexts: read });
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.getByText("Your texts could not be loaded.")).toBeVisible();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(read.mock.calls.length).toBeLessThan(3);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(books()).toHaveLength(1));
   });
 });
