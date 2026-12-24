@@ -100,6 +100,7 @@ export function createLiveServices(
       ? { serverLanguageServer: () => sync.languageServer({ evenWithOwn: true }) }
       : {}),
     localClip: localClipOf(currentDevice().bridge?.audio),
+    clipsInstalled: async () => !!(await currentDevice().bridge?.audio?.status())?.installed,
     // A phone paired with its computer adds texts through the computer's language server.
     ...(currentDevice().kind === "android"
       ? { computerLanguageServer: () => sync.computerLanguageServer() }
@@ -429,6 +430,7 @@ export function createLiveServices(
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
     reverseCards: async () => (await settings()).reverseCards === true,
     audioClip: config.clipHere,
+    exportClips: config.exportClips,
     // Not in the Android app: a download saves nothing there yet. The log keeps every card.
     ...(isAndroidApp(desktopBridge())
       ? {}

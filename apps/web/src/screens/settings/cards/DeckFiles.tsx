@@ -78,8 +78,10 @@ export function ExportPackage({ decks }: { decks: string[] }) {
   // Only top-level choices: a deck brings its subdecks.
   const tops = [...new Set(decks.map((d) => d.split("::")[0]!))];
   const [deck, setDeck] = useState("");
+  const [progress, setProgress] = useState<string | null>(null);
   const run = useMutation({
-    mutationFn: () => services.exportPackage(deck ? [deck] : []),
+    mutationFn: () => services.exportPackage(deck ? [deck] : [], setProgress),
+    onSettled: () => setProgress(null),
     onSuccess: (r) => saveFile(r.bytes, r.fileName, "application/octet-stream"),
   });
   const said = run.data
@@ -109,6 +111,7 @@ export function ExportPackage({ decks }: { decks: string[] }) {
           {run.isPending ? <Spinner label="Exporting" /> : null}
           Export to .apkg
         </Button>
+        {run.isPending && progress ? <span className="k-hint">{progress}</span> : null}
       </div>
       {said ? (
         <p role="status" style={{ margin: 0 }}>

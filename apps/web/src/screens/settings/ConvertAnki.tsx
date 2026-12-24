@@ -35,7 +35,7 @@ export function useConvert(backup: boolean) {
     mutationFn: async () => {
       if (backup) {
         setProgress("Saving a backup");
-        const r = await services.exportPackage([]);
+        const r = await services.exportPackage([], setProgress);
         saveFile(r.bytes, r.fileName, "application/octet-stream");
       }
       return services.convertAnkiWords((done, total) =>

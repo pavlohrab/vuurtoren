@@ -270,6 +270,8 @@ export interface NativeServices {
    */
   exportPackage(
     decks: string[],
+    /** "300 of 1,240": a server gives the recordings one by one. */
+    onProgress?: (msg: string) => void,
   ): Promise<{ bytes: Uint8Array; fileName: string; summary: ExportSummary }>;
   /**
    * Move to Anki, once: words become notes of Vuurtoren's type in Anki (cards that came from Anki

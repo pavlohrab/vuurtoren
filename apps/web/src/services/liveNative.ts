@@ -128,6 +128,8 @@ export interface LiveNativeDeps {
   sqlite: () => { open: OpenSqlite; create: CreateSqlite; dispose: () => void };
   /** A recording on this device (Settings' voice), for exports; absent: no clips. */
   audioClip?: (id: string) => Promise<Blob | null>;
+  /** Where an export that a person asks for gets them, a server too; absent: `audioClip`. */
+  exportClips?: () => Promise<(id: string) => Promise<Blob | null>>;
   /** Saves a file with every card, before the learner's words are first merged; absent: no file. */
   saveBackup?: (bytes: Uint8Array, fileName: string) => void;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
@@ -352,7 +354,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     async backup() {
       if (!deps.saveBackup) return;
       try {
-        const { bytes, fileName } = await services.exportPackage([]);
+        const { bytes, fileName } = await packageOf([], deps.audioClip);
         // A name of its own, apart from an export of the same day.
         const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-merge-");
         deps.saveBackup(bytes, name);
@@ -370,6 +372,66 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const mine = turn.then(work, work);
     turn = mine.catch(() => undefined);
     return mine;
+  }
+
+  /** The .apkg of `decks`, with the recordings that `clip` gives. */
+  async function packageOf(
+    decks: string[],
+    clip: ((id: string) => Promise<Blob | null>) | undefined,
+    onProgress?: (m: string) => void,
+  ) {
+    const count = countOf(onProgress);
+    let done = 0;
+    const lang = await deps.lang();
+    const col = await repo.nativeCollection(lang, decks);
+    const at = now();
+    const sqlite = deps.sqlite();
+    try {
+      // The audio pack's clips of the word notes go along as Anki sounds.
+      const types = new Map(col.notetypes.map((t) => [t.id, t]));
+      const spoken = await withClipSounds(
+        col.notes,
+        async (id) => {
+          const blob = await clip?.(id).catch(() => null);
+          return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+        },
+        (n) => {
+          if (++done % 10 === 0) count(done, col.notes.length);
+          const vocab = types.get(n.notetypeId)?.vocab;
+          const fields = types.get(n.notetypeId)?.fields ?? [];
+          const field = vocab ? fields.indexOf(vocab.word) : -1;
+          if (!vocab || field < 0) return null;
+          const sentenceField = vocab.sentence ? fields.indexOf(vocab.sentence) : -1;
+          return {
+            text: stripHtml(n.fields[field] ?? "").trim(),
+            field,
+            ...(sentenceField >= 0 ? { sentenceField } : {}),
+          };
+        },
+      );
+      const { bytes, summary } = await writeAnkiPackage(
+        {
+          ...col,
+          notes: spoken.notes,
+          params: await params(lang),
+          media: [
+            ...Object.entries(col.media).map(([name, blobId]) => ({
+              name,
+              bytes: async () => (await repo.getBlob(blobId))?.bytes ?? null,
+            })),
+            ...spoken.media,
+          ],
+          now: at,
+        },
+        sqlite.create,
+      );
+      const day = new Date(at).toISOString().slice(0, 10);
+      const label = decks.length === 1 ? decks[0]!.replace(/::/g, "-") : "Vuurtoren";
+      const fileName = `${label.replace(/[^\p{L}\p{N}._-]+/gu, "_")}-${day}.apkg`;
+      return { bytes, fileName, summary };
+    } finally {
+      sqlite.dispose();
+    }
   }
 
   /** Words changed: what is worked out from them is out of date. */
@@ -1001,57 +1063,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
         return bringIn(lang, imp, wordsHere(profile), onProgress);
       }),
 
-    async exportPackage(decks) {
-      const lang = await deps.lang();
-      const col = await repo.nativeCollection(lang, decks);
-      const at = now();
-      const sqlite = deps.sqlite();
-      try {
-        // The audio pack's clips of the word notes go along as Anki sounds.
-        const types = new Map(col.notetypes.map((t) => [t.id, t]));
-        const spoken = await withClipSounds(
-          col.notes,
-          async (id) => {
-            const blob = await deps.audioClip?.(id).catch(() => null);
-            return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-          },
-          (n) => {
-            const vocab = types.get(n.notetypeId)?.vocab;
-            const fields = types.get(n.notetypeId)?.fields ?? [];
-            const field = vocab ? fields.indexOf(vocab.word) : -1;
-            if (!vocab || field < 0) return null;
-            const sentenceField = vocab.sentence ? fields.indexOf(vocab.sentence) : -1;
-            return {
-              text: stripHtml(n.fields[field] ?? "").trim(),
-              field,
-              ...(sentenceField >= 0 ? { sentenceField } : {}),
-            };
-          },
-        );
-        const { bytes, summary } = await writeAnkiPackage(
-          {
-            ...col,
-            notes: spoken.notes,
-            params: await params(lang),
-            media: [
-              ...Object.entries(col.media).map(([name, blobId]) => ({
-                name,
-                bytes: async () => (await repo.getBlob(blobId))?.bytes ?? null,
-              })),
-              ...spoken.media,
-            ],
-            now: at,
-          },
-          sqlite.create,
-        );
-        const day = new Date(at).toISOString().slice(0, 10);
-        const label = decks.length === 1 ? decks[0]!.replace(/::/g, "-") : "Vuurtoren";
-        const fileName = `${label.replace(/[^\p{L}\p{N}._-]+/gu, "_")}-${day}.apkg`;
-        return { bytes, fileName, summary };
-      } finally {
-        sqlite.dispose();
-      }
-    },
+    exportPackage: async (decks, onProgress) =>
+      packageOf(decks, (await deps.exportClips?.()) ?? deps.audioClip, onProgress),
 
     async moveToAnki(withHistory, onProgress) {
       const profile = await deps.profile();

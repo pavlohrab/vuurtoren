@@ -203,6 +203,8 @@ export interface LiveSettingsDeps {
   computerLanguageServer?: () => Promise<ComputerLink | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
+  /** Whether that pack is on the phone. */
+  clipsInstalled?: (() => Promise<boolean>) | undefined;
 }
 
 /** The top bar on a phone whose computer or server isn't reachable (reading still works). */
@@ -261,6 +263,7 @@ export function createLiveSettings({
   computerLanguageServer,
   noOwnLanguageServer = false,
   localClip,
+  clipsInstalled,
 }: LiveSettingsDeps) {
   let cache: Settings | null = null;
   /** The `settings` object as `cache` was read from it, without defaults. */
@@ -609,6 +612,29 @@ export function createLiveSettings({
     return own ? new NlpClient({ url: nlpUrl, fetch: platform.fetch }).audioClip(voice, id) : null;
   };
 
+  /**
+   * Where one export gets its recordings: this device when it has them, else the server. A clip that
+   * can't be had is left out, and a server that fails three times in a row is not asked again.
+   */
+  const exportClips = async (): Promise<(id: string) => Promise<Blob | null>> => {
+    if (serverLanguageServer || (await clipsInstalled?.().catch(() => false)) || (await alone()))
+      return clipHere;
+    const { voice = DEFAULT_SETTINGS.voice } = await settings();
+    const server = await nlp();
+    let failed = 0;
+    return async (id) => {
+      if (failed === 3) return null;
+      try {
+        const clip = await server.audioClip(voice, id);
+        failed = 0;
+        return clip;
+      } catch {
+        failed++;
+        return null;
+      }
+    };
+  };
+
   const services: Pick<
     AppServices,
     | "getSettings"
@@ -750,6 +776,7 @@ export function createLiveSettings({
     alone,
     anki,
     clipHere,
+    exportClips,
     /** Another device changed the settings: read them again. */
     invalidate: () => {
       version++;

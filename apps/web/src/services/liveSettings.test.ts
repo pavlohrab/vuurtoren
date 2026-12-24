@@ -1106,10 +1106,17 @@ describe("the browser app without a server sends no word and no sentence", () =>
 });
 
 describe("the recordings an export takes along", () => {
-  const clips = (o: { computer?: boolean; pack?: boolean; nlpUrl?: string }) => {
+  const clips = (o: {
+    computer?: boolean;
+    pack?: boolean;
+    installed?: boolean;
+    away?: boolean;
+    nlpUrl?: string;
+  }) => {
     const asked: string[] = [];
     const fetch = (async (u: RequestInfo | URL) => {
       asked.push(String(u));
+      if (o.away) throw new TypeError("Failed to fetch");
       return new Response("own");
     }) as unknown as typeof globalThis.fetch;
     const config = createLiveSettings({
@@ -1130,12 +1137,31 @@ describe("the recordings an export takes along", () => {
         : {}),
       ...(o.pack
         ? {
+            clipsInstalled: async () => !!o.installed,
             localClip: async (_: string, id: string) => (id === "huis" ? new Blob(["pack"]) : null),
           }
         : {}),
     });
-    return { asked, clip: async (id: string) => (await config.clipHere(id))?.text() };
+    return { asked, config, clip: async (id: string) => (await config.clipHere(id))?.text() };
   };
+
+  it("are the server's in a browser and on a phone without the pack, when a person exports", async () => {
+    const url = "https://srv.example/nlp";
+    const browser = await clips({ nlpUrl: url }).config.exportClips();
+    expect(await (await browser("boom"))?.text()).toBe("own");
+    const phone = clips({ nlpUrl: url, pack: true });
+    expect(await (await (await phone.config.exportClips())("boom"))?.text()).toBe("own");
+    const pack = clips({ nlpUrl: url, pack: true, installed: true });
+    expect(await (await pack.config.exportClips())("boom")).toBeNull();
+    expect(pack.asked).toEqual([]);
+  });
+
+  it("are left out when the server fails, which is not asked for each word then", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp", away: true });
+    const clip = await d.config.exportClips();
+    for (const id of ["a", "b", "c", "d", "e"]) expect(await clip(id)).toBeNull();
+    expect(d.asked).toHaveLength(3);
+  });
 
   it("are those of the phone's pack, and no server is asked for the others", async () => {
     const d = clips({ pack: true });
