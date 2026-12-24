@@ -220,7 +220,7 @@ describe("the first story", () => {
 });
 
 describe("opening a story", () => {
-  it("a device that joined has the level of the profile, and its own answer comes first", async () => {
+  it("the level of the profile comes first, and the one of this device while there is none", async () => {
     localStorage.clear();
     let synced: "A2" | null = "A2";
     const live = createLiveStories({
@@ -234,10 +234,11 @@ describe("opening a story", () => {
     await live.services.storyShelf();
     expect(readStartLevel()).toBe("A2");
     writeStartLevel("B1");
-    expect(readStartLevel()).toBe("B1");
-    localStorage.clear();
+    expect(readStartLevel()).toBe("A2");
     synced = null;
     await live.services.storyShelf();
+    expect(readStartLevel()).toBe("B1");
+    localStorage.clear();
     expect(readStartLevel()).toBeNull();
   });
 

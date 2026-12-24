@@ -12,6 +12,7 @@ import {
   START_LEVEL_KEY,
   type StoryLevel,
   readStartLevel,
+  startLevelHere,
   writeStartLevel,
 } from "../../../services/stories.js";
 import { writeLocal } from "../../../storage/local.js";
@@ -38,7 +39,7 @@ export function Level({
   const services = useServices();
   const qc = useQueryClient();
   // The answer of before, or what the reviews from Anki say.
-  const found = draft.level ?? readStartLevel();
+  const found = draft.level ?? startLevelHere() ?? readStartLevel();
   const save = useMutation({
     mutationFn: async (level: StoryLevel) => {
       const profile = (await services.languageProfile()) ?? {

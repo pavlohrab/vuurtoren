@@ -8,6 +8,7 @@
  * text's grammar hits (`/grammar`), so side by side, its structure view and the grammar marks
  * work without the server too (see `unpackStory`).
  */
+import { useSyncExternalStore } from "react";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
 import { firstLine, type ShelfStory } from "./storyShelfBuild.js";
@@ -465,18 +466,34 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
 
 export const START_LEVEL_KEY = "vuurtoren.startLevel";
 
-/** The start level of the synced profile, as the shelf was last read with it. */
+/** The start level of the synced profile, as it was last read or saved. */
 let profileStart: StoryLevel | null = null;
-export const setProfileStart = (level: StoryLevel | null): void => void (profileStart = level);
+const listeners = new Set<() => void>();
 
-/**
- * The start level that was said or found on this device, else the one of the profile, which a
- * device that joined has from the sync. Null when there is none.
- */
-export function readStartLevel(): StoryLevel | null {
-  const v = readLocal(START_LEVEL_KEY);
-  return STORY_LEVELS.find((l) => l === v) ?? profileStart;
+export function setProfileStart(level: StoryLevel | null): void {
+  if (level === profileStart) return;
+  profileStart = level;
+  for (const l of listeners) l();
 }
+
+/** The start level that was said or found on this device. Null when there is none. */
+export function startLevelHere(): StoryLevel | null {
+  const v = readLocal(START_LEVEL_KEY);
+  return STORY_LEVELS.find((l) => l === v) ?? null;
+}
+
+/** The start level of the profile, which every device has, else the one of this device. */
+export const readStartLevel = (): StoryLevel | null => profileStart ?? startLevelHere();
+
+/** Draws again when the start level changes. */
+export const useStartLevelChanges = (): unknown =>
+  useSyncExternalStore(
+    (changed) => {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+    readStartLevel,
+  );
 
 /** Remember the level the check found: Start reading and Read begin there. */
 export function writeStartLevel(level: StoryLevel): void {

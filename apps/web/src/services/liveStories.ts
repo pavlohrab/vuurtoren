@@ -119,13 +119,13 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   async function storyShelf(): Promise<StoryCover[]> {
-    const [model, texts, rank, start] = await Promise.all([
+    const [model, texts, rank] = await Promise.all([
       deps.model(),
       textsOnePerStory(),
       starterRanks().catch(() => null),
-      deps.startLevel?.() ?? null,
     ]);
-    setProfileStart(start);
+    // Last, so that a level saved while the rest was read is not set back.
+    setProfileStart((await deps.startLevel?.()) ?? null);
     // The shelf's small summary; the full stories load when one opens. Tests that pass their own
     // stories get covers from those.
     if (deps.stories) return storyCovers(await deps.stories(), model, texts, rank);

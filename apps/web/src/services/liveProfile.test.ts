@@ -4,6 +4,7 @@ import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it } from "vitest";
+import { readStartLevel, writeStartLevel } from "./stories.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { Settings } from "./types.js";
@@ -166,6 +167,20 @@ describe("live language profile", () => {
     await live.services.saveLanguageProfile({ ...before, tags: ["mine"] });
     await live.saveFoundStart({ ...before, starterFrom: 3 });
     expect(await repo.languageProfile("nl")).toMatchObject({ starterFrom: 3, tags: ["mine"] });
+  });
+
+  it("the stories have the start level as soon as the profile is saved or read", async () => {
+    const { repo, live } = await setup(collection());
+    writeStartLevel("A1");
+    const profile = defaultProfile("nl", [], "native");
+    await live.services.saveLanguageProfile({ ...profile, starterFrom: 5 });
+    expect(readStartLevel()).toBe("B1");
+    // As a sync brings it.
+    await repo.append({ type: "LanguageProfileSet", profile: { ...profile, starterFrom: 3 } });
+    live.invalidate();
+    await live.services.languageProfile();
+    expect(readStartLevel()).toBe("A2");
+    localStorage.clear();
   });
 
   it("the snapshot reads only confirmed sources plus course-mapped decks", async () => {

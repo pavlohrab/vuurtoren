@@ -35,6 +35,8 @@ import type {
 import { type Asked, keepsNothing } from "./asked.js";
 import { DecksNotChosenError } from "./profileErrors.js";
 import type { Settings } from "./types.js";
+import { storyStart } from "./startStop.js";
+import { setProfileStart } from "./stories.js";
 
 export interface LiveProfileDeps {
   repo: VuurtorenRepository;
@@ -77,6 +79,7 @@ export function createLiveProfile(deps: LiveProfileDeps) {
       }
     }
     cache = { lang, profile };
+    setProfileStart(storyStart(profile));
     return profile;
   }
 
@@ -125,6 +128,7 @@ export function createLiveProfile(deps: LiveProfileDeps) {
           });
     const profile = event.type === "LanguageProfileSet" ? event.profile : given;
     cache = { lang: profile.lang, profile };
+    setProfileStart(storyStart(profile));
     deps.changed();
   }
 

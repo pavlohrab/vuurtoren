@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { ChevronRight } from "lucide-react";
 import { Skeleton, useToast } from "@app/ui";
 import { Covers } from "./Covers.js";
@@ -11,7 +11,7 @@ import { useBand } from "./useBand.js";
 import { readingState } from "./shelving.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
-import { readStartLevel, storyRows } from "../../services/stories.js";
+import { readStartLevel, storyRows, useStartLevelChanges } from "../../services/stories.js";
 import type { TextListItem } from "../../services/types.js";
 import { minutesLeft, readingWpm } from "../../textPages.js";
 import { minutesFor } from "../reader/bookMath.js";
@@ -21,6 +21,7 @@ import "./storiesShelf.css";
 /** The bundled stories with the learner's coverage (shared by the shelf and Today). */
 export function useStoryShelf() {
   const services = useServices();
+  useStartLevelChanges();
   return useQuery({ queryKey: ["stories"], queryFn: () => services.storyShelf() });
 }
 
@@ -57,7 +58,7 @@ export function StoriesShelf({
 }) {
   const services = useServices();
   const shelf = useStoryShelf();
-  const rows = useMemo(() => storyRows(shelf.data ?? [], readStartLevel()), [shelf.data]);
+  const rows = storyRows(shelf.data ?? [], readStartLevel());
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const open = useOpenStory();
   // The first of two fast taps: the second one comes before the page is drawn again.
