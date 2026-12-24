@@ -41,17 +41,13 @@ export const todayQuery = (services: AppServices, qc: QueryClient) =>
 
 /**
  * The device said whether it has a Dutch voice. The day is read again when it was asked for with
- * another answer. On a finished day the button for more words is asked for with each reading, so a
- * new reading waits until that has its answer, and "no voice" needs none: the services looked for
- * the voice themselves and counted without it.
+ * another answer. On a finished day "no voice" needs no new reading: the services looked for the
+ * voice themselves and counted without it.
  */
-export async function voiceTold(qc: QueryClient): Promise<void> {
+export function voiceTold(qc: QueryClient): void {
   const noVoice = noVoiceNow();
   if (!saidNoVoice.has(qc) || saidNoVoice.get(qc) === noVoice) return;
-  if (qc.getQueryData<TodayView | null>(TODAY_KEY)?.progress.finished) {
-    if (noVoice) return void saidNoVoice.set(qc, noVoice);
-    const asked = qc.getQueryCache().findAll({ queryKey: [MORE_KEY], fetchStatus: "fetching" });
-    await Promise.allSettled(asked.map((q) => q.promise));
-  }
-  await qc.invalidateQueries({ queryKey: TODAY_KEY });
+  if (noVoice && qc.getQueryData<TodayView | null>(TODAY_KEY)?.progress.finished)
+    return void saidNoVoice.set(qc, noVoice);
+  void qc.invalidateQueries({ queryKey: TODAY_KEY });
 }

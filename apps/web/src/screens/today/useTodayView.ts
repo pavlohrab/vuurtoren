@@ -34,7 +34,7 @@ export function useTodayView() {
   // What a lesson can ask goes by the voice, so another answer about it is another day.
   const voice = useDutchVoice();
   useEffect(() => {
-    if (voice !== undefined) void voiceTold(qc);
+    if (voice !== undefined) voiceTold(qc);
   }, [voice, qc]);
 
   // What is not known yet comes with a new look. A look can start a question of its own, so one
