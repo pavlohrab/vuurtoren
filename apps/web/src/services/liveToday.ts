@@ -172,7 +172,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
   async function waitingFor<T>(turn: keyof typeof waits, work: () => Promise<T>): Promise<T> {
     waits[turn]++;
     try {
-      return await work();
+      return await deps.repo.oneLook(work);
     } finally {
       waits[turn]--;
     }
@@ -713,10 +713,13 @@ export function createLiveToday(deps: LiveTodayDeps) {
     if (!wordsHere(await deps.profile())) return null;
     if (deps.ready && !(await deps.ready())) return null;
     const lang = await deps.lang();
-    let held = await repo.planAt(lang, clock());
+    const asked = clock();
+    let held = await repo.planAt(lang, asked);
     if (!held && deps.synced) {
       await waitAtMost(deps.synced(windowOf(clock()).day), SYNC_WAIT_MS);
-      held = await repo.planAt(lang, clock());
+      // The same question within the study day: only a sync that wrote something makes it go out again.
+      const now = clock();
+      held = await repo.planAt(lang, windowOf(now).day === windowOf(asked).day ? asked : now);
     }
     if (!held) {
       await orElse(async () => deps.adoptStart?.(), undefined);

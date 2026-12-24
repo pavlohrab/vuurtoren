@@ -110,8 +110,7 @@ export async function dayPlanInput(
     infos,
     items,
     dayCards,
-    latest,
-    before,
+    { latest, before },
     today,
     reviewed,
     lastPlan,
@@ -123,8 +122,7 @@ export async function dayPlanInput(
     repo.words(lang, { statesOnly: true }),
     repo.practiceDue(lang),
     repo.nativeDayPlan(lang, day, day),
-    repo.lastActiveAt(lang),
-    repo.lastActiveAt(lang, day),
+    lastActive(repo, lang, day),
     repo.answersBetween(lang, day, dayEnd),
     repo.reviewedCardIds(lang, day, dayEnd),
     repo.lastPlansBefore(lang, day, 1),
@@ -269,6 +267,13 @@ export async function dayPlanInput(
     grammar: { topics, allMastered, saved: lastPlan[0]?.grammarSaved ?? 0 },
     away,
   };
+}
+
+/** The last activity, and the last one before `day`. */
+async function lastActive(repo: VuurtorenRepository, lang: string, day: number) {
+  const latest = await repo.lastActiveAt(lang);
+  const before = latest === null || latest < day ? latest : await repo.lastActiveAt(lang, day);
+  return { latest, before };
 }
 
 /**
