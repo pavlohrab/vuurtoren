@@ -8,9 +8,13 @@
 .dev-page[hidden] {
   display: none;
 }
-/* A page of its own has its own head. */
-.settings-panel:has(> .dev-own-page) > .k-pagehead {
+.dev-own-page[hidden] {
   display: none;
+}
+/* The way in on a phone, under the head's rule. */
+.dev-pair {
+  border-top: 0;
+  margin-top: -16px;
 }
 /* The head's rule is the line above it. */
 .dev-page > .k-noteline:first-child,
@@ -86,11 +90,31 @@
   flex-direction: column;
   align-items: flex-start;
 }
-.dev-waits {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+/* A form of connecting: fields under each other, a button as wide as its words. */
+.dev-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.dev-connect > *,
+.dev-connect .sync-manual > .stack > * {
+  max-width: 100%;
+}
+.dev-connect > :is(.k-field, .k-section-head, .sync-manual, .sync-kinds, .dev-pass, p) {
+  align-self: stretch;
+}
+.dev-connect .k-field {
+  max-width: 420px;
+}
+.dev-connect > .k-section-head {
+  margin-bottom: 0;
+}
+.dev-connect .sync-manual > .stack {
+  align-items: flex-start;
+}
+.dev-connect .sync-manual > .stack > .k-field {
+  align-self: stretch;
 }
 /* The way back of a page inside Your devices, as the head's own link. */
 .dev-back {

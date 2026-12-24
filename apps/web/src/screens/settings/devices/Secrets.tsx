@@ -1,5 +1,5 @@
 /** The passphrase and the recovery key of the synced data: change, make, and show once. */
-import { ArrowLeft, Dices } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Button, Checkbox, Input, PageHead, SectionHead, Spinner, useToast } from "@app/ui";
@@ -62,25 +62,28 @@ export function RecoveryKey({ value, onDone }: { value: string; onDone: () => vo
  * A page of its own inside Your devices: its head takes the place of the page's (devices.css). With
  * `onBack` it has a way back, which Android's Back takes too.
  */
-function OwnPage({
+export function OwnPage({
   title,
   line,
   onBack,
+  hidden = false,
   children,
 }: {
   title: string;
   line?: string;
   onBack?: () => void;
+  /** Kept with what was typed, out of sight. */
+  hidden?: boolean;
   children: ReactNode;
 }) {
   const page = useRef<HTMLDivElement>(null);
-  useBackClose(!!onBack, () => onBack?.());
+  useBackClose(!!onBack && !hidden, () => onBack?.());
   // It opens from far down the page.
   useLayoutEffect(() => {
-    page.current?.scrollIntoView?.({ block: "start" });
-  }, []);
+    if (!hidden) page.current?.scrollIntoView?.({ block: "start" });
+  }, [hidden]);
   return (
-    <div className="dev-own-page" ref={page}>
+    <div className="dev-own-page" ref={page} hidden={hidden}>
       <PageHead
         title={title}
         line={line}
@@ -165,7 +168,6 @@ export function SecretsPage({
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [shown, setShown] = useState({ current: false, next: false });
-  const [made, setMade] = useState(false);
   const change = useMutation({
     mutationFn: () => services.changeSyncPassphrase(current, next),
     onSuccess: () => {
@@ -217,20 +219,12 @@ export function SecretsPage({
             shown={shown.next}
             onShown={(on) => setShown((s) => ({ ...s, next: on }))}
             extra={
-              <div className="dev-made">
-                <button
-                  type="button"
-                  className="k-link k-link--sm"
-                  onClick={() => {
-                    setNext(makePassphrase());
-                    setShown((s) => ({ ...s, next: true }));
-                    setMade(true);
-                  }}
-                >
-                  Make a passphrase for me
-                </button>
-                {made ? <p className="k-hint">Write it down somewhere safe.</p> : null}
-              </div>
+              <MakeOne
+                onMake={(p) => {
+                  setNext(p);
+                  setShown((s) => ({ ...s, next: true }));
+                }}
+              />
             }
           />
           <Button type="submit" variant="primary" disabled={changeOff}>
@@ -259,25 +253,22 @@ export function SecretsPage({
   );
 }
 
-/** A dice button: five easy words for a passphrase, shown, with a reminder to keep them. */
+/** Five easy words for a passphrase, shown, with a reminder to keep them. */
 export function MakeOne({ onMake }: { onMake: (passphrase: string) => void }) {
   const [made, setMade] = useState(false);
   return (
-    <div className="row" style={{ gap: 8, alignItems: "center" }}>
-      <Button
+    <div className="dev-made">
+      <button
         type="button"
-        variant="ghost"
-        size="sm"
-        aria-label="Make a passphrase for me"
-        title="Make a passphrase for me"
+        className="k-link k-link--sm"
         onClick={() => {
           onMake(makePassphrase());
           setMade(true);
         }}
       >
-        <Dices size={18} aria-hidden />
-      </Button>
-      {made ? <span className="k-hint">Write it down somewhere safe.</span> : null}
+        Make a passphrase for me
+      </button>
+      {made ? <p className="k-hint">Write it down somewhere safe.</p> : null}
     </div>
   );
 }

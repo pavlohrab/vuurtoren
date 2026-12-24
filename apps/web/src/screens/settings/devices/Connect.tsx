@@ -4,8 +4,8 @@
  */
 import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Button, Input, Skeleton, Spinner } from "@app/ui";
+import { useEffect, useId, useState } from "react";
+import { Button, Input, SectionHead, Skeleton, Spinner } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
@@ -17,6 +17,7 @@ import {
   serverAddress,
 } from "../../../sync/connect.js";
 import { ScanOverlay } from "../ScanOverlay.js";
+import { Segment } from "../Segment.js";
 import { RecoveryKey, useRecoveryKey } from "./Secrets.js";
 import { SetUp } from "./SetUp.js";
 
@@ -140,14 +141,22 @@ export function NotSyncing({
   status,
   onRecovery,
   bare = false,
+  inPage = false,
+  active = true,
 }: {
   status: SyncStatus;
   onRecovery: (key: string) => void;
   bare?: boolean;
+  /** On the page Connect with a pairing code, whose head says where the code is. */
+  inPage?: boolean;
+  /** False while that page is out of sight. */
+  active?: boolean;
 }) {
   const [withToken, setWithToken] = useState(false);
   const small = usePhoneWindow();
   const phone = status.scan;
+  // A passphrase does not outlive leaving the page.
+  if (withToken && !active) setWithToken(false);
   if (status.paired) {
     return <SetUp key={status.paired ?? ""} status={status} onRecovery={onRecovery} />;
   }
@@ -164,7 +173,15 @@ export function NotSyncing({
     );
   }
   if (phone)
-    return <ConnectServer status={status} bare={bare} onUseToken={() => setWithToken(true)} />;
+    return (
+      <ConnectServer
+        status={status}
+        bare={bare || inPage}
+        inPage={inPage}
+        active={active}
+        onUseToken={() => setWithToken(true)}
+      />
+    );
   if (bare) return <ConnectServer status={status} bare />;
   // A phone-sized window joins a computer or server: the pairing code first and open, then the
   // passphrase steps. Elsewhere: setting up sync, the code folded under it.
@@ -252,10 +269,14 @@ export function ScanComputerAgain({ main }: { main: boolean }) {
 function ConnectServer({
   status,
   bare = false,
+  inPage = false,
+  active = true,
   onUseToken,
 }: {
   status: SyncStatus;
   bare?: boolean;
+  inPage?: boolean;
+  active?: boolean;
   /** On a phone: Connect manually also offers a sync token made on the server. */
   onUseToken?: () => void;
 }) {
@@ -302,10 +323,27 @@ function ConnectServer({
         ? { server, code: typedCode }
         : null);
   const busy = connect.isPending || scan.isPending;
+  const id = useId();
+  // A try that failed: the focus goes to what it was about.
+  const failed = connect.error;
+  useEffect(() => {
+    if (!failed) return;
+    const tried = connect.variables!;
+    const field = "password" in tried ? "password" : "code" in tried ? "code" : null;
+    const at = field && document.getElementById(`${id}-${field}`);
+    (at || document.getElementById(`${id}-link`))?.focus();
+  }, [failed, connect.variables, id]);
+  // Out of sight: the camera stops and the password goes.
+  const scanning = scan.isPending;
+  if (!active && password) setPassword("");
+  useEffect(() => {
+    if (!active && scanning) void services.cancelScan().catch(() => undefined);
+  }, [active, scanning, services]);
   const error = problem ?? (connect.error ? errorText(connect.error) : null);
   const manual = (
     <>
       <Input
+        id={`${id}-link`}
         label="Link or server address"
         placeholder="https://vuurtoren.app/connect#… or https://vuurtoren.example.org"
         value={text}
@@ -313,27 +351,19 @@ function ConnectServer({
         autoComplete="off"
       />
       {fromLink ? null : (
-        <div className="practice-options connect-with" role="radiogroup" aria-label="Connect with">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!withPassword}
-            className="practice-option"
-            aria-pressed={!withPassword}
-            onClick={() => setWithPassword(false)}
-          >
-            A pairing code
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={withPassword}
-            className="practice-option"
-            aria-pressed={withPassword}
-            onClick={() => setWithPassword(true)}
-          >
-            Username and password
-          </button>
+        <div className="connect-with">
+          <span className="k-sr" id={`${id}-with`}>
+            Connect with
+          </span>
+          <Segment
+            aria-labelledby={`${id}-with`}
+            options={[
+              { value: "code", label: "A pairing code" },
+              { value: "password", label: "Username and password" },
+            ]}
+            value={withPassword ? "password" : "code"}
+            onValueChange={(v) => setWithPassword(v === "password")}
+          />
         </div>
       )}
       {fromLink ? null : withPassword ? (
@@ -345,6 +375,7 @@ function ConnectServer({
             autoComplete="username"
           />
           <Input
+            id={`${id}-password`}
             label="Password"
             type="password"
             value={password}
@@ -355,6 +386,7 @@ function ConnectServer({
         </>
       ) : (
         <Input
+          id={`${id}-code`}
           label="Pairing code"
           placeholder="ABCDE-FGHJK"
           value={code}
@@ -373,7 +405,7 @@ function ConnectServer({
   );
   return (
     <form
-      className="stack"
+      className="dev-connect"
       {...(bare
         ? { "aria-label": "Connect with a pairing code" }
         : { "aria-labelledby": "connect-h" })}
@@ -382,38 +414,36 @@ function ConnectServer({
         if (link && !busy) start(link);
       }}
     >
-      {bare ? null : (
-        <h3 className="settings-h3" id="connect-h">
-          Connect with a pairing code
-        </h3>
-      )}
+      {bare ? null : <SectionHead id="connect-h" title="Connect with a pairing code" />}
       <Input
         label="This device's name"
         value={name}
         onChange={(e) => setName(e.target.value)}
         hint="Your other devices show this name."
       />
-      <p className="k-hint" style={{ margin: 0 }}>
-        {status.scan
-          ? "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)."
-          : "Open your server's address in a browser, press Show the QR code and Copy the link, then paste it under Link or server address."}
-      </p>
+      {inPage ? null : (
+        <p className="k-hint" style={{ margin: 0 }}>
+          {status.scan
+            ? "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)."
+            : "Open your server's address in a browser, press Show the QR code and Copy the link, then paste it under Link or server address."}
+        </p>
+      )}
       {scan.isPending ? (
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
       ) : null}
       {status.scan ? (
-        <div className="row">
-          <Button type="button" variant="primary" onClick={() => scan.mutate()} disabled={busy}>
-            {scan.isPending ? <Spinner label="Scanning" /> : null}
-            Scan the code
-          </Button>
-        </div>
+        <Button type="button" variant="primary" onClick={() => scan.mutate()} disabled={busy}>
+          {scan.isPending ? <Spinner label="Scanning" /> : null}
+          Scan the code
+        </Button>
       ) : null}
       {status.scan ? (
-        <details className="sync-manual">
-          <summary>Connect manually</summary>
+        <details className="k-disclosure sync-manual">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            Connect manually
+          </summary>
           <div className="stack">
-            <h4 className="settings-h4">Enter pairing code</h4>
             {manual}
             {onUseToken ? (
               <>

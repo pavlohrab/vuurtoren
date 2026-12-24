@@ -1,13 +1,13 @@
 /** Set up sync on this device: a place, a passphrase and a name, then the first sync. */
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useId, useState } from "react";
 import { placeName } from "@app/db";
-import { Button, Input, Spinner, useToast } from "@app/ui";
+import { Button, Input, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../../services/syncTypes.js";
 import { useBackClose } from "../../../shell/backStack.js";
-import { MakeOne } from "./Secrets.js";
+import { AccountName, MakeOne, PassphraseField } from "./Secrets.js";
 
 type Kind = SyncPlace["kind"];
 
@@ -247,11 +247,14 @@ export function SetUp({
   const steps: ("how" | "where" | "lock")[] = needsDetails
     ? ["how", "where", "lock"]
     : ["how", "lock"];
-  const [step, setStep] = useState<"how" | "where" | "lock">("how");
+  // A connected server has its answers already: the passphrase comes first, the rest is Back.
+  const [step, setStep] = useState<"how" | "where" | "lock">(status.paired ? "lock" : "how");
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
+  const first = !!status.paired && choice === "paired" && step === "lock";
   // Android Back goes one step back, like the step's own Back.
-  useBackClose(at > 0, () => setStep(steps[at - 1]!));
+  const toFirst = !!status.paired && step === "how";
+  useBackClose(toFirst || (at > 0 && !first), () => setStep(toFirst ? "lock" : steps[at - 1]!));
   const errors = {
     how: how === null ? "Choose Join your synced data or Start syncing from this device." : null,
     url:
@@ -297,9 +300,7 @@ export function SetUp({
   if (occupied && confirmReplace) {
     return (
       <section className="stack" aria-labelledby="sync-replace-h">
-        <h3 className="settings-h3" id="sync-replace-h">
-          Replace it with this device&rsquo;s library?
-        </h3>
+        <SectionHead id="sync-replace-h" title="Replace it with this device’s library?" />
         <p className="k-hint" style={{ margin: 0 }}>
           {place().kind === "folder"
             ? "The data in this folder"
@@ -327,9 +328,10 @@ export function SetUp({
   if (occupied) {
     return (
       <section className="stack" aria-labelledby="sync-occupied-h">
-        <h3 className="settings-h3" id="sync-occupied-h">
-          {placeName(kind, "This")} already has synced data.
-        </h3>
+        <SectionHead
+          id="sync-occupied-h"
+          title={`${placeName(kind, "This")} already has synced data.`}
+        />
         <p className="k-hint" style={{ margin: 0 }}>
           Join this data with its passphrase, or choose another sync option.
         </p>
@@ -363,24 +365,39 @@ export function SetUp({
     );
   }
 
+  if (first && how === "join")
+    return (
+      <div className="dev-connect">
+        <JoinSynced onDone={() => undefined} onBack={() => setStep("how")} />
+        <ChangeServer host={new URL(status.paired!).host} />
+      </div>
+    );
+
   return (
-    <form className="stack" onSubmit={submit} aria-labelledby="sync-h" noValidate>
+    <form className="dev-connect" onSubmit={submit} aria-labelledby="sync-h" noValidate>
       {/* One heading per step, saying what this step is. */}
-      <h3 className="settings-h3" id="sync-h">
-        {step === "how"
-          ? "Set up sync"
-          : step === "where"
-            ? "Where do you want to sync?"
-            : how === "join"
-              ? "Join your synced data"
-              : "Start syncing from this device"}
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Step {at + 1} of {steps.length}
-        {step === "how"
-          ? ". Sync keeps your words, texts, reviews and progress the same on every device."
-          : null}
-      </p>
+      <SectionHead
+        id="sync-h"
+        title={
+          step === "how"
+            ? "Set up sync"
+            : step === "where"
+              ? "Where do you want to sync?"
+              : how === "join"
+                ? "Join your synced data"
+                : "Start syncing from this device"
+        }
+      />
+      {first ? (
+        <Connected host={new URL(status.paired!).host} />
+      ) : (
+        <p className="k-hint" style={{ margin: 0 }}>
+          Step {at + 1} of {steps.length}
+          {step === "how"
+            ? ". Sync keeps your words, texts, reviews and progress the same on every device."
+            : null}
+        </p>
+      )}
 
       {step === "how" ? (
         <>
@@ -520,7 +537,7 @@ export function SetUp({
 
       {step === "lock" ? (
         <>
-          {how === "join" ? (
+          {how === "join" && !first ? (
             <p className="k-hint" style={{ margin: 0 }}>
               Connected to {placeShort()}
             </p>
@@ -533,34 +550,31 @@ export function SetUp({
               onChange={(e) => setName(e.target.value)}
             />
           )}
-          <div className="stack" style={{ gap: 4 }}>
-            <Input
-              label={how === "join" ? "Passphrase or recovery key" : "Passphrase"}
-              type={show ? "text" : "password"}
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              autoComplete={how === "join" ? "current-password" : "new-password"}
-              autoFocus
-              error={err("lock", "passphrase")}
-              hint={
-                how === "join"
-                  ? "Type the passphrase of this synced data, or its recovery key."
-                  : "Use at least 8 characters, for example a few words. Your other devices ask for this passphrase, so keep it safe."
-              }
-            />
-            {how === "join" ? null : (
-              <MakeOne
-                onMake={(p) => {
-                  setPassphrase(p);
-                  setShow(true);
-                }}
-              />
-            )}
-            <label className="row k-hint" style={{ gap: 6 }}>
-              <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-              Show the passphrase
-            </label>
-          </div>
+          <PassphraseField
+            label={how === "join" ? "Passphrase or recovery key" : "Passphrase"}
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            autoComplete={how === "join" ? "current-password" : "new-password"}
+            autoFocus
+            error={err("lock", "passphrase")}
+            hint={
+              how === "join"
+                ? "Type the passphrase of this synced data, or its recovery key."
+                : "Use at least 8 characters, for example a few words. Your other devices ask for this passphrase, so keep it safe."
+            }
+            shown={show}
+            onShown={setShow}
+            extra={
+              how === "join" ? null : (
+                <MakeOne
+                  onMake={(p) => {
+                    setPassphrase(p);
+                    setShow(true);
+                  }}
+                />
+              )
+            }
+          />
         </>
       ) : null}
 
@@ -604,4 +618,113 @@ function placeHost(p: SyncPlace): string {
   } catch {
     return p.url;
   }
+}
+
+function Connected({ host }: { host: string }) {
+  return (
+    <div>
+      <p style={{ margin: 0 }}>
+        <b>Your Vuurtoren server</b>
+      </p>
+      <p className="k-hint" style={{ margin: 0 }}>
+        This device is connected to {host}.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Join the data that another device started, on the server this device is connected to: the
+ * passphrase or the recovery key. It makes no key of its own. The first visit uses it too.
+ *
+ * @public
+ */
+export function JoinSynced({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const services = useServices();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data: status } = useQuery({
+    queryKey: ["sync", "status"],
+    queryFn: () => services.syncStatus(),
+  });
+  const [passphrase, setPassphrase] = useState("");
+  const [show, setShow] = useState(false);
+  const [short, setShort] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const field = useId();
+  const join = useMutation({
+    mutationFn: () =>
+      services.setUpSync(
+        { kind: "server", url: status!.paired!, token: "", kept: true },
+        "join",
+        passphrase,
+        status!.deviceName,
+        setProgress,
+      ),
+    onSuccess: async (r) => {
+      setPassphrase("");
+      toast(
+        r.error ? "This device is connected" : "This device is in sync",
+        r.error ? "Sync hasn't finished yet." : "Your data from your other devices is here.",
+        r.error
+          ? {
+              label: "Sync now",
+              onAct: () => void services.syncNow(() => {}).finally(() => qc.invalidateQueries()),
+            }
+          : undefined,
+      );
+      await qc.invalidateQueries();
+      onDone();
+    },
+    onError: () => document.getElementById(field)?.focus(),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["sync"] }),
+  });
+  if (!status?.paired) return <Skeleton style={{ height: 120 }} />;
+  const host = new URL(status.paired).host;
+  const error = short ? "Type at least 8 characters." : join.error ? errorText(join.error) : null;
+  return (
+    <form
+      className="dev-connect"
+      aria-labelledby="sync-h"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (join.isPending) return;
+        const tooShort = passphrase.trim().length < 8;
+        setShort(tooShort);
+        if (tooShort) document.getElementById(field)?.focus();
+        else join.mutate();
+      }}
+    >
+      <SectionHead id="sync-h" title="Join your synced data" />
+      <p style={{ margin: 0 }}>Enter the passphrase you chose on your other device.</p>
+      <Connected host={host} />
+      <AccountName name={host} />
+      <PassphraseField
+        id={field}
+        label="Passphrase or recovery key"
+        value={passphrase}
+        onChange={(e) => {
+          setPassphrase(e.target.value);
+          setShort(false);
+          join.reset();
+        }}
+        autoComplete="current-password"
+        autoFocus
+        error={error}
+        shown={show}
+        onShown={setShow}
+      />
+      <div className="row">
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <Button type="submit" variant="primary" disabled={join.isPending}>
+          {join.isPending ? <Spinner label="Starting" /> : null}
+          Join and sync
+        </Button>
+        {join.isPending && progress ? <span className="k-hint">{progress}</span> : null}
+      </div>
+    </form>
+  );
 }

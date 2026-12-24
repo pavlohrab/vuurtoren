@@ -188,11 +188,12 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
   });
 
   it("calls the second server Another Vuurtoren server once this device is connected to one", async () => {
-    const { unmount } = setup({ syncStatus: async () => OFF });
+    const { unmount, user } = setup({ syncStatus: async () => OFF });
     expect(await screen.findByRole("radio", { name: /^Your Vuurtoren server/ })).toBeVisible();
     expect(screen.queryByRole("radio", { name: /^Another Vuurtoren server/ })).toBeNull();
     unmount();
     setup({ syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }) });
+    await user.click(await screen.findByRole("button", { name: "Back" }));
     expect(
       await screen.findByRole("radio", {
         name: /^Your Vuurtoren server\s*This device is connected to vuurtoren\.example\.org\.$/,
@@ -211,6 +212,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }),
       setUpSync,
     });
+    await user.click(await screen.findByRole("button", { name: "Back" }));
     await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
@@ -234,6 +236,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }),
       setUpSync,
     });
+    await user.click(await screen.findByRole("button", { name: "Back" }));
     await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
@@ -264,6 +267,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       setUpSync,
       replaceSyncData,
     } as never);
+    await user.click(await screen.findByRole("button", { name: "Back" }));
     await user.click(await screen.findByRole("radio", { name: /Start syncing from this device/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
@@ -304,13 +308,11 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       server: "https://vuurtoren.example.org",
       code: "ABCDE-FGHJK",
     });
-    const paired = await screen.findByRole("radio", {
-      name: /This device is connected to vuurtoren\.example\.org\./,
-    });
-    expect(paired).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Join your synced data/ })).toBeChecked();
+    expect(
+      await screen.findByText("This device is connected to vuurtoren.example.org."),
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Join your synced data" })).toBeVisible();
     expect(screen.queryByLabelText("Link or server address")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Next" }));
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Join and sync" }));
     expect(setUpSync).toHaveBeenCalledWith(
@@ -342,11 +344,10 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     );
     await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
     await user.click(screen.getByRole("button", { name: "Connect" }));
-    await screen.findByRole("radio", {
-      name: /This device is connected to vuurtoren\.example\.org\./,
-    });
-    expect(screen.getByRole("radio", { name: /Start syncing from this device/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Join your synced data/ })).not.toBeChecked();
+    expect(
+      await screen.findByRole("heading", { name: "Start syncing from this device" }),
+    ).toBeVisible();
+    expect(screen.getByText("This device is connected to vuurtoren.example.org.")).toBeVisible();
   });
 
   it("the pairing sends the name the app shows, and setup does not ask it again", async () => {
@@ -372,10 +373,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       "Computer A",
       expect.any(Function),
     );
-    await screen.findByRole("radio", {
-      name: /This device is connected to vuurtoren\.example\.org\./,
-    });
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("This device is connected to vuurtoren.example.org.");
     expect(screen.queryByLabelText("This device's name")).toBeNull();
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Join and sync" }));
@@ -396,6 +394,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     );
     const cancelScan = vi.fn(async () => finish(null));
     const { user } = setup({ syncStatus: async () => PHONE, scanConnectLink, cancelScan });
+    await user.click(await screen.findByRole("button", { name: /^Connect with a pairing code/ }));
     await user.click(await screen.findByRole("button", { name: "Scan the code" }));
     const frame = await screen.findByRole("dialog", { name: "Scan the QR code" });
     expect(document.documentElement).toHaveAttribute("data-scanning");
@@ -421,7 +420,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(connectServer).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(dismissConnectLink).toHaveBeenCalledWith(link);
-    expect(await screen.findByRole("button", { name: "Scan the code" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: /^Connect with a pairing code/ }),
+    ).toBeVisible();
     expect(connectServer).not.toHaveBeenCalled();
   });
 
@@ -533,6 +534,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       connectServer,
       stopSync,
     });
+    await user.click(await screen.findByRole("button", { name: /^Connect with a pairing code/ }));
     await screen.findByRole("button", { name: "Scan the code" });
     // The code is on the computer (Connect a phone) or on the server's page.
     expect(
@@ -554,19 +556,19 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Scan the QR code instead" }));
     // Scan: then the connected server and the passphrase, nothing about the address again.
     await user.click(await screen.findByRole("button", { name: "Scan the code" }));
-    expect(await screen.findByText(/Connected to/)).toHaveTextContent(
-      "Connected to home.example.org with a pairing code.",
-    );
+    // Back on Your devices: the passphrase, nothing about the address again.
+    expect(await screen.findByText("This device is connected to home.example.org.")).toBeVisible();
     expect(screen.queryByLabelText("Server address")).toBeNull();
     expect(screen.queryByLabelText("Sync token")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("Passphrase or recovery key")).toBeVisible();
     // Change server asks first, then forgets the pairing.
     await user.click(screen.getByRole("button", { name: "Change server…" }));
     expect(stopSync).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Forget and change server" }));
     expect(stopSync).toHaveBeenCalledOnce();
-    expect(await screen.findByRole("button", { name: "Scan the code" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: /^Connect with a pairing code/ }),
+    ).toBeVisible();
   });
 
   it("the token step points at pairing", async () => {
@@ -583,7 +585,10 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     unmount();
 
     // A phone: Use an existing sync token under Connect manually.
-    setup({ syncStatus: async () => ({ ...OFF, scan: true }) });
+    const phone = setup({ syncStatus: async () => ({ ...OFF, scan: true }) });
+    await phone.user.click(
+      await screen.findByRole("button", { name: /^Connect with a pairing code/ }),
+    );
     await screen.findByRole("button", { name: "Scan the code" });
     const manual = screen.getByText("Connect manually").closest("details")!;
     expect(
@@ -936,8 +941,8 @@ describe("Your devices, its states", { timeout: 20_000 }, () => {
     ["restored", restored, ["Stop syncing…"]],
     ["a computer to scan", { ...loggedOut, scan: true, place: computer }, ["Scan the code again"]],
     ["new", { place: null }, ["Next"]],
-    ["new, on a phone", { place: null, scan: true }, ["Scan the code"]],
-    ["paired", { place: null, paired: "https://a.example" }, ["Next"]],
+    ["new, on a phone", { place: null, scan: true }, []],
+    ["paired", { place: null, paired: "https://a.example" }, ["Join and sync"]],
   ])("one filled button at most in each state: %s", async (_, over, filled) => {
     show(over);
     const page = (await screen.findByRole("heading", { level: 1, name: "Your devices" })).closest(
@@ -984,12 +989,13 @@ describe("Your devices, its states", { timeout: 20_000 }, () => {
       phoneHandover: async () => "S0VZ",
     });
     await user.click(await screen.findByRole("button", { name: "Show the QR code" }));
-    // Sync is on now, and the page around it is another. The code and the key are still there.
+    // Sync is on now: the new key first, then the page around the code, which is another.
+    await user.click(await screen.findByRole("button", { name: "I have saved it" }));
     expect(await screen.findByText(/^In sync/)).toBeVisible();
-    expect(screen.getByText("CCCC-DDDD")).toBeVisible();
+    expect(screen.getByText("ABCDE-FGHJK")).toBeVisible();
     await user.click(row());
     await user.click(screen.getByRole("button", { name: "Your devices" }));
-    expect(screen.getByText("CCCC-DDDD")).toBeVisible();
+    expect(await screen.findByText("ABCDE-FGHJK")).toBeVisible();
     cleanup();
 
     status = on({ place: folder, error: "Cannot reach the folder.", errorSince: TEN });
@@ -1290,5 +1296,119 @@ describe("Your words right after this device connects (S67)", { timeout: 30_000 
     );
     await settle(phone, computer);
     expect((await computer.profile())?.sources).toEqual(after.sources);
+  });
+});
+
+describe("Your devices, connecting", { timeout: 20_000 }, () => {
+  const PHONE: SyncStatus = { ...OFF, scan: true, deviceName: "Pixel 8" };
+  const row = () => screen.findByRole("button", { name: /^Connect with a pairing code/ });
+  const filled = () =>
+    [...document.querySelectorAll(".settings-panel .k-btn--primary")]
+      .filter((b) => !b.closest("[hidden]"))
+      .map((b) => b.textContent);
+
+  it("a phone has one filled button, Scan the code", async () => {
+    const { user } = setup({ syncStatus: async () => PHONE });
+    const open = await row();
+    expect(open).toHaveTextContent("Scan the QR code on your computer or on your server's page.");
+    expect(filled()).toEqual([]);
+    await user.click(open);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Connect with a pairing code" }),
+    ).toBeVisible();
+    expect(filled()).toEqual(["Scan the code"]);
+  });
+
+  it("Connect manually keeps what was typed when the scanner opens and closes", async () => {
+    let finish: (read: string | null) => void = () => {};
+    const { user } = setup({
+      syncStatus: async () => PHONE,
+      scanConnectLink: () => new Promise<string | null>((resolve) => (finish = resolve)),
+      cancelScan: async () => finish(null),
+    });
+    await user.click(await row());
+    await user.click(await screen.findByText("Connect manually"));
+    await user.type(screen.getByLabelText("Link or server address"), "a.example.org");
+    await user.type(screen.getByLabelText("Pairing code"), "ABCDE");
+    await user.click(screen.getByRole("button", { name: "Scan the code" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }),
+    );
+    expect(screen.getByLabelText("Link or server address")).toHaveValue("a.example.org");
+    // And one step back and in again.
+    await user.click(screen.getByRole("button", { name: "Your devices" }));
+    await user.click(await row());
+    expect(screen.getByLabelText("Pairing code")).toHaveValue("ABCDE");
+  });
+
+  it("Join asks for the passphrase and never shows a recovery key", async () => {
+    let status: SyncStatus = { ...PHONE, paired: "https://sync.example.nl" };
+    const setUpSync = vi.fn(async () => {
+      status = { ...status, place: { kind: "server", label: "Vuurtoren server" } };
+      return { ...status, created: false, recoveryKey: null };
+    });
+    const { user } = setup({ syncStatus: async () => status, setUpSync: setUpSync as never });
+    expect(await screen.findByRole("heading", { name: "Join your synced data" })).toBeVisible();
+    expect(screen.getByText("Enter the passphrase you chose on your other device.")).toBeVisible();
+    expect(screen.getByText("This device is connected to sync.example.nl.")).toBeVisible();
+    await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Join and sync" }));
+    await waitFor(() => expect(setUpSync).toHaveBeenCalledOnce());
+    expect(setUpSync.mock.calls[0]).toEqual([
+      { kind: "server", url: "https://sync.example.nl", token: "", kept: true },
+      "join",
+      "lange zinnen lezen",
+      "Pixel 8",
+      expect.any(Function),
+    ]);
+    expect(screen.queryByText("Your recovery key")).toBeNull();
+  });
+
+  it("Android's Back closes the scanner, then the form, then the page", async () => {
+    let finish: (read: string | null) => void = () => {};
+    const { user } = setup({
+      syncStatus: async () => PHONE,
+      scanConnectLink: () => new Promise<string | null>((resolve) => (finish = resolve)),
+      cancelScan: async () => finish(null),
+    });
+    await user.click(await row());
+    await user.click(await screen.findByRole("button", { name: "Scan the code" }));
+    await screen.findByRole("dialog");
+    act(() => void closeTopmost());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Connect with a pairing code" }),
+    ).toBeVisible();
+    act(() => void closeTopmost());
+    expect(await screen.findByRole("heading", { level: 1, name: "Your devices" })).toBeVisible();
+    // Nothing is left on top: the next Back leaves the page.
+    expect(closeTopmost()).toBe(false);
+  });
+
+  it("the first code turns sync on: the recovery key stays until it is saved", async () => {
+    const real = currentDevice();
+    const lan = {
+      phones: async () => [],
+      start: async () => ({
+        port: 47120,
+        fingerprint: "ab".repeat(32),
+        addresses: ["192.168.1.20"],
+        placeDir: "/data",
+      }),
+      code: async () => "ABCDE-FGHJK",
+    };
+    vi.mocked(currentDevice).mockReturnValue({ ...real, bridge: { lan } } as never);
+    const { user } = setup({
+      syncStatus: async () => OFF,
+      startForPhones: (async () => ({ recoveryKey: "CCCC-DDDD", folder: "/data" })) as never,
+      phoneHandover: async () => "S0VZ",
+    });
+    await user.click(await screen.findByRole("button", { name: "Show the QR code" }));
+    expect(await screen.findByRole("heading", { name: "Your recovery key" })).toBeVisible();
+    expect(screen.getByText("CCCC-DDDD")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "I have saved it" }));
+    expect(screen.queryByText("CCCC-DDDD")).toBeNull();
+    expect(screen.getByText("ABCDE-FGHJK")).toBeVisible();
+    vi.mocked(currentDevice).mockReturnValue(real);
   });
 });
