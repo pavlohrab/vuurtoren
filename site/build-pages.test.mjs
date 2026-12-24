@@ -106,7 +106,13 @@ test("every page has the icons, and a shared page has the picture with its text"
   for (const file of ["favicon.svg", "favicon-32.png", "favicon-16.png", "apple-touch-icon.png"])
     assert.match(html, new RegExp(`href="${file}"`));
   assert.match(html, /content="https:\/\/vuurtoren\.app\/og-2\.png"/);
-  assert.match(html, /og:image:width" content="1200"><meta property="og:image:height" content="630"/);
+  assert.match(
+    html,
+    /og:image:width" content="1200"><meta property="og:image:height" content="630"/,
+  );
   assert.match(html, /og:image:alt" content="A lighthouse on a map of the Dutch coast/);
-  assert.match(head({ key: "404", file: "404.html", title: "No", alone: true }), /href="\/favicon-32\.png"/);
+  assert.match(
+    head({ key: "404", file: "404.html", title: "No", alone: true }),
+    /href="\/favicon-32\.png"/,
+  );
 });
