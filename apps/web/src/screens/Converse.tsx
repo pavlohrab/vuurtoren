@@ -1,9 +1,9 @@
 import { SettingsButton } from "../shell/SettingsButton.js";
 import { SETTINGS_PLACES } from "../services/errors.js";
-import { pct } from "../format.js";
+import { pct, plural } from "../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowRight, BookmarkPlus, ChevronRight, MessagesSquare, Plus } from "lucide-react";
+import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   type AddDeckChoice,
@@ -12,11 +12,14 @@ import {
   Chip,
   EmptyState,
   Input,
+  NoticeLine,
+  PageHead,
+  RowLink,
+  SectionHead,
   Skeleton,
   Spinner,
   WordText,
   deckName,
-  difficultyBand,
   useNativeMode,
   useToast,
 } from "@app/ui";
@@ -26,7 +29,11 @@ import type { ChatMessageView, ConversationView, NewWord } from "../services/aiT
 import { useDeckChoice } from "./useDeckChoice.js";
 import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.js";
 import { sentenceWith } from "../sentence.js";
-import { PageHeader } from "../shell/PageHeader.js";
+import { useNoMenus } from "../shell/pages.js";
+import { usePageHeader } from "../shell/ShellContext.js";
+import { useIsComputer } from "../shell/isComputer.js";
+import { onScreenKeyboard } from "../platform/screenKeyboard.js";
+import { savedPlace, useAIWaits } from "./useAIWaits.js";
 import { readLastText } from "../lastText.js";
 import { pickContinue } from "../textPages.js";
 import "./converse.css";
@@ -41,13 +48,6 @@ interface TalkStart {
   words: string[];
 }
 
-const TONE = {
-  comfortable: "success",
-  stretch: "accent",
-  challenging: "warm",
-  veryChallenging: "warm",
-} as const;
-
 /** A message's text with every word opening the inspector. */
 function Bubble({ text, inspector }: { text: string; inspector: WordInspectorHandle }) {
   return (
@@ -61,7 +61,7 @@ function Bubble({ text, inspector }: { text: string; inspector: WordInspectorHan
   );
 }
 
-/** One partner message with its coverage chip, glosses and new-word chips. */
+/** One partner message with its glosses and new words. */
 function PartnerMessage({
   m,
   added,
@@ -84,14 +84,6 @@ function PartnerMessage({
     <div className="cv-msg">
       <Bubble text={m.text} inspector={inspector} />
       <div className="cv-meta">
-        {m.coverage !== null && m.coverage !== undefined ? (
-          <Chip
-            tone={TONE[difficultyBand(m.coverage)]}
-            title="Share of the words in this reply that you know"
-          >
-            {pct(m.coverage)} known
-          </Chip>
-        ) : null}
         {m.rewritten ? <span>Simplified once to fit your vocabulary</span> : null}
         {m.parseFailed ? <span>The AI&rsquo;s reply could not be read. Try again.</span> : null}
         {glosses.map(([w, g]) => (
@@ -109,7 +101,7 @@ function PartnerMessage({
             onClick={(e) => inspector.openKey(w.lemma, e.currentTarget)}
           >
             <Chip tone="warm">
-              <span lang="nl">{w.lemma}</span> · {w.gloss}
+              <span lang="nl">{w.lemma}</span> <span>{w.gloss}</span>
             </Chip>
           </button>
           {w.example ? <span lang="nl">{w.example}</span> : null}
@@ -176,6 +168,25 @@ export function conversationText(c: ConversationView): string {
     .join("\n\n");
 }
 
+/** The share of the talk's words the person knows: each reply counts by its length. */
+export function knownShare(messages: readonly ChatMessageView[]): number | null {
+  let known = 0;
+  let words = 0;
+  for (const m of messages) {
+    if (m.role !== "assistant" || m.coverage === null || m.coverage === undefined) continue;
+    const n = m.text.split(/\s+/).filter(Boolean).length;
+    known += m.coverage * n;
+    words += n;
+  }
+  return words ? known / words : null;
+}
+
+/** A conversation has no tab bar; a computer keeps its sidebar. */
+function NoTabs() {
+  useNoMenus();
+  return null;
+}
+
 /** Talk (route /talk): talk with a partner who keeps to words you know (needs an AI provider in Settings). */
 export function Converse() {
   const services = useServices();
@@ -211,11 +222,16 @@ export function Converse() {
   const endRef = useRef<HTMLDivElement>(null);
   const inspector = useWordInspector("converse");
   const native = useNativeMode();
+  const waits = useAIWaits();
+  const computer = useIsComputer(false);
+  usePageHeader(conv ? topicTitle(conv.topic) : "Talk");
 
   useEffect(() => rememberPart({ kind: "talk" }), []);
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [conv?.messages.length, pending]);
+  // The phone's keyboard takes half the window: the newest message stays in sight.
+  useEffect(() => onScreenKeyboard(() => endRef.current?.scrollIntoView?.({ block: "end" })), []);
 
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const [starting, setStarting] = useState<string | null>(null);
@@ -265,16 +281,40 @@ export function Converse() {
       toast(native ? "Could not add the word" : "Could not add to Anki", errorText(e)),
   });
 
+  const fresh = conv
+    ? [
+        ...new Map(
+          conv.messages
+            .flatMap((m) => m.newWords ?? [])
+            .filter((w) => !added.has(w.lemma))
+            .map((w) => [w.lemma, w]),
+        ).values(),
+      ]
+    : [];
+  const addAll = async () => {
+    // One after another; a failure says so itself and the rest still go.
+    for (const w of fresh) await add.mutateAsync(w).catch(() => undefined);
+  };
+  const submit = () => {
+    if (draft.trim() && !send.isPending && !waits) send.mutate(draft.trim());
+  };
+  const waitLine = waits ? (
+    <NoticeLine>
+      Talk needs a connection to your AI provider. Your earlier talks are saved {savedPlace()}.
+    </NoticeLine>
+  ) : null;
+
   if (!status.data) {
     return (
-      <div className="page page--list">
+      <div className="page page--list talk" data-look="0.5">
         <Skeleton style={{ height: 160 }} />
       </div>
     );
   }
   if (!status.data.configured) {
     return (
-      <div className="page page--list">
+      <div className="page page--list talk" data-look="0.5">
+        <PageHead title="Talk" />
         <EmptyState
           icon={<MessagesSquare size={20} />}
           title="Talk in Dutch"
@@ -297,7 +337,8 @@ export function Converse() {
         ? [
             {
               id: "text",
-              title: `About ${reading.text.title}`,
+              title: "Talk about what you read",
+              hint: reading.text.title,
               topic: reading.text.title,
               words: words.slice(0, 5),
             },
@@ -307,7 +348,7 @@ export function Converse() {
         ? [
             {
               id: "words",
-              title: "Your words to learn",
+              title: "Talk with your new words",
               hint: words.slice(0, 5).join(", "),
               topic: "my week",
               words: words.slice(0, 5),
@@ -316,161 +357,131 @@ export function Converse() {
         : []),
       {
         id: "everyday",
-        title: "Everyday life",
-        hint: "Shopping, the weather, your weekend",
-        topic: "everyday life",
+        title: "At the bakery",
+        hint: "A short everyday scene",
+        topic: "at the bakery",
         words: [],
       },
     ];
     const seeded = Boolean(seed.topic || seed.words);
     return (
-      <div className="page page--list">
-        <PageHeader title="Talk" lede="Chat in Dutch and get help with what you write." />
-        <div className="page-split">
-          <div className="cv-start">
-            <ul className="k-list" aria-label="Ways to start">
-              {starts.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className="k-row"
-                    disabled={start.isPending}
-                    onClick={() => {
-                      setStarting(s.id);
-                      start.mutate({ topic: s.topic, targetWords: s.words });
-                    }}
-                  >
-                    <MessagesSquare size={16} className="k-row-go" aria-hidden />
-                    <span className="k-row-main">
-                      <span className="k-row-title">{s.title}</span>
-                      {s.hint ? (
-                        <span className="k-row-hint" lang={s.id === "words" ? "nl" : undefined}>
-                          {s.hint}
+      <div className="page page--list talk" data-look="0.5">
+        <PageHead title="Talk" line="Practice a conversation in Dutch with AI." />
+        {waitLine}
+        <div className="cv-start">
+          <ul className="k-list cv-starts" aria-label="Ways to start">
+            {starts.map((s) => (
+              <li key={s.id}>
+                <RowLink
+                  label={s.title}
+                  line={
+                    s.hint ? <span lang={s.id === "everyday" ? "en" : "nl"}>{s.hint}</span> : null
+                  }
+                  disabled={waits || start.isPending}
+                  busy={start.isPending && starting === s.id}
+                  onOpen={() => {
+                    setStarting(s.id);
+                    start.mutate({ topic: s.topic, targetWords: s.words });
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+          <details className="k-disclosure cv-own" open={seeded || undefined}>
+            <summary>
+              <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+              Your own topic
+            </summary>
+            <form
+              className="stack k-disclosure-body"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (waits) return;
+                setStarting("own");
+                start.mutate({
+                  topic: topic.trim() || "everyday life",
+                  targetWords: (targets ?? words.join(", "))
+                    .split(/[,\n]/)
+                    .map((w) => w.trim())
+                    .filter(Boolean),
+                });
+              }}
+            >
+              <Input
+                label="Topic"
+                value={topic}
+                placeholder="Ordering coffee, my weekend, …"
+                onChange={(e) => setTopic(e.target.value)}
+              />
+              <Input
+                label="Words to practice"
+                value={targets ?? words.join(", ")}
+
+                onChange={(e) => setTargets(e.target.value)}
+              />
+              <div className="row">
+                <Button type="submit" variant="primary" disabled={waits || start.isPending}>
+                  {start.isPending && starting === "own" ? <Spinner label="Starting" /> : null}
+                  Start conversation
+                </Button>
+              </div>
+            </form>
+          </details>
+          {start.isError ? (
+            <p role="alert" className="error-text" style={{ margin: 0 }}>
+              {errorText(start.error)}
+            </p>
+          ) : null}
+        </div>
+        {/* Only once there is one: an empty list said nothing useful. */}
+        {past.data && past.data.length > 0 ? (
+          <section aria-labelledby="cv-past-h">
+            <SectionHead title="Earlier conversations" id="cv-past-h" />
+            <ul className="k-list">
+              {past.data.map((c) => (
+                <li key={c.id}>
+                  <RowLink
+                    label={topicTitle(c.topic)}
+                    line={
+                      <>
+                        <span>{plural(c.messages, "message")}</span>
+                        <span className="cv-past-preview" lang="nl">
+                          {c.preview}
                         </span>
-                      ) : null}
-                    </span>
-                    {start.isPending && starting === s.id ? (
-                      <Spinner label="Starting" />
-                    ) : (
-                      <ArrowRight size={16} className="k-row-go" aria-hidden />
-                    )}
-                  </button>
+                      </>
+                    }
+                    onOpen={async () => {
+                      const v = await services.getConversation(c.id);
+                      if (v) setConv(v);
+                    }}
+                  />
                 </li>
               ))}
             </ul>
-            <details className="k-disclosure cv-own" open={seeded || undefined}>
-              <summary>
-                <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-                Your own topic
-              </summary>
-              <form
-                className="stack k-disclosure-body"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setStarting("own");
-                  start.mutate({
-                    topic: topic.trim() || "everyday life",
-                    targetWords: (targets ?? words.join(", "))
-                      .split(/[,\n]/)
-                      .map((w) => w.trim())
-                      .filter(Boolean),
-                  });
-                }}
-              >
-                <Input
-                  label="Topic"
-                  value={topic}
-                  placeholder="Ordering coffee, my weekend, …"
-                  onChange={(e) => setTopic(e.target.value)}
-                />
-                <Input
-                  label="Words to practice"
-                  value={targets ?? words.join(", ")}
-
-                  onChange={(e) => setTargets(e.target.value)}
-                />
-                <div className="row">
-                  <Button type="submit" variant="primary" disabled={start.isPending}>
-                    {start.isPending && starting === "own" ? <Spinner label="Starting" /> : null}
-                    Start conversation
-                  </Button>
-                </div>
-              </form>
-            </details>
-            {start.isError ? (
-              <p role="alert" className="error-text" style={{ margin: 0 }}>
-                {errorText(start.error)}
-              </p>
-            ) : null}
-          </div>
-          {/* Only once there is one: an empty list said nothing useful. */}
-          {past.data && past.data.length > 0 ? (
-            <section className="page-aside" aria-labelledby="cv-past-h">
-              <h2 id="cv-past-h">Earlier conversations</h2>
-              <ul className="cv-past">
-                {past.data.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      onClick={async () => {
-                        const v = await services.getConversation(c.id);
-                        if (v) setConv(v);
-                      }}
-                    >
-                      <span className="cv-past-title">{topicTitle(c.topic)}</span>
-                      <span className="cv-past-hint">
-                        {c.messages} messages · {c.preview}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
+          </section>
+        ) : null}
       </div>
     );
   }
 
+  const share = knownShare(conv.messages);
   return (
-    <div className="page page--list cv-page">
-      <PageHeader
+    <div className="page page--list talk cv-page" data-look="0.5">
+      {computer ? null : <NoTabs />}
+      <PageHead
         title={topicTitle(conv.topic)}
-        lede={
-          conv.targetWords.length ? (
-            <>
-              Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
-            </>
-          ) : (
-            "A short chat within the words you know."
-          )
-        }
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setConv(null)}>
-              <Plus size={16} aria-hidden /> New
-            </Button>
-            {savedAs?.conv === conv.id ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } })
-                }
-              >
-                Read it now
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                disabled={save.isPending || conv.messages.length === 0}
-                onClick={() => save.mutate(conv)}
-              >
-                <BookmarkPlus size={16} aria-hidden />{" "}
-                {save.isPending ? "Saving…" : "Save to my texts"}
-              </Button>
-            )}
-          </>
+        line={share === null ? undefined : `You know ${pct(share)} of the words in this talk.`}
+        back={
+          <button type="button" className="k-link k-link--sm cv-back" onClick={() => setConv(null)}>
+            <ArrowLeft size={16} aria-hidden /> Talk
+          </button>
         }
       />
+      {conv.targetWords.length ? (
+        <p className="k-hint cv-practicing">
+          Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
+        </p>
+      ) : null}
       <div className="cv-list" aria-live="polite">
         {conv.messages.map((m) =>
           m.role === "assistant" ? (
@@ -488,34 +499,84 @@ export function Converse() {
         )}
         {pending ? (
           <div className="cv-msg cv-msg--user">
-            <div className="cv-bubble" lang="nl">
+            {/* Read out once, when the talk has it. */}
+            <div className="cv-bubble" lang="nl" aria-hidden="true">
               {pending}
             </div>
             <Spinner label="Waiting for the reply" />
           </div>
         ) : null}
-        <div ref={endRef} />
       </div>
+      <div className="cv-links">
+        {savedAs?.conv === conv.id ? (
+          <button
+            type="button"
+            className="k-link k-link--sm"
+            onClick={() =>
+              void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } })
+            }
+          >
+            Read it now
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="k-link k-link--sm"
+            disabled={save.isPending || conv.messages.length === 0}
+            onClick={() => save.mutate(conv)}
+          >
+            {save.isPending ? "Saving…" : "Save to my texts"}
+          </button>
+        )}
+        {fresh.length ? (
+          <button
+            type="button"
+            className="k-link k-link--sm"
+            disabled={add.isPending}
+            onClick={() => void addAll()}
+          >
+            Add the new words
+          </button>
+        ) : null}
+        <button type="button" className="k-link k-link--sm" onClick={() => setConv(null)}>
+          New
+        </button>
+      </div>
+      {waitLine}
+      <div ref={endRef} />
       {inspector.portal}
       <form
-        className="cv-compose stack"
+        className="cv-compose"
         onSubmit={(e) => {
           e.preventDefault();
-          if (draft.trim() && !send.isPending) send.mutate(draft.trim());
+          submit();
         }}
       >
-        <Input
+        <textarea
+          className="k-input cv-field"
           aria-label="Your message"
+          rows={1}
           value={draft}
           lang="nl"
+          dir="auto"
           placeholder="Schrijf in het Nederlands…"
           onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            submit();
+          }}
         />
-        <div className="row">
-          <Button type="submit" variant="primary" disabled={send.isPending || !draft.trim()}>
-            Send
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          variant="primary"
+          icon
+          className="cv-send"
+          aria-label="Send"
+          disabled={waits || send.isPending || !draft.trim()}
+        >
+          <SendHorizontal size={20} aria-hidden />
+        </Button>
         {send.isError ? (
           <p role="alert" className="error-text" style={{ margin: 0 }}>
             {errorText(send.error)} Your message is still in the box.
