@@ -170,6 +170,10 @@
 .wp .k-selectbar-actions > .k-btn--ghost {
   padding-inline: 0;
 }
+/* A computer has a second button beside Add. */
+.wp-grid[data-cols] .k-selectbar-actions {
+  gap: 8px;
+}
 
 /* While words are chosen the line with the menu stays at the top of the screen. */
 .wm[data-choosing] {
@@ -203,9 +207,7 @@
 }
 
 /* A phone: the chips and the bar run to the edges of the window. */
-:where(.shell[data-frame="phone"]) {
-  .wp .wf-chips {
-    margin-inline: -16px;
-    padding-inline: 16px;
-  }
+:root :where(.shell[data-frame="phone"]) [data-look="0.5"] .wf-chips {
+  margin-inline: -16px;
+  padding-inline: 16px;
 }

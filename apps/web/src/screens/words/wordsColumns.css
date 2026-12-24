@@ -57,6 +57,10 @@
   .wp-views {
     margin: 4px 0 18px;
   }
+  /* Without the line about waiting words. */
+  .wp-rows + .wp-views {
+    margin-top: 12px;
+  }
   .lv-part {
     margin-top: 0;
   }
