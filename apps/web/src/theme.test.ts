@@ -1,7 +1,7 @@
 /** The browser's bar color follows the app's theme, not only the phone's. */
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
-import { initTheme, useTheme } from "./theme.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { coverBars, initTheme, useDark, useTheme } from "./theme.js";
 
 const LIGHT = "#ece5d9";
 const DARK = "#151210";
@@ -36,5 +36,79 @@ describe("the browser's bar colour", () => {
     act(() => result.current[1]("dark"));
     act(() => result.current[1]("system"));
     expect(metas().map((m) => m.content)).toEqual([LIGHT, DARK]);
+  });
+});
+
+/** A phone whose own theme a test can change. */
+function phone(dark: boolean) {
+  const listeners = new Set<() => void>();
+  const query = {
+    matches: dark,
+    addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f),
+  };
+  vi.stubGlobal("matchMedia", () => query);
+  return {
+    listeners,
+    turn(to: boolean) {
+      query.matches = to;
+      listeners.forEach((f) => f());
+    },
+  };
+}
+
+describe("a page with a tone of its own", () => {
+  const setDarkBars = vi.fn();
+  beforeEach(() => {
+    localStorage.clear();
+    setDarkBars.mockClear();
+    window.VuurtorenInsets = { setDarkBars } as never;
+    document.head.innerHTML = `
+      <meta name="theme-color" content="${LIGHT}" media="(prefers-color-scheme: light)" />
+      <meta name="theme-color" content="${DARK}" media="(prefers-color-scheme: dark)" />`;
+  });
+  afterEach(() => {
+    coverBars(null);
+    vi.unstubAllGlobals();
+    delete window.VuurtorenInsets;
+  });
+
+  it("covers the bars, and null gives them back", () => {
+    phone(false);
+    initTheme();
+    coverBars(true);
+    expect(setDarkBars).toHaveBeenLastCalledWith(true);
+    expect(metas().map((m) => m.content)).toEqual([DARK, DARK]);
+    coverBars(null);
+    expect(setDarkBars).toHaveBeenLastCalledWith(false);
+    expect(metas().map((m) => m.content)).toEqual([LIGHT, DARK]);
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("stays covered when the phone or the app changes its theme", () => {
+    const { turn } = phone(true);
+    initTheme();
+    const { result } = renderHook(() => useTheme());
+    coverBars(true);
+    turn(false);
+    act(() => result.current[1]("light"));
+    expect(setDarkBars).toHaveBeenLastCalledWith(true);
+    coverBars(null);
+    expect(setDarkBars).toHaveBeenLastCalledWith(false);
+    expect(metas().map((m) => m.content)).toEqual([LIGHT, LIGHT]);
+  });
+
+  it("useDark is the theme that shows: the app's, else the phone's", () => {
+    const { turn, listeners } = phone(false);
+    initTheme();
+    const before = listeners.size;
+    const { result, unmount } = renderHook(() => ({ dark: useDark(), theme: useTheme() }));
+    expect(result.current.dark).toBe(false);
+    act(() => turn(true));
+    expect(result.current.dark).toBe(true);
+    act(() => result.current.theme[1]("light"));
+    expect(result.current.dark).toBe(false);
+    unmount();
+    expect(listeners.size).toBe(before);
   });
 });

@@ -50,16 +50,33 @@ function tellBrowserBar(theme: ThemeChoice): void {
   }
 }
 
+let current: ThemeChoice = readTheme();
+/** The tone of a page that has its own (`coverBars`). */
+let covered: boolean | null = null;
+
+function tellBars(): void {
+  const tone = covered === null ? current : covered ? "dark" : "light";
+  tellStatusBar(tone);
+  tellBrowserBar(tone);
+}
+
+/**
+ * While a page has a tone of its own, whatever the theme, the phone's status bar and the
+ * browser's bar go with it. `null` gives them back to the theme.
+ */
+export function coverBars(dark: boolean | null): void {
+  if (dark === covered) return;
+  covered = dark;
+  tellBars();
+}
+
 /** Apply a theme to <html>; "system" removes the override so prefers-color-scheme decides. */
 function applyTheme(theme: ThemeChoice): void {
   const root = document.documentElement;
   if (theme === "system") delete root.dataset.theme;
   else root.dataset.theme = theme;
-  tellStatusBar(theme);
-  tellBrowserBar(theme);
+  tellBars();
 }
-
-let current: ThemeChoice = readTheme();
 
 /** Persist and apply a theme choice. */
 function setTheme(theme: ThemeChoice): void {
@@ -74,7 +91,7 @@ export function initTheme(): void {
   current = readTheme();
   applyTheme(current);
   // "As the phone": follow the phone when it switches between light and dark.
-  darkQuery()?.addEventListener?.("change", () => tellStatusBar(current));
+  darkQuery()?.addEventListener?.("change", tellBars);
 }
 
 /** React hook returning the current theme and a setter. */
@@ -87,4 +104,18 @@ export function useTheme(): [ThemeChoice, (t: ThemeChoice) => void] {
     () => current,
   );
   return [theme, setTheme];
+}
+
+/** The theme that shows: the app's own, or the phone's with "As the phone". */
+export function useDark(): boolean {
+  const [theme] = useTheme();
+  const phone = useSyncExternalStore(
+    (cb) => {
+      const query = darkQuery();
+      query?.addEventListener?.("change", cb);
+      return () => query?.removeEventListener?.("change", cb);
+    },
+    () => !!darkQuery()?.matches,
+  );
+  return theme === "system" ? phone : theme === "dark";
 }
