@@ -2131,6 +2131,7 @@ svg.lucide {
 .ex-card > .ex-note {
   max-width: 60ch;
   margin: 0;
+  text-wrap: balance;
 }
 .ex-choices {
   display: grid;
