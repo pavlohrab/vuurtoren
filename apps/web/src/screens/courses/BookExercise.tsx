@@ -109,7 +109,7 @@ function Item({
     setResult(null);
     onChanged();
   };
-  const verdict =
+  const verdict: (Pick<BookCheckResult, "note"> & { correct: boolean | null }) | null =
     result ?? (prior?.answer !== undefined ? { correct: prior.correct ?? null } : null);
   // The mark stands on what was checked, not on what is typed or chosen since.
   const right = answer === (result?.answer ?? prior?.answer) ? verdict?.correct : undefined;
@@ -281,7 +281,7 @@ export function BookExercise(props: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const moreButton = useRef<HTMLButtonElement>(null);
+  const article = useRef<HTMLElement>(null);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
   const checks = useRef(new Map<number, () => Promise<void>>());
@@ -318,7 +318,7 @@ export function BookExercise(props: Props) {
   };
 
   return (
-    <article className="cs-ex ex-look" aria-label={`Exercise ${exercise.number}`}>
+    <article ref={article} className="cs-ex ex-look" aria-label={`Exercise ${exercise.number}`}>
       <div className="cs-ex-head">
         <h3>{made ? TYPE_LABEL[exercise.type] : `Exercise ${exercise.number}`}</h3>
         <Chip>{made ? "AI, checked" : TYPE_LABEL[exercise.type]}</Chip>
@@ -368,9 +368,9 @@ export function BookExercise(props: Props) {
           ) : null}
           {canMore ? (
             <Button
-              ref={moreButton}
               size="sm"
               variant="ghost"
+              data-more=""
               disabled={busy}
               onClick={() => void more()}
             >
@@ -392,7 +392,9 @@ export function BookExercise(props: Props) {
             setGenerated(null);
             setSummary(`${c} of ${t} correct.`);
             // Back where the lesson was started, once the page takes the focus again.
-            requestAnimationFrame(() => moreButton.current?.focus());
+            requestAnimationFrame(() =>
+              article.current?.querySelector<HTMLElement>("[data-more]")?.focus(),
+            );
           }}
         />
       ) : null}
