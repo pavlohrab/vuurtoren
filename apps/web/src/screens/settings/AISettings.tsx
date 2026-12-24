@@ -89,6 +89,9 @@ export function AISettings() {
   const st = status.data;
   // "Other" may be a hosted service: its key is optional.
   const takesKey = preset.needsKey || st?.keySaved || preset.id === "custom";
+  // A passphrase is saved only together with a key, so a saved key takes none until a new one is typed.
+  const passphraseWaits = !!st?.keySaved && !key.trim();
+  if (passphraseWaits && passphrase) setPassphrase("");
   const set = (patch: Partial<AISettingsData>) => setDraft({ ...form, ...patch });
   const pickProvider = (id: string) => {
     const p = presetFor(id as ProviderId);
@@ -213,6 +216,8 @@ export function AISettings() {
               type="password"
               autoComplete="off"
               value={passphrase}
+              disabled={passphraseWaits}
+              placeholder={passphraseWaits ? "A key is saved on this device" : ""}
               hint="Encrypts the API key on this device. You type it once per session."
               onChange={(e) => setPassphrase(e.target.value)}
             />

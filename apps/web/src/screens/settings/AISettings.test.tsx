@@ -82,6 +82,35 @@ describe("Settings → AI settings: the API key field", () => {
   });
 });
 
+describe("Settings → AI settings: a passphrase beside a saved key", () => {
+  it("can only be typed with a new key, which is saved with it", async () => {
+    const { services, user } = await setup("openai");
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await screen.findByText("Key saved on this device.");
+    await user.click(screen.getByText("Advanced"));
+    const passphrase = screen.getByLabelText("Key passphrase (optional)");
+    expect(passphrase).toBeDisabled();
+    expect(passphrase).toHaveAttribute("placeholder", "A key is saved on this device");
+    await user.type(screen.getByLabelText("API key"), "sk-new");
+    await user.type(passphrase, "lange zin");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() => expect(services.saveAIKey).toHaveBeenLastCalledWith("sk-new", "lange zin"));
+  });
+
+  it("goes when the new key is taken out again", async () => {
+    const { user } = await setup("openai");
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await screen.findByText("Key saved on this device.");
+    await user.click(screen.getByText("Advanced"));
+    await user.type(screen.getByLabelText("API key"), "sk-new");
+    await user.type(screen.getByLabelText("Key passphrase (optional)"), "lange zin");
+    await user.clear(screen.getByLabelText("API key"));
+    expect(screen.getByLabelText("Key passphrase (optional)")).toHaveValue("");
+  });
+});
+
 describe("Settings → AI settings: the model list and the month", () => {
   it("is walked with the arrows, Enter picks and Escape closes", async () => {
     const { user } = await setup("openai");
