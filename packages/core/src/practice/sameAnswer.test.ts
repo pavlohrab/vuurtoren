@@ -220,3 +220,46 @@ describe("Fill in the missing word", () => {
     expect(right(ex, "opbellen")).toBe(false);
   });
 });
+
+describe("the note after another right word", () => {
+  const huis = word("huis", {
+    article: "het",
+    glosses: ["house"],
+    sentences: [sentence("Ik zie het huis.", "huis")],
+    sameAnswers: [{ word: "het pand", pos: "NOUN" }],
+  });
+  const de = word("de", {
+    pos: "DET",
+    glosses: ["the"],
+    sameAnswers: [{ word: "het", pos: "DET" }],
+  });
+
+  it("shows the word that was asked, in Write and in the blank", () => {
+    const write = generate("write", de, [], createRng(1))!;
+    expect(checkAnswer(write, "het").note).toBe("Also right. The word here was de.");
+    expect(checkAnswer(write, "de").note).toBeUndefined();
+    const noun = generate("write", huis, [], createRng(1))!;
+    expect(checkAnswer(noun, "pand").note).toBe("Also right. The word here was het huis.");
+    const blank = generate("cloze-typed", huis, [], createRng(1))!;
+    expect(checkAnswer(blank, "pand").note).toBe("Also right. The word here was het huis.");
+    expect(checkAnswer(blank, "huis").note).toBeUndefined();
+  });
+
+  it("shows it without the capital of the sentence", () => {
+    const elk = word("elk", {
+      pos: "DET",
+      glosses: ["each"],
+      sentences: [sentence("Elk kind leest.", "Elk")],
+      sameAnswers: [{ word: "ieder", pos: "DET" }],
+    });
+    const blank = generate("cloze-typed", elk, [], createRng(1))!;
+    expect(checkAnswer(blank, "Ieder").note).toBe("Also right. The word here was elk.");
+  });
+
+  it("the two ways of the perfect tense get no such note", () => {
+    const ex = { ...generate("write", de, [], createRng(1))!, kind: "perfect" as const };
+    expect(
+      checkAnswer({ ...ex, answer: "heb gelopen", accept: ["ben gelopen"] }, "ben gelopen"),
+    ).toEqual({ correct: true });
+  });
+});
