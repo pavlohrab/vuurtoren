@@ -21,7 +21,7 @@
   font: 700 22px/1.2 var(--font-display);
 }
 /* The page's own rule starts the list. */
-.k-pagehead + .settings-nav > .k-list,
+.page header + .settings-nav > .k-list,
 .settings-side .settings-nav > .k-list {
   border-top: 0;
 }
@@ -202,7 +202,7 @@
   max-width: 68ch;
 }
 /* A phone: a form that opens the page (Set up sync): no blank band and second hairline under the head. */
-.shell[data-frame="phone"] .k-pagehead + * > form:first-child > .settings-h3:first-child {
+.shell[data-frame="phone"] .page header + * > form:first-child > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
@@ -216,7 +216,7 @@
 /* The first heading of a page sits under the head's own rule: no second one. A welcome
    step without a title (its name is for screen readers) has nothing to divide it from. */
 .ob-card h1.k-sr + section > .settings-h3:first-child,
-.k-pagehead + * > .settings-h3:first-child {
+.page header + * > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;

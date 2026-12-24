@@ -278,7 +278,8 @@ describe("the names of the new parts", () => {
   /** The classes a sheet gives a look of their own: a selector that is one class and no more. */
   const named = (file: string) =>
     cssRules(readFileSync(file, "utf8"))
-      .flatMap((r) => r.selector.split(","))
+      // Not at a comma inside :is(): what stands there names no class by itself.
+      .flatMap((r) => r.selector.split(/,(?![^(]*\))/))
       .map((s) => s.trim())
       .filter((s) => /^\.[\w-]+$/.test(s));
 

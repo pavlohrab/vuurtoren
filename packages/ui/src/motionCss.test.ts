@@ -606,7 +606,10 @@ describe("the page head (R8)", () => {
     const back = rule(".k-pagehead-back");
     expect(back).toMatch(/min-height:\s*44px/);
     expect(back).toMatch(/margin:\s*-14px 0 2px/);
-    expect(rule(".k-pagehead-back > a")).toMatch(/min-height:\s*44px/);
+    // A link, or the button of a page that goes back by hand (Talk).
+    const link = rules().find((r) => /^\.k-pagehead-back > a,/.test(r.selector));
+    expect(link?.selector).toMatch(/,\s*\.k-pagehead-back > \.k-back$/);
+    expect(link?.body).toMatch(/min-height:\s*44px/);
     const line = rule(".k-pagehead .k-pagehead-line");
     expect(line).toMatch(/font-size:\s*13px/);
     expect(line).toMatch(/max-width:\s*62ch/);
