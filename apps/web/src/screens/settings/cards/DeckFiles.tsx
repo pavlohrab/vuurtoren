@@ -1,6 +1,6 @@
 /** Cards and new words: a deck file out (.apkg) and in (.apkg, .colpkg). */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 import {
   type ChangeEvent,
   type ReactNode,
@@ -161,6 +161,7 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
   const body = (
     <>
       <label className="k-btn k-btn--secondary cards-file">
+        <FileText size={16} aria-hidden />
         Choose a file
         <input type="file" accept=".apkg,.colpkg" onChange={onFile} className="k-sr" />
       </label>

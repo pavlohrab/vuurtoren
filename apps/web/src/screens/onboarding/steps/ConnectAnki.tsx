@@ -31,7 +31,11 @@ export function ConnectAnki({ onNext, onWithout }: { onNext: () => void; onWitho
         // The way by hand follows once Allow has been tried.
         <p role="alert">Anki is running, but this site is not allowed yet.</p>
       ) : status.data ? (
-        <AnkiConnectionHelp status={status.data} denied={denied} />
+        <AnkiConnectionHelp
+          status={status.data}
+          denied={denied}
+          allow="Press Allow Vuurtoren in Anki"
+        />
       ) : (
         <p role="status">
           <Spinner label="Checking" /> Looking for Anki

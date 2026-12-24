@@ -137,12 +137,14 @@ describe("Android Back in the welcome steps", () => {
 });
 
 /** The first `n` words with a known card: each counts at Understand. */
-const knownRungs = (n = Infinity) => async () => {
-  const { rank } = await loadStarterIndex();
-  return [...rank]
-    .slice(0, n)
-    .map(([key, r]) => ({ key, rank: r, credit: 1 as const, use: false }));
-};
+const knownRungs =
+  (n = Infinity) =>
+  async () => {
+    const { rank } = await loadStarterIndex();
+    return [...rank]
+      .slice(0, n)
+      .map(([key, r]) => ({ key, rank: r, credit: 1 as const, use: false }));
+  };
 
 describe("onboarding", () => {
   it("a new learner confirms suggested decks and chooses where new words go", async () => {
@@ -441,7 +443,7 @@ describe("onboarding", () => {
         pendingConnectLink: async () => pending,
       });
       await user.click(await screen.findByRole("button", { name: "No" }));
-      await screen.findByRole("button", { name: "Scan the code" });
+      await screen.findByRole("button", { name: /^Connect your computer/ });
       pending =
         "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK";
       act(() => notify());
@@ -460,7 +462,16 @@ describe("onboarding", () => {
       await user.click(await screen.findByRole("button", { name: "No" }));
       expect(await screen.findByRole("heading", { name: "Connect your phone" })).toBeVisible();
       expect(screen.getByText("Your phone needs a computer or a server to read new texts."));
-      expect(await screen.findByLabelText("Pairing code")).toBeVisible();
+      // Two rows, and not the whole form of Settings.
+      expect(
+        await screen.findByRole("button", {
+          name: "Connect your computer With a pairing code from your computer.",
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Use your own server With a username and password." }),
+      ).toBeVisible();
+      expect(screen.queryByRole("textbox")).toBeNull();
       await user.click(screen.getByRole("button", { name: "Not now" }));
       expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
       await user.click(screen.getByRole("button", { name: "Back" }));
@@ -469,6 +480,32 @@ describe("onboarding", () => {
       vi.mocked(currentDevice).mockImplementation(() => real);
     }
   });
+
+  it.each([
+    [/^Connect your computer/, "Connect with a pairing code", "Pairing code"],
+    [/^Use your own server/, "Use your own server", "Username"],
+  ])(
+    "on a phone: the row %s opens its page, and Back leads to the rows",
+    async (row, title, field) => {
+      const real = currentDevice();
+      vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+      try {
+        const { user } = setup();
+        await user.click(await screen.findByRole("button", { name: "No" }));
+        await user.click(await screen.findByRole("button", { name: row }));
+        expect(await screen.findByRole("heading", { level: 1, name: title })).toHaveFocus();
+        expect(screen.getByLabelText(field)).toBeVisible();
+        expect(screen.getByLabelText("Link or server address")).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Back" }));
+        expect(await screen.findByRole("heading", { name: "Connect your phone" })).toHaveFocus();
+        expect(screen.getByRole("button", { name: row })).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Back" }));
+        expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+      } finally {
+        vi.mocked(currentDevice).mockImplementation(() => real);
+      }
+    },
+  );
 
   it("on a phone, Yes to Anki offers a deck file (.apkg) or Vuurtoren's cards, not AnkiConnect", async () => {
     const real = currentDevice();
@@ -482,6 +519,7 @@ describe("onboarding", () => {
       expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
       expect(screen.getByText(/Anki Deck Package/)).toBeVisible();
       expect(screen.getByLabelText("Choose a file")).toHaveAttribute("accept", ".apkg,.colpkg");
+      expect(screen.getByText("Choose a file").querySelector("svg")).not.toBeNull();
       expect(screen.queryByRole("heading", { name: "Connect Anki" })).toBeNull();
       await user.click(cont());
       // What the reviews of the file say, then the question.
@@ -1299,6 +1337,7 @@ describe("the steps of Task 15", () => {
     expect(screen.queryByText(/webCorsOriginList/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Allow Vuurtoren in Anki" }));
     expect(await screen.findByText(/webCorsOriginList/)).toBeVisible();
+    expect(screen.getByText(/Press Allow Vuurtoren in Anki, or allow it by hand/)).toBeVisible();
   });
 
   it("the three questions lead back to You are ready", async () => {

@@ -14,7 +14,16 @@ import { relativeTime } from "../../format.js";
 import { NoDecksHelp } from "../onboarding/NoDecksHelp.js";
 
 /** Advice for each state that is not "connected" (also used by onboarding). */
-export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; denied: boolean }) {
+export function AnkiConnectionHelp({
+  status,
+  denied,
+  allow = "Use Connect to Anki",
+}: {
+  status: AnkiStatus;
+  denied: boolean;
+  /** Names the button of the page it stands on. */
+  allow?: string;
+}) {
   const origin = window.location.origin;
   if (status.state === "connected") {
     return (
@@ -54,8 +63,8 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
     <div role="alert" className="stack" style={{ gap: 8 }}>
       <p className="error-text" style={{ margin: 0 }}>
         {denied ? "Anki blocked this site." : "Anki is running, but this site is not allowed yet."}{" "}
-        Use Connect to Anki, or allow it by hand: in Anki open Tools, Add-ons, AnkiConnect, Config
-        and make sure it contains this line, then restart Anki:
+        {allow}, or allow it by hand: in Anki open Tools, Add-ons, AnkiConnect, Config and make sure
+        it contains this line, then restart Anki:
       </p>
       <code style={{ userSelect: "all", overflowWrap: "anywhere" }}>{corsConfigLine(origin)}</code>
     </div>

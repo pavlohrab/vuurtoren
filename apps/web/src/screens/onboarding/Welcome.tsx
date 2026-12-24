@@ -408,7 +408,8 @@ export function Welcome() {
       // From the 20 words, or from what they said, to the question: a wrong tap can be fixed.
       writeLocal(START_LEVEL_KEY, null);
       setDraft({ check: undefined, estimate: undefined, level: undefined });
-    } else if (draft.step === "practise") go("ready");
+    } else if (draft.step === "server" && draft.connect) setDraft({ connect: undefined });
+    else if (draft.step === "practise") go("ready");
     else if (draft.step === "join") go("uses");
     else back();
   };
@@ -481,7 +482,7 @@ export function Welcome() {
                 joined={!!place}
               />
             ) : draft.step === "server" ? (
-              <Server onNext={next} />
+              <Server {...step} />
             ) : draft.step === "choice" ? (
               <Choice {...step} />
             ) : draft.step === "anki" ? (

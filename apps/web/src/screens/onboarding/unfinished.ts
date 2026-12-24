@@ -35,6 +35,8 @@ export interface Draft {
    * after Back: with it, a device that syncs has joined here (joined.ts).
    */
   otherDevice?: boolean;
+  /** The page that a row of Connect your phone opened. */
+  connect?: "computer" | "server" | undefined;
   /** What came in from Anki: words to convert, and reviews that say a level. */
   converts?: boolean;
   reviewsKnown?: boolean;

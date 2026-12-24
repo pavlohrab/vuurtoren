@@ -69,7 +69,7 @@ const firstVisit = (status: SyncStatus) =>
         services={{ ...createMockServices({ latencyMs: 0 }), syncStatus: async () => status }}
       >
         <ToastProvider>
-          <ConnectYourServer />
+          <ConnectYourServer way={undefined} onWay={() => {}} />
         </ToastProvider>
       </ServicesProvider>
     </QueryClientProvider>,
@@ -604,7 +604,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <ServicesProvider services={services}>
-          <ConnectYourServer />
+          <ConnectYourServer way={undefined} onWay={() => {}} />
         </ServicesProvider>
       </QueryClientProvider>,
     );

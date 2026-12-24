@@ -5,7 +5,7 @@
 import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useEffect, useId, useState } from "react";
-import { Button, Input, SectionHead, Skeleton, Spinner } from "@app/ui";
+import { Button, Input, RowLink, SectionHead, Skeleton, Spinner } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
@@ -93,12 +93,16 @@ export function usePairingInvitation(status: SyncStatus | undefined, onboarding 
 
 /**
  * The welcome's Connect your phone (phones): the same steps as here, without the rest of
- * Settings. First the pairing code (scanned, a link or typed), then the passphrase to join the
- * synced data; once sync is on, one line says so. `onState` tells the welcome how far it got.
+ * Settings. First a row for each way in, which opens its form (`way`), then the passphrase to join
+ * the synced data; once sync is on, one line says so. `onState` tells the welcome how far it got.
  */
 export function ConnectYourServer({
+  way,
+  onWay,
   onState,
 }: {
+  way: "computer" | "server" | undefined;
+  onWay: (way: "computer" | "server") => void;
   onState?: (state: "none" | "paired" | "on") => void;
 }) {
   const services = useServices();
@@ -125,8 +129,29 @@ export function ConnectYourServer({
         <p role="status" style={{ margin: 0 }}>
           Connected{host ? ` to ${host}` : ""}. Sync is on.
         </p>
-      ) : (
+      ) : host || way === "computer" ? (
         <NotSyncing status={status.data} onRecovery={setRecovery} bare />
+      ) : way ? (
+        <ConnectServer status={status.data} bare own />
+      ) : (
+        <ul className="k-list">
+          <li>
+            <RowLink
+              label="Connect your computer"
+              line="With a pairing code from your computer."
+              go="angle"
+              onOpen={() => onWay("computer")}
+            />
+          </li>
+          <li>
+            <RowLink
+              label="Use your own server"
+              line="With a username and password."
+              go="angle"
+              onOpen={() => onWay("server")}
+            />
+          </li>
+        </ul>
       )}
     </div>
   );
@@ -277,12 +302,15 @@ function ConnectServer({
   bare = false,
   inPage = false,
   active = true,
+  own = false,
   onUseToken,
 }: {
   status: SyncStatus;
   bare?: boolean;
   inPage?: boolean;
   active?: boolean;
+  /** The first visit's Use your own server: its address first, with a username and password. */
+  own?: boolean;
   /** On a phone: Connect manually also offers a sync token made on the server. */
   onUseToken?: () => void;
 }) {
@@ -290,7 +318,7 @@ function ConnectServer({
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [code, setCode] = useState("");
-  const [withPassword, setWithPassword] = useState(false);
+  const [withPassword, setWithPassword] = useState(own);
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -413,7 +441,7 @@ function ConnectServer({
     <form
       className="dev-connect"
       {...(bare
-        ? { "aria-label": "Connect with a pairing code" }
+        ? { "aria-label": own ? "Use your own server" : "Connect with a pairing code" }
         : { "aria-labelledby": "connect-h" })}
       onSubmit={(e) => {
         e.preventDefault();
@@ -427,7 +455,7 @@ function ConnectServer({
         onChange={(e) => setName(e.target.value)}
         hint="Your other devices show this name."
       />
-      {inPage ? null : (
+      {inPage || own ? null : (
         <p className="k-hint" style={{ margin: 0 }}>
           {status.scan
             ? "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)."
@@ -437,13 +465,13 @@ function ConnectServer({
       {scan.isPending ? (
         <ScanOverlay onCancel={() => void services.cancelScan().catch(() => undefined)} />
       ) : null}
-      {status.scan ? (
+      {status.scan && !own ? (
         <Button type="button" variant="primary" onClick={() => scan.mutate()} disabled={busy}>
           {scan.isPending ? <Spinner label="Scanning" /> : null}
           Scan the code
         </Button>
       ) : null}
-      {status.scan ? (
+      {status.scan && !own ? (
         <details className="k-disclosure sync-manual">
           <summary>
             <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
