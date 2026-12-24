@@ -597,11 +597,13 @@ describe("the page head (R8)", () => {
     expect(title).toMatch(/(^|;)\s*width:\s*min-content/);
     expect(title).toMatch(/flex:\s*1 1 auto/);
     expect(title).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*44px/);
+    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(
+      /font-size:\s*calc\(44px \* var\(--title-fit, 1\)\)/,
+    );
     const row = rule(".k-pagehead-row");
     expect(row).toMatch(/flex-wrap:\s*wrap/);
-    // As tall with no action as with one, so the title keeps its place.
-    expect(row).toMatch(/min-height:\s*44px/);
+    // No height of its own: with no action the title starts at the page's top padding.
+    expect(row).not.toMatch(/height/);
     expect(row).toMatch(/align-items:\s*flex-end/);
     const back = rule(".k-pagehead-back");
     expect(back).toMatch(/min-height:\s*44px/);
@@ -615,6 +617,10 @@ describe("the page head (R8)", () => {
     expect(line).toMatch(/max-width:\s*62ch/);
     expect(rule(".k-pagehead-title[data-focus-from-open]:focus")).toMatch(/outline:\s*none/);
   });
+  it("a … in the head ends at the page's edge with its dots", () =>
+    expect(rule(".k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn)")).toMatch(
+      /margin:\s*0 -10px -6px 0/,
+    ));
   it("no other stylesheet targets the head", () => {
     const web = files("../../apps/web/src", [".css"]);
     expect(web.length).toBeGreaterThan(5);
@@ -939,5 +945,39 @@ describe("the select's list in forced colors", () => {
       .join(" ");
     expect(forced).toMatch(/outline:\s*2px solid Highlight/);
     expect(forced).toMatch(/outline-offset:\s*-2px/);
+  });
+});
+
+describe("the shared parts are even", () => {
+  const all = (f: string) => cssRules(read(`src/${f}`));
+  const z = (f: string, selector: string) =>
+    /z-index:\s*(\d+)/.exec(all(f).find((r) => r.selector === selector)!.body)?.[1];
+  it("dialogs and sheets are on one level, so the last one opened dims what is under it", () => {
+    const level = z("sheet.css", ".k-sheet");
+    expect(z("sheet.css", ".k-sheet-scrim")).toBe(level);
+    expect(z("styles.css", ".k-overlay")).toBe(level);
+    expect(z("styles.css", ".k-dialog")).toBe(level);
+  });
+  it("folds and small quiet buttons are pressed on 44 px", () => {
+    const press = all("styles.css").find((r) => /\.k-press.*::before/.test(r.selector))!;
+    expect(press.selector).toContain(".k-disclosure > summary");
+    expect(press.body).toMatch(/height:\s*44px/);
+  });
+  it("Literata has its real italic, from the package, and nothing else brings the file", () => {
+    const faces = CSS_FILES.flatMap((f) => read(f).match(/@font-face \{[^}]*\}/g) ?? []);
+    const italic = faces.filter((f) => f.includes("literata-latin-wght-italic.woff2"));
+    expect(italic).toHaveLength(1);
+    expect(italic[0]).toContain('font-family: "Literata Variable"');
+    expect(italic[0]).toMatch(/font-style: italic/);
+    expect(italic[0]).toMatch(/unicode-range/);
+  });
+  it("small heads have more space between their words, said once", () => {
+    const heads = all("look050.css").filter((r) => /word-spacing:\s*0\.1em/.test(r.body));
+    expect(heads).toHaveLength(1);
+    for (const c of [".k-section-title", ".k-dialog-title"])
+      expect(heads[0]!.selector).toContain(c);
+    expect(all("sheet.css").find((r) => r.selector === ".k-sheet-title")!.body).toMatch(
+      /word-spacing:\s*0\.1em/,
+    );
   });
 });

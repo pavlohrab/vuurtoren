@@ -103,6 +103,19 @@
   border-top-color: currentColor;
 }
 
+/* ---------- Small heads ---------- */
+/* The display face's space is narrow at 17 px and under: two words read as one.
+   A sheet has its title outside the look (sheet.css). */
+:root [data-look="0.5"] .k-section-title,
+:root [data-look="0.5"] .k-dialog-title,
+:root [data-look="0.5"] .lv-h,
+:root [data-look="0.5"] .practice-box-h,
+:root [data-look="0.5"] .wchart-t,
+:root [data-look="0.5"] .cs-section-title,
+:root [data-look="0.5"] .cs-ex-head > h3 {
+  word-spacing: 0.1em;
+}
+
 /* ---------- Links ---------- */
 /* A link inside a sentence (.topic-practice-link) keeps the sentence's size. */
 :root [data-look="0.5"] .k-link:not(.topic-practice-link) {

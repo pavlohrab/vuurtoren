@@ -1,16 +1,4 @@
 /* The coast as a map, on Your route. Colors and lines are the mock's. */
-/* The real italic for the Dutch names, as the mock has it. It loads with the map. Its family
-   name is the map's own: under Literata's, every slanted Literata of the app changed once the map
-   had been opened. */
-@font-face {
-  font-family: "Literata Map";
-  font-style: italic;
-  font-display: swap;
-  font-weight: 200 900;
-  src: url("@fontsource-variable/literata/files/literata-latin-wght-italic.woff2")
-    format("woff2-variations");
-}
-
 .cm-box {
   container-type: inline-size;
 }
@@ -70,7 +58,7 @@
   stroke-linejoin: round;
 }
 .cm-water {
-  font-family: "Literata Map", var(--font-reading);
+  font-family: var(--font-reading);
   font-size: 12px;
   font-style: italic;
   fill: var(--ink-muted);
@@ -127,7 +115,7 @@
   font-weight: 700;
 }
 .cm-name {
-  font-family: "Literata Map", var(--font-reading);
+  font-family: var(--font-reading);
   font-style: italic;
   font-weight: 500;
 }

@@ -5,7 +5,6 @@
 }
 :where(.shell[data-frame="computer"]) {
   .wp {
-    padding: 36px 40px 48px;
     max-width: 720px;
   }
 }

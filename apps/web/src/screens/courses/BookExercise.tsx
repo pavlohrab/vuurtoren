@@ -51,7 +51,7 @@ function SourceNote({ item }: { item: ExerciseItem }) {
   const text = "This answer comes from the book and may be wrong. Fix it if it is.";
   return (
     <Tooltip content={text}>
-      <button type="button" className="cs-info" aria-label={text}>
+      <button type="button" className="cs-info k-press" aria-label={text}>
         <Info size={14} aria-hidden />
       </button>
     </Tooltip>

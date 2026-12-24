@@ -347,13 +347,14 @@
   min-height: 0;
   overflow: auto;
 }
-/* One page column per page type (docs/dev/design-system.md, Grid and content widths). Every type
-   starts on the left edge of the wide column; only the right edge moves. */
+/* One page column per page type (docs/dev/design-system.md, Grid and content widths). The edge is
+   the same on every page and is set here alone, for a phone below. Every type starts on the left
+   edge of the wide column, 1200px with its edge; only the right edge moves. */
 .page {
   --page-w: var(--w-wide);
-  max-width: calc(var(--page-w) + 2 * var(--s-5));
-  margin: 0 auto 0 max(0px, (100% - var(--w-wide) - 2 * var(--s-5)) / 2);
-  padding: var(--s-6) var(--s-5) var(--s-8);
+  max-width: calc(var(--page-w) + 80px);
+  margin: 0 auto 0 max(0px, (100% - 1200px) / 2);
+  padding: 36px 40px 48px;
 }
 .page--list,
 .page--narrow {
@@ -658,9 +659,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     padding: 4px 8px;
     font-size: 12px;
   }
-  .page {
-    padding: 28px 16px 48px;
-  }
 }
 /* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
    The reader on a phone on its side has its own rules, so there the frame says "computer". */
@@ -699,6 +697,9 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   grid-template-rows: 100dvh;
 }
 :where(.shell[data-frame="phone"]) {
+  .page {
+    padding: 28px 16px 40px;
+  }
   /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
@@ -830,10 +831,14 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     font-weight: 600;
   }
   .nav-label {
-    max-width: 100%;
-    text-align: center;
-    overflow-wrap: anywhere;
-    hyphens: auto;
+    flex: none;
+    white-space: nowrap;
+  }
+  /* A name has no room at a large text size (TabBar.tsx): a screen reader still says it. */
+  .tabbar[data-icons] .nav-label {
+    position: absolute;
+    clip-path: inset(50%);
+    pointer-events: none;
   }
   /* Today's dot: there are lessons left. */
   .tab-dot {
@@ -871,7 +876,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     flex: none;
     white-space: nowrap;
   }
-  /* On its side a phone is wide, and the text, the page's edges and the labels stay a phone's. */
+  /* On its side a phone is wide, and the text and the labels stay a phone's. */
   @media (min-width: 700px) {
     .main {
       font-size: 16px;
@@ -879,9 +884,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     .k-label,
     .k-hint {
       font-size: 14px;
-    }
-    .page {
-      padding: 24px 16px 48px;
     }
   }
 }

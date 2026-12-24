@@ -167,7 +167,7 @@ An 8px scale with one 4px half-step. Tokens on `:root`: `--s-1` 4 Â· `--s-2` 8 Â
 | a section header and its content     | 16                                           |
 | page header and the first section    | 32                                           |
 | sections on a page                   | 48 (32 phone)                                |
-| page padding                         | 32 top, 24 sides, 64 bottom (24/16/96 phone) |
+| page padding                         | 36 top, 40 sides, 48 bottom (28/16/40 phone) |
 
 ### Grid and content widths
 
@@ -175,7 +175,7 @@ A 12-column grid, 24px gutters (16px on phones). Every page sits in one `.page` 
 
 | Page type         | Width                   | Screens                                                                                    |
 | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
-| Dashboard / shelf | `--w-wide` 1200px       | Read, Courses                                                                              |
+| Dashboard / shelf | `--w-wide` 1120px       | Read, Courses                                                                              |
 | List / form       | `--w-list` 960px        | Words, Review, Practice, Progress, Grammar, Talk, Settings, Add text, Words from this text |
 | Reading           | `--w-read` 68ch (44rem) | Reader, Grammar topic prose column, onboarding, sign-in card                               |
 

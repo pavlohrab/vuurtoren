@@ -34,13 +34,21 @@ export const TabBar = memo(function TabBar({
   useLayoutEffect(() => {
     const el = bar.current!;
     const root = document.documentElement.style;
+    const names = [...el.querySelectorAll<HTMLElement>(".nav-label")];
     const measure = () => {
+      // Large text: when a name is wider than its tab, the icons stand alone. The names stay for a
+      // screen reader, at their own width, so they are measured the same way then.
+      el.toggleAttribute(
+        "data-icons",
+        names.some((n) => n.scrollWidth > n.parentElement!.clientWidth),
+      );
       // Hidden (the keyboard, a book page) it takes no room, and the sheet's own rule says so.
       if (el.offsetHeight) root.setProperty("--tabbar-measured", `${el.offsetHeight}px`);
     };
     const observer = new ResizeObserver(measure);
     // The phone's insets are padding: only the border box grows with them.
     observer.observe(el, { box: "border-box" });
+    for (const n of names) observer.observe(n);
     measure();
     return () => {
       observer.disconnect();

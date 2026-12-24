@@ -35,6 +35,20 @@
 @import "./textCover.css";
 @import "./itemMenu.css";
 
+/* The real italic of Literata, for Dutch examples. The app fetches it once it stands
+   (bootSplash.ts), so no sentence changes its letters while it is read. */
+@font-face {
+  font-family: "Literata Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url("@fontsource-variable/literata/files/literata-latin-wght-italic.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ---------- Tokens: theme-independent ---------- */
 :root {
   /* Corners are square; what stays round sets its own radius. */
@@ -54,7 +68,7 @@
   --s-6: 32px;
   --s-7: 48px;
   --s-8: 64px;
-  --w-wide: 75rem; /* dashboards and shelves: 1200px */
+  --w-wide: 1120px; /* dashboards and shelves: 1200px with the page's edge */
   --w-list: 60rem; /* lists and forms: 960px */
   --w-read: var(--measure); /* reading: ~68ch */
   /* Safe areas (edge to edge on phones): the system bars and cutouts. The browser's env()
@@ -410,6 +424,21 @@ kbd {
   font-weight: 500;
   border-radius: var(--radius-control);
 }
+/* The 44 px a finger needs, centered on what is drawn smaller: a fold's line, a quiet button that
+   stands alone. */
+:is(.k-press, .k-disclosure > summary) {
+  position: relative;
+}
+:is(.k-press, .k-disclosure > summary)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 .k-disclosure > summary::-webkit-details-marker {
   display: none;
 }
@@ -764,7 +793,8 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 50;
+  /* One level with the dialogs and the sheets: the one opened last lies over the others. */
+  z-index: 51;
   animation: k-fade-in var(--dur) var(--ease);
 }
 .k-dialog {

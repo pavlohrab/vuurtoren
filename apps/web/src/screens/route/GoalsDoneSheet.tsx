@@ -97,7 +97,14 @@ export function GoalsDoneSheet({ route, ready }: { route: RouteView | undefined;
       </Dialog>
     );
   return (
-    <Sheet kind="drag" open={open} onOpenChange={onOpenChange} labelledBy={id} motion={movement}>
+    <Sheet
+      kind="drag"
+      ownClose
+      open={open}
+      onOpenChange={onOpenChange}
+      labelledBy={id}
+      motion={movement}
+    >
       <div className="gd" data-look="0.5">
         <h2 className="gd-title" id={id}>
           {title}

@@ -48,6 +48,7 @@ export function PostcardSheet() {
       </button>
       <Sheet
         kind="menu"
+        ownClose
         open={open}
         onOpenChange={setOpen}
         label="Last week's postcard"

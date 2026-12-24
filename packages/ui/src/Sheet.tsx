@@ -52,6 +52,8 @@ export interface SheetProps {
    * card); such a sheet brings its own Close button.
    */
   live?: "none" | "tabs" | "page";
+  /** Its content has a Close button for all, so the sheet adds none for a screen reader. */
+  ownClose?: boolean;
   /** What is inert while it is modal; by default all of the page. */
   inertParts?: () => Element[];
   children: ReactNode;
@@ -249,6 +251,7 @@ export function Sheet(p: SheetProps) {
                 type="button"
                 className="k-sheet-handle"
                 aria-label={handleName}
+                {...(p.ownClose && !hasPeek ? { "aria-hidden": true, tabIndex: -1 } : {})}
                 onClick={() => (hasPeek ? setSize(at === "full" ? "peek" : "full") : close())}
               />
             </div>
@@ -261,7 +264,7 @@ export function Sheet(p: SheetProps) {
           <div {...still} ref={setBody} className="k-sheet-body">
             {p.children}
           </div>
-          {(drag && !hasPeek) || live === "page" ? null : (
+          {(drag && !hasPeek) || live === "page" || p.ownClose ? null : (
             <button
               {...still}
               type="button"

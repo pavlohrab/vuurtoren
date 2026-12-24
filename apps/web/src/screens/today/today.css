@@ -16,18 +16,11 @@
   margin-top: 20px;
 }
 
-/* On a computer the page is 1200 px wide at most with its padding. What you can also do today is a
+/* What you can also do today is a
    second column from 1080 px of content, and stands under the rest below that. The page's own width
    decides, so a narrow or a wide sidebar gives the same answer as the window. */
 .td-page {
   container: td / inline-size;
-}
-:where(.shell[data-frame="computer"]) {
-  .td-page {
-    max-width: 1200px;
-    margin-left: max(0px, (100% - 1200px) / 2);
-    padding: 36px 40px 48px;
-  }
 }
 @container td (min-width: 1080px) {
   .td-cols {

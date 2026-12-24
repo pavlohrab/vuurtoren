@@ -273,3 +273,26 @@ describe("the word stack (H5, H7, H9)", () => {
     expect(stamp.map((r) => r.body).join("\n")).not.toMatch(/transition/);
   });
 });
+
+describe("the page's edge", () => {
+  const of = (css: string, selector: string) =>
+    cssRules(css).filter((r) => r.selector === selector && r.at.length === 0);
+  it("is the mock's on a computer and on a phone", () => {
+    expect(of(indexCss, ".page")[0]!.body).toMatch(/padding:\s*36px 40px 48px/);
+    const phone = cssRules(indexCss).filter(
+      (r) => r.selector === ".page" && /28px 16px 40px/.test(r.body),
+    );
+    expect(phone.map((r) => r.at)).toEqual([[]]);
+  });
+  it.each(["progress", "route"])("%s has the wide column on a computer", (name) => {
+    const css = cssRules(read(`src/screens/${name}/${name}.css`));
+    const wide = css.find(
+      (r) => r.selector === `:root :where(.shell[data-frame="computer"]) .${name}`,
+    );
+    expect(wide!.body).toMatch(/max-width:\s*1200px/);
+  });
+  it("comes from one place", () => {
+    for (const f of CSS_FILES.filter((f) => !f.endsWith("index.css")))
+      expect(read(f), f).not.toMatch(/36px 40px/);
+  });
+});

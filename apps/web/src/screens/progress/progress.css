@@ -19,8 +19,6 @@
 :root :where(.shell[data-frame="computer"]) .progress {
   container: progress / inline-size;
   max-width: 1200px;
-  margin-left: max(0px, (100% - 1200px) / 2);
-  padding: 36px 40px 48px;
 }
 @container progress (min-width: 720px) {
   .progress-cols {

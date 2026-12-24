@@ -194,6 +194,8 @@
 }
 /* A quiet action that stands alone under a text. */
 .anki-check {
+  /* Its 44 px end where the fold under it begins. */
+  margin-bottom: 6px;
   align-self: flex-start;
   text-align: left;
 }

@@ -71,7 +71,7 @@ export function ErrorNotice({
       }
       {f.details ? (
         <details className="error-notice-details">
-          <summary>Technical details</summary>
+          <summary className="k-press">Technical details</summary>
           <code>{f.details}</code>
         </details>
       ) : null}

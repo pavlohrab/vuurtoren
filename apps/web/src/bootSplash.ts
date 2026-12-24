@@ -103,11 +103,16 @@ function warmUpAudio(): void {
   }
 }
 
+/** The italic of the Dutch examples is there before the first card that shows one. */
+const fetchItalic = () =>
+  void document.fonts?.load('italic 1em "Literata Variable"').catch(() => undefined);
+
 /** The app is on screen. With `intro` the loading screen stays until `takeOver()`, at most 8 s. */
 export function finishBoot({ intro = false }: { intro?: boolean } = {}): void {
   if (done) return;
   done = true;
   warmUpAudio();
+  window.setTimeout(fetchItalic, 1000);
   const boot = document.getElementById("boot");
   if (!boot) return;
   // Automated browsers (the tests, the screenshots) get the app at once.
