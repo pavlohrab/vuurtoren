@@ -717,9 +717,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
   async function saveKnown(
     kept: Kept,
-    entry: InspectorEntry,
+    word: InspectorEntry | string,
     opts?: AddOptions,
   ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
+    const entry = typeof word === "string" ? await services.inspectWord(word) : word;
+    // Marked meanwhile. A second mark would lose the time of the first with its Undo.
+    if (typeof word === "string" && entry.anki.native && entry.anki.knownByYou) return {};
     if (entry.anki.status === "unavailable") {
       throw new Error(entry.anki.detail ?? "Anki is not reachable");
     }
@@ -788,6 +791,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     | "learnNext"
     | "undoLearnNext"
     | "markKnown"
+    | "keepKnown"
     | "undoKnown"
     | "resetWordState"
     | "relearnWord"
@@ -1170,14 +1174,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
       return true;
     },
 
-    markKnown(
-      entry: InspectorEntry,
-      opts?: AddOptions,
-    ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
-      return (deps.asked ?? keepsNothing).keep("known", opts ? [entry, opts] : [entry], (kept) =>
-        saveKnown(kept, entry, opts),
-      );
-    },
+    markKnown: (entry: InspectorEntry, opts?: AddOptions) => services.keepKnown!(entry, opts)(),
+
+    keepKnown: (word: InspectorEntry | string, opts?: AddOptions) =>
+      (deps.asked ?? keepsNothing).hold("known", opts ? [word, opts] : [word], (kept) =>
+        saveKnown(kept, word, opts),
+      ),
 
     async undoKnown(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean> {
       const l = await lang();

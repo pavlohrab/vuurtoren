@@ -208,7 +208,13 @@ export interface NativeServices {
     answeredAt?: number,
     seen?: number,
   ): Promise<{ reviewId: string; elsewhere?: true }>;
+  /** `answerReview` for a press that waits its turn: kept from now, saved when the result is called. */
+  keepReview?(
+    ...answer: Parameters<NativeServices["answerReview"]>
+  ): () => ReturnType<NativeServices["answerReview"]>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
+  /** `undoReview`, kept from now as `keepReview`. */
+  keepUndo?(cardId: number, reviewId: string): () => Promise<void>;
   /** An image or sound of a card. */
   mediaFile(blobId: string): Promise<Blob | null>;
   /** Decks with their options, counts and the reviews a day each target recall would mean. */

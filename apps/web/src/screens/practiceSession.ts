@@ -756,9 +756,10 @@ export function usePracticeSession(
     const { key } = current;
     dispatch({ type: "answer-sent" });
     try {
-      const { undo } = await saving(
-        services.inspectWord(key).then((word) => services.markKnown(word)),
-      );
+      const mark =
+        services.keepKnown?.(key) ??
+        (() => services.inspectWord(key).then((word) => services.markKnown(word)));
+      const { undo } = await saving(mark());
       markedAt.current = Date.now();
       saved({ type: "known", step, key, undo: undo ?? null });
       wordChanged();

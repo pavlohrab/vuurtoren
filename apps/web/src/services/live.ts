@@ -580,7 +580,9 @@ export function createLiveServices(
   services.askAgain = () =>
     asked.again({
       review: native.services.answerReview,
-      known: words.services.markKnown,
+      undoReview: native.services.undoReview,
+      known: (...asked: Parameters<NonNullable<AppServices["keepKnown"]>>) =>
+        words.services.keepKnown!(...asked)(),
       ...answersAgain,
     });
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.

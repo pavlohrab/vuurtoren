@@ -399,15 +399,12 @@ export function Review() {
       setTurn((t) => t + 1);
       setAnswerCount((n) => n + 1);
       setGiven([...given.current.slice(-19), own]);
+      // Kept from the press: the answers before it can still be on their way to the data.
+      const sent = [cardId, rating, ms, at, seen.lastReview ?? 0] as const;
+      const store = services.keepReview?.(...sent) ?? (() => services.answerReview(...sent));
       void save(async () => {
         try {
-          const { reviewId, elsewhere } = await services.answerReview(
-            cardId,
-            rating,
-            ms,
-            at,
-            seen.lastReview ?? 0,
-          );
+          const { reviewId, elsewhere } = await store();
           if (elsewhere) {
             // Nothing was stored: the next reading says when the card comes again.
             const read = ++writes.current;
@@ -468,6 +465,8 @@ export function Review() {
     setError(null);
     undoing.current++;
     setHeld(true);
+    // Kept from the press, as an answer is; one that is not saved yet has no id to name.
+    const undoOwn = own?.reviewId && services.keepUndo?.(own.card.cardId, own.reviewId);
     const release = () => {
       undoing.current--;
       setHeld(undoing.current > 0);
@@ -481,7 +480,7 @@ export function Review() {
             ? { cardId: own.card.cardId, reviewId: own.reviewId! }
             : await services.lastReview();
           if (!last) return;
-          await services.undoReview(last.cardId, last.reviewId);
+          await (undoOwn ? undoOwn() : services.undoReview(last.cardId, last.reviewId));
           writes.current++;
           refreshAfterAnswer(qc);
           const day = studyDayStart(Date.now());

@@ -724,6 +724,14 @@ export interface AppServices
     opts?: AddOptions,
   ): Promise<{ addedToDeck?: string; undo?: KnownUndo }>;
   /**
+   * `markKnown` for a press that waits for something first: kept from now, saved when the result is
+   * called. A word that is given by its key is read then; one marked by you already stays as it is.
+   */
+  keepKnown?(
+    word: InspectorEntry | string,
+    opts?: AddOptions,
+  ): () => ReturnType<AppServices["markKnown"]>;
+  /**
    * Native mode: take an "I know it" back (the word added as known is removed again). With
    * `unlessChanged`, a word changed since stays, and the answer is false.
    */

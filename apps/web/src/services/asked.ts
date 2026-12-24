@@ -27,13 +27,19 @@ export interface Kept {
 export interface Asked {
   /** Keeps the question while `work` runs. Its last save says `done`, before it is waited for. */
   keep<T>(name: string, args: unknown[], work: (kept: Kept) => Promise<T>): Promise<T>;
+  /**
+   * The same for a press that waits its turn behind other saves: the question is kept now, and what
+   * comes back does the work. It has to be called, once.
+   */
+  hold<T>(name: string, args: unknown[], work: (kept: Kept) => Promise<T>): () => Promise<T>;
   /** Asks again what an earlier page left, oldest first, by name. Each is asked once. */
   again(by: Record<string, (...args: never[]) => Promise<unknown>>): Promise<void>;
 }
 
 /** For tests and for data that ends with the page. */
 export const keepsNothing: Asked = {
-  keep: (_name, _args, work) => work({ next: () => undefined, done: () => undefined }),
+  keep: (name, args, work) => keepsNothing.hold(name, args, work)(),
+  hold: (_name, _args, work) => () => work({ next: () => undefined, done: () => undefined }),
   again: () => Promise.resolve(),
 };
 
@@ -55,17 +61,17 @@ export function createAsked(storage: KeyValueStorage, db: string): Asked {
     }
   };
   let n = 0;
-  return {
-    async keep(name, args, work) {
-      const id = `${Date.now()}-${n++}`;
-      write([...read(), { id, db, name, args }]);
-      const kept: Kept = {
-        next: (name, args) => write(read().map((q) => (q.id === id ? { ...q, name, args } : q))),
-        done: () => {
-          const all = read();
-          if (all.some((q) => q.id === id)) write(all.filter((q) => q.id !== id));
-        },
-      };
+  const hold: Asked["hold"] = (name, args, work) => {
+    const id = `${Date.now()}-${n++}`;
+    write([...read(), { id, db, name, args }]);
+    const kept: Kept = {
+      next: (name, args) => write(read().map((q) => (q.id === id ? { ...q, name, args } : q))),
+      done: () => {
+        const all = read();
+        if (all.some((q) => q.id === id)) write(all.filter((q) => q.id !== id));
+      },
+    };
+    return async () => {
       try {
         const answer = await work(kept);
         kept.done();
@@ -75,7 +81,11 @@ export function createAsked(storage: KeyValueStorage, db: string): Asked {
         if (!(e instanceof DatabaseTerminatedError)) kept.done();
         throw e;
       }
-    },
+    };
+  };
+  return {
+    hold,
+    keep: (name, args, work) => hold(name, args, work)(),
     async again(by) {
       const left = read();
       if (!left.length) return;

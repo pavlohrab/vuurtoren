@@ -861,20 +861,28 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return { ...q, cards };
     },
 
-    answerReview(shownId, rating, durationMs, answeredAt, seen) {
+    answerReview: (...answer) => services.keepReview!(...answer)(),
+
+    keepReview(shownId, rating, durationMs, answeredAt, seen) {
       const at = answeredAt ?? now();
       // The next card is shown at once, so the answer counts from here.
-      return (deps.asked ?? keepsNothing).keep(
+      return (deps.asked ?? keepsNothing).hold(
         "review",
         [shownId, rating, durationMs, at, ...(seen === undefined ? [] : [seen])],
         (kept) => saveReview(kept, shownId, rating, durationMs, at, seen),
       );
     },
 
-    async undoReview(cardId, reviewId) {
-      await repo.append({ type: "CardReviewUndone", lang: await deps.lang(), cardId, reviewId });
-      deps.changed();
-    },
+    undoReview: (cardId, reviewId) => services.keepUndo!(cardId, reviewId)(),
+
+    keepUndo: (cardId, reviewId) =>
+      (deps.asked ?? keepsNothing).hold("undoReview", [cardId, reviewId], async (kept) => {
+        const lang = await deps.lang();
+        const saving = repo.append({ type: "CardReviewUndone", lang, cardId, reviewId });
+        kept.done();
+        await saving;
+        deps.changed();
+      }),
 
     async mediaFile(blobId) {
       const b = await repo.getBlob(blobId);

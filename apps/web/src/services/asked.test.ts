@@ -72,3 +72,14 @@ it("saves when the storage is blocked", async () => {
   expect(await asked.keep("x", [], async () => 1)).toBe(1);
   await asked.again({});
 });
+
+it("keeps a question from the press, also while its work waits its turn", async () => {
+  const storage = memory();
+  const asked = createAsked(storage, "a");
+  const work = vi.fn(async () => 7);
+  const run = asked.hold("x", [1], work);
+  expect(work).not.toHaveBeenCalled();
+  expect(storage.items.size).toBe(1);
+  expect(await run()).toBe(7);
+  expect(storage.items.size).toBe(0);
+});

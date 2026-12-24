@@ -135,3 +135,21 @@ it("the language profile is kept from the moment it is saved", async () => {
   const next = await start(data, d);
   expect((await next.services.languageProfile())!.mode).toBe("connected");
 });
+
+it("presses that wait in a line behind a slow save are there afterwards", async () => {
+  const { data, d, first } = await withCard();
+  const { reviewId } = await first.services.answerReview(11, 3, 900, NOW);
+  // None of them has its turn before the page goes.
+  first.services.keepUndo!(11, reviewId);
+  first.services.keepKnown!("fiets");
+  first.leave();
+  const next = await start(data, d);
+  const types = (await next.repo.events()).map((e) => e.event.type);
+  expect(types.filter((t) => t === "CardReviewUndone")).toHaveLength(1);
+  expect((await next.repo.word("nl", "fiets"))?.state).toBe("known");
+  next.services.keepReview!(11, 3, 900, NOW + 1);
+  next.leave();
+  const last = await start(data, d);
+  expect(await reviews(last.repo)).toHaveLength(2);
+  expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+});
