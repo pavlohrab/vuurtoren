@@ -85,13 +85,23 @@ export function usePlaceSave(
     ps.duringPass = null;
     newestPlace.delete(textId);
   };
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const saveNow = () => {
       const ps = placeSave.current;
       window.clearTimeout(ps.timer);
       ps.run?.();
-    },
-    [],
-  );
+    };
+    // A phone can stop a hidden page without a word; a page that is closed gets `pagehide`.
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") saveNow();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", saveNow);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", saveNow);
+      saveNow();
+    };
+  }, []);
   return { onOpen, savePlaceSoon, onPass, forgetPlace };
 }
