@@ -110,3 +110,15 @@ it("suggests words that are not learned yet", async () => {
   for (const w of await s.suggestedWords())
     expect(["unknown", undefined]).toContain(words.get(w.key));
 });
+
+it("keeps a heading out of the sentence under it", async () => {
+  const s = demo("normal");
+  const words = await s.textWords("t-trein");
+  expect(words.length).toBeGreaterThan(0);
+  for (const w of words) expect(w.sentence).not.toMatch(/\n/);
+});
+
+it("counts its month of AI use from today", async () => {
+  const usage = await demo("normal").aiUsage();
+  expect(usage.month).toBe(new Date().toISOString().slice(0, 7));
+});
