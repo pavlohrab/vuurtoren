@@ -93,6 +93,7 @@ export function SentenceFrameView({
   text,
   marked,
   bindWord,
+  said,
 }: {
   tokens: readonly AnalyzedToken[];
   sent: number;
@@ -102,6 +103,8 @@ export function SentenceFrameView({
   marked?: ReadonlyMap<number, PairColor>;
   /** Tap, Ctrl-click and long press on a word, shared with the sentence above. */
   bindWord?: (i: number) => PickHandlers;
+  /** The English of a colored word, for a screen reader. */
+  said?: (i: number) => string;
 }) {
   // SyntaxDot's parse where the server had it (the words and offsets are the same).
   const tokens = useMemo(() => frameTokens(given), [given]);
@@ -146,6 +149,7 @@ export function SentenceFrameView({
   const wordButton = (i: number) => {
     const bound = bindWord?.(i);
     const c = marked?.get(i);
+    const english = c ? said?.(i) : undefined;
     return (
       <button
         key={i}
@@ -156,6 +160,7 @@ export function SentenceFrameView({
           ? { "data-about": "" }
           : {})}
         {...(c ? { "data-c": c } : {})}
+        {...(english ? { "aria-description": english } : {})}
         aria-pressed={focus?.kind === "word" && focus.i === i}
         {...bound}
         onClick={(e) => {

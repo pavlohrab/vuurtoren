@@ -8,7 +8,14 @@ import { useCallback, useMemo, useState } from "react";
 import { type SentenceGrammar, SentencePanel } from "../ReaderAI.js";
 import { SentenceFrameView } from "../reader/SentenceFrameView.js";
 import { PairedSentence } from "./PairedSentence.js";
-import { type PairMark, pairedDutch, TAB_COLORS, tapPair, usePick } from "./pairMarks.js";
+import {
+  englishOf,
+  type PairMark,
+  pairedDutch,
+  TAB_COLORS,
+  tapPair,
+  usePick,
+} from "./pairMarks.js";
 import "./wordcard.css";
 
 /** The sentence as the reader has it. */
@@ -144,6 +151,7 @@ function InReader({
           text={text}
           marked={colors}
           bindWord={bindWord}
+          said={(i) => englishOf(pairs, i)}
         />
       }
     />

@@ -195,6 +195,11 @@ describe("the Sentence tab in the reader", () => {
       "aria-description",
       "opens",
     );
+    // In Structure too.
+    expect(screen.getAllByRole("button", { name: "doet" }).at(-1)).toHaveAttribute(
+      "aria-description",
+      "opens",
+    );
   });
 
   it("the word of the card is colored with its English, also when the pairs come later", async () => {
@@ -229,6 +234,20 @@ describe("the Sentence tab in the reader", () => {
     // Too far from every word.
     fireEvent.click(english, { clientX: 300, clientY: 9 });
     expect(colours("she")).toEqual(["yellow"]);
+  });
+
+  it("after a long press the next tap beside a word works", () => {
+    showInReader();
+    const she = screen.getByRole("button", { name: "she" });
+    vi.spyOn(screen.getByRole("button", { name: "opens" }), "getClientRects").mockReturnValue([
+      new DOMRect(140, 0, 30, 18),
+    ] as unknown as DOMRectList);
+    fireEvent(she, new MouseEvent("pointerdown", { bubbles: true }));
+    fireEvent.contextMenu(she);
+    const english = document.querySelector('.wc-pairs [lang="en"]')!;
+    fireEvent.pointerDown(english, { clientX: 137, clientY: 24 });
+    fireEvent.click(english, { clientX: 137, clientY: 24 });
+    expect(colours("opens")).toEqual(["yellow"]);
   });
 
   it("a full stop stays on the line of its word", () => {

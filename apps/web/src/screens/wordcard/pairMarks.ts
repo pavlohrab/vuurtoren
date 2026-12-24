@@ -52,6 +52,14 @@ export function tapPair<C extends PairColor>(
   return [...kept, { c, tokens }];
 }
 
+/** The English of a Dutch word, as a screen reader hears it on a colored one. */
+export function englishOf(pairs: SentencePairs | null, i: number): string {
+  return (pairs?.englishTokens ?? [])
+    .filter((_, k) => pairs!.pairs.some((p) => p.nl.includes(i) && p.en.includes(k)))
+    .map((w) => w.text)
+    .join(" ");
+}
+
 /** What a word's button needs to tell a tap from Ctrl-click or a long press. */
 export interface PickHandlers {
   onClick: (e: MouseEvent) => void;
@@ -106,6 +114,11 @@ export function usePick(onPick: (tokens: number[], add: boolean) => void) {
         clear();
         long.current = false;
         done.current = true;
+        // Android sends no click after it: the next finger down, on a word or beside one, is new.
+        window.addEventListener("pointerdown", () => (done.current = false), {
+          once: true,
+          capture: true,
+        });
         onPick(tokens, true);
       },
     }),

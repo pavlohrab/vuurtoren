@@ -5,7 +5,7 @@
  */
 import type { AnalyzedToken, SentencePairs } from "@app/core";
 import { Fragment, type ReactNode } from "react";
-import { type PairMark, pairedDutch, tapNearest, usePick } from "./pairMarks.js";
+import { englishOf, type PairMark, pairedDutch, tapNearest, usePick } from "./pairMarks.js";
 
 /** A word or a mark, and what stands before it: null when it touches the one before. */
 type Piece = { gap: ReactNode; node: ReactNode };
@@ -83,10 +83,7 @@ export function PairedSentence({
         if (t.pos === "PUNCT" || t.pos === "SPACE")
           return { gap, node: <Fragment key={t.i}>{word}</Fragment> };
         const own = pairedDutch(pairs, "nl", t.i);
-        const partner = (pairs?.englishTokens ?? []).filter((_, k) =>
-          pairs!.pairs.some((p) => p.nl.includes(t.i) && p.en.includes(k)),
-        );
-        const said = partner.map((w) => w.text).join(" ");
+        const said = englishOf(pairs, t.i);
         return { gap, node: button(`${t.i}`, word, own.length ? own : [t.i], said) };
       }),
     );
