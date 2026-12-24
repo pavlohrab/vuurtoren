@@ -46,7 +46,7 @@ describe("Server status asks the connection", () => {
     const status = await screen.findByRole("region", { name: "Server status" });
     expect(
       await within(status).findByText(
-        /^On this computer · srv\.example can't be reached · version 3\.1\.4/,
+        /^On this computer, version 3\.1\.4, srv\.example can't be reached/,
       ),
     ).toBeVisible();
     expect(within(status).queryByText(/Not answering yet/)).toBeNull();
@@ -80,7 +80,7 @@ describe("Server status asks the connection", () => {
         </ServicesProvider>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText(/At srv\.example · version 7\.7\.7/)).toBeVisible();
+    expect(await screen.findByText(/At srv\.example, version 7\.7\.7/)).toBeVisible();
     expect(String(paired.mock.calls[0]![0])).toBe("https://srv.example/nlp/health");
     expect(new Headers(paired.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer tok");
   });
@@ -98,7 +98,7 @@ const here = (health: object): LanguageHealth => ({
 describe("Server status says where texts are analysed and what is missing", () => {
   it("the desktop app: on this computer, with the version", async () => {
     show(async () => here({ data: {} }), new QueryClient(), mode("desktop"));
-    expect(await screen.findByText(/^On this computer · version 3\.1\.4/)).toBeVisible();
+    expect(await screen.findByText(/^On this computer, version 3\.1\.4/)).toBeVisible();
   });
 
   it("a reachable synced server: its host, and this computer as the fallback", async () => {
@@ -173,7 +173,7 @@ describe("Server status says where texts are analysed and what is missing", () =
       new QueryClient(),
       mode("desktop"),
     );
-    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    const row = await screen.findByText(/^On this computer, version 3\.1\.4/);
     expect(row.textContent).toContain("installing: dictionary, example sentences");
     expect(row.textContent).toContain("not included: translation model");
     expect(row.textContent).not.toMatch(/syntaxdot|listen/i);
@@ -189,7 +189,7 @@ describe("Server status says where texts are analysed and what is missing", () =
       new QueryClient(),
       mode("desktop"),
     );
-    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    const row = await screen.findByText(/^On this computer, version 3\.1\.4/);
     expect(row.textContent).toContain("available to download: dictionary");
   });
 
@@ -205,7 +205,7 @@ describe("Server status says where texts are analysed and what is missing", () =
       new QueryClient(),
       mode("desktop"),
     );
-    const row = await screen.findByText(/^On this computer · version 3\.1\.4/);
+    const row = await screen.findByText(/^On this computer, version 3\.1\.4/);
     expect(row.textContent).toContain("all data present");
     screen.getByRole("button", { name: "Copy" }).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
@@ -216,12 +216,59 @@ describe("Server status says where texts are analysed and what is missing", () =
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     show(async () => here({ data: {} }), new QueryClient(), mode("desktop"));
-    await screen.findByText(/^On this computer · version 3\.1\.4/);
+    await screen.findByText(/^On this computer, version 3\.1\.4/);
     screen.getByRole("button", { name: "Copy" }).click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
     const text = String((writeText.mock.calls[0] as unknown[])[0]);
     expect(text).toContain("version 3.1.4");
     expect(text).toContain("http://127.0.0.1:9000");
+  });
+});
+
+describe("Server status shows three rows and folds the rest", () => {
+  const server = async (): Promise<LanguageHealth> => ({
+    where: "server",
+    url: "https://srv.example/nlp",
+    health: { version: "1.0.0" },
+    own: { url: "http://127.0.0.1:9000", health: { version: "3.1.4", data: {} } },
+  });
+  const desktop: AppInfo = {
+    data: {
+      ...mode("desktop").data!,
+      admin: { info: async () => ({ sizeBytes: 38_000_000, eventCount: 1234 }) } as never,
+    },
+  };
+
+  it("three rows, and the rest in Technical details", async () => {
+    show(server, new QueryClient(), desktop);
+    const fold = (await screen.findByText("Technical details")).closest("details")!;
+    await screen.findByText(/^On this computer, version 3\.1\.4/);
+    const names = (root: Element) => [...root.querySelectorAll("dt")].map((dt) => dt.textContent);
+    const shown = screen.getByRole("region", { name: "Server status" }).querySelector("dl")!;
+    expect(names(shown)).toEqual(["Vuurtoren", "Your data", "Texts are analyzed"]);
+    expect(fold.contains(shown)).toBe(false);
+    expect(fold.open).toBe(false);
+    await vi.waitFor(() => expect(shown.textContent).toContain("On this computer, 36 MB"));
+    expect(shown.textContent).not.toMatch(/·|events/);
+    expect(shown.textContent).toMatch(/\d+\.\d+\.\d+.*, beta/);
+    expect(names(fold)).toEqual(["This computer's language server", "Anki", "Secure context"]);
+    expect(within(fold).getByRole("button", { name: "Copy", hidden: true })).toBeTruthy();
+  });
+
+  it("Copy still has the address and the versions, and no token or key", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    show(server, new QueryClient(), desktop);
+    await screen.findByText(/^On this computer, version 3\.1\.4/);
+    await screen.findByText("On this computer, 36 MB");
+    screen.getByRole("button", { name: "Copy", hidden: true }).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = String((writeText.mock.calls[0] as unknown[])[0]);
+    expect(text).toContain("Address: http://127.0.0.1:9000");
+    expect(text).toContain("version 3.1.4");
+    expect(text).toMatch(/Vuurtoren: \d+\.\d+\.\d+.*, beta/);
+    expect(text).toContain("Your data: On this computer, 36 MB, 1,234 events");
+    expect(text).not.toMatch(/token|key|bearer/i);
   });
 });
 

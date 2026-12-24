@@ -262,19 +262,15 @@
   padding-top: var(--s-5);
   border-top: 1px solid var(--hairline);
 }
-.server-status-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-}
-.server-status-head h3 {
+.server-status h3 {
   font-size: 15px;
   margin: 0;
 }
 .server-status-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-1);
+  margin-top: var(--s-3);
 }
 .server-status-list {
   margin: var(--s-3) 0 0;
