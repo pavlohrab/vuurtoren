@@ -1,0 +1,299 @@
+/* Round M-d: large text, long Dutch words, targets and the tab bar (review 5, items 1.12, 1.13,
+   1.17, 1.18, 1.19, 1.22, 1.23). Loaded after card.css, so it wins over the rules above it. */
+
+/* ---------- Large text (1.12) ----------
+   No element that holds text has a fixed height or nowrap, except numbers. A button grows with
+   its label; two buttons in a row wrap when they do not fit. */
+.k-btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; text-align: center; line-height: 1.3; }
+.k-btn--lg { height: auto; min-height: 48px; }
+.app--desk .k-btn { height: auto; min-height: 40px; }
+.app--desk .k-btn--lg { min-height: 48px; }
+.k-btn > .sl-old, .daybtn .sl-old { white-space: normal; }
+.ld-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.ld-acts > .k-btn { flex: 1 1 9rem; }
+.ld-acts[data-one] > .k-btn { flex-basis: 100%; }
+.dlg-acts { flex-wrap: wrap; }
+/* The two sort buttons share the row at 320 px too; their labels wrap inside them. */
+.page--stack .ld-acts > .k-btn { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+.chip { height: auto; min-height: 24px; }
+.fchip { height: auto; min-height: 36px; }
+.tabs button { height: auto; min-height: 36px; }
+.field { height: auto; min-height: 44px; }
+.tw-sel { height: auto; min-height: 40px; }
+.field--tall { min-height: 132px; }
+/* Review's rating row is one row of four, or two rows of two when four buttons of 76 px (4.75em at
+   16 px text) do not fit: at 320 px and at large text. Never three and one. */
+.rv-bs { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-bs > .rv-b { flex: 1 1 clamp(0px, (4.75em * 4 + 24px - 100%) * 999, calc(50% - 4px)); min-width: 0; }
+/* A lesson's footer (Check, Continue, Review's grades) never covers the content above it: the
+   body keeps room for the footer's real height, which the prototype writes into --fb-h. */
+.ls-body { padding-bottom: max(220px, calc(var(--fb-h, 0px) + 24px)); }
+/* The week's day letters are text in a 7-column grid under the suns. */
+.wk-d { display: grid; grid-template-columns: repeat(7, 20px); width: 140px; }
+.wk-d > svg { grid-column: 1 / -1; display: block; overflow: visible; }
+.wk-d > i { font: 400 12px/1.2 var(--font-ui); font-style: normal; color: var(--ink-muted); text-align: center; margin-top: 2px; }
+.wk-d > i[data-t] { font-weight: 700; color: var(--ink); }
+
+/* ---------- The tab bar (1.12, 1.18, 1.19) ----------
+   At least 56 px, labels wrap to two lines and are never hidden. Solid --surface, no blur. The
+   current tab: 600 label, a pill of 22% accent, aria-current. The bar's real height is written
+   into --tabbar-h by the prototype, so the page and More sit on it at any text size. */
+.tabbar { height: auto; min-height: 72px; align-items: stretch; background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.nav-link { height: auto; min-height: 56px; }
+.nav-l { max-width: 100%; text-align: center; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+.nav-link[data-active] { font-weight: 600; }
+.nav-link[data-active]::before { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+
+/* ---------- Long Dutch words and titles (1.13) ----------
+   Every Dutch word or title breaks at a hyphen first and anywhere only when it must. The reader's
+   own paragraphs keep the approved reader's look. */
+.app [lang="nl"] { overflow-wrap: anywhere; hyphens: auto; }
+.app .rd p[lang="nl"], .app .rd p [lang="nl"] { overflow-wrap: normal; hyphens: manual; }
+.page-title, .cr-t, .rd h2, .row-t b, .plate-title, .slip-t { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.ph-row > .page-title { flex: 1 1 auto; }
+/* Words rows: the word wraps and the chip stays on the row, top-aligned. */
+.wrow { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.wrow b { min-width: 0; }
+.wrow .chip { align-self: start; margin-top: 2px; }
+.rows[data-select] .wrow { grid-template-columns: 18px minmax(0, 1fr) auto; }
+.wd-row { grid-template-columns: 18px minmax(0, 1fr) 28px 126px; }
+.wd-w { min-width: 0; }
+.tw-h { min-width: 0; }
+.tw-h b { min-width: 0; }
+.tw-h .chip { flex: none; }
+/* A filter chip is at most 200 px; a longer name ends in an ellipsis, and the full name is its title. */
+.fchip { max-width: 200px; min-width: 0; }
+.fchip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip .meta { flex: none; }
+
+/* ---------- Focus (1.17, 2.7) ----------
+   A heading that takes focus on a page change shows no ring. A selected word in the reader keeps
+   the full focus ring. */
+.app :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+.app .rd-w[data-sel]:focus-visible { outline-width: 2px; outline-offset: 3px; }
+
+/* ---------- Small links and targets (1.22) ----------
+   The 13 px small link, chips and boxed cells keep their size and get a 44 px hit area. The whole
+   setting row is the switch's label. */
+.k-link--sm, .rd-note .k-link, .fchip, .tabs button, .sec-h > .row-go { position: relative; }
+.k-link--sm::before, .rd-note .k-link::before, .sec-h > .row-go::before { content: ""; position: absolute; inset: -6px 0; }
+.fchip::before, .tabs button::before { content: ""; position: absolute; inset: -4px 0; }
+label.set { cursor: pointer; }
+label.set > .meta { display: block; }
+.grab--b { display: block; position: relative; padding: 0; border: 0; cursor: pointer; }
+.grab--b::before { content: ""; position: absolute; inset: -20px -60px -16px; }
+
+/* ---------- Contrast (1.23) ----------
+   Text on --surface-2 is --ink. The route map's sea names are at full opacity and 12 px. */
+.tw-bar .set-r .meta, .selbar .meta, .fb .meta { color: var(--ink); }
+.tw-bar .set-r { flex-wrap: nowrap; }
+.m-map .cm-water { opacity: 1; font-size: 12px !important; }
+/* A boxed segment in a setting row is a radio group; its chosen cell looks the same (element 6). */
+.tabs button[aria-checked="true"] { background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--tower); font-weight: 600; }
+/* At large text a row of chart labels and a boxed segment wrap instead of running off (1.12). */
+.charts > *, .chart { min-width: 0; }
+.chart-x { flex-wrap: wrap; }
+.set-r { flex-wrap: wrap; }
+.set-r > b { flex: 1 1 10rem; min-width: 0; }
+.tabs { flex-wrap: wrap; max-width: 100%; }
+.tabs--fill { flex-wrap: nowrap; }
+.tabs--fill button { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+.app--phone .ls-body--low { padding-bottom: max(124px, calc(var(--fb-h, 0px) + 24px)); }
+/* A footer that stays (Check, Review's grades) is pinned to the bottom of the phone and scrolls
+   nothing under it: at large text the page scrolls above it. */
+.app--phone .view > .fb--pin { position: sticky; bottom: 0; margin-top: calc(-1 * var(--fb-h, 0px)); background: var(--bg) !important; }
+/* A Dutch name inside English UI is tagged for the voice and keeps the UI's face (1.15). */
+.app .nl[lang="nl"], .app th[data-nl] { font-family: inherit; }
+
+/* ---------- Review round 2, F-a: the computer ---------- */
+/* The sidebar's foot (V7): one 12 px line with the sync state above Collapse and Ctrl K; no theme. */
+.side-sync { display: block; margin-top: 8px; padding: 10px 10px 2px; border-top: 1px solid var(--hairline); font-size: 12px; line-height: 1.4; color: var(--ink-muted); }
+.side-sync + .side-foot { margin-top: 0; padding-top: 6px; border-top: 0; }
+/* The 56 px column of icons, 700 to 1199 px (element 15). A link keeps its name, shown as a tooltip. */
+.app--desk[data-icons] { grid-template-columns: 56px 1fr; }
+.app--desk[data-icons] .sidebar { align-items: center; padding: 14px 6px; }
+.app--desk[data-icons] .side-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app--desk[data-icons] .sidebar-brand { justify-content: center; padding: 0; }
+.app--desk[data-icons] .side-link { position: relative; justify-content: center; width: 44px; padding: 0; gap: 0; }
+.app--desk[data-icons] .side-badge { position: absolute; top: 7px; right: 9px; width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); }
+.app--desk[data-icons] .side-badge > [aria-hidden] { display: none; }
+.app--desk[data-icons] .side-div { width: 32px; margin: 10px 0; }
+.app--desk[data-icons] .side-sync--ic { display: grid; place-items: center; width: 44px; height: 36px; padding: 0; margin-top: 8px; }
+.app--desk[data-icons] .side-foot { flex-direction: column; padding: 6px 0 0; }
+/* Columns from the space beside the sidebar (V1): the page is the container, so a 56 px or a
+   360 px sidebar gives the same answer as the window. */
+.app--desk .page { container: pg / inline-size; }
+.dk-today { display: block; max-width: 44rem; }
+.app--desk .dk-today .shelf { flex-wrap: wrap; }
+.dk-today > div:last-child > .sec { margin-top: 32px !important; }
+@container pg (min-width: 1080px) {
+  .dk-today { display: grid; grid-template-columns: minmax(0, 44rem) minmax(376px, 1fr); gap: 40px; max-width: none; }
+  .app--desk .dk-today .shelf { flex-wrap: nowrap; }
+  .dk-today > div:last-child > .sec { margin-top: 0 !important; }
+}
+/* Words: one column under 760 px (the card is a sheet), two from 760, three from 1100. */
+.wd-grid { display: block; }
+.wd-card, .wd-wide { display: none; }
+.wd-mid { margin: 4px 0 18px; }
+.wd-mid .chips { flex-wrap: wrap; margin: 0 0 8px; padding: 0; overflow: visible; }
+.wd-go { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+@container pg (min-width: 760px) {
+  .wd-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 0 32px; }
+  .wd-side, .wd-list { grid-column: 1; }
+  .wd-card { display: flex; grid-column: 2; grid-row: 1 / span 2; }
+}
+@container pg (min-width: 1100px) {
+  .wd-grid { grid-template-columns: 250px minmax(400px, 1fr) 372px; }
+  .wd-side { grid-column: 1; grid-row: 1; }
+  .wd-list { grid-column: 2; grid-row: 1; }
+  .wd-card { grid-column: 3; grid-row: 1; }
+  .wd-wide { display: block; }
+  .wd-mid { display: none; }
+  .wd-go { display: block; }
+}
+/* The card's side panel stays in view (V14): sticky at the top, as tall as the window less its top
+   offset; the body scrolls inside and the footer stays pinned with element 8's reserved height. */
+.wd-card { position: sticky; top: 0; align-self: start; flex-direction: column; height: calc(var(--win-h, 900px) - var(--wd-y, 122px)); }
+.wd-card .wc--side { flex: 1 1 auto; min-height: 0; height: auto; }
+.wd-chev { position: relative; display: flex; gap: 6px; }
+.tip { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; padding: 4px 8px; max-width: 280px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop); font: 400 12px/1.4 var(--font-ui); color: var(--ink); white-space: nowrap; }
+/* Review with a mouse (V17): the grades show the keys 1 to 4, not the swipe arrows; no edge round the bar. */
+.rv-b .key { margin-right: 2px; }
+.app--desk .rv-b svg { display: none; }
+.app--desk .fb--pin { border: 0 !important; }
+/* Hyphens only on titles and lone words (V29, C18): a list of words never breaks a word with one. */
+.slip-w[lang="nl"], .slips [lang="nl"], .wd-row [lang="nl"], .wrow [lang="nl"], .tw [lang="nl"] { hyphens: manual; overflow-wrap: break-word; }
+.sidebar-brand .side-l { display: inline-flex; align-items: center; gap: 6px; }
+.wd-card .wc--side .wc-foot { padding-bottom: 24px; }
+
+/* ---------- Review round 2, F-b: Settings ---------- */
+/* A row for one layout only (rule 8): Keys for answers on a computer, Buzz on a phone. */
+.app--phone .only-desk, .app--desk .only-phone { display: none; }
+.row[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.status-dot--off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-muted); }
+.k-link--danger { color: var(--danger) !important; }
+/* How your cards are scheduled: one line per deck, then the day limits. */
+.sched { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 14px; }
+.sched th, .sched td { padding: 6px 8px 6px 0; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--hairline); }
+.sched thead th { font-size: 13px; font-weight: 500; color: var(--ink-muted); }
+.sched tbody th { font-weight: 500; }
+.rdays { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; }
+.rdays > span { display: grid; gap: 4px; }
+.rdays small { font-size: 12px; color: var(--ink-muted); }
+.rdays .tw-sel { display: flex; width: 100% !important; padding: 0 8px; gap: 2px; font-size: 14px; white-space: nowrap; }
+.rdays .tw-sel svg { flex: none; }
+.dev-row { display: flex; align-items: center; justify-content: space-between; }
+/* Send feedback: the picture of the screen, with the link that leaves it out (V25). */
+.fb-shot { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.fb-thumb { width: 64px; height: 64px; flex: none; border: 1px solid var(--line-strong); background: linear-gradient(var(--surface-2) 0 18%, var(--surface) 18% 100%); }
+
+/* ---------- Review round 2, F-c: Add text, the check screen, Library ---------- */
+.ck-tick { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 15px; color: var(--ink); }
+.ck-tick > span { display: grid; gap: 2px; }
+.ck-box { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+.tabs--len { flex-wrap: wrap; }
+/* Check the text (V2): the bar, the page photo, the text column and the word panel. */
+.ck-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 0 0 12px; margin-bottom: 14px; border-bottom: 1px solid var(--hairline); }
+.ck-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ck-why { margin: -6px 0 14px !important; text-align: right; }
+.ck-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.ck-page { position: relative; display: grid; align-content: start; gap: 13px; aspect-ratio: 3 / 4; max-height: 380px; padding: 28px 34px; background: #faf8f3; border: 1px solid var(--line-strong); overflow: hidden; }
+.ck-page i { display: block; height: 7px; background: #c9c6c0; }
+.ck-page .ck-ttl { width: 45%; height: 11px; background: #8f8d89; margin-bottom: 6px; }
+.ck-page .ck-ln--s { width: 60%; }
+.ck-hit { position: absolute; left: 30px; top: 66px; width: 24%; height: 20px; border: 1.5px solid var(--accent); }
+.ck-pager, .ck-nav { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ck-pager { margin-top: 8px; }
+.ck-sh { margin: 0 0 4px; }
+.ck-chip { min-height: 32px; padding: 0 12px; border: 1px solid var(--line-strong); background: transparent; font-size: 13px; }
+.ck-hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.ck-hrow s { font: 400 16px var(--font-reading); color: var(--ink-muted); }
+.ck-lh { margin: 18px 0 4px; font: 600 14px var(--font-ui); }
+.ck-txt { font: 400 18px/1.6 var(--font-reading); color: var(--ink); }
+.ck-txt h3 { margin: 18px 0 6px; font: 600 20px/1.3 var(--font-reading); }
+.ck-txt p { margin: 0 0 10px; }
+.ck-flag { text-decoration: underline dotted var(--learn) 2px; text-underline-offset: 4px; }
+.ck-flag[data-on] { background: var(--learn-soft); }
+.ck-chg { text-decoration: underline solid var(--accent) 2px; text-underline-offset: 4px; }
+.ck-chg[data-on] { background: var(--accent-soft); }
+.ck-out { display: flex; align-items: baseline; gap: 12px; margin: 6px 0 10px; padding: 6px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.ck-out a { margin-left: auto; }
+.ck-panel { position: sticky; bottom: 0; z-index: 3; display: grid; gap: 10px; margin: 0 -16px; padding: 12px 16px 16px; background: var(--bg); border-top: 1px solid var(--line-strong); }
+.ck-crop { height: 64px; background: #faf8f3; border: 1px solid var(--hairline); display: grid; align-items: center; padding: 0 16px; }
+.ck-crop i { display: block; height: 14px; width: 70%; background: #b9b6b0; }
+.ck-ph { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ck-w { display: grid; gap: 2px; }
+.ck-w b { font: 600 20px var(--font-reading); }
+.ck-pa { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-sug { font-family: var(--font-reading); }
+.ck-two { display: grid; gap: 14px; margin-top: 14px; }
+.ck-read { display: grid; gap: 8px; align-content: start; padding: 12px 14px; border: 1px solid var(--line-strong); }
+.ck-read .ck-lh { margin: 0; }
+.ck-read .k-btn { justify-self: start; }
+.app--desk .ck-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 62ch); gap: 32px; align-items: start; }
+.app--desk .ck-img { grid-row: 1 / span 2; }
+.app--desk .ck-page { max-height: none; }
+.app--desk .ck-panel { position: static; grid-column: 2; grid-row: 1; margin: 0; padding: 14px 16px; border: 1px solid var(--line-strong); }
+.app--desk .ck-text { grid-column: 2; grid-row: 2; }
+.app--desk .ck-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Library: the search button at the end of the chips, its tools, the Update card (V9, V10). */
+.lib-find { flex: none; width: 36px !important; height: 36px !important; margin-right: 0 !important; border: 1.5px solid var(--line-strong) !important; }
+.lib-tools { display: grid; gap: 10px; margin: 12px 0 4px; padding: 12px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+.lib-tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.upd { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 12px; margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--line-strong); background: var(--surface); }
+.upd > svg { color: var(--accent); margin-top: 3px; }
+.upd-t { margin: 0; font: 600 16px var(--font-ui); }
+.upd-n { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.upd-a { display: flex; gap: 8px; margin-top: 12px; }
+.ck-txt, .ck-txt [lang="nl"], .ck-hrow [lang="nl"] { hyphens: manual; overflow-wrap: break-word; }
+.ck-acts { margin-left: auto; justify-content: flex-end; }
+.app--phone .ck-page { aspect-ratio: auto; height: 300px; max-height: none; }
+.lib-tools .tabs { justify-self: start; }
+
+/* ---------- Review round 2, F-d: the rest of the phone ---------- */
+.sync-stop { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.tmr { margin: 10px 0 0 !important; }
+.gx { list-style: none; margin: 0; padding: 0; }
+.gx li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
+.gx p { margin: 0; }
+.gx s { color: var(--ink-muted); }
+.ex-hand { margin-left: 12px; white-space: nowrap; }
+.ex-nav { display: flex; justify-content: space-between; margin-top: 14px; }
+.talk-bar { display: flex; align-items: center; gap: 8px; }
+.talk-bar .field { flex: 1; min-width: 0; }
+.talk-send { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: var(--accent); color: var(--accent-ink); }
+
+/* The reader with its bars down (M9, as 0.4.7): "‹ Library" and the title small and quiet at the left, then ⋯ and the bookmark at the right. */
+.rd-left { display: flex; gap: 12px; min-width: 0; align-items: center; }
+.rd-back, .rd-title { color: var(--ink-muted); font-size: 12px; line-height: 1.5; opacity: 0.7; white-space: nowrap; }
+.rd-back { flex: none; text-decoration: none; }
+.rd-title { font-family: var(--font-ui); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rd-float { display: flex; align-items: center; margin-right: -14px; }
+.rd-more { width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--sheet) 70%, transparent); color: var(--ink-muted); }
+.rd-rib { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; }
+.rd-rib svg { transform: translateY(-3px); }
+.rd-rib path { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; }
+/* 44 px to tap for each float, as 0.4.7's ⋯ (44 x 44); the drawn sizes stay. */
+.rd-back, .rd-more, .rd-rib { position: relative; }
+.rd-back::before, .rd-more::before, .rd-rib::before { content: ""; position: absolute; }
+.rd-back::before { inset: -13px -6px; }
+.rd-more::before { inset: -6px -5px; }
+.rd-rib::before { inset: -2px; }
+
+/* Continue is green after a right answer, amber after a wrong one (decision 242). */
+/* After a right answer the panel itself is light green too, as in the app today. A miss stays plain. */
+.fb[data-fb="right"]:not(.fb--still) { background: color-mix(in srgb, var(--success) 14%, var(--surface-2)); border-top-color: color-mix(in srgb, var(--success) 45%, var(--line-strong)); }
+.fb[data-fb="right"] .k-btn--primary { background: var(--success); color: var(--sheet) !important; }
+@media (hover: hover) { .fb[data-fb="right"] .k-btn--primary:hover { background: color-mix(in srgb, var(--success) 88%, var(--ink)); } }
+
+/* The round tick beside "Well done" grows and draws itself, as in the app today (243). */
+.fb-ok { width: 28px; height: 28px; flex: none; }
+.fb-ok circle { fill: var(--success); }
+.fb-ok path { fill: none; stroke: var(--sheet); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; }
+.fb[data-fb="right"] .fb-h { font-size: 19px; color: color-mix(in srgb, var(--success) 80%, var(--ink)); }
+.fb[data-on] .fb-ok circle { transform-origin: 20px 20px; animation: fb-ok-grow 300ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.fb[data-on] .fb-ok path { animation: fb-ok-draw 250ms 200ms ease-out both; }
+@keyframes fb-ok-grow { from { transform: scale(0.6); opacity: 0; } }
+@keyframes fb-ok-draw { from { stroke-dashoffset: 30; } }
+:root[data-rm] .fb-ok circle, :root[data-rm] .fb-ok path { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .fb-ok circle, .fb-ok path { animation: none !important; } }
