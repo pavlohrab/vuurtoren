@@ -18,3 +18,8 @@ export function setReadingFacts(lines: Record<string, unknown> | null): void {
 export function readingFacts(): string | null {
   return facts;
 }
+
+/** Is a text open? Asked without reading anything about it. */
+export function hasReadingFacts(): boolean {
+  return facts !== null;
+}

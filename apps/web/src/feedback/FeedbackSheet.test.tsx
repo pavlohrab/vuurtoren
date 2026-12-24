@@ -35,19 +35,62 @@ function setup(url: string) {
 }
 
 /** Open the sheet on a page, send a message, and give back what left the app. */
-async function sendFrom(url: string) {
+async function sendFrom(url: string, { uncheck }: { uncheck?: string } = {}) {
   vi.stubEnv("VITE_FEEDBACK_KEY", "k");
   localStorage.clear();
   const { sent, user } = setup(url);
   await user.click((await screen.findAllByRole("button", { name: "Send feedback" }))[0]!);
   const panel = await screen.findByRole("dialog", { name: /feedback/i });
-  await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
+  await user.type(within(panel).getByRole("textbox", { name: "What happened?" }), "Hi");
+  if (uncheck) await user.click(within(panel).getByRole("button", { name: uncheck }));
   await user.click(within(panel).getByRole("button", { name: "Send" }));
   await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
-  return { report: JSON.parse(String(sent[0]!.get("report"))) as { screen: string } };
+  return {
+    log: sent[0]!.get("log") as Blob | null,
+    report: JSON.parse(String(sent[0]!.get("report"))) as { screen: string },
+  };
+}
+
+async function openSheet() {
+  vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+  localStorage.clear();
+  URL.createObjectURL = () => "blob:shot";
+  URL.revokeObjectURL = () => undefined;
+  const { user, sent } = setup("/settings?section=data");
+  const section = await screen.findByRole("region", { name: "This app" });
+  await user.click(within(section).getByRole("button", { name: "Send feedback" }));
+  return { user, sent, panel: await screen.findByRole("dialog", { name: /feedback/i }) };
 }
 
 describe("the feedback button", () => {
+  it("without the facts about the text the report has none of them", async () => {
+    setReadingFacts({ text: "t42", page: "1 of 3" });
+    const sent = await sendFrom("/settings?section=data", {
+      uncheck: "Facts about the text you are reading",
+    });
+    setReadingFacts(null);
+    expect((await sent.log?.text()) ?? "").not.toMatch(/Reading|t42/);
+  }, 15_000);
+
+  it("no choice about the text where no text is open", async () => {
+    const { panel } = await openSheet();
+    expect(
+      within(panel).queryByRole("button", { name: "Facts about the text you are reading" }),
+    ).toBeNull();
+  });
+
+  it("says where the message goes, and takes the name under it", async () => {
+    const { panel, user } = await openSheet();
+    expect(
+      within(panel).getByText(
+        "Write what happened, or record it. Your message and a picture of this screen go to Pavlo.",
+      ),
+    ).toBeVisible();
+    await user.type(within(panel).getByRole("textbox", { name: "Your name (optional)" }), "Anna");
+    expect(localStorage.getItem("vuurtoren.feedback.name")).toBe("Anna");
+    expect(await within(panel).findByText("The screen is left out.")).toBeVisible();
+  });
+
   it("a report never holds the address", async () => {
     const { report } = await sendFrom("/words?word=huis");
     expect(JSON.stringify(report)).not.toContain("huis");
@@ -66,9 +109,9 @@ describe("the feedback button", () => {
     const { sent, user } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    const panel = await screen.findByRole("dialog", { name: /feedback/i });
     await user.type(
-      within(panel).getByRole("textbox", { name: "Write to Pavlo" }),
+      within(panel).getByRole("textbox", { name: "What happened?" }),
       "The plural says Verb.",
     );
     await user.click(within(panel).getByRole("button", { name: "Send" }));
@@ -84,8 +127,8 @@ describe("the feedback button", () => {
     localStorage.clear();
     const { sent, user } = setup("/");
     await user.click((await screen.findAllByRole("button", { name: "Send feedback" }))[0]!);
-    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
-    await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
+    const panel = await screen.findByRole("dialog", { name: /feedback/i });
+    await user.type(within(panel).getByRole("textbox", { name: "What happened?" }), "Hi");
     await user.click(within(panel).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
     const mine = JSON.parse(localStorage.getItem("vuurtoren.feedback.mine")!) as {
@@ -100,8 +143,8 @@ describe("the feedback button", () => {
     setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
-    await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Odd marks.");
+    const panel = await screen.findByRole("dialog", { name: /feedback/i });
+    await user.type(within(panel).getByRole("textbox", { name: "What happened?" }), "Odd marks.");
     await user.click(within(panel).getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
     const log = sent[0]!.get("log") as Blob;
@@ -120,7 +163,7 @@ describe("the feedback button", () => {
     );
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    await screen.findByRole("dialog", { name: /Feedback/ });
+    await screen.findByRole("dialog", { name: /feedback/i });
     const panel = () => document.querySelector("[data-feedback-skip][role=dialog], .fb-sheet");
     const close = vi.fn();
     const over = render(
@@ -144,7 +187,7 @@ describe("the feedback button", () => {
     const { user } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    const panel = await screen.findByRole("dialog", { name: /feedback/i });
     await user.click(within(panel).getByRole("button", { name: "Send" }));
     expect(within(panel).getByRole("alert")).toHaveTextContent("Say what went wrong first.");
   });
@@ -154,8 +197,8 @@ describe("the feedback button", () => {
     const { user, sent } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    const panel = await screen.findByRole("dialog", { name: /Feedback/ });
-    const message = within(panel).getByRole("textbox", { name: "Write to Pavlo" });
+    const panel = await screen.findByRole("dialog", { name: /feedback/i });
+    const message = within(panel).getByRole("textbox", { name: "What happened?" });
     expect(message).not.toHaveAccessibleDescription();
     fireEvent.change(message, { target: { value: "a".repeat(7500) } });
     expect(message).toHaveAccessibleDescription("7,500 / 8,000 characters");
@@ -173,10 +216,10 @@ describe("the feedback button", () => {
     const { sent, user } = setup("/settings?section=data");
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
-    let panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    let panel = await screen.findByRole("dialog", { name: /feedback/i });
     expect(within(panel).getByText(/He answers here\./)).toBeVisible();
     await user.type(
-      within(panel).getByRole("textbox", { name: "Write to Pavlo" }),
+      within(panel).getByRole("textbox", { name: "What happened?" }),
       "Tour skips a step",
     );
     await user.click(within(panel).getByRole("button", { name: "Send" }));
@@ -189,21 +232,10 @@ describe("the feedback button", () => {
     );
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull(), { timeout: 6000 });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
-    panel = await screen.findByRole("dialog", { name: /Feedback/ });
+    panel = await screen.findByRole("dialog", { name: /feedback/i });
     const log = within(panel).getByRole("log", { name: "Your messages with Pavlo" });
     expect(log).toHaveTextContent(/Tour skips a step.*Pavlo.*Looking at it today\./s);
   }, 15_000);
-
-  const openSheet = async () => {
-    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
-    localStorage.clear();
-    URL.createObjectURL = () => "blob:shot";
-    URL.revokeObjectURL = () => undefined;
-    const { user, sent } = setup("/settings?section=data");
-    const section = await screen.findByRole("region", { name: "This app" });
-    await user.click(within(section).getByRole("button", { name: "Send feedback" }));
-    return { user, sent, panel: await screen.findByRole("dialog", { name: /feedback/i }) };
-  };
 
   it("the picture can be left out and added again", async () => {
     camera.shot = new Blob(["x"], { type: "image/jpeg" });

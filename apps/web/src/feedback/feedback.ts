@@ -104,10 +104,14 @@ export function newReport(opts: {
   userAgent: string;
   picked?: string | undefined;
   error?: string | undefined;
+  /** False leaves the errors out: they are not even read. */
+  withErrors?: boolean;
 }): Report {
   const name = feedbackName();
-  const errors = recentErrors();
-  if (opts.error && errors[0] !== opts.error) errors.unshift(opts.error.slice(0, 300));
+  const withErrors = opts.withErrors ?? true;
+  const errors = withErrors ? recentErrors() : [];
+  if (withErrors && opts.error && errors[0] !== opts.error)
+    errors.unshift(opts.error.slice(0, 300));
   return {
     id: randomId("r"),
     text: opts.text.trim(),
@@ -129,7 +133,7 @@ const REPLIES = "vuurtoren.feedback.replies";
 const MINE = "vuurtoren.feedback.mine";
 const NAME = "vuurtoren.feedback.name";
 
-/** The name the tester gave (Settings → Data → Feedback), or "". */
+/** The name the tester gave in the feedback sheet, or "". */
 export function feedbackName(): string {
   try {
     return localStorage.getItem(NAME) ?? "";

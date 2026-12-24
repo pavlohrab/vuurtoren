@@ -28,9 +28,10 @@
 .fb-sheet {
   width: 100%;
   max-height: 92dvh;
-  overflow: hidden;
+  overflow-y: auto;
   background: var(--surface);
-  border-radius: 18px 18px 0 0;
+  border-radius: 16px 16px 0 0;
+  border-top: 1px solid var(--line-strong);
   padding: 10px 16px calc(14px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
@@ -55,10 +56,11 @@
   justify-content: space-between;
   align-items: center;
 }
-.fb-to {
-  font: 500 12px var(--font-ui);
+.fb-intro {
+  margin: -4px 0 2px;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--ink-muted);
-  margin-left: 4px;
 }
 .fb-close {
   border: none;
@@ -75,7 +77,7 @@
   bottom: 0;
   z-index: 70;
   width: min(380px, 100vw);
-  overflow: hidden;
+  overflow-y: auto;
   background: var(--surface);
   border-left: 1px solid var(--line);
   padding: 18px;
@@ -83,28 +85,6 @@
   flex-direction: column;
   gap: 12px;
   box-shadow: -10px 0 30px color-mix(in srgb, var(--ink) 12%, transparent);
-}
-
-.fb-seg {
-  display: flex;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  overflow: hidden;
-}
-.fb-seg button {
-  flex: 1;
-  border: none;
-  background: none;
-  padding: 7px 4px;
-  font: 600 12px var(--font-ui);
-  color: var(--ink-muted);
-}
-.fb-seg button[aria-checked="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.fb-seg button:disabled {
-  opacity: 0.5;
 }
 
 .fb-hint {
@@ -124,46 +104,32 @@
 
 .fb-shot-row {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
 }
 .fb-shot {
-  width: 72px;
-  max-height: 128px;
+  width: 64px;
+  height: 64px;
   object-fit: cover;
   object-position: top;
-  border-radius: 8px;
   border: 1px solid var(--line-strong);
   flex: none;
 }
-.fb-pane .fb-shot {
-  width: 120px;
-  max-height: 110px;
-}
-.fb-shot-note {
-  display: grid;
+/* Quiet, and their words start where the text above them does. */
+.fb-shot-tools {
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  font-size: 12px;
-  color: var(--ink-muted);
+  margin-inline-start: -10px;
 }
 
-/* The conversation: it takes the room left and scrolls; the compose row stays under it. */
-.fb-sheet > .fb-thread,
-.fb-pane > .fb-thread {
-  flex: 1 1 auto;
-  min-height: 72px;
-  overflow-y: auto;
-}
+/* The conversation stands under the form. */
 .fb-thread {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 2px;
-  overscroll-behavior: contain;
-}
-.fb-thread--empty {
-  justify-content: flex-end;
-  text-align: center;
 }
 .fb-msg {
   max-width: 85%;
@@ -180,6 +146,11 @@
   font-size: 11px;
   color: var(--ink-muted);
   white-space: normal;
+}
+.fb-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
 }
 .fb-msg--me {
   align-self: flex-end;
@@ -208,43 +179,10 @@
   gap: 3px;
 }
 
-/* The compose row: the screen, the mic, the words, Send. */
-.fb-compose {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-}
-.fb-ic {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: none;
-  background: var(--surface-2);
-  color: var(--ink-muted);
-  display: grid;
-  place-items: center;
-  flex: none;
-  cursor: pointer;
-}
-.fb-ic.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.fb-ic--send {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
 .fb-text {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 18px;
-  background: var(--bg);
-  color: var(--ink);
-  font: 14px/1.4 var(--font-ui);
-  padding: 8px 12px;
+  min-height: 108px;
+  max-height: 220px;
   resize: none;
-  max-height: 140px;
 }
 
 .fb-text-count {
@@ -260,11 +198,16 @@
   gap: 10px;
   min-width: 0;
 }
-.fb-mic {
-  background: var(--accent-soft);
-  color: var(--accent);
+.fb-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.fb-mic.on {
+.fb-acts > .k-btn {
+  flex: 1 1 9rem;
+}
+.fb-mic.k-btn.on {
+  border-color: var(--danger);
   background: var(--danger);
   color: var(--accent-ink);
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger) 22%, transparent);
@@ -293,7 +236,13 @@
 .fb-chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+.fb-fact {
+  font: 500 12px/1.4 var(--font-ui);
+  color: var(--ink-muted);
+  margin-inline-end: 6px;
 }
 .fb-chip {
   font: 500 12px/1 var(--font-ui);
