@@ -137,6 +137,9 @@ export function waitForTour(): void {
   if (readLocal(STATE) !== "done") writeLocal(STATE, "pending");
 }
 
+/** The end of the first visit asked for the tour on this device, whatever became of it. */
+export const tourWasAsked = (): boolean => readLocal(STATE) !== null;
+
 /** Show the tour now. */
 export function startTour(): void {
   writeLocal(STATE, "pending");

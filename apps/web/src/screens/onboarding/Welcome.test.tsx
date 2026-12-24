@@ -926,6 +926,27 @@ describe("the first visit in its new order", () => {
     expect(document.querySelector(".tour-card")).toBeNull();
     expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
     expect(localStorage.getItem("vuurtoren.onboarding")).toBeNull();
+    // Today takes the place of the first visit: Back does not open it again.
+    expect(s.history.canGoBack()).toBe(false);
+  });
+
+  it("with the visit behind you its address opens Today, and the level stays", async () => {
+    // Open Today left it.
+    localStorage.setItem("vuurtoren.tour", "done");
+    localStorage.setItem("vuurtoren.startLevel", "A2");
+    const native = defaultProfile("nl", [], "native");
+    const { history } = setup({ languageProfile: async () => native }, "/welcome");
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    expect(history.location.pathname).toBe("/");
+    expect(localStorage.getItem("vuurtoren.startLevel")).toBe("A2");
+  });
+
+  it("opens for someone whose decks are not chosen yet", async () => {
+    localStorage.setItem("vuurtoren.tour", "done");
+    const none = defaultProfile("nl", [], "connected");
+    const { history } = setup({ languageProfile: async () => none }, "/welcome");
+    expect(await screen.findByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
+    expect(history.location.pathname).toBe("/welcome");
   });
 });
 
