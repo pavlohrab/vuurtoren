@@ -11,6 +11,7 @@ import type { AnkiStatus } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { runAnkiSync, useAnkiSync } from "../../shell/ankiSync.js";
 import { relativeTime } from "../../format.js";
+import { useListCounts } from "../words/useWordRows.js";
 import { NoDecksHelp } from "../onboarding/NoDecksHelp.js";
 
 /** Advice for each state that is not "connected" (also used by onboarding). */
@@ -85,6 +86,8 @@ export function AnkiConnection() {
     retry: false,
   });
   const summary = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
+  // Counted as Words and Progress count them: a word can be known by its answers too.
+  const words = useListCounts();
   const connect = useMutation({
     mutationFn: () => services.connectAnki(),
     onSuccess: (r) => {
@@ -127,9 +130,9 @@ export function AnkiConnection() {
           </Button>
         )}
       </div>
-      <p className="k-hint">
+      <p className="k-hint" style={s?.lastSync && !words ? { visibility: "hidden" } : undefined}>
         {s?.lastSync
-          ? `Last synced ${relativeTime(s.lastSync)}: ${s.known.toLocaleString("en")} known, ${s.learning.toLocaleString("en")} learning.`
+          ? `Last synced ${relativeTime(s.lastSync)}: ${(words?.known ?? 0).toLocaleString("en")} known, ${(words?.learning ?? 0).toLocaleString("en")} learning.`
           : "Not synced yet. Sync to read which words you know."}
       </p>
       <button
@@ -167,10 +170,10 @@ export function AnkiConnection() {
           settingsLink={false}
           onRetry={() => sync.mutate()}
         />
-      ) : sync.isSuccess ? (
+      ) : sync.isSuccess && words ? (
         <p role="status" style={{ margin: 0 }}>
-          Synced. {sync.data.known.toLocaleString("en")} words known,{" "}
-          {sync.data.learning.toLocaleString("en")} in progress, about{" "}
+          Synced. {words.known.toLocaleString("en")} words known,{" "}
+          {words.learning.toLocaleString("en")} in progress, about{" "}
           {sync.data.vocabEstimate.toLocaleString("en")} in your vocabulary.
         </p>
       ) : null}

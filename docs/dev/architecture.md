@@ -58,7 +58,7 @@ src/
   start.ts            the page's script: loads main.tsx when the loading screen has drawn its lines
   main.tsx            boot: demo / desktop app / browser -> AppServices
   router.tsx          routes (lazy screens)
-  shell/              app shell, PageHeader, degraded indicator, start screens, auto sync
+  shell/              app shell, degraded indicator, start screens, auto sync
   screens/            one folder per area where it has several files:
     courses/ exam/ grammar/ import/ intro/ lesson/ library/ ocr/ onboarding/ practice/
     progress/ reader/ review/ route/ settings/ today/ wordcard/ words/

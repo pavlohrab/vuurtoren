@@ -413,6 +413,36 @@ describe("sync engine, when things go wrong", () => {
     expect(await syncOnce(b, store, key, { deviceName: "Phone" })).toMatchObject({ received: 5 });
   });
 
+  it("an error of the place while tidying up is passed on, unless it may not remove there", async () => {
+    const store = memoryStore();
+    const a = await device("aaaaaaaaaaaa", T0);
+    const { key } = await openVault(store, PASS, true, LIGHT_ARGON2);
+    const run = async (over: Partial<SyncStore>) => {
+      for (let i = 0; i < 4; i++) {
+        await a.append({ type: "WordStateSet", lang: "nl", key: `w${i}`, state: "known" });
+        await syncOnce(a, { ...store, ...over }, key, {
+          deviceName: "Laptop",
+          testLimits: { foldAfter: 2 },
+        });
+      }
+    };
+    const refuse = (mark: object) => () => Promise.reject(Object.assign(new Error("No."), mark));
+    let asked = 0;
+    await run({ remove: () => (asked++, refuse({ forbidden: true })()) });
+    // The first refusal ends the removing, at each of the two times it tidied.
+    expect(asked).toBeLessThanOrEqual(2);
+    expect(asked).toBeGreaterThan(0);
+    await expect(run({ remove: refuse({}) })).rejects.toThrow("No.");
+    await expect(run({ remove: refuse({ refused: true }) })).rejects.toThrow("No.");
+    // A place that lets nothing be written says so too.
+    await expect(
+      run({
+        put: (p, bytes) =>
+          p.endsWith(".base.kev") ? refuse({ forbidden: true })() : store.put(p, bytes),
+      }),
+    ).rejects.toThrow("No.");
+  });
+
   it("folds only what is new; a device that keeps up never downloads a folded part", async () => {
     const base = memoryStore();
     const { store, calls } = counted(base);

@@ -1,5 +1,5 @@
 /** What a person loses by restoring a backup, asked before anything is written. */
-export type RestoreSync = "none" | "keeps" | "later" | "code";
+export type RestoreSync = "none" | "keeps" | "may" | "code";
 
 const DEVICES = {
   phone: { on: "on this phone", it: "this phone" },
@@ -11,9 +11,12 @@ const DEVICES = {
 const connectAgain = (it: string): string =>
   `After the restore, ${it} stops syncing until you connect it again.`;
 
-/** The device that started the sync on a server: it goes on at first. */
+/**
+ * A device on a server that may have joined, and then it stops, or may have started the sync with
+ * 0.4.10 or older, and then it goes on: those versions did not keep which.
+ */
 const mayStop = (it: string): string =>
-  `After the restore, ${it} may stop syncing after a while. If it stops, connect it again.`;
+  `After the restore, ${it} may stop syncing. If it stops, connect it again.`;
 
 export function restoreText(
   p: { made: Date; device: keyof typeof DEVICES; sync: RestoreSync },
@@ -31,6 +34,6 @@ export function restoreText(
   const keep = "Your other devices keep what they have";
   const lost = `Changes ${on} that were not synced yet are lost.`;
   if (p.sync === "code") return `${from} ${keep}. ${lost} ${connectAgain(it)}`;
-  const back = `${from} ${keep}, and it syncs back to ${it}. ${lost}`;
-  return p.sync === "later" ? `${back} ${mayStop(it)}` : back;
+  if (p.sync === "may") return `${from} ${keep}. ${lost} ${mayStop(it)}`;
+  return `${from} ${keep}, and it syncs back to ${it}. ${lost}`;
 }

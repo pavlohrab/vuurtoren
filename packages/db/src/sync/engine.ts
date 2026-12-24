@@ -1336,7 +1336,12 @@ async function foldOwn(
   const me = repo.deviceId;
   const dir = deviceDir(me);
   const own = segments(await store.list(dir));
-  const small = own.filter((s) => !s.base && (!state.sent || s.lastId <= state.sent));
+  const bases = own.filter((s) => s.base);
+  const folded = bases[bases.length - 1]?.lastId ?? "";
+  // Files already in a part can still stand here, where the place let none be removed.
+  const small = own.filter(
+    (s) => !s.base && s.lastId > folded && (!state.sent || s.lastId <= state.sent),
+  );
   if (small.length <= opts.foldAfter) return;
   // The newest half stays: a device that keeps up reads those, never a folded part.
   const upTo = small[small.length - 1 - Math.floor(opts.foldAfter / 2)]!.lastId;
@@ -1344,9 +1349,8 @@ async function foldOwn(
   const c = await repo.compact();
   const compacted = (state.compacted ?? 0) + c.removed + c.emptied;
   const folds = state.folds ?? 0;
-  const bases = own.filter((s) => s.base);
   const all = bases.length === 0 || (compacted > 0 && folds % REFOLD_EVERY === 0);
-  const from = all ? "" : bases[bases.length - 1]!.lastId;
+  const from = all ? "" : folded;
   const bounds = [...new Set(own.map((s) => s.lastId))].filter((id) => id > from && id <= upTo);
   const end = bounds[bounds.length - 1];
   if (!end) return;
@@ -1397,10 +1401,16 @@ async function foldOwn(
   last = end;
   await flush();
   // Then the files the parts replace (a part never replaces the parts before it, unless all
-  // were folded again).
+  // were folded again). After a restore this device has a new folder, and a server lets the
+  // device that started the sync write there but remove nothing: then they all stay.
   for (const s of own) {
     if (written.has(s.name) || s.lastId > end || (s.base && !all)) continue;
-    await store.remove(`${dir}/${s.name}`);
+    try {
+      await store.remove(`${dir}/${s.name}`);
+    } catch (err) {
+      if (!isForbidden(err)) throw err;
+      break;
+    }
   }
   state.folds = folds + 1;
   state.compacted = all ? 0 : compacted;

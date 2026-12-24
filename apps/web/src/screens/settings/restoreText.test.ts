@@ -42,18 +42,18 @@ describe("restoreText", () => {
     ],
     [
       "phone",
-      "later",
-      "Your other devices keep what they have, and it syncs back to this phone. Changes on this phone that were not synced yet are lost. After the restore, this phone may stop syncing after a while. If it stops, connect it again.",
+      "may",
+      "Your other devices keep what they have. Changes on this phone that were not synced yet are lost. After the restore, this phone may stop syncing. If it stops, connect it again.",
     ],
     [
       "computer",
-      "later",
-      "Your other devices keep what they have, and it syncs back to this computer. Changes on this computer that were not synced yet are lost. After the restore, this computer may stop syncing after a while. If it stops, connect it again.",
+      "may",
+      "Your other devices keep what they have. Changes on this computer that were not synced yet are lost. After the restore, this computer may stop syncing. If it stops, connect it again.",
     ],
     [
       "browser",
-      "later",
-      "Your other devices keep what they have, and it syncs back to this browser. Changes in this browser that were not synced yet are lost. After the restore, this browser may stop syncing after a while. If it stops, connect it again.",
+      "may",
+      "Your other devices keep what they have. Changes in this browser that were not synced yet are lost. After the restore, this browser may stop syncing. If it stops, connect it again.",
     ],
   ] as const)("%s, sync %s", (device, sync, rest) => {
     expect(restoreText({ made, device, sync }, now)).toBe(FROM + rest);

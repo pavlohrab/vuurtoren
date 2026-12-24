@@ -115,11 +115,29 @@ describe("Settings → Data: backups", () => {
 
   it.each([
     [{ kind: "server", label: "x" }, false, "it syncs back to this phone"],
-    [{ kind: "server", label: "x", code: true }, false, "until you connect it again"],
-    [{ kind: "server", label: "x", syncToken: true }, false, "until you connect it again"],
-    // A server lets the device that started the sync go on for a while. A computer does not.
-    [{ kind: "server", label: "x", code: true }, true, "may stop syncing after a while"],
-    [{ kind: "server", label: "x", syncToken: true }, true, "may stop syncing after a while"],
+    // It joined, or it started the sync with 0.4.10 or older, which did not keep that.
+    [
+      { kind: "server", label: "x", code: true },
+      undefined,
+      "After the restore, this phone may stop syncing. If it stops, connect it again.",
+    ],
+    [
+      { kind: "server", label: "x", syncToken: true },
+      undefined,
+      "After the restore, this phone may stop syncing. If it stops, connect it again.",
+    ],
+    // A server lets the device that started the sync go on. A computer does not.
+    [
+      { kind: "server", label: "x", code: true },
+      true,
+      "and it syncs back to this phone. Changes on this phone that were not synced yet are lost.CancelReplace",
+    ],
+    [{ kind: "server", label: "x", syncToken: true }, true, "it syncs back to this phone"],
+    [
+      { kind: "server", label: "x", code: true, computer: true },
+      undefined,
+      "until you connect it again",
+    ],
     [{ kind: "server", label: "x" }, true, "it syncs back to this phone"],
     [
       { kind: "server", label: "x", code: true, computer: true },
