@@ -11,16 +11,14 @@ import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
 import { useStoppedSync } from "../../shell/DegradedIndicator.js";
 import { useHadNoList } from "../today/useHadNoList.js";
-import { currentLevel } from "./levels.js";
 import { useListName } from "./useListName.js";
 import { useViewCounts } from "./useWordRows.js";
 import { WordChips, WordFilters, WordViews } from "./WordFilters.js";
-import { CheckLevel, WordLevels, WordTexts } from "./WordLevels.js";
+import { CheckLevel, useCardsSearch, WordLevels, WordTexts } from "./WordLevels.js";
 import { WordList } from "./WordList.js";
 import { WordMenu } from "./WordMenu.js";
 import { useToSort } from "./wordPiles.js";
 import { type Columns, WordsColumns } from "./WordsColumns.js";
-import { useLevelProgress } from "./WordsRoom.js";
 import { readColumns, type WordRow, type WordsSearch } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
 import "./wordsPage.css";
@@ -331,8 +329,7 @@ function Waiting() {
 
 /** The page of a person without words: one sentence and one button. */
 function NoWords({ stopped }: { stopped: Stop }) {
-  const progress = useLevelProgress();
-  const level = progress.data ? currentLevel(progress.data) : null;
+  const cards = useCardsSearch();
   return (
     <div className="page wp wp-none" data-look="0.5">
       <PageHead title="Words" />
@@ -340,7 +337,7 @@ function NoWords({ stopped }: { stopped: Stop }) {
       <p className="wp-lone">{EMPTY}</p>
       <Link
         to="/words/sort"
-        search={level ? { pile: `level:${level.level}` } : {}}
+        search={cards}
         className="k-btn k-btn--primary"
       >
         Check your level

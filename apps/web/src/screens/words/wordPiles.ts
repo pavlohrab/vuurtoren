@@ -34,6 +34,9 @@ const PILE = /^(reading|learning|new|level:([1-9]|10)|stop:(A1|A2|B1|B2))$/;
 export const parsePile = (raw: string | undefined): Pile | undefined =>
   raw && PILE.test(raw) ? (raw as Pile) : undefined;
 
+/** In the address in place of a pile: the band that the learner is working on (Check your level). */
+export const OWN_LEVEL = "level";
+
 /** The set of cards for a view of the list: its level, else its words. */
 export function pileOfView({ state, level }: { state?: string; level?: string }): Pile | undefined {
   if (level && /^\d+$/.test(level)) return `level:${Number(level)}`;

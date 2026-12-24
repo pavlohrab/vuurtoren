@@ -167,7 +167,7 @@ const oldWordsRoute = createRoute({
     });
   },
 });
-/** /words/sort?pile=stop:A2|level:3|reading|learning|new&word=<key>: Sort new words. */
+/** /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words. */
 const sortRoute = searchScreen(
   "/words/sort",
   () => import("./screens/words/SortWords.js"),

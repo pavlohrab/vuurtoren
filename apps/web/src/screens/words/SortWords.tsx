@@ -18,7 +18,7 @@ import { PracticeStepLine } from "../PracticeLadder.js";
 import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { useWordActions } from "../useWordActions.js";
 import { askForSearch } from "./searchAsked.js";
-import { parsePile } from "./wordPiles.js";
+import { OWN_LEVEL, parsePile } from "./wordPiles.js";
 import { WordStack } from "./WordStack.js";
 import "./sortWords.css";
 
@@ -63,6 +63,7 @@ export function SortWords() {
       />
       <WordStack
         initialChoice={parsePile(pile)}
+        ownLevel={pile === OWN_LEVEL}
         onChoose={(chosen) => go({ pile: chosen })}
         onOpen={open}
       />

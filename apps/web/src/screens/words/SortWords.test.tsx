@@ -129,6 +129,34 @@ describe("Sort new words, the page", () => {
     expect(screen.getAllByRole("radio")[0]).toHaveTextContent(/^(A1|A2|B1|B2)$/);
   });
 
+  it("Check your level opens a level, also when the link is taken before the levels are read", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    // Words in Anki have no goal, so the cards open on the words met while reading by themselves.
+    const services = { ...createMockServices({ latencyMs: 0 }) };
+    const rungs = services.wordRungs.bind(services);
+    let read = () => {};
+    const held = new Promise<void>((done) => (read = done));
+    services.wordRungs = async () => {
+      await held;
+      return rungs();
+    };
+    const { user } = open("/words", services);
+    await user.click(await screen.findByRole("link", { name: /^Check your level/ }));
+    await screen.findByRole("radiogroup", { name: "Which words" });
+    await screen.findByRole("radio", { name: /^A1 1 to 500$/ });
+    expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
+    read();
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { checked: true })).toHaveTextContent(/ to /),
+    );
+    vi.unstubAllGlobals();
+  });
+
   it("the count goes on past 200", async () => {
     const { user } = open("/words/sort?pile=stop:A2");
     await card();

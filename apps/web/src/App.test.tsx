@@ -68,7 +68,8 @@ describe("App with mock services", () => {
     renderApp("/read/t-utrecht");
     const word = await screen.findByText("zus");
     await userEvent.click(word);
-    expect(await screen.findByText("In review · due in 41 days")).toBeInTheDocument();
+    const state = await screen.findByText("Known", { selector: ".k-card-word" });
+    expect(state.parentElement).toHaveTextContent("Known, due in 41 days");
     expect(screen.getByText("sister")).toBeInTheDocument();
   });
 

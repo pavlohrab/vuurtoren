@@ -9,6 +9,7 @@ import { type FunctionComponent, type ReactNode, useId, useState } from "react";
 import { RowLink } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { type LevelProgress, bandName, currentLevel, parseLevel } from "./levels.js";
+import { OWN_LEVEL } from "./wordPiles.js";
 import type { WordsPageProps } from "./WordsPage.js";
 import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
 import "./wordLevels.css";
@@ -76,11 +77,14 @@ function Part({
   );
 }
 
-/** The level that the learner is working on, as the cards are asked for it. */
-function useCardsSearch(): Record<string, string> {
+/**
+ * The level that the learner is working on, as the cards are asked for it. Before the levels are
+ * read the cards find it themselves.
+ */
+export function useCardsSearch(): Record<string, string> {
   const progress = useLevelProgress().data;
   const current = progress ? currentLevel(progress) : null;
-  return current ? { pile: `level:${current.level}` } : {};
+  return { pile: current ? `level:${current.level}` : OWN_LEVEL };
 }
 
 export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, check }) => {

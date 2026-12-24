@@ -47,7 +47,7 @@ import { errorText } from "../../services/errors.js";
 import type { InspectorEntry } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { bandName, levelOf } from "./levels.js";
+import { bandName, currentLevel, levelOf } from "./levels.js";
 import {
   type SavedAnswer,
   type StackAnswer,
@@ -56,7 +56,7 @@ import {
   takeBack,
 } from "./sortAnswers.js";
 import { type Pile, type StackCard, loadPile } from "./wordPiles.js";
-import { ALL_WORDS, loadStarterIndex, useCurrentLevel } from "./WordsRoom.js";
+import { ALL_WORDS, loadStarterIndex, useLevelProgress } from "./WordsRoom.js";
 import "./wordStack.css";
 
 export { saveAnswer };
@@ -107,11 +107,14 @@ const entryOf = (card: StackCard, word: InspectorEntry): InspectorEntry =>
 
 export function WordStack({
   initialChoice,
+  ownLevel = false,
   onChoose,
   onOpen,
 }: {
   /** The set to open on; without it, as below. */
   initialChoice?: Pile | undefined;
+  /** Without a set to open on: the band that the learner is working on. */
+  ownLevel?: boolean;
   /** A chip was taken: the address follows. */
   onChoose: (pile: Pile) => void;
   /** Show a word's details in the word sheet. */
@@ -126,7 +129,8 @@ export function WordStack({
   // Opens on the set asked for; else on the words to sort that Words counts. With words in Anki
   // there is no such set: the words met while reading, and with none yet, the current band.
   const [picked, setChoice] = useState<Pile | null>(initialChoice ?? null);
-  const current = useCurrentLevel();
+  const levels = useLevelProgress();
+  const current = levels.data ? currentLevel(levels.data) : null;
   const goal = useQuery({ queryKey: ["words", "goal"], queryFn: () => services.wordsGoal() });
   const stop = goal.data?.stop;
   /** Keys answered in this visit (saved or waiting), so they leave the stack at once. */
@@ -159,7 +163,10 @@ export function WordStack({
   });
   const [opened, setOpened] = useState<Pile | null>(null);
   if (picked === null && opened === null) {
-    if (stop) setOpened(`stop:${stop}`);
+    if (ownLevel && current) setOpened(`level:${current.level}`);
+    else if (ownLevel && levels.isPending && !levels.isError) {
+      // The levels are still read.
+    } else if (stop) setOpened(`stop:${stop}`);
     else if (noGoal && reading.data) {
       if (reading.data.cards.length > 0) setOpened("reading");
       else if (current) setOpened(`level:${current.level}`);
