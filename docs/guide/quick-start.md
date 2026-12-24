@@ -16,4 +16,4 @@ When you're ready, you can [add your own text](reading.md#add-a-text), [review y
 cards](words.md#the-daily-review), or [connect your phone](../phones.md#connect-it-to-your-computer).
 
 If something breaks, tell me through **Send feedback** in the sidebar on a computer or
-**More → Feedback** on your phone. I reply in the same place.
+**Settings → This app → Send feedback** on your phone. I reply in the same place.
