@@ -37,8 +37,8 @@ export function tabOf(pathname: string, from?: unknown): Tab | null {
   if (/^\/(library|import|read)(\/|$)/.test(pathname)) return "library";
   if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
   if (/^\/(practice|lesson)(\/|$)/.test(pathname)) return "practice";
-  // Progress opens from Today, and from Practice and More too.
-  if (pathname === "/progress")
-    return from === "practice" ? "practice" : from === "more" ? "more" : "today";
+  // Progress opens from Today and Words; the More sheet keeps its own place. An old address may
+  // still say from=practice, which is Today too.
+  if (pathname === "/progress") return from === "more" ? "more" : "today";
   return /^\/(grammar|exam|courses|talk|settings)(\/|$)/.test(pathname) ? "more" : null;
 }

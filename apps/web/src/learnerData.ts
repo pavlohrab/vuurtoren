@@ -22,6 +22,9 @@ const READERS: ReadonlySet<unknown> = new Set([
   "texts",
   "suggested-words",
   "route",
+  "wordSkills",
+  "wordRungs",
+  "grammarScores",
 ]);
 /** Those of grammar that go by answers. The others ask the server and go by texts. */
 const GRAMMAR: ReadonlySet<unknown> = new Set(["scores", "practised"]);

@@ -769,12 +769,12 @@ test("I11: Progress numbers do not roll when the page opens (1440)", async ({ pa
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
   await page.goto("/progress?demo");
-  const stat = page.locator(".stat-value .k-count").first();
+  const stat = page.locator(".progress .k-count").first();
   await expect(stat).toBeVisible({ timeout: 20000 });
   await page.waitForLoadState("networkidle");
   const rolling = await page.evaluate(
     () =>
-      [...document.querySelectorAll(".stat-value number-flow-react")].flatMap(
+      [...document.querySelectorAll(".progress number-flow-react")].flatMap(
         (el) => el.shadowRoot?.getAnimations() ?? [],
       ).length,
   );

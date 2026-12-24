@@ -86,7 +86,7 @@ describe("Back", () => {
     ["/review?from=today", "/"],
     ["/practice?from=today", "/"],
     ["/progress", "/"],
-    ["/progress?from=practice", "/practice"],
+    ["/progress?from=practice", "/"],
     ["/practice?words=huis&from=read", "/library"],
     ["/practice?words=huis&from=library", "/library"],
     ["/review?from=read", "/library"],

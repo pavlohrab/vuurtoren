@@ -132,8 +132,8 @@ export function levelUp(
     return { to: sub ? `/grammar/${id}` : "/grammar" };
   }
   if (area === "exam" && id) return { to: "/exam" };
-  // Progress opened from Practice goes back there, else to Today.
-  if (area === "progress") return { to: search.from === "practice" ? "/practice" : "/" };
+  // Progress leads back to Today, as its own back link does.
+  if (area === "progress") return { to: "/" };
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };

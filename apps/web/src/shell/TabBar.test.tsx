@@ -65,7 +65,7 @@ describe("the phone's tab bar", () => {
     ["/words", "Words"],
     ["/practice", "Practice"],
     ["/progress", "Today"],
-    ["/progress?from=practice", "Practice"],
+    ["/progress?from=practice", "Today"],
   ])("names the open tab on %s", async (url, name) => {
     phone();
     renderApp(url, demo({ day: "done" }));

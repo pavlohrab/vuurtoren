@@ -1,0 +1,32 @@
+/* Progress: the page. A phone has one column; a computer has the mock's two, of 532 px, with the
+   days at the top of the right one. */
+.progress {
+  max-width: 704px;
+}
+.progress .k-section {
+  margin: 32px 0 0;
+}
+.progress-added {
+  margin-top: 22px;
+}
+.progress-added:empty {
+  display: none;
+}
+:root :where(.shell[data-frame="computer"]) .progress {
+  container: progress / inline-size;
+  max-width: 1200px;
+  margin-left: max(0px, (100% - 1200px) / 2);
+  padding: 36px 40px 48px;
+}
+@container progress (min-width: 720px) {
+  .progress-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 532px));
+    column-gap: 56px;
+    align-items: start;
+  }
+  .progress-col > :first-child,
+  .progress-col > :first-child > .k-section {
+    margin-top: 0;
+  }
+}

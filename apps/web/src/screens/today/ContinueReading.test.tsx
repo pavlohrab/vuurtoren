@@ -7,7 +7,6 @@ import { createMockServices } from "../../services/mock.js";
 import type { AppServices, TextListItem } from "../../services/types.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { demo, renderApp } from "./testKit.js";
-import { libraryCoverage } from "../Progress.js";
 import { shelfRows } from "../library/shelving.js";
 import { nextStory, storyToStart } from "../../services/stories.js";
 import { pagesOf, pickContinue, readingNow, readingState } from "../../textPages.js";
@@ -83,7 +82,7 @@ describe("Today helpers", () => {
     expect(shelf?.texts.map((t) => t.id)).toEqual(["part"]);
   });
 
-  it("counts pages from the reading plan and weights library coverage by length", () => {
+  it("counts pages from the reading plan", () => {
     expect(pagesOf({ wordCount: 320, lastSegment: 1, pages: 5 })).toEqual({
       pages: 5,
       page: 2,
@@ -94,14 +93,6 @@ describe("Today helpers", () => {
     expect(readingState({ wordCount: 320, lastSegment: 5, pages: 5, legacySegment: 5 }).kind).toBe(
       "done",
     );
-    expect(
-      libraryCoverage([
-        text({ wordCount: 100, coverage: 1 }),
-        text({ wordCount: 300, coverage: 0.8 }),
-        text({ coverage: null }),
-      ]),
-    ).toBeCloseTo(0.85);
-    expect(libraryCoverage([text({ coverage: null })])).toBeNull();
   });
 });
 

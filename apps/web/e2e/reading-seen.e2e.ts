@@ -147,14 +147,17 @@ async function endCard(page: Page): Promise<void> {
 }
 
 /**
- * Pages read on Progress, once its count has stopped moving. A new learner with nothing done is
- * on day one: Progress shows one line instead of the week, and only when no day has a page read.
+ * Pages read this week on Progress, once the count has stopped moving: the last row of the table
+ * of "Reading per week". A new learner with nothing done is on day one, which has no table, and
+ * only when no day has a page read.
  */
 async function pagesRead(page: Page): Promise<number> {
   await page.goto("/progress");
-  const stat = page.locator(".stat", { hasText: "Pages read" }).locator(".stat-value");
-  const dayOne = page.getByText("Your weeks show here after your first lesson.");
-  await expect(stat.or(dayOne)).toBeVisible();
+  const stat = page
+    .getByRole("table", { name: "Reading per week" })
+    .locator("tbody tr:last-child td:last-child");
+  const dayOne = page.getByText("Your first week shows here as you study.").first();
+  await expect(stat.or(dayOne).first()).toBeAttached();
   if (await dayOne.isVisible()) return 0;
   let last = "";
   await expect

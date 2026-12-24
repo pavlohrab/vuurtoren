@@ -13,7 +13,14 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty, updateStaircase, withReadPrefix, wordsHere } from "@app/core";
+import {
+  mondayFirst,
+  studyDayStart,
+  textDifficulty,
+  updateStaircase,
+  withReadPrefix,
+  wordsHere,
+} from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -35,6 +42,7 @@ import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
 import { type MockDay, createMockToday, dayFromAddress } from "./mockToday.js";
 import { createMockRoute } from "./mockRoute.js";
+import { practicableTopics } from "./grammarLevels.js";
 import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
@@ -228,6 +236,17 @@ const HEADING_TEXTS: { id: string; title: string; content: string; outline?: Out
       "Op het strand\n\nWe gaan vandaag met de hele familie naar het strand bij Zandvoort. Het water is nog koud, maar de zon schijnt.\n\nIn de middag eten we patat en kijken we naar de golven.",
   },
 ];
+
+/**
+ * The mock's eleven full weeks before this one, oldest first, and what a day of this week adds.
+ */
+const DEMO_WEEKS = {
+  reviews: { each: [126, 138, 152, 160, 147, 171, 176, 158, 181, 188, 154], today: 30 },
+  exercises: { each: [72, 84, 90, 96, 88, 102, 108, 96, 108, 108, 84], today: 18 },
+  pages: { each: [9, 9, 6, 12, 7, 9, 13, 20, 17, 17, 15], today: 3 },
+};
+/** The mock's line of cards added that are known today, from the 0 it starts at. */
+const DEMO_KNOWN = [0, 62, 124, 185, 245, 303, 358, 410, 452, 487, 514, 533, 533];
 
 /** Two invented news items for the demo, on today's date. */
 const MOCK_NEWS = [
@@ -934,6 +953,19 @@ export function createMockServices(
   const day =
     options.day ??
     (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
+  const firstDay = day === "first" || day === "firstdone";
+  if (options.demoLibrary && !firstDay) {
+    // Progress's shelf: one demo text read to its end and one opened.
+    for (const [id, share] of [
+      ["t-strand", 1],
+      ["t-trein", 0.5],
+    ] as const) {
+      const end = Math.round(texts.get(id)!.content.length * share);
+      seen.set(id, [{ textId: id, start: 0, end, at: Date.now() - 86_400_000 }]);
+      ranged.add(id);
+      lastSegments.set(id, 1);
+    }
+  }
   const services: AppServices = {
     ...profile.services,
     ...native,
@@ -957,6 +989,20 @@ export function createMockServices(
     ...createMockSync(wait),
     ...grammar,
     ...library,
+    async grammarScores() {
+      const scores = await grammar.grammarScores();
+      if (!options.demoLibrary) return scores;
+      if (firstDay) return {};
+      // As the demo's route says: 9 of A2's topics mastered, 6 in progress and 2 not practiced.
+      const good = scores["separable-verbs"]!;
+      const half = scores["inversion"]!;
+      const topics = practicableTopics("A2");
+      const kept = Object.entries(scores).filter(([t]) => !topics.includes(t));
+      return Object.fromEntries([
+        ...kept,
+        ...topics.slice(0, 15).map((t, i) => [t, i < 9 ? good : half] as const),
+      ]);
+    },
     async listTexts() {
       await wait();
       return [...texts.values()].sort((a, b) => b.createdAt - a.createdAt).map(listItem);
@@ -1526,6 +1572,8 @@ export function createMockServices(
 
     async learnerSummary() {
       await wait();
+      // On the demo's first day no card is known yet.
+      if (options.demoLibrary && firstDay) return { ...summaryOf(), known: 0, learning: 0 };
       return summaryOf();
     },
 
@@ -1538,8 +1586,20 @@ export function createMockServices(
     async activityWeeks(weeks = CHART_WEEKS) {
       await wait();
       const now = Date.now();
-      const days = weeks * 7;
-      return weeksFromMonday(groupStudyDays(demoActivity(now, days), now, days), now, weeks);
+      // The mock's weeks. This week so far goes by the days that counted on Today: every day
+      // since Monday, without the free day five days ago, and what this session added.
+      const since = mondayFirst(new Date(studyDayStart(now)).getDay());
+      const days = firstDay ? 0 : since - (since >= 5 ? 1 : 0);
+      const session = weeksFromMonday(groupStudyDays(sessionActivity, now, weeks * 7), now, weeks);
+      return session.map((w, i) => {
+        const past = i < session.length - 1;
+        const of = (kind: keyof typeof DEMO_WEEKS) => {
+          const { each, today } = DEMO_WEEKS[kind];
+          if (firstDay) return w[kind];
+          return w[kind] + (past ? each.at(i - session.length + 1)! : days * today);
+        };
+        return { ...w, reviews: of("reviews"), exercises: of("exercises"), pages: of("pages") };
+      });
     },
 
     async knownOverTime(weeks = 12) {
@@ -1551,7 +1611,8 @@ export function createMockServices(
     async addedOverTime(weeks = CHART_WEEKS) {
       await wait();
       const now = Date.now();
-      return addedAndKnown(demoFirstCards(now, weeks), now, weeks);
+      const points = addedAndKnown(demoFirstCards(now, weeks), now, weeks);
+      return points.map((p, i) => ({ ...p, known: DEMO_KNOWN.at(i - points.length) ?? 0 }));
     },
 
     async wordSkills() {

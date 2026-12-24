@@ -192,9 +192,12 @@ const reviewRoute = createRoute({
   component: lazyRouteComponent(() => import("./screens/review/Review.js"), "Review"),
 });
 /** /progress?from=practice|more (where it was opened from: its back link leads there) */
-const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
-  "from",
-]);
+const progressRoute = searchScreen(
+  "/progress",
+  () => import("./screens/progress/Progress.js"),
+  "Progress",
+  ["from"],
+);
 /** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
 const settingsRoute = searchScreen(
   "/settings",
