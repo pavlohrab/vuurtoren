@@ -44,6 +44,19 @@ export function useBrowserAppAlone(): boolean {
   return useBrowserAppState() === "alone";
 }
 
+/**
+ * Whether someone set up a server for this device: an address of their own in Settings, or a server
+ * it syncs with. False until that is known. Only then is a server that does not answer missed.
+ */
+export function useServerSetUp(): boolean {
+  const services = useServices();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
+  const sync = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
+  const url = settings.data?.nlpUrl.trim() ?? "";
+  const own = url !== "" && url !== DEFAULT_NLP_URL && !standsAloneAt(url);
+  return own || sync.data?.place?.kind === "server";
+}
+
 /** Where a new text can be prepared now, and whether Add text is offered at all. */
 function useAddTexts(): { offered: boolean; now: boolean } {
   const services = useServices();

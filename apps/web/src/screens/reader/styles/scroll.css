@@ -38,8 +38,9 @@
 }
 /* While a word has the dots of Show grammar, which stand under its text, all have that room. It is
    a border, so that a word's tint and its lines stay as they are, and a browser that rounds it does
-   so for all. */
-:where(.scroll-flow:has(.k-tok--spot)) .k-tok {
+   so for all. Reader.tsx says when: a :has() here gave every word of the text its style again each
+   time the word card changed anything on the page, and the card stuttered. */
+:where(.scroll-flow .k-reader[data-spots]) .k-tok {
   border-bottom: calc(0.26em - 1px) solid transparent;
   border-end-start-radius: 3px calc(2px + 0.26em);
   border-end-end-radius: 3px calc(2px + 0.26em);

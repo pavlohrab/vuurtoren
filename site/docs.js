@@ -201,8 +201,13 @@
       video.pause();
       video.currentTime = 0;
     });
-    const label = () =>
-      ($("span", button).textContent = video.paused || video.ended ? "Play" : "Stop");
+    const shape = $("path", button);
+    const triangle = shape.getAttribute("d");
+    const label = () => {
+      const still = video.paused || video.ended;
+      $("span", button).textContent = still ? "Play" : "Stop";
+      shape.setAttribute("d", still ? triangle : "M6 6h12v12H6z");
+    };
     for (const event of ["play", "pause", "ended"]) video.addEventListener(event, label);
   }
 })();

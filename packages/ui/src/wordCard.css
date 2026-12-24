@@ -227,6 +227,14 @@
   min-height: 0;
 }
 
+/* The parts that keep their own place while the sheet moves (sheet.css). */
+.k-sheet:is([data-held], [data-moving]) :is(.k-wc-in, .k-wc-foot) {
+  will-change: transform;
+}
+.k-sheet:is([data-held], [data-moving]) :is(.k-wc-tabs, button.k-card-details) {
+  will-change: opacity;
+}
+
 .k-wc-tabs {
   flex: none;
   margin: 0 0 16px var(--wc-left);

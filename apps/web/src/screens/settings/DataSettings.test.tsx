@@ -12,7 +12,12 @@ import { DataSettings } from "./DataSettings.js";
 
 type Mode = DataControls["mode"];
 
-function setup(mode: Mode, more: Partial<DataControls> = {}, place: SyncStatus["place"] = null) {
+function setup(
+  mode: Mode,
+  more: Partial<DataControls> = {},
+  place: SyncStatus["place"] = null,
+  began = false,
+) {
   const admin = {
     info: vi.fn(async () => ({ sizeBytes: 2_500_000, eventCount: 1234, deviceId: "d1" })),
     exportBackup: vi.fn(async () => new Uint8Array()),
@@ -28,7 +33,11 @@ function setup(mode: Mode, more: Partial<DataControls> = {}, place: SyncStatus["
   };
   const info: AppInfo = { data };
   const base = createMockServices({ latencyMs: 0 });
-  const syncStatus = async () => ({ ...(await base.syncStatus()), place });
+  const syncStatus = async () => ({
+    ...(await base.syncStatus()),
+    place,
+    ...(began ? { began } : {}),
+  });
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -105,10 +114,20 @@ describe("Settings → Data: backups", () => {
   });
 
   it.each([
-    [{ kind: "server", label: "x" }, "it syncs back to this phone"],
-    [{ kind: "server", label: "x", code: true }, "until you connect it again"],
-  ] as const)("says what sync keeps (%o)", async (place, words) => {
-    const { user } = setup("phone", {}, place);
+    [{ kind: "server", label: "x" }, false, "it syncs back to this phone"],
+    [{ kind: "server", label: "x", code: true }, false, "until you connect it again"],
+    [{ kind: "server", label: "x", syncToken: true }, false, "until you connect it again"],
+    // A server lets the device that started the sync go on for a while. A computer does not.
+    [{ kind: "server", label: "x", code: true }, true, "may stop syncing after a while"],
+    [{ kind: "server", label: "x", syncToken: true }, true, "may stop syncing after a while"],
+    [{ kind: "server", label: "x" }, true, "it syncs back to this phone"],
+    [
+      { kind: "server", label: "x", code: true, computer: true },
+      true,
+      "until you connect it again",
+    ],
+  ] as const)("says what sync keeps (%o, started here: %s)", async (place, began, words) => {
+    const { user } = setup("phone", {}, place, began);
     await user.upload(screen.getByLabelText("Backup file"), backup());
     await waitFor(() => expect(screen.getByRole("alertdialog")).toHaveTextContent(words));
   });

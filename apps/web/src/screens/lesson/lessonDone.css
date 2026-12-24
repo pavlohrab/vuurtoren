@@ -108,6 +108,13 @@
 .ld-acts.ld-acts-topic > .k-btn {
   flex: 1 0 auto;
   max-width: 100%;
+  padding-block: 8px;
+  text-align: center;
+  text-wrap: balance;
+}
+/* A page's head has its own room under it. */
+.k-pagehead + .ld-acts-topic {
+  margin-top: 0;
 }
 .ld-acts > .ld-place {
   flex: 1 1 9rem;

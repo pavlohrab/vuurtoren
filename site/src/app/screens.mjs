@@ -166,7 +166,7 @@ export const DAYS = {
     lessons: [L(10, 1), L(10, 1)], what: ["10 cards that are due", "10 new words from A1"], unit: ["words", "words"],
     steps: [{ t: "Your words", m: "10 cards and 10 new words", line: "due cards and new A1 words" }],
     week: [["T", "u"], ["W", "u"], ["T", "d"], ["F", "d"], ["S", "m"], ["S", "d"], ["M", "t"]], run: 1, cards: 10, to: "On your way to A1",
-    tmr: "Tomorrow: 12 words come back, and a new story.",
+    tmr: "Tomorrow: 12 words come back.",
     route: { stops: [{ lv: "A1", state: "next" }, { lv: "A2", state: "later" }, { lv: "B1", state: "later" }, { lv: "B2", state: "later" }], f: 0.06, goals: [["Words for A1", "12 of 800"], ["Grammar", "0 of 13 topics"], ["Reading", "119 of 2,000 words"]] },
     read: { t: "De kat van iedereen", cov: { art: [1, 0], f: 0.5 }, meta: "<b class='lv'>A1</b> 1 minute left", q: "In onze straat woont een grijze kat.", to: "reader-kat" },
     // No text at 90% known yet, and no mistakes so far this week: Optional is two slips.
@@ -385,7 +385,7 @@ export function today(day, done, dev = "phone", pc = false, o = {}) {
   if (dev === "desk") return `<div class="page">${hd}<div class="dk-today"><div>${top}${work}${book2}${rt}</div><div>${optional(day, done, dev, o.shelf).replace('class="sec"', 'class="sec" style="margin-top:0"')}</div></div></div>`;
   // The postcard sits in the page, between the head and the lesson card, on the Monday only.
   // Day 1 to 7: what tomorrow holds, under the card once the day is done (V22, M6).
-  const tmr = (day === "first" || D.tmr) && over ? `<p class="meta tmr">${D.tmr || "Tomorrow: 8 words come back, and a new story."}</p>` : "";
+  const tmr = (day === "first" || D.tmr) && over ? `<p class="meta tmr">${D.tmr || "Tomorrow: 8 words come back."}</p>` : "";
   const card = typeof pc === "string" ? postcard(true, pc) : pc ? postcard() : "";
   return `<div class="page">${hd}${top}${card}${work}${tmr}${book2}${rt}${optional(day, done, dev, o.shelf)}</div>`;
 }
@@ -543,7 +543,7 @@ export function lessonDone(day, i) {
   const week1 = day === "first" || day === "monfirst";
   return `<div class="ld"><h1 class="page-title">Lesson ${i + 1} of ${n} is done</h1>${can}
   <div class="ld-nums"><div><b data-up="${m}">${m}</b><span>${D.unit[i] === "words" ? "words practiced" : "exercises done"}</span></div><div><b data-up="${m - 1}">${m - 1}</b><span>right the first time</span></div></div>
-  <p>${line}</p>${last && day === "first" ? `<p class="meta tmr">Tomorrow: 8 words come back, and a new story.</p>` : ""}${acts}
+  <p>${line}</p>${last && day === "first" ? `<p class="meta tmr">Tomorrow: 8 words come back.</p>` : ""}${acts}
   <div class="rows">${row("See these words in Words", "", { to: "words", dir: "tab" })}${last ? row("Talk about these words", "", { to: "talk-chat" }) : ""}${week1 ? row("Change my level", "", { to: "settings-words" }) : ""}</div></div>`;
 }
 

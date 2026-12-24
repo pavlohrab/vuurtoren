@@ -69,6 +69,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  // Each test opens its texts with no word tapped before.
+  localStorage.removeItem("vuurtoren-tapped-words");
 });
 /** Run the app's timers of the next `ms`. */
 const passTime = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -783,6 +785,37 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("button", { name: "Read it again" })).toBeInTheDocument();
     expect(finish.mock.calls.map((c) => c[1])).toEqual([0, 1]);
+  });
+
+  it("keeps the tapped words when the app closes in the text, until the text ends", async () => {
+    const link = () => screen.queryByRole("link", { name: /^Practice these/ });
+    setup("/read/t-utrecht");
+    await userEvent.click(await screen.findByText("zus"));
+    cleanup();
+    restoreLayout();
+    // Opened again: one more tap, and the end has both words.
+    setup("/read/t-utrecht");
+    await userEvent.click(await screen.findByText("trein"));
+    await waitFor(() => expect(link()).toHaveTextContent("Practice these 2 words"));
+    expect(link()!.getAttribute("href")).toContain("words=zus%2Ctrein&");
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    await screen.findByRole("button", { name: "Read it again" });
+    cleanup();
+    restoreLayout();
+    setup("/read/t-utrecht");
+    await screen.findByText("zus");
+    expect(link()).toBeNull();
+  });
+
+  it("another text has none of the words tapped in this one", async () => {
+    setup("/read/t-utrecht");
+    await userEvent.click(await screen.findByText("zus"));
+    await userEvent.click(await screen.findByText("trein"));
+    cleanup();
+    restoreLayout();
+    setup("/read/t-weer");
+    await screen.findByRole("button", { name: "Finish" });
+    expect(screen.queryByRole("link", { name: /^Practice these/ })).toBeNull();
   });
 
   it("the credits show once: at the end of the text in Scroll, on the finish screen in Book", async () => {

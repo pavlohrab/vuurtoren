@@ -446,6 +446,7 @@
   padding: 12px 0;
   border-bottom: 1px solid var(--line-strong);
   font-size: 16px;
+  overflow-wrap: anywhere;
 }
 .v-fold li svg {
   flex: none;
@@ -453,7 +454,7 @@
 }
 @media (max-width: 600px) {
   .v-fold ul {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .v-ttabs {
@@ -994,6 +995,7 @@
 }
 .v-steps h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 14px;
 }
@@ -1013,7 +1015,7 @@
 }
 @media (max-width: 860px) {
   .v-steps {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .v-steps li {
     padding: 26px 0;

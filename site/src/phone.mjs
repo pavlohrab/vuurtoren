@@ -76,7 +76,7 @@ const STORIES = [
   ["De Elfstedentocht", "A2", "elf"],
   ["Het huis aan de wierde", "B2", [0, 2]],
 ];
-const wall = `<div class="v-in"><div class="v-wall"><ul aria-label="Stories in the app">${STORIES.map(([t, lv, a]) => `<li>${A.cov(t, { art: Array.isArray(a) ? a : A.B[a].art })}<small>${lv}</small></li>`).join("")}</ul><div class="v-wall-p v-cut">${phone(bakker(), "The story De laatste bakker, open on a phone in flight mode", false, true)}</div></div></div>`;
+const wall = `<div class="v-in"><div class="v-wall" data-late><ul aria-label="Stories in the app">${STORIES.map(([t, lv, a]) => `<li>${A.cov(t, { art: Array.isArray(a) ? a : A.B[a].art })}<small>${lv}</small></li>`).join("")}</ul><div class="v-wall-p v-cut">${phone(bakker(), "The story De laatste bakker, open on a phone in flight mode", false, true)}</div></div></div>`;
 const offline = `<section class="v-sec" id="offline" aria-labelledby="off-h"><div class="v-in">${head("35 prewritten stories, offline.", "off-h", `<p class="v-lead">Roughly matched to the levels from A1 to B2.</p>`)}</div>${wall}
 <div class="v-in"><div class="v-off"><div><h3>${icon("check", 20)}What works offline</h3><ul>${li("Reading", "The stories that come with the app, and texts already on your phone.")}${li("Words", "Your reviews and the lessons of the day. You can export your cards to Anki.")}${li("Grammar", "All 63 topics, from A1 to C1.")}</ul></div>
 <div><h3>${icon("globe", 20)}What needs a connection</h3><ul>${li("New texts of your own", "Your phone sends them to your computer or your server, which prepares them.")}${li("Today's story and the news", "The app downloads them each day, and then you can read them offline.")}${li("Recordings", "They are one download of about 230 MB. Until then, you hear your phone's own Dutch voice, if it has one.")}</ul></div></div></div></section>`;
@@ -91,7 +91,7 @@ const install = `<section class="v-sec" id="install" aria-labelledby="ins-h"><di
 const it = (ic, t) => `<li>${icon(ic, 30)}<span>${t}</span></li>`;
 const iphoneBand = band(
   "iphone",
-  `<div class="v-iph"><div class="v-iph-p">${phone(T.still(A.today("nat", 0), { tab: "today" }), "Vuurtoren on an iPhone, open in Safari", true)}</div><div><h2 id="iph-h">iPhone and iPad.</h2><p class="v-lead">On an iPhone or iPad, Vuurtoren runs in the browser.</p><ol class="v-saf-st">${it("compass", `Open <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> in Safari,`)}${it("share", "tap Share,")}${it("square-plus", "then Add to Home Screen.")}</ol>
+  `<div class="v-iph" data-late><div class="v-iph-p">${phone(T.still(A.today("nat", 0), { tab: "today" }), "Vuurtoren on an iPhone, open in Safari", true)}</div><div><h2 id="iph-h">iPhone and iPad.</h2><p class="v-lead">On an iPhone or iPad, Vuurtoren runs in the browser.</p><ol class="v-saf-st">${it("compass", `Open <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> in Safari,`)}${it("share", "tap Share,")}${it("square-plus", "then Add to Home Screen.")}</ol>
 <p>Safari may clear a website's data after seven days without a visit, but not the data of an app on your Home Screen.</p><p>To add your own texts, use Vuurtoren on a computer. The texts come to your iPhone when both sync with your own Vuurtoren server.</p><div class="v-act v-act--w">${btn("Open app.vuurtoren.app", "https://app.vuurtoren.app", "p")}${btn("Phone guide", S + "docs/phones.html")}</div></div></div>`,
 );
 
