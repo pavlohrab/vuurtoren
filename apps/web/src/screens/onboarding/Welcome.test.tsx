@@ -1327,6 +1327,28 @@ describe("the steps of Task 15", () => {
   });
 
   const few: Partial<AppServices> = { words: async () => [] };
+  it.each(["Keep my Anki cards", "Yes, convert them"])(
+    "too few reviews for a level: no page that says one, after %s",
+    async (answer) => {
+      at({
+        step: "convert",
+        usesAnki: true,
+        converts: true,
+        reviewsKnown: false,
+        sources: [{ deck: "Core" }],
+      });
+      const { user } = setup({
+        ...few,
+        ankiConversion: async () => ({ words: 3, levels: 3, rarer: 0, stay: 0 }),
+        convertAnkiWords: (async () => ({ converted: 3 })) as never,
+      });
+      await user.click(await screen.findByRole("button", { name: answer }));
+      expect(
+        await screen.findByRole("heading", { name: /How much Dutch|You start at A1/ }),
+      ).toHaveTextContent(HOW_MUCH);
+    },
+  );
+
   it("after the move, Back to Where new words go and Save keeps the words in Vuurtoren", async () => {
     let saved: LanguageProfile = defaultProfile("nl", [{ deck: "Core" }], "connected");
     const moveFromAnki = vi.fn(async () => {

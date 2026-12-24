@@ -238,7 +238,9 @@ export function Welcome() {
       // the starter words they already have are then skipped, not added a second time.
       // At most 15 s: offline or slow, the words are added and compaction drops repeats later.
       if (place) await syncFirst(services);
+      // Looked at once more, now that the other devices' changes are here: words in Anki get none.
       const profile = await services.languageProfile();
+      if (profile && profileMode(profile) === "connected") return null;
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
@@ -279,10 +281,13 @@ export function Welcome() {
     const found = { converts: !!c?.words, reviewsKnown: !!l && knownWords(l) >= SAYS_A_LEVEL };
     setDraft({ ...found, step: nextStep(draft.step, { ...facts, ...found }) });
   };
-  const leaveConvert = (done: boolean) => {
-    const seen = { ...facts, reviewsKnown: true };
+  const leaveConvert = async (done: boolean) => {
+    // Converted words can say more than the cards did.
+    const l = done ? (await levels.refetch()).data : undefined;
+    const reviewsKnown = l ? knownWords(l) >= SAYS_A_LEVEL : facts.reviewsKnown;
     // Done: Back does not lead to a page with nothing left to convert.
-    setDraft({ reviewsKnown: true, converts: !done, step: nextStep("convert", seen) });
+    const step = nextStep("convert", { ...facts, reviewsKnown });
+    setDraft({ reviewsKnown, converts: !done, step });
   };
   const fromReviews = useMemo((): LevelEstimate | null => {
     if (!levels.data) return null;
@@ -320,7 +325,7 @@ export function Welcome() {
     });
 
   const pressMove = () => {
-    if (move.isSuccess) void afterAnkiImport();
+    if (move.isSuccess || draft.moved) void afterAnkiImport();
     else if (!move.isPending) move.mutate();
   };
   const leaveDecks = () => {
@@ -464,6 +469,7 @@ export function Welcome() {
                 pending={move.isPending}
                 progress={moveMsg}
                 done={move.data}
+                moved={draft.moved === true}
                 error={move.error}
                 onPress={pressMove}
               />
@@ -479,7 +485,7 @@ export function Welcome() {
             ) : draft.step === "phone" ? (
               <Phone leaving={leavePhone.isPending} onNext={() => leavePhone.mutate()} />
             ) : draft.step === "convert" ? (
-              <Convert onLeave={leaveConvert} />
+              <Convert onLeave={(done) => void leaveConvert(done)} />
             ) : draft.step === "known" ? (
               <Known estimate={fromReviews} counting={levels.isPending} onNext={next} />
             ) : draft.step === "practise" ? (
