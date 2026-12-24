@@ -622,12 +622,7 @@ function Thread({ messages, unread }: { messages: Message[]; unread: number }) {
     if (first.current.unread || messages.length > first.current.count)
       end.current?.scrollIntoView({ block: "end" });
   }, [messages.length]);
-  if (!messages.length)
-    return (
-      <div className="fb-thread fb-thread--empty">
-        <p className="fb-hint">Tell Pavlo what went wrong or what you'd like. He answers here.</p>
-      </div>
-    );
+  if (!messages.length) return null;
   return (
     <div className="fb-thread" role="log" aria-label="Your messages with Pavlo">
       {messages.map((m) =>

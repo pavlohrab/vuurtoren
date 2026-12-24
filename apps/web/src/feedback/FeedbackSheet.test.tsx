@@ -217,7 +217,9 @@ describe("the feedback button", () => {
     const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
     let panel = await screen.findByRole("dialog", { name: /feedback/i });
-    expect(within(panel).getByText(/He answers here\./)).toBeVisible();
+    // Nothing was said yet: the sheet's first line is all it needs to say.
+    expect(within(panel).queryByText(/He answers here\./)).toBeNull();
+    expect(within(panel).queryByRole("log")).toBeNull();
     await user.type(
       within(panel).getByRole("textbox", { name: "What happened?" }),
       "Tour skips a step",
