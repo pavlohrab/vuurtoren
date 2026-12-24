@@ -99,6 +99,18 @@ describe("one card per word", () => {
     expect(pairs(undefined, "dekens")).toBe(1);
   });
 
+  it("a meaning in another language says nothing about a double", () => {
+    const pairs = (own: string, key: string, gloss: string) =>
+      nearPairs(
+        [word(1, own, "vuurtoren", 0, { gloss: "blanket" }), word(2, key, "apkg", 3, { gloss })],
+        new Set(),
+        new Set(["blanket", "think"]),
+      ).length;
+    expect(pairs("deken", "dekens", "Decken")).toBe(1);
+    expect(pairs("deken", "dekens", "ковдри")).toBe(1);
+    expect(pairs("deken", "denken", "to think")).toBe(0);
+  });
+
   it("an alias links a word to its form", () => {
     const pairs = nearPairs([
       word(1, "huis", "vuurtoren", 12, { aliases: ["huizen"] }),

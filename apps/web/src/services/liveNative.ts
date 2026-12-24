@@ -80,7 +80,7 @@ import type { KeyValueStorage } from "@app/ai";
 import { withoutMerged } from "./liveLearner.js";
 import { foundStart, firstLevelOf, knownShares } from "./startStop.js";
 import type { NlpClient } from "@app/nlp-client";
-import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
+import { type NearPair, englishWords, nearPairs, pairId } from "./mergeWords.js";
 import { breather } from "./breathe.js";
 import { createWordsIn, knownWord, madeOf } from "./wordsIn.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
@@ -868,10 +868,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
         const backup = merged ? tell(lang) : {};
         if (merged) wordsChanged();
         const kept = new Set(readLocalJSON(KEPT_APART) as string[] | undefined);
+        const english = englishWords((await loadStarterWords()).map((w) => w.gloss));
         return {
           merged,
           ...backup,
-          pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept),
+          pairs: nearPairs(await wordsIn.wordNotes(lang, found.candidates), kept, english),
         };
       }),
 

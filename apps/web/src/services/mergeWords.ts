@@ -206,14 +206,26 @@ function looksLike(a: string, b: string): NearPair["why"] | null {
 
 const isStarter = (n: NativeWordNote) => n.note.tags.includes(STARTER_TAG);
 
+const wordsOf = (gloss: string): string[] => gloss.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+
+/** The words of our own English meanings: what a meaning in English is known by. */
+export const englishWords = (glosses: readonly string[]): ReadonlySet<string> =>
+  new Set(glosses.flatMap(wordsOf));
+
 /**
  * Two cards whose words only look alike hold two words when both are our own, one card for each
- * word already, or when their English says two things. Without English it is for the learner.
+ * word already, or when their English says two things. Without English it is for the learner, also
+ * when an imported card has its meaning in another language: none of its words is in `english`.
  */
-function twoWords(a: NativeWordNote, b: NativeWordNote): boolean {
+function twoWords(
+  a: NativeWordNote,
+  b: NativeWordNote,
+  english: ReadonlySet<string> | undefined,
+): boolean {
   if (isStarter(a) && isStarter(b)) return true;
   const [ga, gb] = [a.note.gloss, b.note.gloss];
   if (!ga || !gb) return false;
+  if (english && [ga, gb].some((g) => !wordsOf(g).some((w) => english.has(w)))) return false;
   const said = (own: string, other: string) =>
     own.split(/[,;]/).some((part) => senseInSentence(part, [other]) !== null);
   return !said(ga, gb) && !said(gb, ga);
@@ -227,6 +239,7 @@ function twoWords(a: NativeWordNote, b: NativeWordNote): boolean {
 export function nearPairs(
   notes: readonly NativeWordNote[],
   kept: ReadonlySet<string> = new Set(),
+  english?: ReadonlySet<string>,
 ): NearPair[] {
   const words = notes.filter((n) => n.note.key);
   // Compare within the same first two letters: a word and its forms share them.
@@ -247,7 +260,7 @@ export function nearPairs(
         if (kept.has(id)) continue;
         const alias = (a.note.aliases ?? []).includes(kb) || (b.note.aliases ?? []).includes(ka);
         const why = alias ? "form" : looksLike(ka, kb);
-        if (!why || (!alias && twoWords(a, b))) continue;
+        if (!why || (!alias && twoWords(a, b, english))) continue;
         const [keep, drop] = better(a, b) <= 0 ? [a, b] : [b, a];
         pairs.push({ keep, drop, why });
       }
