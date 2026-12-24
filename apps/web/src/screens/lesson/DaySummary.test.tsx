@@ -471,6 +471,8 @@ describe("the buttons of the end don't change under the finger", () => {
     const listTexts = vi.fn(async () => []);
     const seen: number[][] = [];
     await finish({
+      // Words reads the texts itself, and what it read is still new enough.
+      at: "/grammar",
       more: {
         startToday: async () => {
           today.mockClear();
