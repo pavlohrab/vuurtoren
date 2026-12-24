@@ -231,6 +231,8 @@ export interface SyncOptions {
    * their history, but no device lists them any more.
    */
   replaces?: string[];
+  /** The caller has no names of the devices yet: read them, whatever this sync sends or receives. */
+  withDevices?: boolean;
   now?: () => number;
   onProgress?: (message: string) => void;
   /**
@@ -828,6 +830,7 @@ export async function syncOnce(
   await foldOwn(repo, store, key, state, progress, limits);
   let devices: SyncDevice[] | null = null;
   if (
+    opts.withDevices ||
     sent > 0 ||
     received > 0 ||
     !sameReplaces ||

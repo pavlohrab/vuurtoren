@@ -33,6 +33,28 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
     ).toBeVisible();
   });
 
+  it.each(["wordRungs", "words"] as const)(
+    "K3 the lines stand without their numbers when the words can't be counted (%s)",
+    async (read) => {
+      const { user } = setup({
+        [read]: async () => {
+          throw new Error("The database is busy");
+        },
+      });
+      const conn = await screen.findByRole("group", { name: "Anki connection" });
+      const last = await within(conn).findByText(/^Last synced [^:]+\.$/);
+      expect(last).toBeVisible();
+      await user.click(within(conn).getByRole("button", { name: "Sync from Anki" }));
+      expect(await within(conn).findByText("Synced.")).toBeVisible();
+    },
+  );
+
+  it("K3 the line keeps its room, unseen, while the words are counted", async () => {
+    setup({ wordRungs: () => new Promise(() => {}) });
+    const conn = await screen.findByRole("group", { name: "Anki connection" });
+    expect(await within(conn).findByText(/^Last synced /)).not.toBeVisible();
+  });
+
   it("K3 a sync that fails can be tried again", async () => {
     const syncAnki = vi.fn(async () => {
       throw new Error("Anki went away");

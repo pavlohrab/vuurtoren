@@ -11,7 +11,7 @@ import type { AnkiStatus } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { runAnkiSync, useAnkiSync } from "../../shell/ankiSync.js";
 import { relativeTime } from "../../format.js";
-import { useListCounts } from "../words/useWordRows.js";
+import { useListCountsRead } from "../words/useWordRows.js";
 import { NoDecksHelp } from "../onboarding/NoDecksHelp.js";
 
 /** Advice for each state that is not "connected" (also used by onboarding). */
@@ -87,7 +87,7 @@ export function AnkiConnection() {
   });
   const summary = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
   // Counted as Words and Progress count them: a word can be known by its answers too.
-  const words = useListCounts();
+  const { counts: words, failed: uncounted } = useListCountsRead();
   const connect = useMutation({
     mutationFn: () => services.connectAnki(),
     onSuccess: (r) => {
@@ -130,10 +130,15 @@ export function AnkiConnection() {
           </Button>
         )}
       </div>
-      <p className="k-hint" style={s?.lastSync && !words ? { visibility: "hidden" } : undefined}>
-        {s?.lastSync
-          ? `Last synced ${relativeTime(s.lastSync)}: ${(words?.known ?? 0).toLocaleString("en")} known, ${(words?.learning ?? 0).toLocaleString("en")} learning.`
-          : "Not synced yet. Sync to read which words you know."}
+      <p
+        className="k-hint"
+        style={s?.lastSync && !words && !uncounted ? { visibility: "hidden" } : undefined}
+      >
+        {s?.lastSync && uncounted
+          ? `Last synced ${relativeTime(s.lastSync)}.`
+          : s?.lastSync
+            ? `Last synced ${relativeTime(s.lastSync)}: ${(words?.known ?? 0).toLocaleString("en")} known, ${(words?.learning ?? 0).toLocaleString("en")} learning.`
+            : "Not synced yet. Sync to read which words you know."}
       </p>
       <button
         type="button"
@@ -175,6 +180,10 @@ export function AnkiConnection() {
           Synced. {words.known.toLocaleString("en")} words known,{" "}
           {words.learning.toLocaleString("en")} in progress, about{" "}
           {sync.data.vocabEstimate.toLocaleString("en")} in your vocabulary.
+        </p>
+      ) : sync.isSuccess && uncounted ? (
+        <p role="status" style={{ margin: 0 }}>
+          Synced.
         </p>
       ) : null}
     </div>

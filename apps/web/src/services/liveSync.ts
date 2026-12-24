@@ -162,7 +162,11 @@ interface Saved {
    * the other devices' events too, so a device that joins later gets them. Kept until done.
    */
   fill?: true;
-  /** The sync data was started on this device, not taken over (`SyncStatus.began`). */
+  /**
+   * The sync data was started on this device, not taken over (`SyncStatus.began`). It goes when
+   * the data moved aside and came back (`replaceSyncData`): the server no longer counts it as made
+   * here.
+   */
   began?: true;
   /** It joined, and the others have no language profile (`SyncStatus.noProfile`). */
   noProfile?: true;
@@ -556,6 +560,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         deviceName: saved.deviceName,
         grammarVersion: GRAMMAR_VERSION,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
+        // Connected again, the database still knows that it read the names within the hour, but
+        // Stop syncing took them.
+        ...(saved.last ? {} : { withDevices: true }),
         ...(deps.newerBundle ? { newerBundle: deps.newerBundle } : {}),
         now,
         ...(onProgress ? { onProgress } : {}),
@@ -790,6 +797,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
             try {
               await store.restore(backup);
               back = true;
+              // A server lets this device fill other folders only in data it made, and forgets
+              // that when the data moves. A restored backup may be refused from here on.
+              const saved = read();
+              if (saved?.began && placeLabel(saved.place) === placeLabel(kept)) {
+                const next = { ...saved };
+                delete next.began;
+                write(next);
+              }
             } catch {
               // The backup stays where it is, under its name.
             }
