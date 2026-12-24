@@ -1,6 +1,9 @@
 // The pages that build-pages.mjs makes, and where the links of the mock lead.
+import { aboutPage } from "./about.mjs";
+import { desktopPage } from "./desktop.mjs";
 import { home } from "./home.mjs";
 import { howPage } from "./how.mjs";
+import { phonePage } from "./phone.mjs";
 
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
@@ -24,6 +27,30 @@ export const PAGES = [
       "How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it.",
     scripts: ["how.js", "order.js"],
     html: howPage,
+  },
+  {
+    key: "phone",
+    file: "phone.html",
+    title: "Vuurtoren for Phone",
+    description: "Vuurtoren for Android and iPhone",
+    scripts: ["order.js", "deck.js", "phone.js"],
+    html: phonePage,
+  },
+  {
+    key: "desktop",
+    file: "desktop.html",
+    title: "Vuurtoren for Desktop",
+    description: "Vuurtoren for Windows, macOS and Linux.",
+    scripts: ["order.js", "desktop.js"],
+    html: desktopPage,
+  },
+  {
+    key: "about",
+    file: "about.html",
+    title: "About Vuurtoren",
+    description: "Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.",
+    scripts: ["about.js"],
+    html: aboutPage,
   },
 ];
 

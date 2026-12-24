@@ -1,1100 +1,123 @@
 <!doctype html>
-
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
-    <title>Vuurtoren for Desktop</title>
-    <meta content="Vuurtoren for Windows, macOS and Linux." name="description" />
-    <link href="https://vuurtoren.app/desktop" rel="canonical" />
-    <meta content="Vuurtoren for Desktop" property="og:title" />
-    <meta content="Vuurtoren for Windows, macOS and Linux." property="og:description" />
-    <meta content="website" property="og:type" />
-    <meta content="https://vuurtoren.app/desktop" property="og:url" />
-    <meta content="https://vuurtoren.app/og.png" property="og:image" />
-    <meta content="1280" property="og:image:width" />
-    <meta content="640" property="og:image:height" />
-    <meta content="summary_large_image" name="twitter:card" />
-    <meta content="#ece5d9" media="(prefers-color-scheme: light)" name="theme-color" />
-    <meta content="#151210" media="(prefers-color-scheme: dark)" name="theme-color" />
-    <link href="/favicon.svg" rel="icon" type="image/svg+xml" />
-    <link
-      as="font"
-      crossorigin=""
-      href="fonts/bricolage-grotesque-latin.woff2"
-      rel="preload"
-      type="font/woff2"
-    />
-    <link
-      as="font"
-      crossorigin=""
-      href="fonts/literata-latin.woff2"
-      rel="preload"
-      type="font/woff2"
-    />
-    <link href="chart.css" rel="stylesheet" />
-    <link href="demos.css" rel="stylesheet" />
-    <script>
-      document.documentElement.classList.add("js");
-      try {
-        const t = localStorage.getItem("vuurtoren-theme");
-        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-      } catch {}
-    </script>
-  </head>
-  <body data-page="desktop">
-    <svg aria-hidden="true" height="0" style="position: absolute" width="0">
-      <symbol id="mark" viewbox="0 0 64 64">
-        <rect height="13" rx="2.5" style="fill: var(--tower)" width="12" x="10" y="8"></rect>
-        <rect height="7" rx="1.2" style="fill: var(--accent)" width="6" x="13" y="11"></rect>
-        <rect height="6" rx="3" style="fill: var(--accent)" width="35" x="25" y="11.5"></rect>
-        <path d="M9 24h14l3.5 33h-21z" style="fill: var(--tower)"></path>
-        <rect height="3.5" rx="1.2" style="fill: var(--tower)" width="26" x="3" y="57"></rect>
-        <rect
-          height="3.5"
-          rx="1.75"
-          style="fill: var(--tower); opacity: 0.32"
-          width="28"
-          x="32"
-          y="28"
-        ></rect>
-        <rect
-          height="3.5"
-          rx="1.75"
-          style="fill: var(--tower); opacity: 0.32"
-          width="10"
-          x="32"
-          y="37"
-        ></rect>
-        <rect
-          height="5.5"
-          rx="2.75"
-          style="fill: var(--accent)"
-          width="15.5"
-          x="44.5"
-          y="36"
-        ></rect>
-        <rect
-          height="3.5"
-          rx="1.75"
-          style="fill: var(--tower); opacity: 0.32"
-          width="23"
-          x="32"
-          y="46"
-        ></rect>
-      </symbol>
-      <defs>
-        <pattern
-          height="6"
-          id="hatch"
-          patterntransform="rotate(45)"
-          patternunits="userSpaceOnUse"
-          width="6"
-        >
-          <path class="hatch-line" d="M0 0V6"></path>
-        </pattern>
-      </defs>
-    </svg>
-    <nav aria-label="Main" class="nav">
-      <div class="in">
-        <a class="brand" href="index.html"
-          ><svg aria-hidden="true" class="logo"><use href="#mark"></use></svg>vuurtoren<span
-            class="beta"
-            >Beta</span
-          ></a
-        >
-        <div class="nav-links">
-          <details class="prod here">
-            <summary>Products</summary>
-            <div class="menu">
-              <a href="desktop.html"
-                ><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a
-              >
-              <a href="phone.html"
-                ><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a
-              >
-              <a class="soon" href="index.html#roadmap"
-                ><b>Vuurtoren Sync<span class="tag">Planned</span></b
-                ><span>Sign in and your devices sync.</span></a
-              >
-            </div>
-          </details>
-          <a href="how.html">How it works</a><a href="docs/index.html">Docs</a
-          ><a href="about.html">About</a>
-        </div>
-        <button
-          aria-label="Theme: same as your device"
-          class="theme-btn"
-          id="theme-btn"
-          title="Theme: same as your device"
-          type="button"
-        >
-          <svg
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewbox="0 0 24 24"
-          >
-            <g class="ti ti-system">
-              <rect height="12" rx="2" width="18" x="3" y="4"></rect>
-              <path d="M8 20h8M12 16v4"></path>
-            </g>
-            <g class="ti ti-light">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path
-                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
-              ></path>
-            </g>
-            <g class="ti ti-dark"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"></path></g>
-          </svg>
-        </button>
-        <a class="btn primary small" href="#install">Download</a>
-      </div>
-    </nav>
-    <header class="hero" id="top">
-      <div class="in">
-        <div class="chart">
-          <div class="frame">
-            <div class="title-strip">
-              <div class="hero-head">
-                <div aria-label="Product" class="switch">
-                  <a class="on" href="desktop.html">Desktop</a><a href="phone.html">Phone</a>
-                </div>
-                <h1>Use it on your computer.</h1>
-              </div>
-              <div>
-                <p class="lede">
-                  Read your own Dutch texts and look up words as you go. Vuurtoren can keep your
-                  flashcards, or you can keep reviewing in Anki. You can start without an account.
-                </p>
-                <div class="cta">
-                  <a class="btn primary" href="#install">Download</a
-                  ><span class="muted" style="font-size: 14px">Windows · macOS · Linux · free</span>
-                </div>
-              </div>
-            </div>
-            <div class="plate demo-plate">
-              <div class="demo" data-loop="">
-                <div class="win">
-                  <div class="tb"><i></i><i></i><i></i></div>
-                  <div class="side">
-                    <b>Read</b><span>Words</span><span>Practice</span><span>Grammar</span
-                    ><span>Exam</span>
-                  </div>
-                  <div class="main" style="position: relative">
-                    <div class="read">
-                      <div class="title">De vuurtoren van Texel</div>
-                      Op het eiland staat een oude <span class="w new">vuurtoren</span>. Elke avond
-                      <ruby class="w">beklimt<rt class="g">climbs</rt></ruby> Jan de trap en kijkt
-                      naar de zee.
-                    </div>
-                    <div class="sheet" style="left: 14px; right: 14px">
-                      <span class="hw">de vuurtoren</span><span class="pos">noun · lighthouse</span
-                      ><span class="sen">Op het eiland staat een oude vuurtoren.</span
-                      ><span class="keep">+ Add to my words</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </header>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Read offline.</h2></div>
-              <div class="copy">
-                <p>Once the language data is installed, you can read and look up words offline.</p>
-              </div>
-            </div>
-            <figure class="plate-body">
-              <div class="demo" data-loop="">
-                <div class="stage">
-                  <ul aria-label="What the desktop app has offline" class="ready">
-                    <li>
-                      <b>Reading</b><span>highlights the words and the grammar in any text</span>
-                    </li>
-                    <li><b>Dictionary</b><span>shows what a word means in its sentence</span></li>
-                    <li>
-                      <b>Recordings</b
-                      ><span
-                        >of the common Dutch words, their example sentences and the stories</span
-                      >
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Read what you want to read.</h2></div>
-              <div class="copy">
-                <p>A web page, a PDF, a photo of a page, or your course book, unit by unit.</p>
-              </div>
-            </div>
-            <figure class="plate-body">
-              <div class="demo" data-loop="">
-                <div class="stage">
-                  <div style="display: grid; gap: 10px; width: 78%">
-                    <div
-                      class="card"
-                      style="position: static; justify-items: start; text-align: left; gap: 4px"
-                    >
-                      <span class="pos" style="font-size: 12px; color: var(--muted)">nos.nl</span
-                      ><b style="font-family: var(--f-display)">De trein heeft vertraging</b>
-                    </div>
-                    <div
-                      class="card"
-                      style="position: static; justify-items: start; text-align: left; gap: 4px"
-                    >
-                      <span class="pos" style="font-size: 12px; color: var(--muted)"
-                        >Course book · Unit 4</span
-                      ><b style="font-family: var(--f-display)">Op de markt</b>
-                    </div>
-                    <div
-                      class="card"
-                      style="position: static; justify-items: start; text-align: left; gap: 4px"
-                    >
-                      <span class="pos" style="font-size: 12px; color: var(--muted)"
-                        >Photo of a page</span
-                      ><b style="font-family: var(--f-display)">Brief van de gemeente</b>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Move your decks, or keep Anki.</h2></div>
-              <div class="copy">
-                <p>Import your .apkg decks, or keep reviewing in Anki through AnkiConnect.</p>
-                <p class="note-sm">AnkiConnect works only on the computer for now.</p>
-              </div>
-            </div>
-            <figure class="plate-body">
-              <div class="demo" data-loop="">
-                <div class="stage">
-                  <div class="bridge anki-bridge">
-                    <div class="bcard">
-                      <span class="req" style="font-size: 14px">Dutch::Woorden · 1,240 cards</span>
-                    </div>
-                    <span aria-hidden="true" class="barrow"
-                      ><svg viewbox="0 0 22 22">
-                        <path
-                          d="M3 11h15M12 5l6 6-6 6"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          stroke-width="1.6"
-                        ></path></svg
-                    ></span>
-                    <div class="bcard">
-                      <div class="read">
-                        You know <b>1,240</b> words, and <b>94%</b> of the words in this story.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Practice what you've seen.</h2></div>
-              <div class="copy">
-                <p>Try putting a Dutch sentence in order or typing a word from the text.</p>
-              </div>
-            </div>
-            <figure class="plate-body">
-              <div class="demo" data-loop="">
-                <div class="stage">
-                  <div aria-label="A practice exercise: build the sentence" class="ld">
-                    <p class="ld-ask">Put the words in order</p>
-                    <p class="ld-en">I climb the stairs.</p>
-                    <div class="ld-slot" lang="nl">
-                      <span class="t" style="--i: 0">Ik</span>
-                      <span class="t" style="--i: 1">beklim</span>
-                      <span class="t" style="--i: 2">de</span>
-                      <span class="t" style="--i: 3">trap</span>
-                    </div>
-                    <div class="ld-bank" lang="nl">
-                      <span class="t used" style="--i: 2">de</span>
-                      <span class="t used" style="--i: 3">trap</span>
-                      <span class="t">het</span>
-                      <span class="t used" style="--i: 0">ik</span>
-                      <span class="t used" style="--i: 1">beklim</span>
-                    </div>
-                    <p class="ld-strip"><b>Right</b> <span lang="nl">Ik beklim de trap.</span></p>
-                  </div>
-                </div>
-              </div>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Your computer prepares texts for your phone.</h2></div>
-              <div class="copy">
-                <p>
-                  Vuurtoren translates the words and matches the grammar locally. Preparing a text
-                  needs language data that only runs on a computer (or your own server). So, the
-                  phone gets the prepared text only if you sync.
-                </p>
-                <a class="more-link" href="phone.html">Vuurtoren on your phone →</a>
-              </div>
-            </div>
-            <figure class="plate-body">
-              <div class="demo" data-loop="">
-                <div class="stage">
-                  <div class="bridge">
-                    <div class="bcard">
-                      <span class="pos">On your computer</span><b>Brief van de gemeente</b
-                      ><span class="ok">prepared</span>
-                    </div>
-                    <span aria-hidden="true" class="barrow"
-                      ><svg viewbox="0 0 22 22">
-                        <path
-                          d="M3 11h15M12 5l6 6-6 6"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          stroke-width="1.6"
-                        ></path></svg
-                    ></span>
-                    <div class="bcard">
-                      <span class="pos">On your phone</span><b>Brief van de gemeente</b
-                      ><span class="ok">ready to read, offline</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </figure>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart more-plate">
-          <div class="frame">
-            <div>
-              <h2>Learn the words you meet, too.</h2>
-            </div>
-            <a class="btn primary" href="how.html">How it works →</a>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec" id="compare">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>What works where</h2></div>
-              <div class="copy">
-                <p class="sub">
-                  You can read the stories that come with the app and review words on Android
-                  without connecting another device. To add a text directly on the phone, pair it
-                  with your computer or connect it to a Vuurtoren server.
-                </p>
-              </div>
-            </div>
-            <div class="plate-body">
-              <div aria-label="Show one column" class="tbl-tabs" role="group">
-                <button data-col="1" type="button">Computer</button
-                ><button data-col="2" type="button">Phone alone</button
-                ><button data-col="3" type="button">Phone + server</button
-                ><button class="soon" data-col="4" type="button">
-                  Vuurtoren Sync <span class="tag">Planned</span>
-                </button>
-              </div>
-              <div class="table-chart panel scrollx">
-                <table>
-                  <thead>
-                    <tr>
-                      <th></th>
-                      <th data-col="desktop">Computer<small>Windows, macOS, Linux</small></th>
-                      <th data-col="phone">Phone alone<small>Android · iPhone in Safari</small></th>
-                      <th>Phone + your server<small>self-hosted</small></th>
-                      <th class="soon">Vuurtoren Sync<br /><span class="tag">Planned</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr class="grp">
-                      <td colspan="5">Reading</td>
-                    </tr>
-                    <tr>
-                      <td>Prewritten stories to read (A1–B2 level)</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Reading modes</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Recorded words, sentences and stories</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="t">download</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Paste text or add a web link</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="n">—</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Add PDFs and photos of pages</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="n">—</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Translation and grammar in your texts</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">Android*</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr class="grp">
-                      <td colspan="5">Words</td>
-                    </tr>
-                    <tr>
-                      <td>Daily review with FSRS</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Import data from Anki</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Keep the words in Anki</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="t">later</td>
-                      <td class="t">later</td>
-                      <td class="t soon">later</td>
-                    </tr>
-                    <tr class="grp">
-                      <td colspan="5">Practice</td>
-                    </tr>
-                    <tr>
-                      <td>Grammar lessons, A1 to C1</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Exercises from what you read</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="t">fewer kinds</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>A2 inburgeringsexamen practice</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>AI with your own key</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr class="grp">
-                      <td colspan="5">Your data</td>
-                    </tr>
-                    <tr>
-                      <td>Works offline</td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                      <td class="y soon">
-                        <span class="visually-hidden">✓</span
-                        ><svg aria-hidden="true" class="tick" viewbox="0 0 14 14">
-                          <path d="M2 7.5l3.2 3.2L12 3.5"></path>
-                        </svg>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Cost</td>
-                      <td class="t">free</td>
-                      <td class="t">free</td>
-                      <td class="t">your server</td>
-                      <td class="t soon">planned</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-              <div class="foot-notes">
-                <p class="foot-note">
-                  * For texts prepared on your computer and synced (the iPhone in Safari can't pair
-                  with a computer).
-                </p>
-                <p class="foot-note">
-                  In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you
-                  can't add your own texts: install the app or host your own server.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="plate-body end-body">
-              <div class="end-grid">
-                <div class="end-blk panel">
-                  <svg class="ico" viewbox="0 0 24 24">
-                    <rect
-                      fill="none"
-                      height="11"
-                      rx="2.5"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      width="16"
-                      x="4"
-                      y="10"
-                    ></rect>
-                    <path
-                      d="M8 10V7a4 4 0 0 1 8 0v3"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    ></path>
-                  </svg>
-                  <h3>Keep a copy of your words.</h3>
-                  <p>
-                    Vuurtoren keeps your texts and cards on your device. You can export your cards
-                    and open them in Anki.
-                  </p>
-                </div>
-                <div class="end-blk panel">
-                  <svg class="ico" viewbox="0 0 24 24">
-                    <path
-                      d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-linecap="round"
-                      stroke-width="2"
-                    ></path>
-                  </svg>
-                  <h3>Read on another device.</h3>
-                  <p>
-                    Pair your Android phone to send it texts you've added on your computer. Between
-                    computers, you can also sync through WebDAV, your own server or a folder shared
-                    through Syncthing.
-                    <span style="opacity: 0.6">Vuurtoren Sync: planned.</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec install" id="install">
-      <div class="in">
-        <div class="chart plate-sec">
-          <div class="frame">
-            <div class="title-strip plate-head">
-              <div><h2>Download and open it.</h2></div>
-              <div class="copy"></div>
-            </div>
-            <div class="plate-body">
-              <div class="steps-grid">
-                <div class="os panel">
-                  <b>Windows</b
-                  ><span
-                    >Windows may warn you, because the app is not signed yet: click
-                    <i>More info</i>, then <i>Run anyway</i>.</span
-                  >
-                  <div class="os-dl">
-                    <a
-                      class="btn primary"
-                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-windows-setup.exe"
-                      >Download for Windows</a
-                    >
-                  </div>
-                </div>
-                <div class="os panel">
-                  <b>macOS</b
-                  ><span
-                    >The first time, macOS blocks it: close the warning, then go to
-                    <i>System Settings → Privacy &amp; Security</i> and click
-                    <i>Open Anyway</i>.</span
-                  >
-                  <div class="os-dl">
-                    <a
-                      class="btn primary"
-                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-apple-silicon.dmg"
-                      >Apple chip</a
-                    ><a
-                      class="btn"
-                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-intel.dmg"
-                      >Intel</a
-                    >
-                  </div>
-                </div>
-                <div class="os panel">
-                  <b>Linux</b
-                  ><span
-                    >Make the AppImage executable, then run it. The <code>.deb</code> installs like
-                    any other package.</span
-                  >
-                  <div class="os-dl">
-                    <a
-                      class="btn primary"
-                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.AppImage"
-                      >AppImage</a
-                    ><a
-                      class="btn"
-                      href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.deb"
-                      >.deb</a
-                    >
-                  </div>
-                </div>
-              </div>
-              <p class="sub">
-                We also offer offline installers, with the language data bundled in. Otherwise those
-                are downloaded on the first launch (about 390 MB).
-              </p>
-              <div class="cta">
-                <a class="btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest"
-                  >All downloads</a
-                ><a class="btn" href="docs/install.html">Install guide</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="sec support">
-      <div class="in">
-        <div class="support-row">
-          <p>
-            <b>Vuurtoren is made by one person.</b>
-            <span class="muted">If it helps you learn, you can support it.</span>
-          </p>
-          <div class="support-ways">
-            <a class="btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a
-            ><a class="btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a>
-          </div>
-        </div>
-      </div>
-    </section>
-    <footer class="foot">
-      <div class="in">
-        <span class="foot-links"
-          ><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a
-          ><a href="phone.html">Phone</a><a href="how.html">How it works</a
-          ><a href="docs/index.html">Docs</a><a href="about.html">About</a
-          ><a href="privacy.html">Privacy</a
-          ><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></span
-        ><span>MIT · content CC BY-SA</span>
-      </div>
-    </footer>
-    <script>
-      // Theme: as your device, light or dark; remembered on this browser only.
-      (() => {
-        const root = document.documentElement,
-          btn = document.getElementById("theme-btn");
-        const names = { system: "same as your device", light: "light", dark: "dark" };
-        const next = { system: "light", light: "dark", dark: "system" };
-        let t = "system";
-        try {
-          t = localStorage.getItem("vuurtoren-theme") || "system";
-        } catch {}
-        if (!(t in names)) t = "system";
-        const show = () => {
-          if (t === "system") delete root.dataset.theme;
-          else root.dataset.theme = t;
-          btn.dataset.mode = t;
-          btn.setAttribute("aria-label", "Theme: " + names[t]);
-          btn.title = "Theme: " + names[t];
-        };
-        show();
-        btn.addEventListener("click", () => {
-          t = next[t];
-          try {
-            localStorage.setItem("vuurtoren-theme", t);
-          } catch {}
-          show();
-        });
-      })();
-    </script>
-    <script>
-      (() => {
-        // Demos play only while on screen.
-        const io = new IntersectionObserver(
-          (es) => es.forEach((e) => e.target.classList.toggle("play", e.isIntersecting)),
-          { threshold: 0.3 },
-        );
-        document.querySelectorAll("[data-loop]").forEach((el) => io.observe(el));
-        // Side by side: pairs light up one after another while playing.
-        document.querySelectorAll("[data-pairs]").forEach((box) => {
-          const host = box.closest("[data-loop]") || box;
-          let k = 0;
-          setInterval(() => {
-            if (host.hasAttribute("data-loop") && !host.classList.contains("play")) return;
-            k = (k % 3) + 1;
-            box.querySelectorAll("[data-p]").forEach((s) => {
-              s.className = s.dataset.p == k ? "p" + k : "";
-            });
-          }, 1200);
-        });
-        // The column of this page is marked in the table.
-        const page = document.body.dataset.page;
-        const th = document.querySelector(`th[data-col="${page}"]`);
-        if (th) {
-          const i = [...th.parentNode.children].indexOf(th);
-          document.querySelectorAll("#compare tr").forEach((tr) => {
-            if (!tr.classList.contains("grp")) tr.children[i]?.classList.add("here-col");
-          });
-        }
-        document.querySelector(".prod")?.classList.add("here");
-        // The table on a phone: one device column at a time; the page's own device first.
-        const tabs = [...document.querySelectorAll(".tbl-tabs button")];
-        if (tabs.length) {
-          const show = (col) => {
-            tabs.forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.col === col)));
-            document.querySelectorAll("#compare tr").forEach((tr) => {
-              if (tr.classList.contains("grp")) return;
-              [...tr.children].forEach((c, i) => c.classList.toggle("off", i > 0 && i !== col));
-            });
-          };
-          tabs.forEach((b) => b.addEventListener("click", () => show(+b.dataset.col)));
-          show(page === "phone" ? 2 : 1);
-        }
-        // Scroll-driven reading modes.
-        const sc = document.getElementById("scrolly");
-        if (sc) {
-          const n = sc.querySelectorAll("[data-step]").length;
-          const set = (m) => {
-            sc.querySelectorAll("[data-step]").forEach((s) =>
-              s.classList.toggle("on", +s.dataset.step === m),
-            );
-            sc.querySelectorAll(".modes span").forEach((s) =>
-              s.classList.toggle("on", +s.dataset.m === m),
-            );
-            sc.querySelectorAll(".pane").forEach((s) =>
-              s.classList.toggle("on", +s.dataset.m === m),
-            );
-          };
-          const narrow = matchMedia("(max-width: 860px)");
-          let auto = 0;
-          addEventListener(
-            "scroll",
-            () => {
-              if (narrow.matches) return;
-              const r = sc.getBoundingClientRect();
-              const span = sc.offsetHeight - innerHeight;
-              if (span > 0) set(Math.min(n - 1, Math.max(0, Math.floor((-r.top / span) * n))));
-            },
-            { passive: true },
-          );
-          // On a phone there is no long scroll: the modes take turns instead.
-          setInterval(() => {
-            if (narrow.matches) set((auto = (auto + 1) % n));
-          }, 2600);
-        }
-        // Close the Products menu on outside click.
-        document.addEventListener("click", (e) => {
-          const d = document.querySelector(".prod");
-          if (d && !d.contains(e.target)) d.open = false;
-        });
-      })();
-    </script>
-  </body>
-</html>
+<!-- Made by site/build-pages.mjs from site/src/. Change it there. -->
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><script>(()=>{let t;try{t=localStorage.getItem("vuurtoren-theme")}catch{}t=new URLSearchParams(location.search).get("theme")||t;if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t})()</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vuurtoren for Desktop</title><meta name="description" content="Vuurtoren for Windows, macOS and Linux."><link rel="canonical" href="https://vuurtoren.app/desktop">
+<meta property="og:title" content="Vuurtoren for Desktop"><meta property="og:description" content="Vuurtoren for Windows, macOS and Linux."><meta property="og:type" content="website"><meta property="og:url" content="https://vuurtoren.app/desktop"><meta property="og:image" content="https://vuurtoren.app/og.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/inter-latin.woff2"><link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/bricolage-grotesque-latin.woff2">
+<link rel="stylesheet" href="site.css">
+<script defer src="site.js"></script><script defer src="order.js"></script><script defer src="desktop.js"></script>
+<noscript><style>[data-theme-btn],.v-ttabs{display:none!important}.v-tbl .off{display:table-cell!important}.v-tblw{position:relative}</style></noscript></head>
+<body><div class="v" id="desktop" data-page="desktop"><header class="v-nav"><a class="v-skip" href="#desktop-main">Skip to content</a><div class="v-in"><a class="v-brand" href="index.html"><span class="v-ico" aria-hidden="true"><svg class="d" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#f3ead9"/><path d="M10 4H12V3H14V2H16V8H14V7H12V6H10Z" fill="#e79a3c"/><path d="M6 1H10V2H11V3H5V2H6Z" fill="#4a382b"/><rect x="5" y="3" width="6" height="3" fill="#4a382b"/><rect x="6" y="3" width="4" height="3" fill="#e79a3c"/><rect x="4" y="6" width="8" height="1" fill="#4a382b"/><rect x="5" y="7" width="6" height="7" fill="#4a382b"/><rect x="6" y="7" width="4" height="2" fill="#fffaf0"/><rect x="6" y="11" width="4" height="2" fill="#fffaf0"/><rect x="3" y="14" width="10" height="1" fill="#4a382b"/></svg><svg class="n" xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3" fill="#1d1815"/><path d="M10 4H12V3H14V2H16V8H14V7H12V6H10Z" fill="#f0aa4c"/><path d="M6 1H10V2H11V3H5V2H6Z" fill="#8a6a50"/><rect x="5" y="3" width="6" height="3" fill="#8a6a50"/><rect x="6" y="3" width="4" height="3" fill="#ffcc76"/><rect x="4" y="6" width="8" height="1" fill="#8a6a50"/><rect x="5" y="7" width="6" height="7" fill="#8a6a50"/><rect x="6" y="7" width="4" height="2" fill="#f3e9d8"/><rect x="6" y="11" width="4" height="2" fill="#f3e9d8"/><rect x="3" y="14" width="10" height="1" fill="#8a6a50"/></svg></span><span class="v-brand-n">Vuurtoren</span><span class="v-tag">BETA</span></a>
+<nav class="v-links" aria-label="Main"><details class="v-menu" data-here><summary>Products <svg class="m-ic chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="v-pop"><a href="desktop.html" aria-current="page"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a><a href="phone.html"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a><a href="about.html#r-h"><b>Vuurtoren Sync<span class="v-tag">Planned</span></b><span>Sign in and your devices sync.</span></a></div></details><a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a></nav>
+<button type="button" class="v-theme" data-theme-btn><svg class="s" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><svg class="l" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="d" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>
+<details class="v-menu v-menu--m"><summary><svg class="" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Menu</summary><div class="v-pop"><a href="desktop.html" aria-current="page"><b>Desktop</b><span>Windows, macOS, Linux. All the functionality.</span></a><a href="phone.html"><b>Phone</b><span>Android and iPhone. Read and review on the go.</span></a><a href="about.html#r-h"><b>Vuurtoren Sync<span class="v-tag">Planned</span></b><span>Sign in and your devices sync.</span></a><a href="how.html"><b>How it works</b></a><a href="docs/index.html"><b>Docs</b></a><a href="about.html"><b>About</b></a><button type="button" class="v-theme-m" data-theme-btn>Theme<span data-theme-l></span></button></div></details>
+<a class="v-btn v-btn--p v-btn--s" href="#dl-h">Download</a></div></header><main id="desktop-main" tabindex="-1"><section class="v-dt"><div class="v-dt-b" aria-hidden="true"></div><div class="v-in"><h1>Use it on your computer.</h1>
+<div class="v-dt-t"><p class="v-lead">Read your own Dutch texts and look up words as you go. Vuurtoren can keep your flashcards, or you can keep reviewing in Anki. You can start without an account.</p><div><div class="v-act"><a class="v-btn v-btn--p" href="#dl-h">Download</a><a class="v-btn" href="https://vuurtoren.app/docs/install.html">Install guide</a></div><p class="v-plat">Vuurtoren is free on Windows, macOS and Linux.</p></div></div>
+<div class="v-dt-l"><div class="v-lap v-lap--xl" role="img" aria-label="Vuurtoren on a computer: the contents of a story, its page, and the card of the word kroeg"><div class="v-lid"><div class="x-scr x-scr--l"><div class="app app--desk" style="--win-w:1440px;--win-h:900px" inert><aside class="sidebar"><span class="sidebar-brand"><svg class="m-lh " width="14" height="25.2" viewBox="0 0 40 72" aria-hidden="true"><g class="lh">
+  <path class="lh-rock" d="M1.5 71.5C5 67.2 9 65.6 13 65.6H27C31 65.6 35 67.2 38.5 71.5Z"/>
+  <path class="lh-hatch" d="M5.5 70.6l3.2-3M9.6 70.8l3.4-3.8M27 70.8l3.4-3.8M31.3 70.6l3.2-3"/>
+  <path class="lh-body" d="M11 65.6L14.5 27H25.5L29 65.6Z"/>
+  <path class="lh-band" d="M13.77 35L26.23 35L26.77 41L13.23 41Z"/><path class="lh-band" d="M12.41 50L27.59 50L28.14 56L11.86 56Z"/>
+  <path class="lh-line" d="M18.2 65.6V61.6a1.8 1.8 0 0 1 3.6 0V65.6"/>
+  <rect class="lh-ink" x="19.1" y="45" width="1.8" height="2.8"/>
+  <rect class="lh-ink" x="12" y="25" width="16" height="2.2"/>
+  <path class="lh-rail" d="M12.6 21.2H27.4M12.6 21.2V25M16.3 21.2V25M20 21.2V25M23.7 21.2V25M27.4 21.2V25"/>
+  <rect class="lh-fire" x="15.4" y="12.6" width="9.2" height="8.6"/>
+  <circle class="lh-core" cx="20" cy="16.9" r="2.6"/>
+  <path class="lh-rail" d="M15.4 12.6h9.2v8.6h-9.2zM18.5 12.6v8.6M21.5 12.6v8.6"/>
+  <path class="lh-ink" d="M14.4 12.8Q14.6 7.4 20 6.4Q25.4 7.4 25.6 12.8Z"/>
+  <circle class="lh-ink" cx="20" cy="4.7" r="1.35"/>
+  <path class="lh-line" d="M20 3.3V1"/>
+</g></svg><span class="side-l">Vuurtoren<span class="beta-tag" style="margin-left:2px">BETA</span></span></span>
+  <span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="side-l">Today</span><span class="side-badge"><span aria-hidden="true">40</span><span class="sr">40 left today</span></span></span><span class="side-link" data-active><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="side-l">Library</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="side-l">Words</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="side-l">Practice</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></svg><span class="side-l">Progress</span></span>
+  <span class="side-div"></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg><span class="side-l">Grammar</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span class="side-l">Exam</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg><span class="side-l">Courses</span><span class="beta-tag">BETA</span></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg><span class="side-l">Talk</span></span>
+  <span class="side-sp"></span><span class="side-link"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span class="side-l">Settings</span></span>
+  <span class="side-sync">Synced 2 minutes ago</span><span class="side-foot"><span title="Collapse the sidebar" aria-label="Collapse the sidebar"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></span><span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)">Ctrl K</span></span><span class="side-rz" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-valuemin="180" aria-valuemax="360" aria-valuenow="232" tabindex="0"></span></aside><div class="main"><section class="view"><div class="rx-dw"><div class="rd rx rx--desk" data-mode="book" data-rmode="read" data-bars="up"><header class="rx-bar rx-bar--desk" role="toolbar" aria-label="Reader"><button type="button" class="rx-ib" aria-label="Collapse the sidebar"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button><button type="button" class="rx-ib" aria-label="Contents" aria-expanded="true" data-open><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5H3"/><path d="M16 12H3"/><path d="M16 19H3"/><path d="M21 5h.01"/><path d="M21 12h.01"/><path d="M21 19h.01"/></svg></button><span class="rx-back rx-back--desk" data-go="library" data-dir="back"><span aria-hidden="true">‹</span> Library</span><span class="rx-tt rx-tt--desk" lang="nl" dir="auto">De koe op de toren</span><span class="rx-sp"></span><span class="tabs rx-seg rx-modes" role="radiogroup" aria-label="Reading mode"><button type="button" role="radio" aria-checked="true">Read</button><button type="button" role="radio" aria-checked="false">Cloze</button><button type="button" role="radio" aria-checked="false">Gloss</button><button type="button" role="radio" aria-checked="false">Side by side</button></span><button type="button" class="rx-ib" aria-label="Focus mode"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></svg></button><button type="button" class="rx-ib rx-aa" aria-label="Reading controls" aria-expanded="false">Aa</button><button type="button" class="rx-ib" aria-label="More reading options" aria-haspopup="true" aria-expanded="false"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button><button type="button" class="rd-rib rx-rib" aria-label="Bookmark this page" aria-pressed="false"><svg width="14" height="24" viewBox="0 0 14 24" aria-hidden="true"><path d="M.75 .75H13.25V22.5L7 18.4L.75 22.5Z"/></svg></button></header><div class="rx-cols"><aside class="rx-col" aria-label="Contents"><div class="rx-panel rx-panel--side"><div class="rx-ptop"><div class="field rx-sf" role="search"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span class="rx-sq" data-ph>Search this text</span></div><button type="button" class="rx-ib" aria-label="Close" data-close><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div class="rx-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Contents</button><button type="button" role="tab" aria-selected="false">Highlights <span class="rx-n">5</span></button></div><div class="rx-plist"><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Een ochtend in het dorp</span><span class="rx-cm">Page 1</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">De boer</span><span class="rx-cm">Page 2</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">De brandweer</span><span class="rx-cm">Page 3</span></span><span class="rx-crow" aria-current="location"><span class="rx-ct" lang="nl" dir="auto">De regen</span><span class="rx-cm">You are here</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Een plan van de bakker</span><span class="rx-cm">Page 4</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Naar beneden</span><span class="rx-cm">Page 6</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Weer thuis</span><span class="rx-cm">Page 7</span></span></div></div></aside><div class="rx-main"><div class="rx-book rx-book--one"><div class="rx-pg"><h3 class="rx-h" lang="nl">De regen</h3><p lang="nl">Toen begon het te regenen. De mensen gingen naar huis, maar de koe bleef op de <u>toren</u> staan.</p><p lang="nl">Niemand in het dorp wist hoe de koe daarboven kwam. De boer zat in de <button type="button" class="rd-w" data-sel>kroeg</button> en dacht na. Hoe krijg je een koe van een toren?</p><p lang="nl">De <u data-l="learning">bakker</u> kwam binnen met een <u data-l="new">natte</u> jas. „Ik heb een plan”, zei hij. „Morgen bak ik het grootste brood van het dorp.”</p><h3 class="rx-h" lang="nl">Een plan van de bakker</h3><p lang="nl">De volgende ochtend rook het hele dorp naar brood. De <u data-l="learning">bakker</u> zette een grote <u>mand</u> op het <u>plein</u> en wachtte.</p><p lang="nl">Om acht uur kwamen de kinderen met hun fietsen. Iedereen wilde zien wat de koe zou doen.</p></div></div><footer class="rx-foot"><div class="rx-scrub" role="slider" aria-label="Page" aria-valuemin="1" aria-valuemax="7" aria-valuenow="4" aria-valuetext="Page 4 of 7"><i class="rx-track"></i><i class="rx-tick" style="left:16.666666666666664%"></i><i class="rx-tick" style="left:50%"></i><i class="rx-dot" style="left:50%"></i></div><div class="rx-place"><span>Page 4 of 7</span><span>3 min left</span></div></footer></div></div></div><aside class="rx-wp"><div class="wc wc--side" role="region" data-wc="kroeg" data-snap="full" data-tab="word" data-st="learning"><button type="button" class="wc-x" aria-label="Close"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button><div class="wc-body"><div class="wc-in"><div class="wc-tabs" role="tablist" aria-label="Details"><button type="button" role="tab" aria-selected="true" tabindex="0" data-wc-tab="word">Word</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="sentence">Sentence</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="card">Your card</button><i class="wc-rule"></i></div><div class="wc-track"><div class="wc-pane" data-pane="word" role="tabpanel"><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><p class="wc-m wc-form">noun</p><p class="wc-gl1 wc-mean">pub, bar</p>
+  <button type="button" class="wc-sent" data-wc-tab="sentence"><span class="wc-nl" lang="nl">De boer zat in de <u>kroeg</u> en dacht na.</span><span class="wc-m wc-en">The farmer sat in the pub and thought.</span><span class="wc-sr">Open the Sentence tab</span></button>
+  <div data-full><div class="wc-dict"><p class="wc-m">/krux/, common, about A2</p><ol class="wc-senses"><li><span class="wc-m wc-k">1</span><p class="wc-gl1">pub, bar</p><p class="wc-m">Same meaning <span class="wc-ci wc-wl h" lang="nl">café</span></p><p class="wc-ci wc-ex" lang="nl">Na het werk gaan ze naar de kroeg.</p><p class="wc-m">After work they go to the pub.</p></li></ol></div><section class="wc-sec"><div class="wc-sh"><h3>Forms</h3></div><div class="wc-forms"><table class="wc-ft"><tbody><tr class="z"><th class="wc-m">plural</th><td><button type="button" class="wc-nl" lang="nl" data-form="kroegen | plural">kroegen</button></td></tr></tbody></table></div></section><section class="wc-sec"><div class="wc-sh"><h3>Related words</h3></div><dl class="wc-rel"><dt class="wc-m">Related</dt><dd><span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">café</span><span class="wc-dot">,</span></span> <span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">bar</span><span class="wc-dot">,</span></span> <span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">terras</span></span></dd></dl></section><section class="wc-sec"><div class="wc-sh"><h3>Grammar</h3></div><div class="wc-gl"><p><span class="wc-ci" lang="nl">de kroeg</span>: a <span class="wc-ci" lang="nl">de</span>-word. The plural is <span class="wc-ci" lang="nl">kroegen</span>.</p><p class="wc-gla"><span class="wc-lk h" data-go="grammar-topic" data-dir="push"><span class="wc-ci" lang="nl">De</span> and <span class="wc-ci" lang="nl">het</span></span><button type="button" class="wc-m h wc-hl"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>Show in the text</button></p></div><button type="button" class="wc-m wc-more h"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>More about this word</button></section></div></div><div class="wc-pane" data-pane="sentence" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-tap"><p class="wc-nl" lang="nl">De boer zat in de <span class="wc-pw">kroeg</span> en dacht na.</p><p class="wc-tap-en">The farmer sat in the <span class="wc-pw">pub</span> and thought.</p></div>
+  <section class="wc-sec"><div class="wc-sh"><h3>Structure</h3><button type="button" class="wc-tog h" aria-pressed="false" data-wc-types>Word types</button></div><p class="wc-m" style="margin-bottom:8px">Main clause</p><div class="wc-parts" lang="nl"><button type="button" class="wc-part"><span class="wc-nl">De boer</span><span class="wc-m">first</span></button><button type="button" class="wc-part"><span class="wc-nl">zat</span><span class="wc-m">verb</span></button><button type="button" class="wc-part" data-on><span class="wc-nl">in de kroeg</span><span class="wc-m">middle</span></button><button type="button" class="wc-part"><span class="wc-nl">en dacht na</span><span class="wc-m">middle</span></button></div>
+<p class="wc-m" style="margin-top:10px">Tap a word to see more.</p><p class="wc-m" style="margin-top:4px">This structure may be wrong.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Grammar in this sentence</h3></div><div class="wc-gl"><p><span class="wc-ci" lang="nl">dacht … na</span>: <span class="wc-ci" lang="nl">nadenken</span> splits, and <span class="wc-ci" lang="nl">na</span> goes to the end.</p><p class="wc-gla"><span class="wc-lk h" data-go="grammar-topic" data-dir="push">Separable verbs</span><button type="button" class="wc-m h wc-hl"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>Show in the text</button></p></div></section>
+  <p style="margin-top:20px"><button type="button" class="wc-txt h" data-wc-explain>Explain this sentence</button></p></div><div class="wc-pane" data-pane="card" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-for" data-for="learning"><p class="wc-one">Remembered 80% of the time, in your decks: Reading</p><section class="wc-sec"><div class="wc-sh"><h3>In practice</h3></div><p class="wc-lad"><span data-on>Understand</span> <span>Build</span> <span>Write</span></p><p class="wc-m" style="margin-top:2px">Next you build a sentence with it.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Your reviews</h3></div><ul class="wc-rev"><li><span>13 Dec</span><span>Good</span><span class="wc-m">4 days</span></li><li><span>10 Dec</span><span>Good</span><span class="wc-m">2 days</span></li></ul></section></div></div></div></div></div><div class="wc-foot"><i class="wc-frule"></i><div class="wc-for" data-for="learning"><div class="wc-st"><span class="wc-m" role="status"><span class="wc-sw">Learning</span><span class="only-nat">, due in 2 days</span></span><button type="button" class="wc-m wc-details h" data-wc-snap="full">Word details <svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button></div><div class="wc-acts"><button type="button" class="wc-btn" data-wc-act="know">I know it</button></div></div></div></div></aside></div></section></div></div></div><div class="x-scr x-scr--s"><div class="app app--desk" data-icons data-short style="--win-w:780px;--win-h:498px" inert><aside class="sidebar"><span class="sidebar-brand"><svg class="m-lh " width="14" height="25.2" viewBox="0 0 40 72" aria-hidden="true"><g class="lh">
+  <path class="lh-rock" d="M1.5 71.5C5 67.2 9 65.6 13 65.6H27C31 65.6 35 67.2 38.5 71.5Z"/>
+  <path class="lh-hatch" d="M5.5 70.6l3.2-3M9.6 70.8l3.4-3.8M27 70.8l3.4-3.8M31.3 70.6l3.2-3"/>
+  <path class="lh-body" d="M11 65.6L14.5 27H25.5L29 65.6Z"/>
+  <path class="lh-band" d="M13.77 35L26.23 35L26.77 41L13.23 41Z"/><path class="lh-band" d="M12.41 50L27.59 50L28.14 56L11.86 56Z"/>
+  <path class="lh-line" d="M18.2 65.6V61.6a1.8 1.8 0 0 1 3.6 0V65.6"/>
+  <rect class="lh-ink" x="19.1" y="45" width="1.8" height="2.8"/>
+  <rect class="lh-ink" x="12" y="25" width="16" height="2.2"/>
+  <path class="lh-rail" d="M12.6 21.2H27.4M12.6 21.2V25M16.3 21.2V25M20 21.2V25M23.7 21.2V25M27.4 21.2V25"/>
+  <rect class="lh-fire" x="15.4" y="12.6" width="9.2" height="8.6"/>
+  <circle class="lh-core" cx="20" cy="16.9" r="2.6"/>
+  <path class="lh-rail" d="M15.4 12.6h9.2v8.6h-9.2zM18.5 12.6v8.6M21.5 12.6v8.6"/>
+  <path class="lh-ink" d="M14.4 12.8Q14.6 7.4 20 6.4Q25.4 7.4 25.6 12.8Z"/>
+  <circle class="lh-ink" cx="20" cy="4.7" r="1.35"/>
+  <path class="lh-line" d="M20 3.3V1"/>
+</g></svg><span class="side-l">Vuurtoren<span class="beta-tag" style="margin-left:2px">BETA</span></span></span>
+  <span class="side-link" title="Today"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="side-l">Today</span><span class="side-badge"><span aria-hidden="true">40</span><span class="sr">40 left today</span></span></span><span class="side-link" data-active title="Library"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="side-l">Library</span></span><span class="side-link" title="Words"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="side-l">Words</span></span><span class="side-link" title="Practice"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="side-l">Practice</span></span><span class="side-link" title="Progress"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></svg><span class="side-l">Progress</span></span>
+  <span class="side-div"></span><span class="side-link" title="Grammar"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg><span class="side-l">Grammar</span></span><span class="side-link" title="Exam"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span class="side-l">Exam</span></span><span class="side-link" title="Courses (beta)"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg><span class="side-l">Courses</span></span><span class="side-link" title="Talk"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg><span class="side-l">Talk</span></span>
+  <span class="side-sp"></span><span class="side-link" title="Settings"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span class="side-l">Settings</span></span>
+  <span class="side-sync side-sync--ic" title="Synced 2 minutes ago"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="sr">Synced 2 minutes ago</span></span><span class="side-foot"><span title="Expand the sidebar" aria-label="Expand the sidebar"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg></span><span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span></span></aside><div class="main"><section class="view"><div class="rx-dw rx-dw--narrow"><div class="rd rx rx--desk" data-mode="book" data-rmode="read" data-bars="up"><header class="rx-bar rx-bar--desk" role="toolbar" aria-label="Reader"><button type="button" class="rx-ib" aria-label="Contents" aria-expanded="false"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5H3"/><path d="M16 12H3"/><path d="M16 19H3"/><path d="M21 5h.01"/><path d="M21 12h.01"/><path d="M21 19h.01"/></svg></button><span class="rx-back rx-back--desk" data-go="library" data-dir="back"><span aria-hidden="true">‹</span> Library</span><span class="rx-tt rx-tt--desk" lang="nl" dir="auto">De koe op de toren</span><span class="rx-sp"></span><span class="tabs rx-seg rx-modes" role="radiogroup" aria-label="Reading mode"><button type="button" role="radio" aria-checked="true">Read</button><button type="button" role="radio" aria-checked="false">Cloze</button><button type="button" role="radio" aria-checked="false">Gloss</button><button type="button" role="radio" aria-checked="false">Side by side</button></span><button type="button" class="rx-ib" aria-label="Focus mode"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/></svg></button><button type="button" class="rx-ib rx-aa" aria-label="Reading controls" aria-expanded="false">Aa</button><button type="button" class="rx-ib" aria-label="More reading options" aria-haspopup="true" aria-expanded="false"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button><button type="button" class="rd-rib rx-rib" aria-label="Bookmark this page" aria-pressed="false"><svg width="14" height="24" viewBox="0 0 14 24" aria-hidden="true"><path d="M.75 .75H13.25V22.5L7 18.4L.75 22.5Z"/></svg></button></header><div class="rx-cols"><div class="rx-main"><div class="rx-book rx-book--one"><div class="rx-pg"><p lang="nl">Niemand in het dorp wist hoe de koe daarboven kwam. De boer zat in de <button type="button" class="rd-w" data-sel>kroeg</button> en dacht na. Hoe krijg je een koe van een toren?</p><p lang="nl">De <u data-l="learning">bakker</u> kwam binnen met een <u data-l="new">natte</u> jas. „Ik heb een plan”, zei hij. „Morgen bak ik het grootste brood van het dorp.”</p></div></div><footer class="rx-foot"><div class="rx-scrub" role="slider" aria-label="Page" aria-valuemin="1" aria-valuemax="7" aria-valuenow="4" aria-valuetext="Page 4 of 7"><i class="rx-track"></i><i class="rx-tick" style="left:16.666666666666664%"></i><i class="rx-tick" style="left:50%"></i><i class="rx-dot" style="left:50%"></i></div><div class="rx-place"><span>Page 4 of 7</span><span>3 min left</span></div></footer></div></div></div><aside class="rx-wp"><div class="wc wc--side" role="region" data-wc="kroeg" data-snap="full" data-tab="word" data-st="learning"><button type="button" class="wc-x" aria-label="Close"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button><div class="wc-body"><div class="wc-in"><div class="wc-tabs" role="tablist" aria-label="Details"><button type="button" role="tab" aria-selected="true" tabindex="0" data-wc-tab="word">Word</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="sentence">Sentence</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="card">Your card</button><i class="wc-rule"></i></div><div class="wc-track"><div class="wc-pane" data-pane="word" role="tabpanel"><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><p class="wc-m wc-form">noun</p><p class="wc-gl1 wc-mean">pub, bar</p>
+  <button type="button" class="wc-sent" data-wc-tab="sentence"><span class="wc-nl" lang="nl">De boer zat in de <u>kroeg</u> en dacht na.</span><span class="wc-m wc-en">The farmer sat in the pub and thought.</span><span class="wc-sr">Open the Sentence tab</span></button>
+  <div data-full><div class="wc-dict"><p class="wc-m">/krux/, common, about A2</p><ol class="wc-senses"><li><span class="wc-m wc-k">1</span><p class="wc-gl1">pub, bar</p><p class="wc-m">Same meaning <span class="wc-ci wc-wl h" lang="nl">café</span></p><p class="wc-ci wc-ex" lang="nl">Na het werk gaan ze naar de kroeg.</p><p class="wc-m">After work they go to the pub.</p></li></ol></div></div></div><div class="wc-pane" data-pane="sentence" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-tap"><p class="wc-nl" lang="nl">De boer zat in de <span class="wc-pw">kroeg</span> en dacht na.</p><p class="wc-tap-en">The farmer sat in the <span class="wc-pw">pub</span> and thought.</p></div>
+  <section class="wc-sec"><div class="wc-sh"><h3>Structure</h3><button type="button" class="wc-tog h" aria-pressed="false" data-wc-types>Word types</button></div><p class="wc-m" style="margin-bottom:8px">Main clause</p><div class="wc-parts" lang="nl"><button type="button" class="wc-part"><span class="wc-nl">De boer</span><span class="wc-m">first</span></button><button type="button" class="wc-part"><span class="wc-nl">zat</span><span class="wc-m">verb</span></button><button type="button" class="wc-part" data-on><span class="wc-nl">in de kroeg</span><span class="wc-m">middle</span></button><button type="button" class="wc-part"><span class="wc-nl">en dacht na</span><span class="wc-m">middle</span></button></div>
+<p class="wc-m" style="margin-top:10px">Tap a word to see more.</p><p class="wc-m" style="margin-top:4px">This structure may be wrong.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Grammar in this sentence</h3></div><div class="wc-gl"><p><span class="wc-ci" lang="nl">dacht … na</span>: <span class="wc-ci" lang="nl">nadenken</span> splits, and <span class="wc-ci" lang="nl">na</span> goes to the end.</p><p class="wc-gla"><span class="wc-lk h" data-go="grammar-topic" data-dir="push">Separable verbs</span><button type="button" class="wc-m h wc-hl"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>Show in the text</button></p></div></section>
+  <p style="margin-top:20px"><button type="button" class="wc-txt h" data-wc-explain>Explain this sentence</button></p></div><div class="wc-pane" data-pane="card" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>kroeg</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-for" data-for="learning"><p class="wc-one">Remembered 80% of the time, in your decks: Reading</p><section class="wc-sec"><div class="wc-sh"><h3>In practice</h3></div><p class="wc-lad"><span data-on>Understand</span> <span>Build</span> <span>Write</span></p><p class="wc-m" style="margin-top:2px">Next you build a sentence with it.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Your reviews</h3></div><ul class="wc-rev"><li><span>13 Dec</span><span>Good</span><span class="wc-m">4 days</span></li><li><span>10 Dec</span><span>Good</span><span class="wc-m">2 days</span></li></ul></section></div></div></div></div></div><div class="wc-foot"><i class="wc-frule"></i><div class="wc-for" data-for="learning"><div class="wc-st"><span class="wc-m" role="status"><span class="wc-sw">Learning</span><span class="only-nat">, due in 2 days</span></span><button type="button" class="wc-m wc-details h" data-wc-snap="full">Word details <svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button></div><div class="wc-acts"><button type="button" class="wc-btn" data-wc-act="know">I know it</button></div></div></div></div></aside></div></section></div></div></div></div><div class="v-base"></div></div></div></div>
+<div class="v-in"><ul class="v-caps"><li><h3>The contents</h3><p>Find your place in a long text, with your bookmarks and highlights.</p><div class="v-crop v-crop--toc" role="img" aria-label="The contents of De koe op de toren: seven chapters with their pages. You are in De regen."><div class="v-crop-s"><div class="app app--phone" inert data-bare><section class="view" data-on><div class="rd rx rx--desk"><aside class="rx-col" aria-label="Contents"><div class="rx-panel rx-panel--side"><div class="rx-ptop"><div class="field rx-sf" role="search"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span class="rx-sq" data-ph>Search this text</span></div><button type="button" class="rx-ib" aria-label="Close" data-close><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div class="rx-tabs" role="tablist"><button type="button" role="tab" aria-selected="true">Contents</button><button type="button" role="tab" aria-selected="false">Highlights <span class="rx-n">5</span></button></div><div class="rx-plist"><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Een ochtend in het dorp</span><span class="rx-cm">Page 1</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">De boer</span><span class="rx-cm">Page 2</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">De brandweer</span><span class="rx-cm">Page 3</span></span><span class="rx-crow" aria-current="location"><span class="rx-ct" lang="nl" dir="auto">De regen</span><span class="rx-cm">You are here</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Een plan van de bakker</span><span class="rx-cm">Page 4</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Naar beneden</span><span class="rx-cm">Page 6</span></span><span class="rx-crow"><span class="rx-ct" lang="nl" dir="auto">Weer thuis</span><span class="rx-cm">Page 7</span></span></div></div></aside></div></section><div class="scrim" data-scrim></div><div class="more" inert><div class="rows"><span class="row" data-go="grammar" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg></span><span class="row-t"><b>Grammar</b></span></span><span class="row" data-go="exam" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="row-t"><b>Exam</b></span></span><span class="row" data-go="courses" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span class="row-t"><b>Courses<span class="beta-tag">BETA</span></b></span></span><span class="row" data-go="talk" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg></span><span class="row-t"><b>Talk</b></span></span><span class="row" data-go="settings" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span><span class="row-t"><b>Settings</b></span></span></div></div><nav class="tabbar" aria-label="Main"><span class="nav-link" data-tab="today" data-active aria-current="page"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="nav-l">Today</span><span class="nav-badge"><span class="sr">, lessons waiting</span></span></span><span class="nav-link" data-tab="library"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="nav-l">Library</span></span><span class="nav-link" data-tab="words"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="nav-l">Words</span></span><span class="nav-link" data-tab="practice"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="nav-l">Practice</span></span><button type="button" class="nav-link" data-tab="more" aria-expanded="false"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span class="nav-l">More</span></button></nav></div></div></div></li><li><h3>The page</h3><p>The new words to learn are highlighted, and the words you're learning are underlined.</p></li><li><h3>The word card</h3><p>See what the word means in this sentence, hear it, and save it as a flashcard.</p></li></ul></div></section><section class="v-sec" id="add" aria-labelledby="add-h"><div class="v-band"><div class="v-in v-sec-in"><div class="v-split v-add-h"><h2 id="add-h">Read what you want to read.</h2><p class="v-lead">A web page, a PDF, a photo of a page, or your textbook, unit by unit.</p></div>
+<div class="v-add"><ul class="v-srcs"><li><svg class="m-ic " width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg><div><b>A web page</b><p>Give the address. Vuurtoren takes only the article.</p></div></li><li><svg class="m-ic " width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><div><b>Any Dutch text</b><p>Paste or type it, such as an email or a letter.</p></div></li><li><svg class="m-ic " width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg><div><b>A PDF</b><p>Choose the file on your computer.</p></div></li><li><svg class="m-ic " width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><div><b>A photo of a page</b><p>Vuurtoren shows the words it couldn't read well, and you check them.</p></div></li><li><svg class="m-ic " width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg><div><b>Your textbook<span class="v-tag">BETA</span></b><p>Add a PDF, an EPUB or photos of the pages, and read it unit by unit.</p></div></li></ul>
+<figure><div class="v-pane v-pane--l v-pane--scan" role="img" aria-label="Check the text: a photo of a page, and the word verkoper that was unclear in it" style="--pw:800;--ph:612"><div class="v-pane-s"><div class="app app--desk" data-icons style="--win-w:800px;--win-h:612px" inert><aside class="sidebar"><span class="sidebar-brand"><svg class="m-lh " width="14" height="25.2" viewBox="0 0 40 72" aria-hidden="true"><g class="lh">
+  <path class="lh-rock" d="M1.5 71.5C5 67.2 9 65.6 13 65.6H27C31 65.6 35 67.2 38.5 71.5Z"/>
+  <path class="lh-hatch" d="M5.5 70.6l3.2-3M9.6 70.8l3.4-3.8M27 70.8l3.4-3.8M31.3 70.6l3.2-3"/>
+  <path class="lh-body" d="M11 65.6L14.5 27H25.5L29 65.6Z"/>
+  <path class="lh-band" d="M13.77 35L26.23 35L26.77 41L13.23 41Z"/><path class="lh-band" d="M12.41 50L27.59 50L28.14 56L11.86 56Z"/>
+  <path class="lh-line" d="M18.2 65.6V61.6a1.8 1.8 0 0 1 3.6 0V65.6"/>
+  <rect class="lh-ink" x="19.1" y="45" width="1.8" height="2.8"/>
+  <rect class="lh-ink" x="12" y="25" width="16" height="2.2"/>
+  <path class="lh-rail" d="M12.6 21.2H27.4M12.6 21.2V25M16.3 21.2V25M20 21.2V25M23.7 21.2V25M27.4 21.2V25"/>
+  <rect class="lh-fire" x="15.4" y="12.6" width="9.2" height="8.6"/>
+  <circle class="lh-core" cx="20" cy="16.9" r="2.6"/>
+  <path class="lh-rail" d="M15.4 12.6h9.2v8.6h-9.2zM18.5 12.6v8.6M21.5 12.6v8.6"/>
+  <path class="lh-ink" d="M14.4 12.8Q14.6 7.4 20 6.4Q25.4 7.4 25.6 12.8Z"/>
+  <circle class="lh-ink" cx="20" cy="4.7" r="1.35"/>
+  <path class="lh-line" d="M20 3.3V1"/>
+</g></svg><span class="side-l">Vuurtoren<span class="beta-tag" style="margin-left:2px">BETA</span></span></span>
+  <span class="side-link" title="Today"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="side-l">Today</span><span class="side-badge"><span aria-hidden="true">40</span><span class="sr">40 left today</span></span></span><span class="side-link" data-active title="Library"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="side-l">Library</span></span><span class="side-link" title="Words"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="side-l">Words</span></span><span class="side-link" title="Practice"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="side-l">Practice</span></span><span class="side-link" title="Progress"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/></svg><span class="side-l">Progress</span></span>
+  <span class="side-div"></span><span class="side-link" title="Grammar"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg><span class="side-l">Grammar</span></span><span class="side-link" title="Exam"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><span class="side-l">Exam</span></span><span class="side-link" title="Courses (beta)"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg><span class="side-l">Courses</span></span><span class="side-link" title="Talk"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg><span class="side-l">Talk</span></span>
+  <span class="side-sp"></span><span class="side-link" title="Settings"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg><span class="side-l">Settings</span></span>
+  <span class="side-sync side-sync--ic" title="Synced 2 minutes ago"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span class="sr">Synced 2 minutes ago</span></span><span class="side-foot"><span title="Expand the sidebar" aria-label="Expand the sidebar"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg></span><span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></span></span></aside><div class="main"><section class="view"><div class="page"><header class="page-head"><span class="back" data-go="add-photo" data-dir="back"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Add text</span>
+  <div class="ph-row"><h1 class="page-title">Check the text</h1></div><p class="ph-line">Underlined words may be misread. Fix them, then press Add text.</p></header><div class="ck-bar"><span class="ck-bar-s"><span class="meta" role="status">12 words to check</span><span class="ck-bar-t"><button type="button" class="icon-b" aria-label="Menu of this text" data-go="add-menu" data-dir="sheet"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button><span class="k-btn k-btn--ghost" data-go="add-photo" data-dir="back">Cancel</span></span></span><span class="ck-acts"><span class="k-btn k-btn--primary" data-go="add-preparing" data-dir="push">Add text</span></span></div><div class="ck-grid"><div class="ck-img"><div class="ck-page" role="img" aria-label="The scanned page"><div class="v-print" lang="nl"><p class="v-print-t">Markt en keuken</p><h4>Op de markt</h4><p>Wij kochten vis en kaas bij de kraam. De <b class="v-print-b">verkoper</b> gaf ons een stuk kaas om te proeven.</p><h4>Thuis</h4><p>We aten de vis met brood. Daarna dronken we koffie in de tuin.</p><p class="v-print-n">12</p></div></div><div class="ck-pager"><button type="button" class="icon-b" aria-label="Previous page" aria-disabled="true"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="meta">Page 1 of 2</span><button type="button" class="icon-b" aria-label="Next page"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div><div class="ck-text"><div class="sec-h ck-sh"><h2 class="k-section-title">Headings</h2><button type="button" class="ck-chip">Mark headings</button></div><div class="rows"><div class="row ck-hrow"><span class="row-t"><b lang="nl">Op de markt</b></span><span class="k-link k-link--sm">Not a heading</span></div><div class="row ck-hrow"><span class="row-t"><b lang="nl" style="padding-left:16px">Thuis</b></span><span class="k-link k-link--sm">Not a heading</span></div></div><div class="ck-txt" lang="nl"><h3>Op de markt</h3><p>Wij kochten vis en kaas bij de kraam. De <u class="ck-flag" data-on>verkoper</u> gaf ons een stuk kaas om te <u class="ck-flag">proeven</u>.</p><div class="ck-out"><span class="meta" lang="en">Page number</span><span>12</span><span class="k-link k-link--sm" lang="en">Leave out</span></div><h3>Thuis</h3><p>We aten de vis met brood. Daarna dronken we koffie in de tuin.</p></div><div class="ck-left"><h3 class="ck-lh">Left out of page 1</h3><div class="row ck-hrow"><span class="row-t"><span class="meta">Line at the top of the page</span><s lang="nl">Markt en keuken</s></span><span class="k-link k-link--sm">Bring back</span></div></div><p class="keyline only-desk"><span><span class="key">←</span> <span class="key">→</span> move between words</span><span><span class="key">1</span>–<span class="key">3</span> take a suggestion</span><span><span class="key">E</span> edit</span><span><span class="key">K</span> keep</span></p></div><div class="ck-panel" role="region" aria-label="Word to check"><div class="ck-crop" role="img" aria-label="The scan of “verkoper”"><span class="v-print-c" lang="nl">De <b class="v-print-b">verkoper</b> gaf</span></div><div class="ck-ph"><span class="ck-w"><b lang="nl">verkoper</b><span class="meta">Unclear in the scan</span></span><span class="ck-nav"><button type="button" class="icon-b" aria-label="Previous word to check"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="meta">3 / 12</span><button type="button" class="icon-b" aria-label="Next word to check"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span></div><div class="ck-pa"><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">1</span>verkoper</span><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">2</span>verkoopster</span><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">3</span>verkopen</span></div><div class="ck-pa"><span class="k-btn k-btn--ghost">Edit</span><span class="k-btn k-btn--ghost">Keep</span><span class="k-btn k-btn--ghost"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</span></div></div></div></div></section></div></div></div></div><div class="v-crop v-crop--scan" role="img" aria-label="Check the text: a photo of a page, and the word verkoper that was unclear in it"><div class="v-crop-s"><div class="app app--phone" inert data-bare><section class="view" data-on><div class="page"><header class="page-head"><span class="back" data-go="add-photo" data-dir="back"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>Add text</span>
+  <div class="ph-row"><h1 class="page-title">Check the text</h1></div><p class="ph-line">Underlined words may be misread. Fix them, then press Add text.</p></header><div class="ck-bar"><span class="ck-bar-s"><span class="meta" role="status">12 words to check</span><span class="ck-bar-t"><button type="button" class="icon-b" aria-label="Menu of this text" data-go="add-menu" data-dir="sheet"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button><span class="k-btn k-btn--ghost" data-go="add-photo" data-dir="back">Cancel</span></span></span><span class="ck-acts"><span class="k-btn k-btn--primary" data-go="add-preparing" data-dir="push">Add text</span></span></div><div class="ck-grid"><div class="ck-img"><div class="ck-page" role="img" aria-label="The scanned page"><div class="v-print" lang="nl"><p class="v-print-t">Markt en keuken</p><h4>Op de markt</h4><p>Wij kochten vis en kaas bij de kraam. De <b class="v-print-b">verkoper</b> gaf ons een stuk kaas om te proeven.</p><h4>Thuis</h4><p>We aten de vis met brood. Daarna dronken we koffie in de tuin.</p><p class="v-print-n">12</p></div></div><div class="ck-pager"><button type="button" class="icon-b" aria-label="Previous page" aria-disabled="true"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="meta">Page 1 of 2</span><button type="button" class="icon-b" aria-label="Next page"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div><div class="ck-text"><div class="sec-h ck-sh"><h2 class="k-section-title">Headings</h2><button type="button" class="ck-chip">Mark headings</button></div><div class="rows"><div class="row ck-hrow"><span class="row-t"><b lang="nl">Op de markt</b></span><span class="k-link k-link--sm">Not a heading</span></div><div class="row ck-hrow"><span class="row-t"><b lang="nl" style="padding-left:16px">Thuis</b></span><span class="k-link k-link--sm">Not a heading</span></div></div><div class="ck-txt" lang="nl"><h3>Op de markt</h3><p>Wij kochten vis en kaas bij de kraam. De <u class="ck-flag" data-on>verkoper</u> gaf ons een stuk kaas om te <u class="ck-flag">proeven</u>.</p><div class="ck-out"><span class="meta" lang="en">Page number</span><span>12</span><span class="k-link k-link--sm" lang="en">Leave out</span></div><h3>Thuis</h3><p>We aten de vis met brood. Daarna dronken we koffie in de tuin.</p></div><div class="ck-left"><h3 class="ck-lh">Left out of page 1</h3><div class="row ck-hrow"><span class="row-t"><span class="meta">Line at the top of the page</span><s lang="nl">Markt en keuken</s></span><span class="k-link k-link--sm">Bring back</span></div></div><p class="keyline only-desk"><span><span class="key">←</span> <span class="key">→</span> move between words</span><span><span class="key">1</span>–<span class="key">3</span> take a suggestion</span><span><span class="key">E</span> edit</span><span><span class="key">K</span> keep</span></p></div><div class="ck-panel" role="region" aria-label="Word to check"><div class="ck-crop" role="img" aria-label="The scan of “verkoper”"><span class="v-print-c" lang="nl">De <b class="v-print-b">verkoper</b> gaf</span></div><div class="ck-ph"><span class="ck-w"><b lang="nl">verkoper</b><span class="meta">Unclear in the scan</span></span><span class="ck-nav"><button type="button" class="icon-b" aria-label="Previous word to check"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span class="meta">3 / 12</span><button type="button" class="icon-b" aria-label="Next word to check"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></span></div><div class="ck-pa"><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">1</span>verkoper</span><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">2</span>verkoopster</span><span class="k-btn k-btn--secondary ck-sug" lang="nl"><span class="key" aria-hidden="true">3</span>verkopen</span></div><div class="ck-pa"><span class="k-btn k-btn--ghost">Edit</span><span class="k-btn k-btn--ghost">Keep</span><span class="k-btn k-btn--ghost"><svg class="m-ic " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</span></div></div></div></div></section><div class="scrim" data-scrim></div><div class="more" inert><div class="rows"><span class="row" data-go="grammar" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg></span><span class="row-t"><b>Grammar</b></span></span><span class="row" data-go="exam" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="row-t"><b>Exam</b></span></span><span class="row" data-go="courses" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span class="row-t"><b>Courses<span class="beta-tag">BETA</span></b></span></span><span class="row" data-go="talk" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg></span><span class="row-t"><b>Talk</b></span></span><span class="row" data-go="settings" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span><span class="row-t"><b>Settings</b></span></span></div></div><nav class="tabbar" aria-label="Main"><span class="nav-link" data-tab="today" data-active aria-current="page"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="nav-l">Today</span><span class="nav-badge"><span class="sr">, lessons waiting</span></span></span><span class="nav-link" data-tab="library"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="nav-l">Library</span></span><span class="nav-link" data-tab="words"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="nav-l">Words</span></span><span class="nav-link" data-tab="practice"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="nav-l">Practice</span></span><button type="button" class="nav-link" data-tab="more" aria-expanded="false"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span class="nav-l">More</span></button></nav></div></div></div><figcaption>You check a photo of a page before you add it.</figcaption></figure></div></div></div></section><section class="v-sec" id="offline-d" aria-labelledby="offd-h"><div class="v-in v-split v-offd"><div><h2 id="offd-h">Read offline.</h2><p class="v-lead">Once the language data is installed, you can read and look up words offline.</p></div><ul class="v-has"><li><b>Reading</b><p>highlights the words and the grammar in any text</p></li><li><b>Dictionary</b><p>shows what a word means in its sentence</p></li><li><b>Recordings</b><p>of the common Dutch words, their example sentences and the stories</p></li></ul></div></section><section class="v-sec" id="anki" aria-labelledby="anki-h"><div class="v-in"><div class="v-head v-head--two"><h2 id="anki-h">Move your decks, or keep Anki.</h2><div><p class="v-lead">Import your .apkg decks, or keep reviewing in Anki through AnkiConnect. AnkiConnect works only on the computer for now.</p></div></div>
+<div class="v-anki"><figure><div class="v-crop v-crop--anki" role="img" aria-label="The question at the first start: move your Anki cards into Vuurtoren, or keep using Anki"><div class="v-crop-s"><div class="app app--phone" inert data-bare><section class="view" data-on><div class="ob"><div class="ob-brand"><svg class="m-lh " width="14" height="25.2" viewBox="0 0 40 72" aria-hidden="true"><g class="lh">
+  <path class="lh-rock" d="M1.5 71.5C5 67.2 9 65.6 13 65.6H27C31 65.6 35 67.2 38.5 71.5Z"/>
+  <path class="lh-hatch" d="M5.5 70.6l3.2-3M9.6 70.8l3.4-3.8M27 70.8l3.4-3.8M31.3 70.6l3.2-3"/>
+  <path class="lh-body" d="M11 65.6L14.5 27H25.5L29 65.6Z"/>
+  <path class="lh-band" d="M13.77 35L26.23 35L26.77 41L13.23 41Z"/><path class="lh-band" d="M12.41 50L27.59 50L28.14 56L11.86 56Z"/>
+  <path class="lh-line" d="M18.2 65.6V61.6a1.8 1.8 0 0 1 3.6 0V65.6"/>
+  <rect class="lh-ink" x="19.1" y="45" width="1.8" height="2.8"/>
+  <rect class="lh-ink" x="12" y="25" width="16" height="2.2"/>
+  <path class="lh-rail" d="M12.6 21.2H27.4M12.6 21.2V25M16.3 21.2V25M20 21.2V25M23.7 21.2V25M27.4 21.2V25"/>
+  <rect class="lh-fire" x="15.4" y="12.6" width="9.2" height="8.6"/>
+  <circle class="lh-core" cx="20" cy="16.9" r="2.6"/>
+  <path class="lh-rail" d="M15.4 12.6h9.2v8.6h-9.2zM18.5 12.6v8.6M21.5 12.6v8.6"/>
+  <path class="lh-ink" d="M14.4 12.8Q14.6 7.4 20 6.4Q25.4 7.4 25.6 12.8Z"/>
+  <circle class="lh-ink" cx="20" cy="4.7" r="1.35"/>
+  <path class="lh-line" d="M20 3.3V1"/>
+</g></svg><span>Vuurtoren</span><span class="beta-tag">BETA</span></div><div class="ob-top"><span class="ob-back" data-go="first-anki" data-dir="back" aria-label="Back"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><div class="ob-bar"><i style="--f:0.4"></i></div></div><div class="ob-body"><h1 class="page-title">Your Anki cards</h1><div class="ob-decks" role="radiogroup" aria-label="Who schedules your reviews"><label class="ck-tick"><input type="radio" name="ob-mv-13" class="ck-box" checked><span><span>Move them into Vuurtoren</span><span class="meta">Your decks and their review history are copied once. Anki stays as it is.</span></span></label><label class="ck-tick"><input type="radio" name="ob-mv-13" class="ck-box"><span><span>Keep using Anki</span><span class="meta">You review in Anki, so Vuurtoren has no daily lessons and no words goal. Keep Anki open to send it new words.</span></span></label></div><div class="ld-acts" data-one style="margin-top:22px"><span class="k-btn k-btn--primary k-btn--lg" data-go="first-ankic" data-dir="push">Continue</span></div></div></div></section><div class="scrim" data-scrim></div><div class="more" inert><div class="rows"><span class="row" data-go="grammar" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg></span><span class="row-t"><b>Grammar</b></span></span><span class="row" data-go="exam" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="row-t"><b>Exam</b></span></span><span class="row" data-go="courses" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span class="row-t"><b>Courses<span class="beta-tag">BETA</span></b></span></span><span class="row" data-go="talk" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg></span><span class="row-t"><b>Talk</b></span></span><span class="row" data-go="settings" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span><span class="row-t"><b>Settings</b></span></span></div></div><nav class="tabbar" aria-label="Main"><span class="nav-link" data-tab="today" data-active aria-current="page"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="nav-l">Today</span><span class="nav-badge"><span class="sr">, lessons waiting</span></span></span><span class="nav-link" data-tab="library"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="nav-l">Library</span></span><span class="nav-link" data-tab="words"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="nav-l">Words</span></span><span class="nav-link" data-tab="practice"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="nav-l">Practice</span></span><button type="button" class="nav-link" data-tab="more" aria-expanded="false"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span class="nav-l">More</span></button></nav></div></div></div></figure><div><h3 class="v-big">If you move them</h3><p>Your cards come with their review history and become Vuurtoren words. You can export them again.</p><h3 class="v-big">If you keep Anki</h3><p>You review in Anki, and Vuurtoren has no daily lessons. Reading, looking up words, Grammar, Talk and the exam all work.</p></div></div></div></section><section class="v-sec" id="practice-d" aria-labelledby="practice-d-h"><div class="v-band"><div class="v-in v-sec-in"><div class="v-split"><h2 id="practice-d-h">Practice what you've seen.</h2><div><p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p><a class="v-link" href="how.html#h-practice">How it <span class="v-nw">works<svg class="m-ic go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a></div></div>
+<div class="v-path"><div class="v-met"><p class="v-met-t" lang="nl">De koe op de toren</p><p class="v-met-s" lang="nl">De boer zat in de <b class="v-met-w"><span class="tok--learn">kroeg</span></b> en dacht na.</p></div>
+<ol class="v-path-l"><li><span class="v-stage rung" aria-hidden="true"><i data-on></i><i></i><i></i><i></i></span><div class="v-crop v-crop--ls v-crop--pc " role="img" aria-label="Choose the meaning: de kroeg. The pub is chosen. Well done. Where you met it: De boer zat in de kroeg en dacht na. De koe op de toren"><div class="v-crop-s"><div class="app app--desk app--bare" style="--win-w:1440px;--win-h:900px" inert><div class="main"><section class="view"><div class="ls"><div class="ls-top"><button type="button" class="ls-x" data-go="today" data-dir="unlesson" aria-label="Close the lesson"><svg class="m-ic " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+  <div class="ls-bar" role="progressbar" aria-label="This lesson" aria-valuemin="0" aria-valuenow="9" aria-valuemax="10" aria-valuetext="9 of 10"><i style="--f:0.900"></i></div></div><div class="rv-nums" role="status"><span class="rv-n rv-n--done" data-rv-n="done"><b>9</b> <span>answered</span></span><span class="rv-n rv-n--retry" data-rv-n="retry" data-zero><b>0</b> <span>to retry</span></span><span class="rv-n rv-n--left" data-rv-n="left"><b>1</b> <span>exercise to go</span></span></div><div class="ls-body"><div class="q" data-q="0" data-set="main"><h2 class="ls-task" tabindex="-1">Choose the meaning</h2>
+  <div class="ls-word"><button type="button" class="play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="sr">Play</span></button><span lang="nl">de kroeg</span></div>
+  <div class="choices" role="group" aria-label="Choose the meaning" data-ans="the pub" data-done><button type="button" class="choice" data-choice="no" aria-keyshortcuts="1"><span class="key" aria-hidden="true">1</span>the church<span class="c-x" aria-hidden="true"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button><button type="button" class="choice" data-choice="ok" aria-keyshortcuts="2" data-s="right"><span class="key" aria-hidden="true">2</span>the pub<span class="c-tick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></button><button type="button" class="choice" data-choice="no" aria-keyshortcuts="3"><span class="key" aria-hidden="true">3</span>the village<span class="c-x" aria-hidden="true"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button><button type="button" class="choice" data-choice="no" aria-keyshortcuts="4"><span class="key" aria-hidden="true">4</span>the square<span class="c-x" aria-hidden="true"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button></div></div></div></div><div class="fb" data-fb="right" data-on><p class="fb-h" role="status"><svg class="fb-ok" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><path d="M12 21l6 6 11-13"/></svg>Well done</p><p class="fb-met" data-met-out>Where you met it: <i lang="nl">De boer zat in de kroeg en dacht na.</i> <span class="fb-met-t" lang="nl">De koe op de toren</span></p><button type="button" class="k-btn k-btn--primary k-btn--lg k-btn--block" data-next aria-keyshortcuts="Enter">Continue <span class="key" aria-hidden="true">Enter</span></button></div></section></div></div></div></div></li><li><span class="v-stage rung" aria-hidden="true"><i data-on></i><i data-on></i><i></i><i></i></span><div class="v-ord" data-ord="De boer zit vaak in de kroeg" data-start="de boer" data-also="Vaak zit de boer in de kroeg"><h3>Put the words in order</h3><p class="v-ord-en">The farmer is often in the pub.</p><div class="v-ord-a" role="group" aria-label="Your sentence"></div><div class="v-ord-p" role="group" aria-label="Words"><button type="button" class="v-tile" lang="nl">vaak</button><button type="button" class="v-tile" lang="nl">de</button><button type="button" class="v-tile" lang="nl">kroeg</button><button type="button" class="v-tile" lang="nl">het</button><button type="button" class="v-tile" lang="nl">zit</button><button type="button" class="v-tile" lang="nl">boer</button><button type="button" class="v-tile" lang="nl">in</button><button type="button" class="v-tile" lang="nl">de</button></div><p class="v-ord-r" role="status"></p><button type="button" class="v-btn v-btn--p" data-ord-go>Check</button></div></li><li><span class="v-stage rung" aria-hidden="true"><i data-on></i><i data-on></i><i data-on></i><i></i></span><form class="v-ord v-fill" data-fill="kroeg" novalidate><h3>Fill in the missing word</h3><p class="v-fill-s" lang="nl">De boer zat in de <input type="text" lang="nl" aria-label="The missing word" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"> en dacht na.</p><p class="v-ord-en">The farmer sat in the pub and thought.</p><div class="v-fill-b"><p class="v-fill-h"><button type="button" class="v-link" data-fill-h>Show a <span class="v-nw">hint<svg class="m-ic go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></button><span lang="nl" role="status"></span></p><p class="v-ord-r" role="status"></p></div><button type="submit" class="v-btn v-btn--p" disabled><span>Check</span> <span class="key" aria-hidden="true">Enter</span></button></form></li></ol></div></div></div></section><section class="v-sec v-sec--flush" id="send" aria-labelledby="send-h"><div class="v-cloth"><div class="v-in"><div class="v-send"><div class="v-send-t"><h2 id="send-h">Your computer prepares texts for your phone.</h2><p class="v-lead">Vuurtoren translates the words and matches the grammar locally. Preparing a text needs language tools that only run on a computer (or your own server). So, the phone gets the prepared text only if you sync.</p>
+<div class="v-send-l"><p class="v-send-h" lang="nl">Brief van de gemeente</p><p lang="nl">Geachte mevrouw,</p><p lang="nl">Uw afspraak is op dinsdag om tien uur. Neem uw paspoort mee.</p><p lang="nl">Kunt u niet komen? Bel ons dan op tijd.</p></div>
+<h3>Vuurtoren on your phone.</h3><p>Pair your Android phone to send it texts you've added on your computer.</p><div class="v-act v-send-a"><a class="v-link" href="phone.html"><span class="v-nw">Phone<svg class="m-ic go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a><a class="v-link" href="phone.html#compare-h">See what works on a <span class="v-nw">phone<svg class="m-ic go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span></a></div></div>
+<div class="v-send-p"><div class="v-ph" role="img" aria-label="The same letter on a phone, with the card of the word afspraak open"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span><svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14"><path d="M1 13L14 1V13Z"/><rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div><div class="app app--phone" inert data-bare><section class="view" data-on><div class="rd"><div class="rd-top"><span class="rd-left"><span class="rd-back" data-go="library" data-dir="back"><span aria-hidden="true">‹</span> Library</span><span class="rd-title" lang="nl">Brief van de gemeente</span></span><span class="rd-float"><button type="button" class="rd-more" aria-label="Reading controls"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button><button type="button" class="rd-rib" aria-label="Bookmark this page" aria-pressed="false"><svg width="14" height="24" viewBox="0 0 14 24" aria-hidden="true"><path d="M.75 .75H13.25V22.5L7 18.4L.75 22.5Z"/></svg></button></span></div><h2 lang="nl">Brief van de gemeente</h2>
+  <p lang="nl">Geachte mevrouw,</p><p lang="nl">Uw <button type="button" class="rd-w" data-sel>afspraak</button> is op dinsdag om tien uur. Neem uw <u>paspoort</u> mee.</p><p lang="nl">Kunt u niet komen? Bel ons dan op tijd.</p>
+  <div class="rd-foot"><span>Page 1 of 1</span><span>1 minute left</span></div></div><div class="wc-scrim" data-wc-scrim></div><div class="sheet wc" role="dialog" data-wc="afspraak" data-snap="peek" data-tab="word" data-st="learning"><div class="wc-drag" data-wc-drag><button type="button" class="wc-grab" data-wc-grab aria-label="Show more"><i></i></button><button type="button" class="wc-x" data-wc-snap="closed" aria-label="Close"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div class="wc-body"><div class="wc-in"><div class="wc-tabs" role="tablist" aria-label="Details"><button type="button" role="tab" aria-selected="true" tabindex="0" data-wc-tab="word">Word</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="sentence">Sentence</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-wc-tab="card">Your card</button><i class="wc-rule"></i></div><div class="wc-track"><div class="wc-pane" data-pane="word" role="tabpanel"><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>afspraak</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><p class="wc-m wc-form">noun</p><p class="wc-gl1 wc-mean">appointment</p>
+  <button type="button" class="wc-sent" data-wc-tab="sentence"><span class="wc-nl" lang="nl">Uw <u>afspraak</u> is op dinsdag om tien uur.</span><span class="wc-m wc-en">Your appointment is on Tuesday at ten o'clock.</span><span class="wc-sr">Open the Sentence tab</span></button>
+  <div data-full><div class="wc-dict"><p class="wc-m">/ˈɑf.spraːk/, common, about A2</p><ol class="wc-senses"><li><span class="wc-m wc-k">1</span><p class="wc-gl1">appointment</p><p class="wc-ci wc-ex" lang="nl">Ik heb om drie uur een afspraak bij de tandarts.</p><p class="wc-m">I have an appointment at the dentist at three.</p></li><li><span class="wc-m wc-k">2</span><p class="wc-gl1">agreement, arrangement</p><p class="wc-m">Same meaning <span class="wc-ci wc-wl h" lang="nl">overeenkomst</span></p><p class="wc-ci wc-ex" lang="nl">Dat was niet de afspraak.</p><p class="wc-m">That was not the agreement.</p><p style="margin-top:6px"><button type="button" class="wc-lk h">Learn “agreement”</button></p></li><li><span class="wc-m wc-k">3</span><p class="wc-gl1">date (with someone)</p></li></ol></div><section class="wc-sec"><div class="wc-sh"><h3>Forms</h3></div><div class="wc-forms"><table class="wc-ft"><tbody><tr class="z"><th class="wc-m">plural</th><td><button type="button" class="wc-nl" lang="nl" data-form="afspraken | plural">afspraken</button></td></tr><tr><th class="wc-m">small</th><td><button type="button" class="wc-nl" lang="nl" data-form="afspraakje | small">afspraakje</button></td></tr></tbody></table></div></section><section class="wc-sec"><div class="wc-sh"><h3>Related words</h3></div><dl class="wc-rel"><dt class="wc-m">Base verb</dt><dd><span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">afspreken</span></span></dd><dt class="wc-m">Related</dt><dd><span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">vergadering</span><span class="wc-dot">,</span></span> <span class="wc-run"><span class="wc-ci wc-wl h" lang="nl">gesprek</span></span></dd></dl></section><section class="wc-sec"><div class="wc-sh"><h3>Grammar</h3></div><div class="wc-gl"><p><span class="wc-ci" lang="nl">de afspraak</span>: a <span class="wc-ci" lang="nl">de</span>-word. The plural is <span class="wc-ci" lang="nl">afspraken</span>.</p><p class="wc-gla"><span class="wc-lk h" data-go="grammar-topic" data-dir="push"><span class="wc-ci" lang="nl">De</span> and <span class="wc-ci" lang="nl">het</span></span><button type="button" class="wc-m h wc-hl"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>Show in the text</button></p></div><button type="button" class="wc-m wc-more h"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>More about this word</button></section></div></div><div class="wc-pane" data-pane="sentence" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>afspraak</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-tap"><p class="wc-nl" lang="nl">Ik heb morgen een <span class="wc-pw">afspraak</span> bij de dokter.</p><p class="wc-tap-en">I have an <span class="wc-pw">appointment</span> at the doctor's tomorrow.</p></div>
+  <section class="wc-sec"><div class="wc-sh"><h3>Structure</h3><button type="button" class="wc-tog h" aria-pressed="false" data-wc-types>Word types</button></div><p class="wc-m" style="margin-bottom:8px">Main clause</p><div class="wc-parts" lang="nl"><button type="button" class="wc-part"><span class="wc-nl">Ik</span><span class="wc-m">first</span></button><button type="button" class="wc-part"><span class="wc-nl">heb</span><span class="wc-m">verb</span></button><button type="button" class="wc-part" data-on><span class="wc-nl">morgen een afspraak bij de dokter</span><span class="wc-m">middle</span></button></div>
+<p class="wc-m" style="margin-top:10px">Tap a word to see more.</p><p class="wc-m" style="margin-top:4px">This structure may be wrong.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Grammar in this sentence</h3></div><div class="wc-gl"><p><span class="wc-ci" lang="nl">een afspraak</span>: <span class="wc-ci" lang="nl">afspraak</span> is a <span class="wc-ci" lang="nl">de</span>-word.</p><p class="wc-gla"><span class="wc-lk h" data-go="grammar-topic" data-dir="push"><span class="wc-ci" lang="nl">De</span> and <span class="wc-ci" lang="nl">het</span></span><button type="button" class="wc-m h wc-hl"><svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>Show in the text</button></p></div></section>
+  <p style="margin-top:20px"><button type="button" class="wc-txt h" data-wc-explain>Explain this sentence</button></p></div><div class="wc-pane" data-pane="card" role="tabpanel" inert><div class="wc-head"><h2 class="wc-hw wc-w" lang="nl"><span class="wc-art">de</span> <span data-saved>afspraak</span></h2><button type="button" class="wc-play"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span class="wc-sr">Play</span></button></div><div class="wc-for" data-for="learning"><p class="wc-one">Remembered 82% of the time, in your decks: Reading</p><section class="wc-sec"><div class="wc-sh"><h3>In practice</h3></div><p class="wc-lad"><span data-on>Understand</span> <span data-on>Build</span> <span>Write</span></p><p class="wc-m" style="margin-top:2px">Next you write it yourself.</p></section><section class="wc-sec"><div class="wc-sh"><h3>Your reviews</h3></div><ul class="wc-rev"><li><span>13 Dec</span><span>Good</span><span class="wc-m">5 days</span></li><li><span>8 Dec</span><span>Hard</span><span class="wc-m">2 days</span></li><li><span>6 Dec</span><span data-again>Again</span><span class="wc-m">10 min</span></li></ul></section></div><div class="wc-for" data-for="known"><p class="wc-one">You marked <span class="wc-ci" lang="nl">afspraak</span> as known. Press Learn it again to practice it again.</p></div></div></div></div></div><div class="wc-foot"><i class="wc-frule"></i><div class="wc-for" data-for="learning"><div class="wc-st"><span class="wc-m" role="status"><span class="wc-sw">Learning</span><span class="only-nat">, due in 5 days</span></span><button type="button" class="wc-m wc-details h" data-wc-snap="full">Word details <svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button></div><div class="wc-acts"><button type="button" class="wc-btn" data-wc-act="know">I know it</button></div></div><div class="wc-for" data-for="known"><div class="wc-st"><span class="wc-m" role="status"><span class="wc-sw">Known</span>, marked just now</span><button type="button" class="wc-m wc-details h" data-wc-snap="full">Word details <svg class="m-ic " width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button></div><div class="wc-acts"><button type="button" class="wc-btn" data-wc-act="undo">Undo</button></div></div></div></div></section><div class="scrim" data-scrim></div><div class="more" inert><div class="rows"><span class="row" data-go="grammar" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="M8 11h8"/><path d="M8 7h6"/></svg></span><span class="row-t"><b>Grammar</b></span></span><span class="row" data-go="exam" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><span class="row-t"><b>Exam</b></span></span><span class="row" data-go="courses" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg></span><span class="row-t"><b>Courses<span class="beta-tag">BETA</span></b></span></span><span class="row" data-go="talk" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></svg></span><span class="row-t"><b>Talk</b></span></span><span class="row" data-go="settings" data-dir="push" style="min-height:52px"><span class="row-ic"><svg class="m-ic " width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span><span class="row-t"><b>Settings</b></span></span></div></div><nav class="tabbar" aria-label="Main"><span class="nav-link" data-tab="today" data-active aria-current="page"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3V2"/><path d="M16.066 16.865 7 22l2-11V6a3 3 0 016 0v5l2 11"/><path d="m19.792 4.5.866-.5"/><path d="m19.797 13.5.866.5"/><path d="M21 9h1"/><path d="M3 9H2"/><path d="m4.203 13.5-.866.5"/><path d="M4.208 4.5 3.342 4"/><path d="M5.5 22h13"/><path d="m7.932 16.875 7.377-4.178"/><path d="M8 11h8"/><path d="M8 7h8"/></svg><span class="nav-l">Today</span><span class="nav-badge"><span class="sr">, lessons waiting</span></span></span><span class="nav-link" data-tab="library"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></svg><span class="nav-l">Library</span></span><span class="nav-link" data-tab="words"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="nav-l">Words</span></span><span class="nav-link" data-tab="practice"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"/><path d="m2.5 21.5 1.4-1.4"/><path d="m20.1 3.9 1.4-1.4"/><path d="M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"/><path d="m9.6 14.4 4.8-4.8"/></svg><span class="nav-l">Practice</span></span><button type="button" class="nav-link" data-tab="more" aria-expanded="false"><svg class="m-ic " width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span class="nav-l">More</span></button></nav></div><i class="v-ph-home"></i></div></div></div></div>
+<div class="v-data v-data--2"><div><h3>Read on another device.</h3><p>Between computers, you can also sync through WebDAV, your own server or a folder shared through Syncthing. Vuurtoren Sync: planned.</p></div><div><h3>Keep a copy of your words.</h3><p>Vuurtoren keeps your texts and cards on your device. You can export your cards and open them in Anki.</p></div></div></div></div></section><section class="v-sec" id="install-d" aria-labelledby="dl-h"><div class="v-in"><div class="v-head"><h2 id="dl-h">Download and open it.</h2></div><ul class="v-sys"><li data-sys="Windows"><h3>Windows</h3><div class="v-act"><a aria-label="Download for Windows" class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-windows-setup.exe">Download for Windows</a></div><p>Windows may warn you, because the app is not signed yet: click <b>More info</b>, then <b>Run anyway</b>.</p></li><li data-sys="macOS"><h3>macOS</h3><div class="v-act"><a aria-label="Apple chip, download for macOS" class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-apple-silicon.dmg">Apple chip</a><a aria-label="Intel, download for macOS" class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-macos-intel.dmg">Intel</a></div><p>The first time, macOS blocks it: close the warning, then go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p></li><li data-sys="Linux"><h3>Linux</h3><div class="v-act"><a aria-label="AppImage, download for Linux" class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.AppImage">AppImage</a><a aria-label=".deb, download for Linux" class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest/download/Vuurtoren-linux.deb">.deb</a></div><p>Make the AppImage executable, then run it. The .deb installs like any other package.</p></li></ul>
+<p class="v-try">We haven't tried the Windows and macOS versions on a real computer yet. If something breaks, please <a href="about.html#contact-h">write to us</a>.</p>
+<div class="v-more"><p>We also offer offline installers, with the language data bundled in. The other installers download it on the first launch (about 390 MB).</p><div class="v-act"><a class="v-btn" href="https://github.com/pavlohrab/Vuurtoren/releases/latest">All downloads</a><a class="v-btn" href="https://vuurtoren.app/docs/install.html">Install guide</a></div></div></div></section><section class="v-in v-support v-support--p" aria-label="Support"><p class="v-thx"><b>Vuurtoren is made by one person.</b> If it helps you learn, you can support it.</p><div class="v-act"><a class="v-btn" href="https://bunq.me/vuurtorenapp">iDEAL or card (bunq.me)</a><a class="v-btn" href="https://ko-fi.com/pavlohrab">PayPal (Ko-fi)</a></div></section></main><footer class="v-foot2"><div class="v-in"><nav aria-label="Footer"><a href="index.html">vuurtoren.app</a><a href="desktop.html">Desktop</a><a href="phone.html">Phone</a><a href="how.html">How it works</a><a href="docs/index.html">Docs</a><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="https://github.com/pavlohrab/Vuurtoren">GitHub</a></nav><span>MIT, content CC BY-SA</span></div></footer></div></body></html>

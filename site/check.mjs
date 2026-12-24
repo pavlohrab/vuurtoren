@@ -64,6 +64,7 @@ function measure(clipped) {
       r.width < 48 &&
       e.children.length === 0 &&
       cs.position !== "absolute" &&
+      // The small text of a picture of the app is as narrow as in the app.
       !e.closest('[role="img"]')
     )
       out.push(`${name(e)} squeezes "${text.slice(0, 20)}" into ${Math.round(r.width)}px`);
@@ -119,7 +120,8 @@ for (const problem of checkPages(built, onDisk)) {
 // Cut off on purpose: the text for screen readers, the link that shows with the focus, the name that
 // gives way below 340 px, the drawing behind the first screen, the pictures of the app, and the grammar
 // notes of a phone, which a wide screen keeps for screen readers.
-const CLIPPED = ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-gn--m";
+const CLIPPED =
+  ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-cut, .v-ph-hero, .v-gn--m";
 const HOST = "http://site.test/";
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml" };
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
