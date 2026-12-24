@@ -296,7 +296,9 @@ async function dump(driver: SqlDriver) {
     typeof v === "string" ? ids.reduce((s, id, i) => s.split(id).join(`event${i}`), v) : v;
   const out: Record<string, unknown[]> = {};
   for (const name of names) {
-    const rows = await driver.exec(`SELECT * FROM "${name}" ORDER BY rowid`);
+    // card_changes has no rowid: its order is its key.
+    const order = name === "card_changes" ? "card, event, ord" : "rowid";
+    const rows = await driver.exec(`SELECT * FROM "${name}" ORDER BY ${order}`);
     if (rows.length)
       out[name] = rows.map((r) =>
         Object.fromEntries(Object.entries(r).map(([k, v]) => [k, named(v)])),
@@ -350,7 +352,10 @@ it("card projections replay to the same tables as the per-note handlers made", a
   const expected: unknown = JSON.parse(
     readFileSync(new URL("./cards-replay.expected.json", import.meta.url), "utf8"),
   );
-  expect(live).toEqual(expected);
+  // card_changes came after these tables were written down; the rebuild below compares it too.
+  const { card_changes: changes, ...before } = live;
+  expect(changes?.length).toBeGreaterThan(0);
+  expect(before).toEqual(expected);
   await repo.rebuild();
   expect(await dump(driver)).toEqual(live);
 });
