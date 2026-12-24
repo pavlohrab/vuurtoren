@@ -836,6 +836,33 @@ describe("the limits of 0.4.x", () => {
   });
 });
 
+describe("two parts of a page that save at once", () => {
+  it("each keeps its own field, and neither undoes the other", async () => {
+    const d = device({ settings: { help: 0.2 } });
+    await Promise.all([
+      d.config.services.saveSettings({ ankiUrl: "http://anki.local" }),
+      d.config.services.saveSettings({ reverseCards: true }),
+      d.config.services.saveSettings({ nlpUrl: "http://nlp.local" }),
+    ]);
+    const all = { help: 0.2, ankiUrl: "http://anki.local", reverseCards: true };
+    expect(d.data.settings).toMatchObject({ ...all, nlpUrl: "http://nlp.local" });
+    d.config.invalidate();
+    expect(await d.config.settings()).toMatchObject(all);
+  });
+
+  it("a save that fails does not stop the next one", async () => {
+    const d = device();
+    const bad = {
+      get help(): number {
+        throw new Error("no");
+      },
+    };
+    await expect(d.config.services.saveSettings(bad)).rejects.toThrow("no");
+    await d.config.services.saveSettings({ reverseCards: true });
+    expect(d.data.settings).toMatchObject({ reverseCards: true });
+  });
+});
+
 describe("what 0.5.0 keeps apart from 0.4.x", () => {
   it("a 0.4.x save with a copy from before the update leaves the 45 minutes", async () => {
     const d = device({ settings: { newWordsPerDay: 20 } });
