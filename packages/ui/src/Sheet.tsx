@@ -10,7 +10,7 @@ import {
 import { flushSync } from "react-dom";
 import { useFocusBack } from "./focusBack.js";
 import { motionAttr, useMotion } from "./motion.js";
-import { makeInert, tabFrom, tabStops } from "./sheetFocus.js";
+import { makeAway, makeInert, tabFrom, tabStops } from "./sheetFocus.js";
 import { type SheetPlace, type SheetSize, useDragSheet } from "./useDragSheet.js";
 
 export interface SheetProps {
@@ -140,32 +140,18 @@ export function Sheet(p: SheetProps) {
   useLayoutEffect(() => {
     parts.current = p.inertParts;
   });
-  const lift = useRef<(() => void) | null>(null);
-  const free = () => {
-    lift.current?.();
-    lift.current = null;
-  };
-  useLayoutEffect(() => free, [el]);
   useLayoutEffect(() => {
-    if (!el || !scrim) return;
-    const settle = () => {
-      if (!modal) return free();
-      if (lift.current) return;
-      const all = parts.current?.() ?? [...document.body.children];
-      // The tour stands over the sheet it explains.
-      const under = (n: Element) =>
-        n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
-      lift.current = makeInert(all.filter(under));
-    };
+    if (!modal || !el || !scrim) return;
+    const all = parts.current?.() ?? [...document.body.children];
+    // The tour stands over the sheet it explains.
+    const under = (n: Element) =>
+      n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
+    if (live !== "page") return makeInert(all.filter(under));
     // The page was live and may still have the focus.
-    if (modal && live === "page" && !el.contains(document.activeElement))
-      el.focus({ preventScroll: true });
-    // The browser works out the style of the whole page again for it, which is a skipped frame in
-    // a long text. Under a finger the page gets no press anyway, so it waits until the card rests.
-    if (open && live === "page") return sheet.afterDrag(settle);
-    settle();
-    return;
-  }, [modal, open, el, scrim, live]);
+    const back = () => el.focus({ preventScroll: true });
+    if (!el.contains(document.activeElement)) back();
+    return makeAway(all.filter(under), back);
+  }, [modal, el, scrim, live]);
 
   useEffect(() => {
     if (!open || !el) return;
