@@ -5,10 +5,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Spinner } from "@app/ui";
-import { plural, savedBefore } from "../../format.js";
+import { plural } from "../../format.js";
+import { mergedText } from "../../importText.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { fillFrom, type NearPair } from "../../services/mergeWords.js";
+import { PartRow } from "./cards/DeckFiles.js";
 
 const AFFECTED = ["learner", "review", "words", "home", "practice"];
 
@@ -47,13 +49,11 @@ export function MergeWords() {
   };
 
   return (
-    <section className="stack" aria-labelledby="merge-h">
-      <h3 className="settings-h3" id="merge-h">
-        Merge your words
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        One card for each word. The card with your reviews stays.
-      </p>
+    <PartRow
+      id="merge-h"
+      title="Merge your words"
+      line="One card for each word. The card with your reviews stays."
+    >
       {find.data === undefined ? (
         <div>
           <Button onClick={() => find.mutate()} disabled={find.isPending}>
@@ -63,10 +63,7 @@ export function MergeWords() {
         </div>
       ) : (
         <p role="status" className="merge-done">
-          {find.data.merged
-            ? `${plural(find.data.merged, "word")} you had twice ${find.data.merged === 1 ? "is" : "are"} one card now.`
-            : "No word was there twice."}
-          {find.data.backup ? ` ${savedBefore(find.data.backup)}` : ""}
+          {mergedText(find.data.merged, find.data.backup ?? null) || "No word was there twice."}
           {pairs.length
             ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:`
             : ""}
@@ -92,7 +89,7 @@ export function MergeWords() {
           {errorText(merge.error)}
         </p>
       ) : null}
-    </section>
+    </PartRow>
   );
 }
 

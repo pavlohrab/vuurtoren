@@ -760,3 +760,63 @@
   top: 0;
   right: 0;
 }
+/* Where your cards live: rows that open in place. */
+.part-say {
+  max-width: 44ch;
+  margin: 0 0 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.part-rows > * {
+  border-bottom: 1px solid var(--hairline);
+}
+.part-rows .k-setting {
+  border-bottom: 0;
+}
+.part-rows h3 {
+  margin: 0;
+  font: inherit;
+}
+.part-words > .row,
+.part-words > .error-text {
+  margin-bottom: 14px;
+}
+.part-row > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.part-row > summary::-webkit-details-marker {
+  display: none;
+}
+.part-row .k-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-row .k-row-go {
+  flex: none;
+  transition: rotate var(--dur-fast) var(--ease);
+}
+.part-row[open] .k-row-go {
+  rotate: 90deg;
+}
+.part-row-body {
+  padding: 0 var(--s-1) 14px;
+}
+.part-rows > section:not(.part-words) {
+  padding-bottom: 14px;
+}
+.part-rows > section > .settings-h3 {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+.part-before {
+  max-width: 68ch;
+  margin: 10px 0 0;
+}
+.anki-check.k-link {
+  white-space: normal;
+}

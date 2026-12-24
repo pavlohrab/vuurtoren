@@ -46,11 +46,11 @@ it("does nothing for someone whose words are in Anki, or after the app closed", 
   expect(closed.finishWords).toHaveBeenCalledTimes(1);
 });
 
-const FILE = "Vuurtoren-before-joining-2026-12-22.apkg";
+const FILE = "Vuurtoren-before-merge-2026-12-22.apkg";
 
 it.each([
-  [3, "3 words"],
-  [1, "1 word"],
+  [3, "3 of your words had two cards each. Vuurtoren merged them, so each word has one card now."],
+  [1, "1 of your words had two cards. Vuurtoren merged them, so the word has one card now."],
 ])("says once that %i were joined, and where the cards from before are", async (words, said) => {
   const s = setup(true, {
     done: 0,
@@ -61,7 +61,7 @@ it.each([
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(
     screen.getAllByText(
-      `Vuurtoren joined ${said} that you had twice. Your cards from before are saved in Downloads as ${FILE}.`,
+      `${said} Your cards from before are saved in your Downloads folder as ${FILE}.`,
       { selector: ".k-toast-title" },
     ),
   ).toHaveLength(1);

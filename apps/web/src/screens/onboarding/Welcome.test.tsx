@@ -565,7 +565,7 @@ describe("onboarding", () => {
       words: 10,
       other: 0,
       dueADay: 0,
-      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+      backup: "Vuurtoren-before-merge-2026-12-22.apkg",
     }));
     const ankiConversion = vi.fn(async () => ({
       words: 1240,
@@ -588,7 +588,7 @@ describe("onboarding", () => {
     expect(await screen.findByText(/Imported 20 cards from 10 notes/)).toBeVisible();
     expect(moveFromAnki).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Imported 20 cards from 10 notes/)).toHaveTextContent(
-      "Your reviews now happen in Vuurtoren. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+      "Your reviews now happen in Vuurtoren. Your cards from before are saved in your Downloads folder as Vuurtoren-before-merge-2026-12-22.apkg.",
     );
   });
 

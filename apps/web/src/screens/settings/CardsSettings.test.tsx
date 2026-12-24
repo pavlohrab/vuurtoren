@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 
-const MOVES = "If your words are still in Anki, the import also moves your reviews into Vuurtoren.";
+const MOVES = "After this import, you review your words in Vuurtoren. Nothing changes in Anki.";
 
 function setup(native: boolean) {
   const services = createMockServices({ latencyMs: 0, synced: true, native });
@@ -14,6 +14,10 @@ function setup(native: boolean) {
   render(<App services={services} history={history} />);
   return { services, user: userEvent.setup() };
 }
+
+/** A row of "Where your cards live" opens with a press on its name. */
+const open = async (user: ReturnType<typeof setup>["user"], name: string) =>
+  user.click(await screen.findByRole("heading", { name }));
 
 describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
   it("moves a connected learner from Anki to Vuurtoren", async () => {
@@ -35,7 +39,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     );
   });
 
-  it("takes a deck file from someone with words in Anki, and the words live here then", async () => {
+  it("with words in Anki the line stands above the button, and the words live here then", async () => {
     const { services, user } = setup(false);
     expect(await screen.findByRole("heading", { name: "Import a deck file" })).toBeVisible();
     await user.upload(screen.getByLabelText("Choose a file"), new File(["x"], "words.apkg"));
@@ -76,10 +80,10 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       return (await screen.findByText(/^You already have all 3 cards/)).textContent;
     };
     expect(await again({ ...all, merged: 0, changed: false })).toBe(
-      "You already have all 3 cards of this file: nothing changed.",
+      "You already have all 3 cards of this file.",
     );
     expect(await again({ ...all, merged: 1, changed: true })).toBe(
-      "You already have all 3 cards of this file. 1 word you had twice is one card now.",
+      "You already have all 3 cards of this file. 1 of your words had two cards. Vuurtoren merged them, so the word has one card now.",
     );
   });
 
@@ -95,12 +99,12 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     other: 0,
     dueADay: 0,
   };
-  const before = "Vuurtoren-before-joining-2026-12-22.apkg";
+  const before = "Vuurtoren-before-merge-2026-12-22.apkg";
   it.each([
     [
       "nothing new",
       { alreadyHad: 3, changed: false },
-      "You already have all 3 cards of this file: nothing changed.",
+      "You already have all 3 cards of this file.",
     ],
     [
       "only reviews",
@@ -110,17 +114,17 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     [
       "some were there",
       { alreadyHad: 2 },
-      "Imported 1 card from 3 notes, 12 past reviews. 3 notes were added to your word list. 2 cards you already had stayed as they were.",
+      "Imported 1 card from 3 notes, 12 past reviews. 3 notes were added to your word list. You already had 2 of these cards.",
     ],
     [
       "what is due",
       { dueADay: 40 },
-      "Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list.",
+      "Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list. In the next two weeks, about 40 cards are due each day. Each day you get as many as fit in the minutes you chose.",
     ],
     [
       "merged",
       { merged: 3, backup: before },
-      `Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list. 3 words you had twice are one card now. Your cards from before are saved in Downloads as ${before}.`,
+      `Imported 3 cards from 3 notes, 12 past reviews. 3 notes were added to your word list. 3 of your words had two cards each. Vuurtoren merged them, so each word has one card now. Your cards from before are saved in your Downloads folder as ${before}.`,
     ],
   ])("says of an import: %s", async (_, more, says) => {
     const { services, user } = setup(true);
@@ -140,7 +144,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       media: 0,
       skippedMedia: 0,
       merged: 1,
-      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+      backup: "Vuurtoren-before-merge-2026-12-22.apkg",
       words: 3,
       other: 0,
       dueADay: 0,
@@ -148,7 +152,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await user.upload(await screen.findByLabelText("Choose a file"), new File(["x"], "a.apkg"));
     await user.click(await screen.findByRole("button", { name: /^Import \d+ decks?$/ }));
     expect(await screen.findByText(/^Imported 3 cards/)).toHaveTextContent(
-      "1 word you had twice is one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+      "1 of your words had two cards. Vuurtoren merged them, so the word has one card now. Your cards from before are saved in your Downloads folder as Vuurtoren-before-merge-2026-12-22.apkg.",
     );
   });
 
@@ -157,11 +161,12 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     vi.spyOn(services, "mergeWords").mockResolvedValue({
       merged: 2,
       pairs: [],
-      backup: "Vuurtoren-before-joining-2026-12-22.apkg",
+      backup: "Vuurtoren-before-merge-2026-12-22.apkg",
     });
+    await open(user, "Merge your words");
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
-    expect(await screen.findByText(/you had twice/)).toHaveTextContent(
-      "2 words you had twice are one card now. Your cards from before are saved in Downloads as Vuurtoren-before-joining-2026-12-22.apkg.",
+    expect(await screen.findByText(/of your words had two cards/)).toHaveTextContent(
+      "2 of your words had two cards each. Vuurtoren merged them, so each word has one card now. Your cards from before are saved in your Downloads folder as Vuurtoren-before-merge-2026-12-22.apkg.",
     );
   });
 
@@ -170,6 +175,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     const { pairs } = await services.mergeWords();
     const pair = { ...pairs[0]!, drop: { ...pairs[0]!.drop, reviews: 4 } };
     vi.spyOn(services, "mergeWords").mockResolvedValue({ merged: 0, pairs: [pair] });
+    await open(user, "Merge your words");
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
     expect(await screen.findByText(/27 reviews kept/)).toBeVisible();
   });
@@ -266,6 +272,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
 
   it("merges words held twice: a near match shows what the merged card keeps", async () => {
     const { user } = setup(true);
+    await open(user, "Merge your words");
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
     expect(await screen.findByText(/No word was there twice\. Check this one:/)).toBeVisible();
     expect(screen.getByText("Same word, another form, 1 left")).toBeVisible();
@@ -299,6 +306,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       await screen.findByRole("combobox", { name: "Target recall for Vuurtoren::Nederlands" }),
     ).toHaveValue("0.9");
     const file = new File([new Uint8Array([1])], "deck.apkg");
+    await open(user, "Import a deck file");
     await user.upload(screen.getByLabelText("Choose a file"), file);
     const second = await screen.findByRole("checkbox", { name: /De Opmaat::Thema 02/ });
     await user.click(second);
@@ -325,6 +333,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       Object.assign(URL, { createObjectURL: created, revokeObjectURL: () => {} }),
     );
     const { user } = setup(true);
+    await open(user, "Export to a deck file");
     await user.click(await screen.findByRole("button", { name: "Export to .apkg" }));
     expect(
       await screen.findByText(
@@ -337,7 +346,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
 
   it("moves a native learner to Anki, with the history as an option", async () => {
     const { user, services } = setup(true);
-    await user.click(await screen.findByRole("button", { name: "Move to Anki…" }));
+    await user.click(await screen.findByRole("heading", { name: "Move to Anki" }));
     await user.click(screen.getByRole("checkbox", { name: /review history/ }));
     await user.click(screen.getByRole("button", { name: "Move to Anki" }));
     expect(await screen.findByText("Your reviews now happen in Anki")).toBeVisible();

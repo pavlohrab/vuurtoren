@@ -1,6 +1,6 @@
 import { starterBand } from "@app/anki";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Select, Spinner, useToast } from "@app/ui";
+import { Button, Select, SettingRow, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
@@ -43,30 +43,25 @@ export function CommonWords() {
   const missing = Array.from({ length: all }, (_, i) => i + 1).filter((l) => !held.includes(l));
   const range = (l: number) => `${(l - 1) * 500 + 1}–${l * 500}`;
   return (
-    <section className="stack" aria-labelledby="starter-h">
-      <h3 className="settings-h3" id="starter-h">
-        Common words
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        {held.length
-          ? `The most common Dutch words, 500 per level. You have ${held.length} of the ${all} levels.`
-          : "The most common Dutch words, 500 per level, each with an example sentence."}
-      </p>
-      {held.length ? (
-        <div style={{ maxWidth: 320 }}>
-          <Select
-            label="Start new words from level"
-            value={String(from)}
-            disabled={start.isPending}
-            options={Array.from({ length: all }, (_, i) => ({
-              value: String(i + 1),
-              label: `${starterBand(i + 1)} (words ${range(i + 1)})`,
-            }))}
-            onValueChange={(v) => start.mutate(Number(v))}
-          />
-          <p className="k-hint">The levels below it get no new cards.</p>
-        </div>
-      ) : null}
+    <section className="part-words" aria-labelledby="starter-h">
+      <SettingRow
+        label={<h3 id="starter-h">Common words</h3>}
+        line="The most common Dutch words, 500 per level. New words start from the level you choose."
+        control={
+          held.length ? (
+            <Select
+              aria-label="Start new words from level"
+              value={String(from)}
+              disabled={start.isPending}
+              options={Array.from({ length: all }, (_, i) => ({
+                value: String(i + 1),
+                label: `${starterBand(i + 1)} (words ${range(i + 1)})`,
+              }))}
+              onValueChange={(v) => start.mutate(Number(v))}
+            />
+          ) : null
+        }
+      />
       {missing.length ? (
         <div className="row">
           <Button disabled={add.isPending} onClick={() => add.mutate(missing)}>

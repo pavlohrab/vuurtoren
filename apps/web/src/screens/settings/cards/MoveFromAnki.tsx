@@ -59,6 +59,11 @@ export function MoveFromAnki() {
               Cancel
             </Button>
           </div>
+          {move.isPending ? (
+            <p role="status" style={{ margin: 0 }}>
+              Vuurtoren is saving your cards. This can take a minute.
+            </p>
+          ) : null}
           {move.isPending && progress ? (
             <p className="k-hint" role="status" style={{ margin: 0 }}>
               {progress}
@@ -78,7 +83,7 @@ export function MoveFromAnki() {
           </p>
           <button
             type="button"
-            className="link-button anki-check"
+            className="k-link k-link--sm anki-check"
             disabled={fresh.isPending}
             onClick={() => fresh.mutate()}
           >

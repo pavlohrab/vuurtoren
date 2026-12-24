@@ -308,7 +308,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       try {
         const { bytes, fileName } = await services.exportPackage([]);
         // A name of its own, apart from an export of the same day.
-        const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-joining-");
+        const name = fileName.replace("Vuurtoren-", "Vuurtoren-before-merge-");
         deps.saveBackup(bytes, name);
         return name;
       } catch (e) {

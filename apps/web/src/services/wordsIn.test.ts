@@ -726,7 +726,7 @@ describe("the backup before the first merge", () => {
     expect(s.backups).toHaveLength(1);
     const r = await s.live.finishWords();
     expect(s.backups).toHaveLength(1);
-    expect(s.backups[0]).toMatch(/^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/);
+    expect(s.backups[0]).toMatch(/^Vuurtoren-before-merge-\d{4}-\d\d-\d\d\.apkg$/);
     expect(r).toMatchObject({ merged: 1, backup: { file: s.backups[0], words: 1 } });
     expect(await s.live.finishWords()).toEqual({ done: 0, merged: 0, waiting: false });
   });
@@ -775,7 +775,7 @@ describe("the backup before the first merge", () => {
     expect((await wordsOf(s.repo)).map((w) => w.answers)).toEqual([3]);
   });
 
-  const FILE = /^Vuurtoren-before-joining-\d{4}-\d\d-\d\d\.apkg$/;
+  const FILE = /^Vuurtoren-before-merge-\d{4}-\d\d-\d\d\.apkg$/;
   const quiet = { done: 0, merged: 0, waiting: false };
 
   it("the result of a move names the file, and no start says it again", async () => {
@@ -861,6 +861,24 @@ describe("what an import, a merge and a move store", () => {
       .update(JSON.stringify([(await s.repo.exportEvents()).map((e) => e.event), s.profile()]))
       .digest("hex")
       .slice(0, 16);
+
+  it("an import of a file with nothing new changes no card", async () => {
+    const s = await setup({ starter: ["kat", "hond"] });
+    const file = await deckFile(collection({ kat: 3, hond: 1, huis: 2 }));
+    await importFile(s, file);
+    const cards = async () => (await s.repo.nativeCollection("nl", [], { reviews: false })).cards;
+    const before = await cards();
+    const events = await types(s);
+    await importFile(s, file);
+    expect(await cards()).toEqual(before);
+    expect(await types(s)).toEqual(events);
+  });
+
+  it("the saved file is named before-merge", async () => {
+    const s = await setup({ starter: ["kat"] });
+    await importFile(s, await deckFile(collection({ kat: 3 })));
+    expect(s.backups).toEqual([expect.stringMatching(/^Vuurtoren-before-merge-/)]);
+  });
 
   it("stores the same rows for the same files", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });

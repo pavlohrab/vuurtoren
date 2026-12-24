@@ -1,12 +1,43 @@
 /** Cards and new words: a deck file out (.apkg) and in (.apkg, .colpkg). */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { type ChangeEvent, type ReactNode, type Ref, useState } from "react";
 import { Button, Select, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { saveFile } from "../../../saveFile.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import { AFFECTED, summaryText } from "./imported.js";
+
+/** A row of "Where your cards live" that opens in place. What runs in it goes on when it closes. */
+export function PartRow({
+  id,
+  title,
+  line,
+  children,
+  ref,
+}: {
+  id: string;
+  title: string;
+  line: string;
+  children: ReactNode;
+  ref?: Ref<HTMLDetailsElement>;
+}) {
+  return (
+    <details className="part-row" ref={ref}>
+      <summary className="k-row k-rowlink">
+        <div className="k-row-main">
+          <h3 className="k-row-title" id={id}>
+            {title}
+          </h3>
+          <span className="k-row-hint">{line}</span>
+        </div>
+        <ArrowRight size={16} className="k-row-go" aria-hidden />
+      </summary>
+      <div className="stack part-row-body">{children}</div>
+    </details>
+  );
+}
 
 /** Export to .apkg: some decks or all of them, with history, for Anki or a backup. */
 export function ExportPackage({ decks }: { decks: string[] }) {
@@ -19,13 +50,11 @@ export function ExportPackage({ decks }: { decks: string[] }) {
     onSuccess: (r) => saveFile(r.bytes, r.fileName, "application/octet-stream"),
   });
   return (
-    <section className="stack" aria-labelledby="export-deck-h">
-      <h3 className="settings-h3" id="export-deck-h">
-        Export to a deck file
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        A deck file (.apkg) with your cards and their past reviews. In Anki: File › Import.
-      </p>
+    <PartRow
+      id="export-deck-h"
+      title="Export to a deck file"
+      line="Your cards and their past reviews, for Anki."
+    >
       <div className="row" style={{ alignItems: "flex-end" }}>
         {tops.length > 1 ? (
           <Select
@@ -55,12 +84,15 @@ export function ExportPackage({ decks }: { decks: string[] }) {
           The export did not finish. {errorText(run.error)}
         </p>
       ) : null}
-    </section>
+    </PartRow>
   );
 }
 
-/** `moves`: the words are in Anki, so the import also moves the reviews into Vuurtoren. */
-export function ImportPackage({ moves = false }: { moves?: boolean }) {
+/**
+ * `moves`: the words are in Anki, so the import also moves the reviews into Vuurtoren.
+ * `row`: the look of Settings, a row that opens. The first start has the open part.
+ */
+export function ImportPackage({ moves = false, row = false }: { moves?: boolean; row?: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -83,15 +115,8 @@ export function ImportPackage({ moves = false }: { moves?: boolean }) {
     run.reset();
     if (f) open.mutate(f);
   };
-  return (
-    <section className="stack" aria-labelledby="import-deck-h">
-      <h3 className="settings-h3" id="import-deck-h">
-        Import a deck file
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        An Anki deck (.apkg) or collection (.colpkg), with past reviews. Cards you already have stay
-        as they are.
-      </p>
+  const body = (
+    <>
       <label className="k-btn k-btn--secondary cards-file">
         Choose a file
         <input type="file" accept=".apkg,.colpkg" onChange={onFile} className="k-sr" />
@@ -140,9 +165,9 @@ export function ImportPackage({ moves = false }: { moves?: boolean }) {
               </span>
             </label>
           ))}
-          {moves ? (
-            <p style={{ margin: 0 }}>
-              If your words are still in Anki, the import also moves your reviews into Vuurtoren.
+          {run.isPending ? (
+            <p role="status" style={{ margin: 0 }}>
+              Vuurtoren is saving your cards. This can take a minute.
             </p>
           ) : null}
           <div className="row">
@@ -168,6 +193,35 @@ export function ImportPackage({ moves = false }: { moves?: boolean }) {
           The import did not finish. {errorText(run.error)}
         </p>
       ) : null}
+    </>
+  );
+  const before = moves ? (
+    <p className="part-before">
+      After this import, you review your words in Vuurtoren. Nothing changes in Anki.
+    </p>
+  ) : null;
+  return row ? (
+    <div>
+      {before}
+      <PartRow
+        id="import-deck-h"
+        title="Import a deck file"
+        line="An Anki deck or collection, with past reviews."
+      >
+        {body}
+      </PartRow>
+    </div>
+  ) : (
+    <section className="stack" aria-labelledby="import-deck-h">
+      <h3 className="settings-h3" id="import-deck-h">
+        Import a deck file
+      </h3>
+      <p className="k-hint" style={{ margin: 0 }}>
+        An Anki deck (.apkg) or collection (.colpkg), with past reviews. Cards you already have stay
+        as they are.
+      </p>
+      {before}
+      {body}
     </section>
   );
 }

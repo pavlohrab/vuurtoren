@@ -1,6 +1,6 @@
 /** Settings → Cards and new words: its parts, for words in Vuurtoren or in Anki. */
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@app/ui";
+import { SectionHead, Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { AnkiConnection } from "./AnkiSettings.js";
 import { ConvertAnki } from "./ConvertAnki.js";
@@ -42,7 +42,9 @@ function CardsInAnki() {
   return (
     <>
       <MoveFromAnki />
-      <ImportPackage moves />
+      <div className="k-list part-rows">
+        <ImportPackage moves row />
+      </div>
     </>
   );
 }
@@ -66,12 +68,20 @@ function CardsHere() {
         )}
         <Tuning />
       </Fold>
-      <ConvertAnki />
-      <CommonWords />
-      <ImportPackage />
-      <MergeWords />
-      {decks.data?.length ? <ExportPackage decks={decks.data.map((d) => d.name)} /> : null}
-      {decks.data?.length ? <MoveToAnki /> : null}
+      <section aria-labelledby="live-h">
+        <SectionHead id="live-h" title="Where your cards live" />
+        <p className="part-say">
+          You study your cards in Vuurtoren. You can export them as a deck file for Anki.
+        </p>
+        <div className="k-list part-rows">
+          <CommonWords />
+          <ImportPackage row />
+          <ConvertAnki />
+          <MergeWords />
+          {decks.data?.length ? <ExportPackage decks={decks.data.map((d) => d.name)} /> : null}
+          {decks.data?.length ? <MoveToAnki /> : null}
+        </div>
+      </section>
     </>
   );
 }
