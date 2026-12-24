@@ -11,7 +11,7 @@ Open one of the stories that come with Vuurtoren and look up a word as you read.
    text to see what it means in that sentence. If you want to study it later, press the button with
    its meaning, for example **Learn “bench”**.
 
-   <figure class="clip-fig"><video class="clip" src="../clips/tap-a-word.webm" poster="../clips/tap-a-word.png" autoplay muted loop playsinline aria-label="Tap a word to see what it means in this sentence."></video><figcaption>Tap a word to see what it means in this sentence.</figcaption></figure>
+   <figure class="clip-fig"><video class="clip" src="../clips/tap-a-word.webm" poster="../clips/tap-a-word.webp" controls muted playsinline preload="none" aria-label="In the text Een dag in Utrecht, a finger taps the word vertrekt. Its card opens with the meaning, to depart. The finger presses Learn “to depart”, the card says Added, and the finger closes it."></video><figcaption>Tap a word to see what it means in this sentence, and press <b>Learn</b> to study it later.</figcaption></figure>
 
 4. **Do your first lesson.** Go back to **Today** and press **Start lesson**. If you started with
    the most common words, your first lesson has 10 of them. If you keep your words in Anki, there are

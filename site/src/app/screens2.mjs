@@ -1,10 +1,19 @@
 // The vision mock's screens, part 2: Add text, Grammar, Exam, Courses, Talk, Settings, the first
 // visit, errors, and the shell (tab bar, More, the still phone and the computer frame).
+import fs from "fs";
 import { lighthouse } from "./art.mjs";
 import { slider as slider2 } from "./minutes.mjs";
 import { icon, arrow, go, chev, head, page, btn, link, row, sec, sw, tabs, set, field, fold, dialog, sheet, notice, empty, bar, cov, lshell, play, pl, chipOf, moveWords, uid } from "./screens.mjs";
 // A slider: a 4 px track and a 20 px round knob (element 16).
 const slider = (f, w = "") => `<span class="slider"${w ? ` style="width:${w}"` : ""}><span class="bar"><i style="--f:${f}"></i></span><span class="slider-th" style="--f:${f}"></span></span>`;
+
+// The app's logo, from the file that scripts/icons/make.mjs writes for the app (packages/ui, Logo.tsx).
+const LOGO = (() => {
+  const s = fs.readFileSync(new URL("../../../packages/ui/src/logoArt.ts", import.meta.url), "utf8");
+  const one = (re) => { const m = s.match(re); if (!m) throw new Error("not in logoArt.ts: " + re); return m[1]; };
+  const w = +one(/WORD_WIDTH = ([\d.]+)/), mark = [...s.matchAll(/d: "([^"]+)", part: "(\w+)"/g)].map(([, d, p]) => `<path class="lg-${p}" d="${d}"/>`).join("");
+  return `<svg width="26" height="26" viewBox="${one(/LOGO_BOX = "([^"]+)"/)}" aria-hidden="true">${mark}</svg><svg class="lg-w side-l" width="${((26 * w) / 64).toFixed(1)}" height="26" viewBox="0 0 ${w} 64" aria-hidden="true"><path d="${one(/WORD_PATH =\s*"([^"]+)"/)}"/></svg>`;
+})();
 
 /* ---------- Add text ---------- */
 const ADD = ["Paste", "Link", "PDF", "Photo", "AI"];
@@ -342,7 +351,7 @@ export function settingsDevices(state = "on", plans = false) {
     : state === "server" ? notice("Your server cannot be reached right now. What you read and practice is saved on this phone and syncs when your server is back.") : "";
   const last = off ? "Last synced at 10:42" : "Synced 2 minutes ago";
   const otherName = desk ? "Pixel 8" : "Laptop";
-  const other = `<div class="row dev-row"><span class="row-t"><b>${otherName}</b><span>${last}</span></span><button type="button" class="icon-b" aria-label="Menu of ${otherName}">${icon("ellipsis", 18)}</button></div>`;
+  const other = `<div class="row dev-row"><span class="row-t"><b>${otherName}</b><span>${last}</span></span></div>`;
   const meta = stopped ? "Pixel 8. Your server logged this phone out at 10:42. What you read and practice is saved on this phone. To sync again, press Stop syncing, then connect this phone again with a new pairing code from your server's page."
     : locked ? "Pixel 8. Enter your passphrase to sync on this phone again."
     : state === "away" ? "Pixel 8. If this phone doesn't sync at home, scan your computer's QR code again."
@@ -478,7 +487,7 @@ export function settingsData(dlg = false, where = "phone") {
   return page(head("Data", { back: ["Settings", "settings"] }), `<p class="lone" style="margin:0 0 6px">${line}</p>${warn}<div class="rows" style="margin-top:16px">${row("Make a backup", "It saves your words, texts and progress in one file.", { end: "" })}${row("Restore a backup", where === "web" ? "This replaces what is in this browser." : "This replaces what is on this phone.", { to: where === "web" ? "settings-data-web-sync" : "settings-data-sync", dir: "sheet", end: "" })}</div><div style="margin-top:8px">${fold("Advanced", "Updates, install the app, speed report")}</div>`) + (dlg ? dialog("Replace your data with this backup?", dlg === "sync" ? `The backup is from 12 December. Your other devices keep what they have, and it syncs back to ${here}. Changes ${where === "web" ? "in" : "on"} ${here} that were not synced yet are lost.` : `The backup is from 12 December. Everything you did ${where === "web" ? "in" : "on"} ${here} after the backup was made is lost.`, `${btn("Cancel", "ghost", 'data-go="settings-data" data-dir="back"')}${btn("Replace", "danger", 'data-go="settings-data" data-dir="back"')}`) : "");
 }
 // Send feedback (V25): the picture of the screen can be left out.
-export const feedbackSheet = (under, out = false) => under + sheet(`<button type="button" class="grab grab--b" data-close aria-label="Close"></button>@@T<p class="meta" style="margin:4px 0 12px !important">Write what happened, or record it. Your message and a picture of this screen go to Pavlo.</p>${field("What happened?", { tall: true })}<div class="fb-shot">${out ? `<span class="meta">The screen is left out.</span><a class="k-link k-link--sm">Add the screen</a>` : `<span class="fb-thumb" role="img" aria-label="A picture of this screen"></span><a class="k-link k-link--sm">Leave the screen out</a>`}</div><div class="ld-acts" style="margin:14px 0 0"><a class="k-btn k-btn--secondary k-btn--lg">${icon("mic", 18)}Record</a><a class="k-btn k-btn--primary k-btn--lg" data-go="settings" data-dir="unsheet">Send</a></div>`, "", { title: "Send feedback" });
+export const feedbackSheet = (under, out = false) => under + sheet(`<button type="button" class="grab grab--b" data-close aria-label="Close"></button>@@T<button type="button" class="fb-close" data-close aria-label="Close">${icon("x", 18)}</button><p class="meta" style="margin:4px 0 12px !important">Write what happened, or record it. Your message and a picture of this screen go to Pavlo.</p>${field("What happened?", { tall: true })}<div class="form fb-name">${field("", { label: "Your name (optional)" })}</div><div class="fb-shot">${out ? `<span class="meta">The screen is left out.</span><a class="k-link k-link--sm">Add the screen</a>` : `<span class="fb-thumb" role="img" aria-label="A picture of this screen"></span><a class="k-link k-link--sm">Leave the screen out</a>`}</div>${out ? "" : `<a class="fb-draw">Draw on it</a>`}<p class="fb-facts"><span>0.5.0</span><span>Android 15, Pixel 8</span><span>Today</span></p><div class="ld-acts" style="margin:14px 0 0"><a class="k-btn k-btn--secondary k-btn--lg">${icon("mic", 18)}Record</a><a class="k-btn k-btn--primary k-btn--lg" data-go="settings" data-dir="unsheet">Send</a></div>`, "", { title: "Send feedback" });
 
 /* ---------- The first visit: one question per screen ---------- */
 // Stage C (review 9b, I8 and N11): the mark and BETA open every step, as Welcome.tsx at origin/main,
@@ -551,12 +560,13 @@ export function desk(active, html, { badge = "40", bare = false, mode = "", w = 
     const syncEl = ic
       ? `<span class="side-sync side-sync--ic" title="${sync}">${icon(sync.startsWith("Not") ? "refresh-cw-off" : "refresh-cw", 16)}<span class="sr">${sync}</span></span>`
       : `<span class="side-sync">${sync}</span>`;
+    // In a low window the links scroll, and Settings and the foot stay (SidebarNav.tsx): the last links are out of sight.
     const exp = ic ? "Expand the sidebar" : "Collapse the sidebar";
-    return `<aside class="sidebar${overlay ? " sidebar--over" : ""}"${overlay ? ' aria-label="Sidebar"' : ""}><span class="sidebar-brand">${lighthouse({ lit: true, w: 14 })}<span class="side-l">Vuurtoren<span class="beta-tag" style="margin-left:2px">BETA</span></span></span>
+    return `<aside class="sidebar${overlay ? " sidebar--over" : ""}"${overlay ? ' aria-label="Sidebar"' : ""}><span class="sidebar-brand">${LOGO}<span class="side-l"><span class="beta-tag">BETA</span></span></span>
   ${S("today", "Today", "lighthouse", bdg)}${S("library", "Library", "book-open")}${S("words", "Words", "languages")}${S("practice", "Practice", "dumbbell")}${S("progress", "Progress", "trending-up")}
-  <span class="side-div"></span>${S("grammar", "Grammar", "book-text")}${S("exam", "Exam", "clipboard-check")}${S("courses", "Courses", "graduation-cap", ic ? "" : beta, "Courses (beta)")}${S("talk", "Talk", "messages-square")}
-  <span class="side-sp"></span>${S("settings", "Settings", "settings")}
-  ${syncEl}<span class="side-foot"><span title="${exp}" aria-label="${exp}"${ic && over ? ' aria-expanded="true"' : ""}>${icon(ic ? "panel-left-open" : "panel-left", 16)}</span>${ic ? `<span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)">${icon("search", 16)}</span>` : '<span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)">Ctrl K</span>'}</span>${ic || overlay ? "" : `<span class="side-rz" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-valuemin="180" aria-valuemax="360" aria-valuenow="${sideW || 232}" tabindex="0"${rz ? " data-drag" : ""}></span>`}</aside>`;
+  <span class="side-div"></span>${S("grammar", "Grammar", "book-text")}${S("exam", "Exam", "clipboard-check")}${S("courses", "Courses", "graduation-cap", ic ? "" : beta, "Courses (beta)")}${ic && h < 620 ? "" : S("talk", "Talk", "messages-square")}
+  <span class="side-sp"></span>${ic && h < 640 ? "" : S("support", "Support", "heart")}${ic && h < 700 ? "" : S("feedback", "Send feedback", "message-square-warning")}${S("settings", "Settings", "settings")}
+  ${syncEl}<span class="side-foot"><span title="${exp}" aria-label="${exp}"${ic && over ? ' aria-expanded="true"' : ""}>${icon(ic ? "panel-left-open" : "panel-left", 16)}</span>${ic ? `<span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)">${icon("search", 16)}</span>` : '<span title="Command menu (Ctrl K)" aria-label="Command menu (Ctrl K)">Ctrl K</span>'}<span class="side-th" title="Theme: system">${icon("monitor", 16)}</span></span>${ic || overlay ? "" : `<span class="side-rz" role="separator" aria-orientation="vertical" aria-label="Sidebar width" aria-valuemin="180" aria-valuemax="360" aria-valuenow="${sideW || 232}" tabindex="0"${rz ? " data-drag" : ""}></span>`}</aside>`;
   };
   const overEl = over ? `<div class="side-scrim"></div>${bar(false, true)}` : "";
   return `<div class="app app--desk${bare ? " app--bare" : ""}"${icons ? " data-icons" : ""}${coarse ? " data-coarse" : ""}${h < 600 ? " data-short" : ""}${mode ? ` data-mode="${mode}"` : ""} style="--win-w:${w}px;--win-h:${h}px${sideW ? `;--side-w:${sideW}px` : ""}" inert>${bare ? "" : bar(icons)}<div class="main"><section class="view">${html}</section></div>${overEl}</div>`;

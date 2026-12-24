@@ -111,6 +111,8 @@ Press and hold a word, then move your finger to take in more words. On a compute
 drag over the words with the mouse. A bar opens with five colors, **Note** and **Translate**. Tap a
 color to highlight the words. **Translate** shows the English of the sentences you selected.
 
+<figure class="clip-fig"><video class="clip" src="../clips/highlight.webm" poster="../clips/highlight.webp" controls muted playsinline preload="none" aria-label="In the text Een dag in Utrecht, a finger holds the word Ze and moves to the end of the sentence. A bar opens with five colors, Note and Translate. The finger taps yellow, and the sentence is highlighted in yellow."></video><figcaption>Press and hold a word, move your finger to the end of the sentence, and tap a color.</figcaption></figure>
+
 **Note** opens a box where you write a note on the words. When you press **Save**, the words are
 highlighted in yellow and keep your note. A small note mark after them opens the note again.
 
