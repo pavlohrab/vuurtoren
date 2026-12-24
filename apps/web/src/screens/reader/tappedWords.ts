@@ -28,7 +28,12 @@ function keepTapped(textId: string, taps: ReadonlyMap<number, string[]>): void {
  * has its own words, and what it took out stays out. `mine` counts only where nothing can be kept.
  */
 function latest(textId: string, mine: ReadonlyMap<number, string[]>): Map<number, string[]> {
-  return deviceStorage() === localStorage ? readTapped(textId) : new Map(mine);
+  try {
+    if (deviceStorage() === localStorage) return readTapped(textId);
+  } catch {
+    // Site data is blocked: even looking at localStorage throws.
+  }
+  return new Map(mine);
 }
 
 export function addTapped(

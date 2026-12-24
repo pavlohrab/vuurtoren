@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { addTapped, dropTapped, forgetTapped, readTapped } from "./tappedWords.js";
 
 beforeEach(() => localStorage.clear());
@@ -25,4 +25,16 @@ it("a word taken out, or a text read to the end, does not come back from another
   forgetTapped("t1");
   addTapped("t1", second, 1, "toren");
   expect(list()).toEqual([[1, ["toren"]]]);
+});
+
+it("with site data blocked, the taps last for this visit", () => {
+  const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  try {
+    const first = addTapped("t1", new Map(), 0, "trein");
+    expect([...addTapped("t1", first, 0, "gracht")]).toEqual([[0, ["trein", "gracht"]]]);
+  } finally {
+    blocked.mockRestore();
+  }
 });
