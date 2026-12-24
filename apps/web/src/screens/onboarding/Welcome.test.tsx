@@ -368,6 +368,28 @@ describe("onboarding", () => {
     expect(read).toHaveBeenCalledTimes(20);
   });
 
+  it("the common words wait for the words of the check, so no word gets two cards", async () => {
+    let marked!: () => void;
+    const mark = new Promise<object>((done) => (marked = () => done({})));
+    const addStarterLevels = vi.fn(async () => ({ added: 1, skipped: 0 }));
+    const { user } = setup({ keepKnown: (() => () => mark) as never, addStarterLevels });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: "Check my level with 20 words" }));
+    for (let i = 0; i < 20; i++)
+      await user.click(await screen.findByRole("button", { name: "I know it" }));
+    expect(await screen.findByText(/around/)).toBeVisible();
+    await user.click(cont());
+    expect(await screen.findByRole("heading", { name: MINUTES })).toBeVisible();
+    await user.click(cont());
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByText("Adding the words…")).toBeVisible();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(addStarterLevels).not.toHaveBeenCalled();
+    marked();
+    expect(await screen.findByRole("heading", { name: READY })).toBeVisible();
+    expect(addStarterLevels).toHaveBeenCalledTimes(1);
+  });
+
   it("the check of 20 words can be left, and starts nothing", async () => {
     const { user, saveLanguageProfile } = setup();
     await user.click(await screen.findByRole("button", { name: "No" }));
