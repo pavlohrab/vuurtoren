@@ -291,6 +291,8 @@ for (const size of [
     await page.setViewportSize(size);
     await page.addInitScript(() => localStorage.setItem("vuurtoren.tour", "pending"));
     await page.goto("/?demo");
+    // The tour waits for the first text that is opened.
+    await page.locator(".td-reading a, .td-reading button").first().click();
     const card = page.locator(".tour-card");
     for (let step = 1; step <= 5; step++) {
       await expect(card).toContainText(`${step} of 5`, { timeout: 10_000 });

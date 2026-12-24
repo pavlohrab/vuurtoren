@@ -355,6 +355,29 @@ describe("Esc with the card open", () => {
   }, 40_000);
 });
 
+describe("the bubble and a tall target", () => {
+  it("stays out of the lit part when one side of it has room for the buttons", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains("tour-safe")
+        ? DOMRect.fromRect({ x: 0, y: 0, width: 1024, height: 768 })
+        : DOMRect.fromRect({ x: 10, y: 430, width: 340, height: 320 });
+    });
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    const card = await screen.findByRole("group", { name: /^Tap / }, { timeout: 20000 });
+    // 430 less the spot's edge (6), the gap (12) and the screen's edge (16).
+    await waitFor(() => expect(card.style.maxHeight).toBe("396px"));
+  }, 40_000);
+});
+
 describe("the word the tour taps first", () => {
   afterEach(() => {
     document.body.innerHTML = "";

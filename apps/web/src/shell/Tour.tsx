@@ -124,6 +124,8 @@ const STEPS: Step[] = [
 /** Room (px) between the bubble and the screen's edges or safe areas. */
 const EDGE = 16;
 const PAD = 6;
+/** The least height the bubble is cut to beside its target: the title and the buttons. */
+const SHORT = 180;
 
 /** A text on screen (not its word list or another page under it). */
 const READER = /^\/read\/[^/]+$/;
@@ -409,7 +411,13 @@ export function Tour() {
   );
   // Below the target when it is in the top half, else above it; always inside the safe box.
   const below = rect.top + rect.height / 2 < vh / 2;
-  const height = fit?.card ?? 0;
+  // A tall target (large text): the bubble keeps to the room beside it and its text scrolls.
+  // With no room there either, it has the whole safe box.
+  const room = below
+    ? safe.bottom - EDGE - (rect.bottom + PAD + 12)
+    : rect.top - PAD - 12 - (safe.top + EDGE);
+  const maxHeight = room >= SHORT ? room : safe.bottom - safe.top - 2 * EDGE;
+  const height = Math.min(fit?.card ?? 0, maxHeight);
   const wanted = below ? rect.bottom + PAD + 12 : rect.top - PAD - 12 - height;
   const top = Math.max(safe.top + EDGE, Math.min(wanted, safe.bottom - EDGE - height));
   const last = at === STEPS.length - 1;
@@ -474,7 +482,7 @@ export function Tour() {
         key={at}
         ref={cardRef}
         className="tour-card"
-        style={{ left, width, top, maxHeight: safe.bottom - safe.top - 2 * EDGE }}
+        style={{ left, width, top, maxHeight }}
         role="group"
         tabIndex={-1}
         aria-labelledby="tour-title"
