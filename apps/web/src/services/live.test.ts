@@ -1743,7 +1743,7 @@ describe("live scan import", () => {
       });
       const file = new File(["x"], "blad.pdf");
       const jobs = createTextImports({ owners: null });
-      const review = vi.fn((_doc: OcrReviewDoc) => {});
+      const review = vi.fn<(doc: OcrReviewDoc) => void>();
       const run: ImportRun = (input, { onProgress, ...hooks }) => {
         const wait = (doc: OcrReviewDoc) => {
           review(doc);

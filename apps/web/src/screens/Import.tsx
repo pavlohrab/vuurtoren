@@ -272,7 +272,11 @@ export function ImportScreen() {
     if (search.url)
       void navigate({
         to: "/import",
-        search: ({ url: _filled, ...rest }) => rest,
+        search: (now) => {
+          const rest = { ...now };
+          delete rest.url;
+          return rest;
+        },
         replace: true,
       });
   }, [search.url, navigate]);
