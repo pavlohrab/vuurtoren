@@ -63,7 +63,9 @@ function measure(clipped) {
       e.getClientRects().length > 0 &&
       r.width < 48 &&
       e.children.length === 0 &&
-      cs.position !== "absolute"
+      cs.position !== "absolute" &&
+      // The small text of a picture of the app is as narrow as in the app.
+      !e.closest(".v-ph, .v-lap, .v-crop, .v-pane")
     )
       out.push(`${name(e)} squeezes "${text.slice(0, 20)}" into ${Math.round(r.width)}px`);
   }
@@ -117,7 +119,8 @@ for (const problem of checkPages(built, onDisk)) {
 
 // Cut off on purpose: the text for screen readers, the link that shows with the focus, the name that
 // gives way below 340 px, the drawing behind the first screen, and the pictures of the app.
-const CLIPPED = ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane";
+const CLIPPED =
+  ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-cut, .v-ph-hero";
 const HOST = "http://site.test/";
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml" };
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
@@ -149,7 +152,9 @@ for (const { file, maxKB = 500 } of PAGES)
     p.on("pageerror", (e) => say(e.message));
     await p.goto(HOST + file);
     // What loads only when it comes near loads now.
-    for (const el of await p.$$("section, footer")) await el.scrollIntoViewIfNeeded();
+    // A picture of the app has sections of its own, and some are hidden at this width.
+    for (const el of await p.$$("section, footer"))
+      if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
     await p.waitForLoadState("networkidle");
     for (const f of await p.evaluate(measure, CLIPPED)) say(f);
     if (!(await p.locator("h1").first().isVisible())) say("the title doesn't show");
