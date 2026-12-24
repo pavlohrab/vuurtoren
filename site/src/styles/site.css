@@ -457,6 +457,14 @@ body {
     display: none;
   }
 }
+/* The covers low on a page load when they come near: site.js sets data-near. */
+@media (scripting: enabled) {
+  [data-late]:not([data-near]) {
+    --img-cov: none;
+    --img-cov-s: none;
+    --img-cov-d: none;
+  }
+}
 @media (hover: hover) {
   .v-links > a:hover,
   .v-menu summary:hover {
@@ -2685,5 +2693,35 @@ body {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+/* Without JavaScript nothing asks for a press: the card shows its answer, and all four ways stand below each other. */
+@media (scripting: none) {
+  .v-hint,
+  .v-wc-b,
+  .v-foot:has(.rv-bs) {
+    display: none;
+  }
+  .v .w,
+  .v .tok {
+    cursor: auto;
+  }
+  .v-deck .v-stack .rv-card:not([data-back]) .v-ans {
+    visibility: visible;
+  }
+}
+@media (scripting: none) and (max-width: 600px) {
+  .v .v-tabs {
+    display: none;
+  }
+  .v .v-way {
+    grid-area: auto;
+    visibility: visible;
+  }
+  .v .v-way + .v-way {
+    margin-top: 28px;
+  }
+  .v .v-way-t {
+    display: block;
   }
 }

@@ -98,7 +98,7 @@ export const inert = (h) =>
   person(h)
     .replace(/ id="[^"]*"/g, "")
     .replace(/ aria-(labelledby|controls|describedby)="[^"]*"/g, "")
-    .replace(/<a /g, "<span ")
+    .replace(/<a [^>]*>/g, (a) => a.replace("<a", "<span").replace(/ href="[^"]*"/, ""))
     .replace(/<\/a>/g, "</span>")
     .replace(/ role="dialog"[^>]*?aria-label="More"/g, "");
 // The phone, one shape for the whole site: 412 x 880, Android's status bar and home bar, the app between them.
@@ -136,7 +136,7 @@ const DAILY = [
   ["Today's story", STORY],
   [`News, <a href="${NEWS_URL}">${NEWS[4]}</a>`, NEWS],
 ];
-export const daily = `<div class="v-day"><h3 class="v-day-h">Today's story and news <time datetime="${DAY[0]}">${DAY[1]}</time></h3><ul>${DAILY.map(([k, [t, n, , art]], i) => `<li><div class="v-day-c" aria-hidden="true">${cov(t, { art })}</div><div><p class="v-day-t" lang="nl">${t}</p><p class="v-day-k">${k}</p><p class="v-day-s" lang="nl">${STARTS[i]}</p><p class="v-day-m"><b>A2</b> ${n} words</p></div></li>`).join("")}</ul></div>`;
+export const daily = `<div class="v-day" data-late><h3 class="v-day-h">Today's story and news <time datetime="${DAY[0]}">${DAY[1]}</time></h3><ul>${DAILY.map(([k, [t, n, , art]], i) => `<li><div class="v-day-c" aria-hidden="true">${cov(t, { art })}</div><div><p class="v-day-t" lang="nl">${t}</p><p class="v-day-k">${k}</p><p class="v-day-s" lang="nl">${STARTS[i]}</p><p class="v-day-m"><b>A2</b> ${n} words</p></div></li>`).join("")}</ul></div>`;
 
 // The Library's covers. A picture belongs to a story by a word of its title, as in the app.
 const BOOKS = [
@@ -151,7 +151,7 @@ const BOOKS = [
   ["De boekenkist", "B1", 2, 7],
   ["Het huis aan de wierde", "B2", 0, 2],
 ];
-export const shelf = `<div class="v-in"><h3 class="v-shelf-h">35 stories come with the app, from A1 to B2.</h3></div><ul class="v-shelf" tabindex="0" aria-label="Stories in the app">${BOOKS.map(([t, lv, a, b]) => `<li>${cov(t, { art: [a, b] })}<small>${lv}</small></li>`).join("")}</ul>`;
+export const shelf = `<div class="v-in"><h3 class="v-shelf-h">35 stories come with the app, from A1 to B2.</h3></div><ul class="v-shelf" data-late tabindex="0" aria-label="Stories in the app">${BOOKS.map(([t, lv, a, b]) => `<li>${cov(t, { art: [a, b] })}<small>${lv}</small></li>`).join("")}</ul>`;
 export const head = (h, id, text = "") =>
   `<div class="v-head${text ? " v-head--two" : ""}"><h2 id="${id}">${h}</h2>${text ? `<div>${text}</div>` : ""}</div>`;
 export const u = (t) => `<u>${t}</u>`;

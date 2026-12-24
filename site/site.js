@@ -67,4 +67,17 @@
       b.textContent = "Try it";
       b.href = "https://app.vuurtoren.app";
     }
+
+  // The covers low on a page load when they come near (the rule for data-late in src/styles/site.css).
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target } of entries) {
+        if (!isIntersecting) continue;
+        target.setAttribute("data-near", "");
+        near.unobserve(target);
+      }
+    },
+    { rootMargin: "600px" },
+  );
+  for (const el of $$("[data-late]")) near.observe(el);
 })();
