@@ -2260,9 +2260,7 @@ describe("ReaderPage: the place in Scroll", () => {
       todayCounts: async () => ({ counts: finished, answers: 0, size: 10 }),
       listTexts: async () =>
         (await s.listTexts()).map((t) =>
-          t.id === "t-utrecht"
-            ? { ...t, finishedAt: 1, seenShare: 0.95, rangesRecorded: true }
-            : t,
+          t.id === "t-utrecht" ? { ...t, finishedAt: 1, seenShare: 0.95, rangesRecorded: true } : t,
         ),
     }));
     await screen.findByText("trein");
@@ -2294,7 +2292,9 @@ describe("ReaderPage: the place in Scroll", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
       await screen.findByText("trein");
       await waitFor(() =>
-        expect(document.querySelector(".book-left")).toHaveTextContent(/(^|[^0-9])[1-9]\d* min left/),
+        expect(document.querySelector(".book-left")).toHaveTextContent(
+          /(^|[^0-9])[1-9]\d* min left/,
+        ),
       );
     });
   }

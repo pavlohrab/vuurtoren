@@ -3,7 +3,7 @@
  * the same element, so there is one landmark. It fades in and out by opacity and can turn back
  * halfway: until the fade out ends it keeps its wide layout, and the page already works.
  */
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 import { useBackClose } from "./backStack.js";
 
 export type SidebarOver = "closed" | "open" | "closing";
