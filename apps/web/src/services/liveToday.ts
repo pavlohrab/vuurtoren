@@ -128,7 +128,7 @@ const itemsOf = (plan: DayPlan): ItemRef[] => plan.steps.flatMap((s) => s.items)
 const topicTitle = (id: string | undefined): string => (id && grammarTopic(id)?.title) || "Grammar";
 
 /** The words marked I know it: each counts as Understand from the mark on (S20). */
-export async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
+async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set<string>> {
   return new Set((await repo.knownMarks(lang)).map((m) => m.key));
 }
 
