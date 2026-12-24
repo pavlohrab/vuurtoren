@@ -105,9 +105,10 @@ export function wordCardState({
   const studied = status === "absent" ? entry.studiedMeanings : undefined;
   if (studied?.length) {
     const line = `You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`;
-    // Known through a meaning: the list says Known, so the line does first.
-    return native && credited
-      ? of(`Known, ${lowerFirst(line)}`, "Known", follow ? [follow] : [])
+    // Through a meaning the list says Known or Learning, so the line does first.
+    const row = !native || typeof credited !== "boolean" ? null : credited ? "Known" : "Learning";
+    return row
+      ? of(`${row}, ${lowerFirst(line)}`, row, follow ? [follow] : [])
       : of(line, undefined, follow ? [follow] : []);
   }
 

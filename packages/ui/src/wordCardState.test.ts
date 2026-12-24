@@ -322,6 +322,7 @@ describe("the row's state stands first on the card's line", () => {
   it("a word known through a meaning", () => {
     const entry = word({}, { studiedMeanings: studied });
     expect(line({ entry, credited: true })).toBe("Known, you study “to live” and “to stay”");
+    expect(line({ entry, credited: false })).toBe("Learning, you study “to live” and “to stay”");
   });
 
   it("with words in Anki the line stays", () => {
