@@ -19,8 +19,8 @@ dictionary, the example sentences, the recordings and more. For a computer witho
 the installer whose name starts with `Vuurtoren_offline_`, which has all of it inside.
 
 On Linux you can make the sentence structure more exact with SyntaxDot, a better Dutch parser. In
-**Settings → Data → Advanced** press **Download SyntaxDot** (about 250 MB). It needs the `zstd`
-command, which most Linux systems have. You can also get it by hand, and the app uses it from its
+**Settings → Your devices → Advanced** press **Download SyntaxDot** (about 250 MB). It needs the
+`zstd` command, which most Linux systems have. You can also get it by hand, and the app uses it from its
 next start:
 
 ```sh
@@ -32,18 +32,19 @@ mv syntaxdot-v0.5.0-cpu-x86_64-linux-gnu-gcc bin && mv nl-l6-h384-20210728 nl
 
 ## On your phone
 
-Vuurtoren works on Android. Download `Vuurtoren-android.apk` from the
+Vuurtoren works on Android. It is in testing on Google Play, and the
+[Android beta](https://vuurtoren.app/beta.html) page has the steps to join. You can also download
+`Vuurtoren-android.apk` from the
 [latest release](https://github.com/pavlohrab/Vuurtoren/releases/latest) on your phone and open it.
-Android asks once if your browser may install apps. Allow it. Vuurtoren is also in testing on
-Google Play: see the [Android beta](https://vuurtoren.app/beta.html). What the phone can do by itself is
-on [On your phone](../phones.md).
+Android asks once if your browser may install apps. Allow it. What the phone can do by itself is on
+[On your phone](../phones.md).
 
 On an iPhone or iPad, open [app.vuurtoren.app](https://app.vuurtoren.app) in Safari, then tap
 **Share** and **Add to Home Screen**. It opens full screen from there, with the stories, your
-words, reviews and practice; your data stays on the phone. To add your own texts, open your
-[Vuurtoren server](self-host.md)'s address instead and install that one. Keep it on the Home
-Screen: Safari may clear a website's data after seven days without a visit, but not an app's on
-the Home Screen.
+lessons and your words, and your data stays on the phone. You can't add your own texts on an iPhone.
+Add them on a computer, and they come to the iPhone when both sync with
+[your own server](self-host.md). Keep Vuurtoren on the Home Screen: Safari may clear a website's data
+after seven days without a visit, but not an app's on the Home Screen.
 
 ## The first start
 
