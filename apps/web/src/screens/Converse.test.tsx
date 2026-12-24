@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -330,5 +330,88 @@ describe("AI settings and reader helpers", () => {
     expect(region).toHaveTextContent("in the simplified version.");
     expect(region).toHaveTextContent("88.0%");
     expect(region).toHaveTextContent("97.0%");
+  });
+});
+
+describe("An answer belongs to its own talk", () => {
+  /** Talk with two earlier talks and a send that waits until the test answers or fails it. */
+  async function twoTalks() {
+    const ai = createMockAI(() => Promise.resolve(), { configured: true });
+    await ai.startConversation({ topic: "de markt", targetWords: [] });
+    await ai.startConversation({ topic: "de tuin", targetWords: [] });
+    const held: { answer(): Promise<void>; fail(): void }[] = [];
+    const { user } = setup("/talk", true, {
+      ...ai,
+      sendConversationMessage: (id, text) =>
+        new Promise((resolve, reject) => {
+          held.push({
+            answer: async () => resolve(await ai.sendConversationMessage(id, text)),
+            fail: () => reject(new Error("The line broke")),
+          });
+        }),
+    });
+    const open = async (name: RegExp) => {
+      await user.click(await screen.findByRole("button", { name }));
+      await screen.findByLabelText("Your message");
+    };
+    const back = () => user.click(screen.getByRole("button", { name: "Talk" }));
+    const field = () => screen.getByLabelText("Your message");
+    const send = async (text: string) => {
+      await user.type(field(), text);
+      await user.click(screen.getByRole("button", { name: "Send" }));
+    };
+    return { user, held, open, back, field, send };
+  }
+  const title = () => screen.getByRole("heading", { level: 1 });
+  const shown = (text: string) =>
+    [...document.querySelectorAll(".cv-bubble")].filter((b) => b.textContent === text);
+
+  it("an answer that comes after the change stays in its talk", async () => {
+    const t = await twoTalks();
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await t.back();
+    await t.open(/De tuin/);
+    expect(shown("Ik koop kaas")).toHaveLength(0);
+    expect(t.field()).toHaveValue("");
+    // The other talk can be written in while the first one waits.
+    await t.user.type(t.field(), "Mooie bloemen");
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    await act(() => t.held[0]!.answer());
+    expect(title()).toHaveTextContent("De tuin");
+    expect(t.field()).toHaveValue("Mooie bloemen");
+    await t.back();
+    await t.open(/De markt/);
+    expect(await bubble("Ik koop kaas")).toBeInTheDocument();
+    expect(t.field()).toHaveValue("");
+  });
+
+  it("a failure after New waits in its talk, with the message ready to send again", async () => {
+    const t = await twoTalks();
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await t.user.click(screen.getByRole("button", { name: "New" }));
+    await act(async () => t.held[0]!.fail());
+    await t.open(/De tuin/);
+    expect(t.field()).toHaveValue("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await t.back();
+    await t.open(/De markt/);
+    expect(t.field()).toHaveValue("Ik koop kaas");
+    expect(screen.getByRole("alert")).toHaveTextContent("Your message is still in the box.");
+    await t.user.click(screen.getByRole("button", { name: "Send" }));
+    await act(() => t.held[1]!.answer());
+    expect(await bubble("Ik koop kaas")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a talk that still waits shows its message when the person comes back", async () => {
+    const t = await twoTalks();
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await t.back();
+    await t.open(/De markt/);
+    expect(shown("Ik koop kaas")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 });

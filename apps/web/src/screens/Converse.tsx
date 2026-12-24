@@ -205,8 +205,14 @@ export function Converse() {
       : null,
   );
   const [savedAs, setSavedAs] = useState<{ conv: string; textId: string } | null>(null);
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
+  // By talk: what is typed, what still waits for its reply, and why the last one failed.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [waiting, setWaiting] = useState<Record<string, string | undefined>>({});
+  const [failed, setFailed] = useState<Record<string, unknown>>({});
+  const draft = conv ? (drafts[conv.id] ?? "") : "";
+  const pending = conv ? (waiting[conv.id] ?? null) : null;
+  const error = conv ? failed[conv.id] : undefined;
+  const setDraft = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }));
   const [added, setAdded] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
   // A word added or marked known on its card is not one of the new words any more.
@@ -232,20 +238,27 @@ export function Converse() {
     mutationFn: (opts: { topic: string; targetWords: string[] }) =>
       services.startConversation(opts),
     onSuccess: async (c) => {
-      setConv(c);
+      // A talk that the person opened meanwhile stays open.
+      setConv((cur) => cur ?? c);
       await qc.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
   const send = useMutation({
-    mutationFn: (text: string) => {
-      setPending(text);
+    mutationFn: ({ id, text }: { id: string; text: string }) =>
+      services.sendConversationMessage(id, text),
+    onMutate: ({ id, text }) => {
+      setWaiting((w) => ({ ...w, [id]: text }));
+      setFailed((f) => ({ ...f, [id]: undefined }));
       // The box empties at once; a failed send puts the message back.
-      setDraft("");
-      return services.sendConversationMessage(conv!.id, text);
+      setDraft(id, "");
     },
-    onSuccess: (c) => setConv(c),
-    onError: (_e, text) => setDraft((d) => d || text),
-    onSettled: () => setPending(null),
+    // Into its own talk only: another one that is open meanwhile stays as it is.
+    onSuccess: (c) => setConv((cur) => (cur?.id === c.id ? c : cur)),
+    onError: (e, { id, text }) => {
+      setFailed((f) => ({ ...f, [id]: e }));
+      setDrafts((d) => ({ ...d, [id]: d[id] || text }));
+    },
+    onSettled: (_c, _e, { id }) => setWaiting((w) => ({ ...w, [id]: undefined })),
   });
   const save = useMutation({
     mutationFn: (c: ConversationView) =>
@@ -289,7 +302,8 @@ export function Converse() {
     for (const w of fresh) await add.mutateAsync(w).catch(() => undefined);
   };
   const submit = () => {
-    if (draft.trim() && !send.isPending && !waits) send.mutate(draft.trim());
+    if (conv && draft.trim() && pending === null && !waits)
+      send.mutate({ id: conv.id, text: draft.trim() });
   };
   const waitLine = waits ? (
     <NoticeLine>
@@ -545,7 +559,7 @@ export function Converse() {
           lang="nl"
           dir="auto"
           placeholder="Schrijf in het Nederlands…"
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(conv.id, e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
@@ -558,13 +572,13 @@ export function Converse() {
           icon
           className="cv-send"
           aria-label="Send"
-          disabled={waits || send.isPending || !draft.trim()}
+          disabled={waits || pending !== null || !draft.trim()}
         >
           <SendHorizontal size={20} aria-hidden />
         </Button>
-        {send.isError ? (
+        {error !== undefined ? (
           <p role="alert" className="error-text" style={{ margin: 0 }}>
-            {errorText(send.error)} Your message is still in the box.
+            {errorText(error)} Your message is still in the box.
           </p>
         ) : null}
       </form>
