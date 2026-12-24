@@ -241,9 +241,11 @@ const HEADING_TEXTS: { id: string; title: string; content: string; outline?: Out
  * The mock's eleven full weeks before this one, oldest first, and what a day of this week adds.
  */
 const DEMO_WEEKS = {
-  reviews: { each: [126, 138, 152, 160, 147, 171, 176, 158, 181, 188, 154], today: 30 },
-  exercises: { each: [72, 84, 90, 96, 88, 102, 108, 96, 108, 108, 84], today: 18 },
-  pages: { each: [9, 9, 6, 12, 7, 9, 13, 20, 17, 17, 15], today: 3 },
+  reviews: { each: [126, 138, 152, 160, 147, 171, 176, 158, 181, 188, 184], today: 30 },
+  exercises: { each: [72, 84, 90, 96, 88, 102, 108, 96, 108, 108, 102], today: 18 },
+  // With words in Anki the exercises are the ones the learner starts.
+  ankiExercises: { each: [24, 30, 28, 36, 30, 40, 36, 32, 44, 40, 38], today: 6 },
+  pages: { each: [9, 9, 6, 12, 7, 9, 13, 20, 17, 17, 18], today: 3 },
 };
 /** The mock's line of cards added that are known today, from the 0 it starts at. */
 const DEMO_KNOWN = [0, 62, 124, 185, 245, 303, 358, 410, 452, 487, 514, 533, 533];
@@ -1593,8 +1595,9 @@ export function createMockServices(
       const session = weeksFromMonday(groupStudyDays(sessionActivity, now, weeks * 7), now, weeks);
       return session.map((w, i) => {
         const past = i < session.length - 1;
-        const of = (kind: keyof typeof DEMO_WEEKS) => {
-          const { each, today } = DEMO_WEEKS[kind];
+        const of = (kind: "reviews" | "exercises" | "pages") => {
+          const { each, today } =
+            DEMO_WEEKS[kind === "exercises" && !options.native ? "ankiExercises" : kind];
           if (firstDay) return w[kind];
           return w[kind] + (past ? each.at(i - session.length + 1)! : days * today);
         };

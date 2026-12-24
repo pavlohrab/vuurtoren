@@ -30,26 +30,3 @@ export function PageHeader({
     </header>
   );
 }
-
-/**
- * The one section header (docs/dev/design-system.md, Section header): an h2 and an optional quiet link
- * on the right. Wrap the section in `<section className="k-section" aria-labelledby={id}>`.
- */
-export function SectionHeader({
-  id,
-  title,
-  action,
-}: {
-  id: string;
-  title: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <header className="k-section-head">
-      <h2 className="k-section-title" id={id}>
-        {title}
-      </h2>
-      {action}
-    </header>
-  );
-}

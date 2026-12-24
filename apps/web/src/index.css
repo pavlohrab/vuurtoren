@@ -1341,32 +1341,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     background: color-mix(in srgb, var(--ink) 3.5%, transparent);
   }
 }
-/* Numbers on the page, not in boxes: a row of stats behind a hairline. */
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: var(--s-5);
-  padding: var(--s-5) 0;
-  border-top: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
-}
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.stat-value {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-.stat-label {
-  color: var(--ink-muted);
-  margin-top: 4px;
-}
 .progress-log {
   margin: 0;
   padding: 0;
@@ -2203,32 +2177,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-next-link > svg:last-child {
   flex: none;
   color: var(--ink-muted);
-}
-.stat--link {
-  color: inherit;
-  text-decoration: none;
-  transition: border-color var(--dur-fast) var(--ease);
-}
-@media (hover: hover) and (pointer: fine) {
-  .stat--link:hover .stat-value {
-    color: var(--accent);
-  }
-}
-.progress-section {
-  margin-top: var(--s-7);
-}
-.progress-section > .k-section-title {
-  margin-bottom: var(--s-4);
-}
-.stat--link .stat-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .stat--link:hover .stat-label {
-    color: var(--accent);
-  }
 }
 
 /* ---------- The end of a text or a session: flat, numbers between hairlines, one primary,

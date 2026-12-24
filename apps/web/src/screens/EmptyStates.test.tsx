@@ -5,7 +5,7 @@ import { describe, expect, it, afterEach, vi } from "vitest";
 import { App } from "../App.js";
 import { layout } from "../shell/testLayout.js";
 import { createMockServices } from "../services/mock.js";
-import type { AppServices, LearnerSummary } from "../services/types.js";
+import type { AppServices } from "../services/types.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}, synced = false) {
   const services: AppServices = { ...createMockServices({ latencyMs: 0, synced }), ...patch };

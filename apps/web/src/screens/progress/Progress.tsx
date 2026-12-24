@@ -1,6 +1,6 @@
 /** Progress: the way to the next level, then what the learner did and knows. */
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { PageHead, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { useIsComputer } from "../../shell/isComputer.js";
@@ -43,7 +43,7 @@ export function Progress() {
         back={
           computer ? undefined : (
             <UpLink to="/">
-              <ChevronLeft size={16} aria-hidden /> Today
+              <ArrowLeft size={16} aria-hidden /> Today
             </UpLink>
           )
         }
@@ -58,7 +58,7 @@ export function Progress() {
               <WordSkills />
               <div className="progress-added">
                 {learner.isPending ? (
-                  <Skeleton style={{ height: 160 }} />
+                  <Skeleton style={{ height: 145 }} />
                 ) : (
                   <AddedChart firstDay={firstDay} known={learner.data?.known ?? 0} />
                 )}

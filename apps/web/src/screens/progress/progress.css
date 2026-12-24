@@ -25,8 +25,8 @@
     column-gap: 56px;
     align-items: start;
   }
-  .progress-col > :first-child,
-  .progress-col > :first-child > .k-section {
+  /* The right column starts 32 px down, as the mock's days do. */
+  .progress-col:first-child > :first-child {
     margin-top: 0;
   }
 }
