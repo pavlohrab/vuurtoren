@@ -512,7 +512,8 @@ export function createMockServices(
 
   const lexicon = new Map<string, LexEntry>();
   /** The ?demo app: every word has a meaning, and the pages count the same words. */
-  const full = options.demoLibrary === true;
+  // `?many=` is a long list of its own, for the browser tests of the list, and stays without them.
+  const full = options.demoLibrary === true && !options.moreWords;
   const day =
     options.day ??
     (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
@@ -690,8 +691,6 @@ export function createMockServices(
       }
       return;
     }
-    // `?many=` is a long list of its own, for the browser tests of the list.
-    if (options.moreWords) return;
     // The words of the four cards are being learned.
     for (const key of ["fiets", "gezellig", "lopen", "afspraak"]) {
       const meant = demoMeaning(key)!;

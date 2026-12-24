@@ -72,7 +72,7 @@ for (const [name, phone] of [
     });
 
     test("words in Anki", async ({ page }) => {
-      await page.goto("/progress?demo");
+      await page.goto("/progress?demo&day=anki");
       const plate = page.getByRole("region", { name: "On your way to A2" });
       await expect(plate.getByRole("link", { name: "Move my words" })).toBeVisible();
       await expect(plate.getByText("of 17 topics")).toBeVisible();
