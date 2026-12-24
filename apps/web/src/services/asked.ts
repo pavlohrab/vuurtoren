@@ -17,6 +17,12 @@ interface Question {
   press?: Press;
 }
 
+/** What a damaged entry holds is not asked, and goes at the next write. */
+const isQuestion = (q: unknown): q is Question => {
+  const { id, db, name, args } = (q ?? {}) as Partial<Question>;
+  return [id, db, name].every((s) => typeof s === "string") && Array.isArray(args);
+};
+
 /** One question that is kept. */
 export interface Kept {
   /** Asked again: when it was pressed, for a choice that must not win over a later one. */
@@ -54,7 +60,7 @@ export function createAsked(storage: KeyValueStorage, db: string, now?: () => Pr
   const read = (): Question[] => {
     try {
       const all: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
-      return Array.isArray(all) ? (all as Question[]) : [];
+      return Array.isArray(all) ? all.filter(isQuestion) : [];
     } catch {
       return [];
     }

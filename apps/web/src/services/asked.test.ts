@@ -99,3 +99,19 @@ it("keeps what is asked again in its place until it is done, also when that star
   expect(x.mock.calls).toEqual([[1], [2]]);
   expect(storage.items.size).toBe(0);
 });
+
+it("leaves out what is damaged and asks the rest", async () => {
+  const storage = memory();
+  void createAsked(storage, "a").keep("x", [1], never);
+  const [good] = JSON.parse(storage.getItem("vuurtoren.asked")!) as unknown[];
+  const x = vi.fn(async () => undefined);
+  const bad = [null, 7, "x", {}, { id: "1", db: "a", name: "x" }, { ...(good as object), id: 3 }];
+  storage.setItem("vuurtoren.asked", JSON.stringify([...bad, good]));
+  await createAsked(storage, "a").again({ x });
+  expect(x.mock.calls).toEqual([[1]]);
+  expect(storage.items.size).toBe(0);
+  storage.setItem("vuurtoren.asked", "[null]");
+  await createAsked(storage, "a").again({ x });
+  expect(await createAsked(storage, "a").keep("x", [], async () => 1)).toBe(1);
+  expect(storage.items.size).toBe(0);
+});

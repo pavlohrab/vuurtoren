@@ -178,7 +178,6 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
     throw e;
   }
   const services = createLiveServices(repo);
-  await services.askAgain?.();
   // OPFS access handles are exclusive. Release them when the page goes (including the
   // back/forward cache, which keeps frozen pages alive), and reopen by reloading if a frozen
   // page is restored; otherwise the next page load could not open the database. The last sync
@@ -191,6 +190,8 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
   addEventListener("pageshow", (e) => {
     if (e.persisted) location.reload();
   });
+  // After the listeners: a page that is left during this lets go of the database too.
+  await services.askAgain?.();
   // Ask the browser not to evict the data under storage pressure. Not waited for long: Firefox
   // asks the user first (a prompt in the address bar), and the page stayed empty until they
   // answered. The answer still comes; the app opens in the meantime.
