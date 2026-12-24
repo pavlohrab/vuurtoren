@@ -105,5 +105,5 @@
 
 /* A message stands above the selecting bar, whose buttons it would cover. */
 :root:not(:has(.shell[data-frame="computer"])):has(.library .k-selectbar) .k-toast-viewport {
-  bottom: calc(var(--tabbar-h) + 65px + var(--s-2));
+  bottom: calc(var(--tabbar-h) + 6rem + var(--s-4));
 }
