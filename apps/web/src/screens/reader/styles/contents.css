@@ -206,7 +206,7 @@
   overflow-wrap: anywhere;
   hyphens: auto;
 }
-.contents-row[data-level="1"] .contents-row-text,
+.contents-tab:not([data-flat]) .contents-row[data-level="1"] .contents-row-text,
 .contents-row[aria-current] .contents-row-text {
   font-weight: 600;
 }

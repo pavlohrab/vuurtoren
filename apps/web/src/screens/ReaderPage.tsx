@@ -12,6 +12,7 @@ import { useWordColors } from "./reader/useWordColors.js";
 import { useReaderSettings } from "./reader/useReaderSettings.js";
 import { useFocusMode, useFullScreen } from "./reader/useFocusMode.js";
 import { useReaderBookmarks } from "./reader/useReaderBookmarks.js";
+import { type ScreenWords, screenWords as wordsOnScreen } from "./reader/screenWords.js";
 import { useFocusAfterJump, useReaderContents } from "./reader/useReaderContents.js";
 import { useReaderEnglish } from "./reader/useReaderEnglish.js";
 import {
@@ -206,10 +207,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
   /** The words on screen, from Book or Scroll. In Scroll null until the reader has scrolled. */
   const [at, setAt] = useState<FlowAnchor | null>(null);
+  // Kept while the tokens are the same: saving the place refetches the text, not its words.
+  const tokens = data?.tokens;
+  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   /** The same, also when the text opens and when its lines move. The place is never read from it. */
-  const [screenWords, setScreenWords] = useState<{ first: number; last: number } | null>(null);
-  const showWords = (a: FlowAnchor | null) =>
-    setScreenWords(a?.first == null || a.last == null ? null : { first: a.first, last: a.last });
+  const [screenWords, setScreenWords] = useState<ScreenWords | null>(null);
+  const showWords = (
+    a: FlowAnchor | null,
+    how?: { opened?: number | undefined; stays?: boolean },
+  ) => setScreenWords((was) => wordsOnScreen(was, a, charOfToken, how));
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
   // Book and Scroll switched mid-text, or the text planned again: the flow opens on the same word.
@@ -229,11 +235,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const bookmarks = useReaderBookmarks({ textId, data, plans, current, book, at, flowStart });
   const { annotations, canBookmark, ribbonPlace, toggleBookmark } = bookmarks;
-  /** The characters on screen, from its first word to the end of its last. */
+  /** The characters on screen that can count as read: to the end of the last word. */
   const screenRange = useMemo(() => {
     const first = screenWords ? data?.tokens[screenWords.first] : undefined;
     const last = screenWords ? data?.tokens[screenWords.last] : undefined;
-    return first && last ? { start: first.start, end: last.end } : null;
+    if (!screenWords || !first || !last) return null;
+    return { start: Math.max(first.start, screenWords.from), end: last.end };
   }, [screenWords, data?.tokens]);
   // The session calls these only from events and effects, so they may use what is defined below.
   const session = useReadingSession({
@@ -445,18 +452,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const volumeOn = flow && !!plan && prefs.volumeKeys && !complete;
   useReaderStep({ stepRef, book, bookRef, scrollRef, volumeOn });
 
-  // Kept while the tokens are the same: saving the place refetches the text, not its words.
-  const tokens = data?.tokens;
-  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   const onFlowOpen = (a: FlowAnchor) => {
     onOpen(a);
-    showWords(a);
+    showWords(a, { opened: flowStart?.char });
   };
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
     // A jump that left the same word first did not move the place: nothing to wait for.
     if (anchor?.char === at?.char) session.setJumping(false);
-    // The screen a jump landed on; leaving it, the place is the screen's first word again.
-    setJumpedTo((j) => (j && (j.screen === null || j.screen === screen) ? { ...j, screen } : null));
+    // The page a jump landed on, also when it is cut again (the word kept on it is the same, or it
+    // is the same screen). After a turn the place is the screen's first word again.
+    const same = screen === bookAt.screen && screens === bookAt.screens;
+    setJumpedTo((j) =>
+      j && anchor && (j.at === null || j.at === anchor.char || same)
+        ? { ...j, at: anchor.char }
+        : null,
+    );
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
@@ -472,7 +482,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // A jump that left the same word at the top did not move the place: nothing to wait for.
     if (a.char === at?.char) session.setJumping(false);
     setAt(a);
-    showWords(a);
+    showWords(a, { stays: byLift });
     // The same word again (a small scroll): the place did not move.
     if (a.char === at?.char) return;
     // Scrolling on puts the controls away on a phone, as a page turn does.
@@ -762,7 +772,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             charOf={charOfToken}
             onOpen={onFlowOpen}
             onAnchor={onScrollAnchor}
-            onReflow={showWords}
+            onReflow={(a) => showWords(a, { stays: true })}
             onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             onLift={(rest) => {

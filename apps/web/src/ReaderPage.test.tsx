@@ -16,6 +16,7 @@ import { recentErrors } from "./feedback/feedback.js";
 import { readLastText } from "./lastText.js";
 import { createMockServices } from "./services/mock.js";
 import {
+  cutAgain,
   LINE,
   fakeBookLayout,
   fakeFlowLayout,
@@ -1425,6 +1426,54 @@ describe("ReaderPage: what counts as read", () => {
     await waitFor(() => expect(scrub).toHaveValue(String(pages)));
     await passTime(300);
     expect(bookMinutes()).toBe(minutes);
+  });
+
+  /** Where token `i` of the story starts. */
+  const charAt = (services: AppServices, i: number) =>
+    services.getReading("t-utrecht").then((v) => v!.tokens[i]!.start);
+
+  it("Book: a new cut counts no words before the place, and the page itself counts once", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", turn: "none", size: 2 }),
+    );
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const { seen, services } = open();
+    await screen.findByText("trein");
+    const line = () => document.querySelector(".book-left")!.textContent!;
+    // On at once to page 3: token 8 is its first word.
+    for (const n of [2, 3]) {
+      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      await waitFor(() => expect(line()).toMatch(new RegExp(`^Page ${n} of`)));
+    }
+    await passTime(2100);
+    // Cut again: the page now starts two words earlier.
+    restoreLayout();
+    restoreLayout = fakeBookLayout(2);
+    cutAgain();
+    await passTime(2500);
+    // And cut as it was.
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    cutAgain();
+    await passTime(2500);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => expect(seen).toHaveBeenCalled());
+    await passTime(300);
+    const ranges = (seen.mock.calls as [number, number][]).toSorted((a, b) => a[0] - b[0]);
+    expect(ranges[0]![0]).toBe(await charAt(services, 8));
+    ranges.forEach(([start], k) => {
+      if (k > 0) expect(start).toBeGreaterThanOrEqual(ranges[k - 1]![1]);
+    });
+    // Turned back by the learner, the page before counts as any page.
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    await waitFor(() => expect(line()).toMatch(/^Page 2 of/));
+    await passTime(2100);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    const four = await charAt(services, 4);
+    await waitFor(() => expect(seen.mock.calls.some(([start]) => start === four)).toBe(true));
   });
 
   it("Scroll's minutes drop as screens are read for 2 s", async () => {

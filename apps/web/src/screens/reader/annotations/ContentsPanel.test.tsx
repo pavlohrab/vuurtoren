@@ -24,6 +24,7 @@ import type { AppServices } from "../../../services/types.js";
 import type { BookHandle } from "../BookPages.js";
 import type { ScrollHandle } from "../ScrollFlow.js";
 import {
+  cutAgain,
   fakeBookLayout,
   fakeFlowLayout,
   flowScroller,
@@ -192,6 +193,17 @@ describe("ContentsTab", () => {
     act(() => screen.getByRole("button", { name: /^Remove the bookmark/ }).focus());
     await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("tabpanel")).toHaveFocus();
+  });
+
+  it("headings of one level stand as a first level, and only the current one is bold", () => {
+    const flat = OUTLINE.map((h) => ({ ...h, level: 2 as const }));
+    tab({ outline: flat, bookmarks: [mark(70, "Op het")] });
+    const rows = document.querySelectorAll<HTMLElement>(".contents-row, .contents-bm");
+    expect([...rows].map((r) => r.dataset["level"])).toEqual(["1", "1", "1", "1", "1"]);
+    expect(document.querySelector(".contents-tab")).toHaveAttribute("data-flat", "");
+    cleanup();
+    tab();
+    expect(document.querySelector(".contents-tab")).not.toHaveAttribute("data-flat");
   });
 
   it("a bookmark takes its heading's level; before the first one and without headings, 1", () => {
@@ -681,7 +693,7 @@ describe("Contents in the reader", () => {
     restoreLayout = fakeFlowLayout();
     open("/read/t-trein");
     await userEvent.click(await contentsButton());
-    expect(rows()).toEqual(["2 De reis", "2 Het station"]);
+    expect(rows()).toEqual(["1 De reis", "1 Het station"]);
     expect(row("De reis")).toHaveAttribute("aria-current", "location");
     scrollToWord("druk");
     await waitFor(() => expect(row("Het station")).toHaveAttribute("aria-current", "location"));
@@ -990,6 +1002,14 @@ describe("Contents in the reader", () => {
     await waitFor(() => expect(pageLine()).toMatch(/^Page 2 of/));
     expect(row("drie")).toHaveAttribute("aria-current", "location");
     expect(row("twee")).not.toHaveAttribute("aria-current");
+    // The pages cut again: narrower, wider and as they were. The page has another number each time.
+    for (const words of [2, 8, 4]) {
+      restoreLayout();
+      restoreLayout = fakeBookLayout(0, words);
+      cutAgain();
+      await act(() => new Promise((r) => setTimeout(r, 60)));
+      expect(row("drie"), `${words} words a page`).toHaveAttribute("aria-current", "location");
+    }
     // A turn back: the heading of the page's first word again.
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
     await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));
