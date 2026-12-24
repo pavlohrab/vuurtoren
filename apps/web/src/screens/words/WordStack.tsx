@@ -47,6 +47,7 @@ import { errorText } from "../../services/errors.js";
 import type { InspectorEntry } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { useDeckChoice } from "../useDeckChoice.js";
+import { isField, OVER } from "./useCardBeside.js";
 import { bandName, currentLevel, levelOf } from "./levels.js";
 import {
   type SavedAnswer,
@@ -439,19 +440,29 @@ export function WordStack({
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if (!top || e.altKey || e.ctrlKey || e.metaKey) return;
-    // While an Undo is under way its card is still to come: an answer would go to another one.
-    if (undoing && e.key.startsWith("Arrow")) return;
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      swipe.decide("right", "key");
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      swipe.decide("left", "key");
-    } else if (e.key === "Enter" && e.target === e.currentTarget) {
+    if (e.key === "Enter" && e.target === e.currentTarget) {
       e.preventDefault();
       onOpen(top.key);
     }
   };
+  // The arrows that the buttons show work wherever the focus is on the page, but not in the row of
+  // chips, which they scroll. A held one answers once.
+  const onArrow = useEffectEvent((e: KeyboardEvent) => {
+    const dir = e.key === "ArrowRight" ? "right" : e.key === "ArrowLeft" ? "left" : null;
+    if (!dir || !top || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const at = e.target instanceof Element ? e.target : null;
+    if (!at || isField(at) || at.closest(".word-stack-chips") || document.querySelector(OVER))
+      return;
+    e.preventDefault();
+    // While an Undo is under way its card is still to come: an answer would go to another one.
+    if (undoing || e.repeat) return;
+    swipe.decide(dir, "key");
+  });
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => onArrow(e);
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
   /** A sort button: it throws a copy of the card in 200 ms, once the card has arrived. */
   const button = (dir: Direction) => ({
     onPointerDownCapture: armed.onPointerDownCapture,

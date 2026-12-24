@@ -107,7 +107,11 @@ export function WordList(p: WordListProps) {
     leaves: view !== "all",
     word: params.word,
     setSearch,
-    onActed: show.act,
+    onActed: (key) => {
+      show.act(key);
+      // It is done: the bar does not count it anymore.
+      if (selected?.has(key)) p.onSelect(key, false);
+    },
   });
   const chosen = p.desk?.card ? beside.chosen : params.word;
 

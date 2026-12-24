@@ -29,12 +29,12 @@ export const LIST_KEYS = "J K ArrowDown ArrowUp A I";
 const CARD_KEYS = "J K A I";
 
 const lemmaOf = (key: string) => splitMeaningKey(key).lemma;
-const isField = (el: Element) =>
+export const isField = (el: Element) =>
   !!el.closest(
     "input:not([type='checkbox'], [type='radio']), textarea, select, [contenteditable]:not([contenteditable='false'])",
   );
 /** What lies over the page has the keys for itself. */
-const OVER =
+export const OVER =
   "[role='dialog'][data-state='open'], [role='alertdialog'][data-state='open'], " +
   "[data-radix-popper-content-wrapper], [cmdk-root], [data-shortcuts-blocked]";
 
@@ -42,10 +42,13 @@ const OVER =
 const toDecide = (r: WordRow) =>
   (r.state === "unknown" || r.state === "seen") && !r.hasCard && !r.hasMeanings;
 
-/** Where the list goes next: to the row of a word, with the focus on its button or its box. */
+/**
+ * Where the list goes next: to the row of a word, with the focus on its button or its box, or on
+ * the word of the card when a button of the card had it.
+ */
 interface Way {
   key: string;
-  focus: "button" | "input" | null;
+  focus: "button" | "input" | "card" | null;
 }
 
 export function useCardBeside({
@@ -138,12 +141,16 @@ export function useCardBeside({
   // has it.
   useLayoutEffect(() => {
     if (!way) return;
+    if (way.focus === "card")
+      slot
+        ?.querySelector<HTMLElement>(".wp-pane [role='tabpanel']:not([inert]) h2")
+        ?.focus({ preventScroll: true });
     const el = [...(list.current?.querySelectorAll<HTMLElement>(".wl-row") ?? [])].find(
       (r) => r.dataset["key"] === way.key,
     );
     const page = document.getElementById("content");
     if (!el || !page) return;
-    if (way.focus)
+    if (way.focus && way.focus !== "card")
       el.querySelector<HTMLElement>(way.focus === "input" ? "input" : ".wl-open")?.focus({
         preventScroll: true,
       });
@@ -156,7 +163,7 @@ export function useCardBeside({
     const bottom = view.bottom - (bar?.height ?? 0);
     if (box.top < top) page.scrollTop -= top - box.top;
     else if (box.bottom > bottom) page.scrollTop += box.bottom - bottom;
-  }, [way, list]);
+  }, [way, list, slot]);
 
   // The row with the focus left the list, and the focus with it.
   const lost = useEffectEvent(() => {
@@ -202,7 +209,10 @@ export function useCardBeside({
     if (act === "undo") {
       if (lemmaOf(key) !== lemmaOf(chosen)) pick(key);
     } else if ((act === "add" || act === "know") && key === chosen && after) {
-      const focus = focusOn(key);
+      // The button that was pressed is off while it saves, and the browser drops its focus.
+      const has = document.activeElement;
+      const inCard = !has || has === document.body || !!has.closest(".k-card-foot");
+      const focus = inCard ? "card" : focusOn(key);
       pick(after.key);
       setWay({ key: after.key, focus });
     }

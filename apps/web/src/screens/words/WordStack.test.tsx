@@ -214,7 +214,8 @@ describe("the word stack", () => {
     pointer(c, "pointerup", 112, 1060, 100, "touch");
     fireEvent.click(c);
     await waitFor(() => expect(sheet()).toBe("open"));
-    expect(screen.queryByRole("status")).toBeNull();
+    // No answer: the only status is the word card's own line.
+    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
   });
 
   it("the play button on the card plays and does not open the word", async () => {
@@ -237,7 +238,8 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 120, 50, 100, "touch");
     pointer(c, "pointerup", 120, 60, 100, "touch");
     await waitFor(() => expect(sheet()).toBe("open"));
-    expect(screen.queryByRole("status")).toBeNull();
+    // No answer: the only status is the word card's own line.
+    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
     // A browser that still sends the click sends it to the card: it opens nothing more.
     fireEvent.click(c);
     await wait(100);
@@ -497,6 +499,21 @@ describe("the word stack", () => {
     expect(played).toHaveLength(0);
     expect(c.style.transform).toBe("");
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
+  });
+
+  it("the arrows answer from the whole page, but not from a chip, and a held one once", async () => {
+    const { user } = setup();
+    await ready();
+    await card();
+    const first = await wordOf();
+    act(() => screen.getByRole("heading", { level: 1 }).focus());
+    await user.keyboard("{ArrowRight>3/}");
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    expect(screen.getByRole("status")).toHaveTextContent(`Marked as known: ${first}`);
+    const second = await wordOf();
+    act(() => screen.getByRole("radio", { name: "Learning" }).focus());
+    await user.keyboard("{ArrowLeft}");
+    expect(await wordOf()).toBe(second);
   });
 
   it("the first card is just there; after a swipe or a button the next rises, after a key it is just there; a new set's first is there", async () => {

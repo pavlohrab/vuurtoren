@@ -315,6 +315,28 @@ describe("after an answer", () => {
     await waitFor(() => expect(chosen()).toBe(second));
   });
 
+  it("after a press on the card's button the keys go on from the next word", async () => {
+    const { user } = setup(DECIDE);
+    const l = await list("Met while reading");
+    const third = keyOf(l, 2);
+    await has("add");
+    await user.click(button("add")!);
+    await waitFor(() => expect(card().querySelector("h2")).toHaveFocus());
+    await user.keyboard("j");
+    expect(chosen()).toBe(third);
+  });
+
+  it("a chosen word that is added on its card is not among the chosen anymore", async () => {
+    const { user } = setup(DECIDE);
+    const l = await list("Met while reading");
+    for (const at of [0, 1]) await user.click(within(rowOf(l, at)).getByRole("checkbox"));
+    const bar = document.querySelector(".k-selectbar")!;
+    expect(bar).toHaveTextContent("2 words to add");
+    await has("add");
+    await user.click(button("add")!);
+    await waitFor(() => expect(bar).toHaveTextContent("1 word to add"));
+  });
+
   it("a slow save does not move a card that is on another word by then", async () => {
     const { user, services } = setup(DECIDE);
     let save = () => {};
