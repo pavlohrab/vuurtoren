@@ -186,6 +186,61 @@ test("the review cards and the words in order also work on Phone and Desktop", a
   }
 });
 
+test("the missing word on Desktop: right, almost, a miss, and each time it starts again", async (t) => {
+  const { page } = await open(t, "desktop.html");
+  const box = page.locator("[data-fill] input");
+  const go = page.locator("[data-fill] [type=submit]");
+  const hint = page.locator("[data-fill-h]");
+  assert.ok(await go.isDisabled());
+  for (const [word, says] of [
+    ["kroeg", "Well done"],
+    [" Kroeg. ", "Well done"],
+    ["kröeg", "Well done. Check the accent marks: kroeg"],
+    ["kreog", "Almost. The answer is kroegkroeg."],
+    ["huis", "Not quite. The answer is kroeg."],
+  ]) {
+    await box.fill(word);
+    await box.press("Enter");
+    assert.equal(await text(page, "[data-fill] .v-ord-r"), says);
+    assert.ok(!(await hint.isVisible()));
+    // Enter in the field doesn't start it again, only the button does.
+    await box.press("Enter");
+    assert.equal(await text(page, "[data-fill] .v-ord-r"), says);
+    assert.equal((await go.textContent()).trim().split(/\s+/)[0], "Start");
+    await press(page, go);
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await text(page, "[data-fill] .v-ord-r"), "");
+    assert.ok(await box.evaluate((b) => b === document.activeElement));
+    assert.ok(await go.isDisabled());
+  }
+});
+
+test("a hint of the missing word shows one letter more, and at the end the answer", async (t) => {
+  const { page } = await open(t, "desktop.html");
+  const hint = page.locator("[data-fill-h]");
+  const seen = page.locator(".v-fill-h [role=status]");
+  await press(page, hint);
+  assert.equal(await seen.textContent(), "k…");
+  await page.keyboard.press("?");
+  assert.equal(await seen.textContent(), "kr…");
+  await hint.click();
+  await hint.click();
+  assert.equal(await seen.textContent(), "kroe…");
+  assert.equal(await hint.textContent(), "Show answer");
+  await press(page, hint);
+  assert.equal(await text(page, "[data-fill] .v-ord-r"), "Not quite. The answer is kroeg.");
+  await page.keyboard.press("Enter");
+  assert.equal((await hint.textContent()).trim(), "Show a hint");
+});
+
+test("without JavaScript the sentence of the missing word is whole", async (t) => {
+  const { page } = await open(t, "desktop.html", { javaScriptEnabled: false });
+  for (const s of ["input", "[data-fill-h]", ".v-btn"])
+    assert.ok(!(await page.locator("[data-fill] " + s).isVisible()), s);
+  const words = await page.locator(".v-fill-s").innerText();
+  assert.equal(words.replace(/\s+/g, " ").trim(), "De boer zat in de kroeg en dacht na.");
+});
+
 test("About keeps the mail address out of the page and opens it on a press", async (t) => {
   assert.doesNotMatch(built.get("about.html"), /pavlo@|mailto:/);
   const { page } = await open(t, "about.html");
