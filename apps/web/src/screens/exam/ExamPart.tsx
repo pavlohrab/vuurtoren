@@ -207,13 +207,10 @@ function ExamPartScreen({
         />
       ) : null;
     }
-    return (
-      <div className="page page--narrow exam">
-        {body ? (
-          <UnlessSeen key={setId + m} onSeen={exit}>
-            {body}
-          </UnlessSeen>
-        ) : (
+    if (!body)
+      return (
+        <div className="page page--list exam" data-look="0.5">
+          <PageHead title={<span lang="nl">{info.nl}</span>} />
           <EmptyState
             title="This practice set does not exist"
             action={
@@ -222,7 +219,13 @@ function ExamPartScreen({
               </Button>
             }
           />
-        )}
+        </div>
+      );
+    return (
+      <div className="page page--narrow exam">
+        <UnlessSeen key={setId + m} onSeen={exit}>
+          {body}
+        </UnlessSeen>
       </div>
     );
   }

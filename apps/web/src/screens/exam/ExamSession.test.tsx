@@ -55,6 +55,15 @@ function voice() {
   return speak;
 }
 
+describe("an exam set that does not exist", () => {
+  it("has its own title and no old top bar", async () => {
+    open("/exam/lezen?mode=exam&set=99");
+    expect(await screen.findByText("This practice set does not exist")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Lezen" })).toBeVisible();
+    expect(document.querySelector(".topbar")).toBeNull();
+  });
+});
+
 describe("a mock exam", () => {
   it("records one attempt at Hand in, with all its fields", async () => {
     const { user, record } = open("/exam/lezen?mode=exam&set=1");
