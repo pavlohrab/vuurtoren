@@ -182,7 +182,7 @@ export const SCREENS: Screen[] = [
     id: "not-found",
     open: async (page) => {
       await page.goto("/no-such-page");
-      await expect(page.getByRole("heading", { name: "This page was not found." })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     },
   },
   {

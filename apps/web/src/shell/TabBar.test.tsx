@@ -176,7 +176,7 @@ describe("the phone's tab bar", () => {
     act(() => clearDegraded("translate"));
   });
 
-  it("has no top bar on Today and Practice, and keeps it on an address that has no page", async () => {
+  it("has no top bar on Today and Practice, and keeps it on the test build's gallery", async () => {
     phone();
     const history = renderApp("/", demo({ day: "normal" }));
     await screen.findByRole("heading", { level: 1, name: "Today" });
@@ -184,9 +184,8 @@ describe("the phone's tab bar", () => {
     await userEvent.click(within(await main()).getByRole("link", { name: "Practice" }));
     await screen.findByRole("heading", { level: 1, name: "Practice" });
     expect(document.querySelector(".topbar")).toBeNull();
-    act(() => history.push("/nowhere"));
-    await screen.findByText("This page was not found.");
-    expect(document.querySelector(".topbar")).not.toBeNull();
+    act(() => history.push("/elements"));
+    await waitFor(() => expect(document.querySelector(".topbar")).not.toBeNull());
   });
 });
 
@@ -249,10 +248,9 @@ describe("the sidebar", () => {
 
   it("leaves those to the top bar on a page that keeps it", async () => {
     computer();
-    // An address that has no page: every page of the menu has the new head.
-    renderApp("/nowhere", demo({ day: "normal" }));
-    await screen.findByText("This page was not found.");
-    expect(screen.getAllByRole("button", { name: "Open command palette" })).toHaveLength(1);
+    // The gallery of a test build: every page of the menu has the new head.
+    renderApp("/elements", demo({ day: "normal" }));
+    expect(await screen.findAllByRole("button", { name: "Open command palette" })).toHaveLength(1);
     expect(screen.getAllByRole("button", { name: "Collapse sidebar" })).toHaveLength(1);
   });
 });

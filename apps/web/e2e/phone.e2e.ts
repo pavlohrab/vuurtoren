@@ -227,8 +227,8 @@ for (const size of SIZES) {
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
-      // The top bar on an address that has no page: the pages of the menu have none.
-      await page.goto("/nowhere?demo");
+      // The top bar on the gallery of a test build: the pages of the menu have none.
+      await page.goto("/elements?demo");
       await expect(page.locator(".topbar")).toBeVisible();
       expect(await overflowing(page, ".topbar *")).toEqual([]);
       await page.goto("/practice?demo");

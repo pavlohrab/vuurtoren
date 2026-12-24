@@ -97,7 +97,7 @@ describe("a screen that stopped working", () => {
     expect(screen.getByRole("link", { name: "Back to library" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Send the details" }));
     const sheet = await screen.findByRole("dialog");
-    await userEvent.type(within(sheet).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "What happened?" }), "Hi");
     await userEvent.click(within(sheet).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(fetched.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true),

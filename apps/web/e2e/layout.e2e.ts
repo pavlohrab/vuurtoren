@@ -328,8 +328,8 @@ test("a short window scrolls the sidebar and squeezes nothing in it", async ({ p
 
 test("the top bar has no Collapse where the sidebar is a rail", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  // An address that has no page keeps the top bar; the pages of the menu have none.
-  await page.goto("/nowhere?demo");
+  // The gallery of a test build keeps the top bar; the pages of the menu have none.
+  await page.goto("/elements?demo");
   await expect(page.locator(".topbar")).toBeVisible();
   await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
 });
