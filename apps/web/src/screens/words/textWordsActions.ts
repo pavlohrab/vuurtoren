@@ -63,7 +63,10 @@ export function actionOptions(
   const labels = native ? NATIVE_LABEL : LABEL;
   return order.map((value) => ({
     value,
-    label: value === "learn" && status === "suspended" ? "Unsuspend & learn next" : labels[value],
+    label:
+      value === "learn" && status === "suspended"
+        ? "Turn the card on and learn next"
+        : labels[value],
   }));
 }
 

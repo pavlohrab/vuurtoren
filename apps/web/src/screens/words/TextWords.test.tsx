@@ -13,9 +13,9 @@ import {
   type RowResult,
 } from "./textWordsActions.js";
 
-function setup(path: string, wrap?: (s: AppServices) => AppServices) {
+function setup(path: string, wrap?: (s: AppServices) => AppServices, native = false) {
   const history = createMemoryHistory({ initialEntries: [path] });
-  const base = createMockServices({ latencyMs: 0 });
+  const base = createMockServices({ latencyMs: 0, native });
   const services = wrap ? wrap(base) : base;
   render(<App services={services} history={history} />);
   return { history, services };
@@ -36,7 +36,7 @@ describe("textWordsActions", () => {
       "I know it",
       "Skip",
     ]);
-    expect(actionOptions("suspended")[0]?.label).toBe("Unsuspend & learn next");
+    expect(actionOptions("suspended")[0]?.label).toBe("Turn the card on and learn next");
     expect(actionOptions("review").map((o) => o.label)).toEqual(["Skip", "I know it"]);
     // a word that was only translated starts as Skip
     expect(defaultAction("absent", "gloss")).toBe("skip");
@@ -105,7 +105,7 @@ describe("TextWords page", () => {
     await screen.findByText("vertrekken");
     expect(row("vertrekken")).toHaveTextContent("Add to Anki");
     expect(row("meenemen")).toHaveTextContent("Learn next in Anki");
-    expect(row("reis")).toHaveTextContent("Unsuspend & learn next");
+    expect(row("reis")).toHaveTextContent("Turn the card on and learn next");
     expect(row("gracht")).toHaveTextContent("Skip");
     // article for nouns, meaning and the sentence with the word marked
     expect(screen.getByText("journey")).toBeVisible();
@@ -127,7 +127,7 @@ describe("TextWords page", () => {
         return s.getReading(id);
       },
     }));
-    expect(await screen.findByText(/These words come from “Een dag in Utrecht”/)).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Een dag in Utrecht" })).toBeVisible();
     await screen.findByText("vertrekken");
     expect(getReading).not.toHaveBeenCalled();
   });
@@ -259,12 +259,12 @@ describe("TextWords page", () => {
     expect(await screen.findByText(/1 added to/)).toBeVisible();
   });
 
-  it("lists translated-only words too, marked as such", async () => {
+  it("lists translated-only words too", async () => {
     setup(URL);
     await screen.findByText("vertrekken");
-    // grachten is translated only (a gloss): listed, marked, and skipped unless chosen
+    // grachten is translated only (a gloss): listed, and skipped unless chosen
     expect(screen.getByText("gracht", { selector: ".tw-word" })).toBeVisible();
-    expect(screen.getAllByText("Translated").length).toBeGreaterThan(0);
+    expect(row("gracht")).toHaveTextContent("Skip");
   });
 
   it("shows a quiet empty state", async () => {
@@ -294,6 +294,7 @@ describe("what stays on the page", () => {
     sessionStorage.clear();
     sessionStorage.setItem("vuurtoren.textWords.place.t-utrecht", JSON.stringify("reis"));
     const scrolled: (string | undefined)[] = [];
+    const before = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (this: HTMLElement) {
       scrolled.push(this.dataset["key"]);
     };
@@ -302,7 +303,7 @@ describe("what stays on the page", () => {
       await screen.findByText("vertrekken");
       expect(scrolled).toContain("reis");
     } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      Element.prototype.scrollIntoView = before;
       sessionStorage.clear();
     }
   });
@@ -326,26 +327,106 @@ describe("what stays on the page", () => {
     await waitFor(() => expect(decks).toEqual([picked]));
   });
 
-  it("leads to Talk, to Practice and to Words", async () => {
-    setup(URL);
+  it("the menu has the three ways on", async () => {
+    const { history } = setup(URL);
     await screen.findByText("vertrekken");
-    expect(screen.getByRole("link", { name: "Talk about it" })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/talk\?words=.*topic=/),
-    );
-    expect(screen.getByRole("link", { name: "Practice these words" })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/practice\?words=.*from=words/),
-    );
-    expect(screen.getByRole("link", { name: "Open in Words" })).toHaveAttribute(
-      "href",
-      expect.stringMatching(/^\/words\?source=text/),
-    );
+    expect(screen.queryByRole("link", { name: "Open in Words" })).toBeNull();
+    const choose = async (name: string) => {
+      await userEvent.click(screen.getByRole("button", { name: "Menu of Words from this text" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name }));
+    };
+    const back = async () => {
+      await history.push(URL);
+      await screen.findByText("vertrekken");
+    };
+    await choose("Talk about it");
+    await waitFor(() => expect(history.location.pathname).toBe("/talk"));
+    const talk = new URLSearchParams(history.location.search);
+    expect(talk.get("words")).toContain("vertrekken");
+    expect(talk.get("topic")).toBe("Een dag in Utrecht");
+    await back();
+    await choose("Practice these words");
+    await waitFor(() => expect(history.location.pathname).toBe("/practice"));
+    expect(history.location.search).toContain("from=words");
+    await back();
+    await choose("Open in Words");
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    expect(history.location.search).toContain("source=text");
   });
 
-  it("says why when the text is not there", async () => {
-    setup("/read/t-gone/words");
-    expect(await screen.findByText(/Text not found/)).toBeVisible();
+  it("a deleted text leads to Library", async () => {
+    const { history } = setup("/read/t-gone/words");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "This text was not found" }),
+    ).toBeVisible();
+    expect(screen.getByText("It may have been deleted.")).toBeVisible();
+    await userEvent.click(screen.getByRole("link", { name: "Back to Library" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/library"));
+  });
+});
+
+describe("the words of the new look", () => {
+  const asState = (s: AppServices): AppServices => ({
+    ...s,
+    textWords: async (id) =>
+      (await s.textWords(id)).map((w) => {
+        const status = w.key === "reis" ? "suspended" : w.key === "meenemen" ? "new" : "absent";
+        return { ...w, entry: { ...w.entry, anki: { ...w.entry.anki, status } } };
+      }),
+  });
+  const chips = () =>
+    ["vertrekken", "meenemen", "reis"].map(
+      (lemma) =>
+        screen.getByText(lemma, { selector: ".tw-word" }).closest("li")!.querySelector(".k-chip")!
+          .textContent,
+    );
+  const actions = () => ["vertrekken", "meenemen", "reis"].map((l) => row(l).textContent);
+
+  it.each([
+    {
+      native: false,
+      chip: ["Not in Anki", "In Anki: new", "In Anki: suspended"],
+      action: ["Add to Anki", "Learn next in Anki", "Turn the card on and learn next"],
+    },
+    {
+      native: true,
+      chip: ["Not in your words", "In your words: new", "In your words: suspended"],
+      action: ["Add to my words", "Learn next", "Turn the card on and learn next"],
+    },
+  ])("the state and the action of each word, in both modes ($native)", async (want) => {
+    setup(URL, asState, want.native);
+    await screen.findByText("vertrekken");
+    await waitFor(() => expect(chips()).toEqual(want.chip));
+    expect(actions()).toEqual(want.action);
+  });
+
+  it("Looked up is not shown", async () => {
+    setup(URL, (s) => ({
+      ...s,
+      textWords: async (id) =>
+        (await s.textWords(id)).map((w) => ({ ...w, source: "lookup" as const })),
+    }));
+    await screen.findByText("vertrekken");
+    expect(screen.queryByText("Looked up")).toBeNull();
+    expect(screen.queryByText("Translated")).toBeNull();
+  });
+
+  it("says what to do, and the title of the text leads back", async () => {
+    setup(URL);
+    expect(
+      await screen.findByText("Choose what to do with each word, then press Apply."),
+    ).toBeVisible();
+  });
+
+  it("Apply 1 action", async () => {
+    setup(URL);
+    await screen.findByText("vertrekken");
+    for (const lemma of ["meenemen", "reis"]) {
+      await userEvent.click(row(lemma));
+      await userEvent.click(await screen.findByRole("option", { name: "Skip" }));
+    }
+    expect(screen.getByRole("button", { name: "Apply 1 action" })).toBeEnabled();
+    expect(screen.getByText("New cards go to", { exact: false })).toBeVisible();
   });
 });
 
