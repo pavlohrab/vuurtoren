@@ -90,8 +90,8 @@ export function shelfRows(
   const auto = (id: string, name: string, list: TextListItem[], group: ShelfRow["group"]) => {
     if (list.length) rows.push({ id, name, texts: list, own: false, group });
   };
-  // The other unfinished books: the one on Read's Continue card isn't repeated. The card's own
-  // pick (with when this device opened its text), so a text the card does not show stays here.
+  // The other unfinished books: the one in Today's Continue reading isn't repeated. The pick is
+  // Today's own (with when this device opened its text), so a text it does not show stays here.
   const cont = pickContinue(texts, lastId, lastAt)?.text;
   auto(
     "auto:reading",
