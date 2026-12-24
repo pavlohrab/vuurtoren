@@ -26,7 +26,7 @@
  * hash), and like everything else they are sealed with the passphrase.
  */
 import { Gunzip, gzipSync } from "fflate";
-import { isUlid } from "../ids.js";
+import { compareHlc, isUlid } from "../ids.js";
 import { isBlobId } from "../library.js";
 import type { VuurtorenRepository } from "../repository.js";
 import type { AppEvent, SyncEvent, TextAnalysisState, TextBundle } from "../types.js";
@@ -146,7 +146,7 @@ export interface SyncProblem {
 interface SyncState {
   /** The vault this state belongs to (`vaultId`): another vault starts over. */
   vault: string;
-  /** This device never finished joining: its profiles wait for the account's (`takeJoinedProfiles`). */
+  /** This device never finished joining: its profile and minutes wait for the account's. */
   joining?: true;
   /** Last own event id sent. */
   sent?: string;
@@ -537,7 +537,7 @@ export async function listDevices(
 /**
  * One sync: send what is new here, then bring in what is new elsewhere. The first sync of a device
  * goes the other way around: the account's language profile takes the place of its own, which is
- * then never sent, so no other device sees it.
+ * then never sent, so no other device sees it. The account's minutes a day win over its own too.
  */
 export async function syncOnce(
   repo: VuurtorenRepository,
@@ -795,13 +795,16 @@ export async function syncOnce(
     // A device's file of refused events can be taken while its first file still waits.
     const refusedOf = (state.refusedTaken ?? []).map((path) => path.split("/").at(-2)!);
     const taken = [...Object.keys(state.received), ...refusedOf];
+    // Before the profiles: whoever listens for those reads the settings again too.
+    const ownMinutes = await takeJoinedMinutes(repo, taken, state.sent);
     const profiles = await repo.takeJoinedProfiles(taken, state.sent);
+    const unsent = profiles.unsent > 0 || ownMinutes;
     // The account's profile can be in a file that waits: this device's own is not sent till then.
-    if (!waiting || (profiles.found > 0 && profiles.unsent === 0)) {
+    if (!waiting || (profiles.found > 0 && !unsent)) {
       delete state.joining;
       await repo.setSyncState(state);
     }
-    if (!state.joining || profiles.unsent === 0) await send();
+    if (!state.joining || !unsent) await send();
   } else {
     await send();
     await receive();
@@ -839,6 +842,45 @@ export async function syncOnce(
     await repo.setSyncState(state);
   }
   return { sent, received, rebuilt, devices, problems };
+}
+
+/** The minutes a day, as the app stores them (`KEYS_050` in its liveSettings.ts). */
+const MINUTES_KEY = "settings050.minutesPerDay";
+
+/** The newest choice of minutes a day that `device` made after the event `after`. */
+async function newestMinutes(repo: VuurtorenRepository, device: string, after = "") {
+  let newest: { hlc: string; value: unknown } | null = null;
+  for (;;) {
+    const page = await repo.exportEvents(after, undefined, device);
+    if (page.length === 0) return newest;
+    for (const { hlc, event } of page)
+      if (event.type === "SettingChanged" && event.key === MINUTES_KEY)
+        if (!newest || compareHlc(hlc, newest.hlc) > 0) newest = { hlc, value: event.value };
+    after = page.at(-1)!.id;
+  }
+}
+
+/**
+ * A device that joins: the minutes a day it chose before (after `sent`, so never sent) give way to
+ * the account's, which are written again on top of them. True when `devices` have none, so its own
+ * stay and are still to be sent.
+ */
+async function takeJoinedMinutes(
+  repo: VuurtorenRepository,
+  devices: string[],
+  sent?: string,
+): Promise<boolean> {
+  const own = await newestMinutes(repo, repo.deviceId, sent);
+  if (!own) return false;
+  let theirs: typeof own | null = null;
+  for (const device of new Set(devices)) {
+    const found = await newestMinutes(repo, device);
+    if (found && (!theirs || compareHlc(found.hlc, theirs.hlc) > 0)) theirs = found;
+  }
+  if (!theirs) return true;
+  if (compareHlc(own.hlc, theirs.hlc) > 0 && own.value !== theirs.value)
+    await repo.append({ type: "SettingChanged", key: MINUTES_KEY, value: theirs.value });
+  return false;
 }
 
 /**
