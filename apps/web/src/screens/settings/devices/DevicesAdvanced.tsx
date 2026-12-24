@@ -3,6 +3,7 @@ import { Input, SettingRow, Skeleton, Switch } from "@app/ui";
 import { type ReactNode, useId, useState } from "react";
 import { useBrowserAppAlone } from "../../../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE } from "../../../services/errors.js";
+import { DEFAULT_NLP_URL, standsAloneAt } from "../../../services/liveSettings.js";
 import { useAppInfo } from "../../../shell/AppInfo.js";
 import { Fold } from "../Fold.js";
 import { SavedNote } from "../SavedNote.js";
@@ -22,6 +23,10 @@ export function DevicesAdvanced({
   const { data } = useAppInfo();
   const alone = useBrowserAppAlone();
   const onServer = useId();
+  const [typing, setTyping] = useState(false);
+  // The browser app uses no address without http (liveSettings.ts). Not said while it is typed.
+  const url = form?.nlpUrl.trim() ?? "";
+  const unusable = !typing && url !== "" && url !== DEFAULT_NLP_URL && standsAloneAt(url);
   return (
     <Fold id="advanced" label="Advanced" hint={hint} onOpen={() => setOpened(true)}>
       <div className="stack settings-stack">
@@ -39,6 +44,9 @@ export function DevicesAdvanced({
                     : "The server that reads Dutch grammar and looks up words. Change it only if you run your own."
                 }
                 onChange={(e) => set({ nlpUrl: e.target.value })}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                error={unusable ? "Type an address that starts with https://." : undefined}
               />
             </div>
             {data?.mode === "desktop" ? (
