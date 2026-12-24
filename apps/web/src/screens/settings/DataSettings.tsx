@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { backupFilename } from "@app/db";
 import { Button, Dialog, RowLink, useToast } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { saveFile } from "../../saveFile.js";
 import { DesktopDataFile } from "../../desktop/DesktopData.js";
 import { useServices } from "../../services/context.js";
@@ -46,7 +47,7 @@ export function DataSettings() {
     try {
       downloadBytes(await data.admin.exportBackup(), backupFilename());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The backup could not be created.");
+      setError(errorText(e, "The backup could not be created."));
     }
   };
 
@@ -59,7 +60,7 @@ export function DataSettings() {
       toast("Backup restored", "Reloading with the restored data.");
       setTimeout(() => location.reload(), 600);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The backup could not be restored.");
+      setError(errorText(e, "The backup could not be restored."));
       setBusy(false);
     }
     setPending(null);

@@ -176,11 +176,11 @@ export function ConnectPhone({
             <div className="row" style={{ alignItems: "center" }}>
               <span className="k-hint">
                 {refused
-                  ? "That phone got nothing. Show a new code to try again."
+                  ? "That phone was not connected. Press Show a new QR code to try again."
                   : "This code expired."}
               </span>
               <Button onClick={() => again.mutate()} busy={again.isPending} disabled={waits}>
-                New code
+                Show a new QR code
               </Button>
             </div>
           )}

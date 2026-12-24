@@ -1,8 +1,7 @@
 /** Which state of Your devices a sync status is. One state at a time decides the page. */
 import { placeName } from "@app/db";
-import { currentDevice } from "../../../platform/index.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
-import { useIsComputer } from "../../../shell/isComputer.js";
+import { thisDevice, useIsComputer } from "../../../shell/isComputer.js";
 import { shortDay } from "../../../format.js";
 
 export type DeviceView =
@@ -62,11 +61,7 @@ export function atTime(ms: number, now = Date.now()): string {
   return d.toDateString() === new Date(now).toDateString() ? time : `${time}, ${shortDay(d)}`;
 }
 
-/** What a sentence calls this device: "this phone", or "this computer". */
+/** `thisDevice` that follows the window. */
 export function useThisDevice(): "this phone" | "this computer" {
-  const computer = useIsComputer(false);
-  const { kind } = currentDevice();
-  // The app knows what it runs on. A tablet has the layout of a computer.
-  if (kind === "android") return "this phone";
-  return kind === "desktop" || computer ? "this computer" : "this phone";
+  return thisDevice(useIsComputer(false));
 }

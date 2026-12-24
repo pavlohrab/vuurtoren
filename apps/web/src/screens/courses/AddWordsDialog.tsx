@@ -150,7 +150,7 @@ export function AddWordsDialog({
                 disabled={picked.length === 0}
                 onClick={() => add.mutate()}
               >
-                {add.isPending ? "Adding…" : `Add ${picked.length} words`}
+                {add.isPending ? "Adding…" : `Add ${plural(picked.length, "word")}`}
               </Button>
             )}
           </div>

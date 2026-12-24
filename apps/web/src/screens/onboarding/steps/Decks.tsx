@@ -1,3 +1,5 @@
+import { errorText } from "../../../services/errors.js";
+import { plural } from "../../../format.js";
 import { rootDeck } from "@app/core";
 import { Button, Checkbox, PageHead, Spinner } from "@app/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -48,7 +50,7 @@ export function Decks({
       ) : decks.isError ? (
         <>
           <p role="alert" className="error-text">
-            Could not look at your decks. {decks.error.message || "Try again."}
+            Could not look at your decks. {errorText(decks.error)}
           </p>
           <Button onClick={() => void decks.refetch()}>Try again</Button>
         </>
@@ -71,9 +73,7 @@ export function Decks({
                 <span dir="auto">{r.deck}</span>
                 {r.suggested ? <span className="ob-pick-meta">Suggested</span> : null}
                 <span className="ob-pick-meta">
-                  {r.noteCount === undefined
-                    ? "Not checked yet"
-                    : `${r.noteCount.toLocaleString("en")} notes`}
+                  {r.noteCount === undefined ? "Not checked yet" : plural(r.noteCount, "note")}
                   {r.modelName && rows.some((o) => o !== r && o.deck === r.deck)
                     ? `, ${r.modelName}`
                     : ""}

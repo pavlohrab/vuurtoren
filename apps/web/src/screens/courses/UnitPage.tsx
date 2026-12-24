@@ -241,11 +241,13 @@ function GenerateButton({
       setProgress(null);
       toast(
         r.added > 0
-          ? `${r.added} new items for this unit`
+          ? `${plural(r.added, "new exercise")} for this unit`
           : "No new exercises were good enough to keep",
         [
           r.grammarTopic ? `With ${r.grammarTopic}.` : "",
-          r.rejected ? `${r.rejected} sentences were left out after checking.` : "",
+          r.rejected
+            ? `${plural(r.rejected, "sentence")} ${r.rejected === 1 ? "was" : "were"} left out after checking.`
+            : "",
         ]
           .filter(Boolean)
           .join(" ") || undefined,
@@ -302,14 +304,16 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     mutationFn: () => services.learnNextForUnit(courseId, n),
     onSuccess: (r) => {
       toast(
-        r.moved > 0 ? `${plural(r.moved, "word")} moved to the front${where}` : "Nothing to move",
+        r.moved > 0
+          ? `${plural(r.moved, "word")} marked to learn next${where}`
+          : `No words were marked to learn next${where}`,
         r.skipped > 0
           ? `${plural(r.skipped, "word")} ${r.skipped === 1 ? "has" : "have"} no new card.`
           : undefined,
       );
       refresh();
     },
-    onError: (e) => toast(`Could not move the cards${where}`, errorText(e)),
+    onError: (e) => toast(`The words could not be marked to learn next${where}`, errorText(e)),
   });
   if (unit.isPending) {
     return (
@@ -453,7 +457,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
               content: (
                 <div className="cs-tabpanel">
                   {u.exercises.length === 0 ? (
-                    <p className="cs-note">No exercises were recognised in this unit.</p>
+                    <p className="cs-note">No exercises were recognized in this unit.</p>
                   ) : (
                     u.exercises.map((e) => (
                       <BookExercise

@@ -1,5 +1,5 @@
 /** Practice before there is anything to practice. */
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMockServices } from "../../services/mock.js";
 import { readStartLevel, storyToStart } from "../../services/stories.js";
@@ -67,6 +67,25 @@ describe("Practice with nothing to practice", () => {
     await screen.findByRole("heading", TITLE);
     expect(screen.queryByRole("button", { name: /^Read / })).toBeNull();
     expect(screen.queryByRole("link", { name: "Find something to read" })).toBeNull();
+  });
+
+  it("on a day without exercises it has no row for the day and no sentence about it", async () => {
+    const { base, services } = empty();
+    const view = (await base.today())!;
+    renderApp("/practice", {
+      ...services,
+      today: async () => ({
+        ...view,
+        next: null,
+        counting: false,
+        progress: { ...view.progress, total: 0, done: 0, finished: true, lessons: 0 },
+      }),
+    });
+    await screen.findByRole("heading", TITLE);
+    await waitFor(() => expect(screen.queryByText("Open Today")).toBeNull());
+    expect(document.body.textContent).toContain("Practice anything you like here.");
+    expect(document.body.textContent).not.toContain("Your lessons for today are on Today");
+    expect(document.body.textContent).not.toContain("No exercises today");
   });
 
   it("does not say it to someone who has words", async () => {

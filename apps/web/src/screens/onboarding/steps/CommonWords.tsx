@@ -1,3 +1,4 @@
+import { errorText } from "../../../services/errors.js";
 import { Button, PageHead, Spinner } from "@app/ui";
 import type { StepProps } from "../unfinished.js";
 import { useFocusResult } from "./useFocusResult.js";
@@ -41,8 +42,7 @@ export function CommonWords({
       ) : null}
       {error ? (
         <p role="alert" className="error-text" ref={result} tabIndex={-1}>
-          Could not add the words.{" "}
-          {error instanceof Error && error.message ? error.message : "Try again."}
+          Could not add the words. {errorText(error)}
         </p>
       ) : null}
     </>

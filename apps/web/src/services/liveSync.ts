@@ -59,7 +59,7 @@ import { LoggedOutError, SyncPlaceError, cannotReach } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
-import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
+import { COMPUTER_NO_TOKEN, OurError, describeError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
 import { GRAMMAR_VERSION } from "./liveGrammar.js";
 import { SYNC_KEY } from "./restored.js";
@@ -148,7 +148,7 @@ interface Saved {
   errorSince?: number;
   /**
    * A backup was restored here (`markRestored`), and "refused" once the place turned the restored
-   * device away (`SyncStatus.restored`). Only Your devices reads it.
+   * device away (`SyncStatus.restored`). Your devices and the line in the shell read it.
    */
   restored?: "marked" | "refused";
   /** The key store had no key for this place. */
@@ -762,7 +762,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Without them the devices are called "A device" until they join again.
           }
         }
-        onProgress?.("Keeping the old sync data as a backup");
+        onProgress?.("Moving the earlier sync data aside");
         const backup = await store.archive();
         onProgress?.("Setting up sync");
         let started: Awaited<ReturnType<typeof connect>>;
@@ -787,8 +787,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (oldKey) await keys.save(oldKey.raw).catch(() => undefined);
           throw new Error(
             back
-              ? `Sync didn't start again (${messageOf(e)}). Your old sync data is back as it was.`
-              : `Sync didn't start again (${messageOf(e)}). Your old sync data is kept as ${backup ?? "it was"}.`,
+              ? `Sync didn't start again. ${describeError(e).message} Your earlier sync data is back as it was.`
+              : `Sync didn't start again. ${describeError(e).message} Your earlier sync data is kept as ${backup ?? "it was"}.`,
             { cause: e },
           );
         }
@@ -1179,6 +1179,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     place: PlaceKind | null;
     /** Sync stopped by itself (`SyncStatus.stopped`). */
     stopped: SyncStatus["stopped"];
+    /** A restored backup is why the place turned this device away (`SyncStatus.restored`). */
+    restored?: true;
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
@@ -1189,7 +1191,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         saved.stopped === "loggedOut"
           ? new LoggedOutError()
           : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
-      return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
+      const restored = saved.restored === "refused" ? { restored: true as const } : {};
+      const idle = { ran: false, changed: false, applied: 0 };
+      return { ...idle, error, place, stopped: saved.stopped, ...restored };
     }
     // The place asked to wait: Try again gets the reason again and nothing is sent, unless the wait
     // lets a start go first.
@@ -1212,8 +1216,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      const stopped = read()?.stopped ?? null;
-      return { ran: true, changed: applied > 0, applied, error: e, place, stopped };
+      const after = read();
+      const stopped = after?.stopped ?? null;
+      const restored = after?.restored === "refused" ? { restored: true as const } : {};
+      return { ran: true, changed: applied > 0, applied, error: e, place, stopped, ...restored };
     }
   }
 

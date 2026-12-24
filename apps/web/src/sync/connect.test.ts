@@ -280,7 +280,7 @@ describe("the typed code", () => {
       fingerprint: "cd34",
     });
     await expect(proveComputer("https://192.168.1.20:47120", code, between)).rejects.toThrow(
-      /not the computer that shows this code/,
+      /not the computer that shows this code.*Check the address and the code on your computer, then type them again\.$/,
     );
     // A server on a home address has no /api/sync/prove: the phone pairs with it as typed.
     const server = async () => {

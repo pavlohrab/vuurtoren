@@ -122,8 +122,12 @@ describe("Connect a phone", () => {
     await screen.findByRole("dialog", { name: "A phone wants to connect" });
     await userEvent.click(screen.getByRole("button", { name: "No" }));
     expect(lan.answer).toHaveBeenCalledWith("w1", false);
-    expect(await screen.findByText(/That phone got nothing/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "New code" })).toBeVisible();
+    expect(
+      await screen.findByText(
+        /That phone was not connected\. Press Show a new QR code to try again\./,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show a new QR code" })).toBeVisible();
   });
 
   it("when firewalld is blocking the phone, it offers to let Vuurtoren through", async () => {

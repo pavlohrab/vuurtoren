@@ -10,14 +10,14 @@ import {
   summarizePack,
 } from "@app/core";
 import { Button, Dialog, useToast } from "@app/ui";
+import { errorText } from "../../services/errors.js";
+import { useWordsPlace } from "../settings/useWordsPlace.js";
 import { useServices } from "../../services/context.js";
 import type { ImportProgress, PackImportResult } from "../../services/courseTypes.js";
 import { ProgressBar } from "./ImportSteps.js";
 import { plural } from "../../format.js";
 import "./courses.css";
 import { saveFile } from "../../saveFile.js";
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Course page → "Export course pack…": full (with the book's text) or structure only. */
 export function ExportPackDialog({
@@ -81,7 +81,7 @@ export function ExportPackDialog({
           <span>
             <strong>Full</strong>
             <span className="cs-meta">
-              Everything, including the recognized text, so it imports without the book or OCR.
+              Everything, including the recognized text, so the book is not needed to import it.
             </span>
           </span>
         </label>
@@ -140,6 +140,7 @@ export function ImportPack() {
   const packInput = useRef<HTMLInputElement>(null);
   const bookInput = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLDivElement>(null);
+  const wordsPlace = useWordsPlace();
   const [pack, setPack] = useState<CoursePack | null>(null);
   const [book, setBook] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +162,9 @@ export function ImportPack() {
     try {
       setPack(parseCoursePack(JSON.parse(await file.text())));
     } catch (e) {
-      setError(e instanceof SyntaxError ? "This file is not valid JSON." : errorText(e));
+      setError(
+        e instanceof SyntaxError ? "This file is not a Vuurtoren course pack." : errorText(e),
+      );
     }
   };
 
@@ -196,8 +199,11 @@ export function ImportPack() {
         {result.textsFailed ? (
           <p className="error-text">
             {plural(result.textsFailed, "text")} could not be analyzed. Check that Vuurtoren can
-            reach the server that prepares texts, then open the course&rsquo;s outline and run the
-            analysis again to add them.
+            reach the server that prepares texts. Then open the course&rsquo;s menu, choose Edit
+            outline
+            {wordsPlace === "anki"
+              ? ", press Save the outline and then press Find the exercises."
+              : " and press Save the outline."}
           </p>
         ) : null}
         <div className="cs-actions" ref={done}>

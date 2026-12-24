@@ -49,6 +49,7 @@ import type { PageScanner } from "../platform/pageScan.js";
 import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
 import { clearDegraded, reportSyncFailed } from "./degraded.js";
+import { thisDevice } from "../shell/isComputer.js";
 import { type Platform, browserPlatform } from "./platform.js";
 import type { AutoSync } from "./syncTypes.js";
 import type { AppServices } from "./types.js";
@@ -628,7 +629,14 @@ export function createLiveServices(
       // Texts analysed here (or arrived) may still need their English: made in the background.
       // Not on every 5 s look at the log (it read the texts each time).
       if (why !== "local" || r.changed) extras.fillLater();
-      if (r.error && r.place) reportSyncFailed(r.place, r.error, r.stopped);
+      if (r.error && r.place)
+        reportSyncFailed(
+          r.place,
+          r.error,
+          r.stopped,
+          undefined,
+          r.restored ? thisDevice() : undefined,
+        );
       else if (r.ran || !sync.configured()) clearDegraded("sync");
       if (r.ran && !r.error) noteSync(r.applied);
       await startDay();

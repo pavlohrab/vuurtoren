@@ -83,7 +83,7 @@ export function ResultsError({ attempts }: { attempts: ReturnType<typeof useExam
 /** How a part went: the best mock exam, else how often it was practiced. */
 function partState({ bestExam, attempts }: PartProgress): string {
   if (bestExam !== null) return `Best mock ${pct(bestExam)}`;
-  return attempts ? plural(attempts, "session") : "Not started";
+  return attempts ? `Practiced ${plural(attempts, "time")}` : "Not started";
 }
 
 export function Exam() {

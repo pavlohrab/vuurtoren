@@ -18,6 +18,7 @@ import { PracticeOptions } from "./practice/PracticeOptions.js";
 import {
   type ChosenLesson,
   DayRow,
+  nothingToday,
   type Failed,
   PracticeGroups,
 } from "./practice/PracticeGroups.js";
@@ -492,6 +493,8 @@ function StartView({
     o.learned === 0 &&
     o.lastSession === null &&
     !o.cardWords;
+  // Then PracticeEmpty says it all: nothing about a day that has no exercises.
+  const restDay = empty && nothingToday(day.view ?? undefined);
   const options = (
     <PracticeOptions
       on={effective}
@@ -521,7 +524,7 @@ function StartView({
           line={
             <>
               Practice anything you like here.
-              {anki ? null : (
+              {anki || restDay ? null : (
                 <span {...(unknown ? { style: { visibility: "hidden" as const } } : {})}>
                   {" "}
                   Your lessons for today are on Today.
@@ -545,7 +548,7 @@ function StartView({
             head={
               <>
                 {empty ? <PracticeEmpty /> : null}
-                {anki || (day.failed && !day.view) ? null : (
+                {anki || restDay || (day.failed && !day.view) ? null : (
                   <DayRow view={day.view ?? undefined} unseen={unknown} />
                 )}
                 {o?.degraded && !quiet ? (

@@ -274,8 +274,8 @@ describe("the sidebar", () => {
     computer();
     // The gallery of a test build: every page of the menu has the new head.
     renderApp("/elements", demo({ day: "normal" }));
-    expect(await screen.findAllByRole("button", { name: "Open command palette" })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: "Collapse sidebar" })).toHaveLength(1);
+    expect(await screen.findAllByRole("button", { name: "Open the command menu" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Collapse the sidebar" })).toHaveLength(1);
   });
 });
 

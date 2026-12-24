@@ -27,12 +27,12 @@ describe("degraded signal", () => {
     reportDegraded("nlp", "down", new Error("b"), 2000);
     reportDegraded("anki", "closed", undefined, 3000);
     expect(degradedEntries()).toEqual([
-      { source: "nlp", message: "down", detail: "b", since: 1000 },
+      { source: "nlp", message: "down", since: 1000 },
       { source: "anki", message: "closed", since: 3000 },
     ]);
     clearDegraded("nlp");
     expect(degradedEntries().map((e) => e.source)).toEqual(["anki"]);
-    expect(seen).toHaveBeenCalledTimes(4);
+    expect(seen).toHaveBeenCalledTimes(3);
     off();
   });
 
@@ -56,7 +56,7 @@ describe("degraded signal", () => {
     expect(degradedEntries()).toEqual([
       { source: "sync", message: syncFailed("server", "refused"), since: 1000, stopped: true },
     ]);
-    // A place that can't be reached keeps the reason as its detail.
+    // A place that can't be reached has no raw reason under its message either.
     reportSyncFailed(
       "server",
       new SyncPlaceError("Cannot reach your server.", { unreachable: true }),
@@ -67,7 +67,6 @@ describe("degraded signal", () => {
       {
         source: "sync",
         message: syncUnreachable("server"),
-        detail: "Cannot reach your server.",
         since: 1000,
       },
     ]);
@@ -168,7 +167,6 @@ describe("sync that failed", () => {
       {
         source: "sync",
         message: "Sync with your server did not finish. Your changes stay on this device.",
-        detail: full.message,
         since: 1000,
       },
     ]);
@@ -199,5 +197,26 @@ describe("sync that failed", () => {
     expect(syncFailed("computer", "otherData")).toBe(
       "Your computer no longer holds this device's sync data, so sync stopped. Open Settings → Your devices and press Scan the code again.",
     );
+  });
+});
+
+describe("sync stopped after a restore", () => {
+  it.each(["this phone", "this computer"] as const)(
+    "says that the restore is the cause, %s",
+    (here) => {
+      const said = `You restored a backup, so ${here} has to be connected again. Open Settings → Your devices, press Stop syncing, then connect ${here} again with a new pairing code.`;
+      expect(syncFailed("server", "refused", undefined, here)).toBe(said);
+      expect(syncFailed("server", "loggedOut", undefined, here)).toBe(said);
+      expect(syncFailed("computer", "refused", undefined, here)).toBe(said);
+      // A 403 stops nothing, and Your devices names the restore all the same.
+      expect(syncFailed("server", null, undefined, here)).toBe(said);
+    },
+  );
+
+  it("keeps the message of a place that has no pairing code, and of a sync that did not stop", () => {
+    expect(syncFailed("webdav", "refused", undefined, "this computer")).toContain(
+      "did not accept the username or password",
+    );
+    expect(syncFailed("server", null, undefined)).toContain("did not finish");
   });
 });

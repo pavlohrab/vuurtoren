@@ -277,7 +277,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Choose another sync option" })).toBeVisible();
   });
-  it("Replace it with this device's library: only with the flag, after a confirm (SY-R)", async () => {
+  it("Replace it with this device's data: only with the flag, after a confirm (SY-R)", async () => {
     const setUpSync = vi.fn(async () => {
       throw new Error(
         "This server already holds Vuurtoren sync data. Choose Join your synced data and type its passphrase.",
@@ -299,10 +299,9 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Start syncing" }));
     await user.click(
-      await screen.findByRole("button", { name: "Replace it with this device’s library" }),
+      await screen.findByRole("button", { name: "Replace it with this device’s data" }),
     );
-    expect(await screen.findByText(/moves aside as a backup/)).toBeVisible();
-    expect(screen.getByText(/is not deleted/)).toBeVisible();
+    expect(await screen.findByText(/is moved aside and not deleted/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Replace it" }));
     await waitFor(() => expect(replaceSyncData).toHaveBeenCalled());
     expect(replaceSyncData.mock.calls[0]!.slice(1, 2)).toEqual(["lange zinnen lezen"]);

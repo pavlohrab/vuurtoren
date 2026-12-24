@@ -26,7 +26,7 @@ describe("describeError", () => {
     expect(f.message).toMatch(/can.t reach the server that prepares texts/);
     // Where the fix is, as a button target, not "in Settings" in words.
     expect(f.next).toMatch(/address/);
-    expect(f.next).toContain("(Your devices → Advanced)");
+    expect(f.next).toContain("in Settings → Your devices → Advanced");
     expect(f.go).toEqual({ section: "devices", fold: "advanced", label: "Your devices" });
     expect(f.details).toBe("NLP /analyze/text: HTTP 502, not JSON: <html>");
   });
@@ -53,6 +53,9 @@ describe("describeError", () => {
       describeError(new Error("AnkiConnect version: origin not allowed (webCorsOriginList)"))
         .message,
     ).toMatch(/refused/);
+    expect(
+      describeError(new Error("AnkiConnect version: origin not allowed (webCorsOriginList)")).next,
+    ).toBe("Open Settings → Cards and new words and press Connect to Anki.");
   });
 
   it("shows the language server's own reason for a 4xx, and keeps JSON out of it", () => {

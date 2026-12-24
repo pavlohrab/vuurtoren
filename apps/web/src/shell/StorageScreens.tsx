@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@app/ui";
+import { errorText } from "../services/errors.js";
 import { downloadBytes } from "../screens/settings/DataSettings.js";
 import { backupFilename } from "@app/db";
 import { LonePage } from "./LonePage.js";
@@ -26,8 +27,8 @@ export function BlockedScreen({
     <Page title="Your data needs a newer Vuurtoren">
       <p role="alert">{message}</p>
       <p className="lone-quiet">
-        Nothing was changed or deleted. Update Vuurtoren (pull the newest version and rebuild or
-        redeploy it), then reload this page. You can save a copy of your data first.
+        Nothing was changed or deleted. Press Reload. If this page comes back, update Vuurtoren and
+        open it again. You can save a copy of your data first.
       </p>
       <div className="lone-act">
         <Button
@@ -36,7 +37,7 @@ export function BlockedScreen({
             setError(null);
             download().then(
               (bytes) => downloadBytes(bytes, backupFilename()),
-              (e: unknown) => setError(e instanceof Error ? e.message : "Could not export."),
+              (e: unknown) => setError(errorText(e, "The backup could not be created.")),
             );
           }}
         >

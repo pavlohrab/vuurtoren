@@ -715,7 +715,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       );
       if (!r.item) {
         throw new AIError(
-          "The provider did not return a usable practice item. Try again.",
+          "Your AI provider did not return a usable exercise. Try again.",
           "unusable",
         );
       }

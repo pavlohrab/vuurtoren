@@ -233,7 +233,7 @@ export function DaySummary({
       {state.skipped > 0 ? (
         <p className="ld-small">
           {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
-          skipped: no Dutch voice is available in this browser.
+          skipped, because this device has no Dutch voice.
         </p>
       ) : null}
       <div className="ld-acts" ref={actions}>

@@ -79,7 +79,7 @@ export function WordMenu({
       options: [
         { value: "all", label: "All words" },
         ...(readPracticeAgain().length || source?.kind === "practice-again"
-          ? [{ value: "practice-again", label: "Last practice session" }]
+          ? [{ value: "practice-again", label: "Last lesson" }]
           : []),
         ...(texts ?? []).map((t) => ({ value: `text:${t.id}`, label: t.title })),
         ...(source?.kind === "unit" ? [{ value: params.source!, label: sourceName! }] : []),

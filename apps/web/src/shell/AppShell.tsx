@@ -545,7 +545,7 @@ export function AppShell() {
                       size="sm"
                       icon
                       className="topbar-sidebar-toggle"
-                      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                      aria-label={sidebarCollapsed ? "Expand the sidebar" : "Collapse the sidebar"}
                       onClick={toggleSidebar}
                     >
                       <PanelLeft size={16} />
@@ -583,7 +583,7 @@ export function AppShell() {
                         variant="secondary"
                         size="sm"
                         className="topbar-palette"
-                        aria-label="Open command palette"
+                        aria-label="Open the command menu"
                         onClick={openPalette}
                       >
                         <CommandIcon size={14} />

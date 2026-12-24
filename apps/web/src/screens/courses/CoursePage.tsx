@@ -140,7 +140,10 @@ export function CourseRoute({ courseId }: { courseId: string }) {
       </p>
       {!ankiReady ? (
         <div className="banner" role="note">
-          <span>Sync Anki to see how much of each unit you already know.</span>
+          <span>
+            Open Settings → Cards and new words and press Sync from Anki to see how much of each
+            unit you already know.
+          </span>
           <SettingsButton go={SETTINGS_PLACES.words} />
         </div>
       ) : null}

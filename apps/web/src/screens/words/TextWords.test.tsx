@@ -56,11 +56,9 @@ describe("textWordsActions", () => {
     });
     const added = Array.from({ length: 5 }, () => ok("added", "Vuurtoren::Nederlands"));
     const moved = [ok("moved", "A"), ok("moved", "B")];
-    expect(summarize([...added, ...moved])).toBe(
-      "5 added to Nederlands, 2 moved to the front of their decks.",
-    );
+    expect(summarize([...added, ...moved])).toBe("5 added to Nederlands, 2 marked to learn next.");
     expect(summarize([ok("moved"), { ok: false, message: "x" }])).toBe(
-      "1 moved to the front of its deck. 1 word could not be updated.",
+      "1 marked to learn next. 1 word could not be updated.",
     );
     expect(summarize([])).toBe("Nothing was changed.");
   });
@@ -299,7 +297,7 @@ describe("TextWords page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Apply 3 actions" }));
 
     expect(await screen.findByText(/1 added to Reading/)).toBeVisible();
-    expect(screen.getByText(/1 moved to the front of its deck/)).toBeVisible();
+    expect(screen.getByText(/1 marked to learn next/)).toBeVisible();
     expect(screen.getByText(/1 word could not be updated/)).toBeVisible();
     expect(calls).toEqual(["add:vertrekken", "learn:meenemen", "learn:reis"]);
     expect(screen.getByText("Failed. Its card is no longer new in Anki")).toBeVisible();
@@ -314,13 +312,11 @@ describe("TextWords page", () => {
     // Re-applying is safe: done rows are not sent again.
     failLearn = false;
     await userEvent.click(apply);
-    await waitFor(() =>
-      expect(screen.getByText(/^1 moved to the front of its deck\.$/)).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText(/^1 marked to learn next\.$/)).toBeVisible());
     expect(calls).toEqual(["add:vertrekken", "learn:meenemen", "learn:reis", "learn:meenemen"]);
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     // Nothing is left to press: the focus is on what was done.
-    expect(screen.getByText(/^1 moved to the front of its deck\.$/)).toHaveFocus();
+    expect(screen.getByText(/^1 marked to learn next\.$/)).toHaveFocus();
   });
 
   it("disables Apply while running and shows progress", async () => {

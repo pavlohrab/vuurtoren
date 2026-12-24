@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { wordsHere } from "@app/core";
 import { Button, Chip, PageHead, Select } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type {
   CourseSourceInput,
@@ -95,8 +96,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
   };
 
   const fail = (e: unknown) => {
-    if (mounted.current)
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    if (mounted.current) setError(errorText(e));
   };
 
   // What was pressed is gone with its step: the focus goes to the new one.

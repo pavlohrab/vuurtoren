@@ -27,6 +27,15 @@ describe("the screens about storage", () => {
     expect(downloadBytes).toHaveBeenCalledWith(bytes, expect.stringMatching(/sqlite/));
   });
 
+  it("a backup that fails says so without the raw message", async () => {
+    const fail = () => Promise.reject(new TypeError("TypeError: x is undefined"));
+    render(<BlockedScreen message="Made by 9.0." download={fail} />);
+    await userEvent.click(button("Download backup"));
+    expect(
+      await screen.findByText("The backup could not be created. Try again."),
+    ).toBeInTheDocument();
+  });
+
   it("each has its button", async () => {
     const takeOver = vi.fn(() => new Promise<void>(() => {}));
     const busy = render(<BusyTabScreen onUseHere={takeOver} />);

@@ -330,7 +330,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
         source: "nlp",
         message:
           "Vuurtoren can't reach the server that prepares texts, so the text could not be analyzed.",
-        next: "Check that it is running and its address is right (Your devices → Advanced), then try again.",
+        next: "Check that it is running and that its address is right in Settings → Your devices → Advanced, then try again.",
         go: SETTINGS_PLACES.server,
       });
     }
@@ -366,7 +366,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
         source: "anki",
         go: SETTINGS_PLACES.ankiConnect,
         message: "Anki refused the connection from Vuurtoren.",
-        next: "Allow this site in AnkiConnect's settings (webCorsOriginList) or set the API key in Settings.",
+        next: "Open Settings → Cards and new words and press Connect to Anki.",
       });
     }
     if (/cannot reach|not reachable|HTTP 5\d\d|not JSON/.test(raw)) {

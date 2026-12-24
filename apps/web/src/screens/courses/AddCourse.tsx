@@ -131,7 +131,7 @@ export function AddCourse({
         <p>
           {ocr
             ? "Upload your own copy of a textbook: a PDF (scanned or not), an EPUB, or photos of the pages."
-            : "Upload your own copy of a textbook: a PDF with a text layer or an EPUB."}
+            : "Upload your own copy of a textbook: a PDF that is not scanned, or an EPUB."}
         </p>
         {ocr ? null : (
           <p className="cs-meta" role="note">

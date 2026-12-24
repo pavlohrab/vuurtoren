@@ -230,7 +230,7 @@ describe("onboarding", () => {
     await user.click(await screen.findByRole("radio", { name: /Keep using Anki/ }));
     await user.click(cont());
     expect(await screen.findByText(/Anki is not running/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check the connection" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Continue without Anki" }));
 
     expect(await screen.findByText(/Vuurtoren starts fresh/)).toBeVisible();
@@ -1437,6 +1437,32 @@ describe("the steps of Task 15", () => {
     const words = setup({ addStarterLevels: away });
     await words.user.click(await screen.findByRole("button", { name: "Yes" }));
     expect(await screen.findByText(/Could not add the words/)).toHaveFocus();
+  });
+
+  it("a step that fails prints no raw message, address or error name", async () => {
+    const raw = async () =>
+      Promise.reject(
+        new Error(
+          "AnkiConnect version: cannot reach http://127.0.0.1:8765 (is Anki running with AnkiConnect?) TypeError: Failed to fetch",
+        ),
+      );
+    const said = async (start: RegExp) => {
+      const alert = (await screen.findByText(start)).closest("[role=alert]");
+      expect(alert).toHaveTextContent("Anki is not reachable. Open Anki with the AnkiConnect");
+      expect(alert).not.toHaveTextContent(/http|8765|TypeError|cannot reach/);
+      cleanup();
+    };
+    const save = setup({ saveLanguageProfile: raw });
+    await save.user.click(await screen.findByRole("button", { name: "No" }));
+    await said(/Could not save your choices/);
+    at({ step: "starter", usesAnki: false, level: "A1" });
+    const words = setup({ addStarterLevels: raw });
+    await words.user.click(await screen.findByRole("button", { name: "Yes" }));
+    await said(/Could not add the words/);
+    at({ step: "moving", usesAnki: true, sources: [{ deck: "Core" }] });
+    const move = setup({ moveFromAnki: raw });
+    await move.user.click(await screen.findByRole("button", { name: "Import" }));
+    await said(/The import did not finish/);
   });
 
   const few: Partial<AppServices> = { words: async () => [], wordRungs: async () => [] };

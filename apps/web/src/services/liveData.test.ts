@@ -7,7 +7,9 @@ import { type VuurtorenRepository, contentHash, createRepository } from "@app/db
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
-import { degradedEntries, reportSyncFailed } from "./degraded.js";
+import { clearDegraded, degradedEntries, reportSyncFailed } from "./degraded.js";
+import { browserPlatform } from "./platform.js";
+import { SYNC_KEY } from "./restored.js";
 import { LoggedOutError } from "../sync/errors.js";
 import type { DesktopSync } from "../desktop/bridge.js";
 
@@ -165,6 +167,28 @@ describe("sync while the app is open", () => {
     const services = createLiveServices(repo);
     expect(await services.autoSync!("timer")).toBe(false);
     expect((await services.syncStatus()).place).toBeNull();
+  });
+
+  it("a server that refused a restored device: the top bar's line names the restore", async () => {
+    const repo = (toClose = await seed());
+    const place = { kind: "server", url: "https://sync.example", token: "ksync_old" };
+    const saved = { place, deviceName: "Laptop", last: null, devices: [], error: "No access." };
+    const said = async (restored: object) => {
+      const items = new Map([
+        [SYNC_KEY, JSON.stringify({ ...saved, stopped: "refused", ...restored })],
+      ]);
+      const storage = {
+        getItem: (k: string) => items.get(k) ?? null,
+        setItem: (k: string, v: string) => void items.set(k, v),
+        removeItem: (k: string) => void items.delete(k),
+      };
+      const platform = { ...browserPlatform(), storage };
+      await createLiveServices(repo, { platform }).autoSync!("timer");
+      return degradedEntries().find((e) => e.source === "sync")?.message;
+    };
+    expect(await said({ restored: "refused" })).toMatch(/^You restored a backup, so this /);
+    expect(await said({ restored: "marked" })).toMatch(/did not accept this device/);
+    clearDegraded("sync");
   });
 
   it("Stop syncing clears the top bar's line at once", async () => {

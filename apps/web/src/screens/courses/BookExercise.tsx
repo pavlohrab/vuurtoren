@@ -3,6 +3,7 @@ import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
 import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
 import { GeneratedSession } from "./GeneratedSession.js";
@@ -94,7 +95,7 @@ function Item({
       setResult({ ...r, answer });
       if (refresh) onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not check the answer.");
+      setError(errorText(e, "The answer could not be checked."));
     }
   };
   // The exercise's Check calls the latest version of this item's check.
@@ -323,10 +324,10 @@ export function BookExercise(props: Props) {
     setSummary(null);
     try {
       const list = await services.moreLikeThis(courseId, unitN, exercise.number);
-      if (list.length === 0) setError("No new items could be made from this unit's words yet.");
+      if (list.length === 0) setError("No new exercises could be made from this unit's words yet.");
       else setGenerated(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not make new items.");
+      setError(errorText(e, "The new exercises could not be made."));
     } finally {
       setBusy(false);
     }

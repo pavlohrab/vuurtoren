@@ -1,5 +1,6 @@
+import { errorText } from "../../../services/errors.js";
 import { PageHead, Spinner } from "@app/ui";
-import { savedBefore } from "../../../format.js";
+import { plural, savedBefore } from "../../../format.js";
 import { mergedText } from "../../../importText.js";
 import type { ImportSummary } from "../../../services/nativeTypes.js";
 import { StepForm } from "./StepForm.js";
@@ -43,8 +44,8 @@ export function Moving({
         </>
       ) : done ? (
         <p role="status" ref={result} tabIndex={-1}>
-          Imported {done.cards} cards from {done.notes} notes, with {done.reviews} past reviews.
-          Your reviews now happen in Vuurtoren.{" "}
+          Imported {plural(done.cards, "card")} from {plural(done.notes, "note")}, with{" "}
+          {plural(done.reviews, "past review")}. Your reviews now happen in Vuurtoren.{" "}
           {done.merged
             ? mergedText(done.merged, done.backup ?? null)
             : done.backup
@@ -53,7 +54,7 @@ export function Moving({
         </p>
       ) : error ? (
         <p role="alert" className="error-text" ref={result} tabIndex={-1}>
-          The import did not finish. {error.message || "Try again."}
+          The import did not finish. {errorText(error)}
         </p>
       ) : moved ? null : (
         <p>This can take a minute.</p>

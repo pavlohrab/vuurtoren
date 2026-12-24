@@ -245,8 +245,8 @@ export function SetUp({
         "Sync started again",
         `${
           place().kind === "folder"
-            ? "The old data is kept as a backup in this folder."
-            : "The old data is kept on the server."
+            ? "The earlier sync data is kept in this folder."
+            : "The earlier sync data is kept on the server."
         } Your other devices join again with the new passphrase.`,
       );
       await qc.invalidateQueries();
@@ -348,13 +348,12 @@ export function SetUp({
   if (occupied && confirmReplace) {
     return (
       <section className="stack" aria-labelledby="sync-replace-h">
-        <SectionHead id="sync-replace-h" title="Replace it with this device’s library?" />
+        <SectionHead id="sync-replace-h" title="Replace it with this device’s data?" />
         <p className="k-hint" style={{ margin: 0 }}>
           {place().kind === "folder"
-            ? "The data in this folder"
-            : `The data at ${placeHost(place())}`}{" "}
-          moves aside as a backup and is not deleted. Your other devices join again with the new
-          passphrase.
+            ? "The sync data in this folder"
+            : `The sync data at ${placeHost(place())}`}{" "}
+          is moved aside and not deleted. Your other devices join again with the new passphrase.
         </p>
         {replace.isPending ? <p className="k-hint">{progress ?? "Starting again…"}</p> : null}
         {replace.isError ? (
@@ -416,7 +415,7 @@ export function SetUp({
             className="link-button"
             onClick={() => (passphrase ? setConfirmReplace(true) : again())}
           >
-            Replace it with this device&rsquo;s library
+            Replace it with this device&rsquo;s data
           </button>
         ) : null}
       </section>
@@ -460,9 +459,6 @@ export function SetUp({
       ) : (
         <p className="k-hint" style={{ margin: 0 }}>
           Step {at + 1} of {steps.length}
-          {step === "how"
-            ? ". Sync keeps your words, texts, reviews and progress the same on every device."
-            : null}
         </p>
       )}
 
