@@ -454,3 +454,72 @@ describe("practice", () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith("vuurtoren.exam"))).toEqual([]);
   });
 });
+
+describe("Spreken keeps nothing after leaving", () => {
+  /** A microphone and a recorder that say what was stopped. */
+  function mic(allow: Promise<void> = Promise.resolve()) {
+    const stopped = vi.fn();
+    const stream = { getTracks: () => [{ stop: stopped }] };
+    class Recorder {
+      state = "inactive";
+      mimeType = "audio/webm";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["voice"]) });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: () => allow.then(() => stream) },
+    });
+    const made = vi.fn(() => "blob:answer");
+    const revoked = vi.fn();
+    URL.createObjectURL = made;
+    URL.revokeObjectURL = revoked;
+    return { stopped, made, revoked };
+  }
+  const startAnswer = async (user: ReturnType<typeof open>["user"]) =>
+    user.click(await screen.findByRole("button", { name: /Start answering/ }));
+
+  it.each(["Close", "Back"])("%s in the middle of a recording", async (how) => {
+    const { stopped, made } = mic();
+    const { user, history } = open("/exam/spreken");
+    act(() => history.push("/exam/spreken?mode=exam&set=1"));
+    await startAnswer(user);
+    await screen.findByText("Recording…");
+    if (how === "Close") await user.click(screen.getByRole("button", { name: "Close" }));
+    else act(() => history.back());
+    await screen.findByRole("heading", { name: "Sets" });
+    expect(stopped).toHaveBeenCalled();
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it("left while the microphone is still being asked for", async () => {
+    let allow = () => {};
+    const { stopped, made } = mic(new Promise<void>((r) => (allow = r)));
+    const { user } = open("/exam/spreken?mode=exam&set=1");
+    await startAnswer(user);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await screen.findByRole("heading", { name: "Sets" });
+    await act(async () => allow());
+    expect(stopped).toHaveBeenCalled();
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it("a recorded answer is released", async () => {
+    const { made, revoked } = mic();
+    const { user } = open("/exam/spreken?mode=practice&set=1");
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    await waitFor(() => expect(made).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(revoked).toHaveBeenCalledWith("blob:answer"));
+  });
+});

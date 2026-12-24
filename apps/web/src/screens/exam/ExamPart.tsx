@@ -188,7 +188,7 @@ function ExamPartScreen({
           mode={m}
           tasks={tasks}
           setId={theme ? `task:${theme}` : setId}
-          title={theme ? `${MODE_LABEL[m]} · ${tasks[0]!.title}` : `${MODE_LABEL[m]} · ${what}`}
+          label={`${info.nl}, ${theme ? tasks[0]!.title : what}, ${MODE_LABEL[m].toLowerCase()}`}
           limitMs={limitMs}
           onExit={exit}
         />
@@ -202,7 +202,7 @@ function ExamPartScreen({
           mode={m}
           prompts={prompts}
           setId={setId}
-          title={`${MODE_LABEL[m]} · ${what}`}
+          label={`${info.nl}, ${what}, ${MODE_LABEL[m].toLowerCase()}`}
           onExit={exit}
         />
       ) : null;

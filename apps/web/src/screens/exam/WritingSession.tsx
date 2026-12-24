@@ -7,10 +7,10 @@ import { SettingsButton } from "../../shell/SettingsButton.js";
 import { SETTINGS_PLACES } from "../../services/errors.js";
 import { plural } from "../../format.js";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { type WritingTask, countAnswerWords, examBank, scoreRubric } from "@app/content";
-import { Button, Dialog, Input, Textarea } from "@app/ui";
+import { Button, Checkbox, Dialog, Input, Textarea } from "@app/ui";
 import { useBlocker } from "@tanstack/react-router";
 import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
 import { useBackClose } from "../../shell/backStack.js";
@@ -18,7 +18,8 @@ import { useServices } from "../../services/context.js";
 import type { ExamFeedback } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
 import { useExamClock } from "../../exam/timer.js";
-import { ExamClock, GrammarLinks, SaveScore, ScoreCard, useRecordAttempt } from "./shared.js";
+import { SessionFrame } from "./SessionFrame.js";
+import { Fold, GrammarLinks, SaveScore, ScoreCard, useRecordAttempt } from "./shared.js";
 
 type Answer = { text: string; fields: string[] };
 
@@ -38,7 +39,7 @@ export function WritingSession({
   mode,
   tasks,
   setId,
-  title,
+  label,
   limitMs,
   onExit,
   onResult,
@@ -46,7 +47,8 @@ export function WritingSession({
   mode: "exam" | "practice";
   tasks: WritingTask[];
   setId: string;
-  title: string;
+  /** The session's name for a screen reader, "Schrijven, set 1, mock exam". */
+  label: string;
   limitMs: number;
   onExit: () => void;
   onResult: (shown: boolean) => void;
@@ -153,40 +155,54 @@ export function WritingSession({
     );
   };
 
+  const writing = phase === "write";
+  const hand = mode === "exam" ? "Hand in" : "Check my answer";
+  // Close and Esc ask where Back asks.
+  const close = () => (guarded ? setAsking(true) : onExit());
+
   return (
-    <div className="exam-session" data-mode={mode}>
-      <div className="exam-bar" role="region" aria-label="Session">
-        <span className="exam-bar-title">{title}</span>
-        <span className="exam-bar-progress">{plural(tasks.length, "task")}</span>
-        {phase === "write" ? (
-          <ExamClock remaining={clock.remaining} elapsed={clock.elapsed} />
-        ) : null}
-        {phase === "write" ? (
-          <Button size="sm" variant="primary" onClick={handIn}>
-            {mode === "exam" ? "Hand in" : "Check my answer"}
-          </Button>
-        ) : null}
-      </div>
+    <>
+      <SessionFrame
+        label={label}
+        place={plural(tasks.length, "task")}
+        screenKey={phase}
+        share={writing ? 0 : 1}
+        onClose={close}
+        onEsc={guarded ? close : undefined}
+        clock={writing ? clock : undefined}
+        handIn={writing ? hand : undefined}
+        onHandIn={handIn}
+      >
+        {writing ? null : (
+          <ScoreCard part="schrijven" score={score} mode={mode} unit="checklist points" />
+        )}
 
-      {phase === "check" ? (
-        <ScoreCard part="schrijven" score={score} mode={mode} unit="checklist points" />
-      ) : null}
+        {tasks.map((t, n) => (
+          <TaskBlock
+            key={t.id}
+            n={n + 1}
+            task={t}
+            answer={answers[t.id]!}
+            phase={phase}
+            ticks={ticks[t.id] ?? []}
+            onAnswer={(a) => setAnswers((all) => ({ ...all, [t.id]: a }))}
+            checklistLocked={scoreLocked}
+            onTicks={(l) => {
+              if (!scoreLocked) setTicks((all) => ({ ...all, [t.id]: l }));
+            }}
+          />
+        ))}
 
-      {tasks.map((t, n) => (
-        <TaskBlock
-          key={t.id}
-          n={n + 1}
-          task={t}
-          answer={answers[t.id]!}
-          phase={phase}
-          ticks={ticks[t.id] ?? []}
-          onAnswer={(a) => setAnswers((all) => ({ ...all, [t.id]: a }))}
-          checklistLocked={scoreLocked}
-          onTicks={(l) => {
-            if (!scoreLocked) setTicks((all) => ({ ...all, [t.id]: l }));
-          }}
-        />
-      ))}
+        <div className="exam-nav exam-nav--end">
+          {writing ? (
+            <Button variant="primary" onClick={handIn}>
+              {hand}
+            </Button>
+          ) : (
+            <SaveScore attempt={recordAttempt} score={score} onSave={save} />
+          )}
+        </div>
+      </SessionFrame>
 
       <Dialog
         open={asking || leave.status === "blocked"}
@@ -194,6 +210,7 @@ export function WritingSession({
           if (!open) stay();
         }}
         alert
+        look="0.5"
         title="Leave the timed exam?"
         description="The clock stops and this attempt ends without a score. Your answers stay here as a draft for next time."
       >
@@ -201,25 +218,12 @@ export function WritingSession({
           <Button variant="ghost" data-dialog-cancel="" onClick={stay}>
             Keep writing
           </Button>
-          <Button variant="primary" onClick={go}>
+          <Button variant="secondary" onClick={go}>
             Leave
           </Button>
         </div>
       </Dialog>
-
-      <div className="exam-nav">
-        <Button variant="ghost" onClick={onExit}>
-          <ArrowLeft size={16} aria-hidden /> Back
-        </Button>
-        {phase === "write" ? (
-          <Button variant="primary" onClick={handIn}>
-            {mode === "exam" ? "Hand in" : "Check my answer"}
-          </Button>
-        ) : (
-          <SaveScore attempt={recordAttempt} score={score} onSave={save} />
-        )}
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -331,7 +335,7 @@ function TaskBlock({
             data-short={words < (task.minWords ?? 0) || undefined}
           >
             {plural(words, "word")}
-            {task.minWords ? ` · at least ${task.minWords}` : ""}
+            {task.minWords ? `, at least ${task.minWords}` : ""}
           </p>
         </>
       )}
@@ -341,24 +345,22 @@ function TaskBlock({
           <fieldset className="exam-checklist">
             <legend>Check your answer</legend>
             {list.map((item, i) => (
-              <label key={i} className="exam-check-item">
-                <input
-                  type="checkbox"
-                  checked={ticks[i] ?? false}
-                  disabled={checklistLocked}
-                  onChange={(e) => {
-                    const next = list.map((_, k) => ticks[k] ?? false);
-                    next[i] = e.target.checked;
-                    onTicks(next);
-                  }}
-                />
+              <Checkbox
+                key={i}
+                checked={ticks[i] ?? false}
+                disabled={checklistLocked}
+                onCheckedChange={(on) => {
+                  const next = list.map((_, k) => ticks[k] ?? false);
+                  next[i] = on;
+                  onTicks(next);
+                }}
+              >
                 <span lang="nl">{item}</span>
-              </label>
+              </Checkbox>
             ))}
           </fieldset>
 
-          <details className="exam-model" open>
-            <summary>Model answer</summary>
+          <Fold className="exam-model" title="Model answer" open>
             {task.kind === "form" ? (
               <dl className="exam-model-form" lang="nl">
                 {(task.fields ?? []).map((f) => (
@@ -373,7 +375,7 @@ function TaskBlock({
                 {task.model}
               </p>
             )}
-          </details>
+          </Fold>
 
           <GrammarLinks ids={task.grammar} />
 
@@ -427,12 +429,11 @@ export function FeedbackView({ feedback }: { feedback: ExamFeedback }) {
         </ul>
       ) : null}
       {feedback.improved ? (
-        <details>
-          <summary>Corrected version</summary>
+        <Fold title="Corrected version">
           <p className="exam-paper-body" lang="nl">
             {feedback.improved}
           </p>
-        </details>
+        </Fold>
       ) : null}
     </div>
   );

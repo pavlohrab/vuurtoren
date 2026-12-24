@@ -355,7 +355,7 @@ describe("Writing and speaking", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText("Your text"), "Beste meneer");
     // Practice: Back leaves at once, and coming back finds the text.
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(history.location.search).toBe(""));
     act(() => history.push(practice));
     expect(await screen.findByLabelText("Your text")).toHaveValue("Beste meneer");
@@ -369,7 +369,7 @@ describe("Writing and speaking", () => {
     render(<App services={base} history={exam} />);
     const [first] = await screen.findAllByRole("textbox");
     await user.type(first!, "Ik kom morgen");
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
     const ask = await screen.findByRole("alertdialog", { name: "Leave the timed exam?" });
     await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -378,7 +378,8 @@ describe("Writing and speaking", () => {
     act(() => void systemBack("/exam/writing", { toTab: () => {}, exit: () => {} }));
     expect(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Keep writing" }));
-    await user.click(screen.getAllByRole("link", { name: /Grammar/ })[0]!);
+    // No menus beside a session: another page is reached as a link or an address does.
+    act(() => exam.push("/grammar"));
     await user.click(
       within(await screen.findByRole("alertdialog", { name: "Leave the timed exam?" })).getByRole(
         "button",
@@ -404,12 +405,13 @@ describe("Writing and speaking", () => {
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByText("Result saved")).toBeNull();
     const checklist = screen.getByRole("group", { name: "Check your answer" });
-    expect(within(checklist).getAllByRole("checkbox")[0]).toBeEnabled();
+    expect(within(checklist).getAllByRole("checkbox")[0]).not.toHaveAttribute("aria-disabled");
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Result saved")).toBeInTheDocument();
     expect(recordExamAttempt).toHaveBeenCalledTimes(2);
-    for (const box of within(checklist).getAllByRole("checkbox")) expect(box).toBeDisabled();
+    for (const box of within(checklist).getAllByRole("checkbox"))
+      expect(box).toHaveAttribute("aria-disabled", "true");
   });
 
   it("Spreken: answer against the clock, then the model answer (no recording in tests)", async () => {
