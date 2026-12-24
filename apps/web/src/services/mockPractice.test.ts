@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STEP_OF, stageOf } from "@app/core";
 import { MOCK_EXERCISES, createMockPractice } from "./mockPractice.js";
 
 describe("demo practice", () => {
@@ -8,6 +9,14 @@ describe("demo practice", () => {
     expect(due).toBeGreaterThan(0);
     const lesson = await practice.startPractice({ dueOnly: true, size: 10 });
     expect(lesson).toHaveLength(due);
+  });
+
+  it("a lesson of words at Build has exercises, also of words the demo has none of", async () => {
+    const practice = createMockPractice(async () => {});
+    const lesson = await practice.startPractice({ keys: ["de", "zijn"], atRung: 2 });
+    expect(lesson.length).toBeGreaterThan(0);
+    expect(lesson.map((e) => stageOf(STEP_OF[e.kind]))).toEqual(lesson.map(() => 2));
+    expect(await practice.startPractice({ keys: ["de", "zijn"] })).toEqual([]);
   });
 
   it("the demo word lesson never contains a topic-cloze, as in the app", async () => {

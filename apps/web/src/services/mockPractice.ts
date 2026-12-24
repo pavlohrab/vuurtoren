@@ -8,8 +8,10 @@ import {
   type ItemState,
   type Skill,
   SKILL_OF,
+  STEP_OF,
   UNGRADED,
   pairCardsIn,
+  stageOf,
 } from "@app/core";
 import { checkAnswer, gradeAttempt, practiceStats, review } from "../practice/engine.js";
 import type { AnswerResult, AttemptInput, PracticeOptions, PracticeOverview } from "./types.js";
@@ -226,7 +228,13 @@ export function createMockPractice(wait: () => Promise<void>) {
       const pool = MOCK_EXERCISES.filter((e) => !opts.skills || opts.skills.includes(e.skill));
       if (opts.keys) {
         const focus = new Set(opts.keys);
-        return pool.filter((e) => focus.has(e.key)).slice(0, opts.size ?? 20);
+        const asked = pool.filter((e) => focus.has(e.key));
+        // The demo has exercises for a few words only. Practice building opens a lesson anyway.
+        const fit =
+          asked.length === 0 && opts.atRung
+            ? pool.filter((e) => stageOf(STEP_OF[e.kind]) === opts.atRung)
+            : asked;
+        return fit.slice(0, opts.size ?? 20);
       }
       // Today's exercises are only the due ones the overview counts. Without dueOnly, the words
       // never practised fill the lesson too.
