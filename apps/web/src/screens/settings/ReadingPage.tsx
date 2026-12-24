@@ -1,6 +1,6 @@
 /** Settings → Reading: help while you read, the voice and the downloads. */
 import { useQuery } from "@tanstack/react-query";
-import { Button, Select, Skeleton, Slider } from "@app/ui";
+import { Button, SectionHead, Select, SettingRow, Skeleton, Slider } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { startTour } from "../../shell/Tour.js";
 import { useGoUp } from "../../shell/UpLink.js";
@@ -9,7 +9,8 @@ import { useAIReady } from "../StoryForm.js";
 import { DictionaryPack } from "./DictionaryPack.js";
 import { RecordingsPack, VoiceTest } from "./RecordingsPack.js";
 import { SavedNote } from "./SavedNote.js";
-import { useSettingsDraft } from "./useSettingsDraft.js";
+import { Segment } from "./Segment.js";
+import { SwitchRow, useOwnSaves } from "./ownSaves.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -25,15 +26,20 @@ const ENGLISH_LABEL: Record<ReaderPrefs["english"], string> = {
   tap: "Tap to show",
 };
 
+const VOICES = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+] as const;
+
 const NEW_WORD_OPTIONS = [
-  { value: "auto", label: "Auto (adapts to how you read)" },
+  { value: "auto", label: "Auto" },
   ...[0, 1, 2, 3, 4, 5, 6, 8].map((n) => ({ value: String(n), label: String(n) })),
 ];
 
 export function ReadingPage() {
   const goUp = useGoUp();
   const services = useServices();
-  const { form, set, save } = useSettingsDraft();
+  const { form, set, save } = useOwnSaves();
   const aiReady = useAIReady();
   // Per device, shared with the reader's Aa menu.
   const [prefs, setPrefs] = useReaderPrefs();
@@ -45,8 +51,140 @@ export function ReadingPage() {
   return (
     <div className="stack settings-stack">
       <SavedNote status={save.status} error={save.error} />
-      <div className="settings-field">
-        <span className="k-label">The tour</span>
+      <div>
+        <div data-setting="help">
+          <SettingRow
+            label="Help while reading"
+            line="In Gloss mode, English shows below the words you may not know. Move the slider left to show it only for new words, or right to show it for most words."
+            control={
+              <div className="settings-dial">
+                <Slider
+                  aria-label="Help while reading"
+                  value={Math.round(form.help * 100)}
+                  onValueChange={(v) => void set({ help: v / 100 })}
+                />
+              </div>
+            }
+          />
+        </div>
+        <div data-setting="newWords">
+          <SettingRow
+            label={<span id="new-words">New words to learn per 150 words</span>}
+            line="Auto adapts to how you read. You can also choose a number from 0 to 8."
+            control={
+              <Select
+                aria-labelledby="new-words"
+                value={String(form.newWords)}
+                options={NEW_WORD_OPTIONS}
+                onValueChange={(v) => void set({ newWords: v === "auto" ? "auto" : Number(v) })}
+              />
+            }
+          />
+        </div>
+        <div data-setting="grammarMarks">
+          <SwitchRow
+            id="grammar-marks"
+            label="Grammar marks"
+            line="A thin line beside sentences with grammar worth noticing at your level."
+            checked={form.grammarMarks}
+            onChange={(on) => void set({ grammarMarks: on })}
+          />
+        </div>
+        <div data-setting="english">
+          <SettingRow
+            label={<span id="english-under">English under sentences</span>}
+            line="Hard sentences are ones where you know less than 85% of the words."
+            control={
+              <Segment
+                aria-labelledby="english-under"
+                options={ENGLISH_VISIBILITY.map((v) => ({ value: v, label: ENGLISH_LABEL[v] }))}
+                value={prefs.english}
+                onValueChange={(english) => setPrefs({ english })}
+              />
+            }
+          />
+        </div>
+        {aiReady ? (
+          <div data-setting="translationSource">
+            <SwitchRow
+              id="english-from-ai"
+              label="English from AI"
+              line="Texts you add from now on get their English from your AI provider. Each sentence is sent once with your own key, so this may cost you money."
+              checked={form.translationSource === "ai"}
+              onChange={(on) => void set({ translationSource: on ? "ai" : "offline" })}
+            />
+          </div>
+        ) : null}
+        <div data-setting="glossClozes">
+          <SwitchRow
+            id="gloss-clozes"
+            label="Fill-in blanks while you read"
+            line="In Gloss mode, a few known words become blanks for you to fill in."
+            checked={form.glossClozes}
+            onChange={(on) => void set({ glossClozes: on })}
+          />
+        </div>
+        <div data-setting="clozeMeaning">
+          <SwitchRow
+            id="cloze-meaning"
+            label="English above a blank"
+            checked={prefs.clozeMeaning}
+            onChange={(clozeMeaning) => setPrefs({ clozeMeaning })}
+          />
+        </div>
+        {/* The daily story and news are in Dutch only. */}
+        {profile.data?.lang === "nl" ? (
+          <div data-setting="daily">
+            <SwitchRow
+              id="daily"
+              label="Daily story and news"
+              line="Today shows a new story and the news every day. This is saved on this device."
+              checked={prefs.daily}
+              onChange={(daily) => setPrefs({ daily })}
+            />
+          </div>
+        ) : null}
+      </div>
+      <section aria-labelledby="voice-h">
+        <SectionHead id="voice-h" title="Voice" />
+        <p className="k-setting-line">Recordings, or your phone's Dutch voice for rare words.</p>
+        <div data-setting="voice">
+          <SettingRow
+            label={<span id="voice-name">Recordings</span>}
+            control={
+              <Segment
+                aria-labelledby="voice-name"
+                options={VOICES}
+                value={form.voice}
+                onValueChange={(voice) => void set({ voice })}
+              />
+            }
+          />
+        </div>
+        <div data-setting="audioRate">
+          <SettingRow
+            label={<span id="speed-name">Speed</span>}
+            control={
+              <Select
+                aria-labelledby="speed-name"
+                value={String(form.audioRate)}
+                options={AUDIO_RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
+                onValueChange={(v) => void set({ audioRate: audioRateOf(v) })}
+              />
+            }
+          />
+        </div>
+        <VoiceTest rate={form.audioRate} />
+      </section>
+      {/* The phone's downloads, together: the dictionary, then the recordings. */}
+      <section className="settings-downloads" aria-labelledby="downloads-h">
+        <SectionHead id="downloads-h" title="Dictionary" />
+        <DictionaryPack />
+        <RecordingsPack />
+      </section>
+      <section aria-labelledby="tour-h">
+        <SectionHead id="tour-h" title="The tour" />
+        <p className="k-setting-line">The tour shows the reader in five steps.</p>
         <div className="row">
           <Button
             onClick={() => {
@@ -58,161 +196,7 @@ export function ReadingPage() {
             Show the tour
           </Button>
         </div>
-      </div>
-      <div data-setting="help" className="settings-field">
-        <span className="k-label" id="help-dial">
-          Help while reading
-        </span>
-        <Slider
-          aria-label="Help while reading"
-          value={Math.round(form.help * 100)}
-          onValueChange={(v) => set({ help: v / 100 })}
-        />
-        <p className="k-hint">
-          In Gloss mode, English shows below the words you may not know. Move the slider left to
-          show it only for new words, or right to show it for most words.
-        </p>
-      </div>
-      <div data-setting="newWords" style={{ maxWidth: 320 }}>
-        <Select
-          label="New words to learn per 150 words"
-          value={String(form.newWords)}
-          options={NEW_WORD_OPTIONS}
-          onValueChange={(v) => set({ newWords: v === "auto" ? "auto" : Number(v) })}
-        />
-      </div>
-      <div data-setting="english" style={{ maxWidth: 320 }}>
-        <Select
-          label="English under sentences"
-          value={prefs.english}
-          options={ENGLISH_VISIBILITY.map((v) => ({ value: v, label: ENGLISH_LABEL[v] }))}
-          onValueChange={(v) =>
-            setPrefs({ english: ENGLISH_VISIBILITY.find((x) => x === v) ?? "always" })
-          }
-        />
-        <p className="k-hint">Hard sentences are ones where you know less than 85% of the words.</p>
-      </div>
-      <label data-setting="glossClozes" className="settings-check">
-        <input
-          type="checkbox"
-          checked={form.glossClozes}
-          onChange={(e) => set({ glossClozes: e.target.checked })}
-        />
-        <span>
-          Fill-in blanks while you read
-          <small>In Gloss mode, a few known words become blanks for you to fill in.</small>
-        </span>
-      </label>
-      <label data-setting="clozeMeaning" className="settings-check">
-        <input
-          type="checkbox"
-          checked={prefs.clozeMeaning}
-          onChange={(e) => setPrefs({ clozeMeaning: e.target.checked })}
-        />
-        <span>
-          Show the meaning above blanks
-          <small>
-            In Cloze mode, the English of each missing word shows above its blank. This is saved on
-            this device.
-          </small>
-        </span>
-      </label>
-      <label data-setting="grammarMarks" className="settings-check">
-        <input
-          type="checkbox"
-          checked={form.grammarMarks}
-          onChange={(e) => set({ grammarMarks: e.target.checked })}
-        />
-        <span>
-          Grammar marks
-          <small>A thin line beside sentences with grammar worth noticing at your level.</small>
-        </span>
-      </label>
-      {aiReady ? (
-        <label data-setting="translationSource" className="settings-check">
-          <input
-            type="checkbox"
-            checked={form.translationSource === "ai"}
-            onChange={(e) => set({ translationSource: e.target.checked ? "ai" : "offline" })}
-          />
-          <span>
-            English from AI
-            <small>
-              Texts you add from now on get their English from your AI provider. Each sentence is
-              sent once with your own key, so this may cost you money.
-            </small>
-          </span>
-        </label>
-      ) : null}
-      {/* The daily story and news are in Dutch only. */}
-      {profile.data?.lang === "nl" ? (
-        <label data-setting="daily" className="settings-check">
-          <input
-            type="checkbox"
-            checked={prefs.daily}
-            onChange={(e) => setPrefs({ daily: e.target.checked })}
-          />
-          <span>
-            Daily story and news
-            <small>Saved on this device.</small>
-          </span>
-        </label>
-      ) : null}
-      <h3 className="settings-h3">Voice</h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Choose the voice of the recordings.
-      </p>
-      <div className="row" style={{ alignItems: "flex-start" }}>
-        <div data-setting="voice" style={{ minWidth: 160 }}>
-          <Select
-            label="Recordings"
-            value={form.voice}
-            options={[
-              { value: "female", label: "Female" },
-              { value: "male", label: "Male" },
-            ]}
-            onValueChange={(v) => set({ voice: v === "male" ? "male" : "female" })}
-          />
-        </div>
-        <div data-setting="audioRate" style={{ minWidth: 160 }}>
-          <Select
-            label="Speed"
-            value={String(form.audioRate)}
-            options={AUDIO_RATES.map((r) => ({ value: String(r), label: `${r}×` }))}
-            onValueChange={(v) => set({ audioRate: audioRateOf(v) })}
-          />
-        </div>
-      </div>
-      <VoiceTest rate={form.audioRate} />
-      {/* The phone's downloads, together and easy to find: the dictionary, then the recordings. */}
-      <DictionaryPack />
-      <RecordingsPack />
-      <label data-setting="autoplayWord" className="settings-check">
-        <input
-          type="checkbox"
-          checked={form.autoplayWord}
-          onChange={(e) => set({ autoplayWord: e.target.checked })}
-        />
-        <span>
-          Say the word when a card shows
-          <small>
-            Common words have a recording; other words use your device&rsquo;s Dutch voice.
-          </small>
-        </span>
-      </label>
-      <label data-setting="autoplaySentence" className="settings-check">
-        <input
-          type="checkbox"
-          checked={form.autoplaySentence}
-          onChange={(e) => set({ autoplaySentence: e.target.checked })}
-        />
-        <span>
-          Then say its sentence
-          <small>
-            After the word, with a short pause. Press R during review to hear the word again.
-          </small>
-        </span>
-      </label>
+      </section>
     </div>
   );
 }

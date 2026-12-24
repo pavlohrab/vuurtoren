@@ -34,7 +34,14 @@ const onComputer = {
   admin: { info: async () => ({ sizeBytes: 1, eventCount: 1 }) },
 } as unknown as NonNullable<AppInfo["data"]>;
 
-const HERE: readonly string[] = ["reviewWeek", "minutesPerDay", "lessonSize", "reverseCards"];
+const HERE: readonly string[] = [
+  "reviewWeek",
+  "minutesPerDay",
+  "lessonSize",
+  "reverseCards",
+  "autoplayWord",
+  "autoplaySentence",
+];
 
 /** The page and the fold of a setting, with an AI provider and the words where it shows. */
 async function openPlace(key: string, { section, fold }: SettingPlace) {

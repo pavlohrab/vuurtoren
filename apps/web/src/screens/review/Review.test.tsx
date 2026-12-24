@@ -561,6 +561,17 @@ describe("Review", () => {
     expect(answerReview.mock.calls[0]![1]).toBe(3);
   });
 
+  it("does not say the sentence by itself when the word is not said", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    await base.saveSettings({ autoplayWord: false, autoplaySentence: true });
+    const audioClip = async () => new Blob(["x"], { type: "audio/mpeg" });
+    const history = createMemoryHistory({ initialEntries: ["/review"] });
+    render(<App services={{ ...base, audioClip }} history={history} />);
+    await screen.findByText("de fiets");
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(said).toEqual([]);
+  });
+
   it("plays nothing by itself with autoplay off", async () => {
     const base = createMockServices({ latencyMs: 0, synced: true, native: true });
     await base.saveSettings({ autoplayWord: false });

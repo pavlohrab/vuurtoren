@@ -85,9 +85,7 @@ describe("DictionaryPack", () => {
     expect(
       await screen.findByRole("button", { name: "Go on with the download (6.7 MB of 13 MB)" }),
     ).toBeVisible();
-    expect(
-      screen.getByRole("checkbox", { name: "Also download on mobile data" }),
-    ).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Also download on mobile data" })).not.toBeChecked();
   });
 
   it("a download that fails says so in plain words, the reason folded away, with Try again", async () => {

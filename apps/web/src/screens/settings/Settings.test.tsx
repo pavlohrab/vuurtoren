@@ -116,14 +116,14 @@ describe("Settings", () => {
   it("explains each reading switch in a line, and English under sentences is on this device", async () => {
     const { user } = setup("/settings?section=reading");
     expect(
-      await screen.findByRole("checkbox", { name: /Fill-in blanks while you read/ }),
+      await screen.findByRole("switch", { name: /Fill-in blanks while you read/ }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Show the meaning above blanks/ })).toBeChecked();
-    await user.click(screen.getByRole("checkbox", { name: /Show the meaning above blanks/ }));
+    expect(screen.getByRole("switch", { name: /English above a blank/ })).toBeChecked();
+    await user.click(screen.getByRole("switch", { name: /English above a blank/ }));
     expect(JSON.parse(localStorage.getItem("vuurtoren-reader-prefs") ?? "{}")).toMatchObject({
       clozeMeaning: false,
     });
-    expect(screen.getByRole("combobox", { name: "English under sentences" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "English under sentences" })).toBeInTheDocument();
   });
 
   it("names the tour button as the menu does: Show the tour", async () => {
@@ -163,10 +163,10 @@ describe("Settings", () => {
     const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
     render(<App services={services} history={history} />);
     const user = userEvent.setup();
-    const daily = await screen.findByRole("checkbox", { name: /Daily story and news/ });
+    const daily = await screen.findByRole("switch", { name: /Daily story and news/ });
     expect(daily).toBeChecked();
-    expect(daily.closest("label")).toHaveTextContent(
-      /^Daily story and newsSaved on this device\.$/,
+    expect(daily).toHaveAccessibleDescription(
+      "Today shows a new story and the news every day. This is saved on this device.",
     );
     await user.click(daily);
     expect(daily).not.toBeChecked();
@@ -188,14 +188,14 @@ describe("Settings", () => {
         history={createMemoryHistory({ initialEntries: ["/settings?section=reading"] })}
       />,
     );
-    await screen.findByRole("checkbox", { name: /Grammar marks/ });
-    expect(screen.queryByRole("checkbox", { name: /Daily story and news/ })).toBeNull();
+    await screen.findByRole("switch", { name: /Grammar marks/ });
+    expect(screen.queryByRole("switch", { name: /Daily story and news/ })).toBeNull();
     expect(screen.queryByText("Daily story and news")).toBeNull();
   });
 
   it("saves reading settings on their own and says so quietly", async () => {
     const { saves, user } = setup("/settings?section=reading");
-    const box = await screen.findByRole("checkbox", { name: /Grammar marks/ });
+    const box = await screen.findByRole("switch", { name: /Grammar marks/ });
     const before = (box as HTMLInputElement).checked;
     await user.click(box);
     await waitFor(() => expect(saves.at(-1)?.grammarMarks).toBe(!before), {
@@ -229,13 +229,13 @@ describe("Settings", () => {
 
     it("is hidden without an AI provider", async () => {
       withAI(false);
-      await screen.findByRole("checkbox", { name: /Grammar marks/ });
-      expect(screen.queryByRole("checkbox", { name: /English from AI/ })).toBeNull();
+      await screen.findByRole("switch", { name: /Grammar marks/ });
+      expect(screen.queryByRole("switch", { name: /English from AI/ })).toBeNull();
     });
 
     it("is off by default with its hint shown, and turning it on saves ai", async () => {
       const { saves, user } = withAI(true);
-      const box = await screen.findByRole("checkbox", { name: /English from AI/ });
+      const box = await screen.findByRole("switch", { name: /English from AI/ });
       expect(box).not.toBeChecked();
       // The learner reads where the sentences go before turning it on.
       expect(screen.getByText(hint)).toBeInTheDocument();
@@ -249,26 +249,41 @@ describe("Settings", () => {
     });
   });
 
-  it("saves the voice, the speed and the autoplay choices", async () => {
+  it("saves the voice and the speed", async () => {
     const { saves, user } = setup("/settings?section=reading");
-    await user.click(await screen.findByRole("combobox", { name: "Recordings" }));
-    await user.click(await screen.findByRole("option", { name: "Male" }));
+    await user.click(await screen.findByRole("radio", { name: "Male" }));
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
     await user.click(await screen.findByRole("option", { name: "0.8×" }));
-    const word = screen.getByRole("checkbox", { name: /Say the word/ });
-    const sentence = screen.getByRole("checkbox", { name: /Then say its sentence/ });
+    await waitFor(() => expect(saves).toEqual([{ voice: "male" }, { audioRate: 0.8 }]), {
+      timeout: 2000,
+    });
+  });
+
+  it("saves the autoplay choices", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const saves: Partial<Settings>[] = [];
+    const services: AppServices = {
+      ...base,
+      saveSettings: async (patch) => {
+        saves.push(patch);
+        return base.saveSettings(patch);
+      },
+    };
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=words"] })}
+      />,
+    );
+    const user = userEvent.setup();
+    const word = await screen.findByRole("switch", { name: /^Say the word when a card shows/ });
+    const sentence = screen.getByRole("switch", { name: /Then say its sentence/ });
     expect(word).toBeChecked();
     expect(sentence).toBeChecked();
-    await user.click(word);
     await user.click(sentence);
+    await user.click(word);
     await waitFor(
-      () =>
-        expect(saves.at(-1)).toMatchObject({
-          voice: "male",
-          audioRate: 0.8,
-          autoplayWord: false,
-          autoplaySentence: false,
-        }),
+      () => expect(saves).toEqual([{ autoplaySentence: false }, { autoplayWord: false }]),
       { timeout: 2000 },
     );
   });
@@ -290,15 +305,15 @@ describe("Settings", () => {
       />,
     );
     const user = userEvent.setup();
-    const marks = await screen.findByRole("checkbox", { name: /Grammar marks/ });
+    const marks = await screen.findByRole("switch", { name: /Grammar marks/ });
     await user.click(marks);
     await waitFor(() => expect(saves).toHaveLength(1), { timeout: 2000 });
-    expect(Object.keys(saves[0]!).sort()).toEqual(["grammarMarks", "theme"]);
+    expect(Object.keys(saves[0]!).sort()).toEqual(["grammarMarks"]);
     // A sync, or the carry-over, writes while the section is still open.
     await base.saveSettings({ minutesPerDay: 45, lessonSize: 15 });
-    await user.click(screen.getByRole("checkbox", { name: /Say the word/ }));
+    await user.click(screen.getByRole("switch", { name: /Fill-in blanks while you read/ }));
     await waitFor(() => expect(saves).toHaveLength(2), { timeout: 2000 });
-    expect(Object.keys(saves[1]!).sort()).toEqual(["autoplayWord", "grammarMarks", "theme"]);
+    expect(Object.keys(saves[1]!).sort()).toEqual(["glossClozes"]);
     expect(await base.getSettings()).toMatchObject({ minutesPerDay: 45, lessonSize: 15 });
   });
 

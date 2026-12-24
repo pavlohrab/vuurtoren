@@ -735,3 +735,11 @@
 [data-setting="reviewWeek"] > .k-setting {
   border-bottom: 0;
 }
+
+/* Reading: the dial beside its name, and no head over downloads that this device has not. */
+.settings-dial {
+  width: 120px;
+}
+.settings-downloads:not(:has(.k-setting)) {
+  display: none;
+}
