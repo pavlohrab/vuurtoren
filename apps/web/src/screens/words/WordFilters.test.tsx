@@ -162,6 +162,8 @@ describe("the filters of Words", () => {
     await user.click(await screen.findByRole("button", { name: /2 words to add/ }, slow));
     const suggested = screen.getByRole("list", { name: "Suggested words" });
     expect(within(suggested).getByText(/journey/)).toBeInTheDocument();
+    // Why it is suggested stands on its own line, not against the meaning (204).
+    expect(within(suggested).getByText("from the weather story").tagName).toBe("P");
     await user.click(within(suggested).getByRole("button", { name: "Dismiss de wind" }));
     await waitFor(() => expect(within(suggested).queryByText("de wind")).toBeNull());
     await user.click(

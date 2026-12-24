@@ -156,12 +156,15 @@
 .ws-text b {
   font: 500 17px/1.3 var(--font-reading);
 }
-.ws-text span {
+.ws-text span,
+.ws-text .ws-note {
   color: var(--ink-muted);
   font-size: 13px;
 }
 .ws-text p {
   margin: 2px 0 0;
+}
+.ws-text p[lang] {
   font-family: var(--font-reading);
 }
 .ws-acts {

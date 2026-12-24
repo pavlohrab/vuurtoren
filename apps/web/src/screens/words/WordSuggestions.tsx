@@ -59,7 +59,7 @@ export function WordSuggestions() {
               <div className="ws-text">
                 <b lang="nl">{s.word}</b> {s.gloss ? <span>{s.gloss}</span> : null}
                 {s.sentence ? <p lang="nl">{s.sentence}</p> : null}
-                {s.note ? <span>{s.note}</span> : null}
+                {s.note ? <p className="ws-note">{s.note}</p> : null}
               </div>
               <div className="ws-acts">
                 {deckChoice.addDeck ? (

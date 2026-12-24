@@ -5,6 +5,9 @@ import { useShell } from "./ShellContext.js";
 /** A text in the reader, as `pageOf` has it. */
 export const READER = "/read/$textId";
 
+/** Words from this text, as `pageOf` has it. */
+const TEXT_WORDS = "/read/$textId/words";
+
 /** No tab bar, top bar or sidebar. */
 export const NO_MENUS: readonly string[] = ["/lesson", "/review"];
 
@@ -24,7 +27,14 @@ export function useMenus(on: boolean): void {
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
  */
-export const MOVED: readonly string[] = ["/", "/library", READER, "/words", "/words/sort"];
+export const MOVED: readonly string[] = [
+  "/",
+  "/library",
+  READER,
+  TEXT_WORDS,
+  "/words",
+  "/words/sort",
+];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
 export const OWN_SYNC_LINE: readonly string[] = ["/", "/library", "/words"];
@@ -35,6 +45,7 @@ export const OLD_WORDS = "/words/all";
 /** A path as the lists above have it: no trailing slash, and one name for every text. */
 export function pageOf(pathname: string): string {
   if (/^\/read\/[^/]+\/?$/.test(pathname)) return READER;
+  if (/^\/read\/[^/]+\/words\/?$/.test(pathname)) return TEXT_WORDS;
   const path = pathname.replace(/(.)\/$/, "$1");
   return path === OLD_WORDS ? "/words" : path;
 }

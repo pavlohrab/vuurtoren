@@ -469,6 +469,12 @@ describe("the words of the new look", () => {
     expect(screen.queryByText("Translated")).toBeNull();
   });
 
+  it("has no top bar, as every page in the new look", async () => {
+    setup(URL);
+    await screen.findByText("vertrekken");
+    expect(document.querySelector(".topbar")).toBeNull();
+  });
+
   it("says what to do, and the title of the text leads back", async () => {
     setup(URL);
     expect(
