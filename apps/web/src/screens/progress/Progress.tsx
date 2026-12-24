@@ -68,11 +68,7 @@ export function Progress() {
         </div>
         <div className="progress-col">
           <CountedDays />
-          <WeekCharts
-            firstDay={firstDay}
-            native={nativeKnown && native}
-            wait={learner.isPending}
-          />
+          <WeekCharts firstDay={firstDay} native={nativeKnown && native} wait={learner.isPending} />
           <GrammarBoard />
           {firstDay ? null : <ReadingShelf />}
         </div>
