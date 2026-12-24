@@ -77,7 +77,7 @@ export function readingState(
 }
 
 /**
- * The texts in progress (the Reading now shelf, Continue reading on Read): the one opened last
+ * The texts in progress (the Also reading shelf, Continue reading on Today): the one opened last
  * first, then the others in the given order. Finished texts are never in it.
  */
 export function readingNow<T extends TextListItem>(
@@ -91,7 +91,7 @@ export function readingNow<T extends TextListItem>(
 
 /**
  * The text to continue: the one opened last while it is unfinished (even still on its first
- * page); else the first of Reading now; else the unstarted text with the highest coverage (the
+ * page); else the first text in progress; else the unstarted text with the highest coverage (the
  * gentlest start). Null when every text is finished.
  */
 export function pickContinue(
