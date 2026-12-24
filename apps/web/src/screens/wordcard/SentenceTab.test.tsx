@@ -66,6 +66,30 @@ describe("the Sentence tab", () => {
     expect(screen.getByText("I live with gran.")).toBeVisible();
   });
 
+  it("has a sentence once, with every English the cards gave it", () => {
+    const further = {
+      before: [
+        { text: "Ik woon in  utrecht.", translation: "Utrecht is my home." },
+        { text: "Ik woon bij oma." },
+        { text: "Ik woon bij oma.", translation: "I live with gran." },
+        { text: "Ik woon bij oma.", translation: "I live at gran's." },
+      ],
+      after: [{ text: "Ik woon bij oma.", translation: "I live with gran." }],
+      texts: [],
+    };
+    const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
+    expect(
+      [...container.querySelectorAll("p[lang]")].map((p) => p.textContent).slice(0, 5),
+    ).toEqual([
+      "Ik woon bij oma.",
+      "I live with gran.",
+      "I live at gran's.",
+      "Ik woon in Utrecht.",
+      "I live in Utrecht.",
+    ]);
+    expect(screen.getByText("Utrecht is my home.")).toBeVisible();
+  });
+
   it("a card with only the learner's sentence does not say that it has none", () => {
     const further = { before: [], after: [{ text: "Ik woon bij oma." }], texts: [] };
     show(
@@ -163,10 +187,10 @@ const READER: ReaderSentence = {
   onShowInText: () => undefined,
 };
 
-function showInReader(over: Partial<ReaderSentence> = {}) {
+function showInReader(over: Partial<ReaderSentence> = {}, anki?: object) {
   const services = createMockServices({ latencyMs: 0 });
   const client = new QueryClient();
-  const entry = { sentence: TEXT, sentenceTranslation: "After a while." } as InspectorEntry;
+  const entry = { sentence: TEXT, sentenceTranslation: "After a while.", anki } as InspectorEntry;
   const tab = (more: Partial<ReaderSentence>) => (
     <ServicesProvider services={services}>
       <QueryClientProvider client={client}>
@@ -185,6 +209,14 @@ describe("the Sentence tab in the reader", () => {
   it("has no hint about marking more words", () => {
     showInReader();
     expect(screen.queryByText(/add it to this phrase/)).toBeNull();
+  });
+
+  it("the text's sentence does not stand under itself when a card keeps it too", () => {
+    const further = { before: [{ text: TEXT }], after: [{ text: "Doe open!" }], texts: [] };
+    const { container } = showInReader({}, { further });
+    expect([...container.querySelectorAll(".wc-further")].map((p) => p.textContent)).toEqual([
+      "Doe open!",
+    ]);
   });
 
   it("a tap lights a word and its partners; Ctrl-click adds the next colour", async () => {

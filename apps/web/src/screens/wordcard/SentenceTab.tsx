@@ -3,7 +3,14 @@
  * sentence". In the reader (`reader`) a tap colors a word with its English, and Structure and
  * Grammar in this sentence follow.
  */
-import type { AnalyzedToken, FurtherSentence, InspectorEntry, SentencePairs } from "@app/core";
+import {
+  type AnalyzedToken,
+  type FurtherSentence,
+  type InspectorEntry,
+  type SentencePairs,
+  notYet,
+  sameText,
+} from "@app/core";
 import { useCallback, useMemo, useState } from "react";
 import { type SentenceGrammar, SentencePanel } from "../ReaderAI.js";
 import { SentenceFrameView } from "../reader/SentenceFrameView.js";
@@ -44,7 +51,7 @@ export function SentenceTab({
   from?: { title: string; textId: string } | undefined;
   reader?: ReaderSentence | undefined;
 }) {
-  const { before = [], after = [] } = entry.anki?.further ?? {};
+  const { before, after, said } = onceEach(entry.anki?.further, sentence, english);
   // In the reader the sentence is the text's, and the card's come under it.
   if (reader)
     return (
@@ -78,11 +85,7 @@ export function SentenceTab({
                 sentence
               )}
             </p>
-            {english ? (
-              <p className="wc-meta" lang="en">
-                {english}
-              </p>
-            ) : null}
+            <English texts={english ? [english, ...said] : said} />
             {from ? (
               <p className="wc-meta" lang="nl" dir="auto">
                 {from.title}
@@ -96,16 +99,49 @@ export function SentenceTab({
   );
 }
 
+interface Once {
+  text: string;
+  english: string[];
+}
+
+/**
+ * The further sentences without the one that is shown, each once, with every English the cards have
+ * for it. `said` is what they have for the shown one besides `english`.
+ */
+function onceEach(
+  further: { before: FurtherSentence[]; after: FurtherSentence[] } | undefined,
+  shown: string,
+  english: string | undefined,
+): { before: Once[]; after: Once[]; said: string[] } {
+  const seen = new Map<string, Once>([
+    [sameText(shown), { text: shown, english: english ? [english] : [] }],
+  ]);
+  const fresh = (list: readonly FurtherSentence[] = []) =>
+    list.flatMap(({ text, translation }) => {
+      const had = seen.get(sameText(text));
+      const s = had ?? { text, english: [] };
+      if (translation) s.english = notYet([], [...s.english, translation], sameText);
+      seen.set(sameText(text), s);
+      return had ? [] : [s];
+    });
+  const [before, after] = [fresh(further?.before), fresh(further?.after)];
+  return { before, after, said: seen.get(sameText(shown))!.english.slice(english ? 1 : 0) };
+}
+
+function English({ texts }: { texts: readonly string[] }) {
+  return texts.map((t) => (
+    <p key={t} className="wc-meta" lang="en">
+      {t}
+    </p>
+  ));
+}
+
 /** Sentences that the learner's cards keep, each with its English. */
-function Further({ sentences }: { sentences: readonly FurtherSentence[] }) {
-  return sentences.map((s, i) => (
-    <div key={i} className="wc-further">
+function Further({ sentences }: { sentences: readonly Once[] }) {
+  return sentences.map((s) => (
+    <div key={s.text} className="wc-further">
       <p lang="nl">{s.text}</p>
-      {s.translation ? (
-        <p className="wc-meta" lang="en">
-          {s.translation}
-        </p>
-      ) : null}
+      <English texts={s.english} />
     </div>
   ));
 }
