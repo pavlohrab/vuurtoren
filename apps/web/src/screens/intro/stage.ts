@@ -182,7 +182,10 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     const y0 = wide
       ? Math.max(84 + safeTop, Math.round((H - tall - 28 - buttonHeight) / 2))
       : topRow.offsetTop + topRow.offsetHeight + 14;
-    const by = wide ? y0 + tall + 28 : H - margin - safeBottom - buttonHeight;
+    // Very large letters on a low, wide page: the button stays on it and the text scrolls.
+    const by = wide
+      ? Math.min(y0 + tall + 28, H - safeBottom - 16 - buttonHeight)
+      : H - margin - safeBottom - buttonHeight;
     for (const t of texts) {
       t.style.top = `${y0}px`;
       t.style.maxHeight = `${Math.max(80, by - y0 - 12)}px`;
