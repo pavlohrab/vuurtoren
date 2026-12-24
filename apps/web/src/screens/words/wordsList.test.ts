@@ -8,6 +8,7 @@ import {
   nextIn,
   parseSource,
   parseView,
+  searchRows,
   type WordRow,
 } from "./wordsList.js";
 
@@ -94,5 +95,31 @@ describe("the sentence of a met meaning", () => {
     expect(met[0]).toMatchObject({ sentence: row.sentence, sentenceHighlight: [13, 17] });
     const all = await loadRows(services, null, { view: "all", limit: 10 });
     expect(all[0]!.sentence).toBeUndefined();
+  });
+});
+
+describe("a search", () => {
+  const row = (key: string, gloss?: string): WordRow => {
+    const word = key.split("~")[0]!;
+    return { key, lemma: word, state: "learning", pKnown: null, decks: [], gloss };
+  };
+  const found = (rows: WordRow[], q: string) => searchRows(rows, q).map((r) => r.key);
+
+  it("has the word itself first, then words that begin so, then the rest in their order", () => {
+    const rows = [
+      row("zuurbrood"),
+      row("broodje"),
+      row("hap", "a bite of brood"),
+      row("kaas"),
+      row("brood"),
+      row("broodmes"),
+    ];
+    expect(found(rows, "Brood")).toEqual(["brood", "broodje", "broodmes", "zuurbrood", "hap"]);
+  });
+
+  it("finds a meaning by its English and keeps it under its word", () => {
+    const rows = [row("zitbank"), row("bank", "bank"), row("bank~bench", "bench")];
+    expect(found(rows, "bank")).toEqual(["bank", "bank~bench", "zitbank"]);
+    expect(searchRows(rows, "bench")).toMatchObject([{ key: "bank~bench", meaning: true }]);
   });
 });

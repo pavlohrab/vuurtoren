@@ -25,11 +25,13 @@ import {
   type WordsSearch,
   type WordsView,
   VIEWS,
+  bestFirst,
   groupMeanings,
   inView,
   loadRows,
   parseSource,
   parseView,
+  searchRows,
 } from "./wordsList.js";
 
 /**
@@ -54,11 +56,10 @@ function byRung(
 }
 
 /** The rows, and a row for each known word that has none of its own: the levels count it. */
-function withKnown(rows: WordRow[], words: ReadonlySet<string>, query = ""): WordRow[] {
+function withKnown(rows: WordRow[], words: ReadonlySet<string>): WordRow[] {
   const listed = new Set(rows.map((r) => r.key));
-  const q = query.toLowerCase();
   const added = [...words]
-    .filter((key) => !listed.has(key) && key.toLowerCase().startsWith(q))
+    .filter((key) => !listed.has(key))
     .map((key): WordRow => ({ key, lemma: key, state: "known", pKnown: null, decks: [] }));
   return added.length ? groupMeanings([...rows, ...added]) : rows;
 }
@@ -101,10 +102,10 @@ export function useWordRows(params: WordsSearch): WordRows {
   // Due and Met while reading are lists of their own. The other views are parts of one list, so
   // going from one to the other reads nothing.
   const own = view === "due" || (view === "decide" && !params.source) ? view : "all";
+  // Read without the search: a letter typed reads nothing.
   const read = useQuery({
-    queryKey: ["words", "rows", "page", params.source ?? null, own, q ?? ""],
-    queryFn: () =>
-      loadRows(services, parseSource(params.source), { view: own, query: q, limit: ALL_WORDS }),
+    queryKey: ["words", "rows", "page", params.source ?? null, own],
+    queryFn: () => loadRows(services, parseSource(params.source), { view: own, limit: ALL_WORDS }),
     placeholderData: keepPreviousData,
     gcTime: KEPT_MS,
   });
@@ -143,12 +144,15 @@ export function useWordRows(params: WordsSearch): WordRows {
   const rows = useMemo(() => {
     if (!read.data) return EMPTY;
     const every = own === "all" && !params.source && (view === "all" || view === "known");
-    const all = every && knownWords ? withKnown(read.data, knownWords, q) : read.data;
+    const all = every && knownWords ? withKnown(read.data, knownWords) : read.data;
     let out = byRung(all, credited.data, knownWords).filter(
       (r) => inView(view, r) || (own === view && view !== "all"),
     );
     if (index && level !== null) out = inLevel(out, index, level);
-    if (index && grouped) out = groupByLevel(out, index).flatMap((g) => g.rows);
+    if (q) out = searchRows(out, q);
+    // Under the heads of levels the best matches stand first in each level.
+    if (index && grouped)
+      out = groupByLevel(out, index).flatMap((g) => (q ? bestFirst(g.rows, q) : g.rows));
     return out;
   }, [read.data, credited.data, knownWords, view, own, params.source, q, index, level, grouped]);
 
@@ -186,8 +190,8 @@ export function useViewCounts(on: boolean): WordCounts | undefined {
   const native = useNativeMode();
   const all = useQuery({
     // The list's own read of All, so the two say one number.
-    queryKey: ["words", "rows", "page", null, "all", ""],
-    queryFn: () => loadRows(services, null, { view: "all", query: undefined, limit: ALL_WORDS }),
+    queryKey: ["words", "rows", "page", null, "all"],
+    queryFn: () => loadRows(services, null, { view: "all", limit: ALL_WORDS }),
     gcTime: KEPT_MS,
     enabled: on,
   }).data;
