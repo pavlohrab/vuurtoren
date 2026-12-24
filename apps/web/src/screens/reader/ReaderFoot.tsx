@@ -14,7 +14,10 @@ function useAtBottom(book: boolean, place: number | undefined) {
     if (book) return;
     const read = (el: Element | null) => {
       if (!el?.classList.contains("scroll-flow")) return;
-      setAtBottom(el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
+      const scrolls = el.scrollHeight > el.clientHeight;
+      setAtBottom(
+        scrolls && el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+      );
     };
     const onScroll = (e: Event) => read(e.target as Element);
     read(document.querySelector(".scroll-flow"));
