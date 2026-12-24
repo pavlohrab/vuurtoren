@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 /**
- * The one page header (docs/dev/design-system.md, Page header): the title (the page's h1), one line on
- * what the page is for, and the actions on the right (at most one primary). Sub-pages pass a
- * `back` link that sits above the title. Every top-level screen uses it, Home included, so
- * edges and baselines line up.
+ * The older page header (docs/dev/design-system.md, Page header), still used by the lesson, its
+ * summary, the topic lesson and Practice with chosen words. The other screens use `PageHead` of
+ * `@app/ui`. It has the title (the page's h1), one line on what the page is for, and the actions
+ * on the right (at most one primary). Sub-pages pass a `back` link that sits above the title.
  */
 export function PageHeader({
   title,
