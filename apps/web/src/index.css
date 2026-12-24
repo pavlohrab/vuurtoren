@@ -1506,11 +1506,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-note {
   margin: 0;
 }
-.practice-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 
 /* A topic's Practice slot when its session would not reach five exercises: why, in one muted
    line (GrammarCommon PracticeNotReady). Its link, here and in an empty topic session's lede,

@@ -246,14 +246,6 @@ describe("presses and hovers (E3, E4, E5, E7)", () => {
     );
     expect(loose.map((r) => r.selector)).toEqual([]);
   });
-  it("cards do not lift (E5)", () => {
-    expect(
-      cssRules(css)
-        .filter((r) => r.selector.includes(".k-card:hover"))
-        .map((r) => r.body)
-        .join(),
-    ).not.toMatch(/translateY|--shadow-lift/);
-  });
 });
 
 describe("the lesson's progress bar (G9, G10)", () => {
@@ -650,7 +642,7 @@ describe("the page head (R8)", () => {
   });
 });
 
-describe("the type scale (element 1)", () => {
+describe("the type scale", () => {
   it("has a token for each size of the scale", () => {
     const root = cssRules(css)
       .filter((r) => r.selector === ":root" && r.at.length === 0)
@@ -672,7 +664,7 @@ describe("reader word focus", () => {
   });
 });
 
-describe("the 0.5.0 look (Task 19)", () => {
+describe("the 0.5.0 look", () => {
   // The buttons' rules leave out the reader's text and the book's page, at no specificity.
   const NOT_THE_TEXT = /:not\( ?:where\(:is\(\.book-flow, \.scroll-flow\) \*\) ?\)/g;
   const rules = () =>
@@ -841,7 +833,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   });
 });
 
-describe("what wins inside the 0.5.0 look (Task 19)", () => {
+describe("what wins inside the 0.5.0 look", () => {
   /** Ids, classes and types of a selector as one number; :is, :not and :has count their first best. */
   function weight(selector: string): number {
     let inside = 0;

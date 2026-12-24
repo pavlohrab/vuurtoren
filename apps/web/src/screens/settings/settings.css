@@ -498,20 +498,6 @@
 .sync-kind-title {
   font-weight: 500;
 }
-.sync-devices {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--hairline);
-}
-.sync-devices li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: 44px;
-  border-bottom: 1px solid var(--hairline);
-}
 .sync-problems summary {
   cursor: pointer;
   color: var(--ink-muted);
