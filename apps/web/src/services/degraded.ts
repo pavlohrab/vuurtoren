@@ -186,15 +186,13 @@ export const syncFailed = (
   stopped: SyncStatus["stopped"],
   error?: unknown,
   restoredOn?: "this phone" | "this computer",
-): string =>
-  stopped
-    ? // Only a server or a computer is joined with a pairing code.
-      restoredOn && stopped !== "otherData" && (kind === "server" || kind === "computer")
-      ? `You restored a backup, so ${restoredOn} has to be connected again. Open Settings → Your devices, press Stop syncing, then connect ${restoredOn} again with a new pairing code.`
-      : syncStopped(kind, stopped)
-    : unreachable(error)
-      ? syncUnreachable(kind)
-      : syncUnfinished(kind);
+): string => {
+  // Only a server or a computer is joined with a pairing code.
+  if (restoredOn && stopped !== "otherData" && (kind === "server" || kind === "computer"))
+    return `You restored a backup, so ${restoredOn} has to be connected again. Open Settings → Your devices, press Stop syncing, then connect ${restoredOn} again with a new pairing code.`;
+  if (stopped) return syncStopped(kind, stopped);
+  return unreachable(error) ? syncUnreachable(kind) : syncUnfinished(kind);
+};
 
 /**
  * Report a failed sync. A sync that stopped carries no detail: its reason would repeat the

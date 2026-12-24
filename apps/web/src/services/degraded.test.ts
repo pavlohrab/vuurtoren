@@ -208,6 +208,8 @@ describe("sync stopped after a restore", () => {
       expect(syncFailed("server", "refused", undefined, here)).toBe(said);
       expect(syncFailed("server", "loggedOut", undefined, here)).toBe(said);
       expect(syncFailed("computer", "refused", undefined, here)).toBe(said);
+      // A 403 stops nothing, and Your devices names the restore all the same.
+      expect(syncFailed("server", null, undefined, here)).toBe(said);
     },
   );
 
@@ -215,6 +217,6 @@ describe("sync stopped after a restore", () => {
     expect(syncFailed("webdav", "refused", undefined, "this computer")).toContain(
       "did not accept the username or password",
     );
-    expect(syncFailed("server", null, undefined, "this phone")).toContain("did not finish");
+    expect(syncFailed("server", null, undefined)).toContain("did not finish");
   });
 });

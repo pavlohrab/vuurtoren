@@ -1179,6 +1179,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     place: PlaceKind | null;
     /** Sync stopped by itself (`SyncStatus.stopped`). */
     stopped: SyncStatus["stopped"];
+    /** A restored backup is why the place turned this device away (`SyncStatus.restored`). */
+    restored?: true;
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
@@ -1189,7 +1191,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         saved.stopped === "loggedOut"
           ? new LoggedOutError()
           : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
-      return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
+      const restored = saved.restored === "refused" ? { restored: true as const } : {};
+      const idle = { ran: false, changed: false, applied: 0 };
+      return { ...idle, error, place, stopped: saved.stopped, ...restored };
     }
     // The place asked to wait: Try again gets the reason again and nothing is sent, unless the wait
     // lets a start go first.
@@ -1212,8 +1216,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      const stopped = read()?.stopped ?? null;
-      return { ran: true, changed: applied > 0, applied, error: e, place, stopped };
+      const after = read();
+      const stopped = after?.stopped ?? null;
+      const restored = after?.restored === "refused" ? { restored: true as const } : {};
+      return { ran: true, changed: applied > 0, applied, error: e, place, stopped, ...restored };
     }
   }
 

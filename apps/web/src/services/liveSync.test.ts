@@ -2482,7 +2482,7 @@ describe("what Your devices says about a sync that fails", () => {
       await phone.sync.services.syncNow().catch(() => undefined);
       return { at, status: await phone.sync.services.syncStatus() };
     };
-    return { phone, answer, again };
+    return { phone, answer, again, clock };
   };
   const lost = () => {
     throw new TypeError("offline");
@@ -2522,7 +2522,7 @@ describe("what Your devices says about a sync that fails", () => {
   });
 
   it("a restored backup is told once the server turns the device away, not before", async () => {
-    const { phone, answer, again } = await start();
+    const { phone, answer, again, clock } = await start();
     markRestored(phone.storage);
     expect((await phone.sync.services.syncStatus()).restored ?? false).toBe(false);
     answer.with = lost;
@@ -2530,6 +2530,9 @@ describe("what Your devices says about a sync that fails", () => {
     await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
     answer.with = forbidden;
     expect((await again()).status.restored).toBe(true);
+    // The line in the shell is told too, so that it can name the restore.
+    clock.t += 3_600_000;
+    expect((await phone.sync.auto("start")).restored).toBe(true);
     // Also while the server is out of reach after that.
     answer.with = lost;
     expect((await again()).status.restored).toBe(true);
