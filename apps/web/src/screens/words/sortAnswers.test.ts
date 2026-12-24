@@ -498,6 +498,25 @@ describe("Undo of answers", () => {
     expect(await rows(a)).toEqual(await rows(b));
   });
 
+  it("a merged word that was kept for learning there after the answer here stays so", async () => {
+    const a = await setup();
+    const b = await device("two");
+    const twice = cards([{ key: "wachtend", id: 61, position: 61, suspended: true }]);
+    await a.repo.append({ ...twice, origin: "vuurtoren" } as AppEvent);
+    await mergeTwice(a);
+    const word = await a.services.inspectWord("wachtend");
+    const saved = await saveAnswer(a.services, word, "learn", undefined);
+    await pass(a, b);
+    await NAP();
+    await b.services.learnNext(await b.services.inspectWord("wachtend"));
+    const there = (await b.repo.nativeCard("nl", word.anki.cardIds[0]!))!.card;
+    await NAP();
+    await takeBack(a.services, saved);
+    await pass(b, a);
+    await pass(a, b);
+    for (const d of [a, b]) expect((await d.repo.nativeCard("nl", there.id))!.card).toEqual(there);
+  });
+
   it("Learn it again on a device whose clock is ahead: the Undo here still works", async () => {
     const a = await setup();
     const ahead = await createRepository(await createNodeDriver(), {

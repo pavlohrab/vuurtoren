@@ -74,8 +74,9 @@ function changedLater(now: CardNow | null, was: CardWas, placed: boolean): boole
   if (!now) return false;
   if (now.schedule && (!was.schedule || now.schedule.lastReview > was.schedule.lastReview))
     return true;
-  // A merge changes the rest by itself.
-  if (now.merged) return false;
+  // A merge changes the rest by itself. It never puts a card further in front, so that is a later
+  // Keep learning.
+  if (now.merged) return (placed || !now.schedule) && now.position < Math.min(was.position, 0);
   // The setting holds a card by itself, which is no decision about the word.
   if (now.suspended !== was.suspended && !now.held) return true;
   if (!now.schedule && was.schedule) return true;
