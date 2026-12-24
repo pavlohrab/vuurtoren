@@ -124,6 +124,12 @@ label.aa-line {
   font-size: 14px;
   font-weight: 500;
 }
+/* On a computer A− and A+ are framed, like the choices beside them. */
+@media (min-width: 900px) {
+  .aa-size .aa-opt {
+    border: 1px solid var(--line-strong);
+  }
+}
 @media (hover: hover) {
   .aa-opt:hover:not(:disabled) {
     background: var(--surface-2);

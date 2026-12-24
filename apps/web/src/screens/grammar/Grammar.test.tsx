@@ -979,7 +979,8 @@ describe("Reader grammar", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Sentence" }));
     const grammar = (await screen.findByRole("heading", { name: "Grammar in this sentence" }))
       .parentElement!;
-    expect(await within(grammar).findByText(/«Vandaag» comes first/)).toBeInTheDocument();
+    // The note's Dutch stands in italics, so the sentence is in pieces.
+    await waitFor(() => expect(grammar).toHaveTextContent(/Vandaag comes first/));
     await userEvent.click(await screen.findByRole("button", { name: "Explain this sentence" }));
     expect(await screen.findByText(/a mock explanation/)).toBeInTheDocument();
     // The answer's grammar list arrives formatted: an item, not a "- " line.

@@ -42,8 +42,11 @@
   font-weight: 600;
   transform-origin: left center;
 }
-.k-card-word:is([data-state="Added"], [data-state="Known"], [data-state="Learning"]) {
+.k-card-word[data-state="Known"] {
   color: var(--known-ink);
+}
+.k-card-word[data-state="Learning"] {
+  color: var(--learn-ink);
 }
 
 .k-card-acts {

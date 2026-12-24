@@ -16,6 +16,7 @@ import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
 import { Markdown } from "./Markdown.js";
 import { useAIReady } from "./StoryForm.js";
+import { noteText } from "./wordcard/noteText.js";
 
 /**
  * The word sheet's Sentence tab: the grammar found in the sentence, and "Explain this sentence"
@@ -94,7 +95,7 @@ function SentenceChat({
   });
   const topic = (g: SentenceGrammar) => (
     <li key={g.id}>
-      <p>{g.note}</p>
+      <p>{noteText(g.note)}</p>
       <TopicActions
         id={g.id}
         title={g.title}

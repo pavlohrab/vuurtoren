@@ -10,6 +10,7 @@ import {
 import { type GrammarTopic, grammarTopic } from "@app/content";
 import { notesFor } from "../GrammarNotes.js";
 import { inline } from "../Markdown.js";
+import { noteText } from "../wordcard/noteText.js";
 import { hitsForTopic } from "./grammarMarks.js";
 import { TopicActions } from "./TopicActions.js";
 
@@ -79,7 +80,7 @@ export function WordGrammar({
 
   const row = (l: Line, cls = "") => (
     <li key={l.key} className={`word-grammar-line ${cls}`}>
-      <p>{l.text}</p>
+      <p>{noteText(l.text)}</p>
       {l.topic ? (
         <TopicActions
           id={l.topic.id}
