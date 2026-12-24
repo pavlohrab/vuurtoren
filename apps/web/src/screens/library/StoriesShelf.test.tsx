@@ -182,6 +182,40 @@ describe("Stories for you, the new look", () => {
     await waitFor(async () => expect(chosen(await stories())).toBe("A2"));
   });
 
+  it("a story finished before the app kept what you saw is Finished too", async () => {
+    show((s) => {
+      const list = s.listTexts.bind(s);
+      const shelf = s.storyShelf.bind(s);
+      s.storyShelf = async () =>
+        (await shelf()).map((c) => ({
+          ...c,
+          coverage: 0.1,
+          stretch: true,
+          textId: c.slug === "klaas-vaak" ? "t-old" : null,
+        }));
+      s.listTexts = async () => [
+        ...(await list()),
+        {
+          id: "t-old",
+          title: "Klaas Vaak",
+          lang: "nl",
+          sourceKind: "paste" as const,
+          createdAt: 0,
+          wordCount: 195,
+          analyzed: true,
+          lastSegment: 2,
+          legacySegment: 2,
+          coverage: 0.5,
+          newTypes: 0,
+          pages: 2,
+        },
+      ];
+    });
+    const li = (await klaas()).closest("li")!;
+    await waitFor(() => expect(li.querySelector(".lib-item-meta")!.textContent).toBe("Finished"));
+    expect(li.querySelector(".k-cover-band")).not.toBeNull();
+  });
+
   it("two fast taps open one text", async () => {
     let open!: ReturnType<typeof vi.fn<AppServices["openStory"]>>;
     show((s) => {

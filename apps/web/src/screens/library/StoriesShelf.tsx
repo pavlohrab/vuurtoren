@@ -210,7 +210,8 @@ function Story({
 }) {
   const read = useFinishedText(c.textId ?? "", c.textId !== null);
   const state = text ? readingState(text) : null;
-  const finished = read !== undefined;
+  // A text read to its end before the app kept what was seen has no time of its finish.
+  const finished = read !== undefined || (state?.kind === "done" && text?.finishedAt === undefined);
   const item = useRef<HTMLLIElement>(null);
   const band = useBand(item, c.textId ?? "", read?.at, moves);
   const reading = state?.kind === "reading" ? state : null;
