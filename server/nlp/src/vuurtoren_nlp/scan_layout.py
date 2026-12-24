@@ -1,9 +1,10 @@
 """Reading order, furniture, paragraphs and headings of a scanned page, from the word boxes.
 
 The rules, their constants and their order were measured on nine reference pages
-(``tests/test_scan_regression.py``). Rule names B1-B8 are used in the comments below. Every size is measured in
-line heights (``h``) or character widths (``cw``), so the rules do not depend on the photo's
-resolution. Boxes are in pixels: the phone's page fractions times the page size.
+(``tests/test_scan_regression.py``). Rule names B1-B8 are used in the comments below. Every
+size is measured in line heights (``h``) or character widths (``cw``), so the rules do not
+depend on the photo's resolution. Boxes are in pixels: the phone's page fractions times the
+page size.
 
 With the layout detector's regions (``ScanPage.regions``) the detector decides inside its
 regions which lines are headings, page furniture or captions (:func:`layout_page`); outside

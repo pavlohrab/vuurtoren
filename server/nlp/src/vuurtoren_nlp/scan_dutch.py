@@ -2,8 +2,9 @@
 
 The rules, their constants and their order were measured on nine reference pages
 (``tests/test_scan_regression.py``). Rule names G1-G3 (the gate) and A1-A9 (the repairs) are
-used in the comments below. A repair is made without asking only when the gate says the result is a Dutch word
-and the original is not; everything else goes to the check screen as a suggestion.
+used in the comments below. A repair is made without asking only when the gate says the result
+is a Dutch word and the original is not; everything else goes to the check screen as a
+suggestion.
 
 The gate is the server's own word knowledge: the Kaikki dictionary (``lexicon``, through
 :func:`_in_dictionary`), wordfreq (``freq.zipf``) and simplemma.
