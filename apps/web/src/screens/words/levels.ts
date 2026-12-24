@@ -3,7 +3,13 @@
  * (`content/starter/nl-5000.json`; ranks 1–500 are level 1), looked up by lemma key, so it works
  * whether or not the starter decks exist. Words outside the list are "Other words".
  */
-import { type StarterWord, starterKey, starterLevelName, starterLevelOfRank } from "@app/anki";
+import {
+  type StarterWord,
+  starterBand,
+  starterKey,
+  starterLevelName,
+  starterLevelOfRank,
+} from "@app/anki";
 import { type WordRungRow, type WordState, splitMeaningKey } from "@app/core";
 
 /** Ranks and levels of the starter list, by key. */
@@ -32,6 +38,16 @@ export function starterIndex(words: readonly StarterWord[]): StarterIndex {
     } else levels.set(level, { level, from: w.rank, to: w.rank, size: 1 });
   }
   return { rank, levels: [...levels.values()].sort((a, b) => a.level - b.level) };
+}
+
+const num = new Intl.NumberFormat("en");
+
+/** "A2 1,001 to 1,500": the name of a level on Words. */
+export function bandName(index: StarterIndex | undefined, level: number): string {
+  const at = index?.levels.find((l) => l.level === level);
+  return at
+    ? `${starterBand(level)} ${num.format(at.from)} to ${num.format(at.to)}`
+    : starterBand(level);
 }
 
 /** The level of a word, or null when it is not a starter word. */

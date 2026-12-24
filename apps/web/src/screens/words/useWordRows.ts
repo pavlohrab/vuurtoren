@@ -1,7 +1,7 @@
 /** The rows of the list: read whole, narrowed to the view, and in the order they are shown. */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { WordState } from "@app/core";
+import { type WordState, isMeaningKey } from "@app/core";
 import { useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import {
@@ -12,27 +12,51 @@ import {
   parseLevel,
 } from "./levels.js";
 import type { WordsSearch } from "./Words.js";
-import { ALL_WORDS, loadStarterIndex, useCredited, useLevelProgress } from "./WordsRoom.js";
+import {
+  ALL_WORDS,
+  loadStarterIndex,
+  useCredited,
+  useKnownWords,
+  useLevelProgress,
+} from "./WordsRoom.js";
 import {
   type WordRow,
   type WordsView,
+  groupMeanings,
   inView,
   loadRows,
   parseSource,
   parseView,
 } from "./wordsList.js";
 
-/** The state that the counts of levels go by (`byCredit`): known is known by its rung. */
-function byRung(rows: readonly WordRow[], credited: ReadonlySet<string> | undefined): WordRow[] {
+/**
+ * The state that the counts of levels go by: known is known by its rung. A word counts once, so
+ * one known meaning makes its word known.
+ */
+function byRung(
+  rows: readonly WordRow[],
+  credited: ReadonlySet<string> | undefined,
+  words: ReadonlySet<string> | undefined,
+): WordRow[] {
   return rows.map((r) => {
-    if (!credited || r.state === "ignored") return r;
-    const state: WordState = credited.has(r.key)
+    if (!credited || !words || r.state === "ignored") return r;
+    const state: WordState = (isMeaningKey(r.key) ? credited : words).has(r.key)
       ? "known"
       : r.state === "known"
         ? "learning"
         : r.state;
     return state === r.state ? r : { ...r, state };
   });
+}
+
+/** The rows, and a row for each known word that has none of its own: the levels count it. */
+function withKnown(rows: WordRow[], words: ReadonlySet<string>, query = ""): WordRow[] {
+  const listed = new Set(rows.map((r) => r.key));
+  const q = query.toLowerCase();
+  const added = [...words]
+    .filter((key) => !listed.has(key) && key.toLowerCase().startsWith(q))
+    .map((key): WordRow => ({ key, lemma: key, state: "known", pKnown: null, decks: [] }));
+  return added.length ? groupMeanings([...rows, ...added]) : rows;
 }
 
 const EMPTY: WordRow[] = [];
@@ -89,6 +113,7 @@ export function useWordRows(params: WordsSearch): WordRows {
     staleTime: 30_000,
   }).data;
   const credited = useCredited();
+  const knownWords = useKnownWords();
   const progress = useLevelProgress().data;
 
   const level = parseLevel(params.level, index);
@@ -100,13 +125,15 @@ export function useWordRows(params: WordsSearch): WordRows {
   const grouped = wanted && view !== "due" && !!index;
   const rows = useMemo(() => {
     if (!read.data) return EMPTY;
-    let out = byRung(read.data, credited.data).filter(
+    const every = own === "all" && !params.source && (view === "all" || view === "known");
+    const all = every && knownWords ? withKnown(read.data, knownWords, q) : read.data;
+    let out = byRung(all, credited.data, knownWords).filter(
       (r) => inView(view, r) || (own === view && view !== "all"),
     );
     if (index && level !== null) out = inLevel(out, index, level);
     if (index && grouped) out = groupByLevel(out, index).flatMap((g) => g.rows);
     return out;
-  }, [read.data, credited.data, view, own, index, level, grouped]);
+  }, [read.data, credited.data, knownWords, view, own, params.source, q, index, level, grouped]);
 
   return {
     view,

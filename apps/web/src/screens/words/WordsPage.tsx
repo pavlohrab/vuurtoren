@@ -12,7 +12,7 @@ import { useStoppedSync } from "../../shell/DegradedIndicator.js";
 import { useHadNoList } from "../today/useHadNoList.js";
 import { currentLevel } from "./levels.js";
 import { WordFilters } from "./WordFilters.js";
-import { CheckLevel, WordLevels } from "./WordLevels.js";
+import { CheckLevel, WordLevels, WordTexts } from "./WordLevels.js";
 import { WordList } from "./WordList.js";
 import { WordMenu } from "./WordMenu.js";
 import { useToSort } from "./wordPiles.js";
@@ -122,6 +122,7 @@ export function WordsPage() {
           onRows={setRows}
         />
         <WordLevels {...parts} as="folds" />
+        <WordTexts {...parts} as="folds" />
         {selected ? (
           <WordSelection rows={rows} selected={selected} onDone={() => setSelected(null)} />
         ) : null}

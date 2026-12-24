@@ -5,13 +5,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MoreHorizontal, X } from "lucide-react";
-import { starterBand } from "@app/anki";
 import { Button, DropdownMenu, type DropdownMenuEntry } from "@app/ui";
 import { readPracticeAgain } from "../../lastPractice.js";
 import { useServices } from "../../services/context.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { writeLocalJSON } from "../../storage/local.js";
-import { type StarterIndex, parseLevel } from "./levels.js";
+import { bandName, parseLevel } from "./levels.js";
 import { loadStarterIndex } from "./WordsRoom.js";
 import {
   COLUMNS_KEY,
@@ -26,13 +25,6 @@ import { WordSuggestions } from "./WordSuggestions.js";
 const num = new Intl.NumberFormat("en");
 /** Practice takes at most this many of the list's words. */
 const PRACTICE_MAX = 30;
-
-const bandName = (index: StarterIndex | undefined, level: number) => {
-  const at = index?.levels.find((l) => l.level === level);
-  return at
-    ? `${starterBand(level)} ${num.format(at.from)} to ${num.format(at.to)}`
-    : starterBand(level);
-};
 
 export function WordMenu({
   params,

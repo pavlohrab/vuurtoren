@@ -231,3 +231,29 @@ test("a phone: chosen words stay chosen through scrolling and a filter", async (
   await page.getByRole("button", { name: "Learning", exact: true }).click();
   await expect(choosing(page).getByRole("status")).toHaveText("2 words to add");
 });
+
+test("a band filters, its number is the Known of the list, a second tap clears", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(OWN_CARDS);
+  const fold = page.getByRole("button", { name: /^Levels [\d,]+ known in 10 bands$/ });
+  await fold.focus({ timeout: 30000 });
+  await page.keyboard.press("Enter");
+  const band = page.getByRole("button", { name: /^A1 1 to 500 / });
+  expect((await band.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  const known = /(\d+) of 500$/.exec((await band.textContent())!)![1]!;
+  await band.click();
+  await expect(page).toHaveURL(/level=/);
+  await expect(page.getByText("Level: A1 1 to 500")).toBeVisible();
+  // The chip stands over the list, and a reload keeps both.
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Known" }).click();
+  await page.reload();
+  await expect(band).toHaveAttribute("aria-pressed", "true", { timeout: 30000 });
+  await expect(
+    page.getByRole("list", { name: "Known" }).getByRole("listitem").nth(1),
+  ).toBeVisible();
+  await expect(page.locator(".wl-row").first()).toHaveAttribute("aria-setsize", known);
+  await band.click();
+  await expect(page).not.toHaveURL(/level=/);
+});
