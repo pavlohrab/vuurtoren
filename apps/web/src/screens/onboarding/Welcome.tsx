@@ -56,7 +56,7 @@ import {
   storyToStart,
   writeStartLevel,
 } from "../../services/stories.js";
-import { startTour } from "../../shell/Tour.js";
+import { waitForTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import { ONBOARDING_DRAFT } from "./unfinished.js";
@@ -451,8 +451,8 @@ export function Welcome() {
     },
     onSettled: async (textId) => {
       finish();
-      // A short walkthrough of the app follows, once.
-      startTour();
+      // A short tour of the reader follows, once, when a text is open.
+      waitForTour();
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["stories"] }),
         qc.invalidateQueries({ queryKey: ["texts"] }),

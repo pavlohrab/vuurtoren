@@ -1,5 +1,6 @@
 /**
- * The tour of the reader: five short steps, each lighting up one thing with one line. Tap a word,
+ * The tour of the reader: five short steps, each lighting up one thing with one line. After the
+ * first visit it waits (`waitForTour`) until a text is open and ready. Tap a word,
  * its card, the sentence and its grammar, Aa and the reading modes, in the text on screen. It
  * changes nothing the person chose, and ends where they were with the card closed. Steps you can
  * do yourself say "Try it" and go on when you tap. Skippable at every step, and started again
@@ -18,6 +19,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type SyntheticEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -25,14 +27,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@app/ui";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
 import { pickContinue } from "../textPages.js";
-import { useBackClose } from "./backStack.js";
+import { useBackClose, usePageFree } from "./backStack.js";
 import { useShell } from "./ShellContext.js";
 import { asTourTap } from "./tourTap.js";
 
@@ -122,6 +124,14 @@ const STEPS: Step[] = [
 const EDGE = 16;
 const PAD = 6;
 
+/** A text on screen (not its word list or another page under it). */
+const READER = /^\/read\/[^/]+$/;
+
+/** After the first visit: the tour starts with the next text that is open, unless seen before. */
+export function waitForTour(): void {
+  if (readLocal(STATE) !== "done") writeLocal(STATE, "pending");
+}
+
 /** Show the tour now. */
 export function startTour(): void {
   writeLocal(STATE, "pending");
@@ -196,7 +206,10 @@ export function Tour() {
   const entered = useRef(-1);
   // The reader steps open a story once per start of the tour (then wait for it to load).
   const opening = useRef<"no" | "busy" | "done">("no");
-  const [on, setOn] = useState(() => readLocal(STATE) === "pending");
+  const [on, setOn] = useState(false);
+  const inReader = useRouterState({ select: (state) => READER.test(state.location.pathname) });
+  // Waiting: it starts once a text is on screen with nothing over it.
+  const free = usePageFree(!on && inReader && readLocal(STATE) === "pending");
   const [at, setAt] = useState(0);
   // The target's box, with the step it belongs to (a new step waits for its own target).
   const [spot, setSpot] = useState<{ at: number; rect: DOMRect } | null>(null);
@@ -207,17 +220,25 @@ export function Tour() {
   const cardRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ safe: DOMRect; card: number } | null>(null);
 
-  useEffect(() => {
-    const start = () => {
-      opening.current = "no";
-      story.current = null;
-      entered.current = -1;
-      setAt(0);
-      setOn(true);
-    };
-    window.addEventListener(START, start);
-    return () => window.removeEventListener(START, start);
+  const begin = useCallback(() => {
+    opening.current = "no";
+    story.current = null;
+    entered.current = -1;
+    setSpot(null);
+    setAt(0);
+    setOn(true);
   }, []);
+  useEffect(() => {
+    window.addEventListener(START, begin);
+    return () => window.removeEventListener(START, begin);
+  }, [begin]);
+  useEffect(() => {
+    if (!free) return;
+    const timer = window.setInterval(() => {
+      if (document.querySelector(".k-reader .k-tok")) begin();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [free, begin]);
 
   const end = () => {
     writeLocal(STATE, "done");

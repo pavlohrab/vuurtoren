@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
-import { NEW_CONTENT_WORD, startTour, visible } from "./Tour.js";
+import { NEW_CONTENT_WORD, startTour, visible, waitForTour } from "./Tour.js";
 
 // jsdom has no layout: every element gets a small box, so the tour finds its targets.
 beforeEach(() => {
@@ -233,6 +233,50 @@ describe("the walkthrough", () => {
     // The learner's own tap afterwards still records.
     await user.click(document.querySelector<HTMLElement>('.k-reader .k-tok[data-i="1"]')!);
     await waitFor(() => expect(recorded).toHaveBeenCalledTimes(1));
+  }, 30_000);
+});
+
+describe("the tour after the first visit", () => {
+  const app = async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    const id = (await services.listTexts())[0]!.id;
+    const open = () => act(() => history.push(`/read/${id}`));
+    return { history, open };
+  };
+  const later = () => act(() => new Promise<void>((r) => setTimeout(r, 1200)));
+
+  it("waits on Today, and starts in the first text that is opened", async () => {
+    const { history, open } = await app();
+    act(() => waitForTour());
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/");
+    open();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 30_000);
+
+  it("starts after the app was closed; a stored old tour does not cover Today", async () => {
+    localStorage.setItem("vuurtoren.tour", "pending");
+    const { history, open } = await app();
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/");
+    open();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 30_000);
+
+  it("is not shown again to a person who saw or skipped it", async () => {
+    localStorage.setItem("vuurtoren.tour", "done");
+    const { open } = await app();
+    act(() => waitForTour());
+    open();
+    await screen.findByRole("button", { name: "Reading settings" }, { timeout: 20000 });
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 30_000);
 });
 
