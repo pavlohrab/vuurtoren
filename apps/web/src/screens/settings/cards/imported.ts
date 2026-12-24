@@ -13,10 +13,9 @@ export function summaryText(s: ImportSummary): string {
     total: s.cards,
     added,
     already,
-    // The summary does not say what Anki added to cards that were here.
-    reviews: 0,
-    suspended: 0,
-    resumed: 0,
+    reviews: s.newReviews ?? 0,
+    suspended: s.onHold ?? 0,
+    resumed: s.back ?? 0,
     merged: s.merged ?? 0,
     dueEachDay: dueEachDay(s.dueADay),
     backup: s.backup ?? null,

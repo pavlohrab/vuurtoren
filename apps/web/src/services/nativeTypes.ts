@@ -93,6 +93,12 @@ export interface ImportSummary {
   skippedMedia: number;
   /** Cards of the file this collection already had (they stay as they were). */
   alreadyHad?: number;
+  /** Reviews from Anki that were new, for cards that were here. */
+  newReviews?: number;
+  /** Cards that were here and are on hold now, because Anki suspended them. */
+  onHold?: number;
+  /** Cards that came back, because Anki no longer suspends them. */
+  back?: number;
   /** Words that were held twice or more, and are one card now. */
   merged?: number;
   /** The file saved before words were joined, for this result to name. */
