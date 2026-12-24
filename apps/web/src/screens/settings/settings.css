@@ -263,8 +263,6 @@
 /* Advanced > Server status: one hairline row per check, a dot for its state. */
 .server-status {
   margin-top: var(--s-4);
-  padding-top: var(--s-5);
-  border-top: 1px solid var(--hairline);
 }
 .server-status h3 {
   font-size: 15px;
@@ -277,8 +275,7 @@
   margin-top: var(--s-3);
 }
 .server-status-list {
-  margin: var(--s-3) 0 0;
-  border-top: 1px solid var(--hairline);
+  margin: var(--s-2) 0 0;
 }
 .server-status-row {
   display: grid;
@@ -847,4 +844,11 @@
 /* The tick stays beside its text on a phone. */
 .part-row-body label.row {
   flex-wrap: nowrap;
+}
+
+/* The fold's own line stands above the first folded row. */
+.server-status .k-disclosure-body,
+.server-status .k-disclosure-body > .server-status-list {
+  margin-top: 0;
+  padding-top: 0;
 }
