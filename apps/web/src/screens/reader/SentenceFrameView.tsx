@@ -3,7 +3,8 @@
  * its own row under it and folded to […] where it sits. Each
  * part has a small label (first · verb · middle · verb end, or introducer · middle · verbs); the
  * two parts of a split verb are in the accent colour. Tap a row's label, a part or a word: one
- * line says why it's there. "Word types" puts the kind under every word.
+ * line says why it's there. "Word types" puts the kind under every word. A row is always one line:
+ * a long sentence scrolls sideways, all its rows together.
  */
 import {
   type Clause,
@@ -16,7 +17,15 @@ import {
   wordRole,
 } from "@app/core";
 import type { AnalyzedToken } from "@app/core";
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { type PairColor, type PickHandlers, tapNearest } from "../wordcard/pairMarks.js";
 
@@ -123,9 +132,10 @@ export function SentenceFrameView({
   const [under, setUnder] = useState<Map<number, number>>(new Map());
   useLayoutEffect(() => {
     const box = rowsRef.current;
-    if (!box) return;
+    if (!box || !clauses.some((c) => c.about != null)) return;
     const measure = () => {
-      const left = box.getBoundingClientRect().left;
+      const left =
+        box.getBoundingClientRect().left + (parseFloat(getComputedStyle(box).paddingLeft) || 0);
       const next = new Map<number, number>();
       clauses.forEach((c, k) => {
         if (c.about == null) return;
@@ -137,10 +147,12 @@ export function SentenceFrameView({
       );
     };
     measure();
+    // The words, not the rows: those keep their width when the font or the text size changes.
     const ro = new ResizeObserver(measure);
-    ro.observe(box);
+    for (const part of box.querySelectorAll(".sframe-part")) ro.observe(part);
     return () => ro.disconnect();
-  }, [clauses, types]);
+    // Again once a row has moved: a clause under a word of that row moves with it.
+  }, [clauses, types, under]);
   const word = (i: number) => {
     const t = tokens[i]!;
     return text.slice(t.start, t.end);
@@ -217,11 +229,13 @@ export function SentenceFrameView({
     return (
       <Structure types={types} setTypes={setTypes}>
         <p className="sframe-none">No verb: a short phrase.</p>
-        <div className="sframe-line" lang="nl" onClick={tapNearest}>
-          <span className="sframe-part">
-            <span className="sframe-words">{words.map(wordButton)}</span>
-          </span>
-        </div>
+        <Sideways>
+          <div className="sframe-line" lang="nl" onClick={tapNearest}>
+            <span className="sframe-part">
+              <span className="sframe-words">{words.map(wordButton)}</span>
+            </span>
+          </div>
+        </Sideways>
         <Why said={focus?.kind === "word" ? why(focus) : null} />
         {doubtful ? <Doubt /> : null}
       </Structure>
@@ -230,7 +244,7 @@ export function SentenceFrameView({
 
   return (
     <Structure types={types} setTypes={setTypes}>
-      <div className="sframe-rows" ref={rowsRef}>
+      <Sideways ref={rowsRef}>
         {order.map(({ k, depth }) => {
           const c = clauses[k]!;
           const about = c.about == null ? null : word(c.about);
@@ -244,7 +258,7 @@ export function SentenceFrameView({
               data-kind={c.kind}
               style={
                 x !== undefined
-                  ? { marginInlineStart: `min(${x}px, 30%)` }
+                  ? { marginInlineStart: `${x}px` }
                   : depth
                     ? { marginInlineStart: `${Math.min(depth, 3) * 16}px` }
                     : undefined
@@ -308,10 +322,44 @@ export function SentenceFrameView({
             </div>
           );
         })}
-      </div>
+      </Sideways>
       <Why said={focus ? why(focus) : null} />
       {doubtful ? <Doubt /> : null}
     </Structure>
+  );
+}
+
+/** The rows, on one line each. Longer than the card they scroll together, and fade where more is. */
+function Sideways({
+  ref,
+  children,
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const mark = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = el.scrollWidth - el.clientWidth;
+    el.toggleAttribute("data-scrolls", left > 1);
+    el.toggleAttribute("data-before", left > 1 && el.scrollLeft > 1);
+    el.toggleAttribute("data-after", left > 1 && el.scrollLeft < left - 1);
+  };
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    mark();
+    const ro = new ResizeObserver(mark);
+    for (const x of [el, ...el.children]) ro.observe(x);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="sframe-scroll" onScroll={mark}>
+      <div ref={ref} className="sframe-rows">
+        {children}
+      </div>
+    </div>
   );
 }
 
