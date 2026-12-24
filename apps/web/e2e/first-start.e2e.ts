@@ -126,6 +126,37 @@ test("a tap on the loading screen does nothing to the intro under it", async ({ 
   await expect(question(page)).toBeVisible();
 });
 
+test("Tab and a screen reader: nothing under the loading screen, then the title once", async ({
+  page,
+}) => {
+  await asPerson(page);
+  // The intro's letters never come, so the loading screen stands for its whole wait.
+  await page.addInitScript(() => {
+    document.fonts.load = () => new Promise(() => {});
+  });
+  const cdp = await page.context().newCDPSession(page);
+  /** The names that a screen reader is given. */
+  const said = async () => {
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    return nodes.filter((n) => !n.ignored).map((n) => String(n.name?.value ?? ""));
+  };
+  const inIntro = () => page.evaluate(() => !!document.activeElement?.closest(".intro"));
+  const titles = async () => (await said()).filter((n) => n === "Vuurtoren, lighthouse").length;
+  await page.goto("/");
+  await expect(page.locator(".intro")).toBeAttached({ timeout: 40_000 });
+  await page.keyboard.press("Tab");
+  expect(await inIntro()).toBe(false);
+  const under = await said();
+  expect(under).toContain("Vuurtoren is loading");
+  expect(under.join("|")).not.toMatch(/First start|Vuurtoren, lighthouse|Skip the story/);
+  await expect(page.locator("#boot")).toBeAttached({ timeout: 1 });
+  await expect(page.locator("#boot")).toHaveCount(0);
+  await expect(intro(page)).toBeFocused();
+  expect(await titles()).toBe(1);
+  await page.keyboard.press("Tab");
+  expect(await inIntro()).toBe(true);
+});
+
 test.describe("while the start waits for the intro", () => {
   test.use({ serviceWorkers: "block" });
 
