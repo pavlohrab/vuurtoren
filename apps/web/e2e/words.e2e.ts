@@ -64,6 +64,18 @@ for (const [width, height, n] of [
 test("the list keeps its place when the window's width goes over a border", async ({ page }) => {
   await open(page, MANY);
   await scrollTo(page, 50_000);
+  // A word on one line starts at the top edge. A tall row of which 5 px show gets a shorter meaning
+  // at another width: then its own top moves while the rows after it keep their places.
+  await page.evaluate(() => {
+    const el = document.getElementById("content")!;
+    const top = el.getBoundingClientRect().top;
+    const rows = [...document.querySelectorAll<HTMLElement>(".wl-row")].map((r) =>
+      r.getBoundingClientRect(),
+    );
+    const line = Math.min(...rows.map((r) => r.height));
+    el.scrollTop += rows.find((r) => r.top >= top && r.height <= line + 1)!.top - top;
+  });
+  await frames(page);
   // The word at the top edge, also when only a part of it shows.
   const top = () =>
     page.evaluate(() => {
