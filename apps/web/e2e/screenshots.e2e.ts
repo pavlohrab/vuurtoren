@@ -67,7 +67,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Courses");
-      await page.getByRole("link", { name: "Continue" }).click();
+      await page.getByRole("link", { name: /^Continue with/ }).click();
       await page.getByRole("tab", { name: /^Exercises/ }).click();
       await expect(page.getByText("Exercise 1").first()).toBeVisible();
     },

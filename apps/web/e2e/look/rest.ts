@@ -101,7 +101,7 @@ export const SCREENS: Screen[] = [
     id: "course",
     open: async (page, phone) => {
       await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "Nederlands voor beginners" }).click();
+      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
       await h1(page, "Nederlands voor beginners");
     },
   },
@@ -109,7 +109,7 @@ export const SCREENS: Screen[] = [
     id: "course-unit",
     open: async (page, phone) => {
       await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "Nederlands voor beginners" }).click();
+      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
       await page
         .getByRole("link", { name: /^Thema 1 Kennismaken/ })
         .first()
@@ -121,8 +121,9 @@ export const SCREENS: Screen[] = [
     id: "course-edit",
     open: async (page, phone) => {
       await nav(page, phone, "Courses");
-      await page.getByRole("link", { name: "Nederlands voor beginners" }).click();
-      await page.getByRole("link", { name: "Edit outline" }).click();
+      await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
+      await page.getByRole("button", { name: "Menu of Nederlands voor beginners" }).click();
+      await page.getByRole("menuitem", { name: "Edit outline" }).click();
       await expect(page).toHaveURL(/\/edit$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     },
