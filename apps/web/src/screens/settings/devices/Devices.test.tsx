@@ -1543,3 +1543,30 @@ describe("Settings → Your devices: a failed try and a browser's Back", { timeo
     await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
   });
 });
+
+describe(
+  "Your devices: a row that leads to a page has the small angle",
+  { timeout: 20_000 },
+  () => {
+    const sign = async (name: RegExp) =>
+      (await screen.findByRole("button", { name })).querySelector("svg.k-row-go")?.classList;
+
+    it("Connect with a pairing code", async () => {
+      setup({ syncStatus: async () => ({ ...OFF, scan: true }) });
+      expect(await sign(/^Connect with a pairing code/)).toContain("lucide-chevron-right");
+    });
+
+    it("Start and Join", async () => {
+      setup({ syncStatus: async () => ({ ...OFF, paired: "https://vuurtoren.example.org" }) });
+      expect(await sign(/^Start syncing from this device/)).toContain("lucide-chevron-right");
+      expect(await sign(/^Join your synced data/)).toContain("lucide-chevron-right");
+    });
+
+    it("Passphrase and recovery key", async () => {
+      setup({
+        syncStatus: async () => ({ ...OFF, place: { kind: "server", label: "Your server" } }),
+      });
+      expect(await sign(/^Passphrase and recovery key/)).toContain("lucide-chevron-right");
+    });
+  },
+);

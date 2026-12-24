@@ -209,6 +209,7 @@ export function DevicesPage({
                     label="Passphrase and recovery key"
                     line="Change your passphrase or make a new recovery key."
                     disabled={away}
+                    go="angle"
                     onOpen={() => open("secrets")}
                   />
                 </li>
@@ -236,6 +237,7 @@ export function DevicesPage({
                     <RowLink
                       label="Start syncing from this device"
                       line="Start with the data on this device. You choose a passphrase and get a recovery key."
+                      go="angle"
                       onOpen={() => open("start")}
                     />
                   </li>
@@ -243,6 +245,7 @@ export function DevicesPage({
                     <RowLink
                       label="Join your synced data"
                       line="Get the data you synced before. You need its passphrase or recovery key."
+                      go="angle"
                       onOpen={() => open("join")}
                     />
                   </li>
@@ -256,6 +259,7 @@ export function DevicesPage({
                   <RowLink
                     label="Connect with a pairing code"
                     line="Scan the QR code on your computer or on your server's page."
+                    go="angle"
                     onOpen={() => open("pair")}
                   />
                 </li>
