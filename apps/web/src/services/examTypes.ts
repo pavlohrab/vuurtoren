@@ -15,6 +15,8 @@ export interface ExamAttemptInput {
   total: number;
   passMark: number;
   durationMs: number;
+  /** When it was handed in, for one that is recorded later. Now, when left out. */
+  at?: number;
   missed?: string[];
   words?: string[];
 }

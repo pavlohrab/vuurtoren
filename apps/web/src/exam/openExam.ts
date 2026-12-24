@@ -5,7 +5,7 @@
  */
 import { type ExamPart, type McGroup, groupQuestions, mcGroups } from "@app/content";
 import type { ExamAttemptInput, ExamServices } from "../services/examTypes.js";
-import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+import { readLocal, readLocalJSON, writeLocalJSON } from "../storage/local.js";
 
 /** The parts with choices, which have a clock and can be left. */
 export type McPart = Extract<ExamPart, "lezen" | "luisteren" | "knm">;
@@ -86,7 +86,13 @@ export function readOpenExam(part: string, setId: string): OpenExam | null {
 /** Keeps `e` for the window `by`. A full or blocked storage drops it, and the exam goes on. */
 export function saveOpenExam(e: OpenExam, by: string): void {
   const stored: Stored = { ...e, print: printOf(groupsOf(e.part, e.setId)), by };
-  writeLocalJSON(keyOf(e.part, e.setId), stored);
+  const key = keyOf(e.part, e.setId);
+  writeLocalJSON(key, stored);
+  // Full: the older one gives its room, and never stays with its older time.
+  if (readLocal(key) !== JSON.stringify(stored)) {
+    writeLocalJSON(key, null);
+    writeLocalJSON(key, stored);
+  }
 }
 
 export function clearOpenExam(part: string, setId: string): void {
@@ -129,7 +135,7 @@ function handedIn(): HandedIn[] {
   for (const e of Array.isArray(kept) ? (kept as unknown[]) : []) {
     if (!isObject(e) || typeof e.seed !== "string") continue;
     const a = e.attempt as ExamAttemptInput | null;
-    const whole = isObject(a) && typeof a.setId === "string" && isCount(a.correct);
+    const whole = isObject(a) && typeof a.setId === "string" && isCount(a.correct) && isCount(a.at);
     all.set(e.seed, { seed: e.seed, attempt: whole ? a : null });
   }
   for (const { seed, attempt } of own.values()) {
@@ -167,8 +173,9 @@ async function recordAll(services: Attempts): Promise<void> {
           b.part === a.part &&
           b.mode === a.mode &&
           b.setId === a.setId &&
-          b.durationMs === a.durationMs &&
-          b.correct === a.correct,
+          b.at === a.at &&
+          b.correct === a.correct &&
+          Math.round(b.durationMs) === Math.round(a.durationMs),
       );
     if (mine) mine.sent = true;
     if (!there) await services.recordExamAttempt(a);

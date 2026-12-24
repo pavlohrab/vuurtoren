@@ -202,7 +202,9 @@ function Round({
       correct: s.correct,
       total: s.total,
       passMark: s.passMark,
-      durationMs: clock.elapsed,
+      // The time can run out while the device sleeps.
+      durationMs: exam && timed ? Math.min(clock.elapsed, limitMs) : clock.elapsed,
+      at: Date.now(),
       missed: s.wrong,
       words: missedVocab(groups, s.wrong).map((w) => normalizeKey(w.lemma)),
     };

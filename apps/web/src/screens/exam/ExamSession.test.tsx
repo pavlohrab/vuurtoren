@@ -76,6 +76,7 @@ describe("a mock exam", () => {
       durationMs: expect.any(Number) as number,
       missed: all.filter((id) => id !== q!.id),
       words: expect.arrayContaining(["aanvragen"]) as string[],
+      at: expect.any(Number) as number,
     });
     expect(got.durationMs).toBeGreaterThanOrEqual(90_000);
     expect(got.durationMs).toBeLessThan(100_000);
@@ -248,6 +249,28 @@ describe("leaving a mock exam", () => {
     reopen("/exam/lezen");
     await screen.findByRole("heading", { name: "Sets" });
     expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it("an attempt recorded at a later visit keeps the day it was handed in", async () => {
+    const { user } = open(EXAM, { recordExamAttempt: () => Promise.reject(new Error("full")) });
+    await screen.findByRole("timer");
+    const day = Date.now();
+    await user.click(handIn());
+    await screen.findByText("Could not save your result");
+    cleanup();
+    vi.setSystemTime(day + 3 * 86_400_000);
+    const { services, record } = open("/exam/lezen");
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    const last = (await services.examAttempts()).at(-1)!;
+    expect(last.at - day).toBeLessThan(60_000);
+  });
+
+  it("a device that slept past the end records no more than the exam's time", async () => {
+    const { record } = open(EXAM);
+    await screen.findByRole("timer");
+    tick(LIMIT + 8 * 3_600_000);
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    expect(record.mock.calls[0]![0].durationMs).toBe(LIMIT);
   });
 
   it("without the timer: no limit, no warning, and the attempt has its time", async () => {
@@ -511,6 +534,34 @@ describe("Spreken keeps nothing after leaving", () => {
     await act(async () => allow());
     expect(stopped).toHaveBeenCalled();
     expect(made).not.toHaveBeenCalled();
+  });
+
+  it("Start pressed twice opens one microphone", async () => {
+    let allow = () => {};
+    mic(new Promise<void>((r) => (allow = r)));
+    const ask = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+    const { user } = open("/exam/spreken?mode=exam&set=1");
+    await startAnswer(user);
+    await startAnswer(user);
+    await act(async () => allow());
+    await screen.findByText("Recording…");
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("a recorder that can't start closes the microphone", async () => {
+    const { stopped } = mic();
+    vi.stubGlobal(
+      "MediaRecorder",
+      class {
+        constructor() {
+          throw new Error("no recorder");
+        }
+      },
+    );
+    const { user } = open("/exam/spreken?mode=exam&set=1");
+    await startAnswer(user);
+    await screen.findByText("Speak now");
+    expect(stopped).toHaveBeenCalled();
   });
 
   it("a recorded answer is released", async () => {

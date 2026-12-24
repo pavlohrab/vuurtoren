@@ -39,6 +39,7 @@ const attempt = (patch: Partial<ExamAttemptInput> = {}): ExamAttemptInput => ({
   durationMs: 61_234,
   missed: [],
   words: [],
+  at: 1_000,
   ...patch,
 });
 
@@ -101,6 +102,23 @@ describe("the open exam", () => {
     for (const x of text.questions) expect(kept).not.toContain(x.options[x.answer]!);
   });
 
+  it("a full storage keeps no older time", () => {
+    saveOpenExam(exam({ elapsedMs: 1_000 }), "me");
+    const set = Storage.prototype.setItem;
+    // Full: only what is not longer than the room that is free fits.
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k, v) {
+      if (this.getItem(k) !== null) throw new Error("full");
+      set.call(this, k, v);
+    });
+    saveOpenExam(exam({ elapsedMs: 90_000 }), "me");
+    expect(readOpenExam("lezen", "set:1")?.elapsedMs).toBe(90_000);
+    vi.mocked(Storage.prototype.setItem).mockImplementation(() => {
+      throw new Error("full");
+    });
+    saveOpenExam(exam({ elapsedMs: 95_000 }), "me");
+    expect(readOpenExam("lezen", "set:1")).toBeNull();
+  });
+
   it("names the window that has it", () => {
     expect(openedBy("lezen", "set:1")).toBeNull();
     saveOpenExam(exam(), "me");
@@ -143,6 +161,20 @@ describe("an attempt that was handed in", () => {
     const all = (await services.examAttempts()).slice(n);
     expect(all.map((a) => a.durationMs)).toEqual([2222, 1111]);
     expect(next.isHandedIn("closed-1")).toBe(true);
+  });
+
+  it("is known by when it was handed in: the database rounds its time", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    // Two that ran out of time with the same score. The first was saved, and the app closed.
+    keepAttempt("round-1", attempt({ durationMs: 3_900_000.25, at: 5_000 }));
+    keepAttempt("round-2", attempt({ durationMs: 3_900_000.25, at: 6_000 }));
+    await services.recordExamAttempt(attempt({ durationMs: 3_900_000, at: 5_000 }));
+    vi.resetModules();
+    const next = await import("./openExam.js");
+    await next.recordKept(services);
+    const all = await services.examAttempts();
+    const mine = all.filter((a) => Math.round(a.durationMs) === 3_900_000);
+    expect(mine.map((a) => a.at)).toEqual([5_000, 6_000]);
   });
 
   it("is recorded with a blocked storage too", async () => {
