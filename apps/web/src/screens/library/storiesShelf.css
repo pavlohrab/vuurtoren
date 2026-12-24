@@ -42,7 +42,8 @@
   }
 }
 
-.lib-fold > summary {
+.lib-fold > summary,
+.stories-fold-room {
   display: flex;
   align-items: center;
   gap: 8px;
