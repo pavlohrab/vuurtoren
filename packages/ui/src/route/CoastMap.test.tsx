@@ -79,3 +79,11 @@ describe("lighting", () => {
     expect(map().querySelector("[data-lighting]")).toBeNull();
   });
 });
+
+it("loads the italic under a family of its own, so nothing outside the map changes", () => {
+  const css = readFileSync(join(import.meta.dirname, "coastMap.css"), "utf8");
+  expect(css).not.toMatch(/@import[^;]*italic/);
+  const [face] = css.match(/@font-face \{[^}]*\}/)!;
+  expect(face).toContain('font-family: "Literata Map"');
+  expect(face).toContain("literata-latin-wght-italic.woff2");
+});
