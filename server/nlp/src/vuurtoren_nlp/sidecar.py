@@ -13,9 +13,11 @@ ends) and this process exits, so no language server is left running in the backg
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import threading
+import traceback
 
 
 def _exit_with_parent() -> None:
@@ -39,6 +41,20 @@ def _exit_with_parent() -> None:
     os._exit(0)
 
 
+def _places(error: BaseException, seen: set[int]) -> list[str]:
+    """Where an error and those behind it happened, and their kinds, without what they say:
+    a report carries this log, and a message can quote what the person looked up."""
+    if id(error) in seen:
+        return []
+    seen.add(id(error))
+    behind = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+    lines = _places(behind, seen) if behind else []
+    for inner in getattr(error, "exceptions", ()):  # a group of errors
+        lines += _places(inner, seen)
+    lines += traceback.format_list(traceback.extract_tb(error.__traceback__))
+    return [*lines, f"{type(error).__name__}\n"]
+
+
 def main() -> None:
     port = int(os.environ.get("VUURTOREN_PORT", "8000"))
     if dump := os.environ.get("VUURTOREN_HANG_DUMP"):
@@ -57,6 +73,9 @@ def main() -> None:
         truststore.inject_into_ssl()
     except Exception:  # noqa: BLE001 - keep Python's own certificates
         pass
+
+    # Every traceback that logging writes, uvicorn's for a failed request too.
+    logging.Formatter.formatException = lambda _, info: "".join(_places(info[1], set())).rstrip()
 
     import uvicorn
 
