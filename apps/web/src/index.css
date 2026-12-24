@@ -173,6 +173,12 @@
   gap: 6px;
   padding: 6px 4px 0;
 }
+/* The command menu's button: the sign stands in wherever the key is hidden (the rules that hide
+   the key show it, below). */
+.side-foot .palette-sign,
+.shell[data-over] .side-foot .palette-mac {
+  display: none;
+}
 .side-sync:empty + .side-foot {
   margin-top: 8px;
   padding-top: 8px;
@@ -242,6 +248,25 @@
   .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
     .side-foot
     .topbar-kbd {
+    display: none;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-foot
+    .palette-sign {
+    display: block;
+  }
+  .shell[data-sidebar="collapsed"]:where([data-frame="computer"]:not([data-over]))
+    .side-foot
+    .palette-mac {
+    display: none;
+  }
+}
+/* Touch hides every key (@app/ui), at any width. */
+@media not ((hover: hover) and (pointer: fine)) {
+  :root:not([data-keyboard]) .side-foot .palette-sign {
+    display: block;
+  }
+  :root:not([data-keyboard]) .side-foot .palette-mac {
     display: none;
   }
 }
@@ -507,8 +532,12 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     opacity: 0;
   }
   .shell:where([data-frame="computer"]:not([data-over])) .beta-tag,
-  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd {
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd,
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .palette-mac {
     display: none;
+  }
+  .shell:where([data-frame="computer"]:not([data-over])) .side-foot .palette-sign {
+    display: block;
   }
   /* The icon rail: one under another. */
   .shell:where([data-frame="computer"]:not([data-over])) .sidebar .nav-link {
