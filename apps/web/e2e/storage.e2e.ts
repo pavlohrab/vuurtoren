@@ -203,6 +203,9 @@ test("the draft an empty session left does not bring onboarding back over the sa
 
 test("onboarding again on purpose goes on after a reload", async ({ page }) => {
   await withOneText(page);
+  // A device whose first visit was not finished here, for example one that only synced: on any
+  // other /welcome opens Today.
+  await page.evaluate(() => localStorage.removeItem("vuurtoren.tour"));
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Yes" }).first().click();
   const draft = () => page.evaluate(() => localStorage.getItem("vuurtoren.onboarding"));
