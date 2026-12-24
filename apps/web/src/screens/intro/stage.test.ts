@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTE, SHIP, TOWER_DAY, TOWER_NIGHT } from "./art.js";
-import { canDraw, createStage, type Stage, type StageOptions } from "./stage.js";
+import { canDraw } from "./canDraw.js";
+import { createStage, type Stage, type StageOptions } from "./stage.js";
 import { INTRO_BUTTONS, INTRO_NAME, INTRO_SENTENCE, INTRO_TEXTS, INTRO_WORDS } from "./texts.js";
 
 /** The page as the intro's screen draws it. */

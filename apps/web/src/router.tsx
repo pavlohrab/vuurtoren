@@ -9,6 +9,7 @@ import {
 import { Compass } from "lucide-react";
 import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
+import { loadIntro } from "./screens/intro/load.js";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
@@ -212,9 +213,7 @@ const examPartRoute = searchScreen(
 );
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
 /** /intro?from=settings: the story of the first start. From Settings it goes back there. */
-const introRoute = searchScreen("/intro", () => import("./screens/intro/Intro.js"), "Intro", [
-  "from",
-]);
+const introRoute = searchScreen("/intro", loadIntro, "Intro", ["from"]);
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
 const courseImportRoute = screen(

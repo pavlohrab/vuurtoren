@@ -6,6 +6,7 @@ import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { INTRO_SEEN } from "./due.js";
 import type { Stage, StageOptions } from "./stage.js";
 
 /** Each stage that was made: what it was given, and what the page asked of it. */
@@ -17,14 +18,20 @@ interface Fake {
   set: Parameters<Stage["set"]>[0][];
   destroyed: boolean;
 }
-const made = vi.hoisted(() => ({ stages: [] as Fake[], canDraw: true }));
+const made = vi.hoisted(() => ({
+  stages: [] as Fake[],
+  canDraw: true,
+  broken: false,
+  ready: Promise.resolve(),
+}));
+vi.mock("./canDraw.js", () => ({ canDraw: () => made.canDraw }));
 vi.mock("./stage.js", () => ({
-  canDraw: () => made.canDraw,
   createStage(root: HTMLElement, o: StageOptions): Stage {
+    if (made.broken) throw new Error("no picture");
     const fake: Fake = { root, o, step: 0, asked: [], set: [], destroyed: false };
     made.stages.push(fake);
     return {
-      ready: Promise.resolve(),
+      ready: made.ready,
       begin: () => {
         fake.asked.push("begin");
         go(1, fake);
@@ -64,7 +71,7 @@ let back: () => void;
 
 beforeEach(() => {
   made.stages.length = 0;
-  made.canDraw = true;
+  Object.assign(made, { canDraw: true, broken: false, ready: Promise.resolve() });
   localStorage.clear();
   setDarkBars.mockClear();
   exit.mockClear();
@@ -150,10 +157,10 @@ describe("the page", () => {
     );
   });
 
-  it("has the focus, draws itself and goes to the first step after 2.4 s", async () => {
+  it("from Settings it has the focus, draws itself and goes to the first step after 2.4 s", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
     try {
-      await open();
+      await open(["/intro?from=settings"]);
       expect(stage().root).toHaveFocus();
       expect(stage().o.start).toBe("draw");
       expect(stage().asked).toEqual([]);
@@ -329,6 +336,100 @@ describe("leaving", () => {
   });
 });
 
+describe("the mark", () => {
+  it.each(["skip", "start"] as const)("is set at %s, not before", async (how) => {
+    await open();
+    act(() => go(3));
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    act(() => stage().o.onLeave(how));
+    expect(localStorage.getItem(INTRO_SEEN)).toBe("seen");
+    await question();
+  });
+
+  it("is not written from Settings", async () => {
+    await open(["/intro?from=settings"]);
+    act(() => stage().o.onLeave("start"));
+    await settings();
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+  });
+});
+
+describe("after the loading screen", () => {
+  type BootWindow = Window & { __vuurtorenBootAt?: number };
+  const boot = () => document.getElementById("boot");
+  /** The loading screen stands, and its first frame was `age` ms ago. */
+  function loading(age: number) {
+    document.body.insertAdjacentHTML("beforeend", '<div id="boot"></div>');
+    (window as BootWindow).__vuurtorenBootAt = performance.now() - age;
+  }
+  beforeEach(async () => {
+    // A new page: whether this start draws is asked once.
+    localStorage.removeItem("vuurtoren-boot-seen");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    boot()?.remove();
+    delete (window as BootWindow).__vuurtorenBootAt;
+  });
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("the finished picture takes over at 1.9 s, and the story begins at 2.4 s", async () => {
+    loading(0);
+    await open();
+    expect(stage().o.start).toBe("drawn");
+    expect(stage().root).toHaveProperty("inert", true);
+    await pass(1700 - (performance.now() - (window as BootWindow).__vuurtorenBootAt!));
+    expect(boot()).not.toBeNull();
+    expect(stage().root).toHaveProperty("inert", true);
+    await pass(300);
+    expect(boot()).toBeNull();
+    expect(stage().root).toHaveProperty("inert", false);
+    expect(stage().root).toHaveFocus();
+    expect(stage().asked).toEqual([]);
+    await pass(450);
+    expect(stage().asked).toEqual(["begin"]);
+  });
+
+  it("waits for its own picture, and begins at once when it is late", async () => {
+    loading(5000);
+    let ready = () => {};
+    made.ready = new Promise((done) => (ready = done));
+    await open();
+    await pass(500);
+    expect(boot()).not.toBeNull();
+    ready();
+    await pass(50);
+    expect(boot()).toBeNull();
+    expect(stage().asked).toEqual(["begin"]);
+  });
+
+  it("a later start: the logo stands for 0.6 s", async () => {
+    await open();
+    expect(stage().root).toHaveProperty("inert", false);
+    expect(stage().root).toHaveFocus();
+    expect(stage().o.start).toBe("drawn");
+    await pass(400);
+    expect(stage().asked).toEqual([]);
+    await pass(250);
+    expect(stage().asked).toEqual(["begin"]);
+  });
+
+  it("the picture can't be made: the questions, and the loading screen goes", async () => {
+    loading(2000);
+    made.broken = true;
+    const error = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const services = { ...createMockServices({ latencyMs: 0 }), languageProfile: async () => null };
+    render(
+      <App services={services} history={createMemoryHistory({ initialEntries: ["/intro"] })} />,
+    );
+    expect(await question()).toBeVisible();
+    await waitFor(() => expect(boot()).toBeNull());
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    error.mockRestore();
+  });
+});
+
 describe("Back", () => {
   it("goes one step back, and at the first step puts the app in the background", async () => {
     const { history } = await open();
@@ -376,12 +477,15 @@ describe("a pairing link", () => {
     };
   }
 
-  it("waits for the questions during the first start", async () => {
+  it("that arrives during the first start goes to the questions and sets the mark", async () => {
     const { services, tell } = arrives();
     const { history } = await open(["/intro"], { services });
     await waitFor(() => expect(services.pendingConnectLink).toHaveBeenCalled());
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
     await tell();
-    expect(history.location.pathname).toBe("/intro");
+    expect(await question()).toBeVisible();
+    expect(history.location.pathname).toBe("/welcome");
+    expect(localStorage.getItem(INTRO_SEEN)).toBe("seen");
   });
 
   it("opens Your devices when the intro was opened from Settings", async () => {

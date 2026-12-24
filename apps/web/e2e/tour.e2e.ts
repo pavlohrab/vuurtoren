@@ -3,13 +3,14 @@
  * computer's due box, the tour ends, and the next start lands on Read with no tour.
  */
 import { expect, test } from "@playwright/test";
-import { checkLevel } from "./onboarding.js";
+import { checkLevel, passIntro } from "./onboarding.js";
 import { fakeNlp } from "./fakeNlp.js";
 
 test("a computer finishes the tour once and a reload lands on Read", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fakeNlp(page);
   await page.goto("/");
+  await passIntro(page);
   await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
   const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
   const notNow = page.getByRole("button", { name: "Not now" });
@@ -68,6 +69,7 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
   await page.setViewportSize({ width: 1440, height: 900 });
   await fakeNlp(page);
   await page.goto("/");
+  await passIntro(page);
   await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
   const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
   const notNow = page.getByRole("button", { name: "Not now" });

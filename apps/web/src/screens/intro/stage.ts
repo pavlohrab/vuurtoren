@@ -51,15 +51,6 @@ export interface Stage {
   destroy(): void;
 }
 
-/** A 2D canvas is there. */
-export function canDraw(): boolean {
-  try {
-    return !!document.createElement("canvas").getContext("2d");
-  } catch {
-    return false;
-  }
-}
-
 const FONTS = [
   '600 16px "Bricolage Grotesque"',
   '700 16px "Bricolage Grotesque"',

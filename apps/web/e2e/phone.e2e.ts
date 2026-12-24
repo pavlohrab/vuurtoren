@@ -5,7 +5,7 @@
  * screenshot of each screen there.
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { finishOnboarding } from "./onboarding.js";
+import { finishOnboarding, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { openDemoStory, shot, swipe } from "./reader.js";
@@ -257,6 +257,7 @@ for (const size of SIZES) {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
+      await passIntro(page);
       // The first start sets up the database in the browser first: allow for it.
       await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible({
         timeout: 40_000,

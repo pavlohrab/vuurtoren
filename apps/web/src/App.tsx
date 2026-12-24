@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ToastProvider, TooltipProvider } from "@app/ui";
 import { watchLearner } from "./learnerData.js";
 import { createAppRouter } from "./router.js";
+import { sameStart } from "./screens/intro/due.js";
 import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
 import type { AppServices } from "./services/types.js";
@@ -50,7 +51,11 @@ export function App({
         },
       }),
   );
-  const services = useMemo(() => watchLearner(given, queryClient), [given, queryClient]);
+  const services = useMemo(() => {
+    const watched = watchLearner(given, queryClient);
+    sameStart(given, watched);
+    return watched;
+  }, [given, queryClient]);
   const [router] = useState(() => createAppRouter(history));
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);

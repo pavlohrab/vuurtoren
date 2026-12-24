@@ -2,7 +2,11 @@
  * The story of the first start as a screen. React draws the page once and the engine (stage.ts)
  * plays on it from then on. When it is over, the questions take its place, or the page of
  * Settings it was opened from.
+ *
+ * On a first start it stands under the loading screen, with the same picture, until it is ready.
+ * Then the loading screen goes in one frame. Whatever goes wrong here leads to the questions.
  */
+import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearch } from "@tanstack/react-router";
 import {
   Fragment,
@@ -16,18 +20,25 @@ import {
   type Ref,
 } from "react";
 import { useMotion } from "@app/ui";
+import { bootAge, bootDrawn, takeOver } from "../../bootSplash.js";
+import { useServices } from "../../services/context.js";
+import { useAppInfo } from "../../shell/AppInfo.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { backTransition, forwardTransition, previousHref } from "../../shell/viewTransition.js";
 import { coverBars, useDark } from "../../theme.js";
 import { ROUTE, SHIP, TOWER_DAY, TOWER_NIGHT } from "./art.js";
-import { canDraw, createStage, type Stage } from "./stage.js";
+import { canDraw } from "./canDraw.js";
+import { markIntroSeen } from "./due.js";
+import { createStage, type Stage } from "./stage.js";
 import type { Step } from "./story.js";
 import { INTRO_BUTTONS, INTRO_NAME, INTRO_SENTENCE, INTRO_TEXTS, INTRO_WORDS } from "./texts.js";
 
 /** The page's letter size when nothing has changed it (`html` in styles.css of @app/ui). */
 const PAGE_PX = 14.5;
-/** How long the drawing of the logo stands before the story begins. */
+/** The story begins this long after the first frame of the drawing. */
 const LOGO_MS = 2400;
+/** Where the drawing was not shown just before, the finished logo stands this long. */
+const LOGO_AGAIN_MS = 600;
 /** A second tap this soon after the first belongs to it (as in stage.ts). */
 const DOUBLE_TAP_MS = 300;
 
@@ -137,6 +148,8 @@ function ignoreSecondTap(): void {
 
 export function Intro() {
   const router = useRouter();
+  const services = useServices();
+  const { demo } = useAppInfo();
   const fromSettings = useSearch({ from: "/intro" }).from === "settings";
   const dark = useDark();
   const still = !useMotion();
@@ -152,7 +165,9 @@ export function Intro() {
     ignoreSecondTap();
     if (!fromSettings) {
       const viewTransition = forwardTransition();
-      void router.navigate({ to: "/welcome", replace: true, viewTransition });
+      const gone = router.navigate({ to: "/welcome", replace: true, viewTransition });
+      // The loading screen still stands when the intro never took over from it.
+      void gone.finally(takeOver);
     } else if (/^\/settings(\?|$)/.test(previousHref(router.history) ?? "")) router.history.back();
     else void router.navigate({ to: "/settings", replace: true, viewTransition: backTransition() });
   }, [router, fromSettings]);
@@ -169,7 +184,7 @@ export function Intro() {
       dark,
       still,
       ...letters(page),
-      start: "draw",
+      start: fromSettings ? "draw" : "drawn",
       onStep(to) {
         step = to;
         bars();
@@ -179,28 +194,76 @@ export function Intro() {
         high = to;
         bars();
       },
-      onLeave: () => leave(),
+      onLeave() {
+        seen();
+        leave();
+      },
     });
   });
+  /** Start, Skip or a pairing link: this device doesn't show it by itself again. */
+  const seen = useEffectEvent(() => {
+    if (!fromSettings && !demo) markIntroSeen();
+  });
+
+  // Root's useConnectLinks puts a link here that arrives during the first start.
+  const link = useQuery({
+    queryKey: ["sync", "pending-link"],
+    queryFn: () => services.pendingConnectLink(),
+    enabled: false,
+  });
+  const invited = !!link.data && !fromSettings && !demo;
+  useEffect(() => {
+    if (!invited) return;
+    seen();
+    leave();
+  }, [invited, leave]);
 
   // Before the first paint, because the engine puts everything in its place.
   useLayoutEffect(() => {
     if (!canDraw()) return leave();
     const page = root.current!;
-    const made = create(page);
+    let made: Stage;
+    try {
+      made = create(page);
+    } catch (e) {
+      console.warn("The intro can't be drawn:", e);
+      return leave();
+    }
     stage.current = made;
-    const begin = setTimeout(() => made.begin(), LOGO_MS);
+    let begin: ReturnType<typeof setTimeout>;
+    let frame = 0;
+    let gone = false;
+    const show = (logo: number) => {
+      page.inert = false;
+      page.focus({ preventScroll: true });
+      begin = setTimeout(() => made.begin(), logo);
+    };
+    const loading = !fromSettings && !!document.getElementById("boot");
+    if (loading) {
+      // It lets taps through, and there is nothing to tap yet.
+      page.inert = true;
+      void Promise.all([made.ready, bootDrawn()]).then(() => {
+        if (gone) return;
+        frame = requestAnimationFrame(() => {
+          made.set({}); // draws a frame
+          takeOver();
+          const age = bootAge();
+          show(age === Infinity ? LOGO_AGAIN_MS : Math.max(0, LOGO_MS - age));
+        });
+      });
+    } else show(fromSettings ? LOGO_MS : LOGO_AGAIN_MS);
     const measure = () => made.set(letters(page));
     window.addEventListener("resize", measure);
-    page.focus({ preventScroll: true });
     return () => {
+      gone = true;
+      cancelAnimationFrame(frame);
       clearTimeout(begin);
       window.removeEventListener("resize", measure);
       made.destroy();
       stage.current = null;
       coverBars(null);
     };
-  }, [leave]);
+  }, [leave, fromSettings]);
   useEffect(() => {
     stage.current?.set({ dark, still });
   }, [dark, still]);

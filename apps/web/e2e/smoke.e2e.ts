@@ -5,7 +5,7 @@
  * answer one practice exercise; in native mode, add a word for the next study day.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { checkLevel, finishOnboarding } from "./onboarding.js";
+import { checkLevel, finishOnboarding, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { takesTaps } from "./motionStills.js";
@@ -142,6 +142,7 @@ test("native mode: start with the most common words, offline data in the app", a
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
+  await passIntro(page);
   await page.getByRole("button", { name: "No" }).click();
   // The 500 most common words, then Practice once and Check your level; Start reading opens
   // the story at the learner's level in the reader.
@@ -163,6 +164,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
+  await passIntro(page);
   await page.getByRole("button", { name: "No" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await checkLevel(page);
