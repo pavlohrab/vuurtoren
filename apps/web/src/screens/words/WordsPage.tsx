@@ -19,7 +19,7 @@ import { WordList } from "./WordList.js";
 import { WordMenu } from "./WordMenu.js";
 import { useToSort } from "./wordPiles.js";
 import { type Columns, WordsColumns } from "./WordsColumns.js";
-import { readColumns, type WordRow, type WordsSearch } from "./wordsList.js";
+import { readColumns, type WordRow, type WordsSearch, parseView } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
 import "./wordsPage.css";
 
@@ -61,6 +61,13 @@ export function WordsPage() {
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [rows, setRows] = useState<WordRow[]>([]);
   const choosing = useChoosing(rows, selected);
+  // Another view, level or text is another list: the choice does not go along, and does not return.
+  const shown = JSON.stringify([parseView(params.state), params.level, params.source]);
+  const [chosenIn, setChosenIn] = useState(shown);
+  if (chosenIn !== shown) {
+    setChosenIn(shown);
+    setSelected(null);
+  }
   const setSearch: WordsPageProps["setSearch"] = (patch) =>
     void navigate({
       to: "/words",

@@ -454,6 +454,19 @@ describe("choosing several", () => {
     expect(document.querySelector(".wl-head")).toBeNull();
   });
 
+  it("another view clears the choice on a computer", async () => {
+    const { user } = setup(PAGE);
+    const l = await list();
+    await user.click(within(rowOf(l, 0)).getByRole("checkbox"));
+    expect(screen.getByRole("region", { name: "Selection" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Known \d/ }));
+    await list("Known");
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^All \d/ }));
+    await list();
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;

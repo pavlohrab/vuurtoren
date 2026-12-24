@@ -116,9 +116,22 @@ describe("selecting on Words", () => {
     await user.click(await row("huis"));
     await user.click(await row("tuin"));
     expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+    await user.type(screen.getByRole("searchbox"), "zzzz");
+    await screen.findByText(/^No word matches/, {}, slow);
+    expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+  });
+
+  it("another view clears the choice, and going back does not bring it back", async () => {
+    phone();
+    const { user } = setup(PAGE);
+    await start(user);
+    await user.click(await row("huis"));
     await user.click(screen.getByRole("button", { name: "Known" }));
     await screen.findByText("You have no known words.");
-    expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(await screen.findByRole("button", { name: "Select words" }, slow)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
   });
 
   it("a word that is gone after a sync is not counted", async () => {
@@ -171,13 +184,13 @@ describe("selecting on Words", () => {
     expect(buttons.map((b) => b.textContent)).toEqual(["Cancel", "Add to my words"]);
   });
 
-  it("Practice these words takes the chosen words, also in a view without any", async () => {
+  it("Practice these words takes the chosen words, also when no row shows them", async () => {
     phone();
     const { user, history } = setup(PAGE);
     await start(user);
     await user.click(await row("tuin"));
-    await user.click(screen.getByRole("button", { name: "Known" }));
-    await screen.findByText("You have no known words.");
+    await user.type(screen.getByRole("searchbox"), "zzzz");
+    await screen.findByText(/^No word matches/, {}, slow);
     const m = await menu(user, "Menu of the word list");
     await user.click(within(m).getByRole("menuitem", { name: "Practice these words" }));
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));
