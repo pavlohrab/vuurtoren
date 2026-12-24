@@ -6,7 +6,7 @@ import {
   answerCard,
 } from "@app/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
 import type { AppEvent, SqlDriver } from "./types.js";
@@ -308,6 +308,9 @@ async function dump(driver: SqlDriver) {
 }
 
 it("card projections replay to the same tables as the per-note handlers made", async () => {
+  // The expected tables were written down in Dutch time.
+  vi.stubEnv("TZ", "Europe/Amsterdam");
+  onTestFinished(() => void vi.unstubAllEnvs());
   let t = T0;
   const driver = await createNodeDriver();
   const repo = await createRepository(driver, { deviceId: "dev1", now: () => t++ });
