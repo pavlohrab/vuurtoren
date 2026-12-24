@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices, Settings } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 
 function setup(url: string) {
   const base = createMockServices({ latencyMs: 0 });
@@ -22,6 +23,52 @@ function setup(url: string) {
 
 // The reader prefs are per device: each test starts from the defaults.
 afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
+
+describe("Settings: the list, the way back and the links out", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("on a phone Back from a page goes to the list", async () => {
+    layout("phone");
+    const history = createMemoryHistory({ initialEntries: ["/library", "/settings"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    await userEvent.click(within(nav).getByRole("link", { name: /^Reading/ }));
+    await screen.findByRole("heading", { name: "Reading" });
+    await userEvent.click(screen.getByRole("link", { name: "All settings" }));
+    await waitFor(() => expect(history.location.href).toBe("/settings"));
+    act(() => history.back());
+    await waitFor(() => expect(history.location.href).toBe("/library"));
+  });
+
+  it("Support opens the website", async () => {
+    setup("/settings");
+    await screen.findByRole("navigation", { name: "Settings sections" });
+    const support = screen.getByRole("link", { name: "Support" });
+    expect(support).toHaveAttribute("href", "https://vuurtoren.app/#why");
+    expect(support).toHaveAttribute("target", "_blank");
+  });
+
+  it("Data keeps the speed report, which shows and copies", async () => {
+    const { user } = setup("/settings?section=data");
+    await user.click(await screen.findByText("Advanced", { selector: "summary" }));
+    const report = screen.getByText("Speed report").closest("section")!;
+    await user.click(within(report).getByRole("button", { name: "Show" }));
+    expect(within(report).getByRole("button", { name: "Copy" })).toBeVisible();
+    expect(within(report).getByRole("button", { name: "Refresh" })).toBeVisible();
+  });
+
+  it("without a known profile it leads to Set up step by step", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    services.languageProfile = async () => null;
+    const history = createMemoryHistory({ initialEntries: ["/settings?section=words"] });
+    render(<App services={services} history={history} />);
+    expect(await screen.findByText(/Vuurtoren does not know your decks yet/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Set up step by step" })).toHaveAttribute(
+      "href",
+      "/welcome",
+    );
+  });
+});
 
 describe("Settings", () => {
   it("has five sections in plain words, with Anki's connection at the top of Cards and new words", async () => {
