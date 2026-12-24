@@ -21,7 +21,7 @@ import {
 } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { footPlace } from "../lesson/Session.js";
+import { Arriving, footPlace } from "../lesson/Session.js";
 import "../lesson/lessonDone.css";
 import "./courses.css";
 
@@ -36,9 +36,9 @@ function Foot({ place, at }: { place: ReturnType<typeof footPlace>; at: string }
   if (result) return <Fragment key={at}>{node}</Fragment>;
   return (
     <PinnedBar>
-      <div key={at} className="practice-foot">
+      <Arriving key={at} meet={false} className="practice-foot">
         {node}
-      </div>
+      </Arriving>
     </PinnedBar>
   );
 }
@@ -186,7 +186,12 @@ export function GeneratedSession({
           </div>
         </div>
       ) : (
-        <div className="practice-card" ref={card}>
+        <Arriving
+          key={current.id}
+          meet={current.kind === "meet"}
+          className="practice-card"
+          ref={card}
+        >
           <ExerciseCard
             key={current.id}
             exercise={current}
@@ -204,7 +209,7 @@ export function GeneratedSession({
               {error}
             </p>
           ) : null}
-        </div>
+        </Arriving>
       )}
     </LessonFrame>,
     host,

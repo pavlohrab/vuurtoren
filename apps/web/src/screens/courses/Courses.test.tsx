@@ -264,6 +264,8 @@ describe("Courses", () => {
     // Nothing behind the lesson takes the keys or a tap.
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(nav.closest("[inert]")).not.toBeNull();
+    // A question takes no tap that came with it.
+    await act(() => new Promise((r) => setTimeout(r, 600)));
     await user.click(within(lesson).getByRole("button", { name: /city/ }));
     const go = await within(lesson).findByRole("button", { name: /^Finish/ });
     await waitFor(() => expect(go).toHaveFocus());
@@ -537,5 +539,34 @@ describe("Courses", () => {
     const { user } = setup("/courses/demo-course/1", { ...native, unit });
     await user.click(await screen.findByRole("tab", { name: "Words" }));
     expect(await screen.findByText("This unit has no word list yet.")).toBeVisible();
+  });
+
+  it("a question of more practice takes no tap that came with it", async () => {
+    const answerExercise = vi.fn(async () => ({ correct: true }));
+    const moreLikeThis = async () => [
+      {
+        id: "g1",
+        kind: "meaning-choice" as const,
+        noteId: 1,
+        lemma: "stad",
+        prompt: { text: "stad" },
+        choices: ["city", "house"],
+        answer: "city",
+        skill: "recognize" as const,
+      },
+    ];
+    const { user } = setup("/courses/demo-course/1", {
+      moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
+      answerExercise: answerExercise as unknown as AppServices["answerExercise"],
+    });
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    await user.click(within(ex).getByRole("button", { name: "More practice like this" }));
+    const lesson = await screen.findByRole("region", { name: "Exercise 1" });
+    const city = within(lesson).getByRole("button", { name: /city/ });
+    await user.click(city);
+    expect(answerExercise).not.toHaveBeenCalled();
+    await act(() => new Promise((r) => setTimeout(r, 600)));
+    await user.click(city);
+    expect(answerExercise).toHaveBeenCalledTimes(1);
   });
 });
