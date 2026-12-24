@@ -82,3 +82,30 @@ describe("what a look at Today reads", () => {
     expect(next.progress.done).toBe(0);
   });
 });
+
+describe("the next new words on their own", () => {
+  it("share their reads with the slips asked at the same time, and come first", async () => {
+    const kit = await counted();
+    await kit.services.today();
+    kit.sent.length = 0;
+    const order: string[] = [];
+    await Promise.all([
+      kit.services.slips("today").then(() => order.push("all")),
+      kit.services.slips("today", { only: "more" }).then(() => order.push("more")),
+    ]);
+    expect(order).toEqual(["more", "all"]);
+    expect(kit.asked("SELECT key, kind, result, at, point")).toBe(1);
+  });
+
+  it("are those of the slips, without a read for the other slips", async () => {
+    const kit = await counted();
+    await kit.services.today();
+    const all = await kit.services.slips("today");
+    kit.sent.length = 0;
+    const only = await kit.services.slips("today", { only: "more" });
+    expect(only).toEqual({ met: null, mistakes: null, more: all.more, topics: [] });
+    expect(only.more!.keys).toHaveLength(10);
+    expect(kit.asked("SELECT * FROM topic_score")).toBe(0);
+    expect(kit.asked("SELECT t.id, t.title")).toBe(0);
+  });
+});

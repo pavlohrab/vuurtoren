@@ -18,7 +18,7 @@ import {
   studyDayStart,
   wordsHere,
 } from "@app/core";
-import type { NativeCardFacts, WordInfo } from "@app/db";
+import { type NativeCardFacts, type WordInfo, takeTurn } from "@app/db";
 import { addDays } from "./todayDays.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { routePlace } from "./routePlace.js";
@@ -46,6 +46,7 @@ const MORE = 10;
 /** The topics on Practice. */
 const TOPICS = 3;
 const NONE: ReadonlySet<string> = new Set();
+const EMPTY: Slips = { met: null, mistakes: null, more: null, topics: [] };
 
 /** What the page says about a Dutch voice. */
 type Voice = Pick<TodayOptions, "noVoice">;
@@ -86,7 +87,9 @@ function missesLeft(misses: readonly Answer[], rights: readonly Answer[]): Answe
 export function createTodaySlips(
   deps: TodayDataDeps,
 ): Pick<TodayDataServices, "slips" | "startMoreWords"> {
-  const { repo } = deps;
+  /** How many wait for the new words alone: the button of a done day, which goes before the slips. */
+  let waiting = 0;
+  const repo = takeTurn(deps.repo, () => (waiting > 0 ? "first" : "normal"));
   const clock = deps.now ?? Date.now;
 
   /** The list of now. Practice can be the first page of a day, and then the list is made. */
@@ -348,6 +351,16 @@ export function createTodaySlips(
     return { ...(await slipOf(keys)), usedToday: await begunOutside(lang, w, w.plan, today) };
   }
 
+  async function moreAlone(voice: Voice): Promise<Slips["more"]> {
+    waiting++;
+    try {
+      const lang = await deps.lang();
+      return await moreSlip(lang, await readWords(lang), voice);
+    } finally {
+      waiting--;
+    }
+  }
+
   /**
    * On Today one topic of the stop that the day's list has not and that has sentences to practice,
    * on Practice the next three.
@@ -401,17 +414,20 @@ export function createTodaySlips(
   let making: Promise<Exercise[]> | null = null;
 
   return {
-    async slips(place, voice = {}) {
-      const lang = await deps.lang();
-      const words = await readWords(lang);
-      const at = PLACES[place];
-      return {
-        met: await metSlip(lang, words, at, voice),
-        mistakes: await mistakesSlip(lang, words, at, voice),
-        more: await moreSlip(lang, words, voice),
-        topics: await topicSlips(lang, words, place),
-      };
-    },
+    // Asked at the same time, as on a done day, both are of one look.
+    slips: (place, { only, ...voice } = {}) =>
+      deps.repo.oneLook(async () => {
+        if (only) return { ...EMPTY, more: await moreAlone(voice) };
+        const lang = await deps.lang();
+        const words = await readWords(lang);
+        const at = PLACES[place];
+        return {
+          met: await metSlip(lang, words, at, voice),
+          mistakes: await mistakesSlip(lang, words, at, voice),
+          more: await moreSlip(lang, words, voice),
+          topics: await topicSlips(lang, words, place),
+        };
+      }),
     startMoreWords: (opts) =>
       (making ??= moreLesson(opts).finally(() => {
         making = null;
