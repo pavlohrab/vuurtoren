@@ -28,7 +28,8 @@ export function GoalsDoneSheet({ route, ready }: { route: RouteView | undefined;
   const open = !closed && (asking || route?.state.place === goals?.stop);
 
   const { shown } = goalsDoneIn(services);
-  const due = ready && !open && route?.sheet && !shown.has(route.sheet) ? route.current : null;
+  // One at a start: a learner who knows a lot does not go through a row of them.
+  const due = ready && !open && route?.sheet && shown.size === 0 ? route.current : null;
   const free = usePageFree(due !== null);
   useEffect(() => {
     if (!due || !free) return;

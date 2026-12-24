@@ -394,6 +394,23 @@ describe("once, on the learner's own data", () => {
     expect(await told(kit)).toEqual(["A2"]);
   });
 
+  it("one at a start: the next level's comes when the app is opened again", async () => {
+    const kit = await person("A2", "B1");
+    await start(kit);
+    await userEvent.click(within(await sheet()).getByRole("button", { name: "Go on to B1" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Go on to B1?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Go on to B1" }));
+    // The way on is there meanwhile, and the level's lighthouse is lit.
+    expect(await screen.findByRole("button", { name: "Go on to B2" })).toBeVisible();
+    await new Promise((r) => setTimeout(r, 600));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelectorAll('.cm-tower[data-look="lit"]')).toHaveLength(2);
+    expect(await told(kit)).toEqual(["A2"]);
+    await start(kit);
+    await sheet("The three goals are done, and B2 is open to you.");
+    await waitFor(async () => expect(await told(kit)).toEqual(["A2", "B1"]));
+  });
+
   it("never with words in Anki", async () => {
     const kit = await person("A2", "A2", { profile: { mode: "connected" } });
     await start(kit);
