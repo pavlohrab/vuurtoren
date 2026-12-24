@@ -255,7 +255,9 @@ function partLine(info: ExamPartInfo): string {
   const name = info.part === "knm" ? info.nl : info.en.toLowerCase();
   const pass = info.passRule.replace(" (estimate)", "");
   return `The ${name} part takes ${info.minutes} minutes and has ${info.items}. ${
-    pass.startsWith("not published") ? `Pass: ${info.passRule}.` : `You pass at ${pass}.`
+    pass.startsWith("not published")
+      ? "The pass mark is not published. We estimate that it is about two thirds of the points."
+      : `We estimate that you pass at ${pass.replace("rubric points", "points")}.`
   }`;
 }
 

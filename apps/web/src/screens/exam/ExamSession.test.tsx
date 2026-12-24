@@ -40,6 +40,12 @@ function open(path: string, patch: Partial<AppServices> = {}) {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const option = (text: string) => screen.getByRole("radio", { name: new RegExp(escape(text)) });
 const handIn = () => screen.getAllByRole("button", { name: /^Hand in/ })[0]!;
+/** Hand in while questions are open, and yes to the question about it. */
+async function handInOpen(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(handIn());
+  const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
+  await user.click(within(ask).getByRole("button", { name: "Hand in" }));
+}
 
 /** A Dutch voice that says every line at once. */
 function voice() {
@@ -71,7 +77,7 @@ describe("a mock exam", () => {
     const [q] = lezen[0]!.questions;
     await user.click(option(q!.options[q!.answer]!));
     tick(90_000);
-    await user.click(handIn());
+    await handInOpen(user);
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
     const got = record.mock.calls[0]![0];
     const all = lezen.flatMap((t) => t.questions.map((x) => x.id));
@@ -89,6 +95,22 @@ describe("a mock exam", () => {
     });
     expect(got.durationMs).toBeGreaterThanOrEqual(90_000);
     expect(got.durationMs).toBeLessThan(100_000);
+  });
+
+  it("Hand in asks while questions have no answer", async () => {
+    const { user, record } = open("/exam/lezen?mode=exam&set=1");
+    await screen.findByRole("timer");
+    await user.click(handIn());
+    const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
+    expect(ask).toHaveTextContent("25 questions have no answer yet.");
+    await user.click(within(ask).getByRole("button", { name: "Keep answering" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(record).not.toHaveBeenCalled();
+    await user.click(handIn());
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Hand in" }),
+    );
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
   });
 
   it("records one attempt when the time runs out", async () => {
@@ -121,7 +143,7 @@ describe("a mock exam", () => {
 const EXAM = "/exam/lezen?mode=exam&set=1";
 const first = lezen[0]!.questions[0]!;
 const goOn = () => screen.findByRole("link", { name: "Continue the mock exam" });
-const dialog = (name = "Leave the timed exam?") => screen.findByRole("alertdialog", { name });
+const dialog = (name = "Leave the mock exam?") => screen.findByRole("alertdialog", { name });
 const seconds = () => {
   const [, h = "0", m, s] = /(?:(\d+):)?(\d+):(\d+)/.exec(screen.getByRole("timer").textContent)!;
   return Number(h) * 3600 + Number(m) * 60 + Number(s);
@@ -251,7 +273,7 @@ describe("leaving a mock exam", () => {
   it("an attempt that could not be saved is recorded at the next visit, once", async () => {
     const { user } = open(EXAM, { recordExamAttempt: () => Promise.reject(new Error("full")) });
     await screen.findByRole("timer");
-    await user.click(handIn());
+    await handInOpen(user);
     expect(await screen.findByText("Could not save your result")).toBeInTheDocument();
     const { record } = reopen("/exam/lezen");
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
@@ -264,7 +286,7 @@ describe("leaving a mock exam", () => {
     const { user } = open(EXAM, { recordExamAttempt: () => Promise.reject(new Error("full")) });
     await screen.findByRole("timer");
     const day = Date.now();
-    await user.click(handIn());
+    await handInOpen(user);
     await screen.findByText("Could not save your result");
     cleanup();
     vi.setSystemTime(day + 3 * 86_400_000);
@@ -298,7 +320,7 @@ describe("leaving a mock exam", () => {
       "Your answers so far are kept. You can go on later.",
     );
     await user.click(screen.getByRole("button", { name: "Stay" }));
-    await user.click(handIn());
+    await handInOpen(user);
     await waitFor(() => expect(again.record).toHaveBeenCalledTimes(1));
     expect(again.record.mock.calls[0]![0].durationMs).toBeGreaterThanOrEqual(LIMIT * 2);
   });
@@ -329,7 +351,7 @@ describe("leaving a mock exam", () => {
       await screen.findByRole("timer");
       await user.click(option(first.options[first.answer]!));
       tick(20_000);
-      await user.click(handIn());
+      await handInOpen(user);
       await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
       expect(record.mock.calls[0]![0].correct).toBe(1);
     } finally {
@@ -426,7 +448,7 @@ describe("the result", () => {
     const { user, history } = open(EXAM);
     await screen.findByRole("timer");
     await user.click(option(first.options[first.answer]!));
-    await user.click(handIn());
+    await handInOpen(user);
     const title = await screen.findByRole("heading", { level: 1, name: "Not there yet" });
     expect(title).toHaveFocus();
     const page = document.querySelector(".exam-results")!.textContent;
@@ -451,9 +473,8 @@ describe("a page with a result", () => {
     const { user, history, services, record } = open(path);
     await screen.findByRole("timer");
     await user.click(option(first.options[0]!));
-    await user.click(
-      screen.getAllByRole("button", { name: mode === "exam" ? /^Hand in/ : "Finish" })[0]!,
-    );
+    if (mode === "exam") await handInOpen(user);
+    else await user.click(screen.getAllByRole("button", { name: "Finish" })[0]!);
     await screen.findByRole("button", { name: "Try again" });
     cleanup();
     render(<App services={services} history={history} />);
