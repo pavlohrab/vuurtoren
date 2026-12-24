@@ -23,28 +23,24 @@ On Android, **Photo → Scan pages** opens Google's scanner. It finds the page a
 your phone, and you can scan several pages in a row. **Choose photo** opens the same scanner. Press
 its gallery button to pick a photo. The photo of each page then goes to your own server, or to your
 computer when the phone is paired with it. The server reads the text and deletes the photo right
-away. **Check the text** then opens with the photo of each page beside the text. Your phone keeps
-the photos until the text is added or you delete the scan. A server that can't read photos, such as
-the `-slim` one, reads the scan from the words your phone found instead.
+away. Your phone keeps the photos until the text is added or you delete the scan. Scanning needs
+Google Play services. Without them you can use **Take photo** and **Choose photo** if the server
+that prepares your texts can read photos.
 
-A scan that was not added yet waits under **Saved scans** on the same tab. Press **Finish** when
-your server can be reached, or when the phone and the computer are on the same Wi-Fi with Vuurtoren
-open on the computer. **Delete** removes the scan's pages from your phone. Scanning needs Google
-Play services. Without them you can use **Take photo** and **Choose photo** if the server that
-prepares your texts can read photos.
+A scan that was not added yet waits under **Saved scans** on the same tab. Press **Finish** when the
+phone can reach your server or your computer again. **Delete** removes the scan's pages from your
+phone.
 
-If you added your own AI key, you can tick **Make the sentences better with AI** before you scan
-pages or add a photo. The tick shows only when the AI model you chose reads images, and for a photo
-only when the server that prepares your texts has the layout detector. Your device then sends the
-photo of each page and the text Vuurtoren read from it to your AI provider, with your key. No
-Vuurtoren server sees the key or passes a photo on. Without the tick, no photo goes to your AI
-provider.
-
-**Check the text** also shows the headings Vuurtoren found, above the text. Press **Not a heading**
-to turn one into text, or press **Mark headings** and then **Heading** before a paragraph to make it
-a heading. Lines Vuurtoren left out of the text, such as page numbers and page headers, are listed
-struck out under the text of their page, and **Bring back** puts one back in the text. A caption,
+**Check the text** opens with the photo of each page beside the text, and shows the headings
+Vuurtoren found. Press **Not a heading** to turn one into text, or press **Mark headings** and then
+**Heading** before a paragraph to make it a heading. Lines Vuurtoren left out, such as page numbers,
+are struck out under the text of their page, and **Bring back** puts one back in the text. A caption,
 footnote or box beside the text stays in the text, and **Leave out** takes it out.
+
+If you added your own AI key, you may see **Make the sentences better with AI** when you add a photo
+or scan pages. If you tick it, your device sends the photo of each page and the text Vuurtoren read
+from it to your AI provider, with your key. No Vuurtoren server sees the key or passes a photo on.
+Without the tick, no photo goes to your AI provider.
 
 Your textbook goes in **Courses → Add a course**, and you read it unit by unit.
 
@@ -129,9 +125,8 @@ You choose how you read at the top of the page. On a phone, tap the button **Rea
   stopping.
 - **Side by side** shows each sentence with its English under it.
 
-If you added your own AI key, you can turn on **Settings → Reading → English
-from AI**. Texts you add from then on get their English from your AI provider. Each sentence is sent
-once, with your key.
+If you added your own AI key, you can turn on **Settings → Reading → English from AI**. Texts you
+add from then on get their English from your AI provider. Each sentence is sent once, with your key.
 
 On a computer, **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes
 you back. To see the tour again, open **Settings → Reading** and press **Show the tour**.
@@ -144,10 +139,10 @@ to C1. On a phone, Grammar is under **More**.
 
 ## Sound
 
-The common words, their sentences and the stories are recorded by a real person. You can choose a
-female or a male voice in **Settings → Reading → Voice**, at **Recordings**. Other words are read
-by your computer's or phone's own Dutch voice. Linux computers often don't have one, so there
-Vuurtoren uses its own.
+The common words, their sentences and the stories have recordings, made with Google's computer
+voices. You can choose a female or a male voice in **Settings → Reading → Voice**, at
+**Recordings**. Other words are read by your computer's or phone's own Dutch voice. Linux computers
+often don't have one, so there Vuurtoren uses its own.
 
 On a phone the recordings are a download of about 230 MB. The app asks about it at the first start,
 and later you find it in **Settings → Reading**, under **Dictionary**. Without the recordings the
