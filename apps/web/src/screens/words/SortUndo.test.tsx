@@ -257,6 +257,37 @@ describe("Undo through every answer", () => {
     expect(history.location.search).toContain("reading");
   });
 
+  it("after Undo the word's entry is the one from before its answer, at once", async () => {
+    const { services } = await setup();
+    // Its details stay open, so the word is read again once its answer is saved.
+    fireEvent.keyDown(await card(), { key: "Enter" });
+    await act(() => wait(20));
+    const [first] = await give(1);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    hidden.mockRestore();
+    await waitFor(async () => expect((await services.inspectWord(first!)).state).toBe("known"));
+    await act(() => wait(20));
+    // Reading it again takes long: until then the next answer goes by what is shown.
+    const { opened } = gate();
+    const read = services.inspectWord;
+    services.inspectWord = async (k) => {
+      await opened;
+      return read(k);
+    };
+    const saved: string[] = [];
+    services.markKnown = async (e) => {
+      saved.push(`${e.key} ${e.anki.status}`);
+      return {};
+    };
+    undo();
+    await waitFor(() => expect(word()).toBe(first));
+    expect(screen.getByText("Not in your words")).toBeVisible();
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await waitFor(() => expect(saved).toEqual([`${first} absent`]));
+  });
+
   it("after the last Undo the focus is on the card, and after another one on the button", async () => {
     await setup();
     await give(2);
