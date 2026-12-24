@@ -37,7 +37,7 @@ function stripSentencePunctuation(s: string): string {
  * - Scramble (`pieces`) and dictation: case-insensitive, all punctuation ignored (in-word apostrophes and hyphens kept).
  * - Other typed exercises: case-insensitive; `answer` and `accept` are valid;
  *   in Write, another word than the one asked comes with a note that names the one asked;
- *   a missing diacritic is still correct but comes with a note ("Mind the accents: één").
+ *   a missing diacritic is still correct but comes with a note ("Check the accent marks: één").
  */
 export function checkAnswer(
   exercise: Exercise,

@@ -17,6 +17,8 @@ export function gradeAttempt(exercise: Exercise, attempt: Attempt): Grade {
   const letters = [...exercise.answer].filter((c) => /\p{L}/u.test(c)).length;
   if (attempt.hintsUsed > 0 && attempt.hintsUsed >= Math.ceil(letters / 2)) return "again";
   if (attempt.hintsUsed > 0) return "hard";
-  const typed = exercise.choices === undefined && exercise.pieces === undefined;
+  // A sentence to say stands on the screen: reading it aloud fast recalls nothing.
+  const typed =
+    exercise.kind !== "say" && exercise.choices === undefined && exercise.pieces === undefined;
   return typed && attempt.ms < FAST_TYPED_MS ? "easy" : "good";
 }

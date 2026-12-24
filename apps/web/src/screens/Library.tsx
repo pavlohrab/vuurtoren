@@ -75,7 +75,7 @@ function writePref(key: string, value: string): void {
 
 /**
  * Library: what there is to read. Under the head the notes, then Stories for you (the bundled
- * stories, the learner's level first), then Your texts: a bookshelf
+ * stories, one level at a time), then Your texts: a bookshelf
  * of rows of covers (Also reading, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
  * and shelf actions. The day's story and

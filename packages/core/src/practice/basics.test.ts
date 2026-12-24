@@ -136,6 +136,9 @@ describe("gradeAttempt", () => {
     expect(gradeAttempt(typed, attempt({ correct: false }))).toBe("again");
     expect(gradeAttempt(choice, attempt({ correct: false, hintsUsed: 1 }))).toBe("again");
   });
+  it("a sentence said fast is good, never easy: it stands on the screen", () => {
+    expect(gradeAttempt({ ...typed, kind: "say" }, attempt({ ms: 500 }))).toBe("good");
+  });
   it("hints -> hard", () => {
     expect(gradeAttempt(typed, attempt({ hintsUsed: 1, ms: 500 }))).toBe("hard");
     expect(gradeAttempt(choice, attempt({ hintsUsed: 1 }))).toBe("hard");
