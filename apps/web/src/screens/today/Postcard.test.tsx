@@ -150,10 +150,12 @@ describe("on Today", () => {
     expect(localStorage.getItem("vuurtoren.postcard")).toBeNull();
   });
 
-  const after = <T,>(ms: number, value: () => Promise<T>) => async (): Promise<T> => {
-    await new Promise((r) => setTimeout(r, ms));
-    return value();
-  };
+  const after =
+    <T,>(ms: number, value: () => Promise<T>) =>
+    async (): Promise<T> => {
+      await new Promise((r) => setTimeout(r, ms));
+      return value();
+    };
 
   it.each([0, 50, 300, 2000])("comes with a day that takes %i ms to read", async (ms) => {
     const services = demo({ day: "monday" });

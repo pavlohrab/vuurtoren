@@ -29,7 +29,9 @@ describe("UpLink", () => {
     vi.stubGlobal("CSS", { supports: () => true });
     render(<UpLink to="/settings">All settings</UpLink>);
     expect(links.at(-1)).toMatchObject({ to: "/settings" });
-    const { viewTransition } = links.at(-1) as { viewTransition: { types: (i: object) => unknown } };
+    const { viewTransition } = links.at(-1) as {
+      viewTransition: { types: (i: object) => unknown };
+    };
     expect(viewTransition.types({ toLocation: { pathname: "/settings" } })).toEqual(["back"]);
     vi.stubGlobal("CSS", { supports: () => false });
     render(<UpLink to="/settings">All settings</UpLink>);

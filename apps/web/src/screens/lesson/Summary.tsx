@@ -13,6 +13,7 @@ import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
 import type { Answered } from "../practiceSession.js";
 import type { WordInspectorHandle } from "../useWordInspector.js";
+import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
 
@@ -302,6 +303,7 @@ function Ways({
   const navigate = useNavigate();
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
+  useKeysThatFit(way);
   // Enter goes on reading, Esc back to where the lesson began.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
