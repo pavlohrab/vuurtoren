@@ -235,6 +235,182 @@ test("the whole way with the keyboard, and with a swipe forward and back", async
   await expect(page).toHaveURL(/\/welcome/);
 });
 
+type Point = [number, number];
+
+/** Real touch events, which the browser may take for scrolling (a mouse never is). */
+async function finger(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", at: Point[]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: at.map(([x, y], id) => ({ x, y, id })),
+    });
+  return {
+    send,
+    async swipe(from: Point, by: Point) {
+      await send("touchStart", [from]);
+      for (let i = 1; i <= 8; i++)
+        await send("touchMove", [[from[0] + (by[0] * i) / 8, from[1] + (by[1] * i) / 8]]);
+      await send("touchEnd", []);
+    },
+  };
+}
+const textAt = (page: Page, step: Step) => page.locator(`.st-txt[data-t="${step}"]:not(.st-day)`);
+const middle = async (page: Page, step: Step): Promise<Point> => {
+  const box = (await textAt(page, step).boundingBox())!;
+  return [box.x + box.width / 2, box.y + box.height / 2];
+};
+const lamp = (page: Page, on: "on" | "off") =>
+  expect(page.locator(".intro")).toHaveAttribute("data-lamp", on);
+
+test.describe("by touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a swipe that starts on the text goes on and back, at every step", async ({ page }) => {
+    await open(page);
+    const touch = await finger(page);
+    const swipe = async (step: Step, by: number) => {
+      await page.waitForTimeout(BETWEEN);
+      const [x, y] = await middle(page, step);
+      await touch.swipe([x - by / 2, y], [by, 0]);
+    };
+    await swipe("1", -200);
+    await scene(page, 2);
+    await swipe("2", -200);
+    await lamp(page, "on");
+    await swipe("2b", -200);
+    await scene(page, 3);
+    await swipe("3", 200);
+    await scene(page, 2);
+    await swipe("2", 200);
+    await scene(page, 1);
+  });
+
+  test("two fingers are no swipe", async ({ page }) => {
+    await open(page);
+    const touch = await finger(page);
+    for (const step of STEPS) {
+      await goTo(page, step);
+      await touch.send("touchStart", [[80, 500]]);
+      await touch.send("touchStart", [
+        [80, 500],
+        [330, 500],
+      ]);
+      await touch.send("touchEnd", []);
+      await scene(page, Number(step[0]));
+      await lamp(page, step === "2b" ? "on" : "off");
+      await expect(page).toHaveURL(/\/intro/);
+    }
+  });
+
+  test("very large letters on a low, wide page: the text scrolls, once", async ({ page }) => {
+    await open(page, { width: 915, height: 412 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "29px";
+      dispatchEvent(new Event("resize"));
+    });
+    const touch = await finger(page);
+    const text = textAt(page, "3");
+    const at = () => text.evaluate((t) => t.scrollTop);
+    const copy = () => page.locator(".st-day").evaluate((t) => t.scrollTop);
+    const fades = () => text.evaluate((t) => getComputedStyle(t).maskImage !== "none");
+    for (const step of STEPS) await goTo(page, step);
+    expect(await text.evaluate((t) => t.scrollHeight - t.clientHeight)).toBeGreaterThan(1);
+    expect(await fades()).toBe(true);
+    // Up and down by finger scrolls it, and is no swipe.
+    const [x, y] = await middle(page, "3");
+    await touch.swipe([x, y + 60], [0, -120]);
+    await expect.poll(at).toBeGreaterThan(0);
+    await expect.poll(async () => (await copy()) - (await at())).toBe(0);
+    await scene(page, 3);
+    await text.evaluate((t) => (t.scrollTop = 0));
+    for (const from of [".intro", ".st-skip", ".st-btn"]) {
+      await page.locator(from).focus();
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(at, { message: from }).toBeGreaterThan(0);
+      await expect.poll(async () => (await copy()) - (await at())).toBe(0);
+      await page.keyboard.press("ArrowUp");
+      await expect.poll(at, { message: from }).toBe(0);
+    }
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
+    await expect.poll(fades).toBe(false);
+    // Sideways it is still a swipe, on the text too.
+    await touch.swipe([x - 100, y], [200, 0]);
+    await scene(page, 2);
+  });
+
+  test("where the text fits, it does not fade", async ({ page }) => {
+    for (const size of [PHONE, { width: 915, height: 412 }, { width: 1440, height: 900 }]) {
+      await open(page, size);
+      for (const step of STEPS) {
+        await goTo(page, step);
+        await expect(page.locator(".st-txt[data-more]")).toHaveCount(0);
+      }
+    }
+  });
+});
+
+/** The mean red of what is on the screen. */
+const red = async (page: Page) =>
+  page.evaluate(
+    async (png) => {
+      const picture = new Image();
+      picture.src = `data:image/png;base64,${png}`;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      Object.assign(canvas, { width: picture.width, height: picture.height });
+      const c = canvas.getContext("2d")!;
+      c.drawImage(picture, 0, 0);
+      const { data } = c.getImageData(0, 0, picture.width, picture.height);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += data[i]!;
+      return (sum * 4) / data.length;
+    },
+    (await page.screenshot()).toString("base64"),
+  );
+
+test("reduced motion: nothing flashes between the two night steps", async ({ page }) => {
+  await open(page);
+  for (const press of ["ArrowRight", "ArrowLeft"]) {
+    await page.waitForTimeout(1000);
+    const before = await red(page);
+    // Stopped in the same task as the step, so each moment of the fade can be looked at.
+    await page.evaluate((key) => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      for (const a of document.getAnimations()) a.pause();
+    }, press);
+    const pictures: number[] = [];
+    for (let ms = 0; ms <= 600; ms += ms < 200 ? 20 : 100) {
+      await page.evaluate((ms) => {
+        for (const a of document.getAnimations()) a.currentTime = ms;
+      }, ms);
+      pictures.push(await red(page));
+    }
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    const after = await red(page);
+    console.log(`${press}: red ${[before, ...pictures, after].map(Math.round).join(" ")}`);
+    expect(Math.max(...pictures), press).toBeLessThanOrEqual(Math.max(before, after) + 1);
+  }
+});
+
+test("Start slides on to the first question", async ({ page }) => {
+  await open(page, PHONE, false);
+  for (const step of STEPS) await goTo(page, step);
+  await page.evaluate(() => {
+    const real = document.startViewTransition.bind(document);
+    const slid: unknown[] = ((window as unknown as { slid: unknown[] }).slid = []);
+    document.startViewTransition = (arg) => {
+      slid.push((arg as { types?: string[] }).types);
+      return real(arg);
+    };
+  });
+  await page.locator(".st-btn").click();
+  await expect(page).toHaveURL(/\/welcome/);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { slid: unknown[] }).slid))
+    .toEqual([["forward"]]);
+});
+
 for (const button of [".st-btn", ".st-skip"])
   test(`Enter held down on ${button} presses nothing on the next screen`, async ({ page }) => {
     await open(page);

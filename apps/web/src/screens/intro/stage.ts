@@ -190,6 +190,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       t.style.top = `${y0}px`;
       t.style.maxHeight = `${Math.max(80, by - y0 - 12)}px`;
     }
+    texts.forEach(more);
     button.style.top = `${by}px`;
     button.style.width = wide ? "auto" : `${textWidth}px`;
     textLeft = M;
@@ -299,6 +300,11 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       probe.style.color = `var(${token})`;
       return getComputedStyle(probe).color;
     });
+  }
+
+  /** A text that is larger than its place fades at the bottom until its end is there. */
+  function more(t: HTMLElement): void {
+    t.toggleAttribute("data-more", t.scrollTop + t.clientHeight < t.scrollHeight - 1);
   }
 
   /* ---------- One frame ---------- */
@@ -433,10 +439,15 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     button.disabled = step === 0;
   }
 
+  /** The text of the step that shows. */
+  function shown(): HTMLElement | undefined {
+    const id = story.step === 2 && story.lamp ? "2b" : String(story.step);
+    return texts.find((t) => t.dataset.t === id);
+  }
+
   /** A screen reader hears each new text once. */
   function tell(): void {
-    const id = story.step === 2 && story.lamp ? "2b" : String(story.step);
-    const text = texts.find((t) => t.dataset.t === id);
+    const text = shown();
     status.replaceChildren(...(text ? [...text.childNodes].map((n) => n.cloneNode(true)) : []));
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => status.replaceChildren(), SAID);
@@ -534,18 +545,30 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
     el.addEventListener("click", () => act(() => story.ignite()), { signal });
   find(".st-skip").addEventListener("click", () => leave("skip"), { signal });
 
-  let down: { x: number; y: number } | null = null;
+  for (const t of texts)
+    t.addEventListener(
+      "scroll",
+      () => {
+        more(t);
+        // The day's copy lies on the last text and goes with it.
+        if (t.dataset.t === "3" && t !== dayText) dayText.scrollTop = t.scrollTop;
+      },
+      { signal },
+    );
+
+  // One finger is followed. A second one ends the swipe: two fingers are none.
+  let down: { id: number; x: number; y: number } | null = null;
   root.addEventListener(
     "pointerdown",
     (e) => {
-      down = { x: e.clientX, y: e.clientY };
+      down = e.isPrimary === false ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
     },
     { signal },
   );
   root.addEventListener(
     "pointerup",
     (e) => {
-      if (!down) return;
+      if (!down || down.id !== e.pointerId) return;
       const dx = e.clientX - down.x;
       const dy = e.clientY - down.y;
       down = null;
@@ -579,6 +602,13 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       }
       if (e.key === "ArrowRight") next();
       if (e.key === "ArrowLeft") back();
+      // Up and Down scroll a text that is larger than its place, wherever the focus is.
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const text = shown();
+        if (!text || text.scrollHeight <= text.clientHeight + 1) return;
+        e.preventDefault();
+        text.scrollTop += e.key === "ArrowDown" ? 40 : -40;
+      }
     },
     { signal },
   );

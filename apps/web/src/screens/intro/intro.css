@@ -723,6 +723,8 @@
   left: var(--m, 24px);
   margin: 0;
   overflow: auto;
+  /* As on the page: a swipe to the side is the story's, and the browser only scrolls up and down. */
+  touch-action: pan-y;
   scrollbar-width: none;
   font: 600 calc(1.75em * var(--tk, 1)) / 1.25 var(--font-title);
   letter-spacing: -0.012em;
@@ -751,6 +753,14 @@
 }
 .intro .st-day {
   pointer-events: none;
+}
+.intro .st-txt[data-more] {
+  -webkit-mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+  mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+}
+/* With reduced motion a night picture fades in from nothing, so night is behind it too. */
+.intro[data-rm][data-tone="night"] {
+  background: #17120f;
 }
 .intro[data-scene="1"] .st-txt[data-t="1"],
 .intro[data-scene="2"]:not([data-lamp="on"]) .st-txt[data-t="2"],

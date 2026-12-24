@@ -231,6 +231,37 @@ describe("taps", () => {
     drag([100, 400], [130, 600]);
     expect(steps).toHaveLength(3);
   });
+  it("a swipe of 5 px is none", async () => {
+    await openAt(1);
+    drag([200, 400], [195, 400]);
+    drag([200, 400], [205, 400]);
+    expect(steps).toHaveLength(1);
+  });
+  it.each([1, 2, 3])("two fingers are no swipe, at step %i", async (step) => {
+    await openAt(step === 3 ? 3 : step);
+    const finger = (type: string, id: number, x: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 400 });
+      Object.defineProperties(e, {
+        pointerId: { value: id },
+        isPrimary: { value: id === 1 },
+      });
+      root.querySelector("canvas")!.dispatchEvent(e);
+    };
+    const before = [scene(), steps.length, left.length];
+    // They do not move: what lies between them is no way that one of them went.
+    for (const first of [1, 2]) {
+      finger("pointerdown", 1, 320);
+      finger("pointerdown", 2, 100);
+      finger("pointerup", first, first === 1 ? 320 : 100);
+      finger("pointerup", 3 - first, first === 1 ? 100 : 320);
+    }
+    // A third one does not begin a swipe while the others are down.
+    finger("pointerdown", 1, 320);
+    finger("pointerdown", 2, 100);
+    finger("pointerdown", 3, 200);
+    finger("pointerup", 3, 20);
+    expect([scene(), steps.length, left.length]).toEqual(before);
+  });
   it("the arrow keys work wherever the focus is, and not with Alt, Ctrl or Cmd", async () => {
     await openAt(1);
     key({ key: "ArrowRight" });
