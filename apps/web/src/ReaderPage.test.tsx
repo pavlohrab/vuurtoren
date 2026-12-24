@@ -1995,6 +1995,68 @@ describe("ReaderPage: the lift above the word sheet", () => {
   });
 });
 
+describe("ReaderPage: the lift above the word card is not a move of the reader", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    fakePhoneSheet();
+  });
+  afterEach(() => {
+    restoreLayout();
+    vi.unstubAllGlobals();
+  });
+
+  it("the words over the saved place do not count after a word's card opened and closed", async () => {
+    // The text ends here, so two lines before the place stand on the screen with it.
+    restoreLayout = fakeFlowLayout(8 * LINE);
+    const seen = vi.fn();
+    let char = 0;
+    let lifted = 0;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = (await s.getReading(id))!;
+        char = v.tokens[10]!.start;
+        lifted = v.tokens[13]!.start;
+        return { ...v, text: { ...v.text, place: { segment: 0, char } } };
+      },
+      recordSeen: async (_, start, end) => void seen(start, end),
+    }));
+    await screen.findByText("trein");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(8 * LINE));
+    const lift = () =>
+      parseFloat(
+        document
+          .querySelector<HTMLElement>(".scroll-lift")!
+          .style.getPropertyValue("--book-lift") || "0",
+      );
+    /** A touch that ends where it began: the place is read again. */
+    const touch = async () => {
+      for (const top of [8 * LINE - 1, 8 * LINE]) {
+        flowScroller().scrollTop = top;
+        fireEvent.scroll(flowScroller());
+      }
+      await passTime(300);
+    };
+    await touch();
+    await userEvent.click(document.querySelector('.scroll-flow [data-i="13"]')!);
+    await waitFor(() => expect(lift()).toBeGreaterThan(LINE));
+    await passTime(500);
+    // Read with the lift, which has no room to become scroll, and again as the text comes down.
+    await touch();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(lift()).toBe(0));
+    // The place is read once the text is down, and then its 2 s start.
+    await passTime(300);
+    await passTime(2500);
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    const from = () => Math.min(...seen.mock.calls.map(([start]) => start as number));
+    // The words read with the card open are saved first.
+    await waitFor(() => expect(from()).toBeLessThan(lifted));
+    expect(from()).toBe(char);
+  });
+});
+
 describe("ReaderPage: each page is recorded once, with its own taps", () => {
   let restoreLayout = () => {};
   beforeEach(() => {
