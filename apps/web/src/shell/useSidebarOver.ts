@@ -3,7 +3,7 @@
  * the same element, so there is one landmark. It fades in and out by opacity and can turn back
  * halfway: until the fade out ends it keeps its wide layout, and the page already works.
  */
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useBackClose } from "./backStack.js";
 
 export type SidebarOver = "closed" | "open" | "closing";
@@ -16,12 +16,19 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
   if (!can && over !== "closed") setOver("closed");
   const close = useCallback(() => setOver((o) => (o === "open" ? "closing" : o)), []);
   const toggle = useCallback(() => setOver((o) => (o === "open" ? "closing" : "open")), []);
+  // A choice in the sidebar opens a page after this; closed any other way, none does.
+  const chosen = useRef(false);
+  const choose = useCallback(() => {
+    chosen.current = true;
+    close();
+  }, [close]);
   useBackClose(over === "open", close);
 
   useEffect(() => {
     const nav = sidebar.current;
     if (over === "closed" || !nav) return;
     if (over === "open") {
+      chosen.current = false;
       (
         nav.querySelector<HTMLElement>(HERE) ?? nav.querySelector<HTMLElement>(".nav-link")
       )?.focus();
@@ -39,7 +46,7 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
       const button = nav.querySelector<HTMLElement>(".side-collapse");
       button?.focus();
       // The page chosen opens after this, and its title would take the focus (PageHead).
-      if (button) {
+      if (button && chosen.current) {
         button.dataset["keepsFocus"] = "";
         button.addEventListener("blur", () => delete button.dataset["keepsFocus"], { once: true });
       }
@@ -56,5 +63,5 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
     };
   }, [over, sidebar, close]);
 
-  return { over, close, toggle };
+  return { over, close, choose, toggle };
 }

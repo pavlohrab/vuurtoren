@@ -111,6 +111,20 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(shell()).not.toHaveAttribute("data-over");
   });
 
+  it("closed without a choice, a page opened with the browser's Back has the focus on its title", async () => {
+    const history = await open("/library");
+    await act(async () => history.push("/practice"));
+    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    await userEvent.click(button());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    expect(button()).toHaveFocus();
+    expect(button()).not.toHaveAttribute("data-keeps-focus");
+    await act(async () => history.back());
+    const title = await screen.findByRole("heading", { level: 1, name: "Library" });
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
   it("while it fades out the page works again, and it can turn back", async () => {
     await open();
     let end = () => {};
