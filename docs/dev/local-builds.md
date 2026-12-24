@@ -9,6 +9,7 @@ things before that.
 The shell has no Android variables, so give them inline (from the repo root):
 
 ```sh
+VUURTOREN_ANDROID_TEST=1 \
 ANDROID_HOME=~/Android/Sdk NDK_HOME=~/Android/Sdk/ndk/30.0.16248370 \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk \
 pnpm --filter @app/desktop tauri android build --apk --target aarch64
@@ -29,10 +30,12 @@ $BT/apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-p
 $BT/apksigner verify Vuurtoren-YYYY-MM-DD-arm64.apk
 ```
 
-A test APK signed with the debug key installs over the last test APK. The release APK has
-another key, so Android won't install it over a test one: sync, uninstall, then install. The
-APK is small (about 13 MB), because the app downloads the dictionary, recordings and voice after it is installed. The
-emulator image here is x86_64, so it can't run this APK; try it on the phone.
+With `VUURTOREN_ANDROID_TEST=1` the APK is **Vuurtoren Test**. It has its own id and its own data,
+so it installs next to the app from the store and over the last test APK. Without it, the APK has
+the id of the released app but another key, and Android won't install one over the other: sync,
+uninstall, then install. The APK is small (about 27 MB), because the app downloads the
+dictionary, recordings and voice after it is installed. The emulator image here is x86_64, so it
+can't run this APK; try it on the phone.
 
 ## AppImage and .deb (Linux)
 
