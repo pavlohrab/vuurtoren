@@ -352,6 +352,14 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(input.files).toHaveLength(0);
   });
 
+  it("after a move the focus is on the page's title, not nowhere", async () => {
+    const { user } = setup(false);
+    await user.click(await screen.findByRole("button", { name: "Move my words" }));
+    await user.click(screen.getByRole("button", { name: "Move to Vuurtoren" }));
+    await screen.findByRole("heading", { name: "Your cards are in Vuurtoren" });
+    expect(screen.getByRole("heading", { level: 1, name: "Cards and new words" })).toHaveFocus();
+  });
+
   it("exports the decks to an .apkg file", async () => {
     const created = vi.fn(() => "blob:apkg");
     vi.stubGlobal(

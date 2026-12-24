@@ -1,7 +1,9 @@
 /** Settings → Cards and new words: its parts, for words in Vuurtoren or in Anki. */
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { SectionHead, Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
+import { focusHeading } from "../../shell/focusHeading.js";
 import { AnkiConnection } from "./AnkiSettings.js";
 import { ConvertAnki } from "./ConvertAnki.js";
 import { LanguageDecksSettings } from "./LanguageDecksSettings.js";
@@ -19,6 +21,13 @@ import { useWordsPlace } from "./useWordsPlace.js";
 
 export function CardsPage() {
   const place = useWordsPlace();
+  // After a move the button that was pressed is gone, with its part of the page.
+  const before = useRef(place);
+  useEffect(() => {
+    if (before.current && before.current !== place && document.activeElement === document.body)
+      focusHeading();
+    before.current = place;
+  }, [place]);
   return (
     <div className="stack settings-stack">
       {place === "anki" ? (
