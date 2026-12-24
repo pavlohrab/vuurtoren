@@ -19,20 +19,20 @@ test.use({
 const mark = (page: Page) =>
   page.evaluate(() => {
     const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
-    const words = [
-      ...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]"),
-    ].filter((el) => {
-      const r = el.getBoundingClientRect();
-      const inside = r.left >= area.left - 1 && r.right <= area.right + 1;
-      return (
-        !el.closest(".k-head, .book-leaves") &&
-        el.getClientRects().length === 1 &&
-        inside &&
-        r.width > 40 &&
-        r.top > area.top + 60 &&
-        r.bottom < area.bottom - 60
-      );
-    });
+    const words = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")].filter(
+      (el) => {
+        const r = el.getBoundingClientRect();
+        const inside = r.left >= area.left - 1 && r.right <= area.right + 1;
+        return (
+          !el.closest(".k-head, .book-leaves") &&
+          el.getClientRects().length === 1 &&
+          inside &&
+          r.width > 40 &&
+          r.top > area.top + 60 &&
+          r.bottom < area.bottom - 60
+        );
+      },
+    );
     return words.slice(0, 4).map((el, k) => {
       el.dataset["label"] = "introduce";
       if (k > 0) el.dataset["repeat"] = "";
