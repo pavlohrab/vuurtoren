@@ -174,6 +174,23 @@ const settle = async () => {
       }
     });
 };
+/** The browser has nothing to do, once for each part that waits for that. */
+const waiting = new Map<number, () => void>();
+const idle = async () => {
+  while (waiting.size)
+    await act(async () => {
+      const now = [...waiting.values()];
+      waiting.clear();
+      for (const then of now) then();
+    });
+};
+let idleId = 0;
+// Not stubs: a card unmounts after those are gone.
+Object.assign(globalThis, {
+  requestIdleCallback: (then: () => void) => (waiting.set(++idleId, then), idleId),
+  cancelIdleCallback: (id: number) => waiting.delete(id),
+});
+beforeEach(() => waiting.clear());
 async function atPeek(p: Parameters<typeof Page>[0] = {}) {
   const user = userEvent.setup();
   const r = render(<Page {...p} />);
@@ -185,6 +202,7 @@ async function atFull(p: Parameters<typeof Page>[0] = {}) {
   const r = await atPeek(p);
   await r.user.click(button("Word details"));
   await settle();
+  await idle();
   return r;
 }
 
@@ -256,6 +274,27 @@ describe("the sheet", () => {
     await user.click(button("Close"));
     expect(card()).toHaveAttribute("data-state", "closed");
   });
+  it("a word read while it rises is there, and the next one starts with its own", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Page late={null} />);
+    await user.click(button("woont"));
+    rerender(<Page late={wonen} />);
+    expect(card()).toHaveAttribute("data-moving");
+    expect(card()).toHaveAccessibleName("wonen");
+    await settle();
+    await user.keyboard("{Escape}");
+    await new Promise((r) => setTimeout(r, 300));
+    rerender(<Page />);
+    const seen: string[] = [];
+    const look = new MutationObserver(() => {
+      seen.push(document.querySelector("h2")?.textContent ?? "");
+    });
+    look.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await user.click(button("huis"));
+    look.disconnect();
+    expect(seen.filter((s) => s.includes("wonen"))).toEqual([]);
+    expect(card()).toHaveAccessibleName("het huis");
+  });
   it("opened again on its way out, it starts at the peek", async () => {
     const { user } = await atFull();
     await user.keyboard("{Escape}");
@@ -305,18 +344,24 @@ describe("the sheet", () => {
 
 describe("what is not shown", () => {
   beforeEach(() => mounted.mockClear());
-  it("mounts with the first move to full, for each word again", async () => {
+  it("the rest of Word mounts with the first move to full, the other tabs once it rests", async () => {
     const { user } = await atPeek();
     expect(mounted).not.toHaveBeenCalled();
     await user.click(button("huis"));
     expect(mounted).not.toHaveBeenCalled();
     await user.click(button("Word details"));
+    expect(mounted.mock.calls.flat()).toEqual(["Forms of huis"]);
+    // Nothing is built while it moves.
+    await idle();
+    expect(mounted).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(mounted).toHaveBeenCalledTimes(1);
+    await idle();
     expect(mounted.mock.calls.flat()).toEqual([
       "Forms of huis",
       "Structure of huis",
       "Reviews of huis",
     ]);
-    await settle();
     await user.click(button("Show less"));
     await settle();
     mounted.mockClear();
@@ -329,7 +374,64 @@ describe("what is not shown", () => {
     const at = card();
     fire("pointerDown", 200, 500, "touch", at);
     await act(async () => fire("pointerMove", 200, 460, "touch", at));
-    expect(mounted).toHaveBeenCalledTimes(3);
+    expect(mounted.mock.calls.flat()).toEqual(["Forms of wonen"]);
+  });
+  it("at the peek the rest of Word mounts once the browser is idle", async () => {
+    await atPeek();
+    await idle();
+    expect(mounted.mock.calls.flat()).toEqual(["Forms of wonen"]);
+  });
+  it("a tab pressed before the others are there is built at once", async () => {
+    const { user } = await atPeek();
+    await user.click(button("Word details"));
+    await settle();
+    mounted.mockClear();
+    await user.click(tabOf("Your card"));
+    expect(mounted.mock.calls.flat()).toEqual(["Reviews of wonen"]);
+  });
+  it("a swipe that starts before the others are there finds them", async () => {
+    const { user } = await atPeek();
+    await user.click(button("Word details"));
+    await settle();
+    drag(
+      [
+        [300, 300],
+        [280, 300],
+        [200, 300],
+      ],
+      { hold: true },
+    );
+    expect(screen.getByText("Structure of wonen")).toBeInTheDocument();
+  });
+  it("the card is not drawn again until it rests, up, down and out", async () => {
+    const drawn = vi.fn();
+    const { user } = await atPeek({
+      more: {
+        // Read each time the card is drawn.
+        get failed() {
+          drawn();
+          return false;
+        },
+      },
+    });
+    await idle();
+    for (const [press, size] of [
+      ["Word details", "full"],
+      ["Show less", "peek"],
+    ] as const) {
+      drawn.mockClear();
+      await user.click(button(press));
+      act(() => springs.at(-1)!.opts.onUpdate(200));
+      expect(card()).toHaveAttribute("data-size", size);
+      expect(drawn).not.toHaveBeenCalled();
+      await settle();
+      expect(drawn).toHaveBeenCalled();
+      await idle();
+    }
+    drawn.mockClear();
+    await user.click(button("Close"));
+    expect(card()).toHaveAttribute("data-state", "closed");
+    expect(drawn).not.toHaveBeenCalled();
   });
   it("is inert", async () => {
     const { user } = await atFull();
@@ -873,6 +975,7 @@ describe("what a fault would go unnoticed in", () => {
     const word = () => document.querySelector("h2")!;
     expect(word()).toHaveAttribute("aria-live", "polite");
     await user.click(button("Word details"));
+    await settle();
     expect(word()).not.toHaveAttribute("aria-live");
   });
   it("more text than fits at the peek gets the line over the foot", async () => {
