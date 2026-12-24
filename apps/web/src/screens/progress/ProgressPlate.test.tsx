@@ -71,7 +71,7 @@ describe("the plate of Progress", () => {
   });
 
   it("keeps the room of the link and its line while the words load", async () => {
-    let come = (_: WordRungRow[]) => {};
+    let come: (rows: WordRungRow[]) => void = () => {};
     const rows = new Promise<WordRungRow[]>((r) => (come = r));
     const { container } = renderSection(<ProgressPlate />, {
       ...demo({ day: "normal" }),
