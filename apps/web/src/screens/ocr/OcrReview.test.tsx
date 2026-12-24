@@ -158,12 +158,12 @@ describe("OcrReview pages", () => {
         actions={null}
       />,
     );
-    expect(screen.getByText("Page 3 · 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 3, 2 of 3")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
     expect(screen.getByText("The photo of this page could not be loaded.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous page" }));
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
-    expect(screen.getByText("Page 2 · 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 2, 1 of 3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
   });
 
@@ -177,7 +177,7 @@ describe("OcrReview pages", () => {
         actions={null}
       />,
     );
-    expect(screen.getByText("Page 12 · 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Page 12, 1 of 2")).toBeInTheDocument();
   });
 
   it("paging chooses the first word on that page, and shows no scan of a word on another page", async () => {
