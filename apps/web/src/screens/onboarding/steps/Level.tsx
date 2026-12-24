@@ -31,9 +31,12 @@ export function Level({
   set,
   next,
   canCheck,
+  onMarking,
 }: StepProps & {
   /** Not with words in Anki: their reviews show what you know (decision 11). */
   canCheck: boolean;
+  /** The words of the check are being saved: the common words are added after them. */
+  onMarking: (saved: Promise<unknown>) => void;
 }) {
   const services = useServices();
   const qc = useQueryClient();
@@ -97,7 +100,7 @@ export function Level({
               const estimate = estimateLevel(words, known);
               writeStartLevel(estimate.band as StoryLevel);
               // Marked like I know it in Words.
-              void markKnown(known.map((w) => w.key));
+              onMarking(markKnown(known.map((w) => w.key)));
               set({ check: "result", estimate });
             }}
           />

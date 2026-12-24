@@ -76,9 +76,15 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   await page
     .locator(".text-done")
     .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const box = (await num.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  // The number stands as the numbers above it; what takes the press is 44 px around its middle.
+  const target = await num.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+    const at = (dx: number, dy: number) =>
+      document.elementFromPoint(x + dx, y + dy)?.closest("a") === el;
+    return { left: at(-21.5, 0), right: at(21.5, 0), top: at(0, -21.5), bottom: at(0, 21.5) };
+  });
+  expect(target).toEqual({ left: true, right: true, top: true, bottom: true });
   expect(errors).toEqual([]);
 });
 
@@ -89,11 +95,16 @@ test("phone: the place survives a reload, and the controls are one tap away", as
   await page.mouse.click(404, vp.y + vp.height / 2);
   const where = page.locator(".book-left");
   await expect(where).not.toHaveText(/^(Page )?1 of/);
-  const at = await where.textContent();
+  const place = where.locator("span").filter({ hasText: /^Page \d+ of \d+$/ });
+  const at = (await place.textContent())!;
+  const minutes = async () => Number(/(\d+) min left$/.exec((await where.textContent())!)![1]);
+  const left = await minutes();
   await page.waitForTimeout(2500); // the place is saved a little after the turns stop
   await page.reload();
   await page.locator(".book .k-reader .k-tok").first().waitFor();
-  await expect(where).toHaveText(at ?? "");
+  await expect(place).toHaveText(at);
+  // The page stayed for 2 s, so it counts as read once it is left, here by the reload.
+  await expect.poll(minutes).toBeLessThan(left);
   // A phone opens with the controls hidden (its focus mode); Reading controls brings them.
   await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
   await page.getByRole("button", { name: "Reading controls" }).click();

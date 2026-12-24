@@ -992,7 +992,7 @@ test.describe("a new cut of the pages counts nothing as read", () => {
       }
       await page.goto("/settings?section=data");
       const download = page.waitForEvent("download");
-      await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+      await page.getByRole("button", { name: /^Make a backup/ }).click();
       const repo = await createRepository(await createNodeDriver(await (await download).path()));
       for (const { name, id, opened, from } of read) {
         const ranges = (await repo.seenRanges(id))

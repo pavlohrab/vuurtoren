@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { LogoMark } from "@app/ui";
@@ -252,12 +252,17 @@ export function Welcome() {
 
   // ---- Native: the most common words, all levels, new cards from the level that was chosen
   const [added, setAdded] = useState<{ done: number; total: number } | null>(null);
+  // The words known in the check of 20 words get a card of their own. Added while these are saved,
+  // the common words would give them a second one.
+  const marking = useRef<Promise<unknown>>(Promise.resolve());
   const starter = useMutation({
     mutationFn: async () => {
       // With sync set up (a phone joining a computer), bring the other devices' words in first:
       // the starter words they already have are then skipped, not added a second time.
       // At most 15 s: offline or slow, the words are added and compaction drops repeats later.
       if (place) await syncFirst(services);
+      // At most 15 s here too: a word that is still held twice then is merged later.
+      await Promise.race([marking.current, new Promise((done) => setTimeout(done, 15_000))]);
       // Looked at once more, now that the other devices' changes are here: words in Anki get none.
       const profile = await services.languageProfile();
       if (profile && profileMode(profile) === "connected") return null;
@@ -531,7 +536,13 @@ export function Welcome() {
             ) : draft.step === "practise" ? (
               <Practise bands={bands.data} onDone={() => go("ready")} />
             ) : draft.step === "level" ? (
-              <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
+              <Level
+                {...step}
+                canCheck={!(draft.usesAnki && !phone)}
+                onMarking={(saved) => {
+                  marking.current = Promise.allSettled([marking.current, saved]);
+                }}
+              />
             ) : draft.step === "minutes" ? (
               <MinutesStep {...step} />
             ) : draft.step === "starter" ? (

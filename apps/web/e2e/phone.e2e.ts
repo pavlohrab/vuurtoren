@@ -460,11 +460,11 @@ for (const size of SIZES) {
     test("Words and Practice are tabs: the day's cards and your level; today's lesson", async ({
       page,
     }) => {
-      await page.goto("/?demo");
+      await page.goto("/?demo&day=anki");
       await expect(page.getByText("Demo data")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
       await nav.getByRole("link", { name: /^Words/ }).click();
-      // The demo's words are in Anki: the head says so, and the list is under it.
+      // This demo's words are in Anki: the head says so, and the list is under it.
       await expect(page.getByText(/^You study your cards in Anki\./)).toBeVisible();
       await expect(page.getByRole("link", { name: /^Check your level/ })).toBeVisible();
       await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
