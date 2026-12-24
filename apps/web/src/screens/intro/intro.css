@@ -296,7 +296,7 @@
   transition-duration: 1700ms;
   transition-delay: var(--d, 0ms);
 }
-.intro[data-scene="3"] .st-tower .wxp {
+.intro[data-scene="3"]:not([data-rm]) .st-tower .wxp {
   transition-duration: 500ms !important;
   transition-delay: 0ms !important;
 }
