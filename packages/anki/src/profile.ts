@@ -1,3 +1,4 @@
+import type { HeldWords } from "./native.js";
 /**
  * The language profile meets Anki: which deck/note-type pairs a snapshot reads, and
  * the one command that adds a word to Anki for every caller (reader, Words from this text,
@@ -7,6 +8,7 @@
 import {
   type AddContext,
   type LanguageProfile,
+  type NativeCard,
   type NativeNote,
   type ProfileSource,
   destinationDecks,
@@ -142,6 +144,8 @@ export interface AddWordRequest {
    * meaning studied before its level is held (it keeps the starter's id, English and sentence).
    */
   note?: NativeNote;
+  /** Vuurtoren's own cards: the ones under a key now, so that a word is not added twice. */
+  held?: HeldWords;
 }
 
 export interface AddWordResult {
@@ -150,6 +154,8 @@ export interface AddWordResult {
   key: string;
   /** Cards marked known (only with `asKnown`). */
   cardIds: number[];
+  /** Vuurtoren's own cards: the word had these cards already, and nothing was added. */
+  there?: NativeCard[];
 }
 
 /**

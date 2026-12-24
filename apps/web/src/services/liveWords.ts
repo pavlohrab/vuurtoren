@@ -7,6 +7,7 @@ import {
   type AnkiConnectClient,
   type NoteCardStatus,
   addWord,
+  heldWords,
   removeNativeWord,
   cardStatus,
   highlightSentence,
@@ -250,6 +251,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return {
       profile,
       ...(note ? { note } : {}),
+      held: heldWords(repo),
       // Words from an AI story go to the profile's AI deck, other texts to the reading deck.
       context: {
         source: v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const),
@@ -1304,13 +1306,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const entry = suggestionEntry(await inspectWord(key), s);
       // The word and the dismissal in one write: a dismissal that fails to save leaves the
       // suggestion open, and adding it again would add a second note in native mode.
-      const events: AppEvent[] = [];
+      const dismissed: AppEvent = { type: "WordSuggestionDismissed", lang: l, key };
+      let written = false;
       const { noteId, deck } = await addWord(
         anki,
-        async (e) => void events.push(e),
+        async (e) => {
+          await repo.appendAll([e, dismissed]);
+          written = true;
+        },
         await addRequest(entry, opts),
       );
-      await repo.appendAll([...events, { type: "WordSuggestionDismissed", lang: l, key }]);
+      // The word was there already.
+      if (!written) await repo.append(dismissed);
       learner.changed();
       return { noteId, deck };
     },

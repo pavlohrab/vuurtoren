@@ -1,5 +1,5 @@
 /** Course words and Anki: deck mapping, Learn next, adding a unit's words. */
-import { addWord, studyNativeFirst, studyWordsFirst } from "@app/anki";
+import { addWord, heldWords, studyNativeFirst, studyWordsFirst } from "@app/anki";
 import {
   type LanguageProfile,
   type Unit,
@@ -239,6 +239,7 @@ export function createCourseAnki(ctx: CourseContext) {
       try {
         const res = await addWord(deps.anki, (e) => repo.append(e), {
           profile,
+          held: heldWords(repo),
           context: {
             source: "course",
             course: { title: course.title, ...(unit ? { unitTitle: unit.title } : {}) },
