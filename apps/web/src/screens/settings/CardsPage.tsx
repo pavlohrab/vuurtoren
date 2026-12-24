@@ -22,7 +22,7 @@ export function CardsPage() {
   return (
     <div className="stack settings-stack">
       {place === "anki" ? (
-        <div>
+        <div className="anki-top">
           <AnkiConnection />
           <AnkiAdvanced />
         </div>

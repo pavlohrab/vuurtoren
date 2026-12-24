@@ -141,6 +141,24 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
+/* The path to the key is a link also inside the red advice. */
+.anki-conn a {
+  color: inherit;
+  text-decoration: underline;
+}
+.anki-top {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cards-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.cards-part > .k-section-head {
+  margin: 0;
+}
 /* A quiet action that stands alone under a text. */
 .anki-check {
   display: inline-flex;

@@ -26,8 +26,12 @@ export function LanguageDecksSettings({
   // Only what was changed here: the rest follows the saved profile, which a sync can replace.
   const [draft, setDraft] = useState<Partial<LanguageProfile> | null>(null);
   const base = saved.data ?? (saved.isSuccess ? defaultProfile("nl") : null);
-  const profile = base ? { ...base, ...draft } : null;
-  const change = (patch: Partial<LanguageProfile>) => setDraft((d) => ({ ...d, ...patch }));
+  // A change that could not be saved is not shown: the page keeps to what is saved.
+  const [failed, setFailed] = useState<Partial<LanguageProfile> | null>(null);
+  const unsaved = draft !== null && draft === failed;
+  const profile = base ? { ...base, ...(unsaved ? null : draft) } : null;
+  const change = (patch: Partial<LanguageProfile>) =>
+    setDraft((d) => ({ ...(d === failed ? null : d), ...patch }));
   const detect = useMutation({ mutationFn: () => services.suggestDecks() });
   // Saved a moment after each change; an empty default deck is not saved.
   const save = useAutosave(
@@ -37,7 +41,12 @@ export function LanguageDecksSettings({
       const p = { ...current, ...changed };
       const sourcesChanged = JSON.stringify(p.sources) !== JSON.stringify(current.sources);
       // The mode is changed only by the move to Vuurtoren, never by this form.
-      await services.saveLanguageProfile({ ...p, mode: current.mode ?? "connected" });
+      try {
+        await services.saveLanguageProfile({ ...p, mode: current.mode ?? "connected" });
+      } catch (e) {
+        setFailed(changed);
+        throw e;
+      }
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
       if (sourcesChanged) toast("Decks saved", "Sync from Anki to read the chosen decks.");
@@ -79,7 +88,7 @@ export function LanguageDecksSettings({
       {here.rest}
 
       {native ? null : (
-        <>
+        <section className="cards-part" aria-labelledby="decks-h">
           <SectionHead id="decks-h" title="Decks Vuurtoren reads" />
           <p className="k-hint" style={{ margin: 0 }}>
             Words in these decks count as known or learning.
@@ -107,25 +116,27 @@ export function LanguageDecksSettings({
               Could not look at your decks. {errorText(detect.error)}
             </p>
           ) : null}
-        </>
+        </section>
       )}
 
-      <SectionHead id="new-words-h" title="Where new words go" />
-      <DestinationFields
-        profile={profile}
-        onChange={(next) =>
-          change(
-            next.courseDecks === profile.courseDecks
-              ? { destinations: next.destinations }
-              : { courseDecks: next.courseDecks },
-          )
-        }
-      />
-      {draft && !profile.destinations.default.trim() ? (
-        <p className="error-text" role="alert" style={{ margin: 0 }}>
-          Name a default deck to save.
-        </p>
-      ) : null}
+      <section className="cards-part" aria-labelledby="new-words-h">
+        <SectionHead id="new-words-h" title="Where new words go" />
+        <DestinationFields
+          profile={profile}
+          onChange={(next) =>
+            change(
+              next.courseDecks === profile.courseDecks
+                ? { destinations: next.destinations }
+                : { courseDecks: next.courseDecks },
+            )
+          }
+        />
+        {draft && !profile.destinations.default.trim() ? (
+          <p className="error-text" role="alert" style={{ margin: 0 }}>
+            Name a default deck to save.
+          </p>
+        ) : null}
+      </section>
     </section>
   );
 }

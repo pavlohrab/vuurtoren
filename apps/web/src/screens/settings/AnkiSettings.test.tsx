@@ -104,6 +104,19 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
     );
   });
 
+  it("a deck switch shows what is saved when the save fails", async () => {
+    const saveLanguageProfile = vi.fn(async () => {
+      throw new Error("disk full");
+    });
+    const { user } = setup({ saveLanguageProfile });
+    await user.click(await screen.findByRole("button", { name: "Detect decks" }));
+    const deck = await screen.findByRole("switch", { name: "Dutch::Core 2k" });
+    const was = (deck as HTMLInputElement).checked;
+    await user.click(deck);
+    expect(await screen.findByText(/disk full/)).toBeVisible();
+    expect((deck as HTMLInputElement).checked).toBe(was);
+  });
+
   it("K6 one deck field is open, the rest waits in a fold, and only its own field is saved", async () => {
     const { user, services } = setup();
     expect(await screen.findByLabelText("Default deck")).toBeVisible();
