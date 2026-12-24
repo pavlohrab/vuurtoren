@@ -52,6 +52,11 @@ describe("the look of the word card and of Aa", () => {
     expect(card).toMatch(/\n\.k-wc h3 \{\s*line-height: 1\.3;/);
   });
 
+  it("a long text without spaces stays inside the card", () => {
+    expect(card).toMatch(/\.k-wc \.wc-sentence \.wc-meta \{[^}]*overflow-wrap: anywhere;/);
+    expect(card).toMatch(/\.k-wc \.wc-after \{[^}]*overflow-wrap: anywhere;/);
+  });
+
   it("Related words has 8 px between a label and its words", () => {
     expect(card).toMatch(/\.k-wc \.card-related \{[^}]*column-gap: 8px;/);
   });
