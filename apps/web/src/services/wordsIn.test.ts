@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { VUURTOREN_NOTETYPE } from "@app/anki";
 import { type NativeNote, contentOf, wordsHere } from "@app/core";
 import type { AppEvent } from "@app/db";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MoveStopped } from "./errors.js";
 import {
   collection,
@@ -910,6 +910,9 @@ describe("what an import, a merge and a move store", () => {
   });
 
   it("stores the same rows for the same files", async () => {
+    // The rows hold study days, which begin at 4:00 in local time.
+    vi.stubEnv("TZ", "Europe/Amsterdam");
+    onTestFinished(() => void vi.unstubAllEnvs());
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     try {
       const s = await setup({ starter: ["kat", "hond"] });

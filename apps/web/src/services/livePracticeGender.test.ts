@@ -3,6 +3,12 @@ import { type StarterWord, starterLevelOfRank } from "@app/anki";
 import { type Exercise, type StopLevel, ref } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The lessons below were written down in Dutch time, and the helpers make their dates when they load.
+vi.hoisted(() => {
+  process.env.TZ = "Europe/Amsterdam";
+});
+
 import type { LivePracticeDeps } from "./livePractice.js";
 import { starterNouns } from "./starterNouns.js";
 import { loadStarterWords } from "./starterWords.js";
@@ -115,7 +121,7 @@ describe("de-het from the starter nouns", () => {
   });
 
   it("gives the same lessons as before the starter verbs", async () => {
-    // Made with the code of ab7cacb2, on these days.
+    // Made with the code of ab7cacb2, on these days, in Dutch time.
     const before = {
       0: "n39 n24 n36 n23 n38 n35 n37 n29",
       1: "n22 n32 n34 n26 n21 n40 n27 n28",
