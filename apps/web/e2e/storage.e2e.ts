@@ -121,7 +121,7 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
     Object.assign(window, { worker });
     await new Promise((done) => (worker.onmessage = done));
   });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.getByText("The last page of Vuurtoren is still closing.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your data is still in use" })).toBeVisible({
     timeout: 20_000,
