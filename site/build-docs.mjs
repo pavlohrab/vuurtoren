@@ -30,6 +30,7 @@ const CHAPTERS = [
   {
     title: "Use it",
     pages: [
+      ["guide/your-day.md", "Your day"],
       ["guide/reading.md", "Reading"],
       ["guide/words.md", "Your words"],
       ["guide/practice.md", "Practice"],
@@ -59,7 +60,7 @@ const TASKS = [
   ["guide/quick-start.md", "Quick start", "Open a Dutch story and look up your first word."],
   ["guide/install.md", "Install Vuurtoren", "On Windows, Mac, Linux or Android."],
   ["guide/reading.md", "Read a text", "Paste it, give a link, or add a PDF or a photo."],
-  ["guide/words.md", "Learn new words every day", "The daily review, and how many new words."],
+  ["guide/your-day.md", "Learn new words every day", "Your lessons, and how many minutes a day."],
   ["guide/anki.md", "Use my Anki decks", "Move them in, or keep using Anki."],
   ["phones.md", "Use it on my phone too", "What works on a phone, and how to connect it."],
 ];

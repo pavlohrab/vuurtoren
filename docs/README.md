@@ -9,10 +9,9 @@ Start with the [Quick start](guide/quick-start.md), which takes you from install
 lesson in four steps. How to install on each computer and on a phone is on
 [Install Vuurtoren](guide/install.md).
 
-Using it: [Reading](guide/reading.md), [Your words](guide/words.md), [Practice](guide/practice.md)
-and [Anki](guide/anki.md).
-Your devices: [On your phone](phones.md), [Sync your devices](guide/sync.md) and
-[Your own server](guide/self-host.md). And more: [Add your AI](ai.md),
-[How Vuurtoren works](how-it-works.md) and the [Roadmap](roadmap.md).
+Using it: [Your day](guide/your-day.md), [Reading](guide/reading.md), [Your words](guide/words.md),
+[Practice](guide/practice.md) and [Anki](guide/anki.md). Your devices: [On your phone](phones.md),
+[Sync your devices](guide/sync.md) and [Your own server](guide/self-host.md). And more: [Add your
+AI](ai.md), [How Vuurtoren works](how-it-works.md) and the [Roadmap](roadmap.md).
 
 For developers, the technical docs are in [dev](dev/README.md).

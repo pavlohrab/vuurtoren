@@ -9,7 +9,7 @@ features.
 - In the reader, press **Explain this sentence** on a word's **Sentence** tab, or **Simplify this
   part** in the menu.
 - **English from AI** in **Settings → Reading** has your provider translate the texts you add.
-- **Write with AI**, under **Library → Add text**, makes a new text about a topic you choose.
+- **AI**, a tab under **Library → Add text**, makes a new text about a topic you choose.
 - Your lessons get the last stage, **Use**, where the AI checks a sentence you wrote yourself.
 - **Use AI for extra practice sentences**, under **Practice options** on **Practice**, makes new
   example sentences.
@@ -76,7 +76,7 @@ If too many words are unfamiliar, or a practice word is missing, it asks the pro
 the text once. It checks that a generated example sentence contains the word you want to
 practice.
 
-**Check the Dutch** (on by default, in **Story options** under **Write with AI**) sends the story to
+**Check the Dutch** (on by default, in **Story options** under **Add text → AI**) sends the story to
 the provider once more to fix what reads wrong. Vuurtoren keeps those fixes unless they make the
 story harder than your level or drop a practice word.
 

@@ -4,15 +4,15 @@ When you save a word, it gets a flashcard. The front shows the Dutch word, with 
 one. Turn the card over to see what it means.
 
 The lessons on **Today** use your words in exercises (see
-[Practice](practice.md#the-lessons-of-the-day)). You can also review the words as flashcards.
+[Your day](your-day.md)). You can also review the words as flashcards.
 
 ## The daily review
 
-Open **Words** and press **Review**. It has today's cards, the ones that are due. A card is due when
-it is time to see it again. Try to remember what the Dutch word means, then press **Show answer**
-and choose **Again**, **Hard**, **Good** or **Easy**. On a phone you can swipe instead: right if you
-knew it, left if you didn't, up if it was easy and down if it was hard. On a computer the keys 1 to
-4 do the same. **Undo** takes back your last answer.
+Open **Words** and press **Review**. It has today's cards, the ones that are
+[due](your-day.md#the-lessons-of-the-day). Try to remember what the Dutch word means, then press
+**Show answer** and choose **Again**, **Hard**, **Good** or **Easy**. On a phone you can swipe
+instead: right if you knew it, left if you didn't, up if it was easy and down if it was hard. On a
+computer the keys 1 to 4 do the same. **Undo** takes back your last answer.
 
 Your answer affects when the card comes back. A word you forgot usually comes back sooner. Your
 answers in the day's lessons and the blanks you fill in while reading count as reviews too. If you
@@ -20,9 +20,8 @@ review in Anki, Anki keeps its own schedule, and **Review** is not in Vuurtoren.
 
 ## New words
 
-In **Settings → Cards and new words → Minutes a day, at most** you choose how long you want to
-study a day: 5, 10, 15, 20, 30 or 45 minutes. It starts at 20. Due words, new words and grammar
-share these minutes, so a day with many due words brings fewer new ones. Reading is not counted.
+How many new words you get depends on the minutes you study a day (see
+[How long a day is](your-day.md#how-long-a-day-is)).
 
 Of every 10 new words, about 3 are common words of your level and the others are words you saved
 while reading. The saved words that don't fit yet wait, and **Words** says how many.
@@ -31,9 +30,6 @@ Vuurtoren can give you about 5000 of the most common Dutch words, each with an e
 starts with the most common ones of your level. If you said **Not now** to them at the first start,
 open **Settings → Cards and new words** and press **Add the most common words** under **Common
 words**.
-
-If you were away for a while, you don't come back to hundreds of cards: a day takes what fits in
-your minutes, and the rest waits for the next days.
 
 ## All your words
 

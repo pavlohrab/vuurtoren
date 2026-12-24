@@ -3,24 +3,7 @@
 In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a
 sentence in order. A lesson usually takes a few minutes.
 
-## The lessons of the day
-
-**Today** has your lessons for the day. Press **Start lesson** to do the next one. The lessons hold
-words that are due (it is time to see them again), new words and grammar, as many as fit in the
-minutes you chose (see [New words](words.md#new-words)). The line under the button says how much is
-left. Press it to see the list of the day.
-
-You can stop in the middle of a lesson and go on with it later. When the list is done, you can stop
-for today or learn more words. A new day starts at 4:00 in the morning.
-
-If you keep your words in Anki, there are no daily lessons.
-
-## Days in a row
-
-A day counts when you give as many answers as one lesson has, finish the day's list, finish a text
-or read 500 words. You can miss one day a week and your days in a row go on. **Progress** shows the
-number and the days that counted. If you don't want to see the number, turn off **Settings → Cards
-and new words → Days in a row**.
+Your lessons for the day are on **Today** (see [Your day](your-day.md)).
 
 ## A lesson of your choice
 
@@ -66,7 +49,6 @@ and on an iPhone this doesn't work yet.
 ## Make it fit you
 
 - Under **Practice options** on **Practice**, you choose which exercises you want.
-- **Settings → Cards and new words → Lesson size** makes a lesson 5, 10, 15 or 20 words long.
 - In **Settings → Cards and new words → Sound and movement** you choose which sounds you hear and when
   the Dutch is said for you.
 

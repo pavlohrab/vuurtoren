@@ -9,9 +9,9 @@ few words as you go so you have some to watch for.
 first under **Stories for you**, and the rest are under **Other levels**.
 
 If your level is B1 or lower, **Today** also shows the story of the day, and from A2 the news in
-easy Dutch. You find them under **Optional** when you know at least 90% of their words. Those of
-earlier days are at the end of **Library**. If you don't want them, turn off **Settings → Reading →
-Daily story and news**.
+easy Dutch. The daily news and stories are written and adapted by AI. You find them under
+**Optional** when you know at least 90% of their words. Those of earlier days are at the end of
+**Library**. If you don't want them, turn off **Settings → Reading → Daily story and news**.
 
 ## The new words
 
@@ -35,8 +35,8 @@ On a phone you turn pages like a book: swipe, or tap the left or right side of t
 computer you see two pages side by side. Tap the middle of the page to show or hide the bars around
 it. On a phone they are hidden when you open a text, and they go away again after a few seconds.
 
-If you prefer to scroll, choose **Scroll** under **Aa → Pages**. To fade every paragraph except the
-one you are reading, turn on **Fade the other paragraphs**, also under **Aa → Pages**.
+If you prefer to scroll, choose **Scroll** under **Aa → Pages**. You can then turn on **Fade the
+other paragraphs** in the same place, to see only the paragraph you are reading clearly.
 
 A part of a text counts as read after it has been on screen for 2 seconds, and a text is finished
 when you have seen 90% of it.
@@ -52,15 +52,15 @@ You choose how you read at the top of the page. On a phone, tap the button **Rea
 - **Side by side** shows each sentence with its English under it.
 
 On a computer, **Focus mode** (⤢, or the F key) shows only the text, on the whole screen. Esc takes
-you back. The app has a short tour of these buttons. To see it again, open **Settings → Reading** and
-press **Show the tour**.
+you back. The app has a short tour of these buttons. To see it again, open **Settings → Reading**
+and press **Show the tour**.
 
 ## The end of a text
 
 Turn the last page, or press **Finish** in Scroll. You can then start a lesson with the words you
 tapped, with a button like **Practice these 5 words**. **Read next** opens another text, and **Read
 it again** starts this one from the beginning. On a day you finish a text, the day counts (see
-[Days in a row](practice.md#days-in-a-row)).
+[Days in a row](your-day.md#days-in-a-row)).
 
 ## Add a text
 
@@ -71,9 +71,9 @@ choose a PDF or a photo. From a web page Vuurtoren takes only the article. Your 
 An Android phone can add texts when it is connected to your computer or your own server. An iPhone
 can't. See [On your phone](../phones.md#your-own-texts-on-the-phone).
 
-If you add your own [AI key](../ai.md), you can also press **Write with AI** to get a new story at
-your level about a topic you choose. With **Settings → Reading → English from AI** on, the texts you
-add from then on get their English from your AI provider.
+If you add your own [AI key](../ai.md), you can also choose **AI** in **Add text** to get a new
+story at your level about a topic you choose. With **Settings → Reading → English from AI** on, the
+texts you add from then on get their English from your AI provider.
 
 ## Scan pages with an Android phone
 
@@ -92,15 +92,16 @@ same page. Press **Finish** when it can be reached again, or **Delete** to remov
 
 ## Check the text of a photo
 
-After you add a photo or a scan, **Check the text** shows the photo of each page beside the text, and
-you check the words the app couldn't read well. It also shows the headings Vuurtoren found. Press
-**Not a heading** to turn one into text, or press **Mark headings** and then **Heading** before a
-paragraph to make it a heading. Lines Vuurtoren left out, such as page numbers, are struck out, and
-**Bring back** puts one back. **Leave out** takes a caption, footnote or box out of the text.
+After you add a photo or a scan, **Check the text** shows the photo of each page beside the text,
+and you check the words the app couldn't read well. It also shows the headings Vuurtoren found.
+Press **Not a heading** to turn one into text, or press **Mark headings** and then **Heading**
+before a paragraph to make it a heading. Lines Vuurtoren left out, such as page numbers, are struck
+out, and **Bring back** puts one back. **Leave out** takes a caption, footnote or box out of the
+text.
 
-If you added your own AI key, you may see **Make the sentences better with AI** when you add a photo.
-If you tick it, your device sends the photo of each page and the text Vuurtoren read from it to your
-AI provider. Without the tick, no photo goes there.
+If you added your own AI key, you may see **Make the sentences better with AI** when you add a
+photo. If you tick it, your device sends the photo of each page and the text Vuurtoren read from it
+to your AI provider. Without the tick, no photo goes there.
 
 ## Highlights and notes
 
@@ -142,10 +143,10 @@ to C1. On a phone, Grammar is under **More**.
 
 ## Sound
 
-The common words, their sentences and the stories have recordings, made with Google's computer
-voices. You can choose a female or a male voice in **Settings → Reading → Voice**, at
-**Recordings**. Other words are read by your computer's or phone's own Dutch voice. Linux computers
-often don't have one, so there Vuurtoren uses its own.
+You can listen to the common words, their sentences and the stories. You can choose a female or a
+male voice in **Settings → Reading → Voice**, at **Recordings**. Other words are read by your
+computer's or phone's own Dutch voice. Linux computers often don't have one, so there Vuurtoren uses
+its own.
 
 On an Android phone the recordings are a download of about 230 MB. The app asks about it at the
 first start, and later you find it in **Settings → Reading → Recordings on this phone**. Without the

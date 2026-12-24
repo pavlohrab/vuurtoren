@@ -14,10 +14,11 @@ Open one of the stories that come with Vuurtoren and look up a word as you read.
    <figure class="clip-fig"><video class="clip" src="../clips/tap-a-word.webm" poster="../clips/tap-a-word.png" autoplay muted loop playsinline aria-label="Tap a word to see what it means in this sentence."></video><figcaption>Tap a word to see what it means in this sentence.</figcaption></figure>
 
 4. **Do your first lesson.** Go back to **Today** and press **Start lesson**. If you started with
-   the most common words, your first lesson has 10 of them. If you keep your words in Anki, there are
-   no daily lessons.
+the most common words, your first lesson has 10 of them. If you keep your words in Anki, there are
+no daily lessons.
 
-Tomorrow, open **Today** again. It has your next lessons and the story you were reading.
+Tomorrow, open **Today** again. It has your next lessons and the story you were reading. [Your
+day](your-day.md) says more about it.
 
 When you're ready, you can [add your own text](reading.md#add-a-text), [review your
 cards](words.md#the-daily-review), or [connect your
