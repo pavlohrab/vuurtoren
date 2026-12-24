@@ -4,6 +4,7 @@
  */
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
+import { fitsBlank } from "./inBlank.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { occurrences, rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
@@ -91,10 +92,20 @@ function pairOf(choices: readonly { w: WordData; out: string }[]): Pick<Exercise
  * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
  * sentence from Anki or a text that the word was met in.
  */
-const meaningChoice: Generator = (word, pool, rng) => {
+const meaningChoice: Generator = (word, pool, rng) => meaningOf(word, pool, rng, false);
+
+/** meaning-choice for a word with too few others of its own part of speech: "en" beside "huis". */
+export const meaningAmongAll: Generator = (word, pool, rng) => meaningOf(word, pool, rng, true);
+
+function meaningOf(
+  word: WordData,
+  pool: readonly WordData[],
+  rng: Rng,
+  anySort: boolean,
+): Exercise | null {
   const gloss = word.glosses[0];
   if (!gloss) return null;
-  const wrong = wrongChoices(word, pool, 3, rng, "gloss");
+  const wrong = wrongChoices(word, pool, 3, rng, "gloss", anySort);
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("meaning-choice", word, rng, {
     instruction: "Choose the meaning",
@@ -103,7 +114,7 @@ const meaningChoice: Generator = (word, pool, rng) => {
     ...pairOf([{ w: word, out: gloss }, ...wrong]),
     answer: gloss,
   });
-};
+}
 
 /** word-choice: English gloss -> four Dutch lemmas. */
 const wordChoice: Generator = (word, pool, rng) => {
@@ -193,20 +204,34 @@ const clozeChoice: Generator = (word, pool, rng) => {
   });
 };
 
-/** cloze-typed: type the surface form; the English gloss is the hint. */
+/**
+ * cloze-typed: type the surface form; the English gloss is the hint. In its basic form another word
+ * with the same meaning counts too, when it fits there.
+ */
 const clozeTyped: Generator = (word, _pool, rng) => {
   const s = clozeSentence(word);
   if (!s) return null;
   const prompt = clozePrompt(s);
   if (word.glosses[0]) prompt.hint = word.glosses[0];
+  const answer = targetSurface(s);
+  const others =
+    answer.toLowerCase() === word.lemma.toLowerCase()
+      ? (word.sameAnswers ?? []).filter((x) => fitsBlank(word, x))
+      : [];
   return base("cloze-typed", word, rng, {
     instruction: "Fill in the missing word",
     prompt,
-    answer: targetSurface(s),
+    answer,
+    ...(others.length
+      ? { accept: others.map((x) => x.word.replace(/^(de|het)\s+(?=\S)/i, "")) }
+      : {}),
   });
 };
 
-/** write: the English meaning → type the Dutch word; a noun with its article. */
+/**
+ * write: the English meaning → type the Dutch word; a noun with its article. Another word that the
+ * English is right for counts too, because nothing here says which one is meant.
+ */
 const write: Generator = (word, _pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
@@ -214,6 +239,7 @@ const write: Generator = (word, _pool, rng) => {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
     answer: withArticle(word),
+    ...(word.sameAnswers?.length ? { accept: word.sameAnswers.map((x) => x.word) } : {}),
   });
 };
 

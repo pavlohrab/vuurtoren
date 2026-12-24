@@ -32,6 +32,7 @@ import {
   withObserved,
   normalizeKey,
   distractors,
+  sameAnswers,
   sharesMeaning,
   nextStudyDayStart,
   notBefore,
@@ -453,6 +454,17 @@ const UPOS: Record<string, string> = {
   num: "NUM",
   conj: "CCONJ",
   intj: "INTJ",
+  // The names in the starter list.
+  adjective: "ADJ",
+  adverb: "ADV",
+  pronoun: "PRON",
+  preposition: "ADP",
+  numeral: "NUM",
+  conjunction: "CCONJ",
+  interjection: "INTJ",
+  determiner: "DET",
+  particle: "PART",
+  "proper noun": "PROPN",
 };
 const FORM_POS = new Set(["VERB", "ADJ", "NOUN"]);
 
@@ -1938,7 +1950,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
     const planDay = plan !== undefined || held !== null;
     const handed = plan ? await kindsNotToAsk(heard && !plan.noVoice) : null;
+    const meaningFirst = (await deps.starter?.stop()) === "A1";
     const rules = {
+      ...(meaningFirst ? { meaningFirst } : {}),
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
       ...((plan ?? byName)?.avoid ? { avoid: (plan ?? byName)!.avoid } : {}),
       ...(handed ? { cannot: handed.cannot } : heard ? {} : { cannot: () => HEARD }),
@@ -1975,6 +1989,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
       );
     }
+    await markFromList(words, infos);
     const input = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     if (ahead) Object.assign(ahead, { words: own, input });
     else lastLesson = input;
@@ -2049,6 +2064,49 @@ export function createLivePractice(deps: LivePracticeDeps) {
     for (const k of wordKnowledge(withoutMerged(model, names)).values())
       if (k.state === "known") known++;
     return known < BEGINNER_KNOWN;
+  }
+
+  /**
+   * The starter words and the learner's own that a word's first meaning is right for too, and what
+   * the starter list says that it means.
+   */
+  async function markFromList(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
+    const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
+      word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
+      ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
+      glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
+    }));
+    const nameIn = (word: string) => normalizeKey(word.replace(/^(de|het) /, ""));
+    const sorts = new Map(starters.map((s) => [nameIn(s.word), s.pos]));
+    const sortIn = (lemma: string, known?: string) =>
+      known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
+    const meansIn = new Map(starters.map((s) => [nameIn(s.word), s.glosses]));
+    const own = infos.flatMap((w) => {
+      if (!w.gloss) return [];
+      const { lemma } = splitMeaningKey(w.key);
+      const article = w.article === "de" || w.article === "het" ? w.article : null;
+      const pos = sortIn(lemma) ?? (article ? "NOUN" : undefined);
+      return [
+        {
+          word: article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+          ...(pos ? { pos } : {}),
+          glosses: [w.gloss],
+        },
+      ];
+    });
+    const others = sameAnswers([...starters, ...own]);
+    words.forEach((w, i) => {
+      const same = w.glosses[0]
+        ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
+        : [];
+      const alsoMeans = meansIn.get(normalizeKey(w.lemma));
+      if (same.length > 0 || alsoMeans)
+        words[i] = {
+          ...w,
+          ...(same.length > 0 ? { sameAnswers: same } : {}),
+          ...(alsoMeans ? { alsoMeans } : {}),
+        };
+    });
   }
 
   /** Marks each word's sentences for the ranking (the sentence guard rail, 5.7.4). */
@@ -2558,6 +2616,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         opts.onAISentences?.(await fillWithAI(lang, built.words, size));
       markVariety(deps.storage, lang, built.words);
       markSentences(built.words, model, practised);
+      if (kinds.some((k) => k === "write" || k === "cloze-typed"))
+        await markFromList(built.words, order);
       words.push(...built.words);
       for (let i = 0; i < built.words.length && exercises.length < size; i += TRANSLATE_WORDS) {
         const next = built.words.slice(i, i + TRANSLATE_WORDS);

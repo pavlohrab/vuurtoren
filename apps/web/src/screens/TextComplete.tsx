@@ -7,9 +7,11 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, MessagesSquare, RotateCcw } from "lucide-react";
+import { LESSON_SIZE } from "@app/core";
 import { Button, formatNumber as fmt, RowLink, Skeleton, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
+import { lessonSizeOf } from "../services/todayInput.js";
 import { isFinished, pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
@@ -23,7 +25,7 @@ import "./textComplete.css";
 /** The end reached with less than 90% of the text seen for 2 s (a scrub, a jump, a fast scroll). */
 const END_NOT_READ = "You reached the end. Some parts of the text are still unread.";
 
-/** From this many tapped words, the end of a text offers to practice them. */
+/** From this many tapped words, the card under a text offers to practice them. */
 export const PRACTICE_FROM = 2;
 
 export function TextComplete({
@@ -86,12 +88,10 @@ export function TextComplete({
     (w) => w.entry.anki.status !== "absent" && w.entry.anki.status !== "unavailable",
   ).length;
   const toDecide = list.filter((w) => w.entry.anki.status === "absent").length;
-  const keys = list.map((w) => w.key);
-  const chips = tapped.length >= PRACTICE_FROM ? tapped : [];
-  // The words that were tapped; with fewer than two, the text's new words.
-  const practice = chips.length ? chips : keys;
-  // One filled button: Read next only when there is nothing to practice.
-  const nextIsMain = practice.length === 0 && !words.isPending;
+  // The words that were tapped; without any, the text's new words from the learner's level on.
+  const practice = tapped.length ? tapped : list.filter((w) => !w.belowLevel).map((w) => w.key);
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
+  const size = settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE;
   const storyEnd = useQuery({
     queryKey: ["storyEnd", textId],
     queryFn: () => services.storyEnd(textId),
@@ -130,6 +130,10 @@ export function TextComplete({
     : next
       ? coverLine(next.text.level ?? next.text.roughLevel, next.text.newTypes)
       : null;
+
+  // One filled button: Read next when nothing was tapped, or there is nothing to practice.
+  const nextIsMain = tapped.length === 0 || (practice.length === 0 && !words.isPending);
+  const practiceIsMain = !nextIsMain || !(story || next || stories.isPending || texts.isPending);
 
   useEffect(() => {
     playSound("done");
@@ -185,28 +189,30 @@ export function TextComplete({
             {practice.length > 0 ? (
               <section
                 className="text-done-practice"
-                aria-label={chips.length ? "Practice the words you tapped" : "Practice"}
+                aria-label={tapped.length ? "Practice the words you tapped" : "Practice"}
               >
-                {chips.length > 0 ? (
+                {tapped.length > 0 ? (
                   <div className="page-end-chips" lang="nl">
-                    {chips.slice(0, 6).map((k) => (
+                    {tapped.slice(0, 6).map((k) => (
                       <span key={k} className="page-end-chip">
                         {k}
                       </span>
                     ))}
-                    {chips.length > 6 ? (
-                      <span className="page-end-chip">+{chips.length - 6}</span>
+                    {tapped.length > 6 ? (
+                      <span className="page-end-chip">+{tapped.length - 6}</span>
                     ) : null}
                   </div>
                 ) : null}
                 <Link
                   to="/practice"
                   search={{ words: practice.join(","), from: `done:${textId}` }}
-                  className="k-btn k-btn--primary"
+                  className={`k-btn k-btn--${practiceIsMain ? "primary" : "secondary"}`}
                 >
                   {practice.length === 1
                     ? "Practice this word"
-                    : `Practice these ${plural(practice.length, "word")}`}
+                    : practice.length > size
+                      ? `Practice ${size} of these words`
+                      : `Practice these ${plural(practice.length, "word")}`}
                 </Link>
               </section>
             ) : null}

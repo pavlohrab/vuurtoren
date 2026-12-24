@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AppServices } from "../../services/types.js";
+import type { AppServices, TodayView } from "../../services/types.js";
 import { TODAY_KEY } from "../../todayQuery.js";
 import { startNext } from "./startNext.js";
 import { demo, renderApp, viewOf } from "./testKit.js";
@@ -107,6 +107,29 @@ describe("a day with nothing to do", () => {
     await waitFor(() => expect(failed).toBe(true));
     await act(() => new Promise((done) => setTimeout(done, 50)));
     expect(screen.queryByText(/Could not change the words/)).toBeNull();
+  });
+
+  it.each(["normal", "done"] as const)("a %s day with only grammar asks too", async (day) => {
+    const services = { ...demo({ day }), commonWordsAgain: async () => true };
+    const grammarOnly = (view: TodayView | null) =>
+      view && {
+        ...view,
+        plan: { ...view.plan, steps: view.plan.steps.filter((s) => s.kind === "grammar") },
+      };
+    const app = renderApp("/", {
+      ...services,
+      today: async (...args) => grammarOnly(await services.today(...args)),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /most common A1 words/ }));
+    // The day has its list, so their lesson is that of more words.
+    await waitFor(() => expect(app.history.location.href).toMatch(/^\/lesson\?.*more=/));
+  });
+
+  it("a day with words in its list does not ask", async () => {
+    renderApp("/", { ...demo({ day: "normal" }), commonWordsAgain: async () => true });
+    expect(await screen.findByRole("link", { name: "Start lesson" })).toBeVisible();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.queryByRole("button", { name: /most common/ })).toBeNull();
   });
 
   it("the words are not added: it says so", async () => {

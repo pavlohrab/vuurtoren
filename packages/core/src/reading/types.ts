@@ -116,6 +116,11 @@ export interface PlannerOptions {
    */
   assumedFamiliar?: ReadonlySet<string>;
   /**
+   * Keys of words of a level below the learner's: never chosen to introduce. They stay new words in
+   * everything else.
+   */
+  belowLevel?: ReadonlySet<string>;
+  /**
    * Lowest recall of a word that may be blanked (the blank cut the reader sets from the blank
    * answers, `StaircaseState.blankCut`); default 0.6.
    */

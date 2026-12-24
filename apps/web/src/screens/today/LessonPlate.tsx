@@ -7,6 +7,7 @@ import type { TodayView } from "../../services/types.js";
 import { TODAY_KEY } from "../../todayQuery.js";
 import { awayLine, nextLine } from "../../todayText.js";
 import { answersSaved, isSaving } from "../answerSaves.js";
+import { CommonWordsLine } from "./CommonWords.js";
 import { NextLevel } from "./NextLevel.js";
 import { Bar, PlateRows } from "./PlateRows.js";
 import { TodaySkeleton } from "./TodaySkeleton.js";
@@ -133,7 +134,12 @@ export function LessonPlate({ view, quiet = false }: { view: TodayView; quiet?: 
           {begun ? "Go on" : "Start lesson"}
         </Link>
       }
-      under={<NextLevel />}
+      under={
+        <>
+          <CommonWordsLine view={view} />
+          <NextLevel />
+        </>
+      }
       beam={{
         lessons: of,
         done: index - 1 + (left === null ? 0 : done / (done + left)),

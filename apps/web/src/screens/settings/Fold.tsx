@@ -20,6 +20,28 @@ const TOUCHED = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
 /** The parts above load for a moment and push the fold down. */
 const SETTLES_MS = 1500;
 
+/**
+ * The page opens at `el` and follows it while the parts above load. Gives what ends that; the
+ * person's first touch does too.
+ */
+export function keepInView(el: HTMLElement, block: "start" | "center"): (() => void) | undefined {
+  opensAtOwnPlace();
+  const show = () => el.scrollIntoView?.({ block });
+  show();
+  const page = el.closest(".settings-panel");
+  if (!page || typeof ResizeObserver === "undefined") return;
+  const grows = new ResizeObserver(show);
+  grows.observe(page);
+  const stop = () => {
+    grows.disconnect();
+    clearTimeout(timer);
+    for (const e of TOUCHED) window.removeEventListener(e, stop);
+  };
+  const timer = setTimeout(stop, SETTLES_MS);
+  for (const e of TOUCHED) window.addEventListener(e, stop, { passive: true });
+  return stop;
+}
+
 /** Settings that few people need, folded away. An address that names the fold opens it. */
 export function Fold({
   id,
@@ -51,21 +73,7 @@ export function Fold({
     const fold = ref.current;
     if (!named || !fold) return;
     fold.open = true;
-    opensAtOwnPlace();
-    const show = () => fold.scrollIntoView?.({ block: "start" });
-    show();
-    const page = fold.closest(".settings-panel");
-    if (!page || typeof ResizeObserver === "undefined") return;
-    const grows = new ResizeObserver(show);
-    grows.observe(page);
-    const stop = () => {
-      grows.disconnect();
-      clearTimeout(timer);
-      for (const e of TOUCHED) window.removeEventListener(e, stop);
-    };
-    const timer = setTimeout(stop, SETTLES_MS);
-    for (const e of TOUCHED) window.addEventListener(e, stop, { passive: true });
-    return stop;
+    return keepInView(fold, "start");
   }, [named, visit]);
   // After the page's title, which takes the focus when the page opens.
   useEffect(() => {

@@ -1,7 +1,7 @@
 export * from "./types.js";
 export { createRng, shuffle, type Rng } from "./rng.js";
 export { checkAnswer, stripAccents } from "./check.js";
-export { distractors, sharesMeaning } from "./distractors.js";
+export { distractors, sameAnswers, sharesMeaning } from "./distractors.js";
 export { NOT_ASKED, generate, withoutMetSentence } from "./generate.js";
 export { observedForms, slotReader, tokenSlot, withObserved } from "./forms.js";
 export { rankSentences } from "./sentences.js";

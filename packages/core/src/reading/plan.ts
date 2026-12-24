@@ -233,8 +233,10 @@ function planFromClassified(
   );
   // Words worth learning now come first; if the user's budget is larger than that, fill it with
   // the next most useful words, but never rare ones (below ABSOLUTE_MIN_ZIPF = jargon).
-  const preferred = ranked.filter((u) => u.zipf >= floor);
-  const fill = ranked.filter((u) => u.zipf < floor && u.zipf >= ABSOLUTE_MIN_ZIPF);
+  // Words below the learner's level are not the next ones to learn.
+  const next = ranked.filter((u) => !opts.belowLevel?.has(u.key));
+  const preferred = next.filter((u) => u.zipf >= floor);
+  const fill = next.filter((u) => u.zipf < floor && u.zipf >= ABSOLUTE_MIN_ZIPF);
   const candidates = [...preferred, ...fill];
   // B words per BUDGET_WORDS, scaled to the page both ways: a short page gets fewer, so its share
   // of new words stays the same; at least one.

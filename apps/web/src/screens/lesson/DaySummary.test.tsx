@@ -231,7 +231,7 @@ describe("the end of a day's lesson", () => {
   it("in the first week: what comes tomorrow, and the level", async () => {
     await finish({ lesson: 4, firstWeek: true });
     expect(await screen.findByText("Tomorrow: 8 words come back, and a new story.")).toBeVisible();
-    expect(link("Change my level")).toBeVisible();
+    expect(link("Change my level")).toHaveAttribute("href", "/settings?section=words#starter-h");
   });
 
   it("a lesson that you went on with after a restart counts all its words", async () => {

@@ -2,6 +2,7 @@
 import { starterLevelsHeld } from "@app/anki";
 import { EXAM_PARTS, type ExamPart, examPartInfo, grammarTopic } from "@app/content";
 import {
+  type DayPlan,
   type ItemRef,
   daySize,
   newWordPlaces,
@@ -50,6 +51,10 @@ function remembered(now: number): Used | null {
     return { part: { kind, topic }, at };
   return null;
 }
+
+/** Whether the day's list has words. A list of only grammar has none. */
+export const hasWords = (plan: Pick<DayPlan, "steps">): boolean =>
+  plan.steps.some((s) => s.kind === "words" && s.items.length > 0);
 
 /** The name of an exam part, "Lezen" for "lezen"; null for one this app does not have. */
 const examPartName = (part: string): string | null =>
@@ -166,7 +171,7 @@ export function createTodayFacts(
 
     async commonWordsAgain() {
       const now = await deps.list.reviewPlan();
-      if (!now || now.plan.steps.some((s) => s.items.length > 0)) return false;
+      if (!now || hasWords(now.plan)) return false;
       const decks = await repo.nativeDecks(await deps.lang(), clock());
       return starterLevelsHeld(decks).length === 0;
     },

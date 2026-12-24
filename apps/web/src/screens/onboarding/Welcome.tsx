@@ -12,7 +12,7 @@
  * the app (or a reload) brings the learner back where they were. Nothing is written to Anki here.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
@@ -23,10 +23,17 @@ import { useLevelProgress } from "../words/levelData.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
-import { waitForTour } from "../../shell/Tour.js";
+import { useAppInfo } from "../../shell/AppInfo.js";
+import { tourWasAsked, waitForTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
 import "./onboarding.css";
-import { type Draft, type StepProps, readDraft, writeDraft } from "./unfinished.js";
+import {
+  type Draft,
+  type StepProps,
+  onboardingUnfinished,
+  readDraft,
+  writeDraft,
+} from "./unfinished.js";
 import {
   FIRST_STEP,
   type StepId,
@@ -87,7 +94,39 @@ const PART: Record<StepId, number> = {
 /** The steps that a device can stand at beside its list: it leaves them by itself. */
 const ASIDE: readonly StepId[] = ["join", "practise"];
 
+/**
+ * Whether the first visit is behind the person as this page opens: its last step was left on this
+ * device, no new one was begun, and the profile is there. A device that only synced has not had
+ * it. Someone whose decks are not chosen yet can still set them up here. Null: not known yet.
+ * Read once, because the steps save the profile early and a sync can bring one.
+ */
+function useVisitOver(): boolean | null {
+  const services = useServices();
+  const { demo } = useAppInfo();
+  const [asks] = useState(() => !demo && tourWasAsked() && !onboardingUnfinished());
+  const profile = useQuery({
+    queryKey: ["languageProfile"],
+    queryFn: () => services.languageProfile(),
+    enabled: asks,
+    staleTime: Infinity,
+  });
+  const [over, setOver] = useState<boolean | null>(asks ? null : false);
+  if (over === null && !profile.isPending) {
+    const p = profile.data;
+    const now = !!p && (profileMode(p) === "native" || p.sources.length > 0);
+    setOver(now);
+    return now;
+  }
+  return over;
+}
+
 export function Welcome() {
+  const over = useVisitOver();
+  if (over === null) return null;
+  return over ? <Navigate to="/" replace /> : <Visit />;
+}
+
+function Visit() {
   const app = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -345,7 +384,8 @@ export function Welcome() {
         finish();
         // A short tour of the reader follows, once, when a text is open.
         waitForTour();
-        void navigate({ to });
+        // In its place: Back from the first Today does not lead here again.
+        void navigate({ to, replace: true });
       },
     });
 

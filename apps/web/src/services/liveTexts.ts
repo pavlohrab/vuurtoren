@@ -203,7 +203,7 @@ export interface LiveTextsDeps {
   carefulImage?: (src: Blob | string) => Promise<CarefulPage["image"]>;
   /** Native mode: reading and blanks as evidence for the word's card (liveNative). */
   evidence?: () => ReadingEvidence;
-  /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
+  /** Keys that may become clozes without evidence, and are not introduced (assumedFamiliar.ts). */
   assumedFamiliar?: () => Promise<ReadonlySet<string>>;
   /**
    * The bundled analysis of a story or news text whose content is the bundle's, else null
@@ -277,13 +277,15 @@ export function createLiveTexts({
   async function plannerOptions(): Promise<PlannerOptions> {
     const s = await settings();
     const st = (await learner.staircase(s.lang)) ?? DEFAULT_STAIRCASE;
+    // The starter words below the start level.
+    const below = await assumedFamiliar?.();
     return {
       ...DEFAULT_PLANNER,
       targetCoverage: st.targetCoverage,
       newWordBudget: s.newWords === "auto" ? st.newWordBudget : s.newWords,
       vocabEstimate: estimateVocabulary(await learner.counted()),
       ...(st.blankCut !== undefined ? { clozeMinRecall: st.blankCut } : {}),
-      ...(assumedFamiliar ? { assumedFamiliar: await assumedFamiliar() } : {}),
+      ...(below ? { assumedFamiliar: below, belowLevel: below } : {}),
     };
   }
 

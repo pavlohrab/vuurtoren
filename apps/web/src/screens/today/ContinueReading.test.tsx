@@ -48,6 +48,10 @@ describe("Today helpers", () => {
     const onPage1 = text({ id: "p", place: { segment: 0, char: 420 } });
     expect(readingState(onPage1).kind).toBe("reading");
     expect(pickContinue([c, onPage1], "p")).toEqual({ text: onPage1, started: true });
+    // Left on its first page with some of it read, and nothing else kept.
+    const partRead = text({ id: "s", seenShare: 0.6, rangesRecorded: true });
+    expect(pickContinue([a, partRead], "s")).toEqual({ text: partRead, started: true });
+    expect(readingState(text({ seenShare: 0, rangesRecorded: true })).kind).toBe("new");
     expect(pickContinue([a, b, c], "a")).toEqual({ text: a, started: false });
     expect(pickContinue([a, b, c], "done")).toEqual({ text: c, started: true });
     expect(pickContinue([a, b, done], "done")).toEqual({ text: b, started: false });
@@ -275,6 +279,17 @@ describe("Today: Continue reading", () => {
     expect(today).toHaveTextContent(/[ABC][12] \d+ minutes?/);
     await userEvent.click(within(today).getByRole("button", { name: /Start reading/ }));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
+  });
+
+  it("a story of another level does not stand under your level", async () => {
+    const covers = await createMockServices({ latencyMs: 0 }).storyShelf();
+    for (let c = storyToStart(covers); c; c = storyToStart(covers)) c.textId = "opened";
+    const next = nextStory(covers)!;
+    const done = text({ id: "done", lastSegment: 3, pages: 3, finishedAt: 1 });
+    setup({ listTexts: async () => [done], storyShelf: async () => covers });
+    const today = await screen.findByRole("region", { name: "Next to read" });
+    expect(within(today).getByRole("heading", { level: 3, name: next.title })).toBeVisible();
+    expect(screen.queryByText("A story at your level")).toBeNull();
   });
 
   it("on the first day the story is the first one, with its first line", async () => {

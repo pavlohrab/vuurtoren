@@ -5,6 +5,9 @@
 import type { Settings } from "../../services/types.js";
 import type { ReaderPrefs } from "../reader/readerPrefs.js";
 
+/** The id of the row with the level that new words start from, for a link to it. */
+export const LEVEL_ROW = "starter-h";
+
 /** The pages, by their name in an address (`?section=`). */
 export type SettingsSection = "words" | "reading" | "devices" | "ai" | "data";
 /** The parts that are folded away; `?fold=` opens one. */

@@ -36,6 +36,7 @@ function stripSentencePunctuation(s: string): string {
  * - Choice exercises (`choices`): exact match with the answer (after NFC + trim).
  * - Scramble (`pieces`) and dictation: case-insensitive, all punctuation ignored (in-word apostrophes and hyphens kept).
  * - Other typed exercises: case-insensitive; `answer` and `accept` are valid;
+ *   another word than the one asked comes with a note that names the one asked;
  *   a missing diacritic is still correct but comes with a note ("Mind the accents: één").
  */
 export function checkAnswer(
@@ -46,7 +47,12 @@ export function checkAnswer(
     return { correct: answer.normalize("NFC").trim() === exercise.answer.normalize("NFC") };
   }
   if (exercise.kind === "say") return checkSaid(exercise.answer, answer);
-  if (exercise.kind === "write") return checkWritten(exercise.answer, answer);
+  if (exercise.kind === "write") {
+    const own = checkWritten(exercise.answer, answer);
+    if (own.correct) return own;
+    const other = (exercise.accept ?? []).map((a) => checkWritten(a, answer));
+    return other.some((c) => c.correct) ? { correct: true, note: alsoRight(exercise) } : own;
+  }
   const sentenceLevel = exercise.pieces !== undefined || exercise.kind === "dictation";
   const norm = (s: string) => {
     const n = normalizeAnswer(normalizeQuotes(s));
@@ -54,11 +60,26 @@ export function checkAnswer(
   };
   const given = norm(answer);
   if (given === "") return { correct: false };
+  if (exercise.kind === "cloze-typed") {
+    const plain = (s: string) => stripAccents(norm(s));
+    if (
+      plain(exercise.answer) !== plain(answer) &&
+      exercise.accept?.some((a) => plain(a) === plain(answer))
+    )
+      return { correct: true, note: alsoRight(exercise) };
+  }
   const accepted = [exercise.answer, ...(exercise.accept ?? [])];
   if (accepted.some((a) => norm(a) === given)) return { correct: true };
   const hit = accepted.find((a) => stripAccents(norm(a)) === stripAccents(given));
   if (hit !== undefined) return { correct: true, note: `Check the accent marks: ${hit}` };
   return { correct: false };
+}
+
+/** After another word that is right too: the word that was asked, as it is named elsewhere. */
+function alsoRight({ named, answer, prompt }: Exercise): string {
+  const first = prompt.blank?.[0] === 0;
+  const asked = named ?? (first ? answer[0]!.toLowerCase() + answer.slice(1) : answer);
+  return `Also right. The word here was ${asked}.`;
 }
 
 /**

@@ -154,6 +154,19 @@ export interface WordData {
   pKnown: number;
   forms?: WordForms;
   sentences: ExampleSentence[];
+  /** Other Dutch words that the first English meaning is right for too (`sameAnswers`). */
+  sameAnswers?: readonly SameWord[];
+  /** Meanings the starter list has for it, for wrong choices of another sort: `glosses` can lack them. */
+  alsoMeans?: readonly string[];
+}
+
+/** Another word with the same English, a noun with its article. */
+export interface SameWord {
+  word: string;
+  /** spaCy universal POS; missing when it is not known. */
+  pos?: string;
+  /** Its English says more than the English shown: "to go, proceed" for "to go". */
+  more?: true;
 }
 
 /** A ready-to-show exercise. Pure data: the UI renders it, the engine grades it. */

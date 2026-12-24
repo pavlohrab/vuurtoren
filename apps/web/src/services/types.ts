@@ -89,6 +89,8 @@ export interface TextWordItem {
   tokenIndex: number;
   /** Why it stands out: highlighted to learn, looked up while reading, or only translated. */
   source: "introduce" | "lookup" | "gloss";
+  /** A common word below the level the learner chose. */
+  belowLevel?: true;
   /** Same entry the word inspector uses, so addToAnki / learnNext / markKnown work unchanged. */
   entry: InspectorEntry;
 }

@@ -1,6 +1,7 @@
 /** The card of a finished day. */
 import type { TodayView } from "../../services/types.js";
 import { doneLine, tomorrowLine } from "../../todayText.js";
+import { CommonWordsLine } from "./CommonWords.js";
 import { MoreWords } from "./MoreWords.js";
 import { NextLevel } from "./NextLevel.js";
 import { PlateRows } from "./PlateRows.js";
@@ -18,7 +19,12 @@ export function DoneCard({ view }: { view: TodayView }) {
         line={doneLine(view)}
         oneLine
         action={<MoreWords finished />}
-        under={<NextLevel />}
+        under={
+          <>
+            <CommonWordsLine view={view} />
+            <NextLevel />
+          </>
+        }
         beam={{ lessons, done: lessons, lit: true }}
       />
       {firstWeek ? (
