@@ -98,10 +98,16 @@
 .ob-step .ob-under + .ob-link {
   margin-top: 28px;
 }
+/* 12 px between the links, so that the 44 px each has for the finger (look050.css) don't overlap. */
 .ob-links {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 12px;
+}
+/* A result that takes the focus after the work, for screen readers: no ring round a text. */
+.ob-step p[tabindex="-1"]:focus {
+  outline: none;
 }
 /* How much Dutch: the sentence, and the level's name at the end. */
 .ob-levels {

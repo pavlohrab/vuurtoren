@@ -1,5 +1,6 @@
 import { Button, PageHead, Spinner } from "@app/ui";
 import type { StepProps } from "../unfinished.js";
+import { useFocusResult } from "./useFocusResult.js";
 
 /** The most common words of the level: Yes adds every level, Not now none (decision 17). */
 export function CommonWords({
@@ -15,6 +16,7 @@ export function CommonWords({
   error: unknown;
   onAdd: () => void;
 }) {
+  const result = useFocusResult(error);
   return (
     <>
       <PageHead
@@ -38,7 +40,7 @@ export function CommonWords({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="error-text">
+        <p role="alert" className="error-text" ref={result} tabIndex={-1}>
           Could not add the words.{" "}
           {error instanceof Error && error.message ? error.message : "Try again."}
         </p>

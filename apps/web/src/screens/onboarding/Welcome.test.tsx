@@ -1326,6 +1326,33 @@ describe("the steps of Task 15", () => {
     expect(convertAnkiWords).not.toHaveBeenCalled();
   });
 
+  it("after the work the focus is on what came of it", async () => {
+    let fails = true;
+    const moveFromAnki = vi.fn(async () => {
+      if (fails) throw new Error("Anki is away.");
+      return moved;
+    });
+    at({ step: "moving", usesAnki: true, sources: [{ deck: "Core" }] });
+    const { user } = setup({ moveFromAnki });
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    expect(await screen.findByText(/did not finish/)).toHaveFocus();
+    fails = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Imported 20 cards/)).toHaveFocus();
+  });
+
+  it("an answer that could not be saved, and words that could not be added, take the focus", async () => {
+    const away = async () => Promise.reject(new Error("The disk is full."));
+    const { user } = setup({ saveLanguageProfile: away });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    expect(await screen.findByText(/Could not save your choices/)).toHaveFocus();
+    cleanup();
+    at({ step: "starter", usesAnki: false, level: "A1" });
+    const words = setup({ addStarterLevels: away });
+    await words.user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByText(/Could not add the words/)).toHaveFocus();
+  });
+
   const few: Partial<AppServices> = { words: async () => [] };
   it.each(["Keep my Anki cards", "Yes, convert them"])(
     "too few reviews for a level: no page that says one, after %s",

@@ -1,10 +1,12 @@
 import { Button, PageHead, Spinner } from "@app/ui";
 import { useAnkiConversion, useConvert } from "../../settings/ConvertAnki.js";
+import { useFocusResult } from "./useFocusResult.js";
 
 /** The Anki words can become Vuurtoren words. */
 export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
   const conversion = useAnkiConversion(true);
   const { run: convert, progress } = useConvert(false);
+  const result = useFocusResult(convert.error);
   return (
     <>
       <PageHead
@@ -41,7 +43,7 @@ export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
             Keep my Anki cards
           </button>
           {convert.isError ? (
-            <p role="alert" className="error-text">
+            <p role="alert" className="error-text" ref={result} tabIndex={-1}>
               {convert.error.message || "Try again."}
             </p>
           ) : null}
