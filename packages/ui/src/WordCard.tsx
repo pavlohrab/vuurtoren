@@ -159,7 +159,10 @@ export function WordCard(p: WordCardProps) {
     const word = pane.querySelector("h2");
     const meaning = pane.querySelector(".card-meaning") ?? word;
     if (!word || !meaning) return;
-    const want = Math.max(bottom(word, pane), Math.min(bottom(meaning, pane), most));
+    // The meaning's first line stays also where that leaves Word details under the fold.
+    const top = meaning.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const first = top + (parseFloat(getComputedStyle(meaning).lineHeight) || 0);
+    const want = Math.max(bottom(word, pane), first, Math.min(bottom(meaning, pane), most));
     card.style.setProperty("--wc-first", `${Math.ceil(want)}px`);
   };
   /** Resting at the peek with more than fits over the foot: an edge says that the text goes on. */

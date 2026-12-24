@@ -4,6 +4,8 @@
  * touches go through the browser's own input, so it also decides what scrolls.
  */
 import { type CDPSession, expect, type Page, test } from "@playwright/test";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 
 const LONG = "arbeidsongeschiktheidsverzekeraars";
 type Point = [number, number];
@@ -253,5 +255,41 @@ test.describe("the word card at the peek", () => {
       await rests(page, "peek");
       expect(await foot(), name).toBeCloseTo(want, 0);
     }
+  });
+});
+
+test.describe("320px with text at 200%", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("the low card shows its word unbroken and the meaning's first line", async ({ page }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    await page
+      .locator(".book > .book-inner .k-tok", { hasText: /^woont$/ })
+      .first()
+      .tap();
+    const card = page.locator('.k-sheet[data-live="page"] .k-wc');
+    await expect(card.locator(".card-meaning")).toBeVisible();
+    // Text at 200%, as a phone's font setting draws it.
+    await page.locator(".k-sheet").evaluate((sheet) => {
+      const all = [sheet, ...sheet.querySelectorAll("*")] as HTMLElement[];
+      const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+      all.forEach((el, k) => (el.style.fontSize = `${px[k]! * 2}px`));
+      window.dispatchEvent(new Event("resize"));
+    });
+    const seen = () =>
+      card.evaluate((el) => {
+        const word = el.querySelector("h2")!;
+        const meaning = el.querySelector(".card-meaning")!;
+        const line = parseFloat(getComputedStyle(meaning).lineHeight);
+        const r = meaning.getBoundingClientRect();
+        // What is on top where the meaning's first line is.
+        const at = document.elementFromPoint(r.left + 4, r.top + line / 2);
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        return { wordLines: range.getClientRects().length, meaning: meaning.contains(at) };
+      });
+    await expect.poll(seen).toEqual({ wordLines: 1, meaning: true });
   });
 });
