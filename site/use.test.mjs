@@ -250,6 +250,14 @@ test("Android stays on Connect, with the ways to install", async (t) => {
   }
 });
 
+test("Connect names each step to the scan button, as the app has them", async (t) => {
+  const { page } = await open(t, "connect.html#" + CODE, { userAgent: ANDROID });
+  assert.equal(
+    (await text(page, ".v-co-p .v-co-w .v-lead")).replace(/\s+/g, " "),
+    "Settings → Your devices → Connect with a pairing code → Scan the code",
+  );
+});
+
 test("the code stays in the address, the field and the clipboard", async (t) => {
   const { page, urls, context } = await connect(t, COMPUTER);
   await page.locator(".v-skip").focus();
