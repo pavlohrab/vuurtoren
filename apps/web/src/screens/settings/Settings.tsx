@@ -38,7 +38,8 @@ const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactN
     id: "devices",
     line: "Your phone and your computer, with the same words and texts.",
     icon: <RefreshCw size={18} />,
-    page: <DevicesPage />,
+    // It draws its head itself: its own pages have another one.
+    page: null,
   },
   {
     id: "ai",
@@ -55,31 +56,29 @@ const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactN
 ];
 
 /** The frame of a page: its head, on a phone with Settings as the way back, and its parts. */
-function SettingsPage({
-  title,
-  line,
-  children,
-}: {
-  title: string;
-  line?: string;
-  children: ReactNode;
-}) {
-  const computer = useIsComputer(false);
+function SettingsPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="settings-panel">
-      <PageHead
-        title={title}
-        line={line}
-        back={
-          computer ? undefined : (
-            <UpLink to="/settings" className="settings-back">
-              <ArrowLeft size={16} aria-hidden /> Settings
-            </UpLink>
-          )
-        }
-      />
+      <SettingsHead title={title} />
       {children}
     </div>
+  );
+}
+
+function SettingsHead({ title, line }: { title: string; line?: string | undefined }) {
+  const computer = useIsComputer(false);
+  return (
+    <PageHead
+      title={title}
+      line={line}
+      back={
+        computer ? undefined : (
+          <UpLink to="/settings" className="settings-back">
+            <ArrowLeft size={16} aria-hidden /> Settings
+          </UpLink>
+        )
+      }
+    />
   );
 }
 
@@ -118,7 +117,9 @@ function SettingsList({ current }: { current: SettingsSection | null }) {
 }
 
 export function SettingsScreen() {
-  const search: { section?: string; fold?: string } = useSearch({ from: "/settings" });
+  const search: { section?: string; fold?: string; page?: string } = useSearch({
+    from: "/settings",
+  });
   const computer = useIsComputer(false);
   const address = search.section ? settingsAddress(search.section) : null;
   const fold = isFold(search.fold) ? search.fold : (address?.fold ?? null);
@@ -127,9 +128,18 @@ export function SettingsScreen() {
   const chosen = PAGES.find((p) => p.id === section);
   const page = chosen ? (
     <OpenFold value={fold}>
-      <SettingsPage key={chosen.id} title={PAGE_NAMES[chosen.id]}>
-        {chosen.page}
-      </SettingsPage>
+      {chosen.id === "devices" ? (
+        <div className="settings-panel" key={chosen.id}>
+          <DevicesPage
+            sub={search.page}
+            head={(line) => <SettingsHead title={PAGE_NAMES.devices} line={line} />}
+          />
+        </div>
+      ) : (
+        <SettingsPage key={chosen.id} title={PAGE_NAMES[chosen.id]}>
+          {chosen.page}
+        </SettingsPage>
+      )}
     </OpenFold>
   ) : null;
   if (!computer)

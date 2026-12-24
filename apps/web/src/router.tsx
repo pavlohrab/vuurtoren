@@ -203,7 +203,7 @@ const settingsRoute = searchScreen(
   "/settings",
   () => import("./screens/settings/Settings.js"),
   "SettingsScreen",
-  ["section", "fold"],
+  ["section", "fold", "page"],
 );
 /** /exam: the A2 inburgeringsexamen overview; /exam/<part>?mode=practice|exam&set=1&theme=… */
 const examRoute = screen("/exam", () => import("./screens/exam/Exam.js"), "Exam");

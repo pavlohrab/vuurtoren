@@ -2943,6 +2943,13 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   text-align: center;
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
+/* Above the frame's dark layer, which would dim them. */
+.scan-title,
+.scan-hint,
+.scan .scan-cancel {
+  position: relative;
+  z-index: 1;
+}
 .scan-title {
   align-self: end;
   margin: 0;

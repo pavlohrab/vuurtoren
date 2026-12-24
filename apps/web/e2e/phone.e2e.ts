@@ -176,7 +176,8 @@ for (const size of SIZES) {
       page,
     }) => {
       await page.goto("/settings?section=devices&demo");
-      const choices = page.getByRole("radiogroup", { name: "Connect with" }).getByRole("radio");
+      // The boxes on screen are the labels; the radios in them are for keyboard and screen reader.
+      const choices = page.getByRole("radiogroup", { name: "Connect with" }).locator("label");
       await expect(choices).toHaveCount(2);
       const places = () =>
         choices.evaluateAll((els) =>

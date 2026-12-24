@@ -1,4 +1,5 @@
 /** Sync as a device sees it: set up, a second device joins, sync by itself, leave, stop. */
+import { markRestored } from "./restored.js";
 import { describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
 import { contentHash, createRepository } from "@app/db";
@@ -2404,5 +2405,87 @@ describe("secrets in the key store, not in plain storage", () => {
     expect((await again.services.syncNow()).error).toBeNull();
     expect([...first.storage.m.values()].join()).not.toContain("ksync_t");
     expect(tokens.token).toBe("ksync_t");
+  });
+});
+
+describe("what Your devices says about a sync that fails", () => {
+  const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+  const start = async () => {
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const answer: { with?: (method: string) => Response | null } = {};
+    const fetch = (async (url: RequestInfo | URL, init: RequestInit = {}) =>
+      answer.with?.(init.method ?? "GET") ?? server(url, init)) as typeof globalThis.fetch;
+    const phone = await device("aaaaaaaaaaaa", fetch, clock);
+    await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
+    const again = async () => {
+      clock.t += 60_000;
+      const at = clock.t;
+      await phone.sync.services.syncNow().catch(() => undefined);
+      return { at, status: await phone.sync.services.syncStatus() };
+    };
+    return { phone, answer, again };
+  };
+  const lost = () => {
+    throw new TypeError("offline");
+  };
+  const forbidden = (method: string) =>
+    method === "PUT" ? Response.json({ ok: false, error: "Not yours." }, { status: 403 }) : null;
+
+  it("keeps since when the same reason stands, and another reason has its own time", async () => {
+    const { answer, again } = await start();
+    answer.with = lost;
+    const first = await again();
+    expect(first.status.errorSince).toBeGreaterThanOrEqual(first.at);
+    expect((await again()).status.errorSince).toBe(first.status.errorSince);
+    // Another reason has a time of its own: the log-out did not come when the Wi-Fi went.
+    answer.with = () => new Response("", { status: 401 });
+    const out = await again();
+    expect(out.status.stopped).toBe("loggedOut");
+    expect(out.status.errorSince).toBeGreaterThanOrEqual(out.at);
+  });
+
+  it("a sync that works again has no time of a failure", async () => {
+    const { answer, again } = await start();
+    answer.with = lost;
+    await again();
+    delete answer.with;
+    expect((await again()).status.errorSince ?? null).toBeNull();
+  });
+
+  it("a restored backup is told once the server turns the device away, not before", async () => {
+    const { phone, answer, again } = await start();
+    markRestored(phone.storage);
+    expect((await phone.sync.services.syncStatus()).restored ?? false).toBe(false);
+    answer.with = lost;
+    expect((await again()).status.restored ?? false).toBe(false);
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    answer.with = forbidden;
+    expect((await again()).status.restored).toBe(true);
+    // Also while the server is out of reach after that.
+    answer.with = lost;
+    expect((await again()).status.restored).toBe(true);
+  });
+
+  it("a restored device that syncs all the same loses the mark", async () => {
+    const { phone, answer, again } = await start();
+    markRestored(phone.storage);
+    await again();
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    answer.with = forbidden;
+    expect((await again()).status.restored ?? false).toBe(false);
+  });
+
+  it("the mark needs a sync, and changes nothing else that is saved", async () => {
+    const { phone } = await start();
+    const before = JSON.parse(phone.storage.m.get("vuurtoren.sync")!) as object;
+    markRestored(phone.storage);
+    expect(JSON.parse(phone.storage.m.get("vuurtoren.sync")!)).toEqual({
+      ...before,
+      restored: "marked",
+    });
+    await phone.sync.services.stopSync();
+    markRestored(phone.storage);
+    expect(phone.storage.m.has("vuurtoren.sync")).toBe(false);
   });
 });
