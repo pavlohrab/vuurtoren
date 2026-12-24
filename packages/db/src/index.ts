@@ -44,5 +44,6 @@ export {
   isBlobId,
   projectShelves,
 } from "./library.js";
+export type { KeptStore } from "./kept.js";
 export * from "./sync/index.js";
 export type { ImportResult } from "./repository.js";
