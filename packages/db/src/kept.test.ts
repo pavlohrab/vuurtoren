@@ -348,4 +348,63 @@ describe("saves kept until they are in the data", () => {
     expect((await next.repo.languageProfile("nl"))?.starterFrom).toBe(2);
     await next.repo.close();
   });
+
+  it.each(["setting", "profile"])(
+    "a %s that a sync changed is not taken back by the one kept before it",
+    async (what) => {
+      const kept = memory();
+      let stopAt: string | undefined;
+      const p = await page(kept, (d) => ({
+        ...d,
+        exec: (sql, params) =>
+          stopAt && sql.startsWith(stopAt)
+            ? Promise.reject(new DatabaseTerminatedError())
+            : d.exec(sql, params),
+        async transaction(fn) {
+          if (stopAt) throw new DatabaseTerminatedError();
+          return d.transaction(fn);
+        },
+      }));
+      const profile = (patch: Partial<LanguageProfile>): LanguageProfile => ({
+        ...defaultProfile("nl", [], "native"),
+        ...patch,
+      });
+      const first =
+        what === "setting"
+          ? setting("s", { rate: 1, voice: "f" })
+          : ({ type: "LanguageProfileSet", profile: profile({ starterFrom: 1 }) } as const);
+      const theirs =
+        what === "setting"
+          ? setting("s", { rate: 0.8, voice: "f" })
+          : ({ type: "LanguageProfileSet", profile: profile({ starterFrom: 4 }) } as const);
+      await p.repo.append(first);
+      const other = await createRepository(await createNodeDriver(), { deviceId: "b", now });
+      await other.importEvents(await p.repo.exportEvents());
+      await other.append(theirs);
+      const sent = (await other.exportEvents()).filter((e) => e.deviceId === "b");
+      // Pressed while the sync that brings the other device's choice is written.
+      const sync = p.repo.importEvents(sent);
+      const mine =
+        what === "setting"
+          ? p.repo.changeSetting<object>("s", { rate: 1, voice: "f" }, (s) => ({
+              ...s,
+              voice: "m",
+            }))
+          : p.repo.changeProfile("nl", profile({ starterFrom: 1 }), (was) => ({
+              ...was!,
+              tags: ["m"],
+            }));
+      const failed = expect(mine).rejects.toThrow(DatabaseTerminatedError);
+      await sync;
+      stopAt = "BEGIN";
+      await failed;
+      await p.leave();
+
+      const { repo } = await page(kept);
+      if (what === "setting") expect(await repo.setting("s")).toEqual({ rate: 0.8, voice: "m" });
+      else expect(await repo.languageProfile("nl")).toMatchObject({ starterFrom: 4, tags: ["m"] });
+      expect(await repo.eventCount()).toBe(3);
+      await repo.close();
+    },
+  );
 });

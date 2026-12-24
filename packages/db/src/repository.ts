@@ -807,13 +807,15 @@ export async function createRepository(
     const isKept = kept.keep(name, act);
     try {
       const stored = await write(async () => {
+        const was = act;
         if (remake) act = [{ ...act[0]!, event: await remake() }];
         // A sync before this one can have brought a later time: this act comes after it, in the log
         // and in every replay.
         if (act[0] && end && compareHlc(act[0].hlc, end) <= 0) {
           act = act.map((e) => ({ ...e, hlc: hlc.tick() }));
-          if (isKept) kept.keep(name, act);
         }
+        // The one that was kept would take back what the sync brought.
+        if (isKept && act !== was && !kept.keep(name, act)) kept.drop(name);
         const done: StoredEvent[] = [];
         await driver.transaction(async () => {
           const facts = act.length > 1 ? new StudyFacts() : undefined;
