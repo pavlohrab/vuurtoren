@@ -47,9 +47,6 @@
   --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong));
   --sk-hi: color-mix(in srgb, var(--ink) 14%, var(--sk));
 }
-.td-page .k-skeleton {
-  background-image: linear-gradient(90deg, var(--sk) 30%, var(--sk-hi) 50%, var(--sk) 70%);
-}
 
 /* ---------- The card ---------- */
 :root .td-page .td-title {
