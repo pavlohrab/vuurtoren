@@ -88,7 +88,10 @@ export function DeviceState({ status, view }: { status: SyncStatus; view: Connec
         {now.isPending && progress ? <p className="k-hint">{progress}</p> : null}
         <Why status={status} view={view} here={here} scan={scan} />
         <p className="k-hint">
-          {place.label.replace(" · ", ", ")}
+          {(place.computer
+            ? place.label.replace(/^Vuurtoren server/, "Your computer")
+            : place.label
+          ).replace(" · ", ", ")}
           {last && !stopped ? `${works ? "" : `, synced ${relativeTime(last.at)}`}${counts}` : ""}
         </p>
         <NewerSynced as="note" />

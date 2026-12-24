@@ -374,6 +374,17 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
+  it("a phone that syncs with a computer at home calls it Your computer", async () => {
+    setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Vuurtoren server · 192.168.1.20:47120", computer: true },
+      }),
+    });
+    expect(await screen.findByText("Your computer, 192.168.1.20:47120")).toBeVisible();
+  });
+
   it("the pairing sends the name the app shows, and setup does not ask it again", async () => {
     let status: SyncStatus = OFF;
     const connectServer = vi.fn(async (link: { server: string }, name: string) => {
