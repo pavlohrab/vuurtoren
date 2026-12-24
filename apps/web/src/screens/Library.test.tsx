@@ -336,8 +336,8 @@ describe("A newer Vuurtoren synced to this device", () => {
 
   it("is a note above the day's work, only then", async () => {
     show({ newerSynced: async () => true });
-    const note = (await screen.findByText(NEWER)).closest('[role="note"]')!;
-    expect(note).toHaveClass("banner");
+    const note = (await screen.findByText(NEWER)).closest('[role="status"]')!;
+    expect(note).toHaveClass("k-noteline");
     const strip = await waitFor(() => {
       const found = document.querySelector(".td-reading");
       expect(found).not.toBeNull();
