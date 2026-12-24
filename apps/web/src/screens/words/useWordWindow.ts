@@ -85,7 +85,13 @@ export function useWordWindow({
   /** Null above the list. */
   const place = useRef<Place | null>(back ?? null);
   /** What the page is told to do by the effects below. */
-  const moves = useRef<{ note(): void; stand(): void; hold(): void; turn(): void } | null>(null);
+  const moves = useRef<{
+    note(): void;
+    stand(): void;
+    hold(): void;
+    turn(): void;
+    drawn(): void;
+  } | null>(null);
   // The part above the list got another height, or the page another width.
   useLayoutEffect(() => {
     const el = box.current;
@@ -94,8 +100,17 @@ export function useWordWindow({
     let width = el.offsetWidth;
     let holding = false;
     let frame = 0;
-    /** Where `hold` left the page: its own scroll event does not name another place. */
+    /**
+     * Where `stand` left the page. The place stays as it is until something else scrolls: a row
+     * with one line on one side can have two on the other.
+     */
     let left: number | null = null;
+    /** Null when the page was scrolled. Until then `stand` follows the heights, not the library. */
+    const leave = (at: number | null) => {
+      left = at;
+      now.current.list.shouldAdjustScrollPositionOnItemSizeChange =
+        at === null ? undefined : () => false;
+    };
     const topOf = () =>
       el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     const note = () => {
@@ -103,10 +118,12 @@ export function useWordWindow({
       if (holding || el.offsetWidth !== width) return;
       const top = scroller.scrollTop;
       if (left !== null && Math.abs(top - left) < 1) return;
-      left = null;
+      leave(null);
       const { list, margin, keys } = now.current;
       const at = top > margin ? list.getVirtualItemForOffset(top) : undefined;
-      place.current = at ? { key: keys[at.index]!, past: top - at.start } : null;
+      place.current = at
+        ? { key: keys[at.index]!, past: top - topOf() - at.start + list.options.scrollMargin }
+        : null;
     };
     /** Puts the row of the place back at the top edge. False when it stood there. */
     const stand = (): boolean => {
@@ -121,8 +138,9 @@ export function useWordWindow({
       const was = scroller.scrollTop;
       const to = item.start - list.options.scrollMargin + topOf() + past;
       if (Math.abs(to - was) >= 0.5) scroller.scrollTop = to;
-      left = scroller.scrollTop;
-      return Math.abs(left - was) >= 0.5;
+      const stood = scroller.scrollTop;
+      leave(stood);
+      return Math.abs(stood - was) >= 0.5;
     };
     // The rows get their real heights once they are drawn, and the page can take its new shape in
     // more than one step.
@@ -140,18 +158,28 @@ export function useWordWindow({
     };
     const letGo = () => {
       cancelAnimationFrame(frame);
+      // Under a finger the page is not brought to its place any more.
+      if (holding) leave(null);
       holding = false;
+    };
+    // A height can change without a scroll event, and the place is another one then.
+    const drawn = () => {
+      if (holding || el.offsetWidth !== width) return;
+      if (left !== null && Math.abs(scroller.scrollTop - left) < 1) stand();
+      else note();
     };
     // Every height is another one.
     const turn = () => {
       const { list } = now.current;
+      // The rows are drawn between the measurements, and those are not the place.
+      holding = true;
       list.measure();
       // A drawn row that has its new height already does not report it again.
       for (const row of el.querySelectorAll<HTMLElement>("[data-index]"))
         list.resizeItem(Number(row.dataset["index"]), row.getBoundingClientRect().height);
       hold();
     };
-    moves.current = { note, stand, hold, turn };
+    moves.current = { note, stand, hold, turn, drawn };
     const look = () => {
       const { margin } = now.current;
       const top = Math.round(topOf());
@@ -162,7 +190,9 @@ export function useWordWindow({
         turn();
       } else if (top !== margin) {
         setMargin(top);
-        if (inList && !holding) scroller.scrollTop += top - margin;
+        if (!inList || holding) return;
+        if (left !== null && Math.abs(scroller.scrollTop - left) < 1) stand();
+        else scroller.scrollTop += top - margin;
       }
     };
     look();
@@ -178,6 +208,7 @@ export function useWordWindow({
     for (const h of hands) scroller.addEventListener(h, letGo, { passive: true });
     return () => {
       moves.current = null;
+      leave(null);
       scroller.removeEventListener("scroll", note);
       for (const h of hands) scroller.removeEventListener(h, letGo);
       cancelAnimationFrame(frame);
@@ -206,6 +237,15 @@ export function useWordWindow({
     place.current = { ...at, key };
     moves.current?.stand();
   }, [keys, asked]);
+
+  // After every drawing, for the heights that came with it.
+  const stood = useRef("");
+  useLayoutEffect(() => {
+    const row = place.current && list.measurementsCache[keys.indexOf(place.current.key)];
+    const at = row ? `${row.start} ${row.size} ${margin}` : "";
+    if (at && at !== stood.current) moves.current?.drawn();
+    stood.current = at;
+  });
 
   useEffect(
     () => () => {

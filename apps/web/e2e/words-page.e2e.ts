@@ -172,6 +172,27 @@ const overlap = (page: Page) =>
     );
   });
 
+/** The row at the top of the window and its place, once they stay the same for ten frames. */
+const standing = (page: Page) =>
+  page.evaluate(async () => {
+    const view = document.getElementById("content")!;
+    const look = () => {
+      const edge = view.getBoundingClientRect().top;
+      const row = [...document.querySelectorAll<HTMLElement>(".wl-row")].find(
+        (el) => el.getBoundingClientRect().bottom > edge,
+      );
+      return { key: row?.dataset["key"], top: (row?.getBoundingClientRect().top ?? 0) - edge };
+    };
+    let last = look();
+    for (let still = 0; still < 10;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const now = look();
+      still = now.key === last.key && now.top === last.top ? still + 1 : 0;
+      last = now;
+    }
+    return last;
+  });
+
 for (const at of [100, 150, 200])
   test.describe(`a phone with text at ${at}%`, () => {
     test.use({ isMobile: true, hasTouch: true, viewport: { width: 412, height: 915 } });
@@ -225,6 +246,47 @@ for (const at of [100, 150, 200])
         if (!flat) expect(Math.abs(now.rows[0]!.top - top.top)).toBeLessThanOrEqual(1);
       }
     });
+
+    for (const part of [0, 1, 2])
+      test(`from many places, part ${part + 1}: every turn back gives the same pixel`, async ({
+        page,
+      }) => {
+        test.setTimeout(180_000);
+        await larger(page);
+        // A word keeps its meaning, short or long, wherever it is drawn.
+        await page.addStyleTag({
+          content: `
+            .wl-row[data-key$="3"] .wl-text > span:first-of-type::after,
+            .wl-row[data-key$="4"] .wl-text > span:first-of-type::after { content: ' and a meaning that is long enough to take more than one line on a phone'; }
+            .wl-row[data-key$="7"] .wl-text > span:first-of-type::after { content: ' and a meaning that is so long that it takes more than one line on a phone, and more than one on its side as well, where the row has more room for all of its words'; }`,
+        });
+        const off: string[] = [];
+        let furthest = 0;
+        for (let i = part; i < 36; i += 3) {
+          // Another part of a row each time, reached from above and from below.
+          const from = 3_000 + i * 21_013;
+          await scrollTo(page, from);
+          await scrollTo(page, from + (i % 2 ? 97 : -97));
+          await page.waitForTimeout(200);
+          const start = await standing(page);
+          // One turn and back, and at every fourth place eight turns.
+          const turns = Math.floor(i / 3) % 4 === 0 ? 8 : 2;
+          for (let turn = 1; turn <= turns; turn++) {
+            await page.setViewportSize(
+              turn % 2 ? { width: 915, height: 412 } : { width: 412, height: 915 },
+            );
+            const now = await standing(page);
+            const far = Math.abs(now.top - start.top);
+            if (turn % 2 === 0 && now.key === start.key) furthest = Math.max(furthest, far);
+            if (now.key !== start.key || (turn % 2 === 0 && far > 1))
+              off.push(
+                `from ${from}, turn ${turn}: ${start.key} ${start.top}, now ${now.key} ${now.top}`,
+              );
+          }
+        }
+        test.info().annotations.push({ type: "furthest", description: `${furthest} px` });
+        expect(off).toEqual([]);
+      });
 
     for (const [width, height] of [
       [360, 800],
