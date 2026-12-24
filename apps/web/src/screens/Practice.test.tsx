@@ -379,7 +379,7 @@ describe("Practice start view", () => {
       await screen.findByText(/The other due words have no exercise right now/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByText("Tap the pairs")).toBeInTheDocument();
+    expect(await screen.findByText("Match the pairs")).toBeInTheDocument();
   });
 });
 
@@ -487,7 +487,7 @@ describe("Practice session", () => {
     await new Promise((r) => setTimeout(r, 450));
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
     // Back on the page, which has no lesson of its own to start.
-    expect(await screen.findByText("Tap the pairs")).toBeInTheDocument();
+    expect(await screen.findByText("Match the pairs")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
   });
 
@@ -762,7 +762,7 @@ describe("Practice session", () => {
       kind: "pairs",
       skill: "recognition",
       key: "brug",
-      instruction: "Tap the pairs",
+      instruction: "Match the pairs",
       prompt: { text: "" },
       pairs: [
         { nl: "de brug", en: "bridge" },
@@ -1126,7 +1126,7 @@ describe("Practice session", () => {
         kind: "pairs",
         skill: "recognition",
         key: "brug",
-        instruction: "Tap the pairs",
+        instruction: "Match the pairs",
         prompt: { text: "" },
         pairs: [
           { nl: "de brug", en: "bridge" },

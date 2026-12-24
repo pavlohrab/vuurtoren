@@ -11,7 +11,7 @@ const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] =
   ["gender", "de or het?", (p) => answer(p, () => pick(p, /^(1 )?de$/))],
   [
     "pairs",
-    "Tap the pairs",
+    "Match the pairs",
     async (p) => {
       for (const word of ["het huis", "house", "de tuin", "garden", "de trein", "train"])
         await p.getByRole("button", { name: word, exact: true }).click();

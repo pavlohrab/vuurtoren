@@ -411,7 +411,7 @@ export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null
     kind: "pairs",
     skill: "recognition",
     key: words[0]!.key,
-    instruction: "Tap the pairs",
+    instruction: "Match the pairs",
     prompt: { text: "" },
     pairs,
     answer: "",

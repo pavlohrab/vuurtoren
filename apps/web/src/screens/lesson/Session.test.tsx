@@ -177,10 +177,10 @@ describe("where leaving goes", () => {
   it("a lesson started on Practice goes back to its start page", async () => {
     const app = await run("/practice?start=1", { before: "/practice" });
     await app.user.keyboard("{Escape}");
-    await app.user.click(await screen.findByRole("button", { name: "Tap the pairs" }));
+    await app.user.click(await screen.findByRole("button", { name: "Match the pairs" }));
     await screen.findByRole("region", { name: "Exercise" });
     await app.user.keyboard("{Escape}");
-    expect(await screen.findByRole("button", { name: "Tap the pairs" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Match the pairs" })).toBeVisible();
     expect(app.at()).toBe("/practice");
   });
 
@@ -635,7 +635,7 @@ describe("the bottom bar", () => {
     kind: "pairs",
     skill: "recognition",
     key: "een",
-    instruction: "Tap the pairs",
+    instruction: "Match the pairs",
     prompt: { text: "" },
     pairs: [{ nl: "een", en: "one" }],
     answer: "",

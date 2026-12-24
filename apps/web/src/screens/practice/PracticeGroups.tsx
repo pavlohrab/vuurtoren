@@ -259,7 +259,7 @@ export function PracticeGroups({
       <Group title="Games">
         <div className="k-slips pg-games">
           <Slip
-            title="Tap the pairs"
+            title="Match the pairs"
             onOpen={() => onStart(pairs, "pairs")}
             busy={busy === "pairs"}
             error={said("pairs", pairs)}

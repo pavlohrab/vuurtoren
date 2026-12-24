@@ -168,7 +168,7 @@ const MOCK_PAIRS = [
 function mockOfKinds(kinds: readonly ExerciseKind[], size: number): Exercise[] {
   if (kinds.length > 0 && kinds.every((k) => k === "pairs"))
     return [0, 5].slice(0, pairCardsIn(size)).map((from) =>
-      ex("pairs", MOCK_PAIRS[from]!.nl.split(" ")[1]!, "Tap the pairs", {
+      ex("pairs", MOCK_PAIRS[from]!.nl.split(" ")[1]!, "Match the pairs", {
         prompt: { text: "" },
         pairs: MOCK_PAIRS.slice(from, from + 5),
         answer: "",
