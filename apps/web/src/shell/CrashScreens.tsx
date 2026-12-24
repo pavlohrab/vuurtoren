@@ -1,7 +1,7 @@
 /**
  * What shows instead of a black screen when drawing a screen fails: on Android an error while
  * rendering left the whole app black until it was closed (feedback). A screen that fails says so
- * and offers Reload, the way back and, with a feedback key, sending the error; anything outside
+ * and offers Reload, the way back, the error itself and, with a feedback key, sending it; anything outside
  * the screens (the shell, the feedback sheet) falls back to a page with Reload.
  */
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
@@ -69,6 +69,17 @@ function Reload() {
   );
 }
 
+/** The error as it was, folded away: for the person to read, with a feedback key or without. */
+function Details({ error }: { error: unknown }) {
+  const place = crashPlace(error);
+  return (
+    <details className="error-notice-details">
+      <summary>Technical details</summary>
+      <code>{place ? `${message(error)} (${place})` : message(error)}</code>
+    </details>
+  );
+}
+
 /** A screen that failed to draw (the router's error component for every route). */
 export function RouteError({ error, info }: ErrorComponentProps) {
   console.error(error);
@@ -91,16 +102,20 @@ export function RouteError({ error, info }: ErrorComponentProps) {
           error={place ? `${cleaned(error)} (${place})` : cleaned(error)}
         />
       </div>
+      <Details error={error} />
     </LonePage>
   );
 }
 
 /** Anything outside the screens: a page with Reload instead of nothing at all. */
-export class CrashBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
+export class CrashBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean; error?: unknown }
+> {
+  override state: { failed: boolean; error?: unknown } = { failed: false };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
@@ -116,6 +131,7 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { failed: 
         <div className="lone-act">
           <Reload />
         </div>
+        <Details error={this.state.error} />
       </LonePage>
     );
   }
