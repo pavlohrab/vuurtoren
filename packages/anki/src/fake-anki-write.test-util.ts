@@ -28,6 +28,10 @@ export interface FakeCollection {
   revlog?: number[][];
   /** Card values set with setSpecificValueOfCard (other than ivl), by "cardId:key". */
   values?: Map<string, number>;
+  /** The fields and templates of a note type; a note loses fields its type does not have. */
+  types?: Map<string, { fields: string[]; templates: { Front: string; Back: string }[] }>;
+  /** The media folder: file name to base64. */
+  media?: Map<string, string>;
 }
 
 export interface FakeOptions {
@@ -104,7 +108,34 @@ function legacy(
       return [...col.models];
     case "createModel":
       col.models.add(String(params["modelName"]));
+      (col.types ??= new Map()).set(String(params["modelName"]), {
+        fields: params["inOrderFields"] as string[],
+        templates: params["cardTemplates"] as { Front: string; Back: string }[],
+      });
       return null;
+    case "modelFieldsOnTemplates": {
+      const type = col.types?.get(String(params["modelName"]));
+      if (!type) throw new Error(`model was not found: ${String(params["modelName"])}`);
+      const on = (html: string) =>
+        [...html.matchAll(/{{[#^]?([^/{}#^]+)}}/g)]
+          .map((m) => m[1]!)
+          .filter((f) => type.fields.includes(f));
+      return Object.fromEntries(
+        type.templates.map((t, i) => [`Card ${i + 1}`, [on(t.Front), on(t.Back)]]),
+      );
+    }
+    case "retrieveMediaFile":
+      return col.media?.get(String(params["filename"])) ?? false;
+    case "storeMediaFile": {
+      // Like Anki: without deleteExisting: false a file with the same name is replaced.
+      const media = (col.media ??= new Map());
+      const name = String(params["filename"]);
+      const data = String(params["data"]);
+      const taken = media.has(name) && media.get(name) !== data;
+      const as = taken && params["deleteExisting"] === false ? `renamed-${name}` : name;
+      media.set(as, data);
+      return as;
+    }
     case "createDeck":
       col.decks.add(String(params["deck"]));
       return 1;
@@ -176,7 +207,11 @@ function legacy(
         if (e.deck === n.deckName && e.fields["Word"] === n.fields["Word"])
           throw new Error("cannot create note because it is a duplicate");
       const id = col.nextId++;
-      col.notes.set(id, { deck: n.deckName, model: n.modelName, fields: n.fields });
+      const has = col.types?.get(n.modelName)?.fields;
+      const fields = Object.fromEntries(
+        Object.entries(n.fields).filter(([f]) => !has || has.includes(f)),
+      );
+      col.notes.set(id, { deck: n.deckName, model: n.modelName, fields });
       col.tags.set(id, new Set(n.tags));
       col.cards.push({
         id: id * 10,

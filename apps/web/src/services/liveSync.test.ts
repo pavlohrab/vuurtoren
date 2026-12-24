@@ -2578,6 +2578,26 @@ describe("only a place connected with a pairing code says so", () => {
     expect((await a.reopen().services.syncStatus()).place?.code).toBeUndefined();
   });
 
+  it("a typed token that a server takes from one device only is told apart", async () => {
+    const place = (token: string): SyncPlace => ({
+      kind: "server",
+      url: "https://vuurtoren.example",
+      token,
+    });
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const started = async (token: string, id: string) => {
+      const d = await device(id, fakeServer(new Map(), token), clock, { tokens: memTokens() });
+      await d.sync.services.setUpSync(place(token), "start", PASS, "Laptop");
+      return [
+        (await d.sync.services.syncStatus()).place?.syncToken,
+        // Opened again, the token is only in the key store.
+        (await d.reopen().services.syncStatus()).place?.syncToken,
+      ];
+    };
+    expect(await started("ksync_t", "aaaaaaaaaaaa")).toEqual([true, true]);
+    expect(await started("the-server-token", "bbbbbbbbbbbb")).toEqual([undefined, undefined]);
+  });
+
   it("not WebDAV, whose password is in the key store too", async () => {
     const desktop = davBridge(fakeDav(new Map(), new Set()));
     const clock = { t: Date.UTC(2026, 11, 14, 9) };

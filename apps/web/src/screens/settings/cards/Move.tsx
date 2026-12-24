@@ -29,6 +29,10 @@ export function MoveToAnki() {
       if (r.scheduled) parts.push(`${plural(r.scheduled, "card")} given their due date`);
       if (r.reviews) parts.push(`${plural(r.reviews, "past review")} copied`);
       if (r.skipped) parts.push(`${plural(r.skipped, "note")} left out because they have no word`);
+      if (r.mediaLeft)
+        parts.push(
+          `${plural(r.mediaLeft, "picture or sound", "pictures or sounds")} could not be sent to Anki`,
+        );
       // This part of Settings is replaced by the connected one: the result goes to a toast.
       toast("Your reviews now happen in Anki", `${parts.join(", ")}.`);
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
