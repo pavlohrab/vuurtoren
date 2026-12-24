@@ -209,6 +209,14 @@ describe("Courses", () => {
     );
   });
 
+  it("the i of an unsure answer stays with the last word of its sentence", async () => {
+    setup("/courses/demo-course/1");
+    const note = await screen.findByRole("button", { name: /may be wrong/ });
+    expect(note.parentElement).toHaveClass("cs-last");
+    expect(note.parentElement).toHaveTextContent(/^winkel\.$/);
+    expect(note.closest("li")).toHaveTextContent("Zij (werken) in een winkel.");
+  });
+
   it("keeps what is typed and not checked across the unit's tabs", async () => {
     const { user } = setup("/courses/demo-course/1");
     let ex = await screen.findByRole("article", { name: "Exercise 1" });
