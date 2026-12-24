@@ -19,7 +19,6 @@ import {
   GraduationCap,
   Lighthouse,
   Plus,
-  X,
 } from "lucide-react";
 import {
   type RefObject,
