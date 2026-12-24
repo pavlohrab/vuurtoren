@@ -503,7 +503,7 @@ export function Library() {
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. Not before
                 the texts are read: on the shelves the row stands lower, and a press on it was lost. */}
-            {onShelves || texts.isPending ? null : <AddingShelf />}
+            {onShelves || !texts.isFetched ? null : <AddingShelf />}
             {picker}
             {/* Search, sort and select open from the button at the end of the title row. */}
             {texts.data && texts.data.length > 0 && toolsShown ? (
