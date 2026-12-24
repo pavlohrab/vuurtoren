@@ -233,7 +233,7 @@ describe("leaving a mock exam", () => {
       button.click();
       vi.advanceTimersByTime(LIMIT);
     });
-    await screen.findByRole("heading", { name: "Your result" });
+    await screen.findByRole("heading", { level: 1, name: /Likely pass|Not there yet/ });
     tick(10_000);
     expect(record).toHaveBeenCalledTimes(1);
   });
@@ -373,6 +373,30 @@ describe("a mock exam that was only opened", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
     await goOn();
+  });
+});
+
+describe("the result", () => {
+  it("has the verdict as its title with the focus, the two numbers and the rows", async () => {
+    const { user, history } = open(EXAM);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[first.answer]!));
+    await user.click(handIn());
+    const title = await screen.findByRole("heading", { level: 1, name: "Not there yet" });
+    expect(title).toHaveFocus();
+    const page = document.querySelector(".exam-results")!.textContent;
+    expect(page).toContain("Lezen, set 1, mock exam");
+    expect(page).toContain("4%your score, 1 of 25 right");
+    expect(page).toContain("72%the pass mark, about 18 of 25");
+    expect(page).toContain(
+      "The pass mark is an estimate. The official pass marks are not published.",
+    );
+    expect(page).toContain("Each question with the right answer");
+    expect(page).toMatch(/\d+ words from the texts where you missed a question/);
+    expect(screen.queryByRole("heading", { name: "By theme" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Back to Lezen" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+    expect(history.location.search).toBe("");
   });
 });
 

@@ -3,19 +3,20 @@
  * feedback until you hand in, and you can leave it and go on later (exam/openExam.ts). Practice mode: instant feedback with an explanation.
  */
 import { useBlocker } from "@tanstack/react-router";
-import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   type ListeningFragment,
   type McGroup,
   type McQuestion,
+  examPartInfo,
   groupQuestions,
   missedVocab,
   optionOrder,
   scoreMc,
 } from "@app/content";
 import { normalizeKey } from "@app/core";
-import { Button, Chip, Dialog, LessonFrame, LessonLine, cn, useMotion } from "@app/ui";
+import { Button, Chip, Dialog, SectionHead, cn } from "@app/ui";
 import {
   type McPart,
   type OpenExam,
@@ -31,16 +32,9 @@ import { useExamClock } from "../../exam/timer.js";
 import { RATES, speakLines } from "../../exam/tts.js";
 import { dutchVoiceAvailable } from "../../practice/speech.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { useIsComputer } from "../../shell/isComputer.js";
-import { useNoMenus } from "../../shell/pages.js";
-import {
-  ExamClock,
-  ScoreCard,
-  TimeSaid,
-  WordsToLearn,
-  useRecordAttempt,
-  useRecordKept,
-} from "./shared.js";
+import { pct } from "../../format.js";
+import { SessionFrame } from "./SessionFrame.js";
+import { Fold, WordsToLearn, useRecordAttempt, useRecordKept } from "./shared.js";
 
 /** Plays allowed per fragment in exam mode (practice: unlimited). */
 const EXAM_PLAYS = 2;
@@ -65,7 +59,6 @@ interface McSessionProps {
   mode: "exam" | "practice";
   groups: McGroup[];
   setId: string;
-  title: string;
   /** The session's name for a screen reader, "Lezen, set 2, mock exam". */
   label: string;
   limitMs: number;
@@ -74,8 +67,6 @@ interface McSessionProps {
   onExit: () => void;
   /** The result is on the screen, or a new round took its place. */
   onResult?: (shown: boolean) => void;
-  /** Over the result, for a page without a way back of its own. */
-  above?: ReactNode;
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -104,13 +95,11 @@ function Round({
   mode,
   groups,
   setId,
-  title,
   label,
   limitMs,
   timed,
   onExit,
   onResult,
-  above,
   open,
   startMs,
   onRestart,
@@ -253,22 +242,18 @@ function Round({
 
   if (finished) {
     return (
-      <div className="page page--narrow exam">
-        {above}
-        <McResults
-          part={part}
-          mode={mode}
-          groups={groups}
-          answers={at.answers}
-          seed={seed}
-          title={title}
-          onRestart={() => {
-            onResult?.(false);
-            onRestart();
-          }}
-          onExit={onExit}
-        />
-      </div>
+      <McResults
+        part={part}
+        mode={mode}
+        groups={groups}
+        answers={at.answers}
+        label={label}
+        onRestart={() => {
+          onResult?.(false);
+          onRestart();
+        }}
+        onExit={onExit}
+      />
     );
   }
   const { index, answers, plays } = at;
@@ -283,7 +268,7 @@ function Round({
 
   return (
     <>
-      <Frame
+      <SessionFrame
         label={label}
         place={`${unit} ${index + 1} of ${screens.length}`}
         screenKey={screen.key}
@@ -354,7 +339,7 @@ function Round({
             </Button>
           )}
         </div>
-      </Frame>
+      </SessionFrame>
 
       <Dialog
         open={asking || leave.status === "blocked"}
@@ -376,78 +361,6 @@ function Round({
         </div>
       </Dialog>
     </>
-  );
-}
-
-/** The session's own page, without the menus: a lesson's frame with the time and Hand in. */
-function Frame({
-  label,
-  place,
-  screenKey,
-  share,
-  onClose,
-  onEsc,
-  clock,
-  handIn,
-  onHandIn,
-  children,
-}: {
-  label: string;
-  /** "Text 2 of 8". */
-  place: string;
-  screenKey: string;
-  share: number;
-  onClose: () => void;
-  onEsc: (() => void) | undefined;
-  clock: { remaining: number | null; elapsed: number; minutes: boolean };
-  handIn: string;
-  onHandIn: () => void;
-  children: ReactNode;
-}) {
-  useNoMenus();
-  const moves = useMotion();
-  const computer = useIsComputer(false);
-  // A new text starts at its top, for the keyboard and a screen reader too.
-  const content = useRef<HTMLDivElement>(null);
-  useEffect(() => content.current?.focus({ preventScroll: true }), [screenKey]);
-  const time = (
-    <ExamClock
-      remaining={clock.remaining}
-      elapsed={clock.elapsed}
-      minutes={clock.minutes && !computer}
-    />
-  );
-  return (
-    <LessonFrame
-      label={label}
-      contentKey={screenKey}
-      onLeave={() => onEsc?.()}
-      top={
-        <>
-          <h1 className="k-sr">{label}</h1>
-          <LessonLine
-            close="Close"
-            onClose={onClose}
-            bar={label}
-            share={share}
-            barText={place}
-            moves={moves}
-          >
-            <span className="exam-place">{place}</span>
-            {computer ? time : null}
-            <button type="button" className="k-link k-link--sm exam-hand" onClick={onHandIn}>
-              {handIn}
-            </button>
-          </LessonLine>
-          {computer ? null : <div className="exam-time">{time}</div>}
-          {clock.remaining === null ? null : <TimeSaid remaining={clock.remaining} />}
-        </>
-      }
-    >
-      <div className="exam-screen" ref={content} tabIndex={-1} role="group" aria-label={place}>
-        {children}
-      </div>
-    </LessonFrame>
   );
 }
 
@@ -621,13 +534,13 @@ function Transcript({ fragment }: { fragment: ListeningFragment }) {
   );
 }
 
+/** The result: the verdict, the score beside the pass mark, then what there is to look at. */
 function McResults({
   part,
   mode,
   groups,
   answers,
-  seed,
-  title,
+  label,
   onRestart,
   onExit,
 }: {
@@ -635,8 +548,7 @@ function McResults({
   mode: "exam" | "practice";
   groups: McGroup[];
   answers: Record<string, number>;
-  seed: string;
-  title: string;
+  label: string;
   onRestart: () => void;
   onExit: () => void;
 }) {
@@ -644,6 +556,9 @@ function McResults({
   const score = scoreMc(part, questions, answers);
   const wrong = new Set(score.wrong);
   const words = missedVocab(groups, score.wrong);
+  const { nl } = examPartInfo(part);
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => head.current?.focus(), []);
   const themes =
     part === "knm"
       ? groups.flatMap((g) =>
@@ -660,20 +575,59 @@ function McResults({
         )
       : [];
   return (
-    <div className="exam-results">
-      <header className="exam-results-head">
-        <p className="exam-eyebrow">{title}</p>
-        <h2>Your result</h2>
-      </header>
-      <ScoreCard part={part} score={score} mode={mode} unit="questions" />
+    <div className="ld exam exam-results" data-look="0.5">
+      <h1 className="page-title" tabIndex={-1} ref={head}>
+        {score.passed ? "Likely pass" : "Not there yet"}
+      </h1>
+      <p className="ld-count">
+        {label.startsWith(nl) ? (
+          <>
+            <span lang="nl">{nl}</span>
+            {label.slice(nl.length)}
+          </>
+        ) : (
+          label
+        )}
+      </p>
+      <div className="ld-nums">
+        <div>
+          <b>{pct(score.ratio)}</b>
+          <span>
+            your score, {score.correct} of {score.total} right
+          </span>
+        </div>
+        <div>
+          <b>{pct(score.total ? score.passMark / score.total : 0)}</b>
+          <span>
+            the pass mark, about{" "}
+            <span className="exam-nw">
+              {score.passMark} of {score.total}
+            </span>
+          </span>
+        </div>
+      </div>
+      <p className="ld-small">
+        The pass mark is an estimate. The official pass marks are not published.
+        {mode === "practice" ? " Practice rounds are easier than the timed exam." : ""}
+      </p>
+      <div className="ld-acts">
+        <Button size="lg" onClick={onExit}>
+          <span>
+            Back to <span lang="nl">{nl}</span>
+          </span>
+        </Button>
+        <Button size="lg" variant="primary" onClick={onRestart}>
+          Try again
+        </Button>
+      </div>
 
       {themes.length > 1 ? (
-        <section aria-labelledby="exam-themes-h">
-          <h2 id="exam-themes-h">By theme</h2>
+        <section aria-labelledby="exam-themes-h" className="exam-section">
+          <SectionHead id="exam-themes-h" title="By theme" />
           <ul className="exam-theme-list">
             {themes.map((t) => (
               <li key={t.id} data-weak={t.right / t.total < 0.6 || undefined}>
-                <span>{t.title}</span>
+                <span lang="nl">{t.title}</span>
                 <span className="exam-muted">
                   {t.right} / {t.total}
                 </span>
@@ -683,26 +637,25 @@ function McResults({
         </section>
       ) : null}
 
-      <WordsToLearn words={words} />
-
-      <section aria-labelledby="exam-review-h">
-        <h2 id="exam-review-h">Review</h2>
+      <Fold title="Your answers" line="Each question with the right answer">
         <ol className="exam-review">
           {groups.map((g) => {
             const qs = g.kind === "knm" ? g.questions : g.item.questions;
             return (
               <li key={g.kind === "knm" ? g.theme.id : g.item.id} className="exam-review-group">
-                <details open={qs.some((q) => wrong.has(q.id))}>
-                  <summary>
-                    {g.kind === "knm"
-                      ? g.theme.title
-                      : g.kind === "text"
-                        ? g.item.title
-                        : g.item.context}{" "}
-                    <span className="exam-muted">
-                      {qs.filter((q) => !wrong.has(q.id)).length} / {qs.length}
+                <Fold
+                  open={qs.some((q) => wrong.has(q.id))}
+                  title={
+                    <span lang="nl">
+                      {g.kind === "knm"
+                        ? g.theme.title
+                        : g.kind === "text"
+                          ? g.item.title
+                          : g.item.context}
                     </span>
-                  </summary>
+                  }
+                  line={`${qs.filter((q) => !wrong.has(q.id)).length} / ${qs.length}`}
+                >
                   {g.kind === "fragment" ? <Transcript fragment={g.item} /> : null}
                   {g.kind === "text" ? (
                     <div className="exam-paper-body exam-review-text" lang="nl">
@@ -729,21 +682,14 @@ function McResults({
                       </li>
                     ))}
                   </ul>
-                </details>
+                </Fold>
               </li>
             );
           })}
         </ol>
-      </section>
+      </Fold>
 
-      <div className="exam-nav">
-        <Button variant="ghost" onClick={onExit}>
-          <ArrowLeft size={16} aria-hidden /> Back
-        </Button>
-        <Button variant="primary" onClick={onRestart} data-seed={seed}>
-          <RotateCcw size={16} aria-hidden /> Try again
-        </Button>
-      </div>
+      <WordsToLearn words={words} />
     </div>
   );
 }

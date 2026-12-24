@@ -237,7 +237,9 @@ describe("Multiple-choice sessions", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Right.");
     expect(screen.getByRole("status")).toHaveTextContent(q.explain);
     await user.click(screen.getByRole("button", { name: "Finish" }));
-    expect(await screen.findByRole("heading", { name: "Your result" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /Likely pass|Not there yet/ }),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -261,7 +263,7 @@ describe("Multiple-choice sessions", () => {
     expect(screen.queryByText("Not quite.")).toBeNull();
     await user.click(screen.getByRole("button", { name: /Hand in \(1\/25\)/ }));
     expect(await screen.findByText("Not there yet")).toBeInTheDocument();
-    expect(screen.getByText(/Pass mark about 18 questions of 25/)).toBeInTheDocument();
+    expect(screen.getByText("18 of 25")).toBeInTheDocument();
     const practise = screen.getByRole("link", { name: /Practice these/ });
     expect(practise.getAttribute("href")).toContain("words=");
     expect(practise.getAttribute("href")).toContain("aanvragen");

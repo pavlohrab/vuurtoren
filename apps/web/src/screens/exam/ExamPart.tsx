@@ -47,6 +47,7 @@ import { useThisDevice } from "../settings/devices/deviceState.js";
 import { useDutchVoice } from "../../practice/speech.js";
 import { pct, plural } from "../../format.js";
 import "./exam.css";
+import "../lesson/lessonDone.css";
 import { UpLink } from "../../shell/UpLink.js";
 import { backTransition, previousHref } from "../../shell/viewTransition.js";
 import { clearOpenExam, readOpenExam } from "../../exam/openExam.js";
@@ -141,24 +142,16 @@ function ExamPartScreen({
         mode="practice"
         groups={[generated.group]}
         setId="ai"
-        title="AI practice text"
         label="AI practice text"
         limitMs={limitMs}
         timed
         onExit={exit}
-        // No mode in the address, so this page has no top bar with its Back.
-        above={
-          <UpLink to="/exam" className="k-link k-link--sm exam-back">
-            <ArrowLeft size={16} aria-hidden /> Exam
-          </UpLink>
-        }
       />
     );
   }
 
   if (m) {
     const what = theme ? (bank.knm.find((t) => t.id === theme)?.title ?? theme) : `set ${setN}`;
-    const title = `${MODE_LABEL[m]} · ${what}`;
     let body: ReactNode = null;
     const setId = theme ? `theme:${theme}` : `set:${setN}`;
     // Kept with the page in the browser's history, so a reload finds it.
@@ -177,7 +170,6 @@ function ExamPartScreen({
               mode={m}
               groups={groups}
               setId={setId}
-              title={title}
               label={`${info.nl}, ${what}, ${MODE_LABEL[m].toLowerCase()}`}
               limitMs={limitMs}
               timed={timed}
@@ -196,7 +188,7 @@ function ExamPartScreen({
           mode={m}
           tasks={tasks}
           setId={theme ? `task:${theme}` : setId}
-          title={theme ? `${MODE_LABEL[m]} · ${tasks[0]!.title}` : title}
+          title={theme ? `${MODE_LABEL[m]} · ${tasks[0]!.title}` : `${MODE_LABEL[m]} · ${what}`}
           limitMs={limitMs}
           onExit={exit}
         />
@@ -210,7 +202,7 @@ function ExamPartScreen({
           mode={m}
           prompts={prompts}
           setId={setId}
-          title={title}
+          title={`${MODE_LABEL[m]} · ${what}`}
           onExit={exit}
         />
       ) : null;

@@ -1,0 +1,86 @@
+/** A session's page, without the menus: a lesson's frame with the time and Hand in. */
+import { type ReactNode, useEffect, useRef } from "react";
+import { LessonFrame, LessonLine, useMotion } from "@app/ui";
+import { useIsComputer } from "../../shell/isComputer.js";
+import { useNoMenus } from "../../shell/pages.js";
+import { ExamClock, TimeSaid } from "./shared.js";
+
+/** The session's own page, without the menus: a lesson's frame with the time and Hand in. */
+export function SessionFrame({
+  label,
+  place,
+  screenKey,
+  share,
+  onClose,
+  onEsc,
+  clock,
+  handIn,
+  onHandIn,
+  children,
+}: {
+  label: string;
+  /** "Text 2 of 8". */
+  place: string;
+  screenKey: string;
+  share: number;
+  onClose: () => void;
+  onEsc?: (() => void) | undefined;
+  /** None after the time stopped, and where each question has its own clock. */
+  clock?: { remaining: number | null; elapsed: number; minutes?: boolean } | undefined;
+  /** The button at the end of the line. */
+  handIn?: string | undefined;
+  onHandIn?: () => void;
+  children: ReactNode;
+}) {
+  useNoMenus();
+  const moves = useMotion();
+  const computer = useIsComputer(false);
+  // A new text starts at its top, for the keyboard and a screen reader too. A result starts at
+  // its title.
+  const content = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const title = content.current?.querySelector<HTMLElement>("[data-title]");
+    (title ?? content.current)?.focus({ preventScroll: true });
+  }, [screenKey]);
+  const time = clock ? (
+    <ExamClock
+      remaining={clock.remaining}
+      elapsed={clock.elapsed}
+      minutes={!!clock.minutes && !computer}
+    />
+  ) : null;
+  return (
+    <LessonFrame
+      label={label}
+      contentKey={screenKey}
+      onLeave={() => onEsc?.()}
+      top={
+        <>
+          <h1 className="k-sr">{label}</h1>
+          <LessonLine
+            close="Close"
+            onClose={onClose}
+            bar={label}
+            share={share}
+            barText={place}
+            moves={moves}
+          >
+            <span className="exam-place">{place}</span>
+            {computer ? time : null}
+            {handIn ? (
+              <button type="button" className="k-link k-link--sm exam-hand" onClick={onHandIn}>
+                {handIn}
+              </button>
+            ) : null}
+          </LessonLine>
+          {computer || !time ? null : <div className="exam-time">{time}</div>}
+          {clock && clock.remaining !== null ? <TimeSaid remaining={clock.remaining} /> : null}
+        </>
+      }
+    >
+      <div className="exam-screen" ref={content} tabIndex={-1} role="group" aria-label={place}>
+        {children}
+      </div>
+    </LessonFrame>
+  );
+}

@@ -4,10 +4,10 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Clock, Dumbbell, Plus } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronRight, Clock, Dumbbell, Plus } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { type ExamPart, type Score, grammarTopic } from "@app/content";
-import { AddToAnki, Button, Chip, useNativeMode, useToast } from "@app/ui";
+import { AddToAnki, Button, Chip, cn, useNativeMode, useToast } from "@app/ui";
 import { normalizeKey } from "@app/core";
 import { useServices } from "../../services/context.js";
 import type { ExamAttemptInput } from "../../services/examTypes.js";
@@ -62,6 +62,34 @@ export function TimeSaid({ remaining }: { remaining: number }) {
     <span className="k-sr" role="status">
       {said.text}
     </span>
+  );
+}
+
+/** A row that opens in place. */
+export function Fold({
+  title,
+  line,
+  open,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  line?: ReactNode;
+  open?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className={cn("k-disclosure exam-fold", className)} open={open}>
+      <summary>
+        <span className="k-row-main">
+          <span className="k-row-title">{title}</span>{" "}
+          {line ? <span className="k-row-hint">{line}</span> : null}
+        </span>
+        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+      </summary>
+      <div className="k-disclosure-body">{children}</div>
+    </details>
   );
 }
 
@@ -170,24 +198,24 @@ export function WordsToLearn({ words }: { words: { lemma: string; en: string }[]
   if (words.length === 0) return null;
   const keys = words.map((w) => normalizeKey(w.lemma)).filter(Boolean);
   return (
-    <section className="exam-words" aria-labelledby="exam-words-h">
-      <div className="exam-section-head">
-        <h2 id="exam-words-h">Words to learn</h2>
-        <Link
-          to="/practice"
-          search={{ words: keys.join(",") }}
-          className="k-btn k-btn--secondary k-btn--sm"
-        >
-          <Dumbbell size={14} aria-hidden /> Practice these
-        </Link>
-      </div>
-      <p className="exam-muted">From the texts where you missed a question.</p>
+    <Fold
+      className="exam-words"
+      title="Words to learn"
+      line={`${plural(words.length, "word")} from the texts where you missed a question`}
+    >
+      <Link
+        to="/practice"
+        search={{ words: keys.join(",") }}
+        className="k-btn k-btn--secondary k-btn--sm"
+      >
+        <Dumbbell size={14} aria-hidden /> Practice these
+      </Link>
       <ul className="exam-word-list">
         {words.map((w) => (
           <WordRow key={w.lemma} lemma={w.lemma} en={w.en} deckChoice={deckChoice} />
         ))}
       </ul>
-    </section>
+    </Fold>
   );
 }
 
