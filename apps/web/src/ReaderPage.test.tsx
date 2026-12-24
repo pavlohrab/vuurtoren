@@ -2276,6 +2276,29 @@ describe("ReaderPage: the place in Scroll", () => {
     expect(screen.queryByText(/today counts/)).toBeNull();
   });
 
+  for (const pages of ["scroll", "turn"]) {
+    it(`after Read it again the time left is from the place to the end (${pages})`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      // Every character of the text was seen before, so a first reading has nothing left.
+      setup("/read/t-utrecht", (s) => ({
+        ...s,
+        seenRanges: async () => [{ start: 0, end: 1_000_000 }],
+      }));
+      await screen.findByText("trein");
+      expect(await screen.findByText("0 min left", { exact: false })).toBeInTheDocument();
+      if (pages === "scroll") await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      }
+      await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+      await screen.findByText("trein");
+      await waitFor(() =>
+        expect(document.querySelector(".book-left")).toHaveTextContent(/(^|[^0-9])[1-9]\d* min left/),
+      );
+    });
+  }
+
   it("Read again without a scroll saves the start, not the place it opened at", async () => {
     const save = vi.fn();
     setup("/read/t-utrecht", (s) => ({

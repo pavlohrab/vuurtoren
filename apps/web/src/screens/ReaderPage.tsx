@@ -275,8 +275,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
     [plans, plan],
   );
-  const minutes = useMinutesLeft(textId, data, session);
   const flowChar = at?.char ?? flowStart?.char;
+  const [again, setAgain] = useState(false);
+  const minutes = useMinutesLeft(textId, data, session, again ? flowChar : undefined);
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -597,6 +598,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         {...today}
         onReadAgain={() => {
           setComplete(false);
+          setAgain(true);
           // From the first word: not where this visit opened, nor where it ended.
           setAt(null);
           setStartPlace(null);
