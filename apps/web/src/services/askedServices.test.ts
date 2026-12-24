@@ -442,6 +442,53 @@ describe("a start with a big log and an older save", () => {
     expect(d.items.get("vuurtoren.asked")).toBeUndefined();
   });
 
+  it("makes the plan of the day after the replay, never from tables that are behind", async () => {
+    const { data, d, first } = await withCard();
+    const answered = (at: number, due: number, reps: number) => ({
+      type: "CardReviewed" as const,
+      lang: "nl",
+      cardId: 11,
+      rating: 3 as const,
+      at,
+      durationMs: 900,
+      schedule: {
+        state: 2 as const,
+        due,
+        stability: 5,
+        difficulty: 5,
+        reps,
+        lapses: 0,
+        lastReview: at,
+        scheduledDays: 5,
+        learningSteps: 0,
+      },
+    });
+    await first.repo.append(answered(NOW, NOW + DAY, 1));
+    vi.setSystemTime(NOW + 2 * DAY);
+    await first.repo.appendAll(
+      Array.from({ length: 1_001 }, (_, i) => ({
+        type: "WordStateSet" as const,
+        lang: "nl",
+        key: `w${i}`,
+        state: "known" as const,
+      })),
+    );
+    // The card was answered on another device, and the sync stopped before its replay.
+    const other = await createRepository(await createNodeDriver(), {
+      deviceId: "b",
+      now: () => NOW + DAY,
+    });
+    await other.append(answered(NOW + DAY, NOW + 9 * DAY, 2));
+    await first.repo.importEvents(await other.exportEvents(), { deferReplay: true });
+    first.leave();
+
+    const page = await start(data, d, { wait: false });
+    expect(page.replays).toHaveLength(0);
+    const view = await page.services.today!();
+    expect(view!.plan.steps.flatMap((s) => s.items)).not.toContain("c:11");
+    expect(page.replays).toHaveLength(1);
+  }, 30_000);
+
   it("goes on at the next start when the page is closed before the replay", async () => {
     const { data, d } = await older();
     const page = await start(data, d, { wait: false });

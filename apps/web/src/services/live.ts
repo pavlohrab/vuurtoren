@@ -415,12 +415,21 @@ export function createLiveServices(
       if (profileMode(p) !== "native" || p.starterFrom !== undefined) return;
       await profile.services.saveLanguageProfile({ ...p, starterFrom: firstLevelOf(found) });
     },
-    ready: async () =>
-      (await studyReady()) &&
-      // A joining device has no plan of its own before the learner's words are here.
-      (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
+    ready: async () => {
+      // What is said of a day or a level stays in the log, so not from tables that are behind.
+      if (catching) await catching;
+      return (
+        (await studyReady()) &&
+        // A joining device has no plan of its own before the learner's words are here.
+        (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null)
+      );
+    },
+    behind: () => catching !== null,
+    // The sync that comes after what an earlier page left is not waited for.
     synced: (day) =>
-      catching || syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
+      catching || caught || owed || syncEnded(day)
+        ? Promise.resolve()
+        : new Promise((done) => waiting.add(done)),
     // Not before a sync that still runs: it can bring the start day of another device.
     startDay: async () => {
       if (!catching && syncEnded(studyDayStart(Date.now())) && !started.has(await lang()))
