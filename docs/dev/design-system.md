@@ -292,7 +292,7 @@ Domain components, also in `@app/ui`:
 
 - `Reader` (the word states, blanks and grammar marks are inside it)
 - `SideBySide`
-- `WordInspector`
+- `WordCard`, `WordCardFooter`, `WordCardSheet`
 - `WordText` (Dutch words in running text, outside the reader)
 - `WordStateChip`, `AnkiStatusChip`, `Lemma`
 - `CoverageMeter`

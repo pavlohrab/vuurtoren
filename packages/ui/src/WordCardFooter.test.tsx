@@ -1,32 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WordInspector } from "./WordInspector.js";
 import { entry } from "./test-wordCard.js";
 import { WordCardFooter } from "./WordCardFooter.js";
 import { wordCardState } from "./wordCardState.js";
 import type { InspectorEntry } from "@app/core";
-
-/** What the card of 0.4 does, which the new footer keeps (C28, C31). */
-describe("today's word card", () => {
-  it("a word studied by two meanings has no Learn (C28)", () => {
-    const studied = [
-      { gloss: "to live", key: "wonen~live", state: "learning" as const },
-      { gloss: "to stay", key: "wonen~stay", state: "learning" as const },
-    ];
-    render(<WordInspector entry={{ ...entry, studiedMeanings: studied }} />);
-    expect(screen.getByText("You study “to live” and “to stay”")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Learn/ })).toBeNull();
-  });
-
-  it("a word that did not load says why and offers Try again (C31)", async () => {
-    const retry = vi.fn();
-    render(<WordInspector entry={null} error="Failed to fetch" onRetry={retry} />);
-    expect(screen.getByRole("alert")).toHaveTextContent("This word didn't load. Failed to fetch");
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(retry).toHaveBeenCalledOnce();
-  });
-});
 
 /** Every state the footer has, by name. */
 const STATES: Record<string, Partial<Parameters<typeof wordCardState>[0]>> = {
@@ -236,69 +214,85 @@ describe("WordCardFooter", () => {
   });
 });
 
-/**
- * WordInspector.tsx stays as it is for the reader and does not give out its rules, so the two are
- * held against each other: the same word offers the same acts in both.
- */
-describe("the footer offers what today's card offers", () => {
-  const ACT: [RegExp, string][] = [
-    [/^I know it$/, "know"],
-    [/^Learn it again$/, "relearn"],
-    [/^Unsuspend/, "learn"],
-    [/^Stop ignoring$/, "unignore"],
-    [/^Follow your practice/, "followPractice"],
-    [/^Follow your Anki/, "followAnki"],
-  ];
+/** What 0.4's card offered for each word, written down when it went: the footer offers the same. */
+describe("the footer offers what the card of 0.4 offered", () => {
   const statuses = ["absent", "new", "suspended", "learning", "review", "unavailable"] as const;
-  const cases = statuses.flatMap((status) =>
-    (["unknown", "learning", "known"] as const).flatMap((state) =>
-      [false, true].flatMap((markedKnown) =>
-        [false, true].flatMap((overridden) =>
-          [false, true].map((native) => ({ status, state, markedKnown, overridden, native })),
-        ),
-      ),
-    ),
-  );
+  const states = ["unknown", "learning", "known"] as const;
+  /** The acts of a word: as it is, marked known, set by hand, and both. */
+  const offers = (native: boolean) =>
+    statuses.flatMap((status) =>
+      states.map((state) => {
+        const acts = [
+          [false, false],
+          [true, false],
+          [false, true],
+          [true, true],
+        ].map(([markedKnown, overridden]) => {
+          const e: InspectorEntry = {
+            ...entry,
+            state,
+            anki: {
+              ...entry.anki,
+              status,
+              markedKnown: markedKnown!,
+              overridden: overridden!,
+              native,
+              noteIds: status === "absent" ? [] : [1],
+            },
+          };
+          const now = wordCardState({ entry: e, error: false, native, busy: false, canUndo: null });
+          return `${now.acts.map((a) => a.act).join(" ") || "none"}${now.disabled ? " (off)" : ""}`;
+        });
+        return `${status}, ${state}: ${acts.join(" | ")}`;
+      }),
+    );
 
-  it.each(cases)(
-    "$status, $state, marked $markedKnown, by hand $overridden, own cards $native",
-    ({ state, native, ...anki }) => {
-      const e: InspectorEntry = {
-        ...entry,
-        state,
-        anki: {
-          ...entry.anki,
-          ...anki,
-          native,
-          noteIds: anki.status === "absent" ? [] : [1],
-        },
-      };
-      const noop = () => {};
-      const { container } = render(
-        <WordInspector
-          entry={e}
-          onAddToAnki={noop}
-          onLearnNext={noop}
-          onMarkKnown={noop}
-          onReset={noop}
-          onRelearn={noop}
-        />,
-      );
-      const today = [
-        ...container.querySelectorAll<HTMLButtonElement>("button:not(.k-inspector-expand)"),
-      ].map((b) => {
-        const name = b.textContent ?? "";
-        const act =
-          ACT.find(([re]) => re.test(name))?.[1] ?? (e.anki.noteIds.length ? "learn" : "add");
-        return { act, off: b.disabled };
-      });
-      const now = wordCardState({ entry: e, error: false, native, busy: false, canUndo: null });
-      const acts = now.acts.map((a) => ({ act: a.act, off: now.disabled ?? false }));
-      // Set by hand and Anki away: the footer keeps only the button that still works. A known
-      // word of your own cards needs no Anki and is as today.
-      if (anki.status === "unavailable" && anki.overridden && !(native && state === "known"))
-        expect(acts).toEqual([{ act: native ? "followPractice" : "followAnki", off: false }]);
-      else expect(acts).toEqual(today);
-    },
-  );
+  it("with your own cards", () => {
+    expect(offers(true)).toMatchInlineSnapshot(`
+      [
+        "absent, unknown: add know | add | add know followPractice | add followPractice",
+        "absent, learning: add know | add | add know followPractice | add followPractice",
+        "absent, known: add know | relearn | relearn | relearn",
+        "new, unknown: learn know | learn | learn know followPractice | learn followPractice",
+        "new, learning: learn know | learn | learn know followPractice | learn followPractice",
+        "new, known: learn know | relearn | relearn | relearn",
+        "suspended, unknown: learn know | learn | learn know followPractice | learn followPractice",
+        "suspended, learning: learn know | learn | learn know followPractice | learn followPractice",
+        "suspended, known: learn know | relearn | relearn | relearn",
+        "learning, unknown: know | none | know followPractice | followPractice",
+        "learning, learning: know | none | know followPractice | followPractice",
+        "learning, known: none | relearn | relearn | relearn",
+        "review, unknown: know | none | know followPractice | followPractice",
+        "review, learning: know | none | know followPractice | followPractice",
+        "review, known: none | relearn | relearn | relearn",
+        "unavailable, unknown: learn know (off) | learn (off) | followPractice | followPractice",
+        "unavailable, learning: learn know (off) | learn (off) | followPractice | followPractice",
+        "unavailable, known: learn know (off) | relearn | relearn | relearn",
+      ]
+    `);
+  });
+  it("with words in Anki", () => {
+    expect(offers(false)).toMatchInlineSnapshot(`
+      [
+        "absent, unknown: add know | add | add know followAnki | add followAnki",
+        "absent, learning: add know | add | add know followAnki | add followAnki",
+        "absent, known: add know | add | add know followAnki | add followAnki",
+        "new, unknown: learn know | learn | learn know followAnki | learn followAnki",
+        "new, learning: learn know | learn | learn know followAnki | learn followAnki",
+        "new, known: learn know | learn | learn know followAnki | learn followAnki",
+        "suspended, unknown: learn know | learn | learn know followAnki | learn followAnki",
+        "suspended, learning: learn know | learn | learn know followAnki | learn followAnki",
+        "suspended, known: learn know | learn | learn know followAnki | learn followAnki",
+        "learning, unknown: know | none | know followAnki | followAnki",
+        "learning, learning: know | none | know followAnki | followAnki",
+        "learning, known: none | none | followAnki | followAnki",
+        "review, unknown: know | none | know followAnki | followAnki",
+        "review, learning: know | none | know followAnki | followAnki",
+        "review, known: none | none | followAnki | followAnki",
+        "unavailable, unknown: learn know (off) | learn (off) | followAnki | followAnki",
+        "unavailable, learning: learn know (off) | learn (off) | followAnki | followAnki",
+        "unavailable, known: learn know (off) | learn (off) | followAnki | followAnki",
+      ]
+    `);
+  });
 });

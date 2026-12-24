@@ -335,11 +335,7 @@ function NoWords({ stopped }: { stopped: Stop }) {
       <PageHead title="Words" />
       <Stopped stopped={stopped} />
       <p className="wp-lone">{EMPTY}</p>
-      <Link
-        to="/words/sort"
-        search={cards}
-        className="k-btn k-btn--primary"
-      >
+      <Link to="/words/sort" search={cards} className="k-btn k-btn--primary">
         Check your level
       </Link>
     </div>

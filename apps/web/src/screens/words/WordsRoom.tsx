@@ -158,7 +158,7 @@ export function useRarerWords() {
 }
 
 /** "Level 2 · 312 of 500 known": the level the learner is working on, or null while loading. */
-export function useCurrentLevel(): LevelProgress | null {
+function useCurrentLevel(): LevelProgress | null {
   const q = useLevelProgress();
   return q.data ? currentLevel(q.data) : null;
 }

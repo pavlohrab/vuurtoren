@@ -50,7 +50,7 @@ import type { Before, TodayDataServices, TodayOptions } from "./todayTypes.js";
 import type { NewsCredit, NewsDay } from "./news.js";
 import type { StoryCover } from "./stories.js";
 
-/** Defined in @app/ui (the WordInspector consumes it); re-exported here as part of the contract. */
+/** Defined in @app/core (the word card shows it); re-exported here as part of the contract. */
 export type { InspectorEntry };
 
 export interface ReadingView {

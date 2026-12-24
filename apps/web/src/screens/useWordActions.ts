@@ -1,11 +1,11 @@
 /**
- * The word inspector's actions (Add to Anki or to my words with the deck picker, Learn next,
+ * The word card's actions (Add to Anki or to my words with the deck picker, Learn next,
  * Mark known, Ignore, Follow your Anki card), shared by every screen that opens the inspector.
  */
 import { type Query, useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import { type SenseCard, type WordChange, senseEntry, splitMeaningKey } from "@app/core";
-import { type CardAct, type WordInspectorProps, deckName, useNativeMode, useToast } from "@app/ui";
+import { type AddDeckChoice, type CardAct, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { errorText } from "../services/errors.js";
 import { RUNGS } from "../shell/todayBadge.js";
@@ -20,18 +20,23 @@ import { forgetOldReads, tellLists, tellRead, tellUndone } from "./words/toldSta
  */
 export const CardMovesOn = createContext<(key: string) => boolean>(() => false);
 
-type ActionProps = Pick<
-  WordInspectorProps,
-  | "busy"
-  | "addDeck"
-  | "onAddToAnki"
-  | "onLearnNext"
-  | "onMarkKnown"
-  | "onReset"
-  | "onRelearn"
-  | "onUndo"
-  | "undoLabel"
->;
+interface ActionProps {
+  /** A request is in flight. */
+  busy?: boolean | undefined;
+  addDeck?: AddDeckChoice | undefined;
+  onAddToAnki?: (() => void) | undefined;
+  /** Move the word's new card to the front of its deck (unsuspends it if needed). */
+  onLearnNext?: (() => void) | undefined;
+  onMarkKnown?: (() => void) | undefined;
+  /** Drop a state set by hand, so the card's own applies again. */
+  onReset?: (() => void) | undefined;
+  /** Your own cards, a word marked known: its cards become new again ("Learn it again"). */
+  onRelearn?: (() => void) | undefined;
+  /** The word was just added or marked known: takes it back. */
+  onUndo?: (() => void) | undefined;
+  /** What was just done: "✓ Added" without it, else "✓ Known". */
+  undoLabel?: string | undefined;
+}
 
 /** Names the word actions, so that a card opened again knows that one still runs. */
 const WORD_ACT = ["word-act"];
@@ -288,7 +293,7 @@ export function useWordActions(
         },
       };
     },
-    /** WordInspector props acting on `entry`. */
+    /** The actions on `entry`. */
     props(entry: InspectorEntry | null): ActionProps {
       const canUndo = !!entry && (justKnown?.key === entry.key || justAdded?.key === entry.key);
       return {

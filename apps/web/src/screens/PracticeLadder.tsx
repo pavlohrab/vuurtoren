@@ -1,46 +1,18 @@
 /**
  * What you can do with your words: four stages, Understand, Build, Write and Use (Use only with an
- * AI, or once a word got there). On
- * Practice, your words by stage; on a word's card, where it is. Both read `practiceLadder`.
+ * AI, or once a word got there): your words by stage, on Practice. The word card has its own list
+ * (YourCardTab.tsx). Both read `practiceLadder`.
  */
 import { useQuery } from "@tanstack/react-query";
 import { STAGE_NAMES } from "@app/core";
 import { plural } from "../format.js";
 import { useServices } from "../services/context.js";
 
-/** "Next: …" under a word's stages. */
 const PRACTISED: Record<string, string> = {
   understand: "understanding",
   build: "building sentences with",
   write: "writing",
 };
-const NEXT = ["", "put it in a sentence.", "write it yourself.", "use it in your own sentence."];
-
-/** On a word's card: the stages as boxes, done and next. */
-export function PracticeStepLine({ wordKey }: { wordKey: string }) {
-  const services = useServices();
-  const q = useQuery({
-    queryKey: ["practice", "ladder", wordKey],
-    queryFn: () => services.practiceLadder(wordKey),
-    staleTime: 60_000,
-  });
-  const stage = q.data?.stage ?? 0;
-  if (!q.data || stage === 0) return null;
-  const next = stage < q.data.stages ? NEXT[stage] : "";
-  return (
-    <div className="stages-line">
-      <span className="stages-k">In Practice</span>
-      <span className="stages-boxes">
-        {STAGE_NAMES.slice(0, q.data.stages).map((name, i) => (
-          <span key={name} data-on={i < stage || undefined} data-next={i === stage || undefined}>
-            {name}
-          </span>
-        ))}
-      </span>
-      {next ? <span className="stages-next">Next: {next}</span> : null}
-    </div>
-  );
-}
 
 /** The headline: the furthest stage words have reached, with its words this week. */
 function headline(at: number[], week: number[]): { text: string; n: number; up: number } {

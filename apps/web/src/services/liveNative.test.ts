@@ -18,7 +18,7 @@ import {
   reviewRefs,
   studyDayStart,
 } from "@app/core";
-import { inYourWords } from "@app/ui";
+import { wordCardState } from "@app/ui";
 import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { failOnce } from "@app/db/testing";
@@ -388,7 +388,9 @@ describe("native services", () => {
     expect(again.state).not.toBe("known");
     expect(again.anki.status).toBe("new");
     // The card, not studied yet, is "unknown" in the real classification and still says so.
-    expect(inYourWords(again)).toBe("In your words · new");
+    expect(
+      wordCardState({ entry: again, error: null, native: true, busy: false, canUndo: null }).line,
+    ).toBe("New card");
     vi.unstubAllGlobals();
   });
 

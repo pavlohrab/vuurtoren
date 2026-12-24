@@ -39,9 +39,9 @@ const QUOTE_MAX = 24;
 const KNOW: Act = { act: "know", label: "I know it" };
 
 /**
- * The footer of the word card for a word. Which buttons a word has follows `ankiActions` of
- * WordInspector.tsx, which the reader keeps as it is; WordCardFooter.test.tsx holds the two
- * against each other. A word with a card that you marked known has Learn it again only here.
+ * The footer of the word card for a word. Which buttons a word has is as on the card of 0.4
+ * (WordCardFooter.test.tsx has the list). A word with a card that you marked known has Learn it
+ * again only here.
  */
 export function wordCardState({
   entry,
@@ -166,4 +166,25 @@ export function wordCardState({
   const word = state === "known" || credited ? "Known" : "Learning";
   const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
   return of(due ? `${word}, ${due}` : word, word, acts);
+}
+
+/** Parts of speech in plain words; tags without a plain name (X, PROPN, …) are not shown. */
+const POS_NAME: Record<string, string> = {
+  NOUN: "noun",
+  VERB: "verb",
+  AUX: "verb",
+  ADJ: "adjective",
+  ADV: "adverb",
+  ADP: "preposition",
+  PRON: "pronoun",
+  DET: "article",
+  NUM: "number",
+  CCONJ: "conjunction",
+  SCONJ: "conjunction",
+  INTJ: "interjection",
+};
+
+/** "verb" for "VERB"; undefined for tags that mean nothing to a learner. */
+export function posName(pos: string): string | undefined {
+  return POS_NAME[pos.toUpperCase()];
 }
