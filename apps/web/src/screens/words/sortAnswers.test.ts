@@ -6,7 +6,7 @@ import {
   defaultProfile,
   metMeaningEntry,
 } from "@app/core";
-import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "../../services/live.js";
@@ -431,12 +431,12 @@ describe("Undo of answers", () => {
       const second = cards([{ key: "nieuw", id: 11, noteId: 10_000, position: 11 }]);
       if (second.type !== "NativeNotesAdded") throw new Error("no cards");
       await a.repo.append({ ...second, notes: [] });
-      const hold = {
+      const hold: AppEvent = {
         type: "NativeCardsChanged",
         lang: "nl",
         reason: "reverse",
         changes: [{ cardId: 11, suspended: true }],
-      } as const;
+      };
       await a.repo.append(hold);
       const saved = await saveAnswer(
         a.services,
