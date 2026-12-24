@@ -3,7 +3,7 @@
  * sentence". In the reader (`reader`) a tap colors a word with its English, and Structure and
  * Grammar in this sentence follow.
  */
-import type { AnalyzedToken, InspectorEntry, SentencePairs } from "@app/core";
+import type { AnalyzedToken, FurtherSentence, InspectorEntry, SentencePairs } from "@app/core";
 import { useCallback, useMemo, useState } from "react";
 import { type SentenceGrammar, SentencePanel } from "../ReaderAI.js";
 import { SentenceFrameView } from "../reader/SentenceFrameView.js";
@@ -44,15 +44,25 @@ export function SentenceTab({
   from?: { title: string; textId: string } | undefined;
   reader?: ReaderSentence | undefined;
 }) {
+  const { before = [], after = [] } = entry.anki?.further ?? {};
+  // In the reader the sentence is the text's, and the card's come under it.
   if (reader)
     return (
       <div className="wc-sentence">
         <InReader sentence={sentence} english={english} reader={reader} />
+        <Further sentences={[...before, ...after]} />
+      </div>
+    );
+  if (!sentence && before.length + after.length)
+    return (
+      <div className="wc-sentence">
+        <Further sentences={[...before, ...after]} />
       </div>
     );
   const [start, end] = sentence === entry.sentence ? entry.sentenceHighlight : [0, 0];
   return (
     <div className="wc-sentence">
+      <Further sentences={before} />
       <SentencePanel
         sentence={sentence}
         text={
@@ -78,11 +88,26 @@ export function SentenceTab({
                 {from.title}
               </p>
             ) : null}
+            <Further sentences={after} />
           </>
         }
       />
     </div>
   );
+}
+
+/** Sentences that the learner's cards keep, each with its English. */
+function Further({ sentences }: { sentences: readonly FurtherSentence[] }) {
+  return sentences.map((s, i) => (
+    <div key={i} className="wc-further">
+      <p lang="nl">{s.text}</p>
+      {s.translation ? (
+        <p className="wc-meta" lang="en">
+          {s.translation}
+        </p>
+      ) : null}
+    </div>
+  ));
 }
 
 function InReader({

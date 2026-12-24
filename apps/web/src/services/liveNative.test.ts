@@ -1,7 +1,13 @@
 /** Native services over a real repository: the move from Anki, a deck file, reviews, tuning. */
 import { DatabaseSync } from "node:sqlite";
 import { zipSync } from "fflate";
-import { AnkiConnectClient, addStarterWords, readAnkiPackage, starterKey } from "@app/anki";
+import {
+  AnkiConnectClient,
+  VUURTOREN_NOTETYPE,
+  addStarterWords,
+  readAnkiPackage,
+  starterKey,
+} from "@app/anki";
 import {
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
@@ -391,6 +397,42 @@ describe("native services", () => {
     expect(
       wordCardState({ entry: again, error: null, native: true, busy: false, canUndo: null }).line,
     ).toBe("New card");
+    vi.unstubAllGlobals();
+  });
+
+  it("a word that moved in brings the learner's sentence and notes to the word card", async () => {
+    await setup(defaultProfile("nl", [], "native"));
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    const app = createLiveServices(repo!);
+    await repo!.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "anki",
+      notetypes: [VUURTOREN_NOTETYPE],
+      notes: [
+        {
+          id: 71,
+          notetypeId: VUURTOREN_NOTETYPE.id,
+          fields: ["boot", "boat", "De boot vaart.", "", "", ""],
+          tags: [],
+          key: "boot",
+          gloss: "boat",
+          sentence: "De boot vaart.",
+          sentenceAudio: "sentence-boot",
+          more: {
+            glosses: ["ship"],
+            sentences: [{ text: "Mijn boot is lek.", translation: "My boat leaks." }],
+            fields: ["van oma"],
+          },
+        },
+      ],
+      cards: [{ id: 72, noteId: 71, ord: 0, deck: "Dutch", position: 0 }],
+    });
+    expect((await app.inspectWord("boot")).anki.further).toEqual({
+      before: [{ text: "Mijn boot is lek.", translation: "My boat leaks." }],
+      after: [],
+      texts: ["ship", "van oma"],
+    });
     vi.unstubAllGlobals();
   });
 

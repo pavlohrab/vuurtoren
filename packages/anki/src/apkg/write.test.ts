@@ -147,6 +147,45 @@ describe("writeAnkiPackage", () => {
     expect(Object.values(media).sort()).toEqual(["fiets.png", "huis.mp3", "unused.png"]);
   });
 
+  it("gives back the sentences, meanings, notes, pictures and sounds a note keeps beside ours", async () => {
+    const inp = input();
+    Object.assign(inp.notes[1]!, {
+      fields: ["het huis", "house", "Het <b>huis</b> is groot.", "The house is big.", "", ""],
+      sentence: "Het huis is groot.",
+      sentenceTranslation: "The house is big.",
+      sentenceAudio: "sentence-huis",
+      more: {
+        glosses: ["home"],
+        sentences: [{ text: "Oma's huis < 3 & klein.", translation: "Gran's house." }],
+        pictures: ['<img src="huis.png">'],
+        audio: ["[sound:huis.mp3]", "word-huis"],
+        fields: ["van oma"],
+      },
+    });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const note = (await readAnkiPackage(bytes, open)).notes.find((n) => n.id === 102)!;
+    expect(note.fields).toEqual([
+      "het huis",
+      "house",
+      "Oma's huis &lt; 3 &amp; klein.<br>Het <b>huis</b> is groot.",
+      "Gran's house.<br>The house is big.",
+      "home<br>van oma",
+      '<img src="huis.png"> [sound:huis.mp3]',
+    ]);
+  });
+
+  it("puts the learner's own sentence of a card first, also when ours is the further one", async () => {
+    const inp = input();
+    Object.assign(inp.notes[1]!, {
+      fields: ["huis", "house", "Mijn huis.", "", "", ""],
+      sentence: "Mijn huis.",
+      more: { sentences: [{ text: "Het huis is groot." }] },
+    });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const note = (await readAnkiPackage(bytes, open)).notes.find((n) => n.id === 102)!;
+    expect(note.fields[2]).toBe("Mijn huis.<br>Het huis is groot.");
+  });
+
   it("keeps the FSRS memory in the card's data and the parameters in the deck preset", async () => {
     const inp = input();
     const params = Array.from({ length: 21 }, (_, i) => i / 10);

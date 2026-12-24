@@ -53,6 +53,29 @@ describe("the Sentence tab", () => {
     expect(screen.getByText("No sentence for this word.")).toBeVisible();
   });
 
+  it("has the learner's own sentence before ours, as text", () => {
+    const further = {
+      before: [{ text: "Ik woon <b>bij oma</b>.", translation: "I live with gran." }],
+      after: [],
+      texts: [],
+    };
+    const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
+    expect(
+      [...container.querySelectorAll('p[lang="nl"]:not(.wc-meta)')].map((p) => p.textContent),
+    ).toEqual(["Ik woon <b>bij oma</b>.", "Ik woon in Utrecht."]);
+    expect(screen.getByText("I live with gran.")).toBeVisible();
+  });
+
+  it("a card with only the learner's sentence does not say that it has none", () => {
+    const further = { before: [], after: [{ text: "Ik woon bij oma." }], texts: [] };
+    show(
+      { sentence: "", sentenceHighlight: [0, 0], anki: { further } } as unknown as InspectorEntry,
+      true,
+    );
+    expect(screen.getByText("Ik woon bij oma.")).toBeVisible();
+    expect(screen.queryByText("No sentence for this word.")).toBeNull();
+  });
+
   it("another sentence than the entry's has no mark and not its English", () => {
     const { container } = show(ENTRY, false, "Wij wonen hier al lang.");
     expect(screen.getByText("Wij wonen hier al lang.")).toBeVisible();

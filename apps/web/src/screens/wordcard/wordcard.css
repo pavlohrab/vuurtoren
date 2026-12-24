@@ -293,6 +293,15 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.k-wc .wc-further {
+  margin: 0 0 12px;
+}
+.k-wc .wc-further p {
+  margin: 0;
+}
+.k-wc * + .wc-further {
+  margin-top: 12px;
+}
 .k-wc .wc-sentence mark {
   background: none;
   color: inherit;

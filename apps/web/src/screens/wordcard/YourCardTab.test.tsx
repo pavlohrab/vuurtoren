@@ -58,6 +58,21 @@ describe("the Your card tab", () => {
     expect(container.textContent).not.toContain("·");
   });
 
+  it("shows what the learner's card said beside our words, as text", () => {
+    const further = { before: [], after: [], texts: ["my place", "<i>van oma</i>"] };
+    show({ ...LEARNING, anki: { ...LEARNING.anki, further } });
+    expect(screen.getByText("my place")).toBeVisible();
+    expect(screen.getByText("<i>van oma</i>")).toBeVisible();
+  });
+
+  it("shows it on a card without reviews too", () => {
+    const further = { before: [], after: [], texts: ["van oma"] };
+    const known = { status: "review", native: true, markedKnown: true, further };
+    show({ ...LEARNING, state: "known", anki: known } as unknown as InspectorEntry);
+    expect(screen.getByText(/as known/)).toBeVisible();
+    expect(screen.getByText("van oma")).toBeVisible();
+  });
+
   it("the step is the one that Progress shows", async () => {
     show(LEARNING, 2);
     expect(await screen.findByText("Next you write it yourself.")).toBeVisible();

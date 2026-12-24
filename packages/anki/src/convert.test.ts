@@ -185,6 +185,26 @@ describe("Anki words to Vuurtoren words", () => {
     expect(position).toBe(1083);
   });
 
+  it("keeps a field in the learner's own form of the word", async () => {
+    const own: NativeNote = { ...note(11, ["fietsen", "bike"], "fiets"), aliases: ["fietsen"] };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more!.fields).toContain("fietsen");
+  });
+
+  it("does not keep a line of a field twice", async () => {
+    const own: NativeNote = {
+      ...note(12, ["fiets", "bike", "Mijn fiets.<br>Een oude fiets.", ""], "fiets"),
+      sentence: "Mijn fiets.",
+    };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toMatchObject({
+      sentences: [{ text: "Mijn fiets." }],
+      fields: ["bike", "Een oude fiets."],
+    });
+  });
+
   it("makes the starter's second meaning its own note, a level later", async () => {
     const c = await convertWordNote(note(80, ["bank", "bank"], "bank"), bank, undefined, {
       key: SECOND,

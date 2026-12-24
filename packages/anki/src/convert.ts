@@ -15,6 +15,7 @@ import {
   type MoreContent,
   contentOf,
   escapeHtml,
+  furtherSentences,
   newContent,
   notYet,
   sameText,
@@ -42,6 +43,49 @@ export function picturesOf(fields: readonly string[]): string {
   return fields.flatMap((f) => f.match(/<img\b[^>]*>/gi) ?? []).join(" ");
 }
 
+const joinLines = (...parts: (string | undefined)[]) => parts.filter(Boolean).join("<br>");
+
+/**
+ * A note's fields for Anki, with what it keeps beside them (`more`), so that nothing stays behind:
+ * sentences by the sentence, the other texts in Source, pictures and sounds in Picture. A note type
+ * without such a field has them in its last one. The number of fields stays, since Anki does not
+ * update notes whose note type changed.
+ */
+export function fieldsWithMore(note: NativeNote, type: NativeNotetype): string[] {
+  const fields = type.fields
+    .map((_, i) => note.fields[i] ?? "")
+    .concat(note.fields.slice(type.fields.length));
+  const { more } = note;
+  if (!more) return fields;
+  const last = type.fields.length - 1;
+  const place = (name: string | undefined, otherwise: number) => {
+    const i = name === undefined ? -1 : type.fields.indexOf(name);
+    return i < 0 ? otherwise : i;
+  };
+  const add = (i: number, before: string, after: string, join = joinLines) => {
+    fields[i] = join(before, fields[i], after);
+  };
+  const html = (texts: readonly (string | undefined)[]) =>
+    joinLines(...texts.map((t) => escapeHtml(t ?? "")));
+  const texts = place("Source", last);
+  const { before, after } = furtherSentences(note);
+  add(
+    place(type.vocab?.sentence, texts),
+    html(before.map((s) => s.text)),
+    html(after.map((s) => s.text)),
+  );
+  add(
+    place(type.vocab?.sentenceTranslation, texts),
+    html(before.map((s) => s.translation)),
+    html(after.map((s) => s.translation)),
+  );
+  add(texts, "", html([...(more.glosses ?? []), ...(more.fields ?? [])]));
+  // Clip ids are ours, and only `[sound:…]` tags name a file of the learner's.
+  const media = [...(more.pictures ?? []), ...(more.audio ?? []).filter((a) => a.startsWith("["))];
+  add(place("Picture", last), "", media.join(" "), (...p) => p.filter(Boolean).join(" "));
+  return fields;
+}
+
 /** What `others` have that `keep` (filled in already) says differently or does not have. */
 export function furtherContent(keep: NativeNote, others: readonly NativeNote[]): MoreContent {
   const has = keep.fields.map(cleanField);
@@ -58,12 +102,23 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
         ...has,
         word,
         article ? `${article} ${word}` : "",
-        ...(n.aliases ?? []),
         n.gloss,
         n.sentence,
         n.sentenceTranslation,
       ];
-      const texts = notYet(known, n.fields.map(cleanField), sameText);
+      // By line, so that a line which is kept already (the card's sentence) is not kept twice.
+      const said = new Set(known.map((k) => sameText(k ?? "")));
+      const rest = n.fields.map((f) =>
+        said.has(sameText(cleanField(f)))
+          ? ""
+          : f
+              .split(/<br\s*\/?>/i)
+              .map(cleanField)
+              .filter((line) => !said.has(sameText(line)))
+              .join(" ")
+              .trim(),
+      );
+      const texts = notYet(known, rest, sameText);
       return { ...contentOf(n), fields: [...(n.more?.fields ?? []), ...texts] };
     }),
   );

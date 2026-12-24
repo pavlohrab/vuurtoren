@@ -19,6 +19,7 @@ import {
 } from "@app/core";
 import { revlogRows } from "./apkg/write.js";
 import type { AnkiConnectClient } from "./client.js";
+import { fieldsWithMore } from "./convert.js";
 import { NOTE_TYPE, ensureNoteType } from "./note.js";
 
 const DAY_MS = 86_400_000;
@@ -61,10 +62,11 @@ export function wordFields(
   type: NativeNotetype | undefined,
 ): Record<string, string> | null {
   if (!type) return null;
+  const fields = fieldsWithMore(note, type);
   const field = (name: string | undefined) =>
-    name === undefined ? "" : (note.fields[type.fields.indexOf(name)] ?? "");
+    name === undefined ? "" : (fields[type.fields.indexOf(name)] ?? "");
   if (type.id === "vuurtoren-word") {
-    return Object.fromEntries(type.fields.map((f, i) => [f, note.fields[i] ?? ""]));
+    return Object.fromEntries(type.fields.map((f, i) => [f, fields[i] ?? ""]));
   }
   const v = type.vocab;
   if (!v || !strip(field(v.word))) return null;
