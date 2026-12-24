@@ -2057,11 +2057,13 @@ body {
   font-size: 21px !important;
   line-height: 1.6 !important;
 }
-.x-scr .rx-tt {
-  visibility: hidden;
-}
+/* Close stands at the end of the tabs, as in the word panel of the app. */
 .x-scr .wc-x {
-  top: 61px;
+  top: 0;
+  right: -10px;
+}
+.x-scr .wc--side .wc-tabs {
+  --wc-x: 34px;
 }
 /* 384 px is the width of many Android phones. */
 .v-dv-p {

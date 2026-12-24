@@ -205,11 +205,11 @@ export const topic = () =>
     ],
     [
       /<b class='lv'>A1<\/b> Nouns &amp; articles, Mastered/,
-      "<b class='lv'>A2</b> Verbs, 69% right",
+      "<b class='lv' style='margin:0'>A2</b>, Verbs, 69% right",
     ],
     [
-      /(?<=<p class="gt-sum">).*?(?=<\/p>)/s,
-      `Many verbs start with a stressed particle such as ${nlI("op")}, ${nlI("mee")}, ${nlI("aan")} or ${nlI("uit")}, which splits off and goes to the end of a main clause.`,
+      /<p class="gt-sum">.*?<\/p>/s,
+      `<p class="meta gt-seen">Seen 4 times in 2 texts of yours</p><p class="gt-sum">Many verbs start with a stressed particle such as op, mee, aan or uit, which splits off and goes to the end of a main clause.</p>`,
     ],
     [
       /<p>Dutch has two words for.*?<\/p>/s,
@@ -239,7 +239,7 @@ const grammar = sec(
   "grammar",
   "Where the grammar comes from",
   `<p class="v-lead">Tap a word to see a grammar note when one is available. You can also browse 63 topics from A1 to C1.</p><p>Each topic explains a rule with examples, and you can practice it. The rules follow <a href="https://e-ans.ivdnt.org/">the e-ANS</a>, the reference grammar of Dutch, and <a href="https://taaladvies.net/">Taaladvies</a>, simplified for learners.</p>`,
-  `<figure class="v-shot">${pane(`<div class="dk-narrow">${topic()}</div>`, GR, { at: "grammar", w: 760, hh: 664 })}${crop(topic(), GR, "v-crop--gr")}<figcaption>A grammar topic in the app.</figcaption></figure>`,
+  `<figure class="v-shot">${pane(`<div class="dk-narrow">${topic()}</div>`, GR, { at: "grammar", w: 760, hh: 692 })}${crop(topic(), GR, "v-crop--gr")}<figcaption>A grammar topic in the app.</figcaption></figure>`,
   names(
     [
       ["https://doi.org/10.4324/9780203895320", "Donaldson 2008"],
