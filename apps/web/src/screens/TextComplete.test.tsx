@@ -111,6 +111,26 @@ describe("TextComplete", () => {
     expect(filled[0]).toBe(next);
   });
 
+  it("with more words than one lesson holds it says the lesson's number", async () => {
+    show(Array.from({ length: 94 }, () => "absent"));
+    expect(await screen.findByRole("link", { name: "Practice 10 of these words" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /these 94 words/ })).toBeNull();
+  });
+
+  it("nothing tapped: Read next is the filled button; words tapped: their practice is", async () => {
+    const c = show();
+    const next = await screen.findByRole("button", { name: "Read next" });
+    expect(await screen.findByRole("link", { name: "Practice these 3 words" })).toHaveClass(
+      "k-btn--secondary",
+    );
+    expect([...c.querySelectorAll(".k-btn--primary")]).toEqual([next]);
+    cleanup();
+    const d = show(undefined, undefined, undefined, undefined, { tapped: ["w0", "w1"] });
+    const practice = await screen.findByRole("link", { name: "Practice these 2 words" });
+    await screen.findByRole("button", { name: "Read next" });
+    expect([...d.querySelectorAll(".k-btn--primary")]).toEqual([practice]);
+  });
+
   it("shows 0 as the link when every word is chosen", async () => {
     show(["present", "present"]);
     const link = await screen.findByRole("link", { name: /0 words still to sort/ });

@@ -7,9 +7,11 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, MessagesSquare, RotateCcw } from "lucide-react";
+import { LESSON_SIZE } from "@app/core";
 import { Button, formatNumber as fmt, RowLink, Skeleton, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
+import { lessonSizeOf } from "../services/todayInput.js";
 import { isFinished, pickContinue } from "../textPages.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
@@ -90,8 +92,8 @@ export function TextComplete({
   const chips = tapped.length >= PRACTICE_FROM ? tapped : [];
   // The words that were tapped; with fewer than two, the text's new words.
   const practice = chips.length ? chips : keys;
-  // One filled button: Read next only when there is nothing to practice.
-  const nextIsMain = practice.length === 0 && !words.isPending;
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
+  const size = settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE;
   const storyEnd = useQuery({
     queryKey: ["storyEnd", textId],
     queryFn: () => services.storyEnd(textId),
@@ -130,6 +132,10 @@ export function TextComplete({
     : next
       ? coverLine(next.text.level ?? next.text.roughLevel, next.text.newTypes)
       : null;
+
+  // One filled button: Read next when nothing was tapped, or there is nothing to practice.
+  const nextIsMain = tapped.length === 0 || (practice.length === 0 && !words.isPending);
+  const practiceIsMain = !nextIsMain || !(story || next || stories.isPending || texts.isPending);
 
   useEffect(() => {
     playSound("done");
@@ -202,11 +208,13 @@ export function TextComplete({
                 <Link
                   to="/practice"
                   search={{ words: practice.join(","), from: `done:${textId}` }}
-                  className="k-btn k-btn--primary"
+                  className={`k-btn k-btn--${practiceIsMain ? "primary" : "secondary"}`}
                 >
                   {practice.length === 1
                     ? "Practice this word"
-                    : `Practice these ${plural(practice.length, "word")}`}
+                    : practice.length > size
+                      ? `Practice ${size} of these words`
+                      : `Practice these ${plural(practice.length, "word")}`}
                 </Link>
               </section>
             ) : null}
