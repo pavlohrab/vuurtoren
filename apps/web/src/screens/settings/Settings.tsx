@@ -7,7 +7,6 @@ import { Link, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   BookOpen,
-  ChevronRight,
   Database,
   Languages,
   RefreshCw,
@@ -104,7 +103,7 @@ function SettingsList({ current }: { current: SettingsSection | null }) {
                 label={PAGE_NAMES[p.id]}
                 // A line's room is kept until it is known which one it is.
                 line={p.line ?? (words ? CARDS_LINE[words] : "\u00a0")}
-                end={<ChevronRight size={16} aria-hidden />}
+                go="angle"
                 link={
                   <Link
                     to="/settings"
