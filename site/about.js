@@ -1,6 +1,13 @@
-/* The form of About. It goes to the feedback Worker (server/feedback, /v1/contact), which sends it on
+/* The address and the form of About. The form goes to the feedback Worker (server/feedback, /v1/contact), which sends it on
    to Pavlo. */
 (() => {
+  // The page shows the address with [at]. The real one is put together on the press, so that bots don't read it.
+  for (const a of document.querySelectorAll("[data-mail]"))
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      location.href = "mailto:" + ["pavlo", "vuurtoren.app"].join("@");
+    });
+
   const form = document.querySelector("[data-contact]");
   const note = document.getElementById("c-note");
   const button = form.querySelector("button");

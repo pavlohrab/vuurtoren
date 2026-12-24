@@ -36,7 +36,7 @@ async function submit(values, answer) {
     toggleAttribute: (_, on) => (state.bad = on),
   };
   vm.runInNewContext(code, {
-    document: { querySelector: () => form, getElementById: () => note },
+    document: { querySelector: () => form, querySelectorAll: () => [], getElementById: () => note },
     FormData: class {
       *[Symbol.iterator]() {
         yield* Object.entries(values);

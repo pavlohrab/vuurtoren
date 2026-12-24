@@ -97,7 +97,7 @@ export const deck = (
 export const inert = (h) =>
   person(h)
     .replace(/ id="[^"]*"/g, "")
-    .replace(/ aria-(labelledby|controls|describedby)="[^"]*"/g, "")
+    .replace(/ (for|aria-(labelledby|controls|describedby))="[^"]*"/g, "")
     .replace(/<a [^>]*>/g, (a) => a.replace("<a", "<span").replace(/ href="[^"]*"/, ""))
     .replace(/<\/a>/g, "</span>")
     .replace(/ role="dialog"[^>]*?aria-label="More"/g, "");

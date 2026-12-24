@@ -157,7 +157,7 @@ for (const { file, maxKB = 500 } of PAGES)
       if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
     await p.waitForLoadState("networkidle");
     for (const f of await p.evaluate(measure, CLIPPED)) say(f);
-    if (!(await p.locator("h1").first().isVisible())) say("the title doesn't show");
+    if (!(await p.locator("h1:visible").count())) say("the title doesn't show");
     const kB = Math.round(bytes / 1024);
     if (kB > maxKB) say(`loads ${kB} KB, more than ${maxKB}`);
     if (width === 1440 && scripts) sizes.push(`${file} ${kB} KB`);

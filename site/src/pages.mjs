@@ -1,8 +1,11 @@
 // The pages that build-pages.mjs makes, and where the links of the mock lead.
 import { aboutPage } from "./about.mjs";
+import { betaPage } from "./beta.mjs";
+import { connectPage } from "./connect.mjs";
 import { desktopPage } from "./desktop.mjs";
 import { home } from "./home.mjs";
 import { howPage } from "./how.mjs";
+import { lostPage } from "./lost.mjs";
 import { phonePage } from "./phone.mjs";
 
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
@@ -52,6 +55,24 @@ export const PAGES = [
     scripts: ["about.js"],
     html: aboutPage,
   },
+  {
+    key: "beta",
+    file: "beta.html",
+    title: "Android beta",
+    description:
+      "Vuurtoren for Android is in testing on Google Play. You can also download the APK from GitHub.",
+    html: betaPage,
+  },
+  // Its address holds a pairing code.
+  {
+    key: "connect",
+    file: "connect.html",
+    title: "Vuurtoren",
+    alone: true,
+    scripts: ["connect.js"],
+    html: connectPage,
+  },
+  { key: "404", file: "404.html", title: "Page not found", alone: true, html: lostPage },
 ];
 
 // Where each page of the mock stands on the site. A page of the docs, docs-reading, is docs/reading.html.
