@@ -64,6 +64,17 @@ describe("introAtStart", () => {
     expect(localStorage).toHaveLength(0);
   });
 
+  // The loading screen would wait for an intro that never takes over from it.
+  it("opened at the questions' own address: no intro", async () => {
+    window.history.replaceState(null, "", "/welcome");
+    try {
+      expect(await introAtStart(person(), false)).toBe(false);
+      expect(file.asked).toBe(0);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("no canvas: the questions, and the file is not loaded", async () => {
     file.canDraw = false;
     expect(await introAtStart(person(), false)).toBe(false);

@@ -27,7 +27,7 @@ export function markIntroSeen(): void {
 
 interface StartFacts {
   profile: boolean;
-  /** The questions were begun and not finished. */
+  /** The questions were begun and not finished, or the app was opened at them. */
   draft: boolean;
   seen: boolean;
   /** Opened with a pairing link. */
@@ -63,7 +63,8 @@ export function profileAtStart(services: object): Start["profile"] {
 async function ask(services: Services, demo: boolean, start: Start): Promise<boolean> {
   const facts: StartFacts = {
     profile: false,
-    draft: onboardingUnfinished(),
+    // At the questions' address no intro comes to take over the loading screen.
+    draft: onboardingUnfinished() || location.pathname === "/welcome",
     seen: introSeen(),
     link: false,
     demo,
