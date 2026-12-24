@@ -6,26 +6,27 @@
 
 - [Vuurtoren · Read Dutch at your level](https://vuurtoren.app/): Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.
 - [Vuurtoren for Desktop](https://vuurtoren.app/desktop): Vuurtoren for Windows, macOS and Linux.
-- [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren for Android and iPhone
+- [Vuurtoren for Phone](https://vuurtoren.app/phone): Vuurtoren runs on Android, and on an iPhone in the browser.
 - [How Vuurtoren works](https://vuurtoren.app/how): How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it.
-- [About Vuurtoren](https://vuurtoren.app/about): Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.
+- [About Vuurtoren](https://vuurtoren.app/about): Vuurtoren is made by Pavlo, one person learning Dutch. You can write to Pavlo on this page.
 - [Privacy policy · Vuurtoren](https://vuurtoren.app/privacy): What leaves your device when you use Vuurtoren, and what doesn't.
 - [Android beta · Vuurtoren](https://vuurtoren.app/beta): Vuurtoren for Android is in testing on Google Play. You can also download the APK from GitHub.
 
 ## Docs
 
 - [Vuurtoren docs](https://vuurtoren.app/docs/): How to install Vuurtoren and start reading Dutch.
-- [Quick start](https://vuurtoren.app/docs/quick-start): Open one of the stories that comes with Vuurtoren and look up a word as you read.
-- [Install Vuurtoren](https://vuurtoren.app/docs/install): Vuurtoren is in beta. If something breaks, use the feedback button.
-- [Reading](https://vuurtoren.app/docs/reading): Open a book in Read and tap a word to see what it means in that sentence. Vuurtoren marks a few words as you go so you have some to watch for.
-- [Your words](https://vuurtoren.app/docs/words): When you add a word to your review, it gets a flashcard. The front shows the Dutch word. Turn the card over to see its meaning and an example sentence.
-- [Practice](https://vuurtoren.app/docs/practice): Open Practice to use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.
-- [Anki](https://vuurtoren.app/docs/anki): If you already use Anki, you don't have to start over. You can move your decks into Vuurtoren, or keep reviewing in Anki and read in Vuurtoren next to it.
-- [Vuurtoren on your phone](https://vuurtoren.app/docs/phones): You can read the stories that come with the app, review your cards and open texts already on your Android phone while you're offline. To read something you added on your computer, let the two devices sync first.
+- [Quick start](https://vuurtoren.app/docs/quick-start): Open one of the stories that come with Vuurtoren and look up a word as you read.
+- [Install Vuurtoren](https://vuurtoren.app/docs/install): Vuurtoren is in beta. If something breaks, tell us through Send feedback in the sidebar on a computer or Settings → This app → Send feedback on a phone.
+- [Your day](https://vuurtoren.app/docs/your-day): Today is the page Vuurtoren opens on. It has your next lesson and the text you are reading. Under Optional you find more to read or practice.
+- [Reading](https://vuurtoren.app/docs/reading): Open a book in Library and tap a word to see what it means in that sentence. Vuurtoren marks a few words as you go so you have some to watch for.
+- [Your words](https://vuurtoren.app/docs/words): When you save a word, it gets a flashcard. The front shows the Dutch word, with a sentence if it has one. Turn the card over to see what it means.
+- [Practice](https://vuurtoren.app/docs/practice): In a lesson you use the Dutch words you're learning. You might fill a gap or put the words of a sentence in order. A lesson usually takes a few minutes.
+- [Anki](https://vuurtoren.app/docs/anki): If you already use Anki, you don't have to start over. Your words can live in Vuurtoren or stay in Anki.
+- [On your phone](https://vuurtoren.app/docs/phones): You can read the stories that come with the app, do your lessons and review your cards on your phone alone. On Android this works offline too. To look up words offline, download the dictionary in Settings → Reading → Dictionary.
 - [Sync your devices](https://vuurtoren.app/docs/sync): Sync copies changes to your words, texts, reviews and reading progress between devices. Each device keeps its own data, so you can keep reading while it is offline.
-- [Your own server](https://vuurtoren.app/docs/self-host): Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer is off. The server prepares texts for the phone and stores encrypted sync files. If you just want to read on your phone what you added on your computer, you can pair the two devices instead.
-- [Add your AI](https://vuurtoren.app/docs/ai): You can read, review your cards and do regular Practice lessons without an AI key. Add a key from your provider if you want to use these features.
-- [How Vuurtoren works](https://vuurtoren.app/docs/how-it-works): When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word means in that sentence. If you save a word, you can review it later. Practice can bring those words back when you build a sentence or type a word. On Android you can also say a sentence aloud if Dutch speech recognition is available.
+- [Your own server](https://vuurtoren.app/docs/self-host): Run your own Vuurtoren server if you want to sync an iPhone, sync when your computer is off, or add new texts from your Android phone anywhere. The server prepares texts for the phone and stores encrypted sync files. You read and practice in the app. If you just want to read on your Android phone what you added on your computer, you can connect the two devices instead.
+- [Add your AI](https://vuurtoren.app/docs/ai): You can read, do your lessons and review your cards without an AI key. An AI key is a code from a company such as Anthropic, OpenAI or Google that lets Vuurtoren use its AI on your account. You make one on the company's website, and you pay the company for what you use. Add a key if you want these features.
+- [How Vuurtoren works](https://vuurtoren.app/docs/how-it-works): When you tap a word, Vuurtoren looks up its dictionary form so it can show what the word means in that sentence. If you save a word, it comes back in your lessons, where you build a sentence with it or type it.
 - [Roadmap](https://vuurtoren.app/docs/roadmap): What we plan to add to Vuurtoren next.
 
 ## Code

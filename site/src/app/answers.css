@@ -1,0 +1,54 @@
+/* Pavlo's answers of 22 December (questions-0.5.0): what they add to the screens. Inlined by
+   build.mjs after computer.css. The slider, the lesson end's line and the route's times are the
+   question page's own rules. */
+
+/* Text fields: an edge of at least 3 to 1 against the page and the field, in every theme. */
+.field, .app .field, .wc-ask input { border-color: var(--ink-muted); }
+
+/* Minutes a day: the slider. */
+.mn input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.mn input::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(var(--accent), var(--accent)) no-repeat 0/calc(14px + (100% - 28px) * var(--p, .6)) 100%, color-mix(in srgb, var(--tower) 42%, var(--bg)); }
+.mn input::-moz-range-track { height: 4px; background: color-mix(in srgb, var(--tower) 42%, var(--bg)); }
+.mn input::-moz-range-progress { height: 4px; background: var(--accent); }
+.mn input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: var(--accent); border: 5px solid var(--sheet); box-shadow: 0 0 0 1.5px var(--tower); }
+.mn input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); border: 5px solid var(--sheet); box-shadow: 0 0 0 1.5px var(--tower); }
+.mn input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mn-l { display: flex; justify-content: space-between; margin-top: -8px; }
+.mn-l span { width: 28px; min-height: 28px; text-align: center; font-size: 13px; color: var(--ink-muted); cursor: pointer; font-variant-numeric: tabular-nums; }
+.mn-l span[data-on] { color: var(--ink); font-weight: 700; }
+.mn-v { font: 800 20px/1.2 var(--font-title); font-variant-numeric: tabular-nums; }
+.mn-v--big { font-size: 34px; margin: 28px 0 6px; }
+.mn .mn-t { max-width: none; min-height: 6.2em; margin: 2px 0 0; line-height: 1.5; }
+.mn--first .mn-t { font-size: 16px; color: var(--ink); min-height: 7.8em; margin: 10px 0 18px; }
+
+/* A lesson's end: the line that says the day counts. */
+.app .ph-line.ld-count { font-size: 16px; line-height: 1.45; margin-top: 8px; color: var(--ink); }
+
+/* Your route: about how long each goal still takes, under the stop the learner is on. */
+.rt { padding: 4px 0 14px 56px; border-bottom: 1px solid var(--hairline); margin-top: -1px; background: var(--bg); }
+.rt ul { list-style: none; margin: 0; padding: 0; }
+.rt li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; font-size: 14px; }
+.rt li small { display: block; color: var(--ink-muted); font-size: 13px; }
+.rt li b { font-weight: 600; white-space: nowrap; }
+.app .rt p { margin: 8px 0 0; font-size: 13px; color: var(--ink); }
+
+/* A new word marked as known: the state and Undo on one line above Continue. */
+.ls-known { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 6px; color: var(--ink); }
+.ls-known button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; border: 0; background: none; }
+.ld-acts.ls-two { margin: 0; }
+
+/* Today with reading first: the book stands where the lesson card was, the card under it. */
+.td-first > .sec:first-child { margin-top: 0; }
+.td-first > .plate { margin-top: 32px; }
+
+/* The end of a story: the lines under the mark. */
+.rd .rx-endc { font: 400 15px/1.45 var(--font-ui); color: var(--ink); max-width: 34ch; }
+/* Words in Anki: the line and the button in place of the lessons and the words goal. */
+.mv { display: flex; align-items: flex-end; gap: 16px; }
+.mv > svg { flex: none; }
+.mv > div { flex: 1; min-width: 0; }
+.app .mv p { margin: 0 0 12px; max-width: 44ch; font-size: 15px; line-height: 1.45; color: var(--ink); text-wrap: pretty; }
+.td-first > .sec + .sec { margin-top: 32px; padding: 20px 0; border-block: 1px solid var(--line-strong); }
+.plate .mv, .rt .mv { margin-top: 18px; }
+.goals[data-two] { grid-template-columns: repeat(2, 1fr); }
+.app .route-goals[data-two] { grid-template-columns: auto 1fr 16px; gap: 10px 32px; }

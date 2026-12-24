@@ -1,0 +1,6 @@
+// The 404 page: the lamp of the lighthouse is out. It lights when you point at one of the two ways back.
+import { header, footer, main } from "./parts.mjs";
+import { tower, wave } from "./scene.mjs";
+
+const sea = `<svg class="v-nf-sc" viewBox="0 0 2880 760" width="2880" height="760" aria-hidden="true" focusable="false"><defs><linearGradient id="nf-b" x1="1" x2="0"><stop offset="0" style="stop-color:var(--beam-c);stop-opacity:.8"/><stop offset="1" style="stop-color:var(--beam-c);stop-opacity:.1"/></linearGradient></defs><path class="v-nf-beam" fill="url(#nf-b)" d="M1830 176L400 -110V500L1830 214Z"/><rect class="sc-sea" x="0" y="620" width="2880" height="140"/><path class="sc-land" d="M1500 620C1600 596 1720 578 1860 578C2000 578 2090 590 2200 620Z"/><g transform="translate(1700 60) scale(.92)">${tower()}</g>${wave(620, 15, 6, 0.9, 1, 2880)}${wave(646, 22, 6, 0.6, 2, 2880)}${wave(676, 30, 7, 0.45, 3, 2880)}${wave(712, 38, 8, 0.32, 4, 2880)}</svg>`;
+export const lostPage = `<div class="v" id="404" data-page="404">${header("404")}${main("404", `<section class="v-nf">${sea}<div class="v-in"><div class="v-nf-t"><h1>This page doesn't exist.</h1><p class="v-lead"><a href="#home">Go to the home page</a> or <a href="#docs">the docs</a>.</p></div></div></section>`)}${footer}</div>`;
