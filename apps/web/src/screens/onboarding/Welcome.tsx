@@ -39,7 +39,7 @@ import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
 import { AnkiConnectionHelp } from "../settings/AnkiSettings.js";
-import { ConnectYourServer } from "../settings/SyncSettings.js";
+import { ConnectYourServer } from "../settings/devices/Connect.js";
 import { ImportPackage } from "../settings/cards/DeckFiles.js";
 import { useAnkiConversion, useConvert } from "../settings/ConvertAnki.js";
 import { useLevelProgress } from "../words/WordsRoom.js";

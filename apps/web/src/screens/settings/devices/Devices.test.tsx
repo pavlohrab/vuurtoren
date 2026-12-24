@@ -4,16 +4,16 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile } from "@app/core";
-import { App } from "../../App.js";
-import { answered } from "../../answered.test-util.js";
-import { ServicesProvider } from "../../services/context.js";
-import { createMockServices } from "../../services/mock.js";
-import type { SyncStatus } from "../../services/syncTypes.js";
-import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
-import type { AppServices } from "../../services/types.js";
-import { closeTopmost } from "../../shell/backStack.js";
-import { LoggedOutError, TokenRefusedError } from "../../sync/errors.js";
-import { ConnectYourServer } from "./SyncSettings.js";
+import { App } from "../../../App.js";
+import { answered } from "../../../answered.test-util.js";
+import { ServicesProvider } from "../../../services/context.js";
+import { createMockServices } from "../../../services/mock.js";
+import type { SyncStatus } from "../../../services/syncTypes.js";
+import { PASS, PLACE, account, closeDevices } from "../../../services/twoDevices.test-util.js";
+import type { AppServices } from "../../../services/types.js";
+import { closeTopmost } from "../../../shell/backStack.js";
+import { LoggedOutError, TokenRefusedError } from "../../../sync/errors.js";
+import { ConnectYourServer } from "./Connect.js";
 
 function setup(over: Partial<AppServices> = {}): {
   services: AppServices;
