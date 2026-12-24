@@ -1,0 +1,51 @@
+// The pages that build-pages.mjs makes, and where the links of the mock lead.
+import { home } from "./home.mjs";
+
+// A page: key (its name in the mock), file, title, description and html, the text between <body> and
+// </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
+// today alone. alone: a page that search and shared links must not get, such as Connect.
+export const PAGES = [
+  {
+    key: "home",
+    file: "index.html",
+    title: "Vuurtoren: Read Dutch at your level",
+    description:
+      "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
+    scripts: ["home.js"],
+    draft: true,
+    html: home,
+  },
+];
+
+// Where each page of the mock stands on the site. A page of the docs, docs-reading, is docs/reading.html.
+const FILES = {
+  home: "index.html",
+  phone: "phone.html",
+  desktop: "desktop.html",
+  how: "how.html",
+  about: "about.html",
+  beta: "beta.html",
+  privacy: "privacy.html",
+  connect: "connect.html",
+  docs: "docs/index.html",
+  404: "404.html",
+};
+export const fileOf = (key) =>
+  FILES[key] ?? (key.startsWith("docs-") ? `docs/${key.slice(5)}.html` : undefined);
+
+// The headings that another page links to, with their page.
+export const ANCHORS = {
+  "g-h": "home",
+  "read-h": "home",
+  words: "home",
+  "ins-h": "phone",
+  "iph-h": "phone",
+  practice: "phone",
+  "compare-h": "phone",
+  "dl-h": "desktop",
+  "ai-stories": "how",
+  "h-practice": "how",
+  "r-h": "about",
+  "contact-h": "about",
+  "play-h": "beta",
+};
