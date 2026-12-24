@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VuurtorenRepository } from "@app/db";
 import { createLiveSettings } from "../../services/liveSettings.js";
 import { ToastProvider } from "@app/ui";
@@ -10,6 +10,14 @@ import type { LanguageHealth } from "../../services/types.js";
 import { AppInfoProvider, type AppInfo } from "../../shell/AppInfo.js";
 import { DevicesAdvanced } from "./devices/DevicesAdvanced.js";
 import { ServerStatus } from "./ServerStatus.js";
+
+const site = vi.hoisted(() => ({ on: false }));
+vi.mock("../../platform/demoSite.js", async (load) => ({
+  ...(await load<typeof import("../../platform/demoSite.js")>()),
+  get DEMO_SITE() {
+    return site.on;
+  },
+}));
 
 function show(
   languageHealth: () => Promise<LanguageHealth>,
@@ -301,5 +309,49 @@ describe("Advanced of Your devices on a computer", () => {
     await vi.waitFor(() => expect(saves).toHaveLength(1), { timeout: 3000 });
     // The theme goes with every save of the draft.
     expect(saves[0]).toEqual({ analyseOnServer: false, theme: "system" });
+  });
+});
+
+describe("Server status in the browser app without a server", () => {
+  afterEach(() => {
+    site.on = false;
+    vi.unstubAllGlobals();
+  });
+
+  it("Server status asks nothing while alone", async () => {
+    site.on = true;
+    const fetch = vi.fn<(u: RequestInfo | URL) => Promise<Response>>(
+      async () => new Response("<html>", { status: 404 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const live = createLiveSettings({
+      repo: { setting: async () => undefined } as unknown as VuurtorenRepository,
+      platform: {
+        fetch: (input, init) => window.fetch(input, init),
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    const asked = vi.spyOn(live.services, "languageHealth");
+    const services = {
+      ...createMockServices({ latencyMs: 0 }),
+      ...live.services,
+      // The mock's Anki, so that only the language server's requests are counted.
+      ankiStatus: createMockServices({ latencyMs: 0 }).ankiStatus,
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <AppInfoProvider value={mode("browser")}>
+            <ToastProvider>
+              <ServerStatus />
+            </ToastProvider>
+          </AppInfoProvider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await asked.mock.results[0]!.value;
+    expect(fetch.mock.calls.map(([u]) => String(u))).toEqual([]);
   });
 });

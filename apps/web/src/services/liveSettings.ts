@@ -201,8 +201,8 @@ export interface LiveSettingsDeps {
 /** The top bar on a phone whose computer or server isn't reachable (reading still works). */
 const PHONE_AWAY = "Your phone needs a computer or a server to read new texts.";
 
-/** What a phone's language-server calls fail with before it is connected to a server. */
-const NO_LANGUAGE_SERVER = "no language server on this phone";
+/** What language-server calls fail with where there is none: a phone or a browser on its own. */
+const NO_LANGUAGE_SERVER = "no language server on this device";
 
 /**
  * `fetch` that sends `token` as a bearer token to `base` and its paths only (the sync token
@@ -372,19 +372,21 @@ export function createLiveSettings({
         url: theirs.url,
         fetch: withBearer(theirs.fetch ?? platform.fetch, theirs.url, theirs.token),
       };
+    // The browser app has no language server of its own: nothing is asked, and that is not a
+    // fault to report. Nor has a phone that isn't connected to a server.
+    const demo = DEMO_SITE && url === DEFAULT_NLP_URL;
+    const none = noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl;
     const fetch =
-      noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl
+      demo || none
         ? ((() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof globalThis.fetch)
         : platform.fetch;
-    // The browser app has no language server of its own: that is not a fault to report.
-    if (DEMO_SITE && url === DEFAULT_NLP_URL) return { where: "alone", url, fetch };
-    if (noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl)
-      return { where: "none", url, fetch };
+    if (demo) return { where: "alone", url, fetch };
+    if (none) return { where: "none", url, fetch };
     const here = serverLanguageServer !== undefined || url === DEFAULT_SETTINGS.nlpUrl;
     return { where: here ? "here" : "own", url, fetch };
   };
 
-  /** The browser app with no server: requests still go out, a missing server is not reported. */
+  /** The browser app with no server: nothing is asked, a missing server is not reported. */
   const alone = async () => (await connection()).where === "alone";
 
   /** One server's `/health`, or why it could not be asked. */

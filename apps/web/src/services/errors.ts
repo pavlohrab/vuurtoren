@@ -292,7 +292,9 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     return said.message === raw ? said : { ...said, details: withoutAddress(raw, e) };
   }
 
-  if (raw.includes("no language server on this phone")) {
+  if (raw.includes("no language server on this device")) {
+    // A browser on its own says where texts are added, and no server is missing.
+    if (DEMO_SITE) return withDetails({ source: "nlp", message: ADD_TEXTS_ELSEWHERE });
     return withDetails({
       source: "nlp",
       message: "On a phone, a new text is prepared by your server or your computer.",

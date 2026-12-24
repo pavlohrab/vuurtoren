@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRepository, type VuurtorenRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
+import { createLiveDictionary } from "./liveDictionary.js";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
 import type { Settings } from "./types.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
@@ -127,7 +128,7 @@ describe("a language server that does not answer", () => {
     clearDegraded("nlp");
   });
 
-  it("in the browser app alone the request still goes out, and its failure is not reported", async () => {
+  it("in the browser app alone no request goes out, and nothing is reported", async () => {
     site.on = true;
     resetDegraded();
     const fetched = vi.fn(async () => new Response("<html>", { status: 404 }));
@@ -142,7 +143,7 @@ describe("a language server that does not answer", () => {
       changed: () => undefined,
     });
     await (await config.nlp()).health().catch(() => undefined);
-    expect(fetched).toHaveBeenCalled();
+    expect(fetched).not.toHaveBeenCalled();
     expect(await config.alone()).toBe(true);
     expect(degradedEntries()).toEqual([]);
   });
@@ -256,7 +257,7 @@ describe("one resolved language connection", () => {
     );
     expect((await config.services.languageConnection!()).where).toBe("none");
     await expect((await config.connection()).fetch("/nlp/health")).rejects.toThrow(
-      "no language server on this phone",
+      "no language server on this device",
     );
     expect(fetched).not.toHaveBeenCalled();
   });
@@ -279,7 +280,9 @@ describe("one resolved language connection", () => {
     await imports.client.health();
     expect(asked(f)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
     // Glosses, packs and the rest never go to the computer.
-    await expect((await config.nlp()).health()).rejects.toThrow("no language server on this phone");
+    await expect((await config.nlp()).health()).rejects.toThrow(
+      "no language server on this device",
+    );
     expect(await config.services.computerState()).toEqual({ ready: true });
   });
 
@@ -1009,5 +1012,72 @@ describe("Today's settings", () => {
     expect((await config.settings()).daysInARow).toBe(true);
     expect(await config.services.minutesNotice()).toBeNull();
     await config.services.minutesNoticeSeen();
+  });
+});
+
+describe("the browser app without a server sends no word and no sentence", () => {
+  const live = (nlpUrl: string, fetch: typeof globalThis.fetch) => {
+    site.on = true;
+    resetDegraded();
+    return createLiveSettings({
+      repo: { setting: async () => ({ nlpUrl }) } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+    });
+  };
+  const askAll = async (config: ReturnType<typeof live>) => {
+    const client = await config.nlp();
+    await Promise.allSettled([
+      client.entry("nl", "huis"),
+      client.gloss("nl", ["huis"]),
+      client.analyzeText("nl", ["Ik woon in een huis."]),
+      client.translate(["Ik woon hier."]),
+      config.services.languageHealth(),
+      config.services.ownVoice!.say("Ik woon hier.", 1),
+      config.services.audioClip("huis"),
+      config.services.ocrAvailable!(),
+    ]);
+  };
+  afterEach(() => {
+    site.on = false;
+    resetDegraded();
+  });
+
+  it("the browser app without a server sends no request at all", async () => {
+    const fetch = vi.fn(async () => ok());
+    await askAll(live(DEFAULT_SETTINGS.nlpUrl, fetch as unknown as typeof globalThis.fetch));
+    expect(fetch.mock.calls).toEqual([]);
+  });
+
+  it("says why on this device, not only on a phone", async () => {
+    const config = live(DEFAULT_SETTINGS.nlpUrl, vi.fn() as unknown as typeof globalThis.fetch);
+    expect(await config.services.languageHealth()).toMatchObject({
+      where: "alone",
+      error: expect.stringContaining("no language server on this device") as string,
+    });
+  });
+
+  it("an address the person typed still gets its requests", async () => {
+    const fetch = vi.fn<(u: RequestInfo | URL) => Promise<Response>>(async () => ok());
+    await askAll(live("https://my.server/nlp", fetch as unknown as typeof globalThis.fetch));
+    const urls = fetch.mock.calls.map(([u]) => String(u));
+    for (const path of ["/entry", "/gloss", "/analyze", "/translate", "/health"])
+      expect(urls.some((u) => u.startsWith(`https://my.server/nlp${path}`))).toBe(true);
+  });
+
+  it("alone, a word opens from the browser's own dictionary", async () => {
+    const fetch = vi.fn(async () => ok());
+    const config = live(DEFAULT_SETTINGS.nlpUrl, fetch as unknown as typeof globalThis.fetch);
+    const found = { word: "huis", entries: [{ pos: "noun", article: "het", glosses: ["house"] }] };
+    const dictionary = createLiveDictionary({
+      repo: {} as VuurtorenRepository,
+      lang: async () => "nl",
+      nlp: config.nlp,
+      alone: config.alone,
+      localEntry: async (word) => (word === "huis" ? found : null),
+    });
+    expect(await dictionary.entry("huis")).toEqual(found);
+    expect(await dictionary.entry("onbekend")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
