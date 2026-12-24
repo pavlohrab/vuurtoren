@@ -185,7 +185,8 @@ A server stores encrypted sync files and gives devices access to the language to
 `/api/` to `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first
 (`auth_request`). The check accepts a session cookie or the server's own token when it has one, and
 for `/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
-server's `/nlp` with its sync token, and the desktop app uses its bundled one. A session may read
+server's `/nlp` with its sync token. The desktop app does too, and uses its bundled one when the
+server can't be reached or when **Analyze texts on your server** is off. A session may read
 sync files but not write them (a 403); only a sync token or the server's token writes.
 
 **The page.** The owner signs in with the username and password and gets **Connect a device** (a
@@ -441,7 +442,7 @@ from there.
 These are the checks to run before a change goes in.
 
 - `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm format:check`
-- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 62 specs: the smoke test, the reader and book
+- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 66 specs: the smoke test, the reader and book
   mode, layout, motion, the phone, the PWA, shelves, the tour and more), in demo and
   browser-storage mode, with the language server and AnkiConnect faked.
   CI builds the app once and runs these tests in four shards. The `e2e` job fails if any shard fails.
