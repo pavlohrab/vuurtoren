@@ -289,6 +289,66 @@ describe("TextWords page", () => {
   });
 });
 
+describe("what stays on the page", () => {
+  it("comes back to the place in the list", async () => {
+    sessionStorage.clear();
+    sessionStorage.setItem("vuurtoren.textWords.place.t-utrecht", JSON.stringify("reis"));
+    const scrolled: (string | undefined)[] = [];
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.dataset["key"]);
+    };
+    try {
+      setup(URL);
+      await screen.findByText("vertrekken");
+      expect(scrolled).toContain("reis");
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+      sessionStorage.clear();
+    }
+  });
+
+  it("sends new cards to the deck that was picked", async () => {
+    const decks: (string | undefined)[] = [];
+    setup(URL, (s) => ({
+      ...s,
+      addToAnki: async (e, opts) => {
+        decks.push(opts?.deck);
+        return s.addToAnki(e, opts);
+      },
+    }));
+    await screen.findByText("vertrekken");
+    await userEvent.click(await screen.findByRole("button", { name: /New cards/ }));
+    const options = await screen.findAllByRole("option");
+    const other = options.find((o) => o.getAttribute("aria-selected") === "false")!;
+    const picked = other.querySelector(".k-add-anki-option-name")!.textContent!;
+    await userEvent.click(other);
+    await userEvent.click(screen.getByRole("button", { name: "Apply 3 actions" }));
+    await waitFor(() => expect(decks).toEqual([picked]));
+  });
+
+  it("leads to Talk, to Practice and to Words", async () => {
+    setup(URL);
+    await screen.findByText("vertrekken");
+    expect(screen.getByRole("link", { name: "Talk about it" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/talk\?words=.*topic=/),
+    );
+    expect(screen.getByRole("link", { name: "Practice these words" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/practice\?words=.*from=words/),
+    );
+    expect(screen.getByRole("link", { name: "Open in Words" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/words\?source=text/),
+    );
+  });
+
+  it("says why when the text is not there", async () => {
+    setup("/read/t-gone/words");
+    expect(await screen.findByText(/Text not found/)).toBeVisible();
+  });
+});
+
 describe("routing to the review", () => {
   it("finishing the last segment shows the completion panel, which leads on to the review", async () => {
     // The scroll reader: Finish at the end of the flow.
