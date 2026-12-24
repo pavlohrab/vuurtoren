@@ -23,7 +23,13 @@ describe("sync stopped", () => {
   it("shows its line on Words and not in the reader", async () => {
     stop();
     renderApp("/words", demo());
-    await waitFor(() => expect(line()).toHaveTextContent("why it stopped"));
+    // Words says it itself, under its title.
+    const button = await screen.findByRole(
+      "button",
+      { name: "Open Your devices" },
+      { timeout: 8000 },
+    );
+    expect(button.parentElement).toHaveTextContent("why it stopped");
     cleanup();
     const services = demo();
     const [text] = await services.listTexts();

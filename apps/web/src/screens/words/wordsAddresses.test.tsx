@@ -113,10 +113,9 @@ describe("the phone's Back", () => {
   it("goes to the page whose link opened Words, also after another view", async () => {
     device();
     const { history, user } = open("/", "/progress");
-    await user.click((await screen.findAllByRole("link", { name: /^\d[\d,]* ?Known/ }, slow))[0]!);
-    await pressed("Known");
-    expect(history.location.pathname).toBe("/words");
-    await user.click(screen.getByRole("button", { name: "Learning" }));
+    await user.click(await screen.findByRole("link", { name: "All your words" }, slow));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    await user.click(await screen.findByRole("button", { name: "Learning" }, slow));
     await pressed("Learning");
     act(() => back());
     await waitFor(() => expect(history.location.pathname).toBe("/progress"));
