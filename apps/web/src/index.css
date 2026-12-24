@@ -3361,6 +3361,11 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   display: flex;
   min-height: 48px;
 }
+/* The hint stands beside the name and wraps there; under it only when it has no room. */
+.story-options > summary .k-disclosure-hint {
+  flex: 1 1 12em;
+  min-width: 0;
+}
 .story-usage .k-hint {
   margin: 0 0 var(--s-3);
 }

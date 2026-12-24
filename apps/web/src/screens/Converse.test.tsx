@@ -103,8 +103,13 @@ describe.each([
       inspectForm: async (...a) => ({
         ...(await base.inspectForm(...a)),
         glosses: [],
-        state: "unknown",
-        anki: { status: "absent", noteIds: [], cardIds: [], ...(native ? { native } : {}) },
+        state: "unknown" as const,
+        anki: {
+          status: "absent" as const,
+          noteIds: [],
+          cardIds: [],
+          ...(native ? { native } : {}),
+        },
       }),
       addToAnki,
       addConversationWord,

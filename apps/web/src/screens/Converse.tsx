@@ -465,7 +465,7 @@ export function Converse() {
         title={topicTitle(conv.topic)}
         line={share === null ? undefined : `You know ${pct(share)} of the words in this talk.`}
         back={
-          <button type="button" className="k-link k-link--sm cv-back" onClick={() => setConv(null)}>
+          <button type="button" className="k-back" onClick={() => setConv(null)}>
             <ArrowLeft size={16} aria-hidden /> Talk
           </button>
         }

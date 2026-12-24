@@ -30,10 +30,6 @@
 .cv-start .k-row-main {
   min-width: 0;
 }
-.cv-back {
-  gap: 6px;
-  margin-bottom: var(--s-2);
-}
 .cv-practicing {
   margin: 0;
 }
@@ -125,6 +121,10 @@
   flex-direction: column;
   min-height: 100%;
 }
+/* The field stands at the bottom of the window: the page keeps no room under it. */
+.page.talk.cv-page {
+  padding-bottom: 0;
+}
 .cv-compose {
   position: sticky;
   bottom: 0;
@@ -133,7 +133,7 @@
   align-items: flex-end;
   gap: 8px;
   margin-top: auto;
-  padding: 12px 0 max(8px, env(safe-area-inset-bottom));
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--hairline);
   background: var(--bg, var(--surface));
 }
