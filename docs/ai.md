@@ -1,13 +1,16 @@
 # Add your AI
 
-You can read, review your cards and do regular Practice lessons without an AI key. Add a key
+You can read, do your lessons and review your cards without an AI key. Add a key
 from your provider if you want to use these features.
 
 - **Talk** lets you chat in Dutch and get corrections.
-- In the reader, ask for a sentence explanation or a simpler version of the page.
+- In the reader, press **Explain this sentence** on a word's **Sentence** tab, or **Simplify this
+  part** in the menu.
 - **English from AI** in **Settings → Reading** has your provider translate the texts you add.
 - **Write with AI** makes a new text about a topic you choose.
-- **Practice** can make new example sentences and check a sentence you wrote in **Use it**.
+- Your lessons get the last stage, **Use**, where the AI checks a sentence you wrote yourself.
+- **Use AI for extra practice sentences**, under **Practice options** on **Practice**, makes new
+  example sentences.
 - **Exam** can give feedback on your writing and speaking.
 
 ## Providers
@@ -18,7 +21,7 @@ For **Other (OpenAI-compatible)** the key is optional.
 
 | Provider                  | Address                                                   | Default model             |
 | ------------------------- | --------------------------------------------------------- | ------------------------- |
-| Anthropic (Claude)        | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
+| Anthropic                 | `https://api.anthropic.com`                               | `claude-sonnet-5-5`       |
 | OpenAI                    | `https://api.openai.com/v1`                               | `gpt-6.2-sol`             |
 | Google Gemini             | `https://generativelanguage.googleapis.com/v1beta/openai` | `gemini-2.5-flash`        |
 | OpenRouter                | `https://openrouter.ai/api/v1`                            | `google/gemini-2.5-flash` |
@@ -41,14 +44,15 @@ A long story (Long, about 1,500 words, or Extended, about 2,400) takes one to fi
 Ollama needs `OLLAMA_ORIGINS` set to Vuurtoren's address. LM Studio needs its local server and CORS
 on.
 
-Your provider sets the price. **Settings → AI settings** shows an estimate of how much you've used on
-this device. Check your provider's account for the bill.
+Your provider sets the price. **Settings → AI settings** shows about how much you've used this month
+on this device. Check your provider's account for the bill.
 
 ## Privacy
 
 Requests go from your device straight to the provider. There is no Vuurtoren server in between. The
 key is stored on this device only, so it's never in your data, your backups or on your server. If
-you want, you can lock it with a passphrase too.
+you want, you can lock it with a passphrase too, under **Settings → AI settings → Advanced → Key
+passphrase**.
 
 What your provider receives depends on what you ask Vuurtoren to do. A story request can include
 your topic, words to practice and a sample of the words you know. If you ask it to explain a
@@ -56,8 +60,8 @@ sentence, it gets the sentence. Simplifying a page sends that page's text. With 
 AI** on, every sentence of each text you add goes to your provider once, with your key. Stories,
 news, course units, texts you added before turning it on and texts added on your other devices
 are never sent.
-**Talk** sends your messages, and AI feedback in **Practice** or **Exam** sends the answer you
-want checked. **Make the sentences better with AI** on **Add text** sends the photo of each page and
+**Talk** sends your messages, and AI feedback in a lesson or in **Exam** sends the answer you want
+checked. **Make the sentences better with AI** on **Add text** sends the photo of each page and
 the text Vuurtoren read from it.
 
 Conversations, stories and generated sentences are saved in your data, so your backups include
@@ -74,10 +78,20 @@ practice.
 to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story harder than
 your level or drop a practice word.
 
-In **Use it**, the provider checks whether you used the target word correctly. Vuurtoren uses
-that result when it schedules the next exercise. If the check fails, or no answer comes within
-30 seconds, Vuurtoren says why. You can press **Check** again or **Continue**, and a sentence you
-go on from does not count as right or wrong.
+When you write your own sentence in a lesson, the provider checks whether you used the word
+correctly. Vuurtoren uses that result when it schedules the next exercise. If the check fails, or no
+answer comes within 30 seconds, Vuurtoren says why. You can press **Check** again or **Continue**,
+and a sentence you go on from does not count as right or wrong.
+
+## When the AI doesn't answer
+
+| Vuurtoren says                                        | What to do                                                                                           |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Your AI provider did not accept your API key.         | Enter the key again in **Settings → AI settings** and press **Save key**.                            |
+| Your API key is locked.                               | Enter your passphrase under **Unlock saved key** in **Settings → AI settings** and press **Unlock**. |
+| … you have no credit left or have reached your limit. | Check your account on the provider's website.                                                        |
+| Vuurtoren can't reach your AI provider.               | Check your internet connection. For Ollama or LM Studio, check that it is running.                   |
+| Your AI provider can't find the AI model …            | Choose another one under **Model** in **Settings → AI settings**.                                    |
 
 ## Use Vuurtoren from Claude
 
@@ -85,8 +99,8 @@ If you use Claude Code or Claude Desktop, Claude can call Vuurtoren's tools over
 own Claude plan. You don't need an API key for this, and Vuurtoren never asks for your Claude login.
 
 The MCP server (`apps/mcp`) runs on your computer and opens the desktop app's data file, so this
-needs the desktop app. Settings → AI settings → **Use with Claude** shows the commands with your data file
-filled in.
+needs the desktop app. **Settings → AI settings → Use with Claude on your computer** shows the
+commands with your data file filled in.
 
 1. Build the MCP server once: `pnpm install && pnpm build` in a copy of this repository.
 2. Add it to Claude Code:
@@ -101,17 +115,17 @@ filled in.
 3. Ask, for example: "Write me an A2 story with my words to learn about cycling and save it to
    Vuurtoren."
 
-| Tool                       | Does                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `get_known_words`          | words you know, are learning or have seen                                                            |
-| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence                                  |
-| `check_coverage`           | share of a text you know, and the unknown words                                                      |
-| `list_texts`, `get_text`   | Your texts                                                                                           |
-| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                      |
-| `get_grammar_topic`        | Vuurtoren's grammar pages                                                                            |
-| `save_text`                | saves a story or exercise to Your texts                                                              |
-| `suggest_words_for_anki`   | puts the words in Words under **N words to add**; you press **Add to my words** (or **Add to Anki**) |
-| `add_to_anki`              | adds a card right away                                                                               |
+| Tool                       | Does                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `get_known_words`          | words you know, are learning or have seen                                                                     |
+| `get_words_to_learn`       | the reader's "to learn" words of your recent texts, with a sentence                                           |
+| `check_coverage`           | share of a text you know, and the unknown words                                                               |
+| `list_texts`, `get_text`   | Your texts                                                                                                    |
+| `list_courses`, `get_unit` | your courses, a unit's words, grammar and texts                                                               |
+| `get_grammar_topic`        | Vuurtoren's grammar pages                                                                                     |
+| `save_text`                | saves a story or exercise to Your texts                                                                       |
+| `suggest_words_for_anki`   | puts the words in **Words** under **Suggested by Claude**; you press **Add to my words** (or **Add to Anki**) |
+| `add_to_anki`              | adds a card right away                                                                                        |
 
 What Claude saves goes into the data file, and the desktop app shows it and syncs it to your other
 devices.
