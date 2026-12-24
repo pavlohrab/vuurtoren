@@ -120,9 +120,12 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const place = sync.data?.place ?? null;
-  // This device joined data of another one. One that began the sync itself is alone there.
+  // Only a device that took over data that was there joined. One that began the sync itself did
+  // not, whether or not its first sync finished (`began`), and neither did one that is alone there.
   const joinedData =
-    !!place && !(!!sync.data?.last && sync.data.devices.length === 1 && sync.data.devices[0]!.self);
+    !!place &&
+    !sync.data?.began &&
+    !(!!sync.data?.last && sync.data.devices.length === 1 && sync.data.devices[0]!.self);
   const account = useQuery({
     queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
     queryFn: () => services.languageProfile(),

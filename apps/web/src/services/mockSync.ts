@@ -50,6 +50,7 @@ export function createMockSync(
             : {}),
         },
         paired: null,
+        began: how === "start",
         deviceName: deviceName || state.deviceName,
         last: { at, sent: 12, received: how === "join" ? 40 : 0 },
         error: null,

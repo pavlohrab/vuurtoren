@@ -70,6 +70,8 @@ export interface SyncStatus {
   } | null;
   /** This device's name, shown on the others. */
   deviceName: string;
+  /** This device started the sync data itself, so it took over nothing. */
+  began?: boolean;
   /** The last sync that finished. */
   last: { at: number; sent: number; received: number } | null;
   /** Why the last attempt did not finish, or null. */

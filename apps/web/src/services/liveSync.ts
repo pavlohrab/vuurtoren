@@ -162,6 +162,8 @@ interface Saved {
    * the other devices' events too, so a device that joins later gets them. Kept until done.
    */
   fill?: true;
+  /** The sync data was started on this device, not taken over (`SyncStatus.began`). */
+  began?: true;
   /**
    * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
    * try would count as a failed sign-in there. Stop syncing ends it. With `otherData` the app also
@@ -472,6 +474,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
+      ...(s?.began ? { began: true } : {}),
       ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
       ...(s?.restored === "refused" ? { restored: true } : {}),
     };
@@ -696,7 +699,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
-          ...(how === "start" ? { fill: true as const } : {}),
+          ...(how === "start" ? { fill: true as const, began: true as const } : {}),
         };
         write(saved);
         writePaired(null);
@@ -772,6 +775,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
+          began: true,
         };
         write(saved);
         writePaired(null);
@@ -891,6 +895,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           error: null,
           devices: [],
           fill: true,
+          began: true,
         };
         write(saved);
         try {

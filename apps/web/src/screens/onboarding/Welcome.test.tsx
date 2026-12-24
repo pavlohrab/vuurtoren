@@ -1233,3 +1233,55 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     expect(view.addStarterLevels).not.toHaveBeenCalled();
   });
 });
+
+describe("the steps of Task 15", () => {
+  const real = currentDevice();
+  afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
+  const at = (draft: object) => localStorage.setItem("vuurtoren.onboarding", JSON.stringify(draft));
+
+  it("example cards become words only on Yes", async () => {
+    const convertAnkiWords = vi.fn(async () => ({ converted: 3 }));
+    const ankiConversion = async () => ({ words: 3, levels: 3, rarer: 0, stay: 0 });
+    at({
+      step: "convert",
+      usesAnki: true,
+      converts: true,
+      reviewsKnown: true,
+      sources: [{ deck: "Dutch::Core 2k", wordField: "Front" }],
+    });
+    const { user } = setup({ convertAnkiWords: convertAnkiWords as never, ankiConversion });
+    await user.click(await screen.findByRole("button", { name: "Keep my Anki cards" }));
+    expect(
+      await screen.findByRole("heading", { name: /You know about|You start at A1/ }),
+    ).toBeVisible();
+    expect(convertAnkiWords).not.toHaveBeenCalled();
+  });
+
+  it("the ticked words are saved as known, and the level follows", async () => {
+    const savePlacement = vi.fn(async () => {});
+    at({ step: "placement", usesAnki: true, move: false, sources: [] });
+    const { user } = setup({ savePlacement, languageProfile: async () => defaultProfile("nl") });
+    const boxes = await screen.findAllByRole("checkbox");
+    await user.click(boxes[0]!);
+    await user.click(screen.getByRole("button", { name: "Continue with 1 known" }));
+    expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
+    expect(savePlacement).toHaveBeenCalledTimes(1);
+  });
+
+  it("a phone whose own new sync did not finish its first time is asked everything", async () => {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    const base = createMockServices({ latencyMs: 0 });
+    at({ step: "server", usesAnki: false });
+    const { user } = setup({
+      languageProfile: async () => defaultProfile("nl"),
+      syncStatus: async () => ({
+        ...(await base.syncStatus()),
+        place: { kind: "server", label: "my computer" },
+        began: true,
+        error: "The server is away.",
+      }),
+    });
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
+  });
+});
