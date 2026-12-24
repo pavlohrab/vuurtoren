@@ -162,7 +162,7 @@ export function visible(selector: string): Element | null {
 /** The first match on the screen (the story's first word on its page, not a copy of another page
  *  in book mode), and the first one off it. Stops at the first on screen: this runs four times a
  *  second, and a story has thousands of words. */
-function find(selector: string): { on?: Element; off?: Element } {
+function find(selector: string): { on?: Element; off?: Element | undefined } {
   let first: Element | undefined;
   for (const el of document.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
