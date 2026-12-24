@@ -1,13 +1,14 @@
 /** The answers that a page could not save before it went, at the next start of the app. */
 import {
   DEFAULT_DECK_OPTIONS,
+  type Exercise,
   type NativeNotetype,
   defaultProfile,
   studyDayStart,
 } from "@app/core";
-import { type KeptStore, type SqlDriver, createRepository } from "@app/db";
+import { DatabaseTerminatedError, type KeptStore, type SqlDriver, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "./live.js";
 
 const NOW = Date.UTC(2026, 11, 1, 12);
@@ -41,18 +42,44 @@ function device() {
   return { items, kept, storage };
 }
 
-/** One start of the app; `leave` stops every answer of the database. */
-async function start(data: SqlDriver, d: ReturnType<typeof device>) {
+/**
+ * One start of the app; `leave` stops every answer of the database, and `leaveAfter` does so after
+ * that many messages. `error`: a call then fails as the browser's driver does.
+ */
+async function start(
+  data: SqlDriver,
+  d: ReturnType<typeof device>,
+  { after = Infinity, error = false } = {},
+) {
+  let left = after;
   let gone = false;
-  const never = () => new Promise<never>(() => undefined);
-  const repo = await createRepository(
+  const step = <T>(fn: () => Promise<T>): Promise<T> => {
+    if (left-- <= 0) gone = true;
+    if (!gone) return fn();
+    return error ? Promise.reject(new DatabaseTerminatedError()) : new Promise(() => undefined);
+  };
+  const exec: SqlDriver["exec"] = (sql, params) => step(() => data.exec(sql, params));
+  const opening = createRepository(
     {
       ...data,
-      exec: (sql, params) => (gone ? never() : data.exec(sql, params)),
-      transaction: (fn) => (gone ? never() : data.transaction(fn)),
-    },
+      exec,
+      async transaction(fn) {
+        await exec("BEGIN IMMEDIATE");
+        try {
+          const done = await fn();
+          await exec("COMMIT");
+          return done;
+        } catch (e) {
+          if (!gone) await data.exec("ROLLBACK");
+          throw e;
+        }
+      },
+      execMany: undefined,
+      replay: undefined,
+    } as unknown as SqlDriver,
     { deviceId: "d", kept: d.kept },
   );
+  const repo = await opening;
   const services = createLiveServices(repo, {
     platform: {
       fetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
@@ -60,7 +87,13 @@ async function start(data: SqlDriver, d: ReturnType<typeof device>) {
     },
   });
   await services.askAgain?.();
-  return { repo, services, leave: () => (gone = true) };
+  return {
+    repo,
+    services,
+    leave: () => (gone = true),
+    leaveAfter: (n: number) => (left = n),
+    isGone: () => gone,
+  };
 }
 
 async function withCard() {
@@ -152,4 +185,90 @@ it("presses that wait in a line behind a slow save are there afterwards", async 
   const last = await start(data, d);
   expect(await reviews(last.repo)).toHaveLength(2);
   expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+});
+
+const EXERCISE = {
+  id: "e1",
+  key: "huis",
+  skill: "recall",
+  kind: "cloze-typed",
+  startsCard: true,
+  prompt: { sentence: "Het huis is groot." },
+  answer: "huis",
+} as unknown as Exercise;
+
+describe.each([
+  ["the driver says so", true],
+  ["nothing answers", false],
+])("a lesson answer whose page is left at any message, and %s", (_, error) => {
+  const until = async (gone: () => boolean, work: Promise<unknown>) => {
+    let done = false;
+    void work.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    while (!done && !gone()) await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 2));
+  };
+  /** The answer, left after `n` messages; whether all of it was done. */
+  const answered = async (answer: string, n: number) => {
+    const { data, d } = await withCard();
+    const page = await start(data, d, { error });
+    page.leaveAfter(n);
+    const given = { exerciseId: "e1", answer, hintsUsed: 0, ms: 900 };
+    await until(page.isGone, page.services.answerExercise(EXERCISE, given));
+    const whole = !page.isGone();
+    page.leave();
+    await data.exec("ROLLBACK").catch(() => undefined);
+    return { data, d, whole };
+  };
+  const written = async (data: SqlDriver, d: ReturnType<typeof device>) => {
+    const { repo } = await start(data, d);
+    const types = (await repo.events()).map((e) => e.event.type);
+    const of = (type: string) => types.filter((t) => t === type).length;
+    expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+    return `${of("ExerciseAnswered")} answer, ${of("CardReviewed")} card`;
+  };
+
+  it.each(["huis", "zzz"])(
+    "answered with %s, it and its card are there once",
+    async (answer) => {
+      const lost: string[] = [];
+      let n = 0;
+      for (let whole = false; !whole; n++) {
+        const page = await answered(answer, n);
+        whole = page.whole;
+        const got = await written(page.data, page.d);
+        if (got !== "1 answer, 1 card") lost.push(`${n}: ${got}`);
+      }
+      expect(n).toBeGreaterThan(20);
+      expect(lost).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("nor when the next start is left too", async () => {
+    const lost: string[] = [];
+    let tried = 0;
+    for (const n of [0, 12, 24, 28, 32, 36]) {
+      for (let m = 0, whole = false; !whole; m += 3) {
+        const { data, d } = await answered("zzz", n);
+        let gone = false;
+        const next = start(data, d, { after: m, error }).then((page) => {
+          whole = !page.isGone();
+          gone = true;
+        });
+        await Promise.race([
+          until(() => gone, next),
+          new Promise((r) => setTimeout(r, error ? 1000 : 40)),
+        ]);
+        await data.exec("ROLLBACK").catch(() => undefined);
+        const got = await written(data, d);
+        if (got !== "1 answer, 1 card") lost.push(`${n}/${m}: ${got}`);
+        tried++;
+      }
+    }
+    expect(tried).toBeGreaterThan(60);
+    expect(lost).toEqual([]);
+  }, 120_000);
 });

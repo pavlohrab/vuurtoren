@@ -83,3 +83,19 @@ it("keeps a question from the press, also while its work waits its turn", async 
   expect(await run()).toBe(7);
   expect(storage.items.size).toBe(0);
 });
+
+it("keeps what is asked again in its place until it is done, also when that start is left", async () => {
+  const storage = memory();
+  void createAsked(storage, "a").keep("x", [1], never);
+  void createAsked(storage, "a").keep("x", [2], never);
+  const left = createAsked(storage, "a");
+  void left.again({ x: (n: number) => left.keep("x", [n], never) });
+  const closed = createAsked(storage, "a");
+  const gone = () => Promise.reject(new DatabaseTerminatedError());
+  await closed.again({ x: (n: number) => closed.keep("x", [n], gone) });
+  const asked = createAsked(storage, "a");
+  const x = vi.fn((n: number) => asked.keep("x", [n], async () => undefined));
+  await asked.again({ x });
+  expect(x.mock.calls).toEqual([[1], [2]]);
+  expect(storage.items.size).toBe(0);
+});

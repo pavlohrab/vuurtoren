@@ -39,6 +39,7 @@ import {
   studyDayStart,
 } from "@app/core";
 import { type StarterWord, starterBand, starterKey, starterLevelOf } from "@app/anki";
+import { DatabaseTerminatedError } from "@app/db";
 import type {
   AppEvent,
   GeneratedSentence,
@@ -3721,6 +3722,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // When this fails a due card stays due, so the day asks it again. A new word's card is then not
     // started; the next answer to a practice item of the word in the plan starts it.
     await gradeCard?.().catch((e: unknown) => {
+      // The page is going: the card stays kept for the next start.
+      if (e instanceof DatabaseTerminatedError) throw e;
       if (written) written.unsaved = true;
       console.warn("Could not update the card:", e);
     });
@@ -3743,18 +3746,23 @@ export function createLivePractice(deps: LivePracticeDeps) {
       (deps.asked ?? keepsNothing).keep("answer", [exercise, attempt, at, starts], (kept) =>
         saveAnswer(exercise, attempt, { at, starts: starts ?? undefined, kept }),
       ),
-    lessonCard: async (
+    lessonCard: (
       lang: string,
       card: CardOf,
       starts: number | null,
       correct: boolean,
       when: { ms: number; at: number },
-    ) => {
-      if (nextStudyDayStart(when.at) > clock())
-        await (
-          await cardAnswer(lang, card, starts ?? undefined, correct, when)
-        )?.();
-    },
+    ) =>
+      (deps.asked ?? keepsNothing).keep(
+        "lessonCard",
+        [lang, card, starts, correct, when],
+        async () => {
+          if (nextStudyDayStart(when.at) > clock())
+            await (
+              await cardAnswer(lang, card, starts ?? undefined, correct, when)
+            )?.();
+        },
+      ),
   };
 
   return {

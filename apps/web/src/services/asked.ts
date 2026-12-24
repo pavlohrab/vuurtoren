@@ -32,7 +32,10 @@ export interface Asked {
    * comes back does the work. It has to be called, once.
    */
   hold<T>(name: string, args: unknown[], work: (kept: Kept) => Promise<T>): () => Promise<T>;
-  /** Asks again what an earlier page left, oldest first, by name. Each is asked once. */
+  /**
+   * Asks again what an earlier page left, oldest first, by name. Work that keeps its question at once
+   * has it kept until it is done, also when this page goes too.
+   */
   again(by: Record<string, (...args: never[]) => Promise<unknown>>): Promise<void>;
 }
 
@@ -61,9 +64,12 @@ export function createAsked(storage: KeyValueStorage, db: string): Asked {
     }
   };
   let n = 0;
+  /** The question that is being asked again, until its work keeps it: it keeps its place then. */
+  let resumed: Question | undefined;
   const hold: Asked["hold"] = (name, args, work) => {
-    const id = `${Date.now()}-${n++}`;
-    write([...read(), { id, db, name, args }]);
+    const id = resumed?.id ?? `${Date.now()}-${n++}`;
+    if (!resumed) write([...read(), { id, db, name, args }]);
+    resumed = undefined;
     const kept: Kept = {
       next: (name, args) => write(read().map((q) => (q.id === id ? { ...q, name, args } : q))),
       done: () => {
@@ -90,13 +96,23 @@ export function createAsked(storage: KeyValueStorage, db: string): Asked {
       const left = read();
       if (!left.length) return;
       for (const q of left) {
-        // Taken out first: the work keeps it again itself, and one that can't be done is not tried
-        // at every start.
-        write(read().filter((other) => other.id !== q.id));
-        if (q.db !== db) continue;
+        const drop = () => write(read().filter((other) => other.id !== q.id));
+        if (q.db !== db) {
+          drop();
+          continue;
+        }
         try {
-          await by[q.name]?.(...(q.args as never[]));
+          resumed = q;
+          const work = by[q.name]?.(...(q.args as never[]));
+          // Its work did not keep it: it is not tried at every start.
+          if (resumed) drop();
+          resumed = undefined;
+          await work;
         } catch (e) {
+          if (resumed) drop();
+          resumed = undefined;
+          // The page is going again, and all that is left waits for the next start.
+          if (e instanceof DatabaseTerminatedError) return;
           console.warn("Could not do again what was asked last time:", e);
         }
       }
