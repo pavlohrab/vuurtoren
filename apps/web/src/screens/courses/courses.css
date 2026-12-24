@@ -661,3 +661,9 @@
   margin-right: var(--s-1);
   vertical-align: -3px;
 }
+.cs-menu-danger {
+  color: var(--danger);
+}
+.cs-menu-danger * {
+  color: inherit;
+}

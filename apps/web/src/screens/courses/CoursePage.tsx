@@ -9,7 +9,7 @@ import { Button, Dialog, PageHead, RowLink, Skeleton, useNativeMode, useToast } 
 import { useServices } from "../../services/context.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import type { UnitRow } from "../../services/courseTypes.js";
-import { MenuButton } from "../library/MenuButton.js";
+import { CourseMenu } from "./CourseMenu.js";
 import { AddWordsDialog } from "./AddWordsDialog.js";
 import { ExportPackDialog } from "./CoursePacks.js";
 import { unitToContinue } from "./lastUnit.js";
@@ -114,7 +114,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
           </UpLink>
         }
         title={<span dir="auto">{c.title}</span>}
-        action={<MenuButton label={`Menu of ${c.title}`} items={menu} />}
+        action={<CourseMenu title={c.title} items={menu} />}
       />
       {next ? (
         <Link

@@ -83,6 +83,41 @@ describe("Courses", () => {
     expect(screen.getByRole("menuitem", { name: "Add all course words to Anki" })).toBeVisible();
   });
 
+  it("adds all course words to my words, with words kept in Vuurtoren", async () => {
+    const native = createMockServices({ latencyMs: 0, native: true });
+    const addUnitWords = vi.fn(async () => ({ added: 1, failed: 0, deck: "my words" }));
+    const { user } = setup("/courses/demo-course", { ...native, addUnitWords });
+    await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
+    await user.click(screen.getByRole("menuitem", { name: "Add all course words to my words" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add the course's words" });
+    await within(dialog).findByRole("list", { name: "Words to add" });
+    await user.click(within(dialog).getByRole("button", { name: /^Add \d+ (to|words?)/ }));
+    expect(addUnitWords).toHaveBeenCalledWith("demo-course", "all", expect.anything());
+    expect(await screen.findByText(/1 word added to/)).toBeInTheDocument();
+  });
+
+  it("on a phone the course's menu is a sheet with the course's name", async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      ...real(q),
+      matches: q.includes("max-width: 699px"),
+    })) as typeof window.matchMedia;
+    try {
+      const { user } = setup("/courses/demo-course");
+      const button = await screen.findByRole("button", { name: `Menu of ${COURSE}` });
+      await user.click(button);
+      const sheet = await screen.findByRole("dialog", { name: COURSE });
+      expect(screen.queryByRole("menuitem")).toBeNull();
+      expect(within(sheet).getByRole("button", { name: "Edit outline" })).toBeVisible();
+      await user.click(within(sheet).getByRole("button", { name: "Delete course" }));
+      const ask = await screen.findByRole("alertdialog", { name: "Delete this course?" });
+      await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(button).toHaveFocus());
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it("an empty tab is not shown with a 0 and says what is missing", async () => {
     const base = createMockServices({ latencyMs: 0 });
     const unit: AppServices["unit"] = async (c, n) => {
