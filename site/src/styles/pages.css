@@ -1066,28 +1066,26 @@
   flex: none;
   color: var(--accent);
 }
+/* Safari's bars are drawn close, so Today keeps its own spaces and Continue reading stands whole
+   above the tabs. */
 .v-ph--saf .v-ph-s {
-  grid-template-rows: 38px 1fr 122px;
+  grid-template-rows: 38px 1fr 98px;
 }
 .v-ph--saf .v-ph-s > .app {
-  height: 720px;
-}
-/* Safari leaves less room, so Today starts higher and Continue stands whole above the tabs. */
-.v-ph--saf .view > :first-child {
-  margin-top: -34px;
+  height: 744px;
 }
 .v-saf {
   display: grid;
   align-content: start;
-  gap: 12px;
-  padding: 12px 18px;
+  gap: 6px;
+  padding: 8px 18px 0;
   background: var(--surface-2);
   border-top: 1px solid var(--line-strong);
 }
 .v-saf-a {
   display: grid;
   place-items: center;
-  height: 42px;
+  height: 38px;
   border-radius: 12px;
   background: var(--sheet);
   font: 400 16px var(--font-ui);

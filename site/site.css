@@ -1506,11 +1506,10 @@ body{margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var
 .v-saf-st li{display: flex; align-items: center; gap: 18px; min-height: 68px; padding-block: 8px; border-top: 1px solid var(--line-strong); font: 600 22px/1.3 var(--font-display);}
 .v-saf-st li:last-child{border-bottom: 1px solid var(--line-strong);}
 .v-saf-st svg{flex: none; color: var(--accent);}
-.v-ph--saf .v-ph-s{grid-template-rows: 38px 1fr 122px;}
-.v-ph--saf .v-ph-s > .app{height: 720px;}
-.v-ph--saf .view > :first-child{margin-top: -34px;}
-.v-saf{display: grid; align-content: start; gap: 12px; padding: 12px 18px; background: var(--surface-2); border-top: 1px solid var(--line-strong);}
-.v-saf-a{display: grid; place-items: center; height: 42px; border-radius: 12px; background: var(--sheet); font: 400 16px var(--font-ui);}
+.v-ph--saf .v-ph-s{grid-template-rows: 38px 1fr 98px;}
+.v-ph--saf .v-ph-s > .app{height: 744px;}
+.v-saf{display: grid; align-content: start; gap: 6px; padding: 8px 18px 0; background: var(--surface-2); border-top: 1px solid var(--line-strong);}
+.v-saf-a{display: grid; place-items: center; height: 38px; border-radius: 12px; background: var(--sheet); font: 400 16px var(--font-ui);}
 .v-saf-i{display: flex; justify-content: space-between; padding-inline: 26px; color: var(--ink-muted);}
 .v-saf .v-saf-s{color: var(--accent);}
 @media (max-width: 860px){.v-iph{grid-template-columns: minmax(0, 1fr);}.v-iph-p{order: 2; justify-self: center;}}
