@@ -38,5 +38,5 @@ it("waits for the reader's code, then starts on its first step", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   code.arrive();
   await screen.findByRole("dialog", {}, { timeout: 9000 });
-  expect(screen.getByText("1 of 10")).toBeInTheDocument();
+  expect(screen.getByText("1 of 5")).toBeInTheDocument();
 }, 30_000);

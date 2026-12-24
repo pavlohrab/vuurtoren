@@ -1,15 +1,13 @@
 /**
- * The first-run walkthrough: ten short steps, each lighting up one thing with one line. In the
- * story you opened: tap a word, its card, the
- * sentence and its grammar, Aa, the reading modes, then Gloss and Side by side, which the
- * tour switches on for you (Read comes back at the end). Then Today and Words. Steps you can do
- * yourself say "Try it" and go on when you tap. Shown once (`vuurtoren.tour`), skippable at every
- * step, and started again from Settings → Reading or the More sheet (`startTour`). It has a known
- * start wherever it begins: the reader steps open the learner's current story themselves
- * (Continue reading, else the story at their level) when no reader is on screen. A target outside
- * the screen is scrolled into view; a step whose target never shows is passed over. The bubble
- * stays inside the screen (its text scrolls when there is little room), and the focus moves to
- * each step so a screen reader reads it.
+ * The tour of the reader: five short steps, each lighting up one thing with one line. Tap a word,
+ * its card, the sentence and its grammar, Aa and the reading modes, in the text on screen. It
+ * changes nothing the person chose, and ends where they were with the card closed. Steps you can
+ * do yourself say "Try it" and go on when you tap. Skippable at every step, and started again
+ * from Settings → Reading (`startTour`); started away from a text, it opens the learner's current
+ * story (Continue reading, else the story at their level). A target outside the screen is
+ * scrolled into view; a step whose target never shows is passed over. The bubble stays inside
+ * the screen (its text scrolls when there is little room), and the focus moves to each step so a
+ * screen reader reads it.
  *
  * While a step shows, a transparent scrim over the whole screen takes every tap, so nothing
  * reaches the page under it; only a step that asks for it (`tap`) leaves its target open, and a
@@ -26,7 +24,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button, type ReaderMode, useNativeMode } from "@app/ui";
+import { Button } from "@app/ui";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
@@ -50,20 +48,8 @@ interface Step {
   word?: boolean;
   /** The target takes taps (the scrim has a hole there); a tap on it goes to the next step. */
   tap?: boolean;
-  /** The step is about the reader: without one on screen, the current story opens. */
-  reader?: boolean;
-  /** Pointed at once the page is open, when the target itself is not on it. */
-  onPage?: string;
-  /** The step is about this page: the walkthrough opens it when the target is not on screen. */
-  route?: "/" | "/words" | "/practice";
-  /** The Next button's label (it goes where the step points). */
-  go?: string;
-  /** The title and text with Anki keeping the cards (reviews happen in Anki). */
-  ankiTitle?: string;
-  ankiText?: string;
-  /** What the tour does as the step begins: switch the reading mode, show a tab, close the card. */
+  /** What the tour does as the step begins: open or close the card. */
   enter?: {
-    mode?: ReaderMode;
     /** Clicked one after another; each entry is a list of selectors, the first found wins
      *  (the first one on screen, like a step's target). */
     click?: string[][];
@@ -87,7 +73,6 @@ export const NEW_CONTENT_WORD = [
   .join(" || ");
 
 const STEPS: Step[] = [
-  // The story you opened comes first; Today, then Words, after it.
   {
     // The first new noun, verb or adjective on the page (a token with the new-word line, glossed or not), whatever
     // the story is; else any new word, else the first word.
@@ -97,11 +82,9 @@ const STEPS: Step[] = [
     // "{word}" is the step's target token (the story varies); see `wordText`.
     text: "Tap a word to see the meaning.",
     tap: true,
-    reader: true,
   },
   {
     target: ".k-sheet .k-wc-head || .inspector-panel .k-wc-head || .inspector-panel",
-    reader: true,
     title: "Word details",
     text: "It will open its details with a sentence translation.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
@@ -112,7 +95,6 @@ const STEPS: Step[] = [
   },
   {
     target: ".k-wc-pane:not([inert]) .sframe || .k-wc-pane:not([inert]) .wc-sentence",
-    reader: true,
     title: "The sentence and its grammar",
     text: "In the next tab there is the sentence grammar (you can also chat with AI to explain it).",
     // The sentence on the card opens its tab, and at a phone's peek the whole card with it.
@@ -120,7 +102,6 @@ const STEPS: Step[] = [
   },
   {
     target: "[aria-label='Reading settings']",
-    reader: true,
     title: "Aa: how the page looks",
     text: "Here you can change the font, text size and background.",
     // A book on a phone hides its bars: Reading controls (⋯) brings them back for these steps.
@@ -132,52 +113,8 @@ const STEPS: Step[] = [
   },
   {
     target: ".rbar-mode, .rbar-modes",
-    reader: true,
     title: "Four ways to read",
     text: "Choose how much help you want while you read.",
-  },
-  {
-    target: ".k-reader",
-    reader: true,
-    title: "Gloss",
-    text: "The English is below the Dutch words you may not know.",
-    enter: { mode: "gloss" },
-  },
-  {
-    target: ".k-sbs, .k-reader",
-    reader: true,
-    title: "Side by side",
-    text: "The English sentence is under the Dutch sentence.",
-    tap: true,
-    enter: { mode: "side" },
-  },
-  {
-    // Today, after the story: where "on top" is.
-    target: ".td-reading",
-    route: "/",
-    title: "Today",
-    text: "The story you're reading is at the top. Below, more stories and your own texts.",
-    enter: { mode: "read", closeCard: true },
-  },
-  {
-    // Review and Sort new words. Words in Anki have neither, and the head says where they are.
-    target: ".wp-rows:not([aria-hidden]) || .wp .k-pagehead",
-    route: "/words",
-    title: "Words",
-    text: "Here you can find word flashcards to study, and your approximate level below them.",
-    ankiTitle: "Words",
-    ankiText: "Your cards are in Anki.",
-  },
-  {
-    // With no lesson yet the page shows its empty state: the step points at that, so the bubble
-    // does not cover it.
-    target: ".lesson-hero, .practice-start || .k-empty",
-    // The page heading keeps the step when nothing else is there; the last button goes back to
-    // the story.
-    onPage: "main h1",
-    route: "/practice",
-    title: "Practice",
-    text: "A short lesson every day with the words you read or study. It starts after you study a few words.",
   },
 ];
 
@@ -185,7 +122,7 @@ const STEPS: Step[] = [
 const EDGE = 16;
 const PAD = 6;
 
-/** Show the walkthrough after the welcome (once), or again when asked. */
+/** Show the tour now. */
 export function startTour(): void {
   writeLocal(STATE, "pending");
   window.dispatchEvent(new Event(START));
@@ -196,17 +133,26 @@ const wordText = (word: string) => `Tap “${word}” to see the meaning.`;
 
 export function visible(selector: string): Element | null {
   const choices = selector.split("||").map((c) => c.trim());
-  if (choices.length > 1) {
-    for (const c of choices) {
-      const el = visible(c);
-      if (el) return el;
-    }
-    return null;
+  // On the screen first, whichever tier: the tour does not move the person through the text for
+  // a better word. Else the first one there is, brought into view.
+  for (const c of choices) {
+    const { on } = find(c);
+    if (on) return on;
   }
-  // The first one on the screen (the story's first word on its page, not a copy of another
-  // page in book mode); else the first one, brought into view. Stops at the first on screen:
-  // this runs four times a second, and a story has thousands of words.
-  let first: Element | null = null;
+  for (const c of choices) {
+    const { off } = find(c);
+    if (!off) continue;
+    off.scrollIntoView?.({ block: "center", inline: "nearest" });
+    return off;
+  }
+  return null;
+}
+
+/** The first match on the screen (the story's first word on its page, not a copy of another page
+ *  in book mode), and the first one off it. Stops at the first on screen: this runs four times a
+ *  second, and a story has thousands of words. */
+function find(selector: string): { on?: Element; off?: Element } {
+  let first: Element | undefined;
   for (const el of document.querySelectorAll(selector)) {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
@@ -214,11 +160,10 @@ export function visible(selector: string): Element | null {
       r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth;
     if (off && first) continue;
     if (getComputedStyle(el).visibility === "hidden") continue;
-    if (!off) return el;
+    if (!off) return { on: el };
     first = el;
   }
-  first?.scrollIntoView?.({ block: "center", inline: "nearest" });
-  return first;
+  return { off: first };
 }
 
 /** A page still loads its code (a slow phone) or its data: its skeleton shows. */
@@ -246,10 +191,7 @@ export function Tour() {
   const router = useRouter();
   // The story the tour started in (its URL keeps the page), to come back to at the end.
   const story = useRef<string | null>(null);
-  const native = useNativeMode();
   const shell = useShell();
-  // The step whose page the walkthrough opened (once per step).
-  const routed = useRef(-1);
   // The step whose action (`enter`) has run.
   const entered = useRef(-1);
   // The reader steps open a story once per start of the tour (then wait for it to load).
@@ -269,7 +211,6 @@ export function Tour() {
     const start = () => {
       opening.current = "no";
       story.current = null;
-      routed.current = -1;
       entered.current = -1;
       setAt(0);
       setOn(true);
@@ -281,29 +222,20 @@ export function Tour() {
   const end = () => {
     writeLocal(STATE, "done");
     setOn(false);
-    // The tour switched the reading mode for its steps: Read again when it ends early.
-    if (STEPS.some((st, k) => k <= at && st.enter?.mode && st.enter.mode !== "read"))
-      shell.setMode("read");
+    // The card the tour opened.
+    if (at > 0) shell.setInspectorOpen(false);
   };
-  const next = () => {
-    if (at + 1 < STEPS.length) setAt(at + 1);
-    else {
-      end();
-      // Back in the story, where the learner was (the reader restores its saved place).
-      if (story.current) router.history.push(story.current);
-    }
-  };
+  const next = () => (at + 1 < STEPS.length ? setAt(at + 1) : end());
   // Android Back ends the walkthrough before it closes anything under it.
   useBackClose(on, end);
 
-  // What a step does as it begins (once): a reading mode, a tab, the card closed.
+  // What a step does as it begins (once): the card opened or closed, a tab.
   useEffect(() => {
     const step = STEPS[at];
     if (!on || !step?.enter || entered.current === at) return;
     entered.current = at;
-    const { mode, click, unless, closeCard } = step.enter;
+    const { click, unless, closeCard } = step.enter;
     if (closeCard) shell.setInspectorOpen(false);
-    if (mode) shell.setMode(mode);
     if (click && !(unless && document.querySelector(unless))) {
       // One after another, a moment apart, so each click's effect is on screen for the next.
       click.forEach((choices, k) =>
@@ -323,23 +255,12 @@ export function Tour() {
     const find = () => {
       const step = STEPS[at];
       if (!step) return;
-      const el =
-        visible(step.target) ??
-        (step.onPage && router.state.location.pathname === step.route
-          ? visible(step.onPage)
-          : null);
+      const el = visible(step.target);
       if (!story.current && router.state.location.pathname.startsWith("/read/"))
         story.current = router.state.location.href;
       if (step.word) setTargetWord(el?.firstChild?.textContent?.trim().toLowerCase() ?? "");
-      if (!el && step.route && routed.current !== at) {
-        routed.current = at;
-        void navigate({ to: step.route });
-        missing = 0;
-        setSpot(null);
-        return;
-      }
-      if (!el && step.reader && !document.querySelector(".k-reader")) {
-        // A known start: the reader steps bring their own story.
+      if (!el && !document.querySelector(".k-reader")) {
+        // Started away from a text: the tour brings the current story.
         if (opening.current === "no") {
           opening.current = "busy";
           void currentStory(services)
@@ -533,14 +454,10 @@ export function Tour() {
           </span>
         </p>
         <h2 className="tour-title" id="tour-title">
-          {!native && step.ankiTitle ? step.ankiTitle : step.title}
+          {step.title}
         </h2>
         <p className="tour-text" id="tour-text">
-          {step.word && targetWord
-            ? wordText(targetWord)
-            : !native && step.ankiText
-              ? step.ankiText
-              : step.text}
+          {step.word && targetWord ? wordText(targetWord) : step.text}
         </p>
         <div className="tour-actions">
           <button type="button" className="tour-skip" onClick={end}>
@@ -548,7 +465,7 @@ export function Tour() {
           </button>
           {step.tap ? <span className="tour-try">Try it</span> : null}
           <Button variant={step.tap ? "ghost" : "primary"} size="sm" onClick={next}>
-            {last ? "Back to the story" : (step.go ?? "Next")}
+            {last ? "Back to the story" : "Next"}
           </Button>
         </div>
       </div>

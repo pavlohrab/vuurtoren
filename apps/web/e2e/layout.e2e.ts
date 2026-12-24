@@ -285,29 +285,22 @@ for (const size of [
   { width: 760, height: 320 },
   { width: 360, height: 640 },
 ]) {
-  test(`the tour keeps Next and Skip on screen from Read to the end (${size.width}×${size.height})`, async ({
+  test(`the tour keeps Next and Skip on screen from the first step to the end (${size.width}×${size.height})`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
     await page.addInitScript(() => localStorage.setItem("vuurtoren.tour", "pending"));
     await page.goto("/?demo");
-    for (let step = 1; step <= 10; step++) {
-      const card = page.locator(".tour-card");
-      await expect(card).toContainText(/\d+ of 10/, { timeout: 10_000 });
+    const card = page.locator(".tour-card");
+    for (let step = 1; step <= 5; step++) {
+      await expect(card).toContainText(`${step} of 5`, { timeout: 10_000 });
       await expect(page.getByRole("button", { name: "Skip the tour" })).toBeInViewport({
         ratio: 1,
       });
-      const next = card.getByRole("button", { name: /^(Next|Back to the story|Go to Words)$/ });
+      const next = card.getByRole("button", { name: /^(Next|Back to the story)$/ });
       await expect(next).toBeInViewport({ ratio: 1 });
-      const n = Number((await page.locator(".tour-count").textContent())!.split(" ")[0]);
-      if (n === 10) break;
-      // The reader steps bring the story themselves; a tap on the word also goes on.
       await next.click();
     }
-    await page
-      .locator(".tour-card")
-      .getByRole("button", { name: /^(Next|Back to the story)$/ })
-      .click();
     await expect(page.locator(".tour-card")).toHaveCount(0);
   });
 }

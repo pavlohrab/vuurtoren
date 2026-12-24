@@ -1,6 +1,6 @@
 /**
- * The first-run tour on a computer (1440 px): every step shows, the Words step finds the
- * computer's due box, the tour ends, and the next start lands on Read with no tour.
+ * The tour on a computer (1440 px): the five steps show in the story, the tour ends there, and a
+ * reload or a new start shows no tour.
  */
 import { expect, test } from "@playwright/test";
 import { checkLevel, passIntro } from "./onboarding.js";
@@ -21,42 +21,26 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
   await checkLevel(page);
 
   const card = page.locator(".tour-card");
-  const seen: string[] = [];
   let readerUrl = "";
-  for (let step = 1; step <= 10; step++) {
-    await expect(card).toContainText(/\d+ of 10/, { timeout: 15_000 });
-    const n = Number((await page.locator(".tour-count").textContent())!.split(" ")[0]);
-    seen.push(String(n));
+  for (let n = 1; n <= 5; n++) {
+    await expect(card).toContainText(`${n} of 5`, { timeout: 15_000 });
     if (n === 1) {
       // A new word of the story that carries meaning, not a starter function word.
       const word = (await card.locator("#tour-text").textContent())!.match(/Tap “([^”]+)”/)?.[1];
       expect(word).toBeTruthy();
       expect(["de", "het", "een", "ze"]).not.toContain(word);
+      readerUrl = page.url();
     }
-    if (n === 7)
-      await expect(card).toContainText("The English sentence is under the Dutch sentence.");
-    if (n === 10)
-      await expect(card).toContainText(
-        "A short lesson every day with the words you read or study. It starts after you study a few words.",
-      );
-    if (!readerUrl && /\/read\//.test(page.url())) readerUrl = page.url();
-    if (n === 9) {
-      // Words: the card stays on it (it is not passed over and restarted).
-      await expect(card.getByRole("heading", { name: "Words" })).toBeVisible();
-      await page.waitForTimeout(4000);
-      await expect(card.getByRole("heading", { name: "Words" })).toBeVisible();
-    }
-    if (n === 10) break;
-    await card.getByRole("button", { name: /^(Next|Go to Words)$/ }).click();
+    if (n === 5) break;
+    await card.getByRole("button", { name: "Next" }).click();
   }
-  expect(seen).toContain("9");
-  expect(seen).not.toContain("11");
-  // The tour ends back in the story it started in; a reload there shows no tour.
+  // The tour ends in the story it started in; a reload there shows no tour.
   const story = new URL(readerUrl).pathname;
   await card.getByRole("button", { name: "Back to the story" }).click();
   await expect(card).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${story}`));
   await expect(page.locator(".k-reader")).toBeVisible();
+  await expect(page.locator('.shell[data-inspector="open"]')).toHaveCount(0);
   await page.reload();
   await expect(page.locator(".k-reader")).toBeVisible();
   await page.waitForTimeout(1500);
@@ -80,9 +64,9 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
   await checkLevel(page);
 
   const card = page.locator(".tour-card");
-  await expect(card).toContainText("1 of 10", { timeout: 15_000 });
+  await expect(card).toContainText("1 of 5", { timeout: 15_000 });
   await card.getByRole("button", { name: "Next" }).click();
-  await expect(card).toContainText("2 of 10");
+  await expect(card).toContainText("2 of 5");
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("vuurtoren.tour"))).toBe("done");
