@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@app/ui";
+import { errorText } from "../services/errors.js";
 import { downloadBytes } from "../screens/settings/DataSettings.js";
 import { backupFilename } from "@app/db";
 import { LonePage } from "./LonePage.js";
@@ -36,7 +37,7 @@ export function BlockedScreen({
             setError(null);
             download().then(
               (bytes) => downloadBytes(bytes, backupFilename()),
-              (e: unknown) => setError(e instanceof Error ? e.message : "Could not export."),
+              (e: unknown) => setError(errorText(e, "The backup could not be created.")),
             );
           }}
         >

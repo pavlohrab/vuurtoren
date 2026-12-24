@@ -59,7 +59,7 @@ import { LoggedOutError, SyncPlaceError, cannotReach } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
-import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
+import { COMPUTER_NO_TOKEN, OurError, describeError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
 import { GRAMMAR_VERSION } from "./liveGrammar.js";
 import { SYNC_KEY } from "./restored.js";
@@ -787,8 +787,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (oldKey) await keys.save(oldKey.raw).catch(() => undefined);
           throw new Error(
             back
-              ? `Sync didn't start again (${messageOf(e)}). Your earlier sync data is back as it was.`
-              : `Sync didn't start again (${messageOf(e)}). Your earlier sync data is kept as ${backup ?? "it was"}.`,
+              ? `Sync didn't start again. ${describeError(e).message} Your earlier sync data is back as it was.`
+              : `Sync didn't start again. ${describeError(e).message} Your earlier sync data is kept as ${backup ?? "it was"}.`,
             { cause: e },
           );
         }

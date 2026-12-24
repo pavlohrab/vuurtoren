@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ExerciseKind } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { Button, Skeleton } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { serverUnreachable } from "../../services/errors.js";
@@ -113,7 +114,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
           setPhase({ name: "summary", answered: [], skipped: 0, empty: true });
           return;
         }
-        setError(e instanceof Error ? e.message : String(e));
+        setError(errorText(e));
         setPhase({ name: "start" });
       });
     return () => {

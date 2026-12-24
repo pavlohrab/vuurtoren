@@ -673,7 +673,9 @@ describe("starting sync again fails halfway", () => {
     failPuts = true;
     await expect(
       laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Laptop"),
-    ).rejects.toThrow(/back as it was/);
+    ).rejects.toThrow(
+      "Sync didn't start again. Your server returned an error (500). Try again later. Your earlier sync data is back as it was.",
+    );
     failPuts = false;
     expect(files.get("vuurtoren/vault.json")).toEqual(vault);
     // The old key still opens it: syncing goes on as before.

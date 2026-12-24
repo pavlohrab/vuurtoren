@@ -20,6 +20,7 @@ import {
   PinnedBar,
   makeInert,
 } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import { useBackClose } from "../../shell/backStack.js";
@@ -127,7 +128,7 @@ export function GeneratedSession({
       if (result.correct) setCorrect((c) => c + 1);
     } catch (e) {
       sent.current = false;
-      setError(e instanceof Error ? e.message : "The answer could not be saved.");
+      setError(errorText(e, "The answer could not be saved."));
     } finally {
       setSaving(false);
     }

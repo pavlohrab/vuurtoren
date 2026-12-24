@@ -5,6 +5,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { profileMode } from "@app/core";
 import { useEffect, useSyncExternalStore } from "react";
+import { errorText } from "../services/errors.js";
 import type { AppServices, LearnerSummary } from "../services/types.js";
 
 export interface AnkiSyncState {
@@ -46,7 +47,7 @@ export function runAnkiSync(
       return summary;
     })
     .catch((e: unknown) => {
-      update({ running: false, message: null, error: e instanceof Error ? e.message : String(e) });
+      update({ running: false, message: null, error: errorText(e) });
       throw e;
     })
     .finally(() => {

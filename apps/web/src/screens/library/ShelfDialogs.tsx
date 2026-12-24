@@ -2,11 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Input, useToast } from "@app/ui";
 import { Check } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { Shelf } from "../../services/libraryTypes.js";
 import { moveTexts } from "./moveTexts.js";
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : "Try again.");
 
 /**
  * Name a new shelf (optionally putting `textIds` on it) or rename one. `open` false = closed.
