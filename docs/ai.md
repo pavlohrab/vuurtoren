@@ -1,13 +1,15 @@
 # Add your AI
 
-You can read, do your lessons and review your cards without an AI key. Add a key
-from your provider if you want to use these features.
+You can read, do your lessons and review your cards without an AI key. An AI key is a code from a
+company such as Anthropic, OpenAI or Google that lets Vuurtoren use its AI on your account. You make
+one on the company's website, and you pay the company for what you use. Add a key if you want these
+features.
 
-- **Talk** lets you chat in Dutch and get corrections.
+- **Talk** lets you chat in Dutch and get corrections. On a phone, it is under **More**.
 - In the reader, press **Explain this sentence** on a word's **Sentence** tab, or **Simplify this
   part** in the menu.
 - **English from AI** in **Settings → Reading** has your provider translate the texts you add.
-- **Write with AI** makes a new text about a topic you choose.
+- **Write with AI**, under **Library → Add text**, makes a new text about a topic you choose.
 - Your lessons get the last stage, **Use**, where the AI checks a sentence you wrote yourself.
 - **Use AI for extra practice sentences**, under **Practice options** on **Practice**, makes new
   example sentences.
@@ -15,9 +17,9 @@ from your provider if you want to use these features.
 
 ## Providers
 
-Open **Settings → AI settings**, choose your provider and paste the API key it gave you. Choose a model,
-then press **Save key** and **Test connection**.
-For **Other (OpenAI-compatible)** the key is optional.
+Open **Settings → AI settings**, choose your provider and paste the key it gave you (it calls this
+an API key). Choose a model, then press **Save key** and **Test connection**. For **Other
+(OpenAI-compatible)** the key is optional.
 
 | Provider                  | Address                                                   | Default model             |
 | ------------------------- | --------------------------------------------------------- | ------------------------- |
@@ -74,9 +76,9 @@ If too many words are unfamiliar, or a practice word is missing, it asks the pro
 the text once. It checks that a generated example sentence contains the word you want to
 practice.
 
-**Check the Dutch** (on by default, in Story options) sends the story to the provider once more
-to fix what reads wrong. Vuurtoren keeps those fixes unless they make the story harder than
-your level or drop a practice word.
+**Check the Dutch** (on by default, in **Story options** under **Write with AI**) sends the story to
+the provider once more to fix what reads wrong. Vuurtoren keeps those fixes unless they make the
+story harder than your level or drop a practice word.
 
 When you write your own sentence in a lesson, the provider checks whether you used the word
 correctly. Vuurtoren uses that result when it schedules the next exercise. If the check fails, or no
