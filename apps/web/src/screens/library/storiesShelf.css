@@ -6,6 +6,8 @@
 }
 .stories-head {
   display: flex;
+  /* With large text the level buttons stand together under the heading. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

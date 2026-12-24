@@ -169,3 +169,20 @@ for (const width of [900, 1100, 1440])
     expect(seen.length).toBeGreaterThan(1);
     expect(seen).toEqual(seen.map(() => Math.max(...seen)));
   });
+
+test("the level buttons stand in one line at 360 px with text at 150%", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/?demo");
+  await page.goto("/library?demo");
+  const levels = page.getByRole("tablist", { name: "Level" }).getByRole("tab");
+  await expect(levels.first()).toBeVisible({ timeout: 20_000 });
+  const tops = async () =>
+    new Set(await Promise.all((await levels.all()).map(async (l) => (await l.boundingBox())!.y)));
+  expect((await tops()).size).toBe(1);
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".lib-stories, .lib-stories *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 1.5}px`, "important"));
+  });
+  expect((await tops()).size).toBe(1);
+});
