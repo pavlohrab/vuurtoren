@@ -29,6 +29,51 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* A row is one line. A long one scrolls sideways with the others, so a clause about a word stays
+   under that word at every width. The box goes to the card's edges, where the text runs on. */
+.sframe-scroll {
+  --fade: 32px;
+  margin: 0 calc(-1 * var(--wc-right, 0px)) 0 calc(-1 * var(--wc-left, 0px));
+  /* Room for the focus ring. */
+  padding-block: 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--fade);
+  scrollbar-width: none;
+  /* Without more to the side a swipe is for the tabs, as on the rest of the card. */
+  touch-action: pan-y;
+}
+.sframe-scroll[data-scrolls] {
+  touch-action: pan-x pan-y;
+}
+.sframe-scroll[data-after] {
+  mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+}
+.sframe-scroll[data-before] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+.sframe-scroll[data-before][data-after] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .sframe-scroll[data-scrolls] {
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+.sframe-rows {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  padding-inline: var(--wc-left, 0px) var(--wc-right, 0px);
+}
 .sframe-row + .sframe-row {
   margin-top: 16px;
 }
@@ -59,8 +104,7 @@
 }
 .sframe-line {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px 12px;
+  gap: 12px;
   font-family: var(--font-reading);
   font-size: 17px;
   line-height: 1.5;
@@ -70,8 +114,8 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
+  flex: none;
   min-width: 44px;
-  max-width: 100%;
   min-height: 44px;
   padding: 2px 2px 6px;
   border-bottom: 2px solid var(--line-strong);
@@ -84,22 +128,19 @@
 }
 .sframe-words {
   display: flex;
-  flex-wrap: wrap;
-  max-width: 100%;
-  gap: 0 0.27em;
+  gap: 0.27em;
+  white-space: nowrap;
 }
 .sframe-word {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 100%;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
-  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .sframe-word[aria-pressed="true"] {
