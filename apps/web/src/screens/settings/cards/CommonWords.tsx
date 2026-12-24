@@ -52,6 +52,7 @@ export function CommonWords() {
             <Select
               aria-label="Start new words from level"
               value={String(from)}
+              shown={starterBand(from)}
               disabled={start.isPending}
               options={Array.from({ length: all }, (_, i) => ({
                 value: String(i + 1),

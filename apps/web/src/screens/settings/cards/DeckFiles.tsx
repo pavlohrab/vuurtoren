@@ -1,6 +1,6 @@
 /** Cards and new words: a deck file out (.apkg) and in (.apkg, .colpkg). */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   type ChangeEvent,
   type ReactNode,
@@ -57,7 +57,7 @@ export function PartRow({
           </h3>
           <span className="k-row-hint">{line}</span>
         </div>
-        <ArrowRight size={16} className="k-row-go" aria-hidden />
+        <ChevronRight size={16} className="k-row-go" aria-hidden />
       </summary>
       <div className="stack part-row-body">{children}</div>
     </details>

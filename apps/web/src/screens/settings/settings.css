@@ -776,6 +776,7 @@
 .part-rows h3 {
   margin: 0;
   font: inherit;
+  font-weight: 500;
 }
 .part-words > .row,
 .part-words > .error-text {
@@ -803,7 +804,7 @@
   rotate: 90deg;
 }
 .part-row-body {
-  padding: 0 var(--s-1) 14px;
+  padding: 0 0 14px;
 }
 .part-rows > section:not(.part-words) {
   padding-bottom: 14px;

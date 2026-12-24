@@ -292,6 +292,12 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await user.click(await screen.findByRole("combobox", { name: "Start new words from level" }));
     await user.click(await screen.findByRole("option", { name: /^A2 \(words 1001/ }));
     await waitFor(async () => expect((await services.starterLevels()).from).toBe(3));
+    // The closed field reads the level alone, as the mock.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "Start new words from level" }),
+      ).toHaveTextContent(/^A2$/),
+    );
     const section = screen.getByRole("region", { name: "Common words" });
     expect(within(section).queryByText(/Anki/)).toBeNull();
   });
