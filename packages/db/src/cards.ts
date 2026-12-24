@@ -1212,20 +1212,15 @@ export function nativeQueries(driver: SqlDriver) {
     },
 
     async nativeFresh(lang: string) {
-      return (
-        await driver.exec(
-          `SELECT c.id, n.key, c.deck, c.position
-             FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
-            WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL
-            ORDER BY c.position, c.id`,
-          [lang],
-        )
-      ).map((r) => ({
-        id: Number(r["id"]),
-        key: r["key"] == null ? null : String(r["key"]),
-        deck: String(r["deck"]),
-        position: Number(r["position"]),
-      }));
+      const rows = (await packedRows(
+        driver,
+        "c.id, n.key, c.deck, c.position",
+        "c.position, c.id",
+        `FROM native_cards c LEFT JOIN native_notes n ON n.id = c.note_id
+          WHERE c.lang = ? AND c.suspended = 0 AND c.schedule IS NULL`,
+        [lang],
+      )) as [number, string | null, string, number][];
+      return rows.map(([id, key, deck, position]) => ({ id, key, deck, position }));
     },
 
     nativeWordsNow: (lang: string) => wordsNow(driver, lang),
@@ -1693,6 +1688,58 @@ export interface NativeWordFacts {
   pending: Map<string, { noteId: number; deck: string }>;
 }
 
+/** What the learner model reads of a card's schedule, as one JSON list. */
+const SCHEDULE_MEMORY = `json_extract(schedule, '$.state', '$.scheduledDays', '$.due', '$.lastReview',
+  '$.stability')`;
+type PackedMemory = [CardSchedule["state"], number, number, number, number];
+const unpackedMemory = ([
+  state,
+  scheduledDays,
+  due,
+  lastReview,
+  stability,
+]: PackedMemory): Parameters<typeof scheduleMemory>[0] => ({
+  state,
+  scheduledDays,
+  due,
+  lastReview,
+  stability,
+});
+
+/** What the learner model reads of a note, and of a card. */
+type WordNote = Pick<
+  NativeNote,
+  "id" | "key" | "aliases" | "gloss" | "article" | "sentence" | "sentenceTranslation"
+> &
+  Partial<Pick<NativeNote, "tags">>;
+interface WordCard {
+  noteId: number;
+  deck: string;
+  schedule?: Parameters<typeof scheduleMemory>[0];
+  suspended?: boolean;
+}
+type PackedNote = [
+  id: number,
+  key: string | null,
+  aliases: string[] | null,
+  tags: string[] | null,
+  gloss: string | null,
+  article: string | null,
+  sentence: string | null,
+  sentenceTranslation: string | null,
+];
+function wordNote([id, key, aliases, tags, gloss, article, sentence, english]: PackedNote) {
+  const note: WordNote = { id };
+  if (key !== null) note.key = key;
+  if (aliases !== null) note.aliases = aliases;
+  if (tags !== null) note.tags = tags;
+  if (gloss !== null) note.gloss = gloss;
+  if (article !== null) note.article = article;
+  if (sentence !== null) note.sentence = sentence;
+  if (english !== null) note.sentenceTranslation = english;
+  return note;
+}
+
 /** Up to this many words are looked up in SQL; more read every note (one pass is cheaper). */
 const FEW_KEYS = 500;
 
@@ -1713,31 +1760,54 @@ export async function nativeWordEntries(
   // in SQL by key or alias. Reading every note and card for one word cost 70–110 ms.
   const few = keys !== undefined && keys.size <= FEW_KEYS;
   const wanted = few ? JSON.stringify([...keys]) : "";
+  // All the words come over as two texts (packedRows), with only what is used here.
   const noteRows = few
-    ? await driver.exec(
-        `SELECT n.id, n.data, n.origin FROM native_notes n
-         WHERE n.lang = ? AND n.key IS NOT NULL
-           AND (n.key IN (SELECT value FROM json_each(?))
-             OR EXISTS (SELECT 1 FROM json_each(n.data, '$.aliases') a
-                        WHERE a.value IN (SELECT value FROM json_each(?))))
-         ORDER BY n.id`,
-        [lang, wanted, wanted],
-      )
-    : await driver.exec(
-        "SELECT id, data, origin FROM native_notes WHERE lang = ? AND key IS NOT NULL ORDER BY id",
-        [lang],
-      );
-  const cards = new Map<number, NativeCard[]>();
-  const cardRows = few
-    ? noteRows.length
-      ? await driver.exec(
-          "SELECT * FROM native_cards WHERE note_id IN (SELECT value FROM json_each(?)) ORDER BY ord, id",
-          [JSON.stringify(noteRows.map((r) => r["id"]))],
+    ? (
+        await driver.exec(
+          `SELECT n.id, n.data, n.origin FROM native_notes n
+           WHERE n.lang = ? AND n.key IS NOT NULL
+             AND (n.key IN (SELECT value FROM json_each(?))
+               OR EXISTS (SELECT 1 FROM json_each(n.data, '$.aliases') a
+                          WHERE a.value IN (SELECT value FROM json_each(?))))
+           ORDER BY n.id`,
+          [lang, wanted, wanted],
         )
+      ).map((r) => ({ note: json<WordNote>(r["data"]), origin: r["origin"] }))
+    : (
+        await packedRows(
+          driver,
+          `origin, json_extract(data, '$.id', '$.key', '$.aliases', '$.tags', '$.gloss', '$.article',
+             '$.sentence', '$.sentenceTranslation')`,
+          "id",
+          "FROM native_notes WHERE lang = ? AND key IS NOT NULL",
+          [lang],
+        )
+      ).map(([origin, data]) => ({ note: wordNote(data as PackedNote), origin }));
+  const cards = new Map<number, WordCard[]>();
+  const cardRows: WordCard[] = few
+    ? noteRows.length
+      ? (
+          await driver.exec(
+            "SELECT * FROM native_cards WHERE note_id IN (SELECT value FROM json_each(?)) ORDER BY ord, id",
+            [JSON.stringify(noteRows.map((r) => r.note.id))],
+          )
+        ).map(toCard)
       : []
-    : await driver.exec("SELECT * FROM native_cards WHERE lang = ? ORDER BY ord, id", [lang]);
-  for (const r of cardRows) {
-    const c = toCard(r);
+    : (
+        (await packedRows(
+          driver,
+          `note_id, deck, suspended, ${SCHEDULE_MEMORY}`,
+          "ord, id",
+          "FROM native_cards WHERE lang = ?",
+          [lang],
+        )) as [number, string, number, PackedMemory | null][]
+      ).map(([noteId, deck, suspended, memory]) => ({
+        noteId,
+        deck,
+        ...(memory ? { schedule: unpackedMemory(memory) } : {}),
+        ...(suspended === 1 ? { suspended: true } : {}),
+      }));
+  for (const c of cardRows) {
     const list = cards.get(c.noteId);
     if (list) list.push(c);
     else cards.set(c.noteId, [c]);
@@ -1745,8 +1815,7 @@ export async function nativeWordEntries(
   const entries = new Map<string, AnkiWordEntry>();
   const knowledge = new Map<string, WordKnowledge>();
   const pending = new Map<string, { noteId: number; deck: string }>();
-  for (const r of noteRows) {
-    const note = json<NativeNote>(r["data"]);
+  for (const { note, origin } of noteRows) {
     const own = cards.get(note.id) ?? [];
     let best: WordKnowledge = { state: "unknown", pKnown: 0 };
     for (const c of own) {
@@ -1783,7 +1852,7 @@ export async function nativeWordEntries(
       // A word the learner added counts as being learned from the start; a starter word they have
       // not met yet does not (otherwise 5000 untouched cards make every text "20% known").
       const starter = note.tags?.includes("vuurtoren::starter") ?? false;
-      if (r["origin"] === "vuurtoren" && fresh && !starter && !pending.has(key)) {
+      if (origin === "vuurtoren" && fresh && !starter && !pending.has(key)) {
         pending.set(key, { noteId: note.id, deck: own[0]!.deck });
       }
     }
@@ -1824,15 +1893,13 @@ export async function nativeWordStates(
   const best = new Map<number, WordKnowledge>();
   const started = (await packedRows(
     driver,
-    `note_id, suspended, json_extract(schedule, '$.state', '$.scheduledDays', '$.due',
-       '$.lastReview', '$.stability')`,
+    `note_id, suspended, ${SCHEDULE_MEMORY}`,
     "id",
     "FROM native_cards WHERE lang = ? AND schedule IS NOT NULL",
     [lang],
-  )) as [number, number, [CardSchedule["state"], number, number, number, number]][];
-  for (const [id, suspended, [state, scheduledDays, due, lastReview, stability]] of started) {
-    const schedule = { state, scheduledDays, due, lastReview, stability };
-    const memory = scheduleMemory(schedule, decay, suspended === 1);
+  )) as [number, number, PackedMemory][];
+  for (const [id, suspended, packed] of started) {
+    const memory = scheduleMemory(unpackedMemory(packed), decay, suspended === 1);
     best.set(id, mergeKnowledge(best.get(id) ?? UNKNOWN, classifyCard(memory, nowMs)));
   }
   const entries = new Map<string, AnkiWordEntry>();
