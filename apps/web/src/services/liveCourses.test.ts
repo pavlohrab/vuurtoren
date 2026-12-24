@@ -543,7 +543,7 @@ describe("course packs", () => {
 
     const b = await setup();
     const pack = parseCoursePack(JSON.parse(out.json));
-    await expect(b.services.importCoursePack(pack)).rejects.toThrow("Choose your copy");
+    await expect(b.services.importCoursePack(pack)).rejects.toThrow("Choose your own copy");
     const r = await b.services.importCoursePack(pack, { files: [new File(["a"], "mijn.pdf")] });
     expect(r).toMatchObject({ units: 2, matched: 1, missing: 0, fingerprint: 1 });
     const unit = await b.services.unit(r.courseId, 1);
