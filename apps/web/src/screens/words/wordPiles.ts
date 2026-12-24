@@ -29,6 +29,19 @@ export interface StackCard {
   sentenceHighlight?: [number, number] | undefined;
 }
 
+const PILE = /^(reading|learning|new|level:([1-9]|10)|stop:(A1|A2|B1|B2))$/;
+
+/** The pile of an address (`/words/sort?pile=`), or undefined for none or one that is not known. */
+export const parsePile = (raw: string | undefined): Pile | undefined =>
+  raw && PILE.test(raw) ? (raw as Pile) : undefined;
+
+/** The set of cards for a view of the list: its level, else its words. */
+export function pileOfView({ state, level }: { state?: string; level?: string }): Pile | undefined {
+  if (level && /^\d+$/.test(level)) return `level:${Number(level)}`;
+  if (state === "decide") return "reading";
+  return state === "learning" || state === "new" ? state : undefined;
+}
+
 interface Page {
   from: number;
   size: number;

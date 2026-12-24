@@ -368,7 +368,7 @@ async function schedulerFor(driver: SqlDriver, lang: string, cardId: number) {
 }
 
 /** The card after `answers`, given to it as it is in `schedule`. Each one keeps the card before it. */
-async function replayAnswers(
+export async function replayAnswers(
   driver: SqlDriver,
   lang: string,
   cardId: number,

@@ -125,9 +125,9 @@ describe("Words on a computer: the counts of the folders", () => {
 });
 
 describe("Words on a computer: what the phone drops stays", () => {
-  it("the cards keep the Cards/List switch, and Find a word opens the list", async () => {
-    const { user, history } = setup("/words/all?layout=cards");
-    expect(await screen.findByRole("group", { name: "Show your words as" })).toBeVisible();
+  it("the cards have their own page, and Find a word opens the list", async () => {
+    const { user, history } = setup("/words/sort");
+    expect(await screen.findByRole("heading", { name: "Sort new words" })).toBeVisible();
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
     await waitFor(() => expect(String(history.location.search)).toContain("layout=list"));
     expect(await screen.findByRole("navigation", { name: "Your words" })).toBeVisible();

@@ -162,12 +162,11 @@ describe("the filters of the new page", () => {
   });
 
   it("W58: Show as cards opens Sort new words with this view", async () => {
-    const { user, history } = setup(`${PAGE}&state=known`);
+    const { user, history } = setup(`${PAGE}&state=learning`);
     const m = await menu(user);
     await user.click(within(m).getByRole("menuitem", { name: "Show as cards" }));
-    await waitFor(() => expect(history.location.pathname).toBe("/words/all"));
-    expect(searchOf(history).get("layout")).toBe("cards");
-    expect(searchOf(history).get("state")).toBe("known");
+    await waitFor(() => expect(history.location.pathname).toBe("/words/sort"));
+    expect(searchOf(history).get("pile")).toBe("learning");
   });
 
   it("W70: Met while reading has its line over the list", async () => {

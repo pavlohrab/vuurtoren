@@ -242,7 +242,7 @@ function SortRow() {
     <RowLink
       label="Sort new words"
       line={line}
-      link={<Link to="/words/all" search={{ layout: "cards" }} />}
+      link={<Link to="/words/sort" search={sort ? { pile: sort.pile } : {}} />}
     />
   );
 }
@@ -272,8 +272,8 @@ function NoWords({ stopped }: { stopped: Stop }) {
       <Stopped stopped={stopped} />
       <p className="wp-lone">{EMPTY}</p>
       <Link
-        to="/words/all"
-        search={level ? { layout: "cards", level: String(level.level) } : { layout: "cards" }}
+        to="/words/sort"
+        search={level ? { pile: `level:${level.level}` } : {}}
         className="k-btn k-btn--primary"
       >
         Check your level

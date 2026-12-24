@@ -530,7 +530,14 @@ export type AppEvent =
    * know of the merge and may remove what it sees as a copy. Those notes are in `noteIds` too, so
    * the word also goes from an app that still shows them.
    */
-  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[]; merged?: number[] }
+  | {
+      type: "NativeNotesRemoved";
+      lang: string;
+      noteIds: number[];
+      merged?: number[];
+      /** An Undo: the cards as its answer left them. Changed since, on any device, they stay. */
+      was?: CardWas[];
+    }
   /**
    * Native mode: notes of the same word made one, with the answers and the content of all of them.
    * It holds the result worked out on one device. An older app skips it (canApply) and keeps the
@@ -728,6 +735,17 @@ export interface NativeCardChange {
    * merge and does not replace what the merge made.
    */
   merged?: number[];
+  /** An Undo: the card as its answer left it. Changed since, on any device, it stays. */
+  was?: CardWas;
+}
+
+/** What an Undo compares, on the device that writes it and on each one that reads it. */
+export interface CardWas {
+  cardId: number;
+  schedule: CardSchedule | null;
+  suspended: boolean;
+  /** Compared only on a card without a schedule. */
+  position: number;
 }
 
 /** An open word suggestion (see `suggestedWords`). */

@@ -498,7 +498,7 @@ export interface PracticeOptions extends LessonAsk {
 }
 
 /** What an "I know it" changed, to take it back: the note it added, or the cards' earlier state. */
-export type KnownUndo =
+export type KnownUndo = (
   | { noteId: number }
   | {
       cards: {
@@ -508,7 +508,24 @@ export type KnownUndo =
         /** The cards merged into this one by then (NativeCardChange.merged). */
         merged?: number[];
       }[];
-    };
+    }
+) & { after?: WrittenCard[] };
+
+/** A card as the app left it: an Undo long after compares it, and leaves a changed one alone. */
+export interface WrittenCard {
+  cardId: number;
+  schedule: CardSchedule | null;
+  suspended: boolean;
+  position: number;
+  /** The fields of a note that was added. */
+  note?: string;
+}
+
+/** Where the cards were before they went to the front of the new ones. */
+export interface LearnUndo {
+  cards: { cardId: number; position: number; suspended: boolean }[];
+  after: WrittenCard[];
+}
 
 /** A phone paired with its computer: ready to add texts through it, or what stands in the way. */
 export type ComputerState = { ready: true } | { ready: false; message: string };
@@ -668,8 +685,9 @@ export interface AppServices
   /**
    * Undo right after Add to my words (native mode only): the note just added goes again, with
    * its card. Absent where it can't (connected mode: Vuurtoren doesn't delete in Anki).
+   * With `after`, a word changed since stays, and the answer is false.
    */
-  removeWord?(noteId: number): Promise<void>;
+  removeWord?(noteId: number, after?: WrittenCard[]): Promise<boolean | void>;
   /** Words Claude suggested over MCP, waiting for the learner (newest first). */
   suggestedWords(): Promise<SuggestedWord[]>;
   /**
@@ -679,15 +697,20 @@ export interface AppServices
   addSuggestedToAnki(key: string, opts?: AddOptions): Promise<{ noteId: number; deck: string }>;
   /** Take a suggestion off the queue without adding it. */
   dismissSuggestion(key: string): Promise<void>;
-  /** Move the word's new card to the front of its deck, unsuspending it. */
-  learnNext(entry: InspectorEntry): Promise<{ deck: string }>;
+  /** Move the word's new card to the front of its deck, unsuspending it. Undo: native mode only. */
+  learnNext(entry: InspectorEntry): Promise<{ deck: string; undo?: LearnUndo }>;
+  /** Native mode: the cards back where they were. false: the word was changed since, and stays. */
+  undoLearnNext?(undo: LearnUndo): Promise<boolean>;
   /** Mark the word known in Anki (adding the note first if needed), then record it. */
   markKnown(
     entry: InspectorEntry,
     opts?: AddOptions,
   ): Promise<{ addedToDeck?: string; undo?: KnownUndo }>;
-  /** Native mode: take an "I know it" back (the word added as known is removed again). */
-  undoKnown?(undo: KnownUndo): Promise<void>;
+  /**
+   * Native mode: take an "I know it" back (the word added as known is removed again). With
+   * `unlessChanged`, a word changed since stays, and the answer is false.
+   */
+  undoKnown?(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean | void>;
   /** Drop a manual state so Anki's applies again. */
   resetWordState(key: string): Promise<void>;
   /**

@@ -127,8 +127,8 @@ export function LevelRing({ metWhileReading = false }: { metWhileReading?: boole
   const up = pts.length >= 2 ? pts.at(-1)!.known - pts.at(-2)!.known : 0;
   return (
     <Link
-      to="/words/all"
-      search={{ layout: "cards", level: String(current.level) }}
+      to="/words/sort"
+      search={{ pile: `level:${current.level}` }}
       className="level-ring"
       aria-label={`Your level: ${band}, ${fmt(known)} of ${fmt(size)} words. Check your level`}
     >
@@ -276,10 +276,8 @@ export function WordsDeskAside({
             </p>
           ) : null}
           <Link
-            to="/words/all"
-            search={
-              current ? { layout: "cards", level: String(current.level) } : { layout: "cards" }
-            }
+            to="/words/sort"
+            search={current ? { pile: `level:${current.level}` } : {}}
             className="words-aside-link"
           >
             Check your level

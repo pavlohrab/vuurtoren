@@ -17,7 +17,7 @@ vi.mock("@app/ui", async (importOriginal) => {
   return {
     ...ui,
     Count: (props: ComponentProps<typeof ui.Count>) => {
-      if (props.suffix?.includes(" left in ")) left.push(props.value);
+      if (props.suffix?.includes(" to go")) left.push(props.value);
       return ui.Count(props);
     },
   };
@@ -131,7 +131,8 @@ function drag(el: Element, dx: number, ms: number) {
 describe("the word stack", () => {
   it("opens Your words as cards; → is I know it, saved when the next answer comes", async () => {
     const { markKnown, user } = setup();
-    expect(await screen.findByRole("radio", { name: "Met while reading" })).toBeChecked();
+    // The set that Words counts: the learner's level.
+    expect(await screen.findByRole("radio", { name: /^(A1|A2|B1|B2)$/ })).toBeChecked();
     const first = await wordOf();
     await ready();
     await user.keyboard("{ArrowRight}");
@@ -712,7 +713,7 @@ describe("a meaning met while reading, in the stack", () => {
     });
     const markKnown = vi.spyOn(services, "markKnown");
     const addToAnki = vi.spyOn(services, "addToAnki");
-    const history = createMemoryHistory({ initialEntries: ["/words/all"] });
+    const history = createMemoryHistory({ initialEntries: ["/words/sort?pile=reading"] });
     const view = render(<App services={services} history={history} />);
     await ready();
     return { markKnown, addToAnki, view, user: userEvent.setup() };
@@ -778,18 +779,14 @@ describe("the word stack's first set and order", () => {
     const services: AppServices = {
       ...createMockServices({ latencyMs: 0, native: true }),
       wordsToDecide: async () => [],
+      // With words in Anki there are no words to sort at a level.
+      wordsGoal: async () => null,
     };
     render(
       <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
     );
-    const level = await screen.findByRole("radio", {
-      name: /^(A1|A2|B1|B2) · \d+–\d+$/,
-      checked: true,
-    });
+    await screen.findByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/, checked: true });
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
-    const summary = await screen.findByLabelText("Where you are");
-    // The strip names the same band ("A1 · 0 of 500 known").
-    await waitFor(() => expect(summary).toHaveTextContent(level.textContent!.split(" · ")[0]!));
   });
 
   it("New is most common first (starter rank), not alphabetical", async () => {
@@ -818,20 +815,6 @@ describe("the word stack's first set and order", () => {
     await user.click(await screen.findByRole("radio", { name: "New" }));
     await waitFor(async () => expect(await wordOf()).toMatch(new RegExp(`${common}$`)));
   });
-
-  it("the header follows a saved answer and says known once", async () => {
-    const { user } = setup();
-    const summary = await screen.findByLabelText("Where you are");
-    await waitFor(() => expect(summary).toHaveTextContent(/of [\d,]+ known/));
-    expect(summary.textContent!.match(/known/g)).toHaveLength(1);
-    const before = summary.textContent;
-    await ready();
-    await user.keyboard("{ArrowRight}");
-    await ready();
-    // The next answer saves the first at once; then the header is asked again.
-    await user.keyboard("{ArrowLeft}");
-    await waitFor(() => expect(summary.textContent).not.toBe(before));
-  });
 });
 
 describe("the word stack's words left", () => {
@@ -855,7 +838,7 @@ describe("the word stack's words left", () => {
     );
     const user = userEvent.setup();
     left.length = 0;
-    await user.click(await screen.findByRole("radio", { name: "A1 · 1–500" }));
+    await user.click(await screen.findByRole("radio", { name: "A1 1 to 500" }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
     await ready();
@@ -877,9 +860,9 @@ describe("the word stack's words left", () => {
     hold = null;
     release();
     await new Promise((r) => setTimeout(r, 200));
-    // One word fewer the whole time, never back up for a moment.
-    expect(left).not.toContain(start);
-    expect(left.at(-1)).toBe(start - 1);
+    // One word fewer for each answer, never back up for a moment.
+    for (const n of left) expect(n).toBeLessThanOrEqual(start - 2);
+    expect(left.at(-1) ?? start - 2).toBe(start - 2);
   });
 
   it("does not go down and up for a word that counts as known already", async () => {
@@ -920,12 +903,17 @@ describe("the word stack's words left", () => {
       await ready();
       if (++gone > 60) throw new Error("the word is not in the pile");
     }
+    // One word fewer for each answer.
+    await waitFor(() => expect(left.at(-1)).toBe(start - gone));
+    left.length = 0;
     await user.keyboard("{ArrowRight}");
     await screen.findByText(/Marked as known/);
     await wait(50);
     view.unmount();
     await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
-    expect(new Set(left)).toEqual(new Set([start]));
+    expect(left.length).toBeGreaterThan(0);
+    for (const n of left) expect(n).toBeLessThanOrEqual(start - gone);
+    expect(left.at(-1)).toBe(start - gone - 1);
   });
 
   it("goes by the words of its own level only", async () => {

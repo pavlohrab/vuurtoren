@@ -273,7 +273,8 @@ export async function answerDays(
  * entry of its own for a word added as known.
  *
  * It lists the events that `setKnownMark` and `applyNativeMarks` in projections.ts handle. A new
- * event that sets or removes a mark goes in both places.
+ * event that sets or removes a mark goes in both places. An Undo that left the word as another
+ * device had decided (undo.ts) took no mark away and is not listed.
  */
 async function markChanges(
   driver: SqlDriver,
@@ -302,6 +303,7 @@ async function markChanges(
         AND json_extract(e.payload, '$.reason') IN ('known', 'undo')
         AND json_extract(e.payload, '$.lang') = ?1
         AND n.key IN (SELECT key FROM names)
+        AND e.id NOT IN (SELECT id FROM undos_left)
      UNION ALL
      SELECT '', at, key, 1 FROM known_marks WHERE lang = ?1 AND key IN (SELECT key FROM names)
       ORDER BY 1`,
@@ -335,6 +337,7 @@ export async function wordsMoved(
        JOIN native_notes n ON n.id = k.note_id
       WHERE e.type = 'NativeCardsChanged' AND e.created_at >= ?2 AND e.created_at < ?3
         AND json_extract(e.payload, '$.lang') = ?1 AND n.key IS NOT NULL
+        AND e.id NOT IN (SELECT id FROM undos_left)
         AND (json_type(c.value, '$.schedule') IS NOT NULL OR json_type(c.value, '$.due') IS NOT NULL)`,
     [lang, since, until],
   );

@@ -201,8 +201,8 @@ describe("Words: Check your level and From texts", () => {
     app(PAGE, {}, false);
     const row = await screen.findByRole("link", { name: /^Check your level/ });
     expect(row).toHaveTextContent("Mark the words you know already, many at once.");
-    await waitFor(() => expect(row.getAttribute("href")).toMatch(/layout=cards&level=%22\d+%22/));
-    expect(row.getAttribute("href")).toContain("/words/all?");
+    await waitFor(() => expect(row.getAttribute("href")).toMatch(/pile=level%3A\d+/));
+    expect(row.getAttribute("href")).toContain("/words/sort?");
   });
 
   it("in a column the bands and the texts are open lists", async () => {

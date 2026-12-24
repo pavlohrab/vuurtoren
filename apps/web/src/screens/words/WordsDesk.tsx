@@ -376,7 +376,7 @@ export function WordsDesk() {
           <div className="wd-grp" data-anki={anki || undefined}>
             <div className="wd-gh">
               <h2 className="wd-over">Levels</h2>
-              <Link to="/words/all" search={{ layout: "cards" }} className="wd-gh-link">
+              <Link to="/words/sort" className="wd-gh-link">
                 Check your level
               </Link>
             </div>

@@ -476,3 +476,64 @@ test("a phone: a tapped low row ends just above its card, and the list comes bac
     .poll(async () => Math.round((await row.boundingBox())!.y))
     .toBe(Math.round(before.y));
 });
+
+const SORT_ROW = /^Sort new words .+ to sort$/;
+const num = (text: string) => Number(/[\d,]+/.exec(text)![0].replace(",", ""));
+/** The card with its details, and the page's entrance over. */
+async function sortCard(page: Page) {
+  const card = page.getByRole("group", { name: /Swipe right/ });
+  await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
+  await page.waitForTimeout(600);
+  return card;
+}
+
+test("Sort new words: Words' number is the number of cards, one fewer per swipe", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(OWN_CARDS);
+  const row = page.getByRole("link", { name: SORT_ROW });
+  await expect(row).toBeVisible({ timeout: 20000 });
+  const n = num(await row.innerText());
+  await row.click();
+  await expect(page).toHaveURL(/\/words\/sort\?pile=stop/);
+  const card = await sortCard(page);
+  const count = page.locator(".word-stack-count");
+  await expect(count).toContainText(`${n.toLocaleString("en")} words to go`);
+  const box = (await card.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(count).toContainText(`${(n - 1).toLocaleString("en")} words to go`);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(count).toContainText(`${n.toLocaleString("en")} words to go`);
+});
+
+test("sideways at 915 x 412 the card and both buttons are in view", async ({ page }) => {
+  await page.setViewportSize({ width: 915, height: 412 });
+  await page.goto("/words/sort?demo&day=normal");
+  const card = await sortCard(page);
+  const at = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!;
+  const c = await at(card);
+  const keep = await at(page.getByRole("button", { name: "Keep learning" }));
+  const know = await at(page.getByRole("button", { name: "I know it" }));
+  for (const b of [c, keep, know, await at(page.locator(".word-stack-count"))])
+    expect(b.y + b.height).toBeLessThanOrEqual(412);
+  expect(c.height).toBeGreaterThan(120);
+  expect(c.width).toBeLessThanOrEqual(440);
+  expect(keep.x + keep.width).toBeLessThanOrEqual(c.x);
+  expect(know.x).toBeGreaterThanOrEqual(c.x + c.width);
+  await expect(page.getByText(/Say which words you know/)).toBeHidden();
+});
+
+test("Sort new words at 360 px and 200% text: nothing reaches past the page", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/words/sort?demo&day=normal");
+  await sortCard(page);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  const past = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(past).toBeLessThanOrEqual(0);
+});

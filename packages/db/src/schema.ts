@@ -550,6 +550,11 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        PRIMARY KEY (lang, stop)
      )`,
   ],
+  [
+    // The Undos that left a word as another device had decided. No event has this from before the
+    // table, so it needs no replay.
+    `CREATE TABLE undos_left (id TEXT PRIMARY KEY)`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -575,6 +580,7 @@ export const PROJECTION_TABLES = [
   "route_reached",
   "route_sheets",
   "known_marks",
+  "undos_left",
   "last_active",
   "talk_langs",
   "start_days",

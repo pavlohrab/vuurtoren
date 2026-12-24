@@ -715,7 +715,8 @@ for (const size of SIZES) {
       // Let the page transition end: during it the page itself takes every touch.
       await page.waitForTimeout(600);
       const box = (await card.boundingBox())!;
-      const y = box.y + box.height / 2;
+      // Under the word, clear of the play button, which takes no swipe.
+      const y = box.y + box.height * 0.8;
       const [left, right] = [box.x + box.width * 0.25, box.x + box.width * 0.85];
 
       await swipe(page, [left, y], [right, y + 6]);
@@ -757,8 +758,7 @@ for (const size of SIZES) {
       await page.getByRole("link", { name: /^Your level/ }).click();
       const chips = page.getByRole("radiogroup", { name: "Which words" });
       const level = chips.locator('[aria-checked="true"]');
-      await expect(level).toHaveText(/^(A1|A2|B1|B2) · \d+–\d+$/);
-      const name = (await level.textContent())!;
+      await expect(level).toHaveText(/^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/);
       // Met while reading has words, and the other sets stay as chips.
       for (const other of ["Met while reading", "Learning", "New"])
         await expect(chips.getByRole("radio", { name: other })).toHaveAttribute(
@@ -766,10 +766,10 @@ for (const size of SIZES) {
           "false",
         );
       await expect(
-        chips.getByRole("radio", { name: /^(A1|A2|B1|B2) · /, checked: false }),
+        chips.getByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to /, checked: false }),
       ).not.toHaveCount(0);
       // Read once, from the line's screen-reader text; the rolling digits never match it.
-      await expect(page.getByText(new RegExp(`^\\d+ words? left in ${name}$`))).toHaveCount(1);
+      await expect(page.getByText(/^[\d,]+ words? to go$/)).toHaveCount(1);
       // The chosen chip is inside its row, not cut off at the right edge.
       await expect
         .poll(async () => {
