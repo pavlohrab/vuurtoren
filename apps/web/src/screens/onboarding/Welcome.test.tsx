@@ -939,6 +939,24 @@ describe("the first visit in its new order", () => {
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
   });
 
+  it("Today never shows the level from before the answers", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const now = await base.route();
+    const old = { ...now, state: { ...now.state, place: "B2" as const } };
+    let read = 0;
+    // Read once while no level was known, and never again in this test.
+    const route = () => (read++ ? new Promise<never>(() => {}) : Promise.resolve(old));
+    const { user } = setup({ route });
+    await user.click(await screen.findByRole("button", { name: "No" }));
+    await user.click(await screen.findByRole("button", { name: LEVELS.A2 }));
+    await user.click(cont());
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    await user.click(await screen.findByRole("button", { name: LAST }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    expect(read).toBeGreaterThan(1);
+    expect(screen.queryByText("On your way to B2")).toBeNull();
+  });
+
   it("Open Today leads to Today, and the tour waits for the first text", async () => {
     const s = await visit();
     expect(localStorage.getItem("vuurtoren.tour")).toBeNull();
