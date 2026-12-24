@@ -220,17 +220,25 @@ test("on a phone the search opens with the field in focus", async (t) => {
 
 test("a clip plays on the press of Play and stops on the next", async (t) => {
   const page = await open(t, "docs/practice.html", WIDE);
-  const state = () => page.locator("video").evaluate((v) => [v.paused, v.controls]);
+  // The browser tells the page that the clip plays or stops a moment after the press.
+  const becomes = (label, paused) =>
+    page.waitForFunction(
+      ([label, paused]) => {
+        const video = document.querySelector("video");
+        const button = document.querySelector("[data-vid] button");
+        return button.textContent === label && video.paused === paused && !video.controls;
+      },
+      [label, paused],
+      { timeout: 5000 },
+    );
   await page.locator("video").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300);
-  assert.deepEqual(await state(), [true, false]);
+  await becomes("Play", true);
   const button = page.locator("[data-vid] button");
   await button.click();
-  await page.waitForFunction(() => !document.querySelector("video").paused);
-  assert.equal(await button.textContent(), "Stop");
+  await becomes("Stop", false);
   await button.click();
-  assert.equal(await button.textContent(), "Play");
-  assert.deepEqual(await state(), [true, false]);
+  await becomes("Play", true);
+  assert.equal(await page.locator("video").evaluate((v) => v.currentTime), 0);
 });
 
 test("without JavaScript the text, the chapters and the clip's own controls are there", async (t) => {
