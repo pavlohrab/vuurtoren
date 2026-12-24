@@ -4,6 +4,7 @@
  * the state live in `useReadingSession`.
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -315,7 +316,13 @@ export function useReadingSession(deps: SessionDeps) {
    * The words tapped on each page, for "Practice these words" at the end of the text: also those
    * of earlier visits, until the text ends.
    */
-  const [pageTaps, setPageTaps] = useState(() => readTapped(textId));
+  const [pageTaps, drawTaps] = useState(() => readTapped(textId));
+  /** The newest of them: a tap is drawn after its card has opened, and the next one adds to it. */
+  const newestTaps = useRef(pageTaps);
+  const setPageTaps = useCallback((taps: Map<number, string[]>) => {
+    newestTaps.current = taps;
+    drawTaps(taps);
+  }, []);
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
   const [complete, setComplete] = useState(startDone);
@@ -330,7 +337,6 @@ export function useReadingSession(deps: SessionDeps) {
     revealed,
     wpm,
     complete,
-    pageTaps,
   });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
@@ -403,7 +409,7 @@ export function useReadingSession(deps: SessionDeps) {
    * puts it back. The label "known" alone does not: a tap on a known word can mean it was forgotten.
    */
   const tapsFollow = useStableHandler((key: string, act: string) => {
-    const { pageTaps: taps } = latest.current;
+    const taps = newestTaps.current;
     if (act === "know") {
       const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
       if (pages.length) knownTaps.current.set(key, pages);
@@ -417,11 +423,14 @@ export function useReadingSession(deps: SessionDeps) {
   });
 
   /** The finish screen goes: a new reading of the text starts with no tapped words. */
-  const leaveEnd = useCallback((next: false) => {
-    setPageTaps(new Map());
-    knownTaps.current.clear();
-    setComplete(next);
-  }, []);
+  const leaveEnd = useCallback(
+    (next: false) => {
+      setPageTaps(new Map());
+      knownTaps.current.clear();
+      setComplete(next);
+    },
+    [setPageTaps],
+  );
 
   /** A new page, or the text planned again: its answers and taps start over. */
   const resetPage = useCallback(() => {
@@ -446,7 +455,8 @@ export function useReadingSession(deps: SessionDeps) {
     if (key && t && shown && !shown.has(t.i) && !blank)
       plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
     if (key && !(t && contextGloss(t).notTheCard)) {
-      setPageTaps(addTapped(textId, latest.current.pageTaps, seg, key));
+      const taps = addTapped(textId, newestTaps.current, seg, key);
+      startTransition(() => setPageTaps(taps));
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
         console.warn("Could not record the lookup:", e);
@@ -687,6 +697,8 @@ export function useReadingSession(deps: SessionDeps) {
       }
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
+      // The finish screen starts with the last tap too, also when that is not drawn yet.
+      setPageTaps(newestTaps.current);
       setComplete(true);
       forgetTapped(textId);
       knownTaps.current.clear();
