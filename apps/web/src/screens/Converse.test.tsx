@@ -241,7 +241,7 @@ describe("Earlier talks", () => {
     const ai = createMockAI(() => Promise.resolve(), { configured: true });
     await ai.startConversation({ topic: "de markt", targetWords: [] });
     setup("/talk", true, ai);
-    const heading = await screen.findByRole("heading", { name: "Earlier conversations" });
+    const heading = await screen.findByRole("heading", { name: "Your earlier talks" });
     // converse.css gives the space to .cv-past.
     expect(heading.closest("section")).toHaveClass("cv-past");
   });
