@@ -3,7 +3,6 @@ import {
   type ReactNode,
   startTransition,
   useCallback,
-  useDeferredValue,
   useEffect,
   useId,
   useLayoutEffect,
@@ -39,15 +38,6 @@ function OnGone({ then }: { then(): void }) {
 }
 
 /**
- * The card in the sheet. What changes while it rises, such as the word that has been read, is drawn
- * in small pieces between the frames.
- */
-function Content({ rising, children }: { rising: boolean; children: ReactNode }) {
-  const later = useDeferredValue(children);
-  return rising ? later : children;
-}
-
-/**
  * The word card as a sheet on a phone (element 8): it rises to its peek, where the text stays live
  * for the next word, and goes all the way up by a drag, its handle or Word details. `children` is
  * the `WordCard`, given the size the sheet last rested at: drawing it again takes longer than a
@@ -68,14 +58,11 @@ export function WordCardSheet({
   const [caught, setCaught] = useState(false);
   const [was, setWas] = useState(open);
   const [rested, setRested] = useState<SheetSize>("peek");
-  // It comes up for a word, which may be read on the way.
-  const [rising, setRising] = useState(open);
   if (open !== was) {
     setWas(open);
     if (open && !caught) {
       setSize("peek");
       setRested("peek");
-      setRising(true);
     }
     setCaught(false);
   }
@@ -88,11 +75,7 @@ export function WordCardSheet({
   const onPlace = useCallback<Follow>((place) => {
     at.current = place;
     for (const f of followers.current) f(place);
-    if (!place)
-      startTransition(() => {
-        setRested(goal.current);
-        setRising(false);
-      });
+    if (!place) startTransition(() => setRested(goal.current));
   }, []);
   const goal = useRef<SheetSize>("peek");
   const goals = useRef(new Set<() => void>());
@@ -157,9 +140,7 @@ export function WordCardSheet({
       onSizeChange={setSize}
       onPlace={onPlace}
     >
-      <CardSheetContext value={sheet}>
-        <Content rising={rising}>{card}</Content>
-      </CardSheetContext>
+      <CardSheetContext value={sheet}>{card}</CardSheetContext>
       <OnGone then={gone} />
     </Sheet>
   );

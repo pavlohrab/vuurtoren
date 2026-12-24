@@ -24,13 +24,14 @@ export function makeInert(els: Element[]): () => void {
 }
 
 /** Their places are over a scrim. */
-const OVER_SCRIM = ".k-toast-viewport";
+const OVER_SCRIM = ".k-toast-viewport, .pwa-update";
 
 /**
  * The page under a sheet that moves between a live page and a covered one. `inert` there makes the
  * browser work out the style of each word of the text again, in the middle of the movement. This
  * keeps the same without it: a screen reader finds nothing in `els`, the focus goes `back` out of
  * them, Tab is `tabFrom`'s and the scrim takes the presses. What lies over the scrim is inert.
+ * Only Ctrl+A and the browser's find still reach the covered text.
  */
 export function makeAway(els: Element[], back: () => void): () => void {
   const hidden = els.filter((el) => el.getAttribute("aria-hidden") !== "true");

@@ -800,6 +800,15 @@ describe("the drag sheet", () => {
     expect(covered(main)).toBe(false);
     expect(document.querySelector("[inert]")).toBeNull();
   });
+  it("over a live page, the line about a new version is off with the toasts", async () => {
+    await opened({ ...WITH_PEEK, live: "page" });
+    const main = document.querySelector("main")!;
+    main.insertAdjacentHTML("beforeend", '<div class="pwa-update"><button>Reload</button></div>');
+    pull(handle(), -300, 1, { up: false });
+    expect(inert(button("Reload"))).toBe(true);
+    pull(handle(), 300, 1, { up: false });
+    expect(inert(button("Reload"))).toBe(false);
+  });
   it("over a live page, what was hidden before stays hidden", async () => {
     const own = document.body.appendChild(document.createElement("div"));
     own.setAttribute("aria-hidden", "true");

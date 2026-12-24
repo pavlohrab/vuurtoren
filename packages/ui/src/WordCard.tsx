@@ -285,6 +285,10 @@ export function WordCard(p: WordCardProps) {
         if (resting() === "full") showMore();
         settleTab();
         keepFocus();
+        // The text is live again as soon as the card starts down. React has the same once it rests.
+        const word = panes()[0]?.querySelector("h2");
+        if (resting() === "peek") word?.setAttribute("aria-live", "polite");
+        else word?.removeAttribute("aria-live");
       }),
     [sheet],
   );
