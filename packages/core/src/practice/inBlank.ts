@@ -49,9 +49,11 @@ const MAY_SPLIT = /^(achter|door|mis|om|onder|over|voor|weer)\p{L}{4,}$/u;
  * noun with the same article, and no verb that splits ("wij bellen op") for one that does not.
  */
 export function fitsBlank(word: WordData, other: SameWord): boolean {
-  if (!other.pos || sortOf(other.pos) !== sortOf(word.pos)) return false;
   const [, article, name] = /^(?:(de|het)\s+)?(.*)$/i.exec(other.word)!;
   const [mine, its] = [word.lemma.toLowerCase(), name!.toLowerCase()];
+  // The list says enough: "elk" is a determiner in one source and a pronoun in another.
+  if (SMALL.get(mine)?.has(its)) return true;
+  if (!other.pos || sortOf(other.pos) !== sortOf(word.pos)) return false;
   switch (sortOf(word.pos)) {
     case "NOUN":
       return word.article !== undefined && article?.toLowerCase() === word.article;
@@ -61,7 +63,7 @@ export function fitsBlank(word: WordData, other: SameWord): boolean {
       return splits || !(ALWAYS_SPLITS.test(its) || MAY_SPLIT.test(its));
     }
     default:
-      return OPEN.has(sortOf(word.pos)) || (SMALL.get(mine)?.has(its) ?? false);
+      return OPEN.has(sortOf(word.pos));
   }
 }
 

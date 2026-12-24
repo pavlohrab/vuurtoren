@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import { checkAnswer } from "@app/core";
-import { bare, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
+import { answered, AT_9, bare, cards, closeAll, DAY, todaySetup, usedApp } from "./todayTestKit.js";
 
 afterEach(closeAll);
 
@@ -48,4 +48,49 @@ it("Write keeps a noun and a verb apart, as the starter list has them", async ()
   )!;
   expect(checkAnswer(can, "kunnen").correct).toBe(true);
   expect(checkAnswer(can, "blik").correct).toBe(false);
+});
+
+it("a noun of the learner's own counts with its article", async () => {
+  const added = cards([{ key: "epistel", id: 900, position: 1 }]);
+  if (added.type !== "NativeNotesAdded") throw new Error("no notes");
+  const note = { ...added.notes[0]!, gloss: "letter", article: "het" };
+  const kit = await todaySetup({
+    starter: LETTER,
+    events: [...usedApp(), { ...added, notes: [note] }],
+    practice: {
+      ...bare([...LETTER.map((w) => w.word), "epistel"]),
+      starter: { words: async () => LETTER, stop: async () => "A2" },
+    },
+  });
+  const letter = (await kit.services.startPractice({ keys: ["brief"], atRung: 3 })).find(
+    (e) => e.kind === "write",
+  )!;
+  expect(checkAnswer(letter, "het epistel").correct).toBe(true);
+  expect(checkAnswer(letter, "epistel").correct).toBe(true);
+  expect(checkAnswer(letter, "brief")).toEqual({ correct: true });
+});
+
+it("a blank takes the other word, also in a lesson of one kind", async () => {
+  const EACH = [
+    { rank: 1, word: "elk", pos: "determiner", gloss: "each" },
+    { rank: 2, word: "ieder", pos: "determiner", gloss: "each" },
+  ];
+  const kit = await todaySetup({
+    starter: EACH,
+    events: [...usedApp(), answered("elk", AT_9 - 3 * DAY)],
+    practice: {
+      dictionary: async (lemmas) =>
+        Object.fromEntries(
+          lemmas.map((l) => [l, [{ pos: "pron", glosses: ["each"], article: null }]]),
+        ),
+      starter: { words: async () => EACH, stop: async () => "A2" },
+    },
+  });
+  const inBlank = (await kit.services.startPractice({ kinds: ["cloze-typed"] })).find(
+    (e) => e.key === "elk",
+  )!;
+  expect(checkAnswer(inBlank, "ieder")).toEqual({
+    correct: true,
+    note: "Also right. The word here was elk.",
+  });
 });

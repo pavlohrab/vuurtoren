@@ -2081,8 +2081,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     const own = infos.flatMap((w) => {
       if (!w.gloss) return [];
       const { lemma } = splitMeaningKey(w.key);
-      const pos = sortIn(lemma);
-      return [{ word: lemma, ...(pos ? { pos } : {}), glosses: [w.gloss] }];
+      const article = w.article === "de" || w.article === "het" ? w.article : null;
+      const pos = sortIn(lemma) ?? (article ? "NOUN" : undefined);
+      return [
+        {
+          word: article && pos === "NOUN" ? `${article} ${lemma}` : lemma,
+          ...(pos ? { pos } : {}),
+          glosses: [w.gloss],
+        },
+      ];
     });
     const others = sameAnswers([...starters, ...own]);
     words.forEach((w, i) => {
@@ -2600,6 +2607,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         opts.onAISentences?.(await fillWithAI(lang, built.words, size));
       markVariety(deps.storage, lang, built.words);
       markSentences(built.words, model, practised);
+      if (kinds.some((k) => k === "write" || k === "cloze-typed"))
+        await markSameAnswers(built.words, order);
       words.push(...built.words);
       for (let i = 0; i < built.words.length && exercises.length < size; i += TRANSLATE_WORDS) {
         const next = built.words.slice(i, i + TRANSLATE_WORDS);
