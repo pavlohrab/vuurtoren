@@ -417,6 +417,54 @@ describe("a device whose words are in Anki, and that did not join in this visit"
   });
 });
 
+describe("Move them into Vuurtoren, then Continue without Anki", () => {
+  const OFF = async () => ({ connected: false, state: "not-running" }) as never;
+  const word = { key: "huis", state: "known", source: "anki", noteIds: [1] };
+  async function without(profile: LanguageProfile | null, words: object[]) {
+    const v = await visit(
+      null,
+      { place: null, last: null, devices: [] },
+      {
+        ankiStatus: OFF,
+        words: async () => words as never,
+        ...(profile === IN_ANKI ? {} : { languageProfile: async () => profile }),
+      },
+    );
+    await press(v.user, "Yes");
+    await v.user.click(await screen.findByRole("radio", { name: /Move them into Vuurtoren/ }));
+    await press(v.user, "Continue");
+    await press(v.user, "Continue without Anki");
+    await title("How much Dutch do you know?");
+    return v;
+  }
+  const FRESH: LanguageProfile = { ...IN_ANKI, sources: [] };
+
+  it("words in Anki stay there, with their decks, and the visit goes on as for them", async () => {
+    const { user, saveLanguageProfile } = await without(IN_ANKI, []);
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+    // The level is a part of that profile, and nothing else of it changes.
+    await press(user, /^I am starting/);
+    await title(READY);
+    expect(saveLanguageProfile.mock.calls.map(([p]) => p)).toEqual([
+      { ...IN_ANKI, starterFrom: 1 },
+    ]);
+  });
+
+  it("words that Vuurtoren made in Anki stay there too", async () => {
+    const { saveLanguageProfile } = await without(FRESH, [word]);
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["with nothing in Anki", FRESH, []],
+    ["with only a word known here", FRESH, [{ ...word, noteIds: [] }]],
+    ["new here", null, []],
+  ])("a person %s gets words in Vuurtoren", async (_, profile, words) => {
+    const { saveLanguageProfile } = await without(profile, words);
+    expect(saveLanguageProfile.mock.lastCall![0]).toMatchObject({ mode: "native", sources: [] });
+  });
+});
+
 it("a phone that began a new sync on the page of the other device is asked about Anki", async () => {
   vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
   const { user } = await visit(

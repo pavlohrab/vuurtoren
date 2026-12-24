@@ -182,7 +182,12 @@ export function Welcome() {
 
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
-    mutationFn: async (opts: { native?: boolean; answer?: Pick<Draft, "sources" | "noAnki"> }) => {
+    mutationFn: async (opts: {
+      native?: boolean;
+      answer?: Pick<Draft, "sources" | "noAnki">;
+      /** The step after it, else the next one in the list. */
+      to?: StepId;
+    }) => {
       if (opts.answer && !(await joined())) {
         // An answer to "Do you use Anki?" never takes the words out of Anki, however this device
         // got that profile. A computer gets the page that has the way to move them.
@@ -205,7 +210,7 @@ export function Welcome() {
       await services.saveLanguageProfile(profile);
       return "saved";
     },
-    onSuccess: async (came, { answer }) => {
+    onSuccess: async (came, { answer, to }) => {
       if (came === "ask") return setDraft({ usesAnki: true, ...answer, step: "choice" });
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
@@ -213,7 +218,8 @@ export function Welcome() {
       const connected = qc.getQueryData<{ connected: boolean }>(["onboarding", "ankiStatus"]);
       if (!native && !moving && draft.sources.length > 0 && connected?.connected && !draft.noAnki)
         void runAnkiSync(services, qc).catch(() => undefined);
-      next();
+      if (to) go(to);
+      else next();
     },
   });
 
@@ -348,16 +354,29 @@ export function Welcome() {
     setDraft({ usesAnki: false, sources: [], noAnki: false });
     save.mutate({ native: true });
   };
-  const withoutAnki = () => {
-    // Moving needs Anki; without it Vuurtoren starts fresh with its own cards.
-    if (draft.move) {
-      setDraft({ usesAnki: false, sources: [], noAnki: false });
-      save.mutate({ native: true });
-    } else {
-      setDraft({ noAnki: true, sources: [] });
-      go("decks");
-    }
-  };
+  const withoutAnki = useMutation({
+    mutationFn: async () => {
+      const profile = draft.move ? await services.languageProfile() : null;
+      if (!profile || profileMode(profile) !== "connected") return null;
+      // Decks were chosen, or Vuurtoren made cards there: words that would be left behind.
+      const inAnki =
+        profile.sources.length > 0 || (await services.words()).some((w) => w.noteIds.length > 0);
+      return inAnki ? profile : null;
+    },
+    onSuccess: (kept) => {
+      if (kept) {
+        // Nothing was moved, so the words stay where they are, as after Keep using Anki.
+        const { sources } = kept;
+        setDraft({ move: false, sources, decksInit: true, profile: kept, step: "level" });
+      } else if (draft.move) {
+        // Moving needs Anki; without it Vuurtoren starts fresh with its own cards.
+        setDraft({ usesAnki: false, sources: [], noAnki: false });
+        save.mutate({ native: true, to: "level" });
+      } else {
+        setDraft({ noAnki: true, sources: [], step: "decks" });
+      }
+    },
+  });
   // Pre-tick the suggestions once; later visits keep the learner's choice.
   const tickSuggested = (rows: readonly { suggested: boolean; source: ProfileSource }[]) =>
     setDraftState((d) => {
@@ -471,7 +490,7 @@ export function Welcome() {
                   setDraft({ noAnki: false });
                   next();
                 }}
-                onWithout={withoutAnki}
+                onWithout={() => withoutAnki.isPending || withoutAnki.mutate()}
               />
             ) : draft.step === "decks" ? (
               <Decks {...step} onFound={tickSuggested} onContinue={leaveDecks} />
