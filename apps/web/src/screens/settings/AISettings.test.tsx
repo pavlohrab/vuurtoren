@@ -8,7 +8,7 @@ import { createMockAI } from "../../services/mockAI.js";
 import type { AppServices } from "../../services/types.js";
 
 /** Settings → AI settings with `provider` chosen and no key saved. */
-async function setup(provider: "custom" | "ollama" | "lmstudio") {
+async function setup(provider: "custom" | "ollama" | "lmstudio" | "openai") {
   const ai = createMockAI(() => Promise.resolve(), { configured: false });
   const base: AppServices = { ...createMockServices({ latencyMs: 0 }), ...ai };
   await base.saveAISettings({ provider, baseUrl: "http://nas:8000/v1", model: "m" });
@@ -55,5 +55,32 @@ describe("Settings → AI settings: the API key field", () => {
     await user.type(screen.getByLabelText("API key"), "sk-own");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(services.saveAIKey).toHaveBeenCalledWith("sk-own", "lange zin"));
+  });
+});
+
+describe("Settings → AI settings: the model list and the month", () => {
+  it("is walked with the arrows, Enter picks and Escape closes", async () => {
+    const { user } = await setup("openai");
+    const box = screen.getByRole("combobox", { name: "Model" });
+    await user.clear(box);
+    await user.click(box);
+    await screen.findByRole("listbox", { name: "Models" });
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
+    const options = screen.getAllByRole("option");
+    expect(box).toHaveAttribute("aria-activedescendant", options[1]!.id);
+    const second = options[1]!.querySelector(".model-picker-id")!.textContent;
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue(second);
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("says what this month was", async () => {
+    await setup("custom");
+    expect(await screen.findByText(/This month on this device: 3 requests/)).toHaveTextContent(
+      "This month on this device: 3 requests, about 4,200 tokens in and 300 out.",
+    );
   });
 });
