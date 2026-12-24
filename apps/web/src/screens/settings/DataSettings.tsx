@@ -65,8 +65,7 @@ export function DataSettings() {
     setPending(null);
   };
 
-  const device =
-    data.mode === "desktop" ? "computer" : data.mode === "phone" ? "phone" : "browser";
+  const device = data.mode === "desktop" ? "computer" : data.mode === "phone" ? "phone" : "browser";
   const place = status.data?.place;
   const sync: RestoreSync = !place ? "none" : place.code ? "code" : "keeps";
   return (
@@ -141,9 +140,7 @@ export function DataSettings() {
         alert
         title="Replace your data with this backup?"
         description={
-          pending && status.data
-            ? restoreText({ made: madeOn(pending), device, sync })
-            : ""
+          pending && status.data ? restoreText({ made: madeOn(pending), device, sync }) : ""
         }
         look="0.5"
       >

@@ -6,6 +6,7 @@
  * the desktop app.
  */
 import { useAppInfo } from "../../shell/AppInfo.js";
+import { Fold } from "./Fold.js";
 import { CopyBlock } from "./shared.js";
 
 const EXAMPLE_PROMPTS = [
@@ -34,43 +35,45 @@ export function ClaudeCodeSettings() {
   const dbPath = data?.mode === "desktop" ? data.file?.path : undefined;
 
   return (
-    <section className="stack" aria-label="Use with Claude">
-      <h3 style={{ margin: 0 }}>Use with Claude</h3>
-      <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-        Without an API key, Claude Code and Claude Desktop can use Vuurtoren with your Claude
-        subscription. Claude then reads your known words, words to learn, courses and grammar pages,
-        saves the stories it writes to Your texts and suggests words, which you confirm under Words.
-      </p>
-      {dbPath ? (
-        <>
-          <p style={{ margin: 0 }}>
-            Build the Vuurtoren MCP server once (
-            <a href={INSTALL_URL} target="_blank" rel="noreferrer">
-              how
-            </a>
-            ), put its path in place of <code>{MCP_SCRIPT}</code>, then add it to Claude. It opens
-            this app&apos;s data file on this computer.
-          </p>
-          <CopyBlock label="Claude Code: run in a terminal" text={claudeCodeCommand(dbPath)} />
-          <CopyBlock
-            label="Claude Desktop: claude_desktop_config.json"
-            text={claudeDesktopConfig(dbPath)}
-          />
-        </>
-      ) : (
-        <p className="k-hint" style={{ margin: 0 }}>
-          This needs the Vuurtoren desktop app. Install it, sync it with this browser, and set this
-          up there.
+    <Fold id="claude" label="Use with Claude on your computer">
+      <section className="stack" aria-label="Use with Claude">
+        <p className="k-setting-line">
+          Without an API key, Claude Code and Claude Desktop can use Vuurtoren with your Claude
+          subscription. Claude then reads your known words, words to learn, courses and grammar
+          pages, saves the stories it writes to Your texts and suggests words, which you confirm
+          under Words.
         </p>
-      )}
-      <div className="stack" style={{ gap: 4 }}>
-        <strong>Then ask Claude, for example:</strong>
-        <ul style={{ margin: 0 }}>
-          {EXAMPLE_PROMPTS.map((p) => (
-            <li key={p}>“{p}”</li>
-          ))}
-        </ul>
-      </div>
-    </section>
+        {dbPath ? (
+          <>
+            <p style={{ margin: 0 }}>
+              Build the Vuurtoren MCP server once (
+              <a href={INSTALL_URL} target="_blank" rel="noreferrer">
+                how
+              </a>
+              ), put its path in place of <code>{MCP_SCRIPT}</code>, then add it to Claude. It opens
+              this app&apos;s data file on this computer.
+            </p>
+            <CopyBlock label="Claude Code: run in a terminal" text={claudeCodeCommand(dbPath)} />
+            <CopyBlock
+              label="Claude Desktop: claude_desktop_config.json"
+              text={claudeDesktopConfig(dbPath)}
+            />
+          </>
+        ) : (
+          <p className="k-setting-line">
+            This needs the Vuurtoren desktop app. Install it, sync it with this browser, and set
+            this up there.
+          </p>
+        )}
+        <div className="stack" style={{ gap: 4 }}>
+          <strong>Then ask Claude, for example:</strong>
+          <ul style={{ margin: 0 }}>
+            {EXAMPLE_PROMPTS.map((p) => (
+              <li key={p}>“{p}”</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </Fold>
   );
 }

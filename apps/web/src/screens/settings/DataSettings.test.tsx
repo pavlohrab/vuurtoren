@@ -12,11 +12,7 @@ import { DataSettings } from "./DataSettings.js";
 
 type Mode = DataControls["mode"];
 
-function setup(
-  mode: Mode,
-  more: Partial<DataControls> = {},
-  place: SyncStatus["place"] = null,
-) {
+function setup(mode: Mode, more: Partial<DataControls> = {}, place: SyncStatus["place"] = null) {
   const admin = {
     info: vi.fn(async () => ({ sizeBytes: 2_500_000, eventCount: 1234, deviceId: "d1" })),
     exportBackup: vi.fn(async () => new Uint8Array()),

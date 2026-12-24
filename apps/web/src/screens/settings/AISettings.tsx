@@ -1,10 +1,11 @@
-import { ChevronRight, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
 import { Button, Input, Select, Spinner } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { AISettings as AISettingsData } from "../../services/aiTypes.js";
+import { Fold } from "./Fold.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { SavedNote } from "./SavedNote.js";
 import { useAutosave } from "./useAutosave.js";
@@ -82,10 +83,16 @@ export function AISettings() {
 
   // The test result names what it tested and goes when that changes.
   const testedNow = test.isSuccess && testedFor === `${form.provider}|${form.model}` && !key.trim();
+  // Anthropic's note is about the key, so it stands with the key.
+  const noteAtKey = takesKey && preset.id === "anthropic";
+  const calls = usage.data?.calls ?? 0;
   return (
     <section className="stack" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
-      <div style={{ maxWidth: 320 }}>
+      <p className="k-setting-line">
+        Stories, Talk and easier pages use your own AI key. Reading and practice work without it.
+      </p>
+      <div style={{ maxWidth: 420 }}>
         <Select
           label="Provider"
           value={form.provider}
@@ -93,9 +100,7 @@ export function AISettings() {
           onValueChange={pickProvider}
         />
       </div>
-      <p className="k-hint" style={{ margin: 0 }}>
-        {preset.note}
-      </p>
+      {noteAtKey ? null : <p className="k-setting-line">{preset.note}</p>}
       {takesKey ? (
         <Input
           label="API key"
@@ -103,7 +108,7 @@ export function AISettings() {
           autoComplete="off"
           value={key}
           placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-          hint="The key stays on this device."
+          hint={`The key stays on this device.${noteAtKey ? ` ${preset.note}` : ""}`}
           onChange={(e) => setKey(e.target.value)}
         />
       ) : null}
@@ -125,6 +130,13 @@ export function AISettings() {
           {errorText(unlock.error)}
         </span>
       ) : null}
+      <ModelPicker
+        provider={form.provider}
+        baseUrl={form.baseUrl}
+        value={form.model}
+        keyDraft={key}
+        onChange={(model) => set({ model })}
+      />
       <div className="row">
         {key.trim() ? (
           <Button variant="primary" onClick={() => saveKey.mutate()} disabled={saveKey.isPending}>
@@ -141,6 +153,11 @@ export function AISettings() {
           {test.isPending ? <Spinner label="Testing" /> : null}
           Test connection
         </Button>
+        {st?.keySaved ? (
+          <Button variant="ghost" onClick={() => clear.mutate()}>
+            Remove the key from this device
+          </Button>
+        ) : null}
       </div>
       {saveKey.isSuccess && !saveKey.isPending && !test.isSuccess ? (
         <p role="status" className="ok-note">
@@ -157,23 +174,21 @@ export function AISettings() {
           {errorText(test.error ?? saveKey.error)}
         </p>
       ) : null}
-      <ModelPicker
-        provider={form.provider}
-        baseUrl={form.baseUrl}
-        value={form.model}
-        keyDraft={key}
-        onChange={(model) => set({ model })}
-      />
+      {usage.data ? (
+        <p className="k-setting-line">
+          This month on this device: {calls.toLocaleString("en")}{" "}
+          {calls === 1 ? "request" : "requests"}, about{" "}
+          {usage.data.inputTokens.toLocaleString("en")} tokens in and{" "}
+          {usage.data.outputTokens.toLocaleString("en")} out.
+        </p>
+      ) : null}
       {/* The rarely changed ones fold away. */}
-      <details className="k-disclosure">
-        <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          Advanced
-          <span className="k-disclosure-hint">
-            Provider address, key passphrase, spending reminder
-          </span>
-        </summary>
-        <div className="k-disclosure-body stack">
+      <Fold
+        id="advanced"
+        label="Advanced"
+        hint="Provider address, key passphrase, spending reminder"
+      >
+        <div className="stack settings-stack">
           <Input
             label="Address"
             value={form.baseUrl}
@@ -196,22 +211,7 @@ export function AISettings() {
             onChange={(e) => set({ budgetNote: e.target.value })}
           />
         </div>
-      </details>
-      {usage.data ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          This month on this device: {usage.data.calls} requests, about{" "}
-          {usage.data.inputTokens.toLocaleString("en")} tokens in and{" "}
-          {usage.data.outputTokens.toLocaleString("en")} out.
-        </p>
-      ) : null}
-      {/* Apart at the bottom, so it isn't pressed by mistake next to Test. */}
-      {st?.keySaved ? (
-        <div className="ai-remove">
-          <Button variant="ghost" onClick={() => clear.mutate()}>
-            Remove key from this device
-          </Button>
-        </div>
-      ) : null}
+      </Fold>
     </section>
   );
 }

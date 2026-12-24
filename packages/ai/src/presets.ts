@@ -17,7 +17,7 @@ export interface ProviderPreset {
 export const PRESETS: readonly ProviderPreset[] = [
   {
     id: "anthropic",
-    label: "Anthropic (Claude)",
+    label: "Anthropic",
     baseUrl: "https://api.anthropic.com",
     defaultModel: "claude-sonnet-5-5",
     needsKey: true,

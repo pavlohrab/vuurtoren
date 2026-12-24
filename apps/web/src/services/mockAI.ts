@@ -178,7 +178,7 @@ export function createMockAI(
         keySaved,
         encrypted,
         needsKey: true,
-        label: "Anthropic (Claude)",
+        label: "Anthropic",
       };
     },
     async carefulStatus() {

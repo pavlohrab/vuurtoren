@@ -8,7 +8,7 @@ import { createMockAI } from "../../services/mockAI.js";
 import type { AppServices } from "../../services/types.js";
 
 /** Settings → AI settings with `provider` chosen and no key saved. */
-async function setup(provider: "custom" | "ollama" | "lmstudio" | "openai") {
+async function setup(provider: "custom" | "ollama" | "lmstudio" | "openai" | "anthropic") {
   const ai = createMockAI(() => Promise.resolve(), { configured: false });
   const base: AppServices = { ...createMockServices({ latencyMs: 0 }), ...ai };
   await base.saveAISettings({ provider, baseUrl: "http://nas:8000/v1", model: "m" });
@@ -82,5 +82,38 @@ describe("Settings → AI settings: the model list and the month", () => {
     expect(await screen.findByText(/This month on this device: 3 requests/)).toHaveTextContent(
       "This month on this device: 3 requests, about 4,200 tokens in and 300 out.",
     );
+  });
+});
+
+describe("Settings → AI settings: the new look", () => {
+  it("says what the key is for, and puts Anthropic's note under the key", async () => {
+    await setup("anthropic");
+    expect(
+      screen.getByText(
+        "Stories, Talk and easier pages use your own AI key. Reading and practice work without it.",
+      ),
+    ).toBeInTheDocument();
+    const hint = screen.getByText(
+      "The key stays on this device. Anthropic needs an API key from console.anthropic.com. A claude.ai login does not work here.",
+    );
+    expect(hint.closest(".k-field")).toContainElement(screen.getByLabelText(/^API key/));
+    expect(screen.getAllByText(/console\.anthropic\.com/)).toHaveLength(1);
+  });
+
+  it("removes a saved key with its button", async () => {
+    const { services, user } = await setup("custom");
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Remove the key from this device" }),
+    );
+    await waitFor(async () => expect((await services.aiStatus()).keySaved).toBe(false));
+  });
+
+  it("has Use with Claude folded away", async () => {
+    await setup("custom");
+    const fold = screen.getByText("Use with Claude on your computer").closest("details")!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold).toHaveTextContent("Without an API key");
   });
 });
