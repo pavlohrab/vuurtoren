@@ -562,6 +562,14 @@ describe("relabelKey", () => {
     expect(next.clozes).toEqual([3]);
   });
 
+  it("leaves a name as it is, which has no color in any state", () => {
+    const names = {
+      ...plan,
+      tokens: [{ i: 0, label: "ignored" as const, key: "Moos", pKnown: 1 }],
+    };
+    expect(relabelKey(names, "Moos", "learning").tokens).toEqual(names.tokens);
+  });
+
   it("returns the same plan when the word is not on the page", () => {
     expect(relabelKey(plan, "koe", "known")).toBe(plan);
   });
