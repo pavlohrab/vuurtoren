@@ -1,0 +1,58 @@
+import { PageHead, Spinner } from "@app/ui";
+import { savedBefore } from "../../../format.js";
+import { mergedText } from "../../../importText.js";
+import type { ImportSummary } from "../../../services/nativeTypes.js";
+import { StepForm } from "./StepForm.js";
+
+/** The decks move in. A move that did not finish left everything as it was. */
+export function Moving({
+  pending,
+  progress,
+  done,
+  error,
+  onPress,
+}: {
+  pending: boolean;
+  progress: string | null;
+  done: ImportSummary | undefined;
+  error: Error | null;
+  onPress: () => void;
+}) {
+  return (
+    <StepForm
+      label={done ? "Continue" : error ? "Try again" : "Import"}
+      disabled={pending}
+      onSubmit={onPress}
+    >
+      <PageHead title="Importing your decks" />
+      {pending ? (
+        <>
+          <p role="status">
+            <Spinner label="Importing" /> Vuurtoren is saving your cards. This can take a minute.
+          </p>
+          {progress ? (
+            <p className="k-hint" role="status">
+              {progress}
+            </p>
+          ) : null}
+        </>
+      ) : done ? (
+        <p role="status">
+          Imported {done.cards} cards from {done.notes} notes, with {done.reviews} past reviews.
+          Your reviews now happen in Vuurtoren.{" "}
+          {done.merged
+            ? mergedText(done.merged, done.backup ?? null)
+            : done.backup
+              ? savedBefore(done.backup)
+              : ""}
+        </p>
+      ) : error ? (
+        <p role="alert" className="error-text">
+          The import did not finish. {error.message || "Try again."}
+        </p>
+      ) : (
+        <p>This can take a minute.</p>
+      )}
+    </StepForm>
+  );
+}

@@ -13,36 +13,18 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  type CSSProperties,
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { type LanguageProfile, defaultProfile, profileMode, rootDeck } from "@app/core";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
-import { Button, LogoMark, Spinner } from "@app/ui";
-import { savedBefore } from "../../format.js";
+import { LogoMark } from "@app/ui";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
-import type { AnkiStatus } from "../../services/types.js";
-import { AnkiConnectionHelp } from "../settings/AnkiSettings.js";
-import { ConnectYourServer } from "../settings/devices/Connect.js";
-import { ImportPackage } from "../settings/cards/DeckFiles.js";
-import { useAnkiConversion, useConvert } from "../settings/ConvertAnki.js";
 import { useLevelProgress } from "../words/WordsRoom.js";
-import { DictionaryPack } from "../settings/DictionaryPack.js";
-import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
-import { packPlace } from "../../dictionary/device.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
 import { startTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
-import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
 import "./onboarding.css";
 import { type Draft, type StepProps, readDraft, writeDraft } from "./unfinished.js";
 import {
@@ -54,7 +36,20 @@ import {
   stepNumber,
   visitSteps,
 } from "./order.js";
-import { type LevelEstimate, LevelResult, TryPractice } from "./FirstSteps.js";
+import type { LevelEstimate } from "./FirstSteps.js";
+import { Choice } from "./steps/Choice.js";
+import { ConnectAnki } from "./steps/ConnectAnki.js";
+import { Convert } from "./steps/Convert.js";
+import { DeckFile } from "./steps/DeckFile.js";
+import { Decks } from "./steps/Decks.js";
+import { Destinations } from "./steps/Destinations.js";
+import { Known } from "./steps/Known.js";
+import { Language } from "./steps/Language.js";
+import { Moving } from "./steps/Moving.js";
+import { Phone } from "./steps/Phone.js";
+import { Placement } from "./steps/Placement.js";
+import { Practise } from "./steps/Practise.js";
+import { Server } from "./steps/Server.js";
 import { CommonWords } from "./steps/CommonWords.js";
 import { Join } from "./steps/Join.js";
 import { Level } from "./steps/Level.js";
@@ -88,8 +83,6 @@ const PART: Record<StepId, number> = {
   practise: 2,
   ready: 2,
 };
-/** The steps in files of their own. The others are a form with one button at its end. */
-const OWN: readonly StepId[] = ["uses", "join", "level", "minutes", "starter", "ready"];
 /** What a device that joined has answered elsewhere. */
 const ANSWERED: readonly StepId[] = ["level", "minutes", "starter"];
 
@@ -104,9 +97,6 @@ export function Welcome() {
       writeDraft(next);
       return next;
     });
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [draft.step]);
-
   const startFresh = draft.sources.length === 0;
   const sync = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
   const [phone] = useState(() => currentDevice().kind === "android");
@@ -160,8 +150,6 @@ export function Welcome() {
   )
     setDraft({ step: nextStep(draft.step, facts) });
 
-  const [server, setServer] = useState<"none" | "paired" | "on">("none");
-  const onServerState = useCallback((s: "none" | "paired" | "on") => setServer(s), []);
   const finish = () => writeDraft(null);
   // The deck file is in, or not: what it brought says which pages follow.
   const [leaving, setLeaving] = useState(false);
@@ -173,46 +161,6 @@ export function Welcome() {
       setLeaving(false);
     }
   };
-
-  // ---- Anki
-  const status = useQuery({
-    queryKey: ["onboarding", "ankiStatus"],
-    queryFn: () => services.ankiStatus(),
-    enabled: draft.step === "anki" || draft.step === "decks",
-  });
-  const [denied, setDenied] = useState(false);
-  const connect = useMutation({
-    mutationFn: () => services.connectAnki(),
-    onSuccess: (r) => {
-      setDenied(r.denied);
-      qc.setQueryData(["onboarding", "ankiStatus"], r.status);
-    },
-  });
-  const connected = status.data?.connected === true;
-
-  // ---- Decks
-  const decks = useQuery({
-    queryKey: ["onboarding", "suggestDecks"],
-    queryFn: async () => {
-      const found = await services.suggestDecks();
-      // Pre-tick the suggestions once; later visits keep the learner's choice.
-      setDraftState((d) => {
-        if (d.decksInit) return d;
-        const next = {
-          ...d,
-          decksInit: true,
-          sources: deckRows(found, [])
-            .filter((r) => r.suggested)
-            .map((r) => r.source),
-        };
-        writeDraft(next);
-        return next;
-      });
-      return found;
-    },
-    enabled: draft.step === "decks" && connected && !draft.noAnki,
-    staleTime: Infinity,
-  });
 
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
@@ -236,7 +184,8 @@ export function Welcome() {
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
       // Read the confirmed decks in the background while the learner finishes the welcome steps.
-      if (!native && !moving && draft.sources.length > 0 && connected && !draft.noAnki)
+      const connected = qc.getQueryData<{ connected: boolean }>(["onboarding", "ankiStatus"]);
+      if (!native && !moving && draft.sources.length > 0 && connected?.connected && !draft.noAnki)
         void runAnkiSync(services, qc).catch(() => undefined);
       next();
     },
@@ -311,8 +260,6 @@ export function Welcome() {
 
   const levels = useLevelProgress(draft.step === "known");
   // ---- An Anki user: convert the words, then what the reviews say they know.
-  const conversion = useAnkiConversion(draft.step === "convert");
-  const { run: convert, progress: converting } = useConvert(false);
   // Nothing to convert, or no reviews: those pages are left out.
   const afterAnkiImport = async () => {
     const [c, l] = await Promise.all([
@@ -364,22 +311,38 @@ export function Welcome() {
       },
     });
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (draft.step === "apkg") {
-      if (!leaving) void leaveDeckFile();
-    } else if (draft.step === "decks" && bringNoDecks) {
-      // Nothing to bring in: Vuurtoren's own cards, with the same steps as no Anki.
+  const pressMove = () => {
+    if (move.isSuccess) void afterAnkiImport();
+    else if (!move.isPending) move.mutate();
+  };
+  const leaveDecks = () => {
+    if (!bringNoDecks) return next();
+    // Nothing to bring in: Vuurtoren's own cards, with the same steps as no Anki.
+    setDraft({ usesAnki: false, sources: [], noAnki: false });
+    save.mutate({ native: true });
+  };
+  const withoutAnki = () => {
+    // Moving needs Anki; without it Vuurtoren starts fresh with its own cards.
+    if (draft.move) {
       setDraft({ usesAnki: false, sources: [], noAnki: false });
       save.mutate({ native: true });
-    } else if (draft.step === "destinations") save.mutate({});
-    else if (draft.step === "moving") {
-      if (move.isSuccess) void afterAnkiImport();
-      else if (!move.isPending) move.mutate();
-    } else if (draft.step === "placement") placement.mutate();
-    else if (draft.step === "phone") leavePhone.mutate();
-    else if (!["practise", "convert"].includes(draft.step)) next();
+    } else {
+      setDraft({ noAnki: true, sources: [] });
+      go("decks");
+    }
   };
+  // Pre-tick the suggestions once; later visits keep the learner's choice.
+  const tickSuggested = (rows: readonly { suggested: boolean; source: ProfileSource }[]) =>
+    setDraftState((d) => {
+      if (d.decksInit) return d;
+      const next = {
+        ...d,
+        decksInit: true,
+        sources: rows.filter((r) => r.suggested).map((r) => r.source),
+      };
+      writeDraft(next);
+      return next;
+    });
   const answerAnki = (usesAnki: boolean) => {
     if (usesAnki && !phone) return setDraft({ usesAnki, otherDevice: false, step: "choice" });
     // Vuurtoren's cards, saved now with the default decks. A phone brings its Anki decks in as a
@@ -404,8 +367,6 @@ export function Welcome() {
   };
   useBackClose(showBack, stepBack);
 
-  const errorOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Try again.");
-  const root = rootDeck(draft.lang);
   const step: StepProps = { draft, set: setDraft, next, back: stepBack };
 
   return (
@@ -451,435 +412,92 @@ export function Welcome() {
             </li>
           ))}
         </ol>
-        {OWN.includes(draft.step) ? (
-          <section className="ob-step" key={draft.step}>
-            {draft.step === "uses" ? (
-              <>
-                <Uses
-                  busy={save.isPending}
-                  onAnswer={answerAnki}
-                  onOtherDevice={() => setDraft({ otherDevice: true, step: "join" })}
-                />
-                <NotSaved error={save.error} />
-              </>
-            ) : draft.step === "join" ? (
-              <Join {...step} joined={!!place} />
-            ) : draft.step === "level" ? (
-              <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
-            ) : draft.step === "minutes" ? (
-              <MinutesStep {...step} />
-            ) : draft.step === "starter" ? (
-              <CommonWords
-                {...step}
-                adding={starter.isPending}
-                progress={added}
-                error={starter.error}
-                onAdd={() => starter.mutate()}
+        <section className="ob-step" key={draft.step}>
+          {draft.step === "uses" ? (
+            <>
+              <Uses
+                busy={save.isPending}
+                onAnswer={answerAnki}
+                onOtherDevice={() => setDraft({ otherDevice: true, step: "join" })}
               />
-            ) : (
-              <Ready
-                today={joinedData ? null : draft.words ? "lesson" : "story"}
-                asksRecordings={phone && !joinedData}
-                busy={openToday.isPending}
-                error={openToday.error}
-                onToday={() => leave("/")}
-                onAddText={() => leave("/import")}
-                onPractice={() => go("practise")}
-              />
-            )}
-          </section>
-        ) : draft.step === "server" ? (
-          <section aria-labelledby="ob-server-h">
-            <h1 id="ob-server-h" ref={heading} tabIndex={-1}>
-              Connect your phone
-            </h1>
-            <p className="ob-lede">Your phone needs a computer or a server to read new texts.</p>
-            <ConnectYourServer onState={onServerState} />
-            <div className="ob-nav">
-              <span className="ob-nav-spacer" />
-              <Button variant={server === "on" ? "primary" : "secondary"} onClick={next}>
-                {server === "on" ? "Continue" : "Not now"}
-              </Button>
-            </div>
-          </section>
-        ) : (
-          <form onSubmit={submit}>
-            {draft.step === "language" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Welcome to Vuurtoren
-                </h1>
-                <p className="ob-lede">
-                  A few questions first. You can change everything later in Settings.
-                </p>
-                <LanguageChoice value={draft.lang} onChange={(lang) => setDraft({ lang })} />
-              </>
-            ) : null}
-
-            {draft.step === "choice" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Your Anki cards
-                </h1>
-
-                <fieldset className="ob-choices">
-                  <legend className="k-sr">Who schedules your reviews</legend>
-                  <Choice
-                    name="move"
-                    checked={draft.move}
-                    onChange={() => setDraft({ move: true })}
-                    title="Move them into Vuurtoren"
-                    sub="Your decks and their review history are copied once. Anki stays as it is."
-                  />
-                  <Choice
-                    name="move"
-                    checked={!draft.move}
-                    onChange={() => setDraft({ move: false })}
-                    title="Keep using Anki"
-                    sub="You review in Anki. Keep it open to send it new words."
-                  />
-                </fieldset>
-              </>
-            ) : null}
-
-            {draft.step === "moving" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Importing your decks
-                </h1>
-
-                {move.isPending ? (
-                  <p role="status">
-                    <Spinner label="Importing" /> {moveMsg ?? "Starting"}
-                  </p>
-                ) : move.isSuccess ? (
-                  <p role="status">
-                    Imported {move.data.cards} cards from {move.data.notes} notes, with{" "}
-                    {move.data.reviews} past reviews. Your reviews now happen in Vuurtoren.
-                    {move.data.backup ? ` ${savedBefore(move.data.backup)}` : ""}
-                  </p>
-                ) : move.isError ? (
-                  <p role="alert" className="error-text">
-                    The import did not finish. {errorOf(move.error)}
-                  </p>
-                ) : (
-                  <p>This can take a minute.</p>
-                )}
-              </>
-            ) : null}
-
-            {draft.step === "anki" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Connect Anki
-                </h1>
-                <p className="ob-lede">
-                  Vuurtoren reads your decks through AnkiConnect while Anki is open.
-                </p>
-                <AnkiStep
-                  status={status.data}
-                  checking={status.isFetching}
-                  denied={denied}
-                  connecting={connect.isPending}
-                  onConnect={() => connect.mutate()}
-                  onCheck={() => void status.refetch()}
-                />
-              </>
-            ) : null}
-
-            {draft.step === "decks" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Decks Vuurtoren reads
-                </h1>
-                <p className="ob-lede">Tick the decks with your Dutch words.</p>
-                {draft.noAnki || !connected ? (
-                  <p className="ob-note">
-                    Without Anki, Vuurtoren starts fresh. You can connect Anki later in Settings.
-                  </p>
-                ) : decks.isPending ? (
-                  <p role="status">
-                    <Spinner label="Looking at your decks" /> Looking at your decks…
-                  </p>
-                ) : decks.isError ? (
-                  <div className="stack" style={{ gap: 8 }}>
-                    <p role="alert" className="error-text" style={{ margin: 0 }}>
-                      Could not look at your decks. {errorOf(decks.error)}
-                    </p>
-                    <div className="row">
-                      <Button onClick={() => void decks.refetch()}>Try again</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="stack" style={{ gap: 12 }}>
-                    {decks.data.length ? (
-                      <DeckChecklist
-                        rows={deckRows(decks.data, draft.sources)}
-                        chosen={draft.sources}
-                        onChange={(sources) => setDraft({ sources })}
-                      />
-                    ) : (
-                      <p className="ob-note">No Dutch vocabulary decks found in your collection.</p>
-                    )}
-                    <label className="ob-check">
-                      <input
-                        type="checkbox"
-                        checked={startFresh}
-                        onChange={(e) =>
-                          setDraft({
-                            sources: e.target.checked
-                              ? []
-                              : deckRows(decks.data, [])
-                                  .filter((r) => r.suggested)
-                                  .map((r) => r.source),
-                          })
-                        }
-                      />
-                      <span>
-                        Start fresh
-                        <span className="ob-choice-sub">
-                          Vuurtoren creates {root} and fills it with the words you add while
-                          reading.
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                )}
-              </>
-            ) : null}
-
-            {draft.step === "apkg" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Your Anki cards
-                </h1>
-                <p className="ob-lede">
-                  In Anki, choose File → Export → Anki Deck Package (.apkg), with scheduling
-                  information, and choose that file here.
-                </p>
-                <ImportPackage />
-                <p className="ob-note">
-                  You can also import it later in Settings → Cards and new words.
-                </p>
-              </>
-            ) : null}
-
-            {draft.step === "destinations" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Where new words go
-                </h1>
-                <DestinationFields
-                  compact
-                  profile={{ ...draft.profile, lang: draft.lang }}
-                  onChange={(profile) => setDraft({ profile })}
-                />
-                {save.isError ? (
-                  <p role="alert" className="error-text">
-                    Could not save your choices. {errorOf(save.error)}
-                  </p>
-                ) : null}
-              </>
-            ) : null}
-
-            {draft.step === "placement" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Words you already know
-                </h1>
-                <p className="ob-lede">Tick the words you know. No cards are made for them.</p>
-                {bands.data ? (
-                  <div className="ob-bands">
-                    {bands.data.map((b) => (
-                      <section key={b.label} className="ob-band" aria-label={b.label}>
-                        <h2>{b.label}</h2>
-                        <div className="ob-words">
-                          {b.words.map((w) => (
-                            <label key={w.key} className="ob-word">
-                              <input
-                                type="checkbox"
-                                checked={known.has(w.key)}
-                                onChange={(e) =>
-                                  setKnown((s) => {
-                                    const n = new Set(s);
-                                    if (e.target.checked) n.add(w.key);
-                                    else n.delete(w.key);
-                                    return n;
-                                  })
-                                }
-                              />
-                              <span lang={draft.lang}>{w.word}</span>
-                              <span className="ob-word-gloss">{w.gloss}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </section>
-                    ))}
-                  </div>
-                ) : (
-                  <Spinner label="Loading words" />
-                )}
-              </>
-            ) : null}
-
-            {draft.step === "phone" ? (
-              <>
-                {/* No words are added: only the dictionary and the recordings are offered. */}
-                <h1 ref={heading} tabIndex={-1} className="k-sr">
-                  Dictionary {packPlace()}
-                </h1>
-                <DictionaryPack autoStart onlyProblems />
-                {/* Nothing else may be left here: Not now goes on. */}
-                <RecordingsPack
-                  ask
-                  onNotNow={() => void (leavePhone.isPending || leavePhone.mutate())}
-                />
-              </>
-            ) : null}
-
-            {draft.step === "convert" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Make your Anki words Vuurtoren words?
-                </h1>
-                {conversion.data ? (
-                  <>
-                    <p className="ob-lede">
-                      {conversion.data.words.toLocaleString("en")} of your notes are Dutch words
-                      Vuurtoren knows.
-                    </p>
-                    <ul className="ob-result-list">
-                      <li>Your reviews stay.</li>
-                      <li>
-                        Each card gets Vuurtoren&rsquo;s meaning, example sentence and recordings.
-                      </li>
-                      <li>Pictures stay.</li>
-                    </ul>
-                    <div className="ob-first-actions">
-                      <Button
-                        variant="primary"
-                        disabled={convert.isPending}
-                        onClick={() =>
-                          convert.mutate(undefined, { onSuccess: () => leaveConvert(true) })
-                        }
-                      >
-                        {convert.isPending ? <Spinner label="Converting" /> : null}
-                        {convert.isPending && converting ? converting : "Yes, convert them"}
-                      </Button>
-                      <button
-                        type="button"
-                        className="ob-skip"
-                        disabled={convert.isPending}
-                        onClick={() => leaveConvert(false)}
-                      >
-                        Keep my Anki cards
-                      </button>
-                    </div>
-                    {convert.isError ? (
-                      <p role="alert" className="error-text">
-                        {errorOf(convert.error)}
-                      </p>
-                    ) : null}
-                  </>
-                ) : (
-                  <Spinner label="Looking at your words" />
-                )}
-              </>
-            ) : null}
-
-            {draft.step === "known" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  {fromReviews
-                    ? `You know about ${fromReviews.words.toLocaleString("en")} words`
-                    : "You start at A1"}
-                </h1>
-                {fromReviews ? (
-                  <>
-                    <p className="ob-lede">
-                      From your Anki reviews. That&rsquo;s around {fromReviews.band}. Vuurtoren
-                      will:
-                    </p>
-                    <LevelResult estimate={fromReviews} bars={false} />
-                  </>
-                ) : levels.isPending ? (
-                  <Spinner label="Counting" />
-                ) : null}
-              </>
-            ) : null}
-
-            {draft.step === "practise" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Try a lesson
-                </h1>
-                <p className="ob-lede">Three questions with your first words.</p>
-                {bands.data ? (
-                  <TryPractice bands={bands.data} onDone={() => go("ready")} />
-                ) : (
-                  <Spinner label="Loading words" />
-                )}
-              </>
-            ) : null}
-
-            <div className="ob-nav">
-              <span className="ob-nav-spacer" />
-              {draft.step === "anki" && !connected ? (
-                <Button
-                  onClick={() => {
-                    // Moving needs Anki; without it Vuurtoren starts fresh with its own cards.
-                    if (draft.move) {
-                      setDraft({ usesAnki: false, sources: [], noAnki: false });
-                      save.mutate({ native: true });
-                    } else {
-                      setDraft({ noAnki: true, sources: [] });
-                      go("decks");
-                    }
-                  }}
-                >
-                  Continue without Anki
-                </Button>
-              ) : null}
-              {draft.step !== "practise" &&
-              draft.step !== "convert" &&
-              !(draft.step === "anki" && !connected) ? (
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    save.isPending ||
-                    placement.isPending ||
-                    leavePhone.isPending ||
-                    leaving ||
-                    move.isPending ||
-                    (draft.step === "decks" &&
-                      connected &&
-                      !draft.noAnki &&
-                      (decks.isPending || decks.isError)) ||
-                    (draft.step === "destinations" && !draft.profile.destinations.default.trim())
-                  }
-                  onClick={() => {
-                    if (draft.step === "anki") setDraft({ noAnki: false });
-                  }}
-                >
-                  {draft.step === "destinations"
-                    ? "Save and continue"
-                    : draft.step === "moving"
-                      ? move.isSuccess
-                        ? "Continue"
-                        : move.isError
-                          ? "Try again"
-                          : "Import"
-                      : draft.step === "placement"
-                        ? `Continue${known.size ? ` with ${known.size} known` : ""}`
-                        : draft.step === "phone"
-                          ? "Next"
-                          : "Continue"}
-                </Button>
-              ) : null}
-            </div>
-          </form>
-        )}
+              <NotSaved error={save.error} />
+            </>
+          ) : draft.step === "language" ? (
+            <Language {...step} />
+          ) : draft.step === "join" ? (
+            <Join {...step} joined={!!place} />
+          ) : draft.step === "server" ? (
+            <Server onNext={next} />
+          ) : draft.step === "choice" ? (
+            <Choice {...step} />
+          ) : draft.step === "anki" ? (
+            <ConnectAnki
+              onNext={() => {
+                setDraft({ noAnki: false });
+                next();
+              }}
+              onWithout={withoutAnki}
+            />
+          ) : draft.step === "decks" ? (
+            <Decks {...step} onFound={tickSuggested} onContinue={leaveDecks} />
+          ) : draft.step === "apkg" ? (
+            <DeckFile leaving={leaving} onContinue={() => void leaveDeckFile()} />
+          ) : draft.step === "destinations" ? (
+            <Destinations
+              {...step}
+              saving={save.isPending}
+              error={save.error}
+              onSave={() => save.mutate({})}
+            />
+          ) : draft.step === "moving" ? (
+            <Moving
+              pending={move.isPending}
+              progress={moveMsg}
+              done={move.data}
+              error={move.error}
+              onPress={pressMove}
+            />
+          ) : draft.step === "placement" ? (
+            <Placement
+              bands={bands.data}
+              lang={draft.lang}
+              known={known}
+              setKnown={setKnown}
+              saving={placement.isPending}
+              onSave={() => placement.mutate()}
+            />
+          ) : draft.step === "phone" ? (
+            <Phone leaving={leavePhone.isPending} onNext={() => leavePhone.mutate()} />
+          ) : draft.step === "convert" ? (
+            <Convert onLeave={leaveConvert} />
+          ) : draft.step === "known" ? (
+            <Known estimate={fromReviews} counting={levels.isPending} onNext={next} />
+          ) : draft.step === "practise" ? (
+            <Practise bands={bands.data} onDone={() => go("ready")} />
+          ) : draft.step === "level" ? (
+            <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
+          ) : draft.step === "minutes" ? (
+            <MinutesStep {...step} />
+          ) : draft.step === "starter" ? (
+            <CommonWords
+              {...step}
+              adding={starter.isPending}
+              progress={added}
+              error={starter.error}
+              onAdd={() => starter.mutate()}
+            />
+          ) : (
+            <Ready
+              today={joinedData ? null : draft.words ? "lesson" : "story"}
+              asksRecordings={phone && !joinedData}
+              busy={openToday.isPending}
+              error={openToday.error}
+              onToday={() => leave("/")}
+              onAddText={() => leave("/import")}
+              onPractice={() => go("practise")}
+            />
+          )}
+        </section>
       </main>
     </div>
   );
@@ -889,77 +507,3 @@ export function Welcome() {
 const SAYS_A_LEVEL = 50;
 const knownWords = (levels: readonly { known: number }[]) =>
   levels.reduce((n, p) => n + p.known, 0);
-
-/** One radio choice with a title and a line under it. */
-function Choice({
-  name,
-  checked,
-  onChange,
-  title,
-  sub,
-}: {
-  name: string;
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  sub?: string;
-}) {
-  return (
-    <label className="ob-choice">
-      <input type="radio" name={name} checked={checked} onChange={onChange} />
-      <span className="ob-radio" aria-hidden />
-      <span>
-        <span className="ob-choice-title">{title}</span>
-        {sub ? <span className="ob-choice-sub">{sub}</span> : null}
-      </span>
-    </label>
-  );
-}
-
-/** Connection state with clear help for each problem; buttons to ask Anki and to re-check. */
-function AnkiStep({
-  status,
-  checking,
-  denied,
-  connecting,
-  onConnect,
-  onCheck,
-}: {
-  status: AnkiStatus | undefined;
-  checking: boolean;
-  denied: boolean;
-  connecting: boolean;
-  onConnect: () => void;
-  onCheck: () => void;
-}) {
-  return (
-    <div className="stack" style={{ gap: 12 }}>
-      {status ? (
-        <AnkiConnectionHelp status={status} denied={denied} />
-      ) : (
-        <p role="status">
-          <Spinner label="Checking" /> Looking for Anki
-        </p>
-      )}
-      {status && !status.connected ? (
-        <div className="row">
-          {status.state === "not-allowed" ? (
-            <Button variant="primary" disabled={connecting} onClick={onConnect}>
-              {connecting ? <Spinner label="Waiting for Anki" /> : null}
-              Allow Vuurtoren in Anki
-            </Button>
-          ) : null}
-          <Button disabled={checking} onClick={onCheck}>
-            {checking ? <Spinner label="Checking" /> : null}
-            Check again
-          </Button>
-        </div>
-      ) : null}
-      {connecting ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          Switch to Anki: it asks whether to allow this site. Click Yes.
-        </p>
-      ) : null}
-    </div>
-  );
-}

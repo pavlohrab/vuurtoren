@@ -1,0 +1,53 @@
+import { Button, PageHead, Spinner } from "@app/ui";
+import { useAnkiConversion, useConvert } from "../../settings/ConvertAnki.js";
+
+/** The Anki words can become Vuurtoren words. */
+export function Convert({ onLeave }: { onLeave: (done: boolean) => void }) {
+  const conversion = useAnkiConversion(true);
+  const { run: convert, progress } = useConvert(false);
+  return (
+    <>
+      <PageHead
+        title="Make your Anki words Vuurtoren words?"
+        line={
+          conversion.data
+            ? `${conversion.data.words.toLocaleString("en")} of your notes are Dutch words Vuurtoren knows.`
+            : null
+        }
+      />
+      {conversion.data ? (
+        <>
+          <ul className="ob-result-list">
+            <li>Your reviews stay.</li>
+            <li>Each card gets Vuurtoren&rsquo;s meaning, example sentence and recordings.</li>
+            <li>Pictures stay.</li>
+          </ul>
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={convert.isPending}
+            onClick={() => convert.mutate(undefined, { onSuccess: () => onLeave(true) })}
+          >
+            {convert.isPending ? <Spinner label="Converting" /> : null}
+            {convert.isPending && progress ? progress : "Yes, convert them"}
+          </Button>
+          <button
+            type="button"
+            className="k-link k-link--sm ob-link"
+            disabled={convert.isPending}
+            onClick={() => onLeave(false)}
+          >
+            Keep my Anki cards
+          </button>
+          {convert.isError ? (
+            <p role="alert" className="error-text">
+              {convert.error.message || "Try again."}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <Spinner label="Looking at your words" />
+      )}
+    </>
+  );
+}

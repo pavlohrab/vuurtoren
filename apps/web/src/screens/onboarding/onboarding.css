@@ -25,9 +25,6 @@
   align-items: center;
   gap: var(--s-2);
 }
-.ob-check + .ob-choices {
-  margin-top: var(--s-4);
-}
 .ob-card {
   width: 100%;
   max-width: 560px;
@@ -60,15 +57,6 @@
 .ob-steps li[aria-current="step"],
 .ob-steps li[data-done] {
   background: var(--accent);
-}
-/* The steps that have no PageHead yet have its title. */
-.ob-card h1 {
-  font: 800 34px/0.95 var(--font-title);
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-  overflow-wrap: break-word;
-  hyphens: auto;
-  margin: 0 0 8px;
 }
 /* One question a page: no rule under it. */
 .ob-step .k-pagehead {
@@ -195,36 +183,12 @@
   margin: 0 0 24px;
   max-width: 60ch;
 }
-.ob-nav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 32px;
-  flex-wrap: wrap;
-}
-.ob-nav-spacer {
-  flex: 1;
-}
-.ob-skip {
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
 .ob-choices {
   border: 0;
   padding: 0;
   margin: 0;
   display: grid;
   gap: 8px;
-}
-.ob-choices--row {
-  gap: 6px;
 }
 .ob-choice,
 .ob-check {
@@ -236,9 +200,6 @@
   border-radius: var(--radius-control, 6px);
   background: var(--surface);
   cursor: pointer;
-}
-.ob-choices--row .ob-choice {
-  padding: 6px 10px;
 }
 .ob-check input {
   margin-top: 3px;
@@ -267,29 +228,9 @@
   opacity: 0;
   pointer-events: none;
 }
-.ob-radio {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border-radius: 50%;
-  border: 1.5px solid var(--line-strong);
-  display: grid;
-  place-items: center;
-}
 .ob-choice:has(input:checked) {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
-}
-.ob-choice:has(input:checked) .ob-radio {
-  border-color: var(--accent);
-}
-.ob-choice:has(input:checked) .ob-radio::after {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 .ob-choice:has(input:focus-visible) {
   outline: 2px solid var(--accent);
@@ -381,24 +322,10 @@
     flex-direction: column;
     min-height: calc(100dvh - 68px - var(--safe-top) - var(--safe-bottom));
   }
-  .ob-card > form,
   .ob-card > section {
     display: flex;
     flex: 1;
     flex-direction: column;
-  }
-  .ob-nav {
-    margin-top: auto;
-    padding-top: var(--s-5);
-  }
-  .ob-nav .k-btn--primary {
-    flex: 1 0 100%;
-    order: 2;
-    min-height: 48px;
-    justify-content: center;
-  }
-  .ob-nav-spacer {
-    display: none;
   }
 }
 
@@ -533,4 +460,41 @@
   margin: 0;
   list-style: disc;
   padding-left: 20px;
+}
+
+/* A choice as the mock draws it: the control, the name and a line under it, ruled. */
+.ob-picks {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ob-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ob-pick > .k-radio {
+  flex: none;
+}
+.ob-pick .k-check {
+  align-items: flex-start;
+  width: 100%;
+}
+.ob-pick-meta {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ob-form .ob-pick > p {
+  margin: 0;
+}
+.ob-form > .k-btn {
+  display: flex;
 }

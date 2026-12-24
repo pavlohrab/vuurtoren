@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
+import { mergedText } from "../../importText.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -148,20 +149,22 @@ describe("onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Your Anki cards" })).toBeVisible();
     expect(parts()).toHaveLength(3);
     await user.click(screen.getByRole("radio", { name: /Keep using Anki/ }));
-    expect(screen.getByText(/Keep it open to send it new words/)).toBeVisible();
+    expect(screen.getByText(/Keep Anki open to send it new words/)).toBeVisible();
     await user.click(cont());
 
     expect(await screen.findByRole("heading", { name: "Connect Anki" })).toBeVisible();
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
 
-    expect(await screen.findByRole("heading", { name: "Decks Vuurtoren reads" })).toBeVisible();
-    const core = await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
+    expect(
+      await screen.findByRole("heading", { name: "Which decks hold your Dutch words?" }),
+    ).toBeVisible();
+    const core = await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
     expect(core).toBeChecked();
-    expect(screen.getByRole("switch", { name: /Opmaat::Thema 01/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Opmaat::Thema 01/ })).not.toBeChecked();
     expect(screen.getByText("de fiets, gezellig, lopen")).toBeVisible();
     // Untick one suggestion
-    await user.click(screen.getByRole("switch", { name: /A Frequency Dictionary/ }));
+    await user.click(screen.getByRole("checkbox", { name: /A Frequency Dictionary/ }));
     await user.click(cont());
 
     expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
@@ -523,7 +526,7 @@ describe("onboarding", () => {
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
-    await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
+    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
     await user.click(cont());
     await user.click(await screen.findByRole("button", { name: "Save and continue" }));
     expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();
@@ -571,7 +574,7 @@ describe("onboarding", () => {
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
-    await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
+    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
     await user.click(cont());
     await user.click(await screen.findByRole("button", { name: "Save and continue" }));
     expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();
@@ -1002,7 +1005,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
 
   const heading = (name: string) => screen.findByRole("heading", { name });
   // A phone that joined only gets the dictionary: no title, a name for screen readers.
-  const DICTIONARY = "Dictionary on this phone";
+  const DICTIONARY = "Get this phone ready";
   type View = Awaited<ReturnType<typeof phoneBeside>>;
   async function connect({ user }: View) {
     await user.click(await screen.findByRole("button", { name: "Connect" }));
@@ -1095,7 +1098,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
     const view = await phoneBeside({ ...(says as Partial<LanguageProfile>), sources: [SOURCE] });
     await view.user.click(await screen.findByRole("button", { name: "No" }));
     await connect(view);
-    expect(await heading(DICTIONARY)).toHaveClass("k-sr");
+    expect(await heading(DICTIONARY)).toBeVisible();
     expect(screen.queryByRole("heading", { name: /most common/ })).toBeNull();
     expect(screen.getByTestId("dictionary-pack")).toBeInTheDocument();
     await openToday(view);
@@ -1235,6 +1238,35 @@ describe("a phone that joins in its first visit, with the real sync and profile 
 });
 
 describe("the steps of Task 15", () => {
+  const moved = {
+    notes: 10,
+    cards: 20,
+    reviews: 300,
+    vocabNotes: 10,
+    media: 0,
+    skippedMedia: 0,
+    words: 10,
+    other: 0,
+    dueADay: 0,
+  };
+
+  it("a move names the file as Settings does", async () => {
+    const backup = "Vuurtoren-before-merge-2026-12-22.apkg";
+    const moveFromAnki = vi.fn(async () => ({ ...moved, merged: 3, backup }));
+    at({ step: "moving", usesAnki: true, sources: [{ deck: "Core", wordField: "Front" }] });
+    const { user } = setup({ moveFromAnki });
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    expect(await screen.findByText(/Imported 20 cards/)).toHaveTextContent(mergedText(3, backup));
+  });
+
+  it("the three questions lead back to You are ready", async () => {
+    at({ step: "practise", usesAnki: false });
+    const { user } = setup({ languageProfile: async () => defaultProfile("nl") });
+    await screen.findByRole("heading", { name: "Try a lesson" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: READY })).toBeVisible();
+  });
+
   const real = currentDevice();
   afterEach(() => vi.mocked(currentDevice).mockImplementation(() => real));
   const at = (draft: object) => localStorage.setItem("vuurtoren.onboarding", JSON.stringify(draft));
