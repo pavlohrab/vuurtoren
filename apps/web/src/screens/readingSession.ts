@@ -30,6 +30,7 @@ import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
 import { seenClock } from "./reader/seenClock.js";
+import { forgetTapped, keepTapped, readTapped } from "./reader/tappedWords.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
@@ -310,14 +311,27 @@ export function useReadingSession(deps: SessionDeps) {
    * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
    */
   const plainLookups = useRef(new Map<number, Set<number>>());
-  /** The words tapped on each page, for "Practice these words" at the end of the text. */
-  const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
+  /**
+   * The words tapped on each page, for "Practice these words" at the end of the text: also those
+   * of earlier visits, until the text ends.
+   */
+  const [pageTaps, setPageTaps] = useState(() => readTapped(textId));
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
   const [complete, setComplete] = useState(startDone);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
-  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm, complete });
+  const latest = useLatest({
+    ...deps,
+    services,
+    qc,
+    toast,
+    credits,
+    revealed,
+    wpm,
+    complete,
+    pageTaps,
+  });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
@@ -405,10 +419,13 @@ export function useReadingSession(deps: SessionDeps) {
     if (key && t && shown && !shown.has(t.i) && !blank)
       plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
     if (key && !(t && contextGloss(t).notTheCard)) {
-      setPageTaps((m) => {
-        const cur = m.get(seg) ?? [];
-        return cur.includes(key) ? m : new Map(m).set(seg, [...cur, key]);
-      });
+      const { pageTaps: taps } = latest.current;
+      const cur = taps.get(seg) ?? [];
+      if (!cur.includes(key)) {
+        const next = new Map(taps).set(seg, [...cur, key]);
+        setPageTaps(next);
+        keepTapped(textId, next);
+      }
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
         console.warn("Could not record the lookup:", e);
@@ -650,6 +667,7 @@ export function useReadingSession(deps: SessionDeps) {
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
       setComplete(true);
+      forgetTapped(textId);
       void s.qc.invalidateQueries({ queryKey: ["activity"] });
     } finally {
       setFinishing(false);
@@ -666,6 +684,7 @@ export function useReadingSession(deps: SessionDeps) {
     await saves.stop();
     try {
       await services.markNotRead!(textId);
+      forgetTapped(textId);
     } catch (e) {
       saves.go();
       seen.go();

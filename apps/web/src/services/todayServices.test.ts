@@ -66,7 +66,7 @@ describe("the contract of Today's data", () => {
       null,
     ]);
     // Tomorrow's count answers since its task: nothing comes back.
-    expect(await s.tomorrowDue()).toEqual({ items: 0, newStory: true });
+    expect(await s.tomorrowDue()).toEqual({ items: 0 });
     // The goal answers since its task: nothing counted yet.
     expect(await s.wordsGoal()).toMatchObject({ stop: "A1", have: 0 });
     expect(await s.storyEnd("t1")).toEqual({ knows90: false, levelLine: false });

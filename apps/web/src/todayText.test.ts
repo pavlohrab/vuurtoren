@@ -147,13 +147,9 @@ describe("the line about the days away", () => {
 
 describe("after the day's list", () => {
   it("says what comes back tomorrow, and nothing when that is no word", () => {
-    expect(tomorrowLine({ items: 31, newStory: true }, false)).toBe(
-      "Tomorrow: 31 words come back.",
-    );
-    expect(tomorrowLine({ items: 1, newStory: true }, true)).toBe(
-      "Tomorrow: 1 word comes back, and a new story.",
-    );
-    expect(tomorrowLine({ items: 0, newStory: true }, true)).toBeNull();
+    expect(tomorrowLine({ items: 31 })).toBe("Tomorrow: 31 words come back.");
+    expect(tomorrowLine({ items: 1 })).toBe("Tomorrow: 1 word comes back.");
+    expect(tomorrowLine({ items: 0 })).toBeNull();
   });
 
   it("cards are left as long as a lesson that is still open has some", () => {

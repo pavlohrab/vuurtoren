@@ -8,8 +8,9 @@ import {
   MessagesSquare,
   Sparkles,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { cn } from "./cn.js";
+import { useFitTitle } from "./fitTitle.js";
 import { useMotion } from "./motion.js";
 import { knownPercent } from "./numbers.js";
 
@@ -99,6 +100,9 @@ export interface TextCoverProps {
   children?: ReactNode;
 }
 
+/** The smallest letters of a small cover, as a part of their size. A longer word is broken. */
+const SMALLEST = 0.85;
+
 /**
  * The cover of a text, typographic (docs/dev/design-system.md, Covers): a flat tint per source kind with
  * a spine, the source icon and kind at the top, the title in Literata at the bottom and the
@@ -123,6 +127,14 @@ export function TextCover({
   children,
 }: TextCoverProps) {
   const moves = useMotion();
+  const box = useRef<HTMLDivElement>(null);
+  const small = size === "sm" && look !== "mounted";
+  useFitTitle(
+    box,
+    (el) => (small ? el.querySelector<HTMLElement>(".k-cover-title") : null),
+    SMALLEST,
+    title,
+  );
   // The mounted cover's picture that did not load: its title cover stands in.
   const [broken, setBroken] = useState<string | null>(null);
   if (look === "mounted") {
@@ -177,6 +189,7 @@ export function TextCover({
   const cov = coverage === null ? null : Math.max(0, Math.min(1, coverage));
   return (
     <div
+      ref={box}
       className={cn("k-cover", `k-cover--${size}`, className)}
       data-kind={kind}
       {...(hue ? { style: { "--cover-hue": hue } as CSSProperties } : {})}
