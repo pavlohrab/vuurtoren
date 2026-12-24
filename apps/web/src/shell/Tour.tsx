@@ -35,7 +35,7 @@ import { useServices } from "../services/context.js";
 import { readStartLevel, storyToStart } from "../services/stories.js";
 import type { AppServices } from "../services/types.js";
 import { pickContinue } from "../textPages.js";
-import { useBackClose, usePageFree } from "./backStack.js";
+import { useBackClose, useHoldPage, usePageFree } from "./backStack.js";
 import { useShell } from "./ShellContext.js";
 import { asTourTap } from "./tourTap.js";
 
@@ -255,6 +255,8 @@ export function Tour() {
   const next = () => (at + 1 < STEPS.length ? setAt(at + 1) : end());
   // It is on the screen: only then are Back and Esc its own.
   const shown = on && inReader && spot !== null;
+  // From its start, also on Today while it looks for the text: nothing else opens by itself.
+  useHoldPage(on);
   // Android Back ends the tour before it closes anything, the word card under it too.
   useBackClose(shown, end, { over: true });
 

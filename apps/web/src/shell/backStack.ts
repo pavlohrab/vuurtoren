@@ -68,10 +68,28 @@ export function openLayers(): Element[] {
 /** Something lies over the page, also on its way out, or nobody sees the page. */
 const covered = (): boolean =>
   stack.length > 0 ||
+  held.size > 0 ||
   document.visibilityState === "hidden" ||
   document.querySelector(
     "[role='dialog'], [role='alertdialog'], [data-radix-popper-content-wrapper]",
   ) !== null;
+
+const held = new Set<object>();
+
+/** While `on`, the page is not free (`usePageFree`): something comes over it that Back can't close
+ *  yet, as the tour while it opens a text. */
+export function useHoldPage(on: boolean): void {
+  useLayoutEffect(() => {
+    if (!on) return;
+    const hold = {};
+    held.add(hold);
+    stackChanged();
+    return () => {
+      held.delete(hold);
+      stackChanged();
+    };
+  }, [on]);
+}
 
 /** How long the page has to be free, ms: what closed has then given the focus back. */
 const FREE_MS = 150;
