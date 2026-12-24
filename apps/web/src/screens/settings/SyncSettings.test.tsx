@@ -845,6 +845,59 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
   });
 });
 
+/** What the rows D1, D3, D8 and D13 do, first written against the page of 0.4. */
+describe("Your devices, as it was", { timeout: 20_000 }, () => {
+  const HOUR = 3_600_000;
+  const on = (over: Partial<SyncStatus> = {}): SyncStatus => ({
+    ...OFF,
+    place: { kind: "server", label: "Vuurtoren server · vuurtoren.example" },
+    last: { at: Date.now() - 2 * 60_000, sent: 3, received: 2 },
+    devices: [
+      { id: "a", name: "Laptop", at: Date.now(), self: true },
+      { id: "b", name: "Pixel 8", at: Date.now() - 3 * HOUR, self: false },
+    ],
+    ...over,
+  });
+
+  it("D1: says when it last synced, and what was sent and received", async () => {
+    setup({ syncStatus: async () => on() });
+    expect(await screen.findByText(/2 minutes ago/)).toBeVisible();
+    expect(screen.getByText(/3 sent, 2 received/)).toBeVisible();
+  });
+
+  it("D1: a sync that moved nothing has no counts", async () => {
+    setup({ syncStatus: async () => on({ last: { at: Date.now(), sent: 0, received: 0 } }) });
+    expect(await screen.findByText(/just now/)).toBeVisible();
+    expect(screen.queryByText(/ sent, /)).toBeNull();
+  });
+
+  it("D3: a server that can't be reached is said, and Sync now stays", async () => {
+    const error = "Cannot reach your server.";
+    setup({ syncStatus: async () => on({ error }) });
+    expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      `The last sync did not finish. ${error} Your changes stay on this device.`,
+    );
+  });
+
+  it("D8: lists the other devices, with when each synced", async () => {
+    setup({ syncStatus: async () => on() });
+    const phone = (await screen.findByText("Pixel 8")).closest("li")!;
+    expect(phone).toHaveTextContent(/synced 3 hours ago/i);
+  });
+
+  it("D13: a made passphrase stands in the field as text, to write down", async () => {
+    const { user } = setup({ syncStatus: async () => on() });
+    await user.click(await screen.findByRole("button", { name: "Change passphrase…" }));
+    expect(screen.getByLabelText("New passphrase")).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Make a passphrase for me" }));
+    const field = screen.getByLabelText("New passphrase");
+    expect(field).toHaveAttribute("type", "text");
+    expect((field as HTMLInputElement).value.split("-")).toHaveLength(5);
+    expect(screen.getByText("Write it down somewhere safe.")).toBeVisible();
+  });
+});
+
 // The profile read before the device connected is still fresh in the app: kept, it would be the
 // newer one at the next change and move the words on every device.
 describe("Your words right after this device connects (S67)", { timeout: 30_000 }, () => {
