@@ -161,7 +161,13 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
       ];
       const said = new Set(known.map((k) => sameText(k ?? "")));
       // By line, so that a line which is kept already (the card's sentence) is not kept twice.
-      const rest = lines.flatMap((l) => (said.has(sameText(l.join(" "))) ? [] : l));
+      // Nor the sentence of a line that has another one after it.
+      const shown = [n.sentence, n.sentenceTranslation].filter((k) => k !== undefined);
+      const after = (line: string) => {
+        const k = shown.find((k) => k && line.startsWith(`${k} `));
+        return k ? line.slice(k.length + 1) : line;
+      };
+      const rest = lines.flatMap((l) => (said.has(sameText(l.join(" "))) ? [] : l.map(after)));
       const texts = notYet(known, rest, sameText);
       return { ...content, fields: [...(n.more?.fields ?? []), ...texts] };
     }),

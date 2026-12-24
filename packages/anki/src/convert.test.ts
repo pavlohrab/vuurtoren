@@ -206,6 +206,25 @@ describe("Anki words to Vuurtoren words", () => {
     });
   });
 
+  it("keeps the rest of a line whose first sentence is the card's", async () => {
+    const own: NativeNote = {
+      ...note(
+        15,
+        ["hond", "dog", "Mijn hond. Hij is lief.", "My dog. He is sweet.", "Mijn hondje."],
+        "hond",
+      ),
+      gloss: "dog",
+      sentence: "Mijn hond.",
+      sentenceTranslation: "My dog.",
+    };
+    const starter = { rank: 300, word: "hond", pos: "noun", article: "de", gloss: "dog" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toEqual({
+      sentences: [{ text: "Mijn hond.", translation: "My dog." }],
+      fields: ["Hij is lief.", "He is sweet.", "Mijn hondje."],
+    });
+  });
+
   it("keeps each line of a field and of the meaning as its own text", async () => {
     const own: NativeNote = {
       ...note(13, ["fiets", "bike<br>cycle", "van oma<br>kapot", "<div>één</div><div>twee</div>"]),
