@@ -16,19 +16,12 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
   if (!can && over !== "closed") setOver("closed");
   const close = useCallback(() => setOver((o) => (o === "open" ? "closing" : o)), []);
   const toggle = useCallback(() => setOver((o) => (o === "open" ? "closing" : "open")), []);
-  // A choice in the sidebar opens a page after this; closed any other way, none does.
-  const chosen = useRef(false);
-  const choose = useCallback(() => {
-    chosen.current = true;
-    close();
-  }, [close]);
   useBackClose(over === "open", close);
 
   useEffect(() => {
     const nav = sidebar.current;
     if (over === "closed" || !nav) return;
     if (over === "open") {
-      chosen.current = false;
       (
         nav.querySelector<HTMLElement>(HERE) ?? nav.querySelector<HTMLElement>(".nav-link")
       )?.focus();
@@ -43,13 +36,8 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
     // Not when the choice already gave the focus a place, such as a dialog.
     const at = document.activeElement;
     if (!at || at === document.body || nav.contains(at)) {
-      const button = nav.querySelector<HTMLElement>(".side-collapse");
-      button?.focus();
-      // The page chosen opens after this, and its title would take the focus (PageHead).
-      if (button && chosen.current) {
-        button.dataset["keepsFocus"] = "";
-        button.addEventListener("blur", () => delete button.dataset["keepsFocus"], { once: true });
-      }
+      // A new page chosen takes it from here to its title (PageHead).
+      nav.querySelector<HTMLElement>(".side-collapse")?.focus();
     }
     let here = true;
     const fades = (nav.getAnimations?.({ subtree: true }) ?? []).filter(
@@ -63,5 +51,5 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
     };
   }, [over, sidebar, close]);
 
-  return { over, close, choose, toggle };
+  return { over, close, toggle };
 }

@@ -430,7 +430,6 @@ export function AppShell() {
   const {
     over,
     close: closeOver,
-    choose: chooseOver,
     toggle: toggleOver,
   } = useSidebarOver(signs && !paletteOpen, sidebar);
   const covered = over === "open";
@@ -497,7 +496,7 @@ export function AppShell() {
                   signs={signs}
                   over={covered}
                   onOver={toggleOver}
-                  onChoice={chooseOver}
+                  onChoice={closeOver}
                   sidebar={sidebar}
                   onPalette={openPalette}
                   theme={theme}

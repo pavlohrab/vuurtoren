@@ -69,17 +69,12 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(button()).toHaveFocus();
   });
 
-  it("a choice of a page whose title takes the focus leaves it on the button", async () => {
+  it("after a choice of another page its title has the focus", async () => {
     await open();
     await userEvent.click(within(nav()).getByRole("link", { name: "Practice" }));
-    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    const title = await screen.findByRole("heading", { level: 1, name: "Practice" });
     await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
-    expect(button()).toHaveFocus();
-    // Only for that choice: from another place the title has it again.
-    act(() => within(nav()).getByRole("link", { name: "Library" }).focus());
-    await userEvent.keyboard("{Enter}");
-    await screen.findByRole("heading", { level: 1, name: "Library" });
-    await waitFor(() => expect(button()).not.toHaveFocus());
+    expect(title).toHaveFocus();
   });
 
   it("closes with the browser's Back, which changes the page", async () => {
@@ -119,7 +114,6 @@ describe("the sidebar over the page, under 1200 px", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
     expect(button()).toHaveFocus();
-    expect(button()).not.toHaveAttribute("data-keeps-focus");
     await act(async () => history.back());
     const title = await screen.findByRole("heading", { level: 1, name: "Library" });
     await waitFor(() => expect(title).toHaveFocus());

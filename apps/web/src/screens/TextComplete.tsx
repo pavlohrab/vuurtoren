@@ -137,8 +137,7 @@ export function TextComplete({
   // The title takes the focus as the page opens, as PageHead's does.
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!document.activeElement?.matches("[data-keeps-focus]"))
-      h1.current?.focus({ preventScroll: true });
+    h1.current?.focus({ preventScroll: true });
   }, []);
 
   return (
