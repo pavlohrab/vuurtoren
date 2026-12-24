@@ -23,9 +23,28 @@ const made = vi.hoisted(() => ({
   canDraw: true,
   broken: false,
   frameFails: false,
+  /** An error that nothing in the intro catches: in the page, or in a part of it. */
+  pageFails: false,
+  childFails: false,
   ready: Promise.resolve(),
 }));
-vi.mock("./canDraw.js", () => ({ canDraw: () => made.canDraw }));
+vi.mock("./canDraw.js", () => ({
+  canDraw: () => {
+    // Only the page asks while it is there; the start asks before.
+    if (made.pageFails && document.querySelector(".intro")) throw new Error("page broke");
+    return made.canDraw;
+  },
+}));
+vi.mock("./texts.js", async (load) => {
+  const real = await load<typeof import("./texts.js")>();
+  return {
+    ...real,
+    get INTRO_BUTTONS() {
+      if (made.childFails) throw new Error("part broke");
+      return real.INTRO_BUTTONS;
+    },
+  };
+});
 vi.mock("./stage.js", () => ({
   createStage(root: HTMLElement, o: StageOptions): Stage {
     if (made.broken) throw new Error("no picture");
@@ -79,6 +98,8 @@ beforeEach(() => {
     canDraw: true,
     broken: false,
     frameFails: false,
+    pageFails: false,
+    childFails: false,
     ready: Promise.resolve(),
   });
   localStorage.clear();
@@ -458,6 +479,32 @@ describe("after the loading screen", () => {
     expect(await question()).toBeVisible();
     await waitFor(() => expect(boot()).toBeNull());
     expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    error.mockRestore();
+  });
+});
+
+describe("an error that the intro does not catch", () => {
+  afterEach(() => document.getElementById("boot")?.remove());
+
+  it.each([
+    ["in the page", "pageFails"],
+    ["in a part of it", "childFails"],
+  ] as const)("%s: the questions, and it is not tried again", async (_, where) => {
+    const boot = document.createElement("div");
+    boot.id = "boot";
+    document.body.append(boot);
+    made[where] = true;
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const services = { ...createMockServices({ latencyMs: 0 }), languageProfile: async () => null };
+    const history = createMemoryHistory({ initialEntries: ["/intro"] });
+    render(<App services={services} history={history} />);
+    expect(await question()).toBeVisible();
+    expect(history.location.pathname).toBe("/welcome");
+    expect(screen.queryByText(/are saved/)).toBeNull();
+    await waitFor(() => expect(document.getElementById("boot")).toBeNull());
+    expect(localStorage.getItem(INTRO_SEEN)).toBe("seen");
+    warned.mockRestore();
     error.mockRestore();
   });
 });
