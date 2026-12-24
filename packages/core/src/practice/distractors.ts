@@ -48,6 +48,10 @@ const shownParts = (gloss: string): string[] =>
 const oneSpace = (s: string) => s.trim().replace(/\s+/g, " ");
 const withoutBrackets = (s: string) => oneSpace(s.replace(/\([^)]*\)/g, " "));
 
+/** The same meanings in any order: "fast, quick" and "quick, fast". */
+const sameParts = (a: string, b: string) =>
+  [...new Set(shownParts(a))].sort().join() === [...new Set(shownParts(b))].sort().join();
+
 const nameOf = (word: string) => lc(word).replace(/^(de|het)\s+/, "");
 
 /** Sorts that count for no other one: "back" is "de rug" or "terug", and the learner knows which. */
@@ -93,7 +97,9 @@ export function sameAnswers(
         ([name, found]) =>
           name !== nameOf(word) && parts.every((of) => of?.has(name)) && fits(name, found),
       )
-      .map(([, found]) => found.same);
+      .map(([, { same, glosses }]) =>
+        glosses.some((g) => sameParts(g, shown)) ? same : { ...same, more: true as const },
+      );
   };
 }
 

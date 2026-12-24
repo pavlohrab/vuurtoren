@@ -206,6 +206,26 @@ describe("Fill in the missing word", () => {
     expect(right(ex, "want")).toBe(false);
   });
 
+  it("not a word whose English says more, nor one that only shares its English", () => {
+    const gaan = {
+      pos: "VERB",
+      glosses: ["to go"],
+      sameAnswers: sameAnswers([
+        { word: "verlopen", pos: "VERB", glosses: ["to go, proceed", "to expire"] },
+        { word: "lopen", pos: "VERB", glosses: ["to walk", "to go"] },
+      ])({ word: "gaan", pos: "VERB" }, "to go"),
+    };
+    const ex = blank(gaan, "Laten we naar huis gaan!", "gaan");
+    expect(right(ex, "lopen")).toBe(true);
+    expect(right(ex, "verlopen")).toBe(false);
+    const orde = {
+      article: "de" as const,
+      glosses: ["order"],
+      sameAnswers: [{ word: "de bestelling", pos: "NOUN" }],
+    };
+    expect(right(blank(orde, "Nu is alles in orde.", "orde"), "bestelling")).toBe(false);
+  });
+
   it("not a verb that splits where the asked one stays whole", () => {
     const bellen = {
       pos: "VERB",
@@ -218,6 +238,13 @@ describe("Fill in the missing word", () => {
     const ex = blank(bellen, "Wij bellen morgen.", "bellen");
     expect(right(ex, "telefoneren")).toBe(true);
     expect(right(ex, "opbellen")).toBe(false);
+    const verliezen = {
+      pos: "VERB",
+      glosses: ["to lose"],
+      sameAnswers: [{ word: "kwijtraken", pos: "VERB" }],
+    };
+    const lose = blank(verliezen, "Er is niets te verliezen.", "verliezen");
+    expect(right(lose, "kwijtraken")).toBe(false);
   });
 });
 

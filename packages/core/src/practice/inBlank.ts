@@ -40,8 +40,51 @@ const SMALL: ReadonlyMap<string, ReadonlySet<string>> = (() => {
   return out;
 })();
 
+/**
+ * Pairs with the same English of which one is wrong in the other's sentences, read in the starter
+ * sentences of the first 1,000 words: "alles in orde" takes no "bestelling".
+ */
+const NOT_THERE: ReadonlySet<string> = new Set(
+  [
+    "orde bestelling",
+    "orde order",
+    "aantal nummer",
+    "aantal getal",
+    "nummer getal",
+    "kijken eruitzien",
+    "vangen betrappen",
+    "afspraak benoeming",
+    "bedrijf gezelschap",
+    "controle bestrijding",
+    "beeld imago",
+    "richting regie",
+    "eens eenmaal",
+    "openen opengaan",
+    "missen vermissen",
+    "link schakel",
+    "erbij erin",
+    "eraan erover",
+    "ervoor erom",
+    "aanval aanslag",
+    "breken verbreken",
+    "brief letter",
+    "wel inderdaad",
+    "waarin waarbij",
+    "blijkbaar schijnbaar",
+    "samen bijeen",
+    "dienen serveren",
+    "dienen bedienen",
+    "dienst service",
+    "achten beschouwen",
+    "doorbrengen besteden",
+    "hoog high",
+    "dus daarom",
+    "informatie inlichting",
+  ].flatMap((pair) => [pair, pair.split(" ").reverse().join(" ")]),
+);
+
 const ALWAYS_SPLITS =
-  /^(aan|af|bij|binnen|deel|dicht|in|langs|los|mee|na|neer|op|open|plaats|samen|tegen|terug|toe|uit|vast|voort|weg)\p{L}{4,}$/u;
+  /^(aan|af|bij|binnen|deel|dicht|in|langs|los|mee|na|neer|op|open|plaats|samen|tegen|terug|toe|uit|vast|voort|weg|adem|bloot|dood|eruit|flauw|goed|hard|heen|kennis|klaar|kwijt|les|rond|schoon|stil|teleur|terecht|thuis|vol|vrij|waar)\p{L}{4,}$/u;
 const MAY_SPLIT = /^(achter|door|mis|om|onder|over|voor|weer)\p{L}{4,}$/u;
 
 /**
@@ -53,6 +96,7 @@ export function fitsBlank(word: WordData, other: SameWord): boolean {
   const [mine, its] = [word.lemma.toLowerCase(), name!.toLowerCase()];
   // The list says enough: "elk" is a determiner in one source and a pronoun in another.
   if (SMALL.get(mine)?.has(its)) return true;
+  if (other.more || NOT_THERE.has(`${mine} ${its}`)) return false;
   if (!other.pos || sortOf(other.pos) !== sortOf(word.pos)) return false;
   switch (sortOf(word.pos)) {
     case "NOUN":

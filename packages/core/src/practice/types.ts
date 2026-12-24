@@ -165,6 +165,8 @@ export interface SameWord {
   word: string;
   /** spaCy universal POS; missing when it is not known. */
   pos?: string;
+  /** Its English says more than the English shown: "to go, proceed" for "to go". */
+  more?: true;
 }
 
 /** A ready-to-show exercise. Pure data: the UI renders it, the engine grades it. */
