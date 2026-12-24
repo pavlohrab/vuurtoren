@@ -6,27 +6,21 @@ import {
   Link,
   redirect,
 } from "@tanstack/react-router";
-import { Compass } from "lucide-react";
-import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
+import { LonePage } from "./shell/LonePage.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
 function NotFound() {
   return (
-    <div className="page page--list">
-      <EmptyState
-        icon={<Compass size={20} />}
-        title="This page was not found."
-        action={
-          <Link to="/library" className="k-btn k-btn--primary">
-            Back to Library
-          </Link>
-        }
-      />
-    </div>
+    <LonePage title="Page not found">
+      <p>This page does not exist.</p>
+      <Link to="/" className="k-btn k-btn--primary">
+        Open Today
+      </Link>
+    </LonePage>
   );
 }
 

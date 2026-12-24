@@ -907,12 +907,12 @@ export function FeedbackDot() {
 }
 
 /** "Tell Pavlo" under an error message: the sheet opens with the error in it. */
-export function TellPavlo({ error }: { error: string }) {
+export function TellPavlo({ error, label = "Tell Pavlo" }: { error: string; label?: string }) {
   const { open, on } = useFeedback();
   if (!on) return null;
   return (
     <Button size="sm" variant="ghost" onClick={() => open({ error })}>
-      Tell Pavlo
+      {label}
     </Button>
   );
 }

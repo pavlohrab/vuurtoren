@@ -1,24 +1,15 @@
 /**
  * What shows instead of a black screen when drawing a screen fails: on Android an error while
  * rendering left the whole app black until it was closed (feedback). A screen that fails says so
- * and offers Try again and the way back; anything outside the screens (the shell,
- * the feedback sheet) falls back to a page with Reload.
+ * and offers Reload, the way back and, with a feedback key, sending the error; anything outside
+ * the screens (the shell, the feedback sheet) falls back to a page with Reload.
  */
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { Link, type ErrorComponentProps } from "@tanstack/react-router";
 import { Button } from "@app/ui";
 import { recordError } from "../feedback/feedback.js";
-
-const box = {
-  maxWidth: 520,
-  margin: "10vh auto",
-  padding: "0 16px",
-  display: "grid",
-  gap: 14,
-  color: "var(--ink)",
-} as const;
-
-const detail = { margin: 0, color: "var(--ink-muted)", fontSize: 13 } as const;
+import { TellPavlo } from "../feedback/FeedbackSheet.js";
+import { LonePage, onThisDevice } from "./LonePage.js";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -57,39 +48,52 @@ export function rememberCrash(error: unknown, componentStack?: string): void {
   recordError(text.slice(0, 300));
 }
 
+/** What both pages say: the screen stopped, the data is where it was. */
+function Stopped() {
+  return (
+    <p role="alert">This screen stopped working. Your words and texts are safe {onThisDevice()}.</p>
+  );
+}
+
+function Reload() {
+  return (
+    <Button variant="primary" onClick={() => location.reload()}>
+      Reload
+    </Button>
+  );
+}
+
 /** A screen that failed to draw (the router's error component for every route). */
-export function RouteError({ error, info, reset }: ErrorComponentProps) {
+export function RouteError({ error, info }: ErrorComponentProps) {
   console.error(error);
   const place = crashPlace(error);
   useEffect(() => {
     rememberCrash(error, info?.componentStack);
   }, [error, info]);
   return (
-    <div role="alert" style={box}>
-      <h1 style={{ fontSize: 24, margin: 0 }}>Something went wrong on this screen</h1>
-      <p style={{ margin: 0 }}>Your words and your place in the book are saved.</p>
-      <p style={detail}>
-        {message(error)}
-        {place ? ` (${place})` : ""}
-      </p>
-      <div className="row">
-        <Button variant="primary" onClick={reset}>
-          Try again
-        </Button>
-        <Link to="/library" className="k-btn k-btn--secondary">
+    <LonePage title="Something went wrong">
+      <Stopped />
+      <div className="lone-act">
+        <Reload />
+        {/* The rest of the app still works. */}
+        <Link to="/library" className="k-link">
           Back to library
         </Link>
+        <TellPavlo
+          label="Send the details"
+          error={place ? `${message(error)} (${place})` : message(error)}
+        />
       </div>
-    </div>
+    </LonePage>
   );
 }
 
 /** Anything outside the screens: a page with Reload instead of nothing at all. */
-export class CrashBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
-  override state: { error: unknown } = { error: null };
+export class CrashBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
 
-  static getDerivedStateFromError(error: unknown) {
-    return { error };
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
@@ -98,21 +102,14 @@ export class CrashBoundary extends Component<{ children: ReactNode }, { error: u
   }
 
   override render() {
-    if (this.state.error === null) return this.props.children;
+    if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" style={box}>
-        <h1 style={{ fontSize: 24, margin: 0 }}>Something went wrong</h1>
-        <p style={{ margin: 0 }}>Your words and your place in the book are saved.</p>
-        <p style={detail}>
-          {message(this.state.error)}
-          {crashPlace(this.state.error) ? ` (${crashPlace(this.state.error)})` : ""}
-        </p>
-        <div className="row">
-          <Button variant="primary" onClick={() => location.reload()}>
-            Reload
-          </Button>
+      <LonePage title="Something went wrong" alone>
+        <Stopped />
+        <div className="lone-act">
+          <Reload />
         </div>
-      </div>
+      </LonePage>
     );
   }
 }
