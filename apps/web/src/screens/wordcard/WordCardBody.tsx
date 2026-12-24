@@ -91,7 +91,9 @@ export interface WordCardBodyProps {
 
 export function WordCardBody(p: WordCardBodyProps) {
   const { entry, wordId, failed, rereading, as, onClose, back } = p;
-  const native = useNativeMode();
+  // The word's own card says it too, before the app has read where the cards are.
+  const nativeMode = useNativeMode();
+  const native = nativeMode || entry?.anki.native === true;
   const audio = useReaderAudio();
   const mark = useRef<HTMLSpanElement>(null);
 

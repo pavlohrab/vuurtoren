@@ -327,7 +327,8 @@ export type WordChange = "known" | "learning" | "ignored";
 /**
  * The page's plan after the learner changed one word: every token of `key` takes the new state
  * at once (underline, gloss and counts), while clozes stay where they are, since answers are
- * keyed by token index. Returns the same plan when the key is not on the page.
+ * keyed by token index. A name keeps its label: it has no color in any state. Returns the same plan
+ * when the key is not on the page.
  */
 export function relabelKey<P extends SegmentPlan>(plan: P, key: string, change: WordChange): P {
   if (!plan.tokens.some((t) => t.key === key)) return plan;
@@ -336,7 +337,9 @@ export function relabelKey<P extends SegmentPlan>(plan: P, key: string, change: 
   const pKnown = change === "learning" ? 0.2 : 1;
   // The word's new state is the learner's word, no longer a guess.
   const tokens = plan.tokens.map((t) =>
-    t.key === key && !cloze.has(t.i) ? { i: t.i, key: t.key, label, pKnown } : t,
+    t.key === key && t.label !== "ignored" && !cloze.has(t.i)
+      ? { i: t.i, key: t.key, label, pKnown }
+      : t,
   );
   const drop = (keys: string[]) => keys.filter((k) => k !== key);
   return {

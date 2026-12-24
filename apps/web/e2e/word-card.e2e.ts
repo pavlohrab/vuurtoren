@@ -4,6 +4,8 @@
  * touches go through the browser's own input, so it also decides what scrolls.
  */
 import { type CDPSession, expect, type Page, test } from "@playwright/test";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 
 const LONG = "arbeidsongeschiktheidsverzekeraars";
 type Point = [number, number];
@@ -253,5 +255,91 @@ test.describe("the word card at the peek", () => {
       await rests(page, "peek");
       expect(await foot(), name).toBeCloseTo(want, 0);
     }
+  });
+});
+
+test.describe("320px with text at 200%", () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test("the low card shows its word unbroken and the meaning's first line", async ({ page }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    await page
+      .locator(".book > .book-inner .k-tok", { hasText: /^woont$/ })
+      .first()
+      .tap();
+    const card = page.locator('.k-sheet[data-live="page"] .k-wc');
+    await expect(card.locator(".card-meaning")).toBeVisible();
+    // Text at 200%, as a phone's font setting draws it.
+    await page.locator(".k-sheet").evaluate((sheet) => {
+      const all = [sheet, ...sheet.querySelectorAll("*")] as HTMLElement[];
+      const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+      all.forEach((el, k) => (el.style.fontSize = `${px[k]! * 2}px`));
+      window.dispatchEvent(new Event("resize"));
+    });
+    const seen = () =>
+      card.evaluate((el) => {
+        const word = el.querySelector("h2")!;
+        const meaning = el.querySelector(".card-meaning")!;
+        const line = parseFloat(getComputedStyle(meaning).lineHeight);
+        const r = meaning.getBoundingClientRect();
+        // What is on top where the meaning's first line is.
+        const at = document.elementFromPoint(r.left + 4, r.top + line / 2);
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        return { wordLines: range.getClientRects().length, meaning: meaning.contains(at) };
+      });
+    await expect.poll(seen).toEqual({ wordLines: 1, meaning: true });
+  });
+});
+
+test.describe("the word card with a person's own words", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  test("Undo after I know it gives the word its color back", async ({ page }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    const word = page.locator(".book > .book-inner .k-tok", { hasText: /^straat$/ }).first();
+    await word.tap();
+    const card = page.locator('.k-sheet[data-live="page"]');
+    const know = card.getByRole("button", { name: "I know it", exact: true });
+    await expect(know).toBeVisible();
+    const before = (await word.getAttribute("data-label"))!;
+    await know.tap();
+    await expect(word).toHaveAttribute("data-label", "known");
+    // A press right after another counts as its double tap and does nothing.
+    await page.waitForTimeout(600);
+    await card.getByRole("button", { name: "Undo", exact: true }).tap();
+    await expect(know).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
+  });
+
+  test("a word marked known can be learned again after a reload, in a new card's color", async ({
+    page,
+  }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    const word = page.locator(".book > .book-inner .k-tok", { hasText: /^straat$/ }).first();
+    await word.tap();
+    const card = page.locator('.k-sheet[data-live="page"]');
+    const button = (name: string) => card.getByRole("button", { name, exact: true });
+    await expect(button("I know it")).toBeVisible();
+    const before = (await word.getAttribute("data-label"))!;
+    await button("I know it").tap();
+    await expect(word).toHaveAttribute("data-label", "known");
+    await page.reload();
+    await word.tap();
+    await expect(button("Learn it again")).toBeEnabled();
+    await expect(card.getByText(/, marked by you/)).toBeVisible();
+    await button("Learn it again").tap();
+    await expect(button("I know it")).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
+    await page.reload();
+    await word.tap();
+    await expect(button("I know it")).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
   });
 });

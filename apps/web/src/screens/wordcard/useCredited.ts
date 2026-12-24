@@ -21,7 +21,9 @@ export const rungsQuery = (services: AppServices) => ({
  * rungs are read, or read again after a save or an answer. With words in Anki there is no say.
  */
 export function useCredited(entry: InspectorEntry | null): boolean | null | undefined {
-  const native = useNativeMode();
+  const nativeMode = useNativeMode();
+  // The word's own card says it too, before the app has read where the cards are.
+  const native = nativeMode || entry?.anki.native === true;
   const services = useServices();
   const rungs = useQuery({ ...rungsQuery(services), enabled: native && !!entry });
   if (!native || !entry) return undefined;

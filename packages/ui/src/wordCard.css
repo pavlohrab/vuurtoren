@@ -351,6 +351,8 @@
 }
 .k-wc-head {
   display: flex;
+  /* Large text: the speaker goes under the word before the word is broken for it. */
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 12px;
 }
@@ -361,8 +363,8 @@
   flex: none;
 }
 .k-wc-word {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min(100%, 4em);
   margin: 0;
   padding-top: 5px;
   color: var(--ink);

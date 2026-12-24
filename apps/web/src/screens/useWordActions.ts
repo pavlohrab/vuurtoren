@@ -49,8 +49,8 @@ export const WORD_VIEWS = ["texts", "words", "learner", "textWords", "home", "pr
  */
 export function useWordActions(
   source: AddSource,
-  refresh?: (key: string, change?: WordChange) => Promise<unknown>,
-  changed?: (key: string, change: WordChange) => void,
+  refresh?: (key: string, change: WordChange | undefined, act: CardAct) => Promise<unknown>,
+  changed?: (key: string, change: WordChange, act: CardAct) => void,
   card: { quiet?: (key: string) => boolean; onDone?: (key: string, act: CardAct) => void } = {},
 ) {
   const services = useServices();
@@ -59,15 +59,17 @@ export function useWordActions(
   const say = (key: string, ...what: Parameters<typeof toast>) => {
     if (!card.quiet?.(key)) toast(...what);
   };
-  const native = useNativeMode();
+  const nativeMode = useNativeMode();
+  // The word's own card says it too, before the app has read where the cards are.
+  const isNative = (e: InspectorEntry | null) => nativeMode || e?.anki.native === true;
   // The open word card shows the new state at once, before its refetch comes back.
-  const tell = (key: string, change: WordChange) => {
+  const tell = (key: string, change: WordChange, act: CardAct) => {
     const patch = (d: InspectorEntry | null | undefined) =>
       d && d.key === key ? { ...d, state: change } : d;
     qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect"] }, patch);
     qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect-word"] }, patch);
     tellLists(qc, key, change);
-    changed?.(key, change);
+    changed?.(key, change, act);
   };
   const deckChoice = useDeckChoice(source);
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
@@ -103,10 +105,10 @@ export function useWordActions(
     await Promise.all([qc.cancelQueries({ predicate: old }), forgetOldReads(qc)]);
     // Before the card hears the new state, so that no old rung speaks for it.
     void qc.invalidateQueries({ queryKey: RUNGS });
-    if (change) tell(key, change);
+    if (change) tell(key, change, act);
     // Only the word card's pane keeps its buttons off on an old copy, so elsewhere none is left.
     qc.removeQueries({ type: "inactive", predicate: (q) => old(q) && q.queryKey[1] !== "card" });
-    await Promise.all([refresh?.(key, change), qc.invalidateQueries({ predicate: old })]);
+    await Promise.all([refresh?.(key, change, act), qc.invalidateQueries({ predicate: old })]);
     if (!change && act !== "undo") {
       const read = qc
         .getQueryCache()
@@ -131,12 +133,12 @@ export function useWordActions(
     mutationKey: WORD_ACT,
     mutationFn: (e: InspectorEntry) => services.addToAnki(e, deckOpts),
     onSuccess: async ({ deck, noteId }, e) => {
-      say(e.key, native ? "Added to your words" : "Added to Anki", deckName(deck));
-      if (native && services.removeWord) setJustAdded({ key: e.key, noteId });
+      say(e.key, isNative(e) ? "Added to your words" : "Added to Anki", deckName(deck));
+      if (isNative(e) && services.removeWord) setJustAdded({ key: e.key, noteId });
       await done("add", e.key, "learning");
     },
-    onError: (e) =>
-      toast(native ? "Could not add the word" : "Could not add to Anki", errorText(e)),
+    onError: (err, e) =>
+      toast(isNative(e) ? "Could not add the word" : "Could not add to Anki", errorText(err)),
   });
   const learnNext = useMutation({
     mutationKey: WORD_ACT,
@@ -158,7 +160,7 @@ export function useWordActions(
         e.key,
         "Marked as known",
         addedToDeck
-          ? `${native ? "Added to your words" : "Added to Anki"}, ${deckName(addedToDeck)}`
+          ? `${isNative(e) ? "Added to your words" : "Added to Anki"}, ${deckName(addedToDeck)}`
           : undefined,
         // Undo only where it really undoes: your own cards (Anki's cards change in Anki).
         undo && services.undoKnown
@@ -179,12 +181,16 @@ export function useWordActions(
           ? "Not marked as known anymore"
           : e.state === "ignored"
             ? "Not ignored anymore"
-            : native
+            : isNative(e)
               ? "Following your practice here"
               : "Following your Anki card",
       );
       const act =
-        e.state === "ignored" ? "unignore" : native ? "followPractice" : ("followAnki" as const);
+        e.state === "ignored"
+          ? "unignore"
+          : isNative(e)
+            ? "followPractice"
+            : ("followAnki" as const);
       await done(act, e.key);
     },
     onError: (e) => toast("Could not reset the word", errorText(e)),
@@ -283,7 +289,7 @@ export function useWordActions(
         onLearnNext: () => entry && learnNext.mutate(entry),
         onMarkKnown: () => entry && markKnown.mutate(entry),
         onReset: () => entry && resetState.mutate(entry),
-        ...(native && services.relearnWord
+        ...(isNative(entry) && services.relearnWord
           ? { onRelearn: () => entry && relearn.mutate(entry) }
           : {}),
         ...(entry && justKnown?.key === entry.key
