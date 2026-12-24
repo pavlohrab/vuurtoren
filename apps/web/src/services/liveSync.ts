@@ -148,7 +148,7 @@ interface Saved {
   errorSince?: number;
   /**
    * A backup was restored here (`markRestored`), and "refused" once the place turned the restored
-   * device away (`SyncStatus.restored`). Only Your devices reads it.
+   * device away (`SyncStatus.restored`). Your devices and the line in the shell read it.
    */
   restored?: "marked" | "refused";
   /** The key store had no key for this place. */
