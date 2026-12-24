@@ -112,6 +112,17 @@ test("the words in order: right, another right order, and a miss that is put rig
   ]);
 });
 
+test("every part of How it works stands on the page, and the field for robots on About doesn't", async (t) => {
+  const { page } = await open(t, "how.html");
+  const lefts = await page
+    .locator("main section")
+    .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().left));
+  assert.ok(lefts.length > 6 && lefts.every((left) => left === 0), lefts.join());
+  const about = await open(t, "about.html");
+  const field = await about.page.locator("input[name=website]").boundingBox();
+  assert.ok(field.x + field.width < 0);
+});
+
 test("the visitor's own system stands first among the downloads", async (t) => {
   for (const [userAgent, system, button] of [
     ["Mozilla/5.0 (Windows NT 10.0; Win64)", "Windows", "Download"],
