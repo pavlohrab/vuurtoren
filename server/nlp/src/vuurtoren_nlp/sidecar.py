@@ -62,8 +62,8 @@ def main() -> None:
 
     from vuurtoren_nlp.app import app
 
-    # Exactly one process (see the Dockerfile); loopback only. Every request goes to the log, so a
-    # report with it shows what the app asked and what failed.
+    # Exactly one process (see the Dockerfile); loopback only. The lines with the requests go to
+    # stdout, which the app throws away, because an address can hold a word the person looked up.
     uvicorn.run(app, host="127.0.0.1", port=port, workers=1, log_level="info")
 
 
