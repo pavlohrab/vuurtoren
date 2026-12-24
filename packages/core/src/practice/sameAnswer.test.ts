@@ -96,6 +96,44 @@ describe("Write it in Dutch", () => {
     expect(checkAnswer(ex, "een").correct).toBe(false);
   });
 
+  /** Whether Write takes `given` for `asked`, both as [word, sort], with this English. */
+  const takes = (asked: [string, string], given: [string, string?], english: string) => {
+    const [of, pos] = asked;
+    const [other, its] = given;
+    const same = { word: other, ...(its ? { pos: its } : {}) };
+    const w = word(of, { pos, glosses: [english], sameAnswers: [same] });
+    return checkAnswer(generate("write", w, [], createRng(1))!, other).correct;
+  };
+
+  it.each([
+    [["op", "ADP"], ["voort", "ADV"], "on"],
+    [["aan", "ADP"], ["voorop", "ADV"], "on"],
+    [["dan", "CCONJ"], ["toenmalig", "ADJ"], "then"],
+    [["beide", "DET"], ["zowel", "CCONJ"], "both"],
+    [["evenals", "CCONJ"], ["zowel", "CCONJ"], "as well as"],
+    [["nee", "INTJ"], ["geen", "DET"], "no"],
+    [["één", "NUM"], ["men", "PRON"], "one"],
+    [["je", "PRON"], ["men", "PRON"], "you"],
+    [["omdat", "CCONJ"], ["namelijk", "ADV"], "because"],
+  ] as [[string, string], [string, string], string][])(
+    "%s does not take %s for %s",
+    (asked, given, english) => expect(takes(asked, given, english)).toBe(false),
+  );
+
+  it.each([
+    [["op", "ADP"], ["aan", "ADP"], "on"],
+    [["omdat", "CCONJ"], ["want", "CCONJ"], "because"],
+    [["dan", "CCONJ"], ["toen", "CCONJ"], "then"],
+    [["beide", "DET"], ["allebei", "PRON"], "both"],
+    [["je", "PRON"], ["jullie", "PRON"], "you"],
+    [["erg", "ADV"], ["heel", "ADJ"], "very"],
+    [["snel", "ADJ"], ["vlug", "ADJ"], "quick"],
+    [["brief", "NOUN"], ["epistel"], "letter"],
+  ] as [[string, string], [string, string?], string][])(
+    "%s takes %s for %s",
+    (asked, given, english) => expect(takes(asked, given, english)).toBe(true),
+  );
+
   const lesson = (of: typeof de) => {
     const input: LessonInput = {
       words: [of],
@@ -135,6 +173,14 @@ describe("Write it in Dutch", () => {
     const sentences = [sentence("De bus komt nu.", "De", { translation: "The bus comes now." })];
     expect([...lesson({ ...de, sentences })]).toEqual(["cloze-typed"]);
     expect([...lesson(de)]).toEqual(["write"]);
+    // Also when Write takes none of the others.
+    const op = word("op", {
+      pos: "ADP",
+      glosses: ["on"],
+      sentences: [sentence("Hij zit op de bank.", "op", { translation: "He is on the couch." })],
+      sameAnswers: [{ word: "voort", pos: "ADV" }],
+    });
+    expect([...lesson(op)]).toEqual(["cloze-typed"]);
   });
 });
 

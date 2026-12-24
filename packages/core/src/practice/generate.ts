@@ -4,7 +4,7 @@
  */
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
-import { triesAgain } from "./inBlank.js";
+import { countsInWrite, triesAgain } from "./inBlank.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { occurrences, rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
@@ -235,11 +235,12 @@ const clozeTyped: Generator = (word, _pool, rng) => {
 const write: Generator = (word, _pool, rng) => {
   const gloss = word.glosses[0];
   if (!gloss) return null;
+  const others = (word.sameAnswers ?? []).filter((x) => countsInWrite(word, x));
   return base("write", word, rng, {
     instruction: "Write it in Dutch",
     prompt: { text: gloss },
     answer: withArticle(word),
-    ...(word.sameAnswers?.length ? { accept: word.sameAnswers.map((x) => x.word) } : {}),
+    ...(others.length ? { accept: others.map((x) => x.word) } : {}),
   });
 };
 
