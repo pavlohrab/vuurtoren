@@ -205,7 +205,9 @@ export function TextComplete({
                   search={{ words: practice.join(","), from: `done:${textId}` }}
                   className="k-btn k-btn--primary"
                 >
-                  Practice these {plural(practice.length, "word")}
+                  {practice.length === 1
+                    ? "Practice this word"
+                    : `Practice these ${plural(practice.length, "word")}`}
                 </Link>
               </section>
             ) : null}

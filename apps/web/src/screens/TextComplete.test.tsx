@@ -250,6 +250,11 @@ describe("TextComplete, the end of a text", () => {
     expect(c.querySelector(".page-end-chips")).toBeNull();
   });
 
+  it("one word to practice is this word", async () => {
+    at({}, finishedList, ["absent"]);
+    expect(await screen.findByRole("link", { name: "Practice this word" })).toBeVisible();
+  });
+
   it("the page has the title as its h1", async () => {
     at({});
     const h1 = await screen.findByRole("heading", { level: 1, name: "Een brief" });
