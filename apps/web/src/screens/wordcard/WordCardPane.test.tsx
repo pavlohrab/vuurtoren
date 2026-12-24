@@ -217,7 +217,11 @@ describe("the word card outside the reader", () => {
     const line = learn.closest("li")!;
     await user.click(learn);
     await waitFor(() => expect(learn).not.toBeInTheDocument());
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ key: "bank~couch" }), undefined);
+    // Talk's card: Talk's deck and source go with the word.
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ key: "bank~couch" }), {
+      deck: "Vuurtoren::Nederlands::Converse",
+      from: "converse",
+    });
     await waitFor(() => expect(line).toHaveFocus());
   });
 
