@@ -1051,6 +1051,19 @@ describe("Your devices, its states", { timeout: 20_000 }, () => {
     expect(stopSync).toHaveBeenCalledOnce();
   });
 
+  it("without sync the page's head says what sync does, and what the server can read", async () => {
+    show({ place: null });
+    const line = await screen.findByText(
+      "Sync keeps the same words, texts and progress on your phone and your computer.",
+    );
+    expect(line.closest("header")).toContainElement(
+      screen.getByRole("heading", { level: 1, name: "Your devices" }),
+    );
+    expect(
+      screen.getByText("Sync is encrypted with your passphrase. The server cannot read it."),
+    ).toBeVisible();
+  });
+
   it("Stop syncing asks first, and Cancel stops nothing", async () => {
     const stopSync = vi.fn(async () => undefined);
     const { user } = show({}, { stopSync });

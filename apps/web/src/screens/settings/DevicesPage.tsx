@@ -3,7 +3,8 @@
  * leaves the device. The state of sync decides what shows (deviceState.ts).
  */
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NoticeLine, RowLink, SectionHead, Skeleton } from "@app/ui";
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
@@ -86,9 +87,9 @@ export function DevicesPage() {
           </>
         ) : null}
         {status && !connected && !invitation.active ? (
-          <p className="k-hint">
+          <HeadLine>
             Sync keeps the same words, texts and progress on your phone and your computer.
-          </p>
+          </HeadLine>
         ) : null}
         {currentDevice().bridge?.lan ? (
           <section className="dev-part">
@@ -114,5 +115,19 @@ export function DevicesPage() {
         ) : null}
       </div>
     </>
+  );
+}
+
+/** A line in the page's own head, which Settings draws for every page. */
+function HeadLine({ children }: { children: string }) {
+  const at = useRef<HTMLSpanElement>(null);
+  const [head, setHead] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    setHead(at.current?.closest(".settings-panel")?.querySelector(":scope > .k-pagehead") ?? null);
+  }, []);
+  return head ? (
+    createPortal(<p className="k-pagehead-line">{children}</p>, head)
+  ) : (
+    <span ref={at} hidden />
   );
 }
