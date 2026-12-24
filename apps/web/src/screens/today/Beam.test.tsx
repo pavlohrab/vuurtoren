@@ -154,6 +154,17 @@ describe("after a lesson", () => {
     expect(document.querySelector(".td-ghost")).toBeNull();
   });
 
+  it("after days away Continue reading fills with the light too", async () => {
+    renderApp("/", demo({ day: "walklit" }));
+    await finishLesson();
+    await waitFor(() => expect(sparks()).not.toHaveLength(0));
+    const button = screen.getByRole("link", { name: /^(Continue|Start reading)$/ });
+    expect(button).toHaveClass("k-btn--primary");
+    const [fill] = played.filter((p) => p.el === button);
+    expect(fill?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(document.querySelector(".cr-text .td-ghost")).not.toBeNull();
+  });
+
   it("lit again: five sparks leave the lantern", async () => {
     renderApp("/", demo({ day: "walklit" }));
     await finishLesson();
@@ -294,9 +305,11 @@ describe("a count that a sync changes while Today is on the screen", () => {
   it("rolls from the old number to the new one, and lights nothing", async () => {
     const { row, before } = await synced();
     const [old, now] = rolls();
-    expect(old!.el).toHaveTextContent(before);
+    // "of 40" stands still: only the number before it rolls.
+    expect(old!.el.textContent).toBe(before.split(" of ")[0]);
     expect(old!.el).toHaveAttribute("aria-hidden", "true");
-    expect(now!.el).toBe(row.querySelector("b"));
+    expect(now!.el).toBe(row.querySelector("b > span"));
+    expect(row.querySelector("b")).toHaveTextContent(/^\d+ of 40$/);
     expect(rolls().map((p) => p.options.duration)).toEqual([300, 300]);
     expect(fills()).toHaveLength(0);
     act(() => rolls().forEach((p) => p.finish()));

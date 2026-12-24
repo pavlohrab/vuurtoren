@@ -8,12 +8,20 @@ import { useEffect } from "react";
 
 interface At {
   state: { __TSR_index?: number };
+  pathname?: string;
 }
+
+/**
+ * While a view transition runs, every press goes to the page's root. Today has the day's button
+ * where the thumb waits after a lesson, so it comes without a slide.
+ */
+const TODAY = "/";
 
 /** The transition's type from the history index: up is forward, down is back, same is none. */
 export function viewTransitionTypes(info: { fromLocation?: At; toLocation: At }): string[] | false {
   const from = info.fromLocation?.state.__TSR_index;
   const to = info.toLocation.state.__TSR_index;
+  if (info.toLocation.pathname === TODAY) return false;
   if (from === undefined || to === undefined || from === to) return false;
   return to > from ? ["forward"] : ["back"];
 }
@@ -90,8 +98,9 @@ export function routerViewTransition(): false | { types: Types } {
  * For a Back control: the screen slides back. False where the browser has no types, since an
  * object there would bring back the old cross-fade.
  */
-export function backTransition(): false | { types: ["back"] } {
-  return typesSupported() ? { types: ["back"] } : false;
+export function backTransition(): false | { types: Types } {
+  if (!typesSupported()) return false;
+  return { types: (info) => (info.toLocation.pathname === TODAY ? false : ["back"]) };
 }
 
 /** For a replace that goes on to the next page, which would change at once by itself. */

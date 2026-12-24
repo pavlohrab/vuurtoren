@@ -1,5 +1,6 @@
 /* The one-line notes of Today, and the 150 ms before its loading bars show. */
-.td-page .td-notes .k-notice {
+.td-page .td-notes .k-notice,
+.td-page .td-leaves .k-notice {
   max-width: 704px;
   padding-bottom: 10px;
   margin-bottom: 20px;
@@ -7,12 +8,13 @@
 .td-notes .td-keeps {
   display: flow-root;
 }
-/* The postcard on its way out, over the page that has closed the gap. */
+/* A note or the postcard on its way out, over the page that has closed the gap. */
 .td-leaves {
   position: absolute;
   pointer-events: none;
 }
-.td-notes .td-inl {
+.td-notes .td-inl,
+.td-leaves .td-inl {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -32,7 +34,8 @@
   align-self: center;
   color: var(--ink-muted);
 }
-.td-notes .td-ios {
+.td-notes .td-ios,
+.td-leaves .td-ios {
   display: block;
 }
 @media (pointer: coarse) {

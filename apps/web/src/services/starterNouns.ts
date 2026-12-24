@@ -31,20 +31,23 @@ const WAIT_DAYS = 3;
 /** A learner with this many known nouns meets new ones in at most half of a lesson. */
 const ENOUGH_KNOWN = 8;
 
+/** A starter word that can be asked: a noun here, or a verb (starterVerbs.ts). */
+type Starter = { key: string; rank: number };
+
 /**
- * The nouns the learner knows (in a random order), and the other nouns of the open stop (most
+ * The words the learner knows (in a random order), and the other words of the open stop (most
  * common first).
  */
-export function nounsToAsk(
-  nouns: readonly StarterNoun[],
+export function startersToAsk<S extends Starter>(
+  words: readonly S[],
   o: {
     known: ReadonlySet<string>;
     ignored: ReadonlySet<string>;
     stop: StopLevel;
     rng: Rng;
   },
-): { known: StarterNoun[]; open: StarterNoun[] } {
-  const askable = nouns.filter((n) => !o.ignored.has(n.key));
+): { known: S[]; open: S[] } {
+  const askable = words.filter((n) => !o.ignored.has(n.key));
   return {
     known: shuffle(
       askable.filter((n) => o.known.has(n.key)),
@@ -61,37 +64,37 @@ export const waits = (lastDay: number, today: number): boolean =>
   Math.round((today - lastDay) / DAY_MS) < WAIT_DAYS;
 
 /**
- * The nouns that follow the learner's own rested ones in a lesson. First the known starter nouns
- * that waited longest, then the open stop's, then those asked in the last 3 days, of the learner's
- * own (`own`) and the known ones, and then the rest of the open stop's. `lastDay` is the study day
- * a noun was last asked, 0 when it was not.
+ * The words that follow the learner's own rested ones in a lesson of nouns or of verbs. First the
+ * known starter words that waited longest, then the open stop's, then those asked in the last 3
+ * days, of the learner's own (`own`) and the known ones, and then the rest of the open stop's.
+ * `lastDay` is the study day a word was last asked, 0 when it was not.
  */
-export function lessonNouns<Own extends { key: string }>(
+export function lessonNouns<S extends Starter, Own extends { key: string }>(
   pool: {
     own: readonly Own[];
-    known: readonly StarterNoun[];
-    open: readonly StarterNoun[];
+    known: readonly S[];
+    open: readonly S[];
   },
   o: {
-    /** Nouns in the whole lesson, and how many of them are left after the rested own ones. */
+    /** Words in the whole lesson, and how many of them are left after the rested own ones. */
     size: number;
     places: number;
     /** The study day of the lesson. */
     today: number;
     lastDay: (key: string) => number;
   },
-): (StarterNoun | Own)[] {
+): (S | Own)[] {
   // A stable sort: among equals the known stay shuffled and the open stay by rank.
   const oldestFirst = <T extends { key: string }>(xs: readonly T[]) =>
     [...xs].sort((a, b) => o.lastDay(a.key) - o.lastDay(b.key));
-  const resting = (n: StarterNoun) => waits(o.lastDay(n.key), o.today);
+  const resting = (n: S) => waits(o.lastDay(n.key), o.today);
   const known = oldestFirst(pool.known);
   const open = oldestFirst(pool.open);
   const unmet = known.length >= ENOUGH_KNOWN ? Math.floor(o.size / 2) : open.length;
   return [
     ...known.filter((n) => !resting(n)),
     ...open.slice(0, unmet),
-    ...oldestFirst<StarterNoun | Own>([...pool.own, ...known.filter(resting)]),
+    ...oldestFirst<S | Own>([...pool.own, ...known.filter(resting)]),
     ...open.slice(unmet),
   ].slice(0, o.places);
 }

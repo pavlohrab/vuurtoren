@@ -19,6 +19,7 @@ import { answersSaved } from "../answerSaves.js";
 import { lessonCounts, rightFirst } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
 import { useFirstWeek } from "../today/useMoreToday.js";
+import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
 
@@ -155,6 +156,7 @@ export function DaySummary({
 
   useBackClose(true, () => goUp("/"));
   const actions = useRef<HTMLDivElement>(null);
+  useKeysThatFit(actions);
   const [cameAt] = useState(() => performance.now());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

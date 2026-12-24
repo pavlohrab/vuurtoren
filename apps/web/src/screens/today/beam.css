@@ -43,7 +43,7 @@
 .td-reading .cr-text {
   position: relative;
 }
-.td-count b {
+.td-count b > span {
   display: inline-block;
 }
 :root .td-page .td-ghost {

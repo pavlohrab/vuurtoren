@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { clearDegraded, reportDegraded } from "../../services/degraded.js";
 import { notesOf } from "./notes.js";
 import { demo, renderApp } from "./testKit.js";
@@ -136,6 +137,38 @@ describe("sync stopped on Today", () => {
     expect(document.querySelector(".td-held")).toBeNull();
     act(() => clearDegraded("sync"));
     expect(document.querySelector(".td-held")).not.toBeNull();
+  });
+});
+
+describe("a note that is closed", () => {
+  afterEach(() => void delete (Element.prototype as Partial<Element>).animate);
+  const watch = () => {
+    const played: { el: Element; frames: Keyframe[] }[] = [];
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      played.push({ el: this, frames });
+      return { finished: new Promise<never>(() => {}), finish() {}, pause() {} };
+    } as unknown as Element["animate"];
+    return played;
+  };
+
+  it("fades over the page like the postcard, and changes no height", async () => {
+    renderApp("/", demo());
+    await screen.findByText(BOOK);
+    const played = watch();
+    // The one that leaves stays until its fade is over, which this stand-in never says.
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    const note = played.filter((p) => p.el.classList.contains("td-leaves"));
+    expect(note.map((p) => p.frames)).toEqual([[{ opacity: 1 }, { opacity: 0 }]]);
+    expect(played.flatMap((p) => p.frames).some((f) => "height" in f)).toBe(false);
+  });
+
+  it("is gone at once with Movement off", async () => {
+    writeFeel({ ...DEFAULT_FEEL, movement: false });
+    renderApp("/", demo());
+    const played = watch();
+    await close(BOOK);
+    expect(played).toEqual([]);
+    expect(document.querySelector(".td-leaves")).toBeNull();
   });
 });
 

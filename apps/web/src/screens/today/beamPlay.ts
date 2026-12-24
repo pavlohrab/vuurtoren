@@ -421,7 +421,7 @@ export function playBeam(
 
   /** The digits of the count go with the light. */
   function roll(el: HTMLElement, from: number) {
-    const text = el.querySelector("b")?.firstChild;
+    const text = el.querySelector("b > span")?.firstChild;
     if (!text) return;
     const to = p.view.progress.done;
     const last = text.nodeValue!;
@@ -450,19 +450,22 @@ export function playBeam(
 export function rollCount(card: HTMLElement, old: Words, view: TodayView): void {
   const { done, total } = view.progress;
   if (old.day !== view.plan.day || (old.done === done && old.total === total)) return;
-  const now = card.querySelector<HTMLElement>(`${COUNT} b`);
+  // Only the first number rolls: "of 40" stands still.
+  const now = card.querySelector<HTMLElement>(`${COUNT} b > span`);
   const before = document.createElement("span");
   before.innerHTML = old.html.get(COUNT) ?? "";
-  const was = before.querySelector("b");
-  if (!now || !was || typeof now.animate !== "function") return;
-  if (was.textContent === now.textContent) return;
+  const said = before.querySelector("b > span");
+  if (!now || !said || typeof now.animate !== "function") return;
+  if (said.textContent === now.textContent) return;
   const way = done < old.done ? -1 : 1;
   const o = { duration: MOTION.slow, easing: MOTION.easeOut };
+  const was = document.createElement("b");
+  was.textContent = said.textContent;
   was.className = "td-ghost";
   was.setAttribute("inert", "");
   was.setAttribute("aria-hidden", "true");
   Object.assign(was.style, { left: `${now.offsetLeft}px`, top: `${now.offsetTop}px` });
-  now.parentElement!.append(was);
+  now.closest(COUNT)!.append(was);
   const gone = was.animate(
     [
       { opacity: 1, transform: "none" },

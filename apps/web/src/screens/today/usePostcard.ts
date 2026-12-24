@@ -1,7 +1,7 @@
 /** The postcard about last week: on the first Today of a new week, once on each device (S56). */
 import { type DayMark, mondayFirst, studyDayStart } from "@app/core";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useServices } from "../../services/context.js";
 import type { Postcard, Weather } from "../../services/todayTypes.js";
 import { addDays, daysBetween } from "../../services/todayDays.js";
@@ -42,22 +42,54 @@ const nameOf = (monday: number) => new Date(monday).toLocaleDateString("sv");
  */
 export function useWeekPostcard(
   dayRead: boolean,
+  unset: boolean,
   weather: { weather: Weather | null; settled: boolean },
 ): { known: boolean; lastWeek: LastWeek | null; week: string } {
   const services = useServices();
-  const [monday] = useState(() => lastMonday(Date.now()));
+  const queries = useQueryClient();
+  const [monday, setMonday] = useState(() => lastMonday(Date.now()));
   const week = nameOf(monday);
-  const [due] = useState(() => open === week || readLocal(SEEN) !== week);
-  const query = useQuery({
-    queryKey: ["postcard", week],
-    queryFn: async (): Promise<LastWeek | null> => {
-      const card = await services.weekPostcard(monday);
-      if (!card) return null;
-      const days = daysBetween(monday, studyDayStart(Date.now())) + 1;
-      return { card, marks: (await services.todayHistory(days)).marks };
-    },
-    enabled: due && dayRead,
-  });
+  const due = useMemo(() => open === week || readLocal(SEEN) !== week, [week]);
+  const asked = useCallback(
+    (of: number) => ({
+      queryKey: ["postcard", nameOf(of)],
+      queryFn: async (): Promise<LastWeek | null> => {
+        const card = await services.weekPostcard(of);
+        if (!card) return null;
+        const days = daysBetween(of, studyDayStart(Date.now())) + 1;
+        return { card, marks: (await services.todayHistory(days)).marks };
+      },
+      // It is for the whole week: a lesson does not throw it away.
+      gcTime: Infinity,
+    }),
+    [services],
+  );
+  // Asked as the page opens, so that the time of reading the day counts for the card too.
+  const query = useQuery({ ...asked(monday), enabled: due && !unset });
+  // An app that stood open over Monday has last week's card when the person comes back to it. An
+  // answer that is slow, or that a finger is ahead of, waits for the next visit.
+  useEffect(() => {
+    const listening = new AbortController();
+    const back = () => {
+      const next = lastMonday(Date.now());
+      if (document.visibilityState !== "visible" || next === monday || unset) return;
+      const begun = Date.now();
+      let pressed = false;
+      addEventListener("pointerdown", () => (pressed = true), {
+        capture: true,
+        signal: listening.signal,
+      });
+      void queries.fetchQuery(asked(next)).then(
+        () => {
+          if (!listening.signal.aborted && !pressed && Date.now() - begun <= WAIT_MS)
+            setMonday(next);
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener("visibilitychange", back, { signal: listening.signal });
+    return () => listening.abort();
+  }, [monday, unset, queries, asked]);
   const [waited, setWaited] = useState(false);
   useEffect(() => {
     if (!due || !dayRead) return;
@@ -70,8 +102,8 @@ export function useWeekPostcard(
     (query.isFetched || query.isError) && (weather.settled || !query.data || open === week);
   const note = !!weather.weather?.note && !weather.weather.lit;
   return {
-    // Before the day is read its own bars stand, and without a level there is nothing to ask.
-    known: !due || !dayRead || waited || ready,
+    // Without a level there is nothing to ask. A day that is read slowly is waited for too.
+    known: !due || unset || waited || ready,
     lastWeek: due && ready && !note ? (query.data ?? null) : null,
     week,
   };

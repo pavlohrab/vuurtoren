@@ -257,7 +257,10 @@ describe("system Back slides back", () => {
     nav.toTab("/");
     nav.up!({ to: "/settings" });
     expect(router.navigate).toHaveBeenCalledTimes(2);
-    for (const [arg] of router.navigate.mock.calls)
-      expect(arg).toMatchObject({ replace: true, viewTransition: { types: ["back"] } });
+    for (const [arg] of router.navigate.mock.calls) {
+      expect(arg).toMatchObject({ replace: true });
+      const { types } = arg.viewTransition as { types: (i: object) => unknown };
+      expect(types({ toLocation: { pathname: "/settings" } })).toEqual(["back"]);
+    }
   });
 });

@@ -88,6 +88,79 @@ test("Start lesson can be pressed while it plays", async ({ page }) => {
   await expect(page).toHaveURL(/\/lesson/);
 });
 
+/** A real press where the button is, without Playwright's wait until it takes one. */
+for (const touch of [false, true])
+  for (const [name, day] of [
+    ["Start lesson", "walk"],
+    ["Learn 10 more new words", "walkend"],
+  ] as const)
+    test.describe(`a ${touch ? "touch" : "mouse"} press on ${name}`, () => {
+      test.use({ viewport: { width: 412, height: 915 }, hasTouch: touch });
+      for (const ms of [0, 20, 60, 120])
+        test(`${ms} ms after Today came back opens one lesson`, async ({ page }) => {
+          await page.goto(`/?demo&day=${day}`);
+          await lesson(page);
+          const at = page.evaluate(
+            (name) =>
+              new Promise<{ x: number; y: number }>((done) => {
+                const look = () => {
+                  const el = [
+                    ...document.querySelectorAll(".td-plate .td-act :is(a, button)"),
+                  ].find((e) => e.textContent?.startsWith(name));
+                  if (!el) return void requestAnimationFrame(look);
+                  const r = el.getBoundingClientRect();
+                  done({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+                };
+                look();
+              }),
+            name,
+          );
+          await back(page).click();
+          const { x, y } = await at;
+          await page.waitForTimeout(ms);
+          if (touch) await page.touchscreen.tap(x, y);
+          else await page.mouse.click(x, y);
+          await expect(page).toHaveURL(/\/lesson/);
+        });
+    });
+
+for (const [width, day] of [
+  [360, "walkend"],
+  [412, "walk"],
+  [412, "walkend"],
+  [600, "walk"],
+] as const)
+  test(`the end of a lesson at ${width} px (${day}): a key's name never breaks`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 915 });
+    await page.goto(`/?demo&day=${day}`);
+    await lesson(page);
+    const lines = await page.locator(".ld-acts > .k-btn").evaluateAll((buttons) =>
+      buttons.map((button) => {
+        // The lines of the button's words and of its key, each by itself.
+        const lines = (node: Node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        };
+        const key = button.querySelector("kbd");
+        const words = [...button.childNodes].filter(
+          (n) => n.nodeType === 3 && n.textContent!.trim(),
+        );
+        return [Math.max(...words.map(lines)), key?.offsetParent ? lines(key) : 0];
+      }),
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    // A key stands only in one line with its words. Without it, two words can take two lines.
+    for (const [words, key] of lines) {
+      expect(key).toBeLessThanOrEqual(1);
+      expect(words).toBeLessThanOrEqual(key ? 1 : 2);
+    }
+    // Where there is room, the key stands.
+    if (width === 600) await expect(page.locator(".ld-acts kbd").first()).toBeVisible();
+  });
+
 test("a tap ends it in its last state", async ({ page }) => {
   await page.goto("/?demo&day=walklit");
   await lesson(page);
