@@ -38,6 +38,18 @@ describe("a text being prepared", () => {
   });
 });
 
+describe("a text that waits for its check", () => {
+  it("says so, and not that Vuurtoren is still busy with it", () => {
+    const review = { text: "De verkoqer.", pages: [], flags: [] };
+    render(<ImportStatus job={{ ...job, review }} onCheck={() => {}} />);
+    const status = screen.getByRole("status", { name: "Check the text" });
+    expect(status).toHaveTextContent("krant.pdf");
+    expect(screen.getByRole("button", { name: "Check this text" })).toBeVisible();
+    expect(status).not.toHaveTextContent(/Preparing|Reading the PDF|when it is ready/);
+    expect(status.querySelector(".k-spinner, .import-step-now")).toBeNull();
+  });
+});
+
 describe("a text that failed", () => {
   const failed: TextImport = {
     ...job,

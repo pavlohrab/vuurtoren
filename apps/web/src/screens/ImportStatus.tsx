@@ -64,14 +64,17 @@ export function ImportStatus({ job, onRetry, busy = false, onCheck }: ImportStat
   }
   const last = job.steps.length - 1;
   const file = job.kind === "pdf" || job.kind === "image" || job.kind === "scan";
+  // It waits for the person: nothing runs until the words are checked.
+  const waits = job.review !== undefined;
+  const head = waits ? "Check the text" : "Preparing your text";
   return (
-    <section className="import-status" role="status" aria-label="Preparing your text">
+    <section className="import-status" role="status" aria-label={head}>
       <p className="import-status-head">
-        <span className="k-spinner" aria-hidden />
-        <strong>Preparing your text</strong>
+        {waits ? null : <span className="k-spinner" aria-hidden />}
+        <strong>{head}</strong>
       </p>
       <p className="import-status-title">{job.title}</p>
-      {job.steps.length ? (
+      {job.steps.length && !waits ? (
         <ol className="import-steps">
           {job.steps.map((s, i) => (
             <li key={i} data-done={i < last ? "" : undefined}>
@@ -88,12 +91,14 @@ export function ImportStatus({ job, onRetry, busy = false, onCheck }: ImportStat
       {job.steps[last] === "Analyzing the text…" ? (
         <p>Vuurtoren is finding the words you know.</p>
       ) : null}
-      <p className="import-status-hint">
-        You can go back to Library. The text appears there when it is ready.
-        {file
-          ? " If text recognition may have misread some words in a photo or a scanned PDF, Add text asks you to check them."
-          : null}
-      </p>
+      {waits ? null : (
+        <p className="import-status-hint">
+          You can go back to Library. The text appears there when it is ready.
+          {file
+            ? " If text recognition may have misread some words in a photo or a scanned PDF, Add text asks you to check them."
+            : null}
+        </p>
+      )}
       {/* Saved to Your texts already: too late to cancel, so Remove only takes it off the list. */}
       <div className="row">
         {job.review && onCheck ? (
