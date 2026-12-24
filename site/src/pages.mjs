@@ -1,5 +1,6 @@
 // The pages that build-pages.mjs makes, and where the links of the mock lead.
 import { home } from "./home.mjs";
+import { howPage } from "./how.mjs";
 
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
@@ -14,6 +15,15 @@ export const PAGES = [
       "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
     scripts: ["home.js", "deck.js"],
     html: home,
+  },
+  {
+    key: "how",
+    file: "how.html",
+    title: "How Vuurtoren works",
+    description:
+      "How Vuurtoren picks the words you learn, schedules your reviews and prepares a text, with the studies behind it.",
+    scripts: ["how.js", "order.js"],
+    html: howPage,
   },
 ];
 
