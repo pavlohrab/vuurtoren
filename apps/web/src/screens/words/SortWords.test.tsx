@@ -2,7 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -116,7 +116,7 @@ const toGo = () => {
 
 describe("Sort new words, the page", () => {
   it("Words' number is the number under the card", async () => {
-    const { history, user } = open("/words?next=1");
+    const { history, user } = open("/words");
     const link = await screen.findByRole("link", { name: /Sort new words.*to sort/ });
     const n = Number(/([\d,]+) new words? to sort/.exec(link.textContent!)![1]!.replace(",", ""));
     await user.click(link);
@@ -162,5 +162,66 @@ describe("Sort new words, the page", () => {
     expect(history.location.pathname).toBe("/words/sort");
     expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
     expect(await screen.findByRole("radio", { name: /1,001 to 1,500$/ })).toBeChecked();
+  });
+});
+
+describe("the number of words to go", () => {
+  // jsdom has no Element.animate, which the thrown card plays: a stand-in that does nothing.
+  beforeEach(() => {
+    Element.prototype.animate = () =>
+      ({ cancel() {}, finish() {}, onfinish: null, oncancel: null }) as unknown as Animation;
+  });
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  it("words left counts the whole level slice, not only the words the app has (Anki)", async () => {
+    // Connected to Anki, the learner model holds a few of the slice's words, not all 500.
+    const base = createMockServices({ latencyMs: 0, native: true });
+    let cards = 0;
+    const words: AppServices["words"] = async (opts = {}) => {
+      const all = await base.words(opts);
+      if (!opts.keys) return all;
+      const live = all.filter((w) => w.state !== "known" && w.state !== "ignored").slice(0, 7);
+      cards = live.filter((w) => ["unknown", "seen", "learning"].includes(w.state)).length;
+      return [...all.filter((w) => w.state === "known"), ...live];
+    };
+    open("/words/sort?pile=level:1", mock({ words }));
+    // The number is the cards that come.
+    await screen.findByRole("group", { name: /Swipe right/ });
+    expect(cards).toBeLessThanOrEqual(7);
+    expect(document.querySelector(".word-stack-count")).toHaveTextContent(`${cards} words to go`);
+  });
+
+  it("stays down after I know it until the saved count comes back, never back up", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    let hold: Promise<void> | null = null;
+    let release = () => {};
+    const words: AppServices["words"] = async (opts = {}) => {
+      if (opts.keys && hold) await hold;
+      return base.words(opts);
+    };
+    const { user } = open("/words/sort?pile=level:1", { ...base, words });
+    const count = () => document.querySelector(".word-stack-count")!.textContent!;
+    await screen.findByRole("group", { name: /Swipe right/ });
+    const start = Number.parseInt(count(), 10);
+    const left = (n: number) => `${n} ${n === 1 ? "word" : "words"} to go`;
+    await screen.findByRole("group", { name: /Swipe right/ });
+    // The sort buttons take a press 100 ms after the card shows (the arming rule).
+    await new Promise((r) => setTimeout(r, 120));
+    await user.click(screen.getByRole("button", { name: /I know it/ }));
+    expect(await screen.findByText(left(start - 1))).toBeInTheDocument();
+    // The next answer saves the first; its count is not back from the store yet. The next card
+    // takes a press 300 ms after the answer.
+    hold = new Promise((done) => (release = done));
+    await new Promise((r) => setTimeout(r, 320));
+    await user.click(await screen.findByRole("button", { name: /Keep learning/ }));
+    await screen.findByText(/Kept for learning/);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText(left(start - 2))).toBeInTheDocument();
+    hold = null;
+    release();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.getByText(left(start - 2))).toBeInTheDocument();
   });
 });

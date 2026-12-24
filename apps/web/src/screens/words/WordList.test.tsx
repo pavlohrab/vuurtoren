@@ -1,4 +1,4 @@
-/** The list of the words: of the old page before it goes, and of the new one at /words?next=1. */
+/** The list of the words. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -15,34 +15,6 @@ function setup(url: string, patch: Partial<AppServices> = {}, native = true) {
   const { unmount } = render(<App services={services} history={history} />);
   return { services, history, unmount, user: userEvent.setup() };
 }
-
-describe("the old list, before it goes", () => {
-  it("W53: a list that did not load says so, with Try again", async () => {
-    const real = createMockServices({ latencyMs: 0, native: true });
-    let down = true;
-    const { user } = setup("/words/all?state=known", {
-      words: async (o) => {
-        if (down) throw new Error("no");
-        return real.words(o);
-      },
-    });
-    expect(
-      await screen.findByText("Your words could not be loaded.", {}, { timeout: 8000 }),
-    ).toBeVisible();
-    down = false;
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect((await screen.findAllByRole("button", { name: /^Open / })).length).toBeGreaterThan(0);
-  });
-
-  it("W56: a search without a match says so, and Clear filters brings the words back", async () => {
-    const { user } = setup("/words/all?layout=search&q=zzzz");
-    expect(await screen.findByText("No words match")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Open / }).length).toBeGreaterThan(0),
-    );
-  });
-});
 
 interface Word {
   key: string;
@@ -98,8 +70,8 @@ const scrollTo = (top: number) =>
     fireEvent.scroll(content());
   });
 
-describe("the list of the new page", () => {
-  const PAGE = "/words?next=1";
+describe("the list of Words", () => {
+  const PAGE = "/words";
   /** jsdom lays nothing out: the page is 800 px high and a row 60. */
   const laidOut = {
     clientHeight: () => 800,
@@ -241,7 +213,7 @@ describe("the list of the new page", () => {
 
   it("Due says how late a word is", async () => {
     phone();
-    setup(`${PAGE}&state=due`, {
+    setup(`${PAGE}?state=due`, {
       ...having([{ key: "gracht", gloss: "the canal" }]),
       dueWords: (async () => [
         {
@@ -261,12 +233,12 @@ describe("the list of the new page", () => {
       [{ key: "huis" }, { key: "fiets" }, { key: "brug", state: "known" }],
       ["huis", "brug"],
     );
-    const { unmount } = setup(`${PAGE}&state=known`, words);
+    const { unmount } = setup(`${PAGE}?state=known`, words);
     expect(await rowOf(/^huis .*Known$/)).toBeVisible();
     expect(await rowOf(/^brug .*Known$/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^fiets / })).toBeNull();
     unmount();
-    setup(`${PAGE}&state=learning`, words);
+    setup(`${PAGE}?state=learning`, words);
     expect(await rowOf(/^fiets .*Learning$/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^huis / })).toBeNull();
   });
@@ -276,7 +248,7 @@ describe("the list of the new page", () => {
     const base = createMockServices({ latencyMs: 0, native: true });
     const boek = await base.inspectWord("boek");
     const add = vi.fn(base.addToAnki);
-    const { user } = setup(`${PAGE}&state=decide`, {
+    const { user } = setup(`${PAGE}?state=decide`, {
       ...having([
         { key: "bank", state: "unknown", noteIds: [], gloss: "money bank" },
         { key: "bank~bench", state: "unknown", noteIds: [], gloss: "bench, sofa", sentence },
@@ -309,7 +281,7 @@ describe("the list of the new page", () => {
   ])("the empty view %s has its line and its button", async (state, line) => {
     const word: Word = { key: "gracht", state: state === "known" ? "learning" : "known" };
     const { history, user } = setup(
-      `${PAGE}&state=${state}`,
+      `${PAGE}?state=${state}`,
       having([word], word.state === "known" ? ["gracht"] : []),
     );
     expect(await screen.findByText(line)).toBeVisible();
@@ -319,7 +291,7 @@ describe("the list of the new page", () => {
   });
 
   it("a search without a match says so, with Clear the search", async () => {
-    const { history, user } = setup(`${PAGE}&q=fietsenmaker`, having(many(3)));
+    const { history, user } = setup(`${PAGE}?q=fietsenmaker`, having(many(3)));
     const line = await screen.findByText(/^No word matches/);
     expect(line).toHaveTextContent("No word matches “fietsenmaker”.");
     expect(within(line).getByText("fietsenmaker")).toHaveAttribute("lang", "nl");
@@ -330,7 +302,7 @@ describe("the list of the new page", () => {
 
   it("the last practice session without a mistake keeps its sentence", async () => {
     writePracticeAgain([]);
-    setup(`${PAGE}&source=practice-again`, having(many(3)));
+    setup(`${PAGE}?source=practice-again`, having(many(3)));
     expect(
       await screen.findByText(
         "Nothing to look at again: every answer in your last session was right.",
@@ -358,13 +330,13 @@ describe("the list of the new page", () => {
     const { history } = setup(PAGE, having(many(20)));
     await rowOf(/^woord0 /);
     expect(document.querySelectorAll("[data-first]")).toHaveLength(1);
-    await act(async () => history.push("/words?next=1&state=learning"));
+    await act(async () => history.push("/words?state=learning"));
     await rowOf(/^woord0 /);
     expect(document.querySelector("[data-first]")).toBeNull();
   });
 
   it("grouped by level, the heads stand between the words and are not counted", async () => {
-    setup(`${PAGE}&group=level`, having([{ key: "gracht" }, { key: "hond" }]));
+    setup(`${PAGE}?group=level`, having([{ key: "gracht" }, { key: "hond" }]));
     const head = await screen.findByRole("heading", { level: 3, name: /^A1 501 to 1,000/ });
     expect(head).toHaveTextContent("0 of 500 known");
     expect(screen.getByRole("heading", { level: 3, name: "Other words" })).toBeVisible();
@@ -396,7 +368,7 @@ describe("the list of the new page", () => {
         { key: "gracht", state: "unknown", gloss: "the canal" },
         { key: "huis", state: "unknown", gloss: "the house" },
       ];
-      const { user } = setup(`${PAGE}&state=new`, {
+      const { user } = setup(`${PAGE}?state=new`, {
         ...having(words),
         words: (async (o: never) => having(words).words!(o)) as AppServices["words"],
         inspectWord: async (key) => ({
@@ -506,7 +478,7 @@ describe("the list of the new page", () => {
     ])("%s, by %s", async (key, by, next) => {
       frame();
       const { patch } = await live([...NEW]);
-      const { user } = setup(`${PAGE}&state=new`, patch);
+      const { user } = setup(`${PAGE}?state=new`, patch);
       const row = await rowOf(new RegExp(`^${key} `));
       if (by === "mouse") await user.click(row);
       else {
@@ -523,7 +495,7 @@ describe("the list of the new page", () => {
     it("the only row: to the button of the empty list", async () => {
       frame();
       const { patch } = await live([NEW[0]!]);
-      const { user } = setup(`${PAGE}&state=new`, patch);
+      const { user } = setup(`${PAGE}?state=new`, patch);
       await user.click(await rowOf(/^brug /));
       await press(user, /^I know it$/);
       await screen.findByText("You have no new words.");

@@ -32,6 +32,7 @@ import {
 
 import "./textWords.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { OPENED } from "../../shell/pages.js";
 
 const SOURCE_LABEL: Record<TextWordItem["source"], string | null> = {
   introduce: null,
@@ -266,7 +267,7 @@ export function TextWords({ textId }: { textId: string }) {
 
       <div className="tw-toolbar">
         <span className="tw-links">
-          <Link to="/words/all" search={{ source: `text:${textId}` }} className="k-link">
+          <Link to="/words" search={{ source: `text:${textId}` }} state={OPENED} className="k-link">
             Open in Words <ArrowRight size={14} aria-hidden />
           </Link>
         </span>

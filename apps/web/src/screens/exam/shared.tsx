@@ -15,6 +15,7 @@ import { errorText } from "../../services/errors.js";
 import { formatClock } from "../../exam/timer.js";
 import { pct } from "../../format.js";
 import { useDeckChoice } from "../useDeckChoice.js";
+import { OPENED } from "../../shell/pages.js";
 
 /** The exam clock in the session bar: remaining time (exam) or elapsed time (practice). */
 export function ExamClock({ remaining, elapsed }: { remaining: number | null; elapsed: number }) {
@@ -183,7 +184,7 @@ function WordRow({
   });
   return (
     <li className="exam-word">
-      <Link to="/words/all" search={{ word: key }} className="exam-word-lemma" lang="nl">
+      <Link to="/words" search={{ word: key }} state={OPENED} className="exam-word-lemma" lang="nl">
         {lemma}
       </Link>
       <span className="exam-word-gloss">{en}</span>

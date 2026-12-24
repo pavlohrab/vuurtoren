@@ -2510,26 +2510,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   animation-name: k-appear;
   animation-delay: 0ms;
 }
-/* Words rows fade in on the first load of the list only (Words.tsx sets data-first until the
-   filter or the search changes), so a keystroke never fades the table. Opacity only. */
-.words-table [data-first] .words-row {
-  animation: k-appear var(--dur-fast) var(--ease-out) both;
-}
-.words-table [data-first] .words-row:nth-child(2) {
-  animation-delay: 30ms;
-}
-.words-table [data-first] .words-row:nth-child(3) {
-  animation-delay: 60ms;
-}
-.words-table [data-first] .words-row:nth-child(4) {
-  animation-delay: 90ms;
-}
-.words-table [data-first] .words-row:nth-child(5) {
-  animation-delay: 120ms;
-}
-.words-table [data-first] .words-row:nth-child(n + 6) {
-  animation-delay: 150ms;
-}
 
 /* ---------- New version waiting (pwa/PwaControls.tsx) ---------- */
 .pwa-update {

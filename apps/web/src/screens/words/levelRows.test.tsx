@@ -49,7 +49,7 @@ describe("a level and its rows", () => {
     );
     await joinWords(repo, "zijn huis", "huis");
     const history = createMemoryHistory({
-      initialEntries: ["/words?next=1&state=known&level=1"],
+      initialEntries: ["/words?state=known&level=1"],
     });
     // A person who is past the welcome pages.
     const services = createLiveServices(repo);

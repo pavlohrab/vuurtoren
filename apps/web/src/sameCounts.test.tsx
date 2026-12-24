@@ -49,7 +49,7 @@ describe("today's cards", () => {
     } as AppServices;
   };
 
-  it("Words on a phone and the Words desk say the same number; Words has no badge", async () => {
+  it("Review on Words says the cards and the new words; Words has no badge", async () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = within(nav).getByRole("link", { name: /^Words/ });
@@ -58,24 +58,20 @@ describe("today's cards", () => {
     cleanup();
 
     open("/words", services());
-    expect(await screen.findByText("5 cards")).toBeVisible();
-    cleanup();
-
-    wide();
-    open("/words/all?layout=list", services());
-    const rail = await screen.findByRole("navigation", { name: "Your words" });
-    const today = await within(rail).findByRole("region", { name: "Due today" });
-    expect(await within(today).findByText("5")).toBeVisible();
+    expect(
+      await screen.findByRole("link", { name: /^Review 3 cards and 2 new words$/ }),
+    ).toBeVisible();
   });
 
-  it("the Due folder holds the words of the cards Due today counts", async () => {
+  it("the view Due holds the words of the cards that Review counts", async () => {
     wide();
     const s = createMockServices({ latencyMs: 0, synced: true, native: true });
     const { due, fresh, waiting = 0 } = await s.reviewOverview();
-    open("/words/all?layout=list", s);
-    const rail = await screen.findByRole("navigation", { name: "Your words" });
-    const folder = await within(rail).findByRole("button", { name: /^Due/ });
-    expect(await within(folder).findByText(String(due + fresh + waiting))).toBeVisible();
+    open("/words", s);
+    const total = due + fresh + waiting;
+    expect(
+      await screen.findByRole("button", { name: `Due ${total}` }, { timeout: 8000 }),
+    ).toBeVisible();
   });
 
   it("with Anki, Today has nothing that opens a review of other cards", async () => {
@@ -108,7 +104,7 @@ describe("your level", () => {
   it("the phone's level chips name each level as the computer's level list does", async () => {
     const index = await loadStarterIndex();
     const last = index.levels.at(-1)!;
-    open("/words/all?layout=cards", createMockServices({ latencyMs: 0, synced: true }));
+    open("/words/sort", createMockServices({ latencyMs: 0, synced: true }));
     expect(await screen.findByRole("radio", { name: bandName(index, last.level) })).toBeVisible();
   });
 });

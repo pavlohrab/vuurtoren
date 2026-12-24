@@ -1,8 +1,10 @@
 /** The data of the list of words. */
 import { describe, expect, it } from "vitest";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
 import {
   groupMeanings,
-  leavesView,
+  loadRows,
   nextIn,
   parseSource,
   parseView,
@@ -49,14 +51,6 @@ describe("groupMeanings", () => {
   });
 });
 
-describe("leavesView", () => {
-  it("a word marked known leaves Learning but stays in All", () => {
-    expect(leavesView("learning", "known")).toBe(true);
-    expect(leavesView("all", "known")).toBe(false);
-    expect(leavesView("new", "seen")).toBe(false);
-  });
-});
-
 describe("nextIn", () => {
   it("says when a card comes back: today (also overdue), tomorrow, in N days", () => {
     const now = new Date(2026, 10, 26, 15).getTime();
@@ -73,5 +67,32 @@ describe("nextIn", () => {
     const now = new Date(2027, 2, 27, 12).getTime();
     expect(nextIn(new Date(2027, 2, 29, 0, 30).getTime(), now)).toBe("tomorrow");
     process.env.TZ = zone;
+  });
+});
+
+describe("the sentence of a met meaning", () => {
+  const row = {
+    key: "bank~bench",
+    state: "unknown" as const,
+    pKnown: 0,
+    source: "app" as const,
+    decks: [],
+    lookups: 0,
+    noteIds: [],
+    gloss: "bench, sofa",
+    sentence: "Hij zit op de bank.",
+    sentenceHighlight: [13, 17] as [number, number],
+  };
+  const services = {
+    ...createMockServices(),
+    wordsToDecide: async () => [row],
+    words: async () => [row],
+  } as AppServices;
+
+  it("is on the row in Met while reading only, with where the word stands", async () => {
+    const met = await loadRows(services, null, { view: "decide", limit: 10 });
+    expect(met[0]).toMatchObject({ sentence: row.sentence, sentenceHighlight: [13, 17] });
+    const all = await loadRows(services, null, { view: "all", limit: 10 });
+    expect(all[0]!.sentence).toBeUndefined();
   });
 });

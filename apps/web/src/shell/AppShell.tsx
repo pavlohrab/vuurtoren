@@ -62,7 +62,7 @@ import { useKeepPlace } from "./keepPlace.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { isNewWords, MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
+import { MOVED, NO_MENUS, OPENED, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -76,7 +76,6 @@ const PAGE_TITLES: Record<string, string> = {
   "/lesson": "Practice",
   "/import": "Add text",
   "/words": "Words",
-  "/words/all": "Words",
   "/words/sort": "Sort new words",
   "/practice": "Practice",
   "/review": "Review",
@@ -380,7 +379,7 @@ export function AppShell() {
             .join(" · "),
           keywords: [w.key],
           icon: <Languages size={16} />,
-          onSelect: () => void navigate({ to: "/words/all", search: { word: w.key } }),
+          onSelect: () => void navigate({ to: "/words", search: { word: w.key }, state: OPENED }),
         })),
       },
       {
@@ -419,8 +418,7 @@ export function AppShell() {
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
   const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
-  const newWords = useRouterState({ select: (s) => isNewWords(path, s.location.search) });
-  const bare = MOVED.includes(path) || newWords;
+  const bare = MOVED.includes(path);
   // The column of signs, which opens over the page. The reader keeps its own frame.
   const signs = menus && !phone && narrow && !inReader;
   const sidebar = useRef<HTMLElement>(null);
@@ -509,7 +507,7 @@ export function AppShell() {
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {inReader || newWords || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
+                {inReader || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (

@@ -5,7 +5,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type StarterWord, starterBand, starterKey, starterLevelOfRank } from "@app/anki";
 import { type StopLevel, isMeaningKey, splitMeaningKey } from "@app/core";
-import { useNativeMode } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
@@ -147,31 +146,5 @@ export function useToSort(): { pile: Pile; count: number } | null | undefined {
   return useQuery({ queryKey: ["words", "to-sort"], queryFn: () => toSort(services) }).data;
 }
 
+/** How many words each view holds. */
 export type WordCounts = Record<WordsView, number>;
-
-/** How many words each view holds: undefined until they are counted. */
-export function useWordCounts(): WordCounts | undefined {
-  const services = useServices();
-  const native = useNativeMode();
-  return useQuery({
-    queryKey: ["words", "desk-counts", native],
-    queryFn: async (): Promise<WordCounts> => {
-      const [all, decide, due] = await Promise.all([
-        services.words({ limit: ALL_WORDS }),
-        services.wordsToDecide({ limit: ALL_WORDS, countOnly: true }),
-        native ? services.dueWords({ limit: ALL_WORDS }) : Promise.resolve([]),
-      ]);
-      const by = (s: string) => all.filter((w) => w.state === s).length;
-      return {
-        decide: decide.length,
-        due: due.length,
-        new: by("unknown") + by("seen"),
-        learning: by("learning"),
-        known: by("known"),
-        ignored: by("ignored"),
-        all: all.length,
-      };
-    },
-    staleTime: 15_000,
-  }).data;
-}

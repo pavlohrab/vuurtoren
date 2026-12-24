@@ -46,7 +46,7 @@ const resize = (to: number) => {
   act(() => void window.dispatchEvent(new Event("resize")));
 };
 
-const PAGE = "/words?next=1&group=none";
+const PAGE = "/words?group=none";
 function setup(url = PAGE, patch: Partial<AppServices> = {}) {
   const services: AppServices = {
     ...createMockServices({ latencyMs: 0, native: true }),

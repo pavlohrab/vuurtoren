@@ -6,6 +6,7 @@
  * ("phone" or "computer"), which AppShell writes from here. Elsewhere it repeats these queries.
  */
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import { currentDevice } from "../platform/index.js";
 import { onScreenKeyboard, screenKeyboard } from "../platform/screenKeyboard.js";
 
 export const COMPUTER = "(min-width: 700px) and ((min-height: 560px) or (pointer: fine))";
@@ -54,5 +55,28 @@ export function useNarrow(): boolean {
       return () => query.removeEventListener("change", changed);
     }, []),
     () => matchMedia(NARROW).matches,
+  );
+}
+
+/** A computer with room for a column beside the page. */
+function wideDesk(): boolean {
+  return (
+    currentDevice().kind !== "android" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(min-width: 1100px)").matches
+  );
+}
+
+/** wideDesk() that follows the window: a computer window made narrow gets the phone's page. */
+export function useWideDesk(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const q = window.matchMedia("(min-width: 1100px)");
+      q.addEventListener?.("change", changed);
+      return () => q.removeEventListener?.("change", changed);
+    },
+    wideDesk,
+    () => false,
   );
 }

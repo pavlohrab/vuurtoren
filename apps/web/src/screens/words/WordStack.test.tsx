@@ -80,7 +80,7 @@ function press(button: HTMLElement) {
 }
 const sheet = () => document.querySelector(".shell")?.getAttribute("data-inspector");
 
-function setup(url = "/words/all") {
+function setup(url = "/words/sort") {
   const services: AppServices = createMockServices({ latencyMs: 0, native: true });
   const markKnown = vi.spyOn(services, "markKnown");
   const learnNext = vi.spyOn(services, "learnNext");
@@ -670,15 +670,14 @@ describe("the word stack", () => {
   it("the search icon opens the list with its search field ready", async () => {
     const { history, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
-    // The phone has no list layout: Find a word opens the list as a search.
-    await waitFor(() => expect(history.location.search).toContain("layout=search"));
-    expect(await screen.findByLabelText("Search")).toHaveFocus();
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    expect(await screen.findByRole("searchbox")).toHaveFocus();
   });
 
   it("Find a word opens the whole list, without the stack's level filter", async () => {
     const { history, user } = setup("/words/all?layout=cards&level=3");
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
-    await waitFor(() => expect(history.location.search).toContain("layout=search"));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
     expect(history.location.search).not.toContain("level");
   });
 });
@@ -783,7 +782,10 @@ describe("the word stack's first set and order", () => {
       wordsGoal: async () => null,
     };
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
+      />,
     );
     await screen.findByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/, checked: true });
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
@@ -808,7 +810,7 @@ describe("the word stack's first set and order", () => {
     render(
       <App
         services={{ ...base, words }}
-        history={createMemoryHistory({ initialEntries: ["/words/all"] })}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
       />,
     );
     const user = userEvent.setup();
@@ -834,7 +836,10 @@ describe("the word stack's words left", () => {
     };
     const markKnown = vi.spyOn(services, "markKnown");
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
+      />,
     );
     const user = userEvent.setup();
     left.length = 0;

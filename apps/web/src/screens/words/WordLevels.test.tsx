@@ -60,17 +60,6 @@ const phone = () =>
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
-const computer = () =>
-  vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: q.includes("min-width"),
-    media: q,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    onchange: null,
-  }));
-
 /** With `anki`, every known word of the demo came from Anki. */
 const sources = (anki = false, rarer: { key: string; zipf: number }[] = []) => ({
   wordSources: async () => ({
@@ -89,32 +78,7 @@ const text = (n: number, newTypes: number) => ({
 const eight = async () =>
   [0, 3, 1, 2, 4, 5, 6, 7].map((n) => text(n, n)) as Awaited<ReturnType<AppServices["listTexts"]>>;
 
-describe("the old page, before it goes", () => {
-  it("W19: rarer words are counted per group", async () => {
-    computer();
-    app("/words/all?layout=list&group=level", sources(false, [{ key: "zeldzaam", zipf: 2 }]));
-    const head = await screen.findByRole("heading", { name: "Rarer words" });
-    expect(head.parentElement).toHaveTextContent(/rarer\s*1/);
-  });
-
-  it("W20: the legend stands there only with words from Anki", async () => {
-    computer();
-    app("/words/all?layout=list&group=level", sources(true));
-    expect(await screen.findByText("from Anki")).toBeInTheDocument();
-    expect(screen.getByText("learned in Vuurtoren")).toBeInTheDocument();
-  });
-
-  it("W23: at most six texts, none without new words", async () => {
-    computer();
-    app("/words/all?layout=list", { listTexts: eight });
-    const head = await screen.findByRole("heading", { name: "From texts" });
-    const rows = within(head.parentElement!).getAllByRole("button");
-    expect(rows).toHaveLength(6);
-    expect(rows.map((r) => r.textContent)).not.toContain("Text 00");
-  });
-});
-
-const PAGE = "/words?next=1";
+const PAGE = "/words";
 const fold = () => screen.findByRole("button", { name: /^Levels/ });
 const band = (name: RegExp) => screen.findByRole("button", { name });
 const FIRST = /^A1 1 to 500/;
@@ -174,7 +138,7 @@ describe("Words: the levels", () => {
       noteIds,
     });
     const all = [word("de", "known", [1, 2]), word("het", "learning"), word("het~it", "known")];
-    app("/words?next=1&level=1", {
+    app("/words?level=1", {
       words: async (o = {}) => all.filter((w) => !o.keys || o.keys.includes(w.key.split("~")[0]!)),
       wordRungs: async () => [rung("de", 1), rung("het~it", 3), rung("een", 2), rung("zijn~be", 4)],
       wordsToDecide: async () => [],

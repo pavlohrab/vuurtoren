@@ -12,6 +12,7 @@ import type { TextListItem } from "../services/types.js";
 import { WordsRoom } from "./words/WordsRoom.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import "./progress.css";
+import { OPENED } from "../shell/pages.js";
 
 const WEEKS = 12;
 /** The known-words line is drawn from this many known words (below it is a flat line). */
@@ -169,7 +170,7 @@ function Stat({
   const value = typeof raw === "number" ? <Count value={raw} animated={animated} /> : raw;
   if (state) {
     return (
-      <Link to="/words/all" search={{ state }} className="stat stat--link">
+      <Link to="/words" search={{ state }} state={OPENED} className="stat stat--link">
         <div className="stat-value">{value}</div>
         <div className="stat-label">
           {label} <ArrowRight size={12} aria-hidden />

@@ -12,7 +12,6 @@ import {
   parseLevel,
 } from "./levels.js";
 import type { WordCounts } from "./wordPiles.js";
-import type { WordsSearch } from "./Words.js";
 import {
   ALL_WORDS,
   loadStarterIndex,
@@ -23,6 +22,7 @@ import {
 } from "./WordsRoom.js";
 import {
   type WordRow,
+  type WordsSearch,
   type WordsView,
   VIEWS,
   groupMeanings,

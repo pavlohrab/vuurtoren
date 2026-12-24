@@ -1,20 +1,4 @@
 /* ---------- Your words as a stack of cards (WordStack.tsx) ---------- */
-/* Cards · List: the two ways to see Your words (in the page header). */
-.words-layout {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-}
-.words-layout .k-btn {
-  border-radius: 999px;
-}
-.words-layout .k-btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-
 .word-stack {
   display: grid;
   grid-template: auto minmax(120px, max-content) auto auto / minmax(0, 1fr);

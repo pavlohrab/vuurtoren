@@ -2,9 +2,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServices } from "../../services/context.js";
 import { bandName, parseLevel } from "./levels.js";
-import type { WordsSearch } from "./Words.js";
 import { loadStarterIndex } from "./WordsRoom.js";
-import { VIEWS, parseSource, parseView } from "./wordsList.js";
+import { type WordsSearch, VIEWS, parseSource, parseView } from "./wordsList.js";
 
 export function useListName(params: WordsSearch) {
   const services = useServices();

@@ -16,6 +16,7 @@ import type { WordInspectorHandle } from "../useWordInspector.js";
 import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
+import { OPENED } from "../../shell/pages.js";
 
 /**
  * The end of a lesson: a ring fills to the share you got right while the number counts up, and
@@ -357,8 +358,9 @@ function Ways({
                 {...(again.length ? { line: `${again.length} to look at again` } : {})}
                 link={
                   <Link
-                    to="/words/all"
+                    to="/words"
                     search={again.length ? { source: "practice-again" } : { state: "learning" }}
+                    state={OPENED}
                   />
                 }
               />

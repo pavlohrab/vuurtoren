@@ -6,6 +6,7 @@ import { writeLocalJSON } from "../../storage/local.js";
 import type { WordCounts } from "./wordPiles.js";
 import { COLUMNS_KEY, type WordColumns, type WordsView, VIEWS, parseView } from "./wordsList.js";
 import type { WordsPageProps } from "./WordsPage.js";
+import { searchAsked } from "./searchAsked.js";
 import "./wordFilters.css";
 
 /** The order of the chips: Due, which only Vuurtoren's own words have, stands last. */
@@ -50,6 +51,11 @@ export function WordFilters({
     return () => clearTimeout(t);
   }, [draft]);
 
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchAsked()) field.current?.focus();
+  }, []);
+
   const label = desk ? "Search all words or meanings" : "Search your words";
   return (
     <div className="wf">
@@ -57,6 +63,7 @@ export function WordFilters({
         <label className="wf-field">
           <Search size={18} aria-hidden />
           <input
+            ref={field}
             type="search"
             aria-label={label}
             aria-keyshortcuts={desk ? "/" : undefined}

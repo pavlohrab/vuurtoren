@@ -1,6 +1,6 @@
 /**
  * Words: the words a person has. The goal of the level, then what there is to do with them, then
- * the list and the levels. Until the whole page is built it shows at /words?next=1 only.
+ * the list and the levels.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -19,10 +19,9 @@ import { CheckLevel, WordLevels, WordTexts } from "./WordLevels.js";
 import { WordList } from "./WordList.js";
 import { WordMenu } from "./WordMenu.js";
 import { useToSort } from "./wordPiles.js";
-import type { WordsSearch } from "./Words.js";
 import { type Columns, WordsColumns } from "./WordsColumns.js";
 import { useLevelProgress } from "./WordsRoom.js";
-import { readColumns, type WordRow } from "./wordsList.js";
+import { readColumns, type WordRow, type WordsSearch } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
 import "./wordsPage.css";
 
@@ -69,6 +68,8 @@ export function WordsPage() {
       to: "/words",
       search: { ...params, ...patch } as Record<string, string>,
       replace: true,
+      // The entry stays the one that a link opened, so Back still leads there.
+      state: true,
     });
   const parts: WordsPageProps = { params, setSearch, native };
   const { name } = useListName(params);
