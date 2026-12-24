@@ -154,7 +154,9 @@ export function SetUp({
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
-  const heading = useId();
+  const own = useId();
+  // The page's own form keeps its id (devices.css); the one under Advanced needs another.
+  const heading = places && !places.includes("paired") ? own : "sync-h";
   const options = places ? choices(status).filter((c) => places.includes(c.id)) : choices(status);
   // The connected server, unless these places are others: then the steps begin with the first.
   const paired = !places || places.includes("paired") ? status.paired : null;
