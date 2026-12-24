@@ -68,8 +68,15 @@ function Ladder({ counts, roll }: { counts: SkillCounts; roll: boolean }) {
       {rows.map((row, i) => (
         <li key={STAGE_NAMES[i]}>
           <span>
-            {STAGE_NAMES[i]}
-            {row.week ? <small>{`+${n(row.week)} this week`}</small> : null}
+            {/* The bar says the name with its number. */}
+            <span aria-hidden={!first && row.have !== null ? true : undefined}>
+              {STAGE_NAMES[i]}
+            </span>
+            {row.week ? (
+              <small
+                aria-hidden={!first && row.have !== null ? true : undefined}
+              >{`+${n(row.week)} this week`}</small>
+            ) : null}
           </span>
           {row.have === null ? (
             <span className="pl-ai">With AI</span>
@@ -80,12 +87,12 @@ function Ladder({ counts, roll }: { counts: SkillCounts; roll: boolean }) {
               ) : (
                 <GoalBar
                   name={STAGE_NAMES[i]!}
-                  said={`${n(row.have)} ${row.have === 1 ? "word" : "words"}`}
+                  said={`${n(row.have)} ${row.have === 1 ? "word" : "words"}${row.week ? `, +${n(row.week)} this week` : ""}`}
                   have={row.have}
                   need={total}
                 />
               )}
-              <b>
+              <b aria-hidden={first ? undefined : true}>
                 <Count value={row.have} animated={roll} />
               </b>
             </>

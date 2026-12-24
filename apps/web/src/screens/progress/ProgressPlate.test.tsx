@@ -95,4 +95,22 @@ describe("the plate of Progress", () => {
     open();
     expect(await meter("Grammar")).not.toHaveAttribute("data-fill");
   });
+
+  it("says B2 reached, and has no link for words that are all built", async () => {
+    const services = demo({ day: "normal" });
+    const route = await services.route();
+    const stops = route.state.stops.map((s) => ({ ...s, reachedAt: 1 }));
+    const words = route.current.words!;
+    const parts = words.parts.map((p) => (p.rung === 2 ? { ...p, have: p.need } : p));
+    renderSection(<ProgressPlate />, {
+      ...services,
+      route: async () => ({
+        ...route,
+        state: { ...route.state, place: "B2", stops },
+        current: { ...route.current, words: { ...words, parts } },
+      }),
+    });
+    expect(await screen.findByRole("heading", { name: "B2 reached" })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText(/Practice building/)).toBeNull());
+  });
 });

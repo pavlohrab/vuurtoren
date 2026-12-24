@@ -8,6 +8,7 @@ import { useEffect, useId, useState } from "react";
 import { motionAttr, SectionHead, Skeleton, useMotion } from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
+import { writeLocal } from "../../storage/local.js";
 import { goalTopics } from "../../services/liveRoute.js";
 import "./sections.css";
 
@@ -72,7 +73,7 @@ function Board({ topics }: { topics: { topic: string; state: TopicState }[] }) {
   const kept = mastered.join();
   useEffect(() => {
     const all = new Set([...(seenMastered() ?? []), ...(kept ? kept.split(",") : [])]);
-    localStorage.setItem(SEEN, JSON.stringify([...all]));
+    writeLocal(SEEN, JSON.stringify([...all]));
   }, [kept]);
   const groups = STATES.map((s) => ({ ...s, of: topics.filter((t) => t.state === s.state) }));
   return (

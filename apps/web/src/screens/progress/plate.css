@@ -37,12 +37,10 @@
 }
 .pl-goals {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* By the size of the text: at 200% the numbers of three columns ran into each other. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr));
   gap: 14px;
   margin-top: 14px;
-}
-.pl-goals[data-two] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .pl-goals li {
   display: flex;
@@ -65,13 +63,6 @@
 }
 .pl-goals .pl-bar {
   margin-top: auto;
-}
-/* Three goals side by side do not fit large text on a narrow phone: they stand under each other. */
-@media (max-width: 20rem) {
-  .pl-goals,
-  .pl-goals[data-two] {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 .pl-bar {
   display: block;
@@ -131,9 +122,12 @@
 .pl-words {
   margin-top: 32px;
 }
+.pl-ladder li:first-child {
+  border-top: 1px solid var(--hairline);
+}
 .pl-ladder li {
   display: grid;
-  grid-template-columns: minmax(0, 104px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max(104px, 5.3em)) minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 48px;

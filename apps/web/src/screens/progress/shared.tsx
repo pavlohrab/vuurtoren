@@ -3,10 +3,11 @@
 /** The known-words line is drawn from this many known words (below it is a flat line). */
 export const KNOWN_CHART_MIN = 20;
 
-const DAY_FMT = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+const DAY_FMT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-/** "2026-09-28" as the device writes a day and a short month. */
-export const dayOf = (iso: string) => DAY_FMT.format(new Date(`${iso}T12:00:00`));
+/** "2026-09-28" as "28 Sep", in every browser. en-GB alone writes "28 Sept". */
+export const dayOf = (iso: string) =>
+  DAY_FMT.format(new Date(`${iso}T12:00:00`)).replace("Sept", "Sep");
 
 export interface ChartData {
   head: [string, string];

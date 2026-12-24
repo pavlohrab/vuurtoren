@@ -196,6 +196,10 @@
   color: inherit;
   text-decoration: none;
 }
+/* The mock's covers on a computer. */
+:root :where(.shell[data-frame="computer"]) .ps-book {
+  width: 128px;
+}
 .ps-cover {
   display: block;
   position: relative;

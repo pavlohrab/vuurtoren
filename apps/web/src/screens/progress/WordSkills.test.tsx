@@ -25,7 +25,10 @@ describe("Words by skill", () => {
     });
     const understand = await row("Understand");
     expect(within(understand).getByText("+14 this week")).toBeVisible();
-    expect(within(understand).getByRole("meter")).toHaveAttribute("aria-valuetext", "2,104 words");
+    expect(within(understand).getByRole("meter")).toHaveAttribute(
+      "aria-valuetext",
+      "2,104 words, +14 this week",
+    );
     expect(within(await row("Build")).queryByText(/this week/)).toBeNull();
     expect(within(await row("Use")).getByText("With AI")).toBeVisible();
     expect(screen.getByRole("link", { name: "All your words" })).toHaveAttribute("href", "/words");

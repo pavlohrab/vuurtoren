@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ActivityWeek, KnownPoint } from "../../services/activity.js";
 import { ServicesProvider } from "../../services/context.js";
 import type { AppServices } from "../../services/types.js";
@@ -33,9 +33,7 @@ const POINTS: KnownPoint[] = [
 ].map((p, i) => (i === 12 ? { date: "2026-12-15", known: 1533 } : p));
 
 const day = (iso: string) =>
-  new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(
-    new Date(`${iso}T12:00:00`),
-  );
+  `${Number(iso.slice(8))} ${["Sep", "Oct", "Nov", "Dec"][Number(iso.slice(5, 7)) - 9]}`;
 
 function draw(ui: ReactNode, over: Partial<AppServices> = {}) {
   const services = {
@@ -70,6 +68,23 @@ describe("the weeks", () => {
     const third = draw(<WeekCharts firstDay={false} native />);
     await loaded();
     expect(third.container.querySelector("[data-grow]")).toBeNull();
+  });
+
+  it("no bar grows with Movement off", async () => {
+    vi.resetModules();
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
+    const fresh = await import("./Charts.js");
+    const { ServicesProvider: Provider } = await import("../../services/context.js");
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Provider services={{ activityWeeks: async () => SOME } as unknown as AppServices}>
+          <fresh.WeekCharts firstDay={false} native />
+        </Provider>
+      </QueryClientProvider>,
+    );
+    await loaded();
+    expect(container.querySelector("[data-grow]")).toBeNull();
+    localStorage.clear();
   });
 
   it("the last bar is this week so far", async () => {

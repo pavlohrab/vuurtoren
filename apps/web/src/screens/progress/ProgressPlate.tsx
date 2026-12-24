@@ -6,6 +6,7 @@ import { useEffect, useId, useState } from "react";
 import { Count, motionAttr, Plate, RouteStrip, Skeleton, useMotion } from "@app/ui";
 import { useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
+import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
@@ -55,7 +56,7 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   const kept = full.join();
   useEffect(() => {
     const all = new Set([...(seenFull() ?? []), ...(kept ? kept.split(",") : [])]);
-    localStorage.setItem(SEEN, JSON.stringify([...all]));
+    writeLocal(SEEN, JSON.stringify([...all]));
   }, [kept]);
   const reached = state.place === "B2" && state.stops.at(-1)!.reachedAt !== null;
   const line = current.words ? goalText(current.words) : null;
@@ -76,12 +77,12 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
         <ul className="pl-goals" data-two={goals.length === 2 || undefined}>
           {goals.map((g) => (
             <li key={g.key}>
-              <span>{g.name}</span>
-              <b>
+              <span aria-hidden="true">{g.name}</span>
+              <b aria-hidden="true">
                 <Count value={g.have} animated={roll} />
                 {g.full ? <Check className="pl-tick" size={16} aria-hidden /> : null}
               </b>
-              <span>{`of ${n(g.need)}${g.unit}`}</span>
+              <span aria-hidden="true">{`of ${n(g.need)}${g.unit}`}</span>
               <GoalBar
                 name={g.name}
                 said={`${n(g.have)} of ${n(g.need)}${g.unit}`}

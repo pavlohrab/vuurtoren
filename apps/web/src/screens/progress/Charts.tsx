@@ -1,7 +1,8 @@
 /** The charts of Progress: the last twelve weeks, and the cards added in them that you know. */
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
-import { countText, formatNumber as fmt, SectionHead, Skeleton } from "@app/ui";
+import { countText, formatNumber as fmt, SectionHead, Skeleton, useMotion } from "@app/ui";
+import { useFeel } from "../../practice/feel.js";
 import type { ActivityWeek, KnownPoint } from "../../services/activity.js";
 import { useServices } from "../../services/context.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -59,7 +60,9 @@ export function WeekCharts({
     staleTime: 60_000,
     enabled: !firstDay,
   });
-  const [grow] = useState(() => !grown);
+  const moves = useMotion(useFeel().movement);
+  const [first] = useState(() => !grown);
+  const grow = first && moves;
   const drawn = !firstDay && q.data !== undefined;
   useEffect(() => {
     if (drawn) grown = true;

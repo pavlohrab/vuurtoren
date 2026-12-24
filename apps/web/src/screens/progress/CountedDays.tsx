@@ -31,7 +31,8 @@ function Sun({ mark }: { mark: Mark }) {
 export function CountedDays() {
   const id = useId();
   const { data, isError } = useDays();
-  const [now] = useState(() => Date.now());
+  const [opened] = useState(() => Date.now());
+  const now = data?.now ?? opened;
   if (isError && !data) return null;
 
   const today = new Date(studyDayStart(now));
