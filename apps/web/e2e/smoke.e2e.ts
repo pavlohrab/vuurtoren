@@ -5,7 +5,7 @@
  * answer one practice exercise; in native mode, add a word for the next study day.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { answerQuestions, finishOnboarding, passIntro } from "./onboarding.js";
+import { answerQuestions, finishOnboarding, openFirstStory, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
 import { takesTaps } from "./motionStills.js";
@@ -144,7 +144,8 @@ test("native mode: start with the most common words, offline data in the app", a
   await page.goto("/");
   await passIntro(page);
   await answerQuestions(page);
-  // The walkthrough follows the welcome once, in the story; it can be skipped.
+  await openFirstStory(page);
+  // The tour comes once, with the first story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   // Skipping it leaves you in the story.
@@ -162,7 +163,8 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await page.goto("/");
   await passIntro(page);
   await answerQuestions(page);
-  // The walkthrough follows the welcome once, in the story; it can be skipped.
+  await openFirstStory(page);
+  // The tour comes once, with the first story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await importAndRead(page);

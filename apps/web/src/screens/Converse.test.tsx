@@ -281,7 +281,7 @@ describe("Talk in the new look", () => {
     await user.click(await screen.findByRole("button", { name: /De markt/ }));
     await bubble("Hoi! Drink je graag koffie?");
     await user.type(screen.getByLabelText("Your message"), "Ja{Enter}");
-    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     expect(screen.getByLabelText("Your message")).toHaveValue("Ja");
   });
 

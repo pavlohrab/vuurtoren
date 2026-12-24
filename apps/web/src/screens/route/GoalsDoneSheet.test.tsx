@@ -23,6 +23,7 @@ import {
 } from "../../services/todayTestKit.js";
 import type { AppServices, RouteView } from "../../services/types.js";
 import { closeTopmost } from "../../shell/backStack.js";
+import { startTour } from "../../shell/Tour.js";
 import { layout } from "../../shell/testLayout.js";
 import { postcardClosed } from "../today/usePostcard.js";
 import { demo, renderApp } from "../today/testKit.js";
@@ -171,9 +172,9 @@ describe("the sheet", () => {
 describe("it waits", () => {
   it("not over the tour, and comes after it", async () => {
     const services = await reached();
-    localStorage.setItem("vuurtoren.tour", "pending");
     const { history } = renderApp("/", services);
     await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
     await none();
     expect(services.sheetSeen).not.toHaveBeenCalled();
     act(() => void closeTopmost());

@@ -5,7 +5,7 @@
  * screenshot of each screen there.
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { finishOnboarding, passIntro } from "./onboarding.js";
+import { finishOnboarding, openFirstStory, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { CARD, openDemoStory, shot, swipe } from "./reader.js";
@@ -329,7 +329,8 @@ for (const size of SIZES) {
       await fits("practice");
       await page.getByRole("button", { name: "Back" }).click();
       await page.getByRole("button", { name: "Open Today" }).click();
-      // The tour opens the story and starts in it: its first word, the help, then Read.
+      await openFirstStory(page);
+      // The tour starts in the story: its first word, its card, then how the page reads.
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible({
         timeout: 60_000,
       });

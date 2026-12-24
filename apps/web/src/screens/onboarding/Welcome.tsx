@@ -23,7 +23,7 @@ import { useLevelProgress } from "../words/levelData.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
-import { startTour } from "../../shell/Tour.js";
+import { waitForTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
 import "./onboarding.css";
 import { type Draft, type StepProps, readDraft, writeDraft } from "./unfinished.js";
@@ -338,8 +338,8 @@ export function Welcome() {
     openToday.mutate(undefined, {
       onSuccess: () => {
         finish();
-        // A short walkthrough of the app follows, once, but not over Add text.
-        if (to === "/") startTour();
+        // A short tour of the reader follows, once, when a text is open.
+        waitForTour();
         void navigate({ to });
       },
     });

@@ -559,8 +559,9 @@ it("the answer to an exercise of a course is saved once, at its moment", async (
       id: "c",
       title: "Boek",
       lang: "nl",
-      units: [],
       source: { kind: "pdf" },
+      pageCount: 1,
+      created: NOW,
     },
   });
   await first.repo.append({

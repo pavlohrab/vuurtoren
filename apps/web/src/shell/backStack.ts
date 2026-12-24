@@ -20,13 +20,13 @@ import { backTransition, previousHref, stepsToLeave } from "./viewTransition.js"
 
 type Close = () => void;
 
-const stack: { close: Close }[] = [];
+const stack: { close: Close; over?: boolean }[] = [];
 const onStack = new Set<() => void>();
 const stackChanged = () => onStack.forEach((l) => l());
 
 /** Put a close action on top of the Back stack; returns its removal. */
-export function pushBack(close: Close): () => void {
-  const entry = { close };
+export function pushBack(close: Close, { over = false } = {}): () => void {
+  const entry = { close, over };
   stack.push(entry);
   stackChanged();
   return () => {
@@ -39,16 +39,17 @@ export function pushBack(close: Close): () => void {
 /** Nothing was put over `close` since, so Back would call it. */
 export const isOnTop = (close: Close): boolean => stack.at(-1)?.close === close;
 
-/** While `open`, Back calls `close` (the latest `close` given) before anything under it. */
-export function useBackClose(open: boolean, close: Close): void {
+/** While `open`, Back calls `close` (the latest `close` given) before anything under it. `over`:
+ *  it lies over the dialogs and sheets too (the tour), so Back takes it before them. */
+export function useBackClose(open: boolean, close: Close, { over = false } = {}): void {
   const latest = useRef(close);
   useLayoutEffect(() => {
     latest.current = close;
   });
   useEffect(() => {
     if (!open) return;
-    return pushBack(() => latest.current());
-  }, [open]);
+    return pushBack(() => latest.current(), { over });
+  }, [open, over]);
 }
 
 /** The open Radix layers (dialog, popover, menu, select list), the topmost last. */
@@ -106,6 +107,12 @@ export function usePageFree(asked: boolean): boolean {
 
 /** Close the topmost overlay; false when nothing is open. */
 export function closeTopmost(): boolean {
+  // What lies over everything goes first, also when a sheet under it joined the stack later.
+  const over = [...stack].reverse().find((entry) => entry.over);
+  if (over) {
+    over.close();
+    return true;
+  }
   const layer = openLayers().at(-1);
   if (layer) {
     const from =

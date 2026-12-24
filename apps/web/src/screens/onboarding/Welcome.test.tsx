@@ -757,9 +757,10 @@ describe("the first visit, before its new order", () => {
     const { user, history } = setup({ languageProfile: async () => defaultProfile("nl") });
     await user.click(await screen.findByRole("button", { name: "Add my own text" }));
     await waitFor(() => expect(history.location.pathname).toBe("/import"));
-    // The visit is over, and its tour does not start over Add text.
+    // The visit is over, and its tour waits for the text.
     expect(localStorage.getItem("vuurtoren.onboarding")).toBeNull();
-    expect(localStorage.getItem("vuurtoren.tour")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
+    expect(document.querySelector(".tour-card")).toBeNull();
   });
 
   it.each(["phone", "browser"])("not on a %s alone (V20)", async (where) => {
@@ -916,16 +917,14 @@ describe("the first visit in its new order", () => {
     expect(await screen.findByRole("heading", { name: title })).toBeVisible();
   });
 
-  it("Open Today starts the tour once, and leads to Today", async () => {
+  it("Open Today leads to Today, and the tour waits for the first text", async () => {
     const s = await visit();
-    const visited: string[] = [];
-    s.history.subscribe(() => visited.push(s.history.location.pathname));
     expect(localStorage.getItem("vuurtoren.tour")).toBeNull();
     await s.user.click(screen.getByRole("button", { name: LAST }));
-    // Today, and at once the tour, whose first step opens the first story by itself.
-    await waitFor(() => expect(visited).toContain("/"));
-    await waitFor(() => expect(s.history.location.pathname).toMatch(/^\/read\//));
-    expect(localStorage.getItem("vuurtoren.tour")).not.toBeNull();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    expect(s.history.location.pathname).toBe("/");
+    expect(document.querySelector(".tour-card")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
     expect(localStorage.getItem("vuurtoren.onboarding")).toBeNull();
   });
 });
