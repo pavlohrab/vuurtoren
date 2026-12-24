@@ -1,10 +1,47 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TextCover } from "./TextCover.js";
 
 const cover = (el: HTMLElement) => el.querySelector<HTMLElement>(".k-cover")!;
+
+describe("a small cover whose title has a word wider than the cover", () => {
+  /** The title has 60 px for its letters, between 11 px and 5 px. */
+  const show = (word: number, size: "sm" | "md" = "sm") => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(76);
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(11 + word);
+    const { container } = render(
+      <TextCover
+        title="De steenhouwer"
+        kind="story"
+        size={size}
+        titleSlot={
+          <span className="k-cover-title" style={{ padding: "0 5px 9px 11px" }}>
+            De steenhouwer
+          </span>
+        }
+      />,
+    );
+    const title = container.querySelector<HTMLElement>(".k-cover-title")!;
+    expect(title).not.toHaveAttribute("data-measure");
+    return title.style.getPropertyValue("--title-fit");
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("has smaller letters until the word fits", () => {
+    expect(Number(show(66))).toBeCloseTo(0.9, 2);
+  });
+  it("keeps its letters when the word fits", () => {
+    expect(show(60)).toBe("");
+  });
+  it("keeps its letters, and breaks the word, when they would be too small", () => {
+    expect(show(90)).toBe("");
+  });
+  it("a larger cover is not measured", () => {
+    expect(show(66, "md")).toBe("");
+  });
+});
 
 describe("TextCover, today's look", () => {
   it("B15 a cover with a known share has today's line", () => {
