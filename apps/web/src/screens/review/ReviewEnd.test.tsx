@@ -137,6 +137,8 @@ describe("Review's empty page", () => {
     review({ reviewQueue: nothing() });
     await screen.findByText(/^No cards are due now\./);
     const menus = screen.getByRole("navigation", { name: "Main" });
+    // One head: the page's own.
+    expect(document.querySelector(".topbar")).toBeNull();
     expect(within(menus).getByRole("link", { name: "Words" })).toHaveAttribute(
       "aria-current",
       "page",
