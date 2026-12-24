@@ -264,8 +264,10 @@
 .server-status {
   margin-top: var(--s-4);
 }
+/* The mock's small heading inside a fold, as a field's label. */
 .server-status h3 {
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
   margin: 0;
 }
 .server-status-actions {
@@ -275,31 +277,32 @@
   margin-top: var(--s-3);
 }
 .server-status-list {
-  margin: var(--s-2) 0 0;
+  margin: var(--s-1) 0 0;
 }
+/* A row as the mock's: the dot at the edge, the name beside it, its line under the name. */
 .server-status-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
-  padding: 10px var(--s-1);
+  padding: 10px 0;
   border-bottom: 1px solid var(--hairline);
-  font-size: 14px;
 }
 .server-status-row dt {
   display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 16px;
   font-weight: 500;
 }
 .server-status-row dd {
   margin: 0;
-  padding-left: 18px;
+  padding-left: 19px;
   color: var(--ink-muted);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .server-status-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   flex: none;
   border-radius: 999px;
   background: var(--line);
