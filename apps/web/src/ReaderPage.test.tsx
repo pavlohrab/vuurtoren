@@ -387,6 +387,12 @@ describe("ReaderPage", () => {
 });
 
 describe("the reader bar and word panel", () => {
+  it("has the look of 0.5.0 on the page, for all that is on it", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByRole("heading", { level: 1, name: "Een dag in Utrecht" });
+    expect(document.querySelector(".reader-page")).toHaveAttribute("data-look", "0.5");
+  });
+
   it("shows one slim bar: known share, mode switch, Aa and …, and no inspector toggle", async () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^\d+% known$/)).toHaveAttribute(

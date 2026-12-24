@@ -63,7 +63,7 @@ export function ReaderBottom({
     <div className="reader-bottom">
       <div ref={body} className="reader-bottom-body">
         {help || cloze ? (
-          <div className="reader-notes" data-look="0.5">
+          <div className="reader-notes">
             {help ? <HardTextNote {...help} /> : null}
             {cloze ? <ClozeEmpty {...cloze} /> : null}
           </div>

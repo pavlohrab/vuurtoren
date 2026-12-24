@@ -55,7 +55,7 @@ export function ReaderFoot({
     return throughLine(pct, minutes);
   }, [book, data, flowPlans, flowChar, minutes]);
   return book ? (
-    <div className="book-chrome" data-look="0.5">
+    <div className="book-chrome">
       {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
       <BookScrub
         pages={bookAt.screens}
@@ -77,7 +77,7 @@ export function ReaderFoot({
       ) : null}
     </div>
   ) : (
-    <div className="book-chrome" data-look="0.5">
+    <div className="book-chrome">
       <p className="book-left scroll-left">{scrollLeft}</p>
     </div>
   );

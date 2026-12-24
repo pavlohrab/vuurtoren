@@ -729,6 +729,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <div
         ref={pageRef}
         className="reader-page"
+        data-look="0.5"
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}

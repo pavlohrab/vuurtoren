@@ -32,7 +32,7 @@
   margin: 0;
 }
 /* The look's own rule for a notice takes the sides off. */
-:root .reader-notes[data-look] .k-noteline {
+:root [data-look] .reader-notes .k-noteline {
   padding-inline: 16px;
 }
 /* A toast stands above them, and above the word card. */
