@@ -8,7 +8,8 @@ import { NotSaved } from "./NotSaved.js";
 /** What Today has, asked in the way Today itself asks. Its line is kept free until it is known. */
 function TodayHas() {
   const { view, loading } = useTodayView();
-  if (loading) return "\u00a0";
+  // A list that is still made can turn out to have no lesson.
+  if (loading || (view?.counting && !view.next)) return "\u00a0";
   return hasLesson(view)
     ? "Today has your first lesson and your first story."
     : "Today has your first story.";

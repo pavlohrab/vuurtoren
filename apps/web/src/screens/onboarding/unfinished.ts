@@ -16,6 +16,15 @@ export function onboardingUnfinished(): boolean {
   return readLocal(ONBOARDING_DRAFT) !== null;
 }
 
+/**
+ * Every question has its answer: the visit is over, or at its last step, whose line says what Today
+ * has. The day is the same then as after Open Today.
+ */
+export function onboardingAnswered(): boolean {
+  const draft = readLocalJSON(ONBOARDING_DRAFT) as Partial<Draft> | undefined;
+  return !onboardingUnfinished() || draft?.step === "ready" || draft?.step === "practise";
+}
+
 /** The step and the answers so far. Fields with `?` are not in a draft of 0.4.x. */
 export interface Draft {
   step: StepId;

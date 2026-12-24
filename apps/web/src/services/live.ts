@@ -53,7 +53,7 @@ import { type Platform, browserPlatform } from "./platform.js";
 import type { AutoSync } from "./syncTypes.js";
 import type { AppServices } from "./types.js";
 import { saveFile } from "../saveFile.js";
-import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
+import { onboardingAnswered, onboardingUnfinished } from "../screens/onboarding/unfinished.js";
 import { readPrefs } from "../screens/reader/readerPrefs.js";
 
 export interface LiveServicesOptions {
@@ -227,7 +227,7 @@ export function createLiveServices(
   const profile = createLiveProfile({ repo, settings, anki, nlp, changed, asked });
   // The shell can ask for counts before setup finishes and supplies the first cards.
   const studyReady = async () =>
-    !onboardingUnfinished() && (await profile.services.languageProfile()) !== null;
+    onboardingAnswered() && (await profile.services.languageProfile()) !== null;
 
   const words = createLiveWords({
     repo,
@@ -532,7 +532,7 @@ export function createLiveServices(
   let carried = false;
   /** True when this call wrote the settings. */
   const carryOver = async (): Promise<boolean> => {
-    if (carried || !(await studyReady())) return false;
+    if (carried || onboardingUnfinished() || !(await studyReady())) return false;
     if (sync.configured()) {
       const last = (await sync.services.syncStatus()).last;
       if (!last || last.at < openedAt) return false;
