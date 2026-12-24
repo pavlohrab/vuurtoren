@@ -382,3 +382,35 @@ test("a band filters, its number is the Known of the list, a second tap clears",
   await band.click();
   await expect(page).not.toHaveURL(/level=/);
 });
+
+test("a phone: a tapped low row ends just above its card, and the list comes back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(MANY);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30000 });
+  await scrollTo(page, 2000);
+  const key = await page.evaluate(
+    () =>
+      [...document.querySelectorAll<HTMLElement>(".wl-row")].find(
+        (el) => el.getBoundingClientRect().bottom > 760,
+      )!.dataset["key"]!,
+  );
+  const row = page.locator(`.wl-row[data-key="${key}"]`);
+  const before = (await row.boundingBox())!;
+  await row.locator(".wl-open").click();
+  const card = page.locator(".k-sheet");
+  await expect(card).toBeVisible();
+  const gap = async () => (await card.boundingBox())!.y - (await row.boundingBox())!.y;
+  // The row's foot is over the card, and no further than a row's height from it.
+  await expect
+    .poll(async () => Math.round((await gap()) - before.height))
+    .toBeGreaterThanOrEqual(0);
+  await expect
+    .poll(async () => Math.round((await gap()) - before.height))
+    .toBeLessThan(before.height);
+  await page.keyboard.press("Escape");
+  await expect
+    .poll(async () => Math.round((await row.boundingBox())!.y))
+    .toBe(Math.round(before.y));
+});
