@@ -105,7 +105,10 @@ export function wordCardState({
   const studied = status === "absent" ? entry.studiedMeanings : undefined;
   if (studied?.length) {
     const line = `You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`;
-    return of(line, undefined, follow ? [follow] : []);
+    // Known through a meaning: the list says Known, so the line does first.
+    return native && credited
+      ? of(`Known, ${lowerFirst(line)}`, "Known", follow ? [follow] : [])
+      : of(line, undefined, follow ? [follow] : []);
   }
 
   const unavailable = status === "unavailable";
@@ -157,18 +160,33 @@ export function wordCardState({
     };
   }
   if (setKnown) return of("Known, set by hand", "Known", acts);
+  // The state the word's row shows, from the rung; none for a new word, and none with Anki.
+  const row =
+    !native || typeof credited !== "boolean"
+      ? undefined
+      : credited
+        ? "Known"
+        : state === "learning" || state === "known"
+          ? "Learning"
+          : undefined;
+  const after = (detail: string) =>
+    of(row ? `${row}, ${lowerFirst(detail)}` : detail, row ?? detail, acts);
   if (status === "new") {
     const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
-    return of(`New card${buried}`, "New card", acts);
+    return row
+      ? of(`${row}, new card${buried}`, row, acts)
+      : of(`New card${buried}`, "New card", acts);
   }
   if (status === "suspended" || anki.detail?.includes("suspended"))
-    return of("Suspended", "Suspended", acts);
+    return after("Suspended");
   // The line keeps its place until it can say which of the two it is.
   if (state !== "known" && credited === null) return of("\u00a0", undefined, acts);
   const word = state === "known" || credited ? "Known" : "Learning";
   const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
   return of(due ? `${word}, ${due}` : word, word, acts);
 }
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Parts of speech in plain words; tags without a plain name (X, PROPN, …) are not shown. */
 const POS_NAME: Record<string, string> = {

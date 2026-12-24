@@ -150,7 +150,7 @@ describe("the word card outside the reader", () => {
     const user = open(services);
     await user.click(word("gracht"));
     await user.click(await button("Learn it again"));
-    await says("New card");
+    await says("Learning, new card");
     expect(services.relearnWord).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Back to learning")).toBeNull();
   });
@@ -320,7 +320,7 @@ describe("the word card outside the reader", () => {
     expect(await button("Learn “gracht-en”")).toBeDisabled();
     await act(async () => answer());
     if (fails) await user.click(await button("Try again"));
-    await says("New card");
+    await says("Learning, new card");
     expect(services.addToAnki).toHaveBeenCalledTimes(1);
   });
 

@@ -298,3 +298,39 @@ it("says Known for a word known from practice without a card, and keeps its butt
     ["*add:Learn “to live”", KNOW],
   ]);
 });
+
+describe("the row's state stands first on the card's line", () => {
+  const line = (p: Partial<Params>) => said(p)[0];
+  const at = (status: InspectorAnki["status"], state: InspectorEntry["state"], detail?: string) =>
+    word(card(status, detail ? { detail } : {}), { state });
+
+  it("a saved word without an answer", () => {
+    expect(line({ entry: at("new", "learning"), credited: false })).toBe("Learning, new card");
+    expect(
+      line({ entry: at("new", "learning", "New card · buried until tomorrow"), credited: false }),
+    ).toBe("Learning, new card, buried until tomorrow");
+    expect(line({ entry: at("new", "seen"), credited: false })).toBe("New card");
+  });
+
+  it("a card on hold", () => {
+    expect(line({ entry: at("suspended", "known"), credited: true })).toBe("Known, suspended");
+    expect(line({ entry: at("suspended", "learning"), credited: false })).toBe(
+      "Learning, suspended",
+    );
+  });
+
+  it("a word known through a meaning", () => {
+    const entry = word({}, { studiedMeanings: studied });
+    expect(line({ entry, credited: true })).toBe("Known, you study “to live” and “to stay”");
+  });
+
+  it("with words in Anki the line stays", () => {
+    expect(line({ entry: at("suspended", "known"), native: false })).toBe("Suspended");
+  });
+
+  it("the buttons follow the stored state", () => {
+    expect(said({ entry: at("new", "learning"), credited: true })[1]).toEqual(
+      said({ entry: at("new", "learning") })[1],
+    );
+  });
+});
