@@ -791,7 +791,7 @@ Most exercises need a sentence with the word in it, so Vuurtoren looks for good 
 
 If you've seen _opbellen_ while reading, Practice can ask you to use it in a different sentence. It uses your past answers to estimate whether you can build the sentence or are ready to type it. The picker aims for an exercise you're likely to get right, with a target probability of 0.85<sup>22,23,30</sup>.
 
-Practice runs in short lessons of about 10 words, which take 4 to 6 minutes. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
+The words you learn come in short lessons of about 10 words, which take 4 to 6 minutes. **Today** has the lessons of the day (5.7.9), and on **Practice** you choose one yourself. The code is in `packages/core/src/practice/` (`select.ts`, `elo.ts`, `choose.ts`, `lesson.ts`, `known.ts`) and in `apps/web/src/services/livePractice.ts` with `lessonSignals.ts`; the day is in `packages/core/src/today/` and the `today*.ts` files beside `livePractice.ts`. If you pick fewer skills under Options, the older session builder in 5.8 is used instead. The studies behind each choice are listed in 5.9.
 
 The Practice button on a grammar topic page starts a session of that topic's exercises (`buildTopicSession` in `topic.ts`). Its sentences are the topic's hits in your texts, up to 400 Tatoeba sentences (2.8) and earlier AI sentences of the topic. Sentences this device showed in a session of the topic in the last 60 days are left out. When too few others are left for 5 exercises, they are used again. With an AI provider, a topic with a scramble, fewer than 6 sentences and no AI sentences yet asks it for more. Sentences with at most one word you don't know yet (5.7.4) come first, in a random order, then the rest by fewest unknown words. A session has up to 10 exercises. The word kinds and the topic cloze give at most 2 exercises on one word, and a scramble is used once per sentence. On a page that also has a word kind, a scramble counts toward its word's 2. With fewer than 5 exercises there is no session, and the page says why with the lines below. When the AI provider was asked and wrote no sentence it could use, it says "This topic needs more sentences before you can practice it. Your AI provider could not write them. Read a text that uses this topic, or try again later."
 
@@ -881,12 +881,13 @@ It's at the same step as building, because both make you produce the sentence. W
 
 #### 5.7.7 Where a lesson starts
 
-Practice opens on a list of lessons:
+Today starts the next lesson of the day (5.7.9). Practice has the lessons you choose (`PracticeGroups.tsx`), and `slips` in `todaySlips.ts` finds the words of the first three:
 
-- the text you read last, with the words you looked up in it (Enter starts it on a computer);
-- your new words, the usual lesson;
-- the words you got wrong this week;
-- the grammar point you missed most this week, when you missed it twice or more and the topic is ready for practice (5.7), which opens that topic's practice.
+- **More new words**, the next 10 new words after the day's list;
+- **Your mistakes this week**, the words you missed since Monday and have not answered right since;
+- **Words you met while reading**, the words you looked up in one text and never practiced;
+- up to three grammar topics that are not mastered yet, each of which opens that topic's practice;
+- one kind of exercise, or **Tap the pairs** (`lessonOfKinds`, 5.7.8).
 
 A text in which you looked up two or more words ends with those words and "Practice these N words".
 
@@ -896,7 +897,36 @@ With words in Vuurtoren, the "new word" card also has **I know it**. It marks th
 
 #### 5.7.8 The lesson
 
-The goal is one lesson a day, with no streaks. A lesson has about 10 words (Short 5, Normal 10, Long 15), each once. A second recall in the same lesson adds little for the time it takes<sup>31,42</sup>, and recalling it again on a later day adds much more<sup>49</sup>. A miss shows the right answer<sup>50</sup>. For gender, the -e ending, the perfect, separable verbs, verb forms and word order, it also gives one line on the rule and a link to the grammar page, because correcting mistakes and teaching grammar rules both help<sup>3,51,52,53</sup>. The word then comes back once at the end, one step easier.
+A lesson has 10 words (`LESSON_SIZE`), or 5, 15 or 20 when you change **Lesson size** in Settings → Cards and new words (`LESSON_SIZES` in `lesson.ts`), each once. A second recall in the same lesson adds little for the time it takes<sup>31,42</sup>, and recalling it again on a later day adds much more<sup>49</sup>. A miss shows the right answer<sup>50</sup>. For gender, the -e ending, the perfect, separable verbs, verb forms and word order, it also gives one line on the rule and a link to the grammar page, because correcting mistakes and teaching grammar rules both help<sup>3,51,52,53</sup>. The word then comes back once at the end, one step easier.
+
+**A lesson of chosen kinds.** When you choose one kind on Practice, such as **Put the words in order**, `lessonOfKinds` in `livePractice.ts` makes the lesson. It takes only words you have started (`startedWords` in `startedWords.ts`): the due ones first by date, then the ones answered longest ago. Ignored words, words whose cards are all suspended, words that only have the mark **I know it** and words whose check waits (`checkWaits`) are left out. The steps of 5.7.3 are not followed, and the exercises name no card and no item of the day's list. A word that has no such exercise gives its place to the next one, until the lesson is full or every started word was tried. Words with a sentence that fits you come first, and words with only hard sentences fill the places that are left. The server is asked for at most 5 s in all (`CHOICES_MS`), and after that the lesson is made from what is on the device. When it is empty because the server was away, it throws `ServerUnreachableError`. Kinds this device can't ask now are left out first (`kindsHere`): hearing without a Dutch voice, saying without speech recognition, and your own sentence without an AI provider. **Tap the pairs** grades nothing. It has `pairCardsIn(size)` cards of five pairs, one for every five words of the lesson size and at least one, and here a word whose check waits may take part.
+
+#### 5.7.9 The day
+
+With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes one list for each study day, which starts at 4:00 local time.
+
+**The size of the day.** `daySize` is the minutes of **Minutes a day, at most** × 60 / pace, at least 5 items. The pace is measured (`paceOf` in `minutes.ts`). `repo.paceDays` gives the last 14 study days before today with lesson answers (`PACE_DAYS`), each with its answer times added up, one answer as at most 60 s, and its number of items. A word in one skill is one item, however often it was answered. The pace is the median of the seconds an item, rounded, between 15 and 60. With fewer than 3 such days it is 30 s (`PACE_FROM_DAYS`, `PACE_DEFAULT`). `minutesFor` turns items back into the minutes Today shows, at least 1. The minutes of a finished day are the measured ones: `measuredMinutes` adds up the answer times of the day's exercises and Review, each as at most 60 s, and rounds the sum. A review given by a lesson is not added again, because its time is in the exercise.
+
+**More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`):
+
+1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `startMoreDue` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
+2. The next 10 new words (`more` of `slips`, `startMoreWords`), once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **More new words** on Practice has no such limit.
+3. The line about tomorrow.
+
+The list itself does not change by these lessons.
+
+**Tomorrow's count.** `tomorrowDue` in `todayTomorrow.ts` runs the planner for the next study day with what is known now, and stores nothing. It counts the words of the word lessons that come back. New words, checks of words marked **I know it** and words that come before they are due are not counted, a word with two skills due counts once, and a word that no lesson can ask on this device is left out, unless it has a card, which Review can ask. Topics whose sentences are not counted yet can take places from the words tomorrow, so the plan is also made with those topics full, and the lower number is shown. With 0 there is no line. In the first seven days it also names the new story, when **Daily story and news** is on (`tomorrowLine` in `todayText.ts`).
+
+**Days in a row.** A study day counts (`dayCounts` in `streak.ts`) with one of these:
+
+- as many graded answers and reviews as one lesson has. The size is the smaller of the one the day's list was made with and the setting (`lessonSizeOn`), so a larger setting takes no day away;
+- a finished list, with at least one answer that day;
+- a text finished for the first time, which is when 90% of it was seen (`FINISH_SHARE`);
+- 500 words read (`READ_WORDS_DAY`). Words count on the day they were first on screen for 2 s.
+
+The start day is the study day on which this version first opened, stored once per language as `start:<lang>` (`ensureStartDay` in `packages/db/src/today.ts`). Before it a day counts with any answer, review or reading (`daysSince` in `todayDays.ts`). From the start day on, a day that counts is written down as `done:<lang>:<day>` (`noteDone` in `liveToday.ts`), and it then stays counted whatever happens to its answers, its list or the lesson size.
+
+`daysInRow` walks over the dates up to today. The first missed day of a week, Monday to Sunday, is free while a run is going: it keeps the run and adds nothing to it. A second missed day in that week ends the run. Today never ends it. Days are compared as dates, so a clock change or another time zone moves nothing. `runDisplay` shows the run from 2 days on, and otherwise the days that counted this calendar month. With **Days in a row** off in Settings → Cards and new words, `todayHistory` gives no run and no best run, a free day shows as missed, and Progress shows the days of the month. With words in Anki there is no list, but answers, texts and reading still count.
 
 ### 5.8 Building a session (when you limit the skills)
 
