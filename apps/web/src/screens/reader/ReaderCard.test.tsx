@@ -289,6 +289,37 @@ describe("the word card over the text", () => {
       expect(label()).toBe("gloss");
     });
 
+    it.each([/^Undo$/, /^Learn it again$/])(
+      "%s that is not saved leaves the word known, on the card and in the text",
+      async (name) => {
+        const fail = () => Promise.reject(new Error("no space left"));
+        await open(
+          "t-utrecht",
+          (s) => ({
+            ...s,
+            undoKnown: fail,
+            relearnWord: fail,
+            // Without its undo the card goes to Learn it again at once.
+            markKnown: async (e, o) => {
+              const r = await s.markKnown(e, o);
+              return name.test("Undo") ? r : {};
+            },
+          }),
+          true,
+        );
+        await userEvent.click(flowWord("grachten"));
+        await cardOf(/gracht/);
+        await press(/^I know it$/);
+        await waitFor(() => expect(label()).toBe("known"));
+        await press(name);
+        expect(
+          await screen.findByText(/^Could not (undo|change the word)$/, {}, SLOW),
+        ).toBeVisible();
+        expect(screen.getByRole("button", { name })).toBeEnabled();
+        expect(label()).toBe("known");
+      },
+    );
+
     it("Undo gives the word its color back when the text can't be planned again", async () => {
       let broken = false;
       await open(

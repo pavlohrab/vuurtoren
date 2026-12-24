@@ -315,4 +315,31 @@ test.describe("the word card with a person's own words", () => {
     await expect(know).toBeVisible();
     await expect(word).toHaveAttribute("data-label", before);
   });
+
+  test("a word marked known can be learned again after a reload, in a new card's color", async ({
+    page,
+  }) => {
+    await fakeNlp(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    const word = page.locator(".book > .book-inner .k-tok", { hasText: /^straat$/ }).first();
+    await word.tap();
+    const card = page.locator('.k-sheet[data-live="page"]');
+    const button = (name: string) => card.getByRole("button", { name, exact: true });
+    await expect(button("I know it")).toBeVisible();
+    const before = (await word.getAttribute("data-label"))!;
+    await button("I know it").tap();
+    await expect(word).toHaveAttribute("data-label", "known");
+    await page.reload();
+    await word.tap();
+    await expect(button("Learn it again")).toBeEnabled();
+    await expect(card.getByText(/, marked by you/)).toBeVisible();
+    await button("Learn it again").tap();
+    await expect(button("I know it")).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
+    await page.reload();
+    await word.tap();
+    await expect(button("I know it")).toBeVisible();
+    await expect(word).toHaveAttribute("data-label", before);
+  });
 });
