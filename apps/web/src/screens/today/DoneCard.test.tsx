@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import type { AppServices } from "../../services/types.js";
+import { noVoiceNow } from "../../practice/speech.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { clearLesson } from "../practiceReturn.js";
 import { demo, renderApp } from "./testKit.js";
@@ -61,6 +62,53 @@ describe("the card of a finished day", () => {
     expect(screen.queryByText("Done for today")).toBeNull();
     expect(await screen.findByText("Done for today")).toBeVisible();
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  describe("while the voices of the device are looked for", () => {
+    afterEach(() => void vi.unstubAllGlobals());
+
+    /** A done day whose question about due words is open, on a device that has said no voice yet. */
+    async function looking() {
+      let voices: { lang: string }[] = [];
+      const synth = Object.assign(new EventTarget(), { getVoices: () => voices, cancel: () => {} });
+      vi.stubGlobal("speechSynthesis", synth);
+      const services = demo({ day: "clear" });
+      const due = later<null>();
+      const today = vi.spyOn(services, "today");
+      const moreDue = vi.spyOn(services, "moreDue").mockReturnValue(due.promise);
+      renderApp("/", services);
+      await waitFor(() => expect(moreDue).toHaveBeenCalled());
+      /** The device names its voices, and the page has done what follows from it. */
+      const say = async (langs: string[]) => {
+        voices = langs.map((lang) => ({ lang }));
+        act(() => void synth.dispatchEvent(new Event("voiceschanged")));
+        await waitFor(() => expect(noVoiceNow()).toBe(langs.length === 0));
+        await act(() => new Promise((done) => setTimeout(done, 50)));
+      };
+      return { due, today, moreDue, say };
+    }
+
+    it("no voice: the day and its button are not asked for again", async () => {
+      const { due, today, moreDue, say } = await looking();
+      await say([]);
+      expect(today).toHaveBeenCalledTimes(1);
+      await due.give(null);
+      expect(await link(NEW_10)).toBeVisible();
+      expect(moreDue).toHaveBeenCalledTimes(1);
+    });
+
+    it("a voice that comes later: the day is read again once the button has its answer", async () => {
+      const { due, today, moreDue, say } = await looking();
+      await say([]);
+      await say(["nl-NL"]);
+      expect(today).toHaveBeenCalledTimes(1);
+      expect(moreDue).toHaveBeenCalledTimes(1);
+      await due.give(null);
+      await waitFor(() => expect(today).toHaveBeenCalledTimes(2));
+      expect(today).toHaveBeenLastCalledWith({ noVoice: false });
+      await waitFor(() => expect(moreDue).toHaveBeenCalledTimes(2));
+      expect(await link(NEW_10)).toBeVisible();
+    });
   });
 
   it("a day with a lesson asks for none of it", async () => {
