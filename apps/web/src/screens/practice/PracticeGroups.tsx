@@ -1,9 +1,11 @@
 /** What a person chooses to do: the day's row, and the words, exercises and games. */
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Lighthouse } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { ExerciseKind } from "@app/core";
 import { RowLink, SectionHead, Skeleton, Slip } from "@app/ui";
+import { androidListenAvailable } from "../../platform/androidListen.js";
 import type { LessonSources, PracticeOptions, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { OPENED } from "../../shell/pages.js";
@@ -134,6 +136,12 @@ export function PracticeGroups({
       error={said(from, o)}
     />
   );
+  // "Say this sentence" is in the list only where the app can listen.
+  const listens = useQuery({
+    queryKey: ["android-listen"],
+    queryFn: androidListenAvailable,
+    staleTime: Infinity,
+  }).data;
   const { more, mistakes, met } = slips ?? {};
   const hasWords = !!(more || mistakes || met);
   // By the size of the screen, as the slips stand differently on it. Usual: three slips.
@@ -232,7 +240,7 @@ export function PracticeGroups({
     <>
       <Group title="Exercises">
         <ul className="k-list">
-          {EXERCISES.map(({ id, kind, label }) => (
+          {EXERCISES.filter(({ id }) => id !== "say" || listens).map(({ id, kind, label }) => (
             <li key={id}>
               <RowLink
                 label={label}

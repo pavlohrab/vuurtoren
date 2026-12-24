@@ -2100,7 +2100,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** The device has a Dutch voice. */
   const canHear = async () => (await deps.canHear?.().catch(() => false)) ?? true;
-  /** The language server can hear speech. */
+  /** The app can listen here (androidListen.ts). */
   const canSpeak = async () => (await deps.canListen?.().catch(() => false)) ?? false;
 
   /**

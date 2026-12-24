@@ -22,6 +22,7 @@ import {
   AT_9,
   HOUR,
 } from "../../services/todayTestKit.js";
+import * as androidListen from "../../platform/androidListen.js";
 import { ServerUnreachableError } from "../../services/errors.js";
 import { NEW_TEXTS } from "../../texts050.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
@@ -284,6 +285,7 @@ describe("Practice, slips and rows", () => {
     [/Say this sentence/, "say"],
     [/Tap the pairs/, "pairs"],
   ])("%s starts one kind of exercise", async (name, kind) => {
+    vi.spyOn(androidListen, "androidListenAvailable").mockResolvedValue(true);
     const start = vi.fn(async () => []);
     const { user } = open({ startPractice: start });
     await user.click(await slip(name));
@@ -291,6 +293,14 @@ describe("Practice, slips and rows", () => {
       expect(start).toHaveBeenCalledWith(expect.objectContaining({ kinds: [kind] })),
     );
     expect(await screen.findByText(NEW_TEXTS.nothingHere)).toBeVisible();
+  });
+
+  it("Say this sentence is not in the list where the app can't listen", async () => {
+    vi.spyOn(androidListen, "androidListenAvailable").mockResolvedValue(false);
+    open();
+    await slip(/Write what you hear/);
+    await waitFor(() => expect(androidListen.androidListenAvailable).toHaveBeenCalled());
+    expect(screen.queryByText("Say this sentence")).toBeNull();
   });
 
   it("pressed twice starts one", async () => {
