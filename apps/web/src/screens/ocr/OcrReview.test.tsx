@@ -1029,6 +1029,11 @@ describe("OcrReview careful changes", () => {
   });
 });
 
+describe("the menu of the text", () => {
+  // Needs ItemMenu (feat/words-library); MenuButton is a popover on a phone too.
+  it.todo("the menu is a sheet on a phone and a popover on a computer");
+});
+
 describe("the keys and a field", () => {
   it("do nothing while the word is typed", async () => {
     const { user } = await toReview();

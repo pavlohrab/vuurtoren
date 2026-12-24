@@ -665,7 +665,13 @@ s.ocr-change[data-state="pending"][data-active] {
   .ocr-word__why {
     line-height: 1.45;
   }
+  /* With large text the arrows go under the word before the word breaks. */
+  .ocr-word__head {
+    flex-wrap: wrap;
+  }
   .ocr-word__head > :first-child {
+    flex: 1 1 auto;
+    width: min-content;
     min-width: 0;
   }
   .ocr-word__nav {
@@ -880,6 +886,13 @@ s.ocr-change[data-state="pending"][data-active] {
   }
   /* The keyboard takes half the screen: the field and the word are what is needed. */
   :root[data-screen-keyboard] [data-look="0.5"] .ocr-crop {
+    display: none;
+  }
+}
+
+/* A phone on its side has no room for the scan either; the photo shows the word. */
+@media (max-height: 559px) and (not (pointer: fine)) {
+  :root [data-look="0.5"] .ocr-crop {
     display: none;
   }
 }

@@ -295,6 +295,19 @@ for (const width of [412, 360])
     });
   });
 
+test.describe("a phone on its side", () => {
+  test.use({ viewport: { width: 800, height: 360 }, hasTouch: true, isMobile: true });
+
+  test("the chosen word and every button of the panel are in sight", async ({ page }) => {
+    await toCheck(page, LONG);
+    const panel = page.locator(".ocr-panel");
+    await panel.getByRole("button", { name: "Next word to check" }).tap();
+    await inSight(page);
+    for (const b of await panel.getByRole("button").all())
+      await expect(b).toBeInViewport({ ratio: 1 });
+  });
+});
+
 test.describe("a computer", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

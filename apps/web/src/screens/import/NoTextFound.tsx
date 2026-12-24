@@ -71,7 +71,7 @@ export function NoTextFound({
         >
           Try again
         </Button>
-        <Button variant="ghost" size="lg" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
       </div>
