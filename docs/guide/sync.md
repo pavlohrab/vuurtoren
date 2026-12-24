@@ -66,7 +66,9 @@ manually**), type the server's address, choose **Username and password** and fil
 password itself isn't saved.
 
 Your server also prepares the texts you add on an Android phone. The desktop app uses it when it can
-reach it, and prepares the texts itself when it can't.
+reach it, and prepares the texts itself when it can't. Your server can read these texts, because it
+has to prepare them. If you don't want your computer to send its texts there, open **Settings → Your
+devices → Advanced** and turn off **Analyze texts on your server**.
 
 ## WebDAV (Nextcloud)
 
