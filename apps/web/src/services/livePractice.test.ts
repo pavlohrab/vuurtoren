@@ -210,6 +210,23 @@ describe("live practice", () => {
     expect(be.paths.filter((p) => p === "/sentences")).toHaveLength(1);
   });
 
+  it("asks the server for sentences while the dictionary has not answered yet", async () => {
+    const be = backend();
+    const { services } = await setup();
+    const answer = be.fetchFn.getMockImplementation() as typeof fetch;
+    let askedByThen: string[] = [];
+    be.fetchFn.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
+      const answered = await answer(url, init);
+      if (String(url).endsWith("/gloss")) {
+        await new Promise((done) => setTimeout(done, 200));
+        askedByThen = [...be.paths];
+      }
+      return answered;
+    });
+    expect((await services.startPractice({ size: 20 })).length).toBeGreaterThan(3);
+    expect(askedByThen).toEqual(["/gloss", "/sentences"]);
+  });
+
   it("restricts to the chosen skills", async () => {
     backend();
     const { services } = await setup();
