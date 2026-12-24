@@ -49,7 +49,8 @@ function withKept(gone: number[], kept: readonly (number | undefined)[]): number
 export function createTodayWeather(
   deps: TodayDataDeps,
 ): Pick<TodayDataServices, "weather" | "weatherNoteSeen"> {
-  const { repo } = deps;
+  // The day's card waits for the weather, so it is read with the plan.
+  const repo = takeTurn(deps.repo, () => "first");
   const clock = deps.now ?? Date.now;
 
   /** The lessons finished on each of `days`, which are study days with their answers. */
@@ -114,7 +115,7 @@ export function createTodayWeather(
   function noteLayer(key: string, day: number): void {
     if (written.has(key)) return;
     written.add(key);
-    void takeTurn(repo, () => "later")
+    void takeTurn(deps.repo, () => "later")
       .append({ type: "SettingChanged", key, value: day })
       // The next look tries again.
       .catch(() => written.delete(key));

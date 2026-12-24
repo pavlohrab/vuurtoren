@@ -9,7 +9,7 @@ import {
   ref,
   studyDayStart,
 } from "@app/core";
-import type { AppEvent } from "@app/db";
+import type { AppEvent, SqlDriver } from "@app/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AT_9,
@@ -30,6 +30,7 @@ import {
   joinWords,
   refsOf,
   saved,
+  starterList,
   stateSet,
   sync,
   todaySetup,
@@ -98,6 +99,54 @@ async function doMore(
 const eventsOf = async (kit: TodayKit) => (await kit.repo.events()).map((e) => e.event);
 const dueOf = async (kit: TodayKit) =>
   new Map((await kit.repo.nativeCardFacts("nl")).map((c) => [c.key, c.schedule!.due]));
+
+/** Every question that went to the database. */
+function recorded() {
+  const asked: string[] = [];
+  const driver = (d: SqlDriver): SqlDriver => ({
+    ...d,
+    exec: (sql, params) => {
+      asked.push(sql);
+      return d.exec(sql, params);
+    },
+  });
+  return { asked, driver };
+}
+
+describe("What the card of a done day asks", () => {
+  it("reads every word once for due words, new words and tomorrow", async () => {
+    const { asked, driver } = recorded();
+    const kit = await setup({ driver, starter: starterList(1, 40), events: [dueCards(3)] });
+    await finishDay(kit);
+    asked.length = 0;
+    await Promise.all([
+      kit.services.moreDue(),
+      kit.services.slips("today", { only: "more" }),
+      kit.services.tomorrowDue(),
+    ]);
+    const times = (part: string) => asked.filter((sql) => sql.includes(part)).length;
+    // The state of every word, and every card that is still new.
+    expect(times("FROM native_notes n WHERE n.lang = ?")).toBe(1);
+    expect(times("c.suspended = 0 AND c.schedule IS NULL")).toBe(1);
+  });
+
+  it.each(["moreDue", "weather", "todayFirst", "weekPostcard"] as const)(
+    "%s goes before the reads of the rest of the page",
+    async (name) => {
+      const kit = await setup({ events: [dueCards(3)] });
+      await finishDay(kit);
+      const ends: string[] = [];
+      const rest = Array.from({ length: 60 }, () =>
+        kit.repo.lookups("nl").then(() => void ends.push("rest")),
+      );
+      // Last week, as Today asks it: the learner began in this one.
+      const asked = () =>
+        name === "weekPostcard" ? kit.services.weekPostcard(DAY0 - 10 * DAY) : kit.services[name]();
+      await Promise.all([...rest, asked().then(() => void ends.push(name))]);
+      expect(ends.indexOf(name)).toBeLessThan(5);
+    },
+  );
+});
 
 describe("More that is due", () => {
   it("35 due words at 5 minutes: more until nothing is due", async () => {

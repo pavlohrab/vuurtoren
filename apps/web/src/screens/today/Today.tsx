@@ -24,7 +24,7 @@ import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
-import { useFirstWeek } from "./useMoreToday.js";
+import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
 import { useWeekPostcard } from "./usePostcard.js";
 import { useRoute } from "./useRoute.js";
@@ -102,6 +102,8 @@ export function Today() {
   useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
+  // The card of a done day needs these: asked while the card itself still waits.
+  useMoreToday(sections.includes("DoneCard"));
   const under = sections[1];
   const lessonFirst = today.first !== "reading";
   // One filled button: the lesson's, else the book's, also with words in Anki.
