@@ -150,7 +150,7 @@ function Why({
       return alert(
         `You restored a backup, so ${here} has to be connected again. Press Stop syncing, then connect ${here} again with a new pairing code.`,
       );
-    return alert(`${status.error} Your changes stay on this device.`);
+    return alert([status.error, "Your changes stay on this device."].filter(Boolean).join(" "));
   }
   const more = scan
     ? "If this phone doesn't sync at home, scan your computer's QR code again."
