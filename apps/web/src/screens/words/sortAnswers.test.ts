@@ -1,12 +1,18 @@
 /** What an answer in Sort new words writes and what its Undo writes back, in a real database. */
 import { addStarterWords, starterBand, starterKey, starterLevelOfRank } from "@app/anki";
-import { defaultProfile, metMeaningEntry } from "@app/core";
-import { type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
+import {
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
+  defaultProfile,
+  metMeaningEntry,
+} from "@app/core";
+import { type AppEvent, type SqlDriver, type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLiveServices } from "../../services/live.js";
 import { createMockServices } from "../../services/mock.js";
 import { loadStarterWords } from "../../services/starterWords.js";
+import { mergeWords, mergedEvents } from "../../services/mergeWords.js";
 import { cards } from "../../services/todayTestKit.js";
 import type { AppServices, InspectorEntry } from "../../services/types.js";
 import { type StackAnswer, saveAnswer, takeBack } from "./sortAnswers.js";
@@ -183,6 +189,25 @@ describe("Undo of answers", () => {
     expect(await takeBack(d.services, learn)).toBe(false);
     expect(await rows(d)).toEqual(now);
   });
+
+  it.each(["nieuw", "wachtend", "new to the app"] as const)(
+    "Undo of Keep learning says no after Learn it again on the word (%s)",
+    async (kind) => {
+      const d = await setup();
+      const key = kind === "new to the app" ? d.bare : kind;
+      const saved = await saveAnswer(
+        d.services,
+        await d.services.inspectWord(key),
+        "learn",
+        undefined,
+      );
+      await new Promise((r) => setTimeout(r, 5));
+      await d.services.relearnWord!(await d.services.inspectWord(key));
+      const now = await rows(d);
+      expect(await takeBack(d.services, saved)).toBe(false);
+      expect(await rows(d)).toEqual(now);
+    },
+  );
 
   it("an I know it that another device gave meanwhile stays, also its mark", async () => {
     const a = await setup();
@@ -396,6 +421,118 @@ describe("Undo of answers", () => {
     await pass(b, a);
     const { card } = (await a.repo.nativeCard("nl", 20))!;
     expect([card.suspended ?? false, card.schedule]).toEqual([false, undefined]);
+  });
+
+  it.each(["known", "learn"] as const)(
+    "%s here on a word whose second card the setting puts on hold there: the Undo still works",
+    async (answer) => {
+      const a = await setup();
+      const b = await device("two");
+      const second = cards([{ key: "nieuw", id: 11, noteId: 10_000, position: 11 }]);
+      if (second.type !== "NativeNotesAdded") throw new Error("no cards");
+      await a.repo.append({ ...second, notes: [] });
+      const hold: AppEvent = {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "reverse",
+        changes: [{ cardId: 11, suspended: true }],
+      };
+      await a.repo.append(hold);
+      const saved = await saveAnswer(
+        a.services,
+        await a.services.inspectWord("nieuw"),
+        answer,
+        undefined,
+      );
+      await pass(a, b);
+      await NAP();
+      // The setting is off there, so it puts the card on hold again by itself.
+      await b.repo.append(hold);
+      await NAP();
+      expect(await takeBack(a.services, saved)).toBe(true);
+      const undone = (await a.repo.nativeCard("nl", 10))!.card;
+      await pass(b, a);
+      await pass(a, b);
+      for (const d of [a, b]) {
+        expect((await d.repo.nativeCard("nl", 10))!.card).toEqual(undone);
+        expect((await d.repo.nativeCard("nl", 11))!.card.suspended).toBe(true);
+      }
+      expect([undone.schedule, undone.position]).toEqual([undefined, 10]);
+    },
+  );
+
+  /** Merge the words that are held twice, as the app does. */
+  const mergeTwice = async ({ repo, driver }: Device) => {
+    const decks = await driver.exec("SELECT DISTINCT deck FROM native_cards");
+    const held = await repo.nativeCollection(
+      "nl",
+      decks.map((r) => String(r["deck"])),
+    );
+    const merges = mergeWords(
+      await repo.nativeWordNotes("nl"),
+      held.cards,
+      new Map(held.cards.map((c) => [c.id, held.reviews.filter((r) => r.cardId === c.id)])),
+      { options: () => DEFAULT_DECK_OPTIONS, params: [...DEFAULT_FSRS_PARAMS] },
+    );
+    expect(merges).toHaveLength(1);
+    for (const e of mergedEvents("nl", merges)) await repo.append(e);
+  };
+
+  it("another place that a merge gave the card is not taken for a later decision", async () => {
+    const a = await setup();
+    const b = await device("two");
+    const word = await a.services.inspectWord(a.bare);
+    const saved = await saveAnswer(a.services, word, "known", undefined);
+    await pass(a, b);
+    await NAP();
+    await b.repo.append(cards([{ key: a.bare, id: 60, position: 5 }], { origin: "vuurtoren" }));
+    await mergeTwice(b);
+    await NAP();
+    expect(await takeBack(a.services, saved)).toBe(true);
+    await pass(b, a);
+    await pass(a, b);
+    for (const d of [a, b]) {
+      expect((await d.repo.nativeCard("nl", 60))!.card.position).toBe(5);
+      expect(await d.driver.exec("SELECT * FROM undos_left")).toEqual([]);
+    }
+    expect(await rows(a)).toEqual(await rows(b));
+  });
+
+  it("a merged word that was kept for learning there after the answer here stays so", async () => {
+    const a = await setup();
+    const b = await device("two");
+    const twice = cards([{ key: "wachtend", id: 61, position: 61, suspended: true }]);
+    await a.repo.append({ ...twice, origin: "vuurtoren" } as AppEvent);
+    await mergeTwice(a);
+    const word = await a.services.inspectWord("wachtend");
+    const saved = await saveAnswer(a.services, word, "learn", undefined);
+    await pass(a, b);
+    await NAP();
+    await b.services.learnNext(await b.services.inspectWord("wachtend"));
+    const there = (await b.repo.nativeCard("nl", word.anki.cardIds[0]!))!.card;
+    await NAP();
+    await takeBack(a.services, saved);
+    await pass(b, a);
+    await pass(a, b);
+    for (const d of [a, b]) expect((await d.repo.nativeCard("nl", there.id))!.card).toEqual(there);
+  });
+
+  it("Learn it again on a device whose clock is ahead: the Undo here still works", async () => {
+    const a = await setup();
+    const ahead = await createRepository(await createNodeDriver(), {
+      deviceId: "ahead",
+      now: () => Date.now() + 180_000,
+    });
+    open.push(ahead);
+    await ahead.importEvents(await a.repo.exportEvents());
+    await createLiveServices(ahead).relearnWord!(await a.services.inspectWord("geleerd"));
+    await a.repo.importEvents(await ahead.exportEvents());
+    const before = (await a.repo.nativeCard("nl", 30))!.card;
+    const word = await a.services.inspectWord("geleerd");
+    const saved = await saveAnswer(a.services, word, "learn", undefined);
+    expect((await a.repo.nativeCard("nl", 30))!.card).not.toEqual(before);
+    expect(await takeBack(a.services, saved)).toBe(true);
+    expect((await a.repo.nativeCard("nl", 30))!.card).toEqual(before);
   });
 
   it("Today and Progress keep the mark that an Undo left, and drop one it took", async () => {

@@ -10,6 +10,19 @@ import type { AppEvent, CardWas, NativeCardChange, SqlDriver, SqlValue } from ".
 
 type Changed = Extract<AppEvent, { type: "NativeCardsChanged" }>;
 
+/**
+ * Note where the log has these changes, so an Undo finds those of its card without reading all of
+ * them. The two reasons left out can list every card, and change neither hold nor place.
+ */
+export async function noteChanges(driver: SqlDriver, e: Changed, id: string): Promise<void> {
+  if (e.reason === "memory" || e.reason === "reading") return;
+  await driver.exec(
+    `INSERT OR IGNORE INTO card_changes (card, event, ord)
+      SELECT value, ?, key FROM json_each(?)`,
+    [id, JSON.stringify(e.changes.map((c) => c.cardId))],
+  );
+}
+
 export interface UndoNow<E> {
   /** The event as it applies here. */
   event: E;
@@ -25,6 +38,8 @@ interface CardNow {
   merged: boolean;
   schedule: CardSchedule | null;
   suspended: boolean;
+  /** The English to Dutch setting put it on hold. */
+  held: boolean;
   position: number;
   /** When it was last made new again. */
   again: number | null;
@@ -32,7 +47,7 @@ interface CardNow {
 
 async function cardNow(driver: SqlDriver, lang: string, id: number): Promise<CardNow | null> {
   const [row] = await driver.exec(
-    `SELECT id, schedule, suspended, position, again_at,
+    `SELECT id, schedule, suspended, held, position, again_at,
             id <> ?2 OR EXISTS (SELECT 1 FROM native_card_moves m
                                  WHERE m.lang = ?1 AND m.to_card = native_cards.id) AS merged
        FROM native_cards
@@ -45,6 +60,7 @@ async function cardNow(driver: SqlDriver, lang: string, id: number): Promise<Car
     merged: Number(row["merged"]) === 1,
     schedule: row["schedule"] === null ? null : json<CardSchedule>(row["schedule"]!),
     suspended: Number(row["suspended"]) === 1,
+    held: Number(row["held"]) === 1,
     position: Number(row["position"]),
     again: row["again_at"] === null ? null : Number(row["again_at"]),
   };
@@ -56,16 +72,40 @@ async function cardNow(driver: SqlDriver, lang: string, id: number): Promise<Car
  */
 function changedLater(now: CardNow | null, was: CardWas, placed: boolean): boolean {
   if (!now) return false;
-  // Learn it again. A card in front of the new ones has the time it was put there as its position.
-  const answered = Math.max(was.schedule?.lastReview ?? 0, -was.position);
-  if (now.again !== null && now.again > answered) return true;
   if (now.schedule && (!was.schedule || now.schedule.lastReview > was.schedule.lastReview))
     return true;
-  // A merge changes the rest by itself.
-  if (now.merged) return false;
-  if (now.suspended !== was.suspended) return true;
+  // A merge changes the rest by itself. It never puts a card further in front, so that is a later
+  // Keep learning.
+  if (now.merged) return (placed || !now.schedule) && now.position < Math.min(was.position, 0);
+  // The setting holds a card by itself, which is no decision about the word.
+  if (now.suspended !== was.suspended && !now.held) return true;
   if (!now.schedule && was.schedule) return true;
   return (placed || !now.schedule) && now.position !== was.position;
+}
+
+/**
+ * Learn it again since the answer (`first`), which leaves no other trace on a card that was new. By
+ * the log's order: the clocks of two devices can differ by more than the time between.
+ */
+async function againLater(
+  driver: SqlDriver,
+  lang: string,
+  /** The card of the answer, and the one it went into since. */
+  cardIds: readonly number[],
+  undo: { id: string; hlc: string },
+): Promise<boolean> {
+  const [last] = await driver.exec(
+    `SELECT json_extract(e.payload, '$.again') IS NOT NULL AS again
+       FROM card_changes c JOIN events e ON e.id = c.event
+      WHERE c.card IN (SELECT value FROM json_each(?4)) AND e.hlc < ?2
+        AND json_extract(e.payload, '$.lang') = ?3
+        AND (json_extract(e.payload, '$.again') IS NOT NULL
+          OR (json_extract(e.payload, '$.reason') = 'first'
+            AND e.device_id = (SELECT device_id FROM events WHERE id = ?1)))
+      ORDER BY e.hlc DESC LIMIT 1`,
+    [undo.id, undo.hlc, lang, JSON.stringify(cardIds)],
+  );
+  return Number(last?.["again"]) === 1;
 }
 
 /** Another device answered or marked the card before the answer. A moved date alone is neither. */
@@ -93,11 +133,10 @@ async function beforeAnswer(
   const rows = await driver.exec(
     `SELECT e.device_id = (SELECT device_id FROM events WHERE id = ?1) AS own, e.created_at AS at,
             json_extract(e.payload, '$.reason') AS reason,
-            json_extract(e.payload, '$.notSooner') AS not_sooner, c.value AS change
-       FROM events e CROSS JOIN json_each(e.payload, '$.changes') c
-      WHERE e.type = 'NativeCardsChanged' AND e.hlc < ?2
-        AND json_extract(e.payload, '$.lang') = ?3
-        AND json_extract(c.value, '$.cardId') = ?4
+            json_extract(e.payload, '$.notSooner') AS not_sooner,
+            json_extract(e.payload, '$.changes[' || c.ord || ']') AS change
+       FROM card_changes c JOIN events e ON e.id = c.event
+      WHERE c.card = ?4 AND e.hlc < ?2 AND json_extract(e.payload, '$.lang') = ?3
         AND e.id NOT IN (SELECT id FROM undos_left)
       ORDER BY e.hlc DESC`,
     [undo.id, undo.hlc, e.lang, cardId],
@@ -213,7 +252,13 @@ export async function undoBesideOthers<E extends AppEvent>(
   const cards = new Map<number, CardNow | null>();
   for (const w of was) cards.set(w.cardId, await cardNow(driver, e.lang, w.cardId));
   // The answer was about the word: one card that was changed since leaves all of it alone.
-  if (was.some((w) => changedLater(cards.get(w.cardId)!, w, w.placed)))
+  let later = was.some((w) => changedLater(cards.get(w.cardId)!, w, w.placed));
+  for (const w of was) {
+    const now = cards.get(w.cardId);
+    if (!later && !w.schedule && now && now.again !== null)
+      later = await againLater(driver, e.lang, [w.cardId, now.id], undo);
+  }
+  if (later)
     return {
       event: e.type === "NativeNotesRemoved" ? { ...e, noteIds: [] } : { ...e, changes: [] },
       left: true,

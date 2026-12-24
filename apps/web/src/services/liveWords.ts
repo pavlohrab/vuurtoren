@@ -640,6 +640,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
               schedule: v.card.schedule ?? null,
               suspended: !!v.card.suspended,
               position: v.card.position,
+              ...(v.again !== undefined ? { again: v.again } : {}),
               ...(withNote ? { note: JSON.stringify(v.note) } : {}),
             },
           ]
@@ -664,6 +665,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       c.cardId,
       c.suspended,
       c.position,
+      c.again,
       c.note,
       c.schedule && [c.schedule.due, c.schedule.lastReview, c.schedule.reps, c.schedule.lapses],
     ];
@@ -1060,11 +1062,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async undoLearnNext(undo: LearnUndo): Promise<boolean> {
       const l = await lang();
       // By the cards alone: a text that was edited since does not keep them in front.
-      const after = undo.after.map(({ cardId, schedule, suspended, position }) => ({
-        cardId,
-        schedule,
-        suspended,
-        position,
+      const after = undo.after.map((c) => ({
+        ...wasOf(c),
+        ...(c.again !== undefined ? { again: c.again } : {}),
       }));
       if (await changedSince(l, after)) return false;
       await record({

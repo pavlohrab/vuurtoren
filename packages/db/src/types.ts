@@ -1254,6 +1254,8 @@ export interface NativeCardView {
   /** Where the note came from: "vuurtoren" (made here), "apkg" or "anki". */
   origin: string;
   options: DeckOptions;
+  /** When the card was last made new again (`nativeCard` only). */
+  again?: number;
 }
 
 /** Native mode: a card of a word (`nativeKeyCards`). */
