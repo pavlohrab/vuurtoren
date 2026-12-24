@@ -770,13 +770,33 @@ describe("the drag sheet", () => {
     fire(handle(), "pointerUp", 0);
     expect(sheet()).not.toHaveAttribute("data-held");
   });
+  it("over a live page, a drag to full makes the page inert once the card rests, and no sooner", async () => {
+    await opened({ ...WITH_PEEK, live: "page" });
+    const page = () => document.querySelectorAll("body > [inert]").length;
+    pull(handle(), -300, 1, { up: false });
+    expect(sheet()).toHaveAttribute("aria-modal", "true");
+    expect(page()).toBe(0);
+    wait(200);
+    fire(handle(), "pointerUp", -300);
+    expect(page()).toBe(0);
+    await settle();
+    expect(sheet()).toHaveAttribute("aria-modal", "true");
+    expect(page()).toBeGreaterThan(0);
+    // Down again it is live once the card rests at the peek, and at once when the card closes.
+    pull(handle(), 300, 1, { up: false });
+    expect(page()).toBeGreaterThan(0);
+    wait(200);
+    fire(handle(), "pointerUp", 300);
+    await settle();
+    expect(sheet()).not.toHaveAttribute("aria-modal");
+    expect(page()).toBe(0);
+  });
   it.each(["pointercancel", "lostpointercapture", "blur"])(
     "a lost pointer (%s) sends it back to its rest",
     async (how) => {
       const { onOpenChange } = await opened({ ...WITH_PEEK, live: "page" });
       pull(handle(), -300, 1, { up: false });
       expect(sheet()).toHaveAttribute("aria-modal", "true");
-      expect(document.querySelectorAll("body > [inert]").length).toBeGreaterThan(0);
       if (how === "pointercancel") fire(handle(), "pointerCancel", -300);
       else if (how === "blur") act(() => void window.dispatchEvent(new Event("blur")));
       else act(() => void fireEvent.lostPointerCapture(sheet(), { pointerId: 1 }));
