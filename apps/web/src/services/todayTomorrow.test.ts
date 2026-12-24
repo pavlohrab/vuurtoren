@@ -70,7 +70,8 @@ describe("Tomorrow's count", () => {
   it("equals tomorrow's Today with no answers in between", async () => {
     const kit = await setup({ now: D1 + 20 * HOUR, events: mixedDue() });
     const t = (await kit.services.tomorrowDue())!;
-    expect(t.newStory).toBe(true);
+    // The story of tomorrow is not here yet, so nothing is said about it.
+    expect(t).toEqual({ items: t.items });
     expect(t.items).toBeGreaterThan(8);
     expect(await countOfTomorrow(kit)).toBe(t.items);
   });
@@ -268,12 +269,6 @@ describe("Tomorrow's count", () => {
     expect((await kit.repo.head()).seq).toBe(seq);
     expect(await plansMade(kit.repo)).toHaveLength(1);
     expect(await kit.services.today()).toEqual(before);
-  });
-
-  it("says no new story with the daily story off", async () => {
-    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ daily: false }));
-    const kit = await setup({ events: mixedDue() });
-    expect((await kit.services.tomorrowDue())!.newStory).toBe(false);
   });
 
   it("words in Anki: no number", async () => {

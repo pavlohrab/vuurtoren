@@ -125,7 +125,7 @@ export interface TodayDataServices {
   /** Whether today counts as a day already, the graded answers so far and how many it needs. */
   todayCounts(): Promise<{ counts: boolean; answers: number; size: number }>;
   weekPostcard(weekStart: number): Promise<Postcard | null>;
-  tomorrowDue(): Promise<{ items: number; newStory: boolean } | null>;
+  tomorrowDue(): Promise<{ items: number } | null>;
   wordsGoal(): Promise<WordsGoal | null>;
   todayShelf(): Promise<ShelfEntry[]>;
   weather(): Promise<Weather | null>;

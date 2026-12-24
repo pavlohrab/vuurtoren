@@ -512,7 +512,7 @@ export function createMockToday(
           : null,
       });
     },
-    tomorrowDue: () => answer(here() ? { items: day === "first" ? 8 : 31, newStory: true } : null),
+    tomorrowDue: () => answer(here() ? { items: day === "first" ? 8 : 31 } : null),
     wordsGoal: () => {
       if (!here()) return answer(null);
       const parts: GoalPart[] =

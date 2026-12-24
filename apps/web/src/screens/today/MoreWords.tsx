@@ -8,7 +8,7 @@ import { TODAY_KEY, TODAY_KEYS } from "../../todayQuery.js";
 import { moreNewWords, tomorrowLine } from "../../todayText.js";
 import { Bar } from "./PlateRows.js";
 import { isOld } from "./startNext.js";
-import { useFirstWeek, useMoreToday } from "./useMoreToday.js";
+import { useMoreToday } from "./useMoreToday.js";
 
 /**
  * `finished` is false on a day that had nothing to do. There `last` stands where no words are left
@@ -24,7 +24,6 @@ export function MoreWords({
   last?: ReactNode;
 }) {
   const { now } = useMoreToday();
-  const firstWeek = useFirstWeek();
   const qc = useQueryClient();
   // Over 4:00 the offer is of the old day: the new one is read, and nothing is started.
   const onClick = (e: MouseEvent) => {
@@ -38,7 +37,7 @@ export function MoreWords({
 
   function part() {
     if (now.name === "tomorrow" && !waiting) {
-      const line = now.tomorrow && tomorrowLine(now.tomorrow, firstWeek);
+      const line = now.tomorrow && tomorrowLine(now.tomorrow);
       return (
         <>
           {now.tomorrow === null ? null : (
