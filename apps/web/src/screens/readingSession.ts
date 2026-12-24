@@ -30,7 +30,7 @@ import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
 import { seenClock } from "./reader/seenClock.js";
-import { forgetTapped, keepTapped, readTapped } from "./reader/tappedWords.js";
+import { addTapped, dropTapped, forgetTapped, readTapped } from "./reader/tappedWords.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
@@ -404,25 +404,16 @@ export function useReadingSession(deps: SessionDeps) {
    */
   const tapsFollow = useStableHandler((key: string, act: string) => {
     const { pageTaps: taps } = latest.current;
-    const next = new Map(taps);
     if (act === "know") {
       const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
-      if (!pages.length) return;
-      knownTaps.current.set(key, pages);
-      for (const seg of pages)
-        next.set(
-          seg,
-          next.get(seg)!.filter((k) => k !== key),
-        );
+      if (pages.length) knownTaps.current.set(key, pages);
+      setPageTaps(dropTapped(textId, taps, key));
     } else if (act === "undo") {
-      const pages = knownTaps.current.get(key);
-      if (!pages) return;
+      let next = taps;
+      for (const seg of knownTaps.current.get(key) ?? []) next = addTapped(textId, next, seg, key);
       knownTaps.current.delete(key);
-      for (const seg of pages)
-        if (!next.get(seg)?.includes(key)) next.set(seg, [...(next.get(seg) ?? []), key]);
-    } else return;
-    setPageTaps(next);
-    keepTapped(textId, next);
+      setPageTaps(next);
+    }
   });
 
   /** The finish screen goes: a new reading of the text starts with no tapped words. */
@@ -455,13 +446,7 @@ export function useReadingSession(deps: SessionDeps) {
     if (key && t && shown && !shown.has(t.i) && !blank)
       plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
     if (key && !(t && contextGloss(t).notTheCard)) {
-      const { pageTaps: taps } = latest.current;
-      const cur = taps.get(seg) ?? [];
-      if (!cur.includes(key)) {
-        const next = new Map(taps).set(seg, [...cur, key]);
-        setPageTaps(next);
-        keepTapped(textId, next);
-      }
+      setPageTaps(addTapped(textId, latest.current.pageTaps, seg, key));
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
         console.warn("Could not record the lookup:", e);
