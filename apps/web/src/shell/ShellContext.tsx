@@ -37,9 +37,6 @@ export interface ShellState {
   setContentsColumn(open: boolean): void;
   /** The reader's two columns can stand open together (columns.ts). */
   bothFit: boolean;
-  /** The word panel widened for a word's full entry (computers; it resets when the panel closes). */
-  inspectorWide?: boolean;
-  setInspectorWide?(wide: boolean): void;
 }
 
 export const ShellContext = createContext<ShellState | null>(null);

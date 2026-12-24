@@ -1,14 +1,12 @@
 /**
- * The word card's dictionary parts, from dictionary v2 (`services.wordEntry`): the forms table
- * beside the head, the meaning lines, the
- * related words as chips, the card's extra actions (Full entry, level) and the full
- * entry. Rows that have nothing aren't there: the card must look whole without them. A tapped
- * word opens its own card in the same panel, with "← back" (`onOpen`).
+ * The word card's dictionary parts, from dictionary v2 (`services.wordEntry`): the meaning lines,
+ * the forms table and the related words. Rows that have nothing aren't there: the card must look
+ * whole without them. A tapped word opens its own card in the same place (`onOpen`).
  */
 import { useQuery } from "@tanstack/react-query";
 import { frequencyLabel, type InspectorEntry, type SenseCard, oneMeaning } from "@app/core";
 import type { EntryResult, EntrySense, WordEntry as Entry } from "@app/nlp-client";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
 import { WordStateChip } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -25,38 +23,6 @@ const KAIKKI_POS: Record<string, string> = {
   ADV: "adv",
   PROPN: "name",
 };
-
-export function dictionaryCard(
-  word: InspectorEntry,
-  entry: Entry | null,
-  audio: (text: string) => void,
-  onOpen?: (word: string) => void,
-  note?: ReactNode,
-  extra?: ReactNode,
-  study?: SenseStudy,
-) {
-  return {
-    forms: entry ? <CardForms entry={entry} surface={word.surface} onSay={audio} /> : null,
-    note: (
-      <>
-        {entry ? <CardPos entry={entry} /> : null}
-        {note}
-      </>
-    ),
-    meaning: entry ? (
-      <CardSenses word={word} entry={entry} onOpen={onOpen} {...study} />
-    ) : (
-      <CardMeaning word={word} />
-    ),
-    related: entry ? <CardRelated entry={entry} onOpen={onOpen} withSame={false} full /> : null,
-    extra: (
-      <>
-        <CardExtra entry={entry} zipf={word.zipf} />
-        {extra}
-      </>
-    ),
-  };
-}
 
 /** A form row: its label, the form, and what it is in one line (said when it's tapped). */
 type Row = { label: string; form: string; what: string };
@@ -147,13 +113,11 @@ function formRows(entry: Entry): { short: Row[]; all: Row[] } {
   return { short: [], all: [] };
 }
 
-/** Same meaning and opposite: the first everyday sense that has them, else the entry's own. */
-function related(entry: Entry): { same: string[]; opposite: string[] } {
-  // Not an old or specialist sense: "kleine burgemeester" is the gull's synonym, not the mayor's.
-  const senses = (entry.extras?.senses ?? []).filter((s) => !s.mark);
-  const pick = (k: "synonyms" | "antonyms") =>
-    (senses.find((s) => s[k]?.length)?.[k] ?? entry.extras?.[k] ?? []).slice(0, 4);
-  return { same: pick("synonyms"), opposite: pick("antonyms") };
+/** The opposites: of the first everyday sense that has them, else the entry's own. */
+function opposites(entry: Entry): string[] {
+  // Not an old or specialist sense: "kleine burgemeester" is the gull's word, not the mayor's.
+  const sense = entry.extras?.senses?.find((s) => !s.mark && s.antonyms?.length);
+  return (sense?.antonyms ?? entry.extras?.antonyms ?? []).slice(0, 4);
 }
 
 /** The entry of the word's part of speech, else its first. */
@@ -176,36 +140,30 @@ export function useWordEntry(lemma: string | null | undefined, pos: string): Ent
 }
 
 /**
- * The forms table (beside the head on a computer, under it on a phone): shaded rows, the page's
- * own form marked. A tapped form is said and explained in one line under the table; nothing else
- * moves. "All forms" opens the rest in place.
+ * The forms table under its title: shaded rows, the page's own form marked. A tapped form is said
+ * and explained in one line under the table; nothing else moves. "All forms" opens the rest in
+ * place.
  */
 export function CardForms({
   entry,
   surface,
   onSay,
-  all: showAll = false,
-  commas = false,
   word,
   title,
 }: {
   entry: Entry;
   surface: string;
   onSay?: ((text: string) => void) | undefined;
-  /** Every form, no toggle (the full entry). */
-  all?: boolean;
-  /** The new card: commas, no dots. */
-  commas?: boolean;
   /** Said with "All forms", so the button names its word. */
-  word?: string | undefined;
-  /** The new card: the title over the table, with "All forms" beside it. */
-  title?: string;
+  word: string;
+  /** Over the table, with "All forms" beside it. */
+  title: string;
 }) {
   const [open, setOpen] = useState(false);
   const [tapped, setTapped] = useState<Row | null>(null);
   const { short, all } = formRows(entry);
-  const rows = showAll || open ? all : short;
-  const heading = title ? <h3>{title}</h3> : null;
+  const rows = open ? all : short;
+  const heading = <h3>{title}</h3>;
   if (!rows.length) return heading;
   // Whole words: "afspraak" is not the "afspraakje" that contains it.
   const words = (s: string) =>
@@ -217,24 +175,22 @@ export function CardForms({
     } `;
   const here = words(surface);
   const toggle =
-    !showAll && all.length > short.length ? (
+    all.length > short.length ? (
       <button
         type="button"
         className="k-link card-forms-all"
         onClick={() => setOpen(!open)}
-        {...(word ? { "aria-label": `${open ? "Fewer forms" : "All forms"} of ${word}` } : {})}
+        aria-label={`${open ? "Fewer forms" : "All forms"} of ${word}`}
       >
         {open ? "Fewer forms" : "All forms"}
       </button>
     ) : null;
   return (
     <div className="card-forms">
-      {title ? (
-        <div className="card-forms-head">
-          {heading}
-          {toggle}
-        </div>
-      ) : null}
+      <div className="card-forms-head">
+        {heading}
+        {toggle}
+      </div>
       <table>
         <tbody>
           {rows.map((r) => (
@@ -262,13 +218,9 @@ export function CardForms({
       </table>
       {tapped ? (
         <p className="card-forms-said" role="status">
-          {commas ? null : "▶ "}
-          <span lang="nl">{tapped.form}</span>
-          {commas ? ", " : " · "}
-          {tapped.what}
+          <span lang="nl">{tapped.form}</span>, {tapped.what}
         </p>
       ) : null}
-      {title ? null : toggle}
     </div>
   );
 }
@@ -277,7 +229,7 @@ export function CardForms({
  * The meaning: one line when the sentence's meaning is the dictionary's; when they differ, both
  * ("Here: for a moment" and "Dictionary: equal, even; just").
  */
-export function CardMeaning({ word, commas = false }: { word: InspectorEntry; commas?: boolean }) {
+export function CardMeaning({ word }: { word: InspectorEntry }) {
   const dictionary = word.glosses[0] ?? null;
   const here =
     word.sentenceGloss ??
@@ -302,10 +254,7 @@ export function CardMeaning({ word, commas = false }: { word: InspectorEntry; co
     <p className="card-meaning">
       {one ?? <span className="card-meaning-none">No meaning yet</span>}
       {one && word.glossNote && word.glossNote !== "in this sentence" ? (
-        <span className="k-gloss-note">
-          {commas ? ", " : " · "}
-          {word.glossNote}
-        </span>
+        <span className="k-gloss-note">, {word.glossNote}</span>
       ) : null}
     </p>
   );
@@ -323,24 +272,6 @@ export const POS_NAME: Record<string, string> = {
   name: "name",
 };
 
-/** The pronunciation, the part of speech in small capitals and a verb's helper ("verb · with hebben"). */
-function CardPos({ entry }: { entry: Entry }) {
-  const name = POS_NAME[entry.pos] ?? entry.pos;
-  const helper = { heeft: "hebben", is: "zijn", "heeft / is": "hebben or zijn" }[
-    helperOf(entry.forms ?? {}) ?? ""
-  ];
-  if (!name) return null;
-  return (
-    <>
-      {entry.ipa ? <p className="card-ipa">{entry.ipa}</p> : null}
-      <p className="card-pos">
-        {name}
-        {helper ? <span> · with {helper}</span> : null}
-      </p>
-    </>
-  );
-}
-
 /** Study on a meaning's row: what it does, and whether an action is running. */
 export interface SenseStudy {
   onStudy?: ((row: SenseCard) => void) | undefined;
@@ -357,12 +288,11 @@ function SenseAction({
   word,
   onStudy,
   busy,
-  named = false,
-}: { row: SenseCard; word: InspectorEntry; named?: boolean } & SenseStudy) {
+}: { row: SenseCard; word: InspectorEntry } & SenseStudy) {
   const own = row.key === word.key;
   if (row.state === "learning" || row.state === "known")
-    // The new card's foot says the state of the meaning it acts on.
-    return own && named ? null : (
+    // The card's foot says the state of the meaning it acts on.
+    return own ? null : (
       <span className="card-sense-act">
         <WordStateChip state={row.state} />
       </span>
@@ -380,7 +310,7 @@ function SenseAction({
         disabled={busy}
         onClick={() => onStudy(row)}
       >
-        {named ? `${first ? "Learn next" : "Learn"} “${oneMeaning(row.gloss)}”` : "Learn"}
+        {`${first ? "Learn next" : "Learn"} “${oneMeaning(row.gloss)}”`}
       </button>
     </span>
   );
@@ -397,18 +327,15 @@ export function CardSenses({
   onOpen,
   onStudy,
   busy,
-  card = false,
 }: {
   word: InspectorEntry;
   entry: Entry;
   onOpen?: ((word: string) => void) | undefined;
-  /** The new card: the meaning here is above the list, Learn is named, commas, no dots. */
-  card?: boolean;
 } & SenseStudy) {
   const senses: EntrySense[] = entry.extras?.senses?.length
     ? [...entry.extras.senses.filter((s) => !s.mark), ...entry.extras.senses.filter((s) => s.mark)]
     : entry.glosses.map((gloss) => ({ gloss }));
-  if (!senses.length) return card ? null : <CardMeaning word={word} />;
+  if (!senses.length) return null;
   const here =
     word.sentenceGloss ?? (word.glossNote === "in this sentence" ? word.glosses[0] : null);
   // The meaning the sentence uses was decided once, when the card was opened, and is the one
@@ -418,53 +345,33 @@ export function CardSenses({
     : here
       ? senses.findIndex((s) => !s.mark && sameMeaning(s.gloss, here))
       : -1;
-  const list = senses;
   return (
     <div className="card-senses">
-      {here && hereAt < 0 && !card ? (
-        <p className="card-senses-here" data-peek="">
-          <span className="card-here">in this sentence</span> {here}
-        </p>
-      ) : null}
       <ol>
-        {list.map((s) => {
-          const n = senses.indexOf(s);
+        {senses.map((s, n) => {
           // Old and specialist meanings are not studied on their own.
           const row = s.mark ? undefined : word.senseCards?.find((r) => r.gloss === s.gloss);
           // Two meanings with the same key ("to hold, …" twice) are one card: Study on the first.
           const first = word.senseCards?.find((r) => r.key === row?.key) === row;
           const act = row ? (
-            <SenseAction
-              row={row}
-              word={word}
-              onStudy={first ? onStudy : undefined}
-              busy={busy}
-              named={card}
-            />
+            <SenseAction row={row} word={word} onStudy={first ? onStudy : undefined} busy={busy} />
           ) : null;
           return (
-            <li
-              key={n}
-              data-n={n + 1}
-              {...(s.mark ? { "data-mark": s.mark } : {})}
-              // The phone's peek shows one meaning: this sentence's, else the first.
-              {...(n === hereAt || (!here && hereAt < 0 && n === 0) ? { "data-peek": "" } : {})}
-            >
-              {card ? null : act}
+            <li key={n} data-n={n + 1} {...(s.mark ? { "data-mark": s.mark } : {})}>
               <span className="card-sense-gloss">
                 {s.gloss}
-                {/* The new card's spaces keep a screen reader from running the words together. */}
-                {card && n === hereAt ? " " : null}
+                {/* The spaces keep a screen reader from running the words together. */}
+                {n === hereAt ? " " : null}
                 {n === hereAt ? <span className="card-here">in this sentence</span> : null}
-                {card && s.mark ? " " : null}
+                {s.mark ? " " : null}
                 {s.mark ? <span className="card-sense-mark">{s.mark}</span> : null}
               </span>
               {s.synonyms?.length ? (
                 <span className="card-sense-same">
-                  <span className="card-sense-label">{card ? "Same meaning" : "same meaning"}</span>
+                  <span className="card-sense-label">Same meaning</span>
                   {s.synonyms.slice(0, 4).map((w, k) => (
                     <span key={w}>
-                      {k ? (card ? ", " : " · ") : card ? " " : ""}
+                      {k ? ", " : " "}
                       {onOpen && !w.includes(" ") ? (
                         <button
                           type="button"
@@ -488,8 +395,7 @@ export function CardSenses({
                   {ex.en ? <span className="card-sense-en">{ex.en}</span> : null}
                 </span>
               ))}
-              {/* The new card has Learn under the meaning. */}
-              {card ? act : null}
+              {act}
             </li>
           );
         })}
@@ -498,39 +404,27 @@ export function CardSenses({
   );
 }
 
-/** Related words: a small label over each row, the words in a line (dictionary style). */
+/** Related words: a label and its first six words, the rest behind "+5". */
 export function CardRelated({
   entry,
   onOpen,
-  full = false,
-  withSame = true,
-  folded = false,
 }: {
   entry: Entry;
   onOpen?: ((word: string) => void) | undefined;
-  full?: boolean;
-  /** Same meaning as a row (off when the meanings show it under their own sense). */
-  withSame?: boolean;
-  /** The new card: commas, and each row's first six with the rest behind "+5". */
-  folded?: boolean;
 }) {
   const [unfolded, setUnfolded] = useState<string[]>([]);
-  const { same: sameWords, opposite } = related(entry);
-  const same = withSame ? sameWords : [];
-  const family = entry.family ?? [];
   const rows: [string, string[]][] = [
     ["Base verb", entry.base ? [entry.base] : []],
-    ["Same meaning", same],
-    ["Opposite", opposite],
-    ["Family", full ? family : family.slice(0, 6)],
-    ...(full ? ([["Related", entry.extras?.related ?? []]] as [string, string[]][]) : []),
+    ["Opposite", opposites(entry)],
+    ["Family", entry.family ?? []],
+    ["Related", entry.extras?.related ?? []],
   ];
   const shown = rows.filter(([, v]) => v.length);
   if (!shown.length) return null;
   return (
     <dl className="card-related">
       {shown.map(([label, list]) => {
-        const hidden = folded && !unfolded.includes(label) ? Math.max(0, list.length - 6) : 0;
+        const hidden = !unfolded.includes(label) ? Math.max(0, list.length - 6) : 0;
         const words = hidden ? list.slice(0, 6) : list;
         return (
           <div key={label}>
@@ -538,7 +432,6 @@ export function CardRelated({
             <dd>
               {words.map((w, k) => (
                 <span key={w}>
-                  {k && !folded ? <span className="card-dot"> · </span> : null}
                   {onOpen && !w.includes(" ") ? (
                     <button type="button" className="card-word" lang="nl" onClick={() => onOpen(w)}>
                       {w}
@@ -548,13 +441,10 @@ export function CardRelated({
                       {w}
                     </span>
                   )}
-                  {/* The new card's comma stays with the word before it. */}
-                  {folded && k < words.length - 1 ? "," : null}
+                  {/* The comma stays with the word before it. */}
+                  {k < words.length - 1 ? "," : null}
                 </span>
               ))}
-              {!full && label === "Family" && family.length > 6 ? (
-                <span className="card-more">+{family.length - 6}</span>
-              ) : null}
               {hidden ? (
                 <button
                   type="button"
@@ -579,20 +469,6 @@ export function CardRelated({
   );
 }
 
-export function levelLine(
-  zipf: number | undefined,
-  level: string | undefined | null,
-  between = " · ",
-): string {
-  return [frequencyLabel(zipf), level ? `about ${level}` : null].filter(Boolean).join(between);
-}
-
-/** The card's last line: how common the word is, then its level (no Full entry). */
-export function CardExtra({ entry, zipf }: { entry: Entry | null; zipf?: number | undefined }) {
-  const line = levelLine(zipf, entry?.level);
-  return line ? (
-    <div className="card-extra">
-      <span className="card-extra-level">{line}</span>
-    </div>
-  ) : null;
-}
+/** How common the word is, then its level. */
+export const levelLine = (zipf: number | undefined, level: string | undefined | null): string =>
+  [frequencyLabel(zipf), level ? `about ${level}` : null].filter(Boolean).join(", ");

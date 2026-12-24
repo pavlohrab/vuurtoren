@@ -55,7 +55,6 @@ import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
 import { useFinishWords } from "./useFinishWords.js";
 import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.js";
-import { useBottomSheet } from "./useBottomSheet.js";
 import { Tour } from "./Tour.js";
 import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
@@ -155,13 +154,6 @@ export function AppShell() {
   // Resizable panels on a computer: widths kept per device.
   const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 232, 180, 360);
   const inspectorSize = usePanelWidth("vuurtoren.inspector-w", 340, 300, 640);
-  // The full entry has its own width: about 0.7 of the old fixed one, draggable too.
-  const inspectorWideSize = usePanelWidth(
-    "vuurtoren.inspector-wide-w",
-    typeof window === "undefined" ? 620 : Math.round(Math.min(window.innerWidth * 0.44, 690)),
-    480,
-    1400,
-  );
   // usePanelWidth returns a new object at each render; the memo'd sidebar needs a stable one.
   const {
     width: sidebarW,
@@ -183,13 +175,11 @@ export function AppShell() {
   const [resizing, setResizing] = useState(false);
   /** The reader's Contents stands open as a column. */
   const [contentsColumn, setContentsColumn] = useState(false);
-  /** A word's full entry widens the panel; closing the panel ends it. */
-  const [inspectorWide, setInspectorWide] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
   useKeepPlace(contentEl, phone && !inReader);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
-  // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
+  // Closed until a word is chosen: it then slides in. On a phone it stays away: the card is a sheet.
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
@@ -301,8 +291,6 @@ export function AppShell() {
       contentsWidth,
       setContentsColumn,
       bothFit,
-      inspectorWide: inspectorWide && inspectorOpen,
-      setInspectorWide,
     }),
     [
       holdMenusOff,
@@ -314,7 +302,6 @@ export function AppShell() {
       inspectorOpen,
       contentsWidth,
       bothFit,
-      inspectorWide,
     ],
   );
 
@@ -322,13 +309,9 @@ export function AppShell() {
     header?.title ??
     PAGE_TITLES[pathname] ??
     (pathname.startsWith("/courses/") ? "Courses" : "Vuurtoren");
-  // Only while the panel is open: closed, the next word opens at the normal width.
-  const wideNow = inspectorWide && showInspector;
-  const sheetRef = useRef<HTMLElement>(null);
-  const closeSheet = useCallback(() => setInspectorOpen(false), []);
-  const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
+  const closeCard = useCallback(() => setInspectorOpen(false), []);
   // The reader has the card in its own order (useReaderLayers.ts).
-  useBackClose(showInspector && !inReader, closeSheet);
+  useBackClose(showInspector && !inReader, closeCard);
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
   const headingHidden = pageTitleInView && !header?.always;
 
@@ -472,9 +455,7 @@ export function AppShell() {
               style={
                 {
                   "--sidebar-w": `${sidebarSize.width}px`,
-                  "--inspector-w": wideNow
-                    ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
-                    : `${cardWidth}px`,
+                  "--inspector-w": `${cardWidth}px`,
                   "--contents-w": `${contentsWidth || 330}px`,
                 } as CSSProperties
               }
@@ -625,50 +606,21 @@ export function AppShell() {
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                     <Outlet />
                   </main>
-                  {/* Over the content, not beside it: closed it takes no space, open it slides in and
-                the reader column moves aside (transform only, no reflow). */}
+                  {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside
-                    ref={sheetRef}
                     className="inspector-panel"
                     aria-label="Inspector"
                     hidden={!inspectorAvailable}
                     inert={!showInspector}
-                    data-sheet={sheet.size}
                   >
                     {showInspector && cardMax > 0 ? (
                       <ResizeHandle
-                        size={wideNow ? inspectorWideSize : cardSize}
+                        size={cardSize}
                         grows="left"
-                        label={wideNow ? "Full entry width" : "Word panel width"}
+                        label="Word panel width"
                         onResizing={setResizing}
                       />
                     ) : null}
-                    {/* Phones and tablets: the grab handle of the bottom sheet (also a button). */}
-                    <button
-                      type="button"
-                      className="sheet-grip"
-                      aria-label={
-                        sheet.size === "peek"
-                          ? "Show all of the word panel"
-                          : "Show less of the word panel"
-                      }
-                      aria-expanded={sheet.size === "full"}
-                      onClick={sheet.toggle}
-                    >
-                      <span className="sheet-grip-bar" aria-hidden />
-                    </button>
-                    <div className="inspector-head">
-                      <span className="k-overline">Word</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon
-                        aria-label="Close the word panel (Esc)"
-                        onClick={() => setInspectorOpen(false)}
-                      >
-                        <X size={16} />
-                      </Button>
-                    </div>
                     <div className="inspector-scroll">
                       <div className="inspector-body" ref={setInspectorEl} />
                     </div>

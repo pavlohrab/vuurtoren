@@ -89,7 +89,7 @@
   grid-template-columns: 18px minmax(0, 1fr);
   column-gap: 8px;
 }
-/* The numbers are plain, without the old card's circle. */
+/* The numbers are plain, without a circle. */
 .k-wc .card-senses li::before {
   width: auto;
   height: auto;
@@ -203,10 +203,6 @@
 /* Stripes from the first row, no mark: the accent stands for the form on the page. */
 .k-wc .card-forms tr:nth-child(odd) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-/* The reader's card stripes these amber. */
-.k-wc .card-forms tr:nth-child(even) {
-  background: transparent;
 }
 .k-wc .card-forms table {
   width: 100%;
@@ -405,7 +401,7 @@
   font-weight: 600;
 }
 
-/* Grammar on the Word tab (WordGrammar.tsx): the reader's old card has its own frame for it. */
+/* Grammar on the Word tab (WordGrammar.tsx): its frame is in card.css. */
 .k-wc .word-grammar {
   display: block;
   margin: 0;

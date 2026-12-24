@@ -48,36 +48,3 @@ export const SPRING = {
   /** Small marks: a chip, a pair, the stamp settling. */
   pop: spring(0.3, 0.38),
 };
-
-export interface SpringState {
-  /** Position in px. */
-  x: number;
-  /** Speed in px/s. */
-  v: number;
-}
-
-/**
- * One frame of a spring drawn frame by frame (proto.js): `dt` seconds, at most 0.034, in four
- * sub-steps, toward `to` with stiffness `k` and damping `c` (mass 1).
- */
-export function stepSpring(
-  s: SpringState,
-  to: number,
-  dt: number,
-  k: number,
-  c: number,
-): SpringState {
-  const step = Math.min(0.034, dt);
-  let { x, v } = s;
-  for (let i = 0; i < 4; i++) {
-    const h = step / 4;
-    v += (-k * (x - to) - c * v) * h;
-    x += v * h;
-  }
-  return { x, v };
-}
-
-/** The spring has come to rest: within 0.4 px of `to` and slower than 12 px/s. */
-export function springSettled(s: SpringState, to: number): boolean {
-  return Math.abs(s.x - to) < 0.4 && Math.abs(s.v) < 12;
-}

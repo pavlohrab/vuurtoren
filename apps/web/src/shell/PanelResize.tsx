@@ -1,7 +1,7 @@
 /**
  * Resizable side panels on a computer: drag the edge of the sidebar or of the word panel, or focus
  * it and use the arrow keys; a double click puts it back. The width is kept per
- * device. Below 900px the word panel is a bottom sheet and the sidebar a tab bar: no handles.
+ * device. Below 900px there are no handles.
  */
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { readLocal, writeLocal } from "../storage/local.js";

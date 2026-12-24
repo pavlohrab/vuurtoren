@@ -28,12 +28,7 @@
     U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* What a phone expects stays round: the word sheet's top, the tab bar's pill, switches. */
-@media (max-width: 899px) {
-  :root .inspector-panel {
-    border-radius: 16px 16px 0 0;
-  }
-}
+/* What a phone expects stays round: the tab bar's pill, switches. */
 @media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
   :root .nav-link .nav-icon::before,
   :root .nav-more .nav-icon::before,

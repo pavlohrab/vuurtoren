@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -615,7 +615,12 @@ describe("the word stack", () => {
     await ready();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(sheet()).toBe("open"));
-    const close = () => user.click(screen.getByRole("button", { name: /Close the word panel/ }));
+    const close = () =>
+      user.click(
+        within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("button", {
+          name: "Close",
+        }),
+      );
     await close();
     await waitFor(() => expect(sheet()).toBe("closed"));
     (await card()).focus();
