@@ -367,6 +367,51 @@ describe("starting sync again", () => {
       /passphrase/,
     );
   });
+
+  it("a failed try that put the old data back no longer says the sync began here", async () => {
+    // The server lets a device fill other folders only in data it made, and forgets that when the
+    // data moves, also when it comes back.
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const line = { cut: false };
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (line.cut && init?.method === "PUT" && url.includes("devices"))
+        throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    const first = await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(first.began).toBe(true);
+    const { began, ...rest } = JSON.parse(laptop.storage.m.get("vuurtoren.sync")!) as Record<
+      string,
+      unknown
+    >;
+    expect(began).toBe(true);
+
+    line.cut = true;
+    await expect(
+      laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Laptop"),
+    ).rejects.toThrow(/Your earlier sync data is back as it was/);
+    // Nothing else of what is saved changes, and sync goes on.
+    expect(JSON.parse(laptop.storage.m.get("vuurtoren.sync")!)).toEqual(rest);
+    line.cut = false;
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    const after = await laptop.sync.services.syncNow();
+    expect(after.error).toBeNull();
+    expect(after.began).toBeUndefined();
+    expect((await laptop.reopen().services.syncStatus()).began).toBeUndefined();
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect((await phone.repo.word("nl", "fiets"))?.state).toBe("known");
+    expect((await phone.repo.word("nl", "huis"))?.state).toBe("known");
+
+    // A new sync that works began here again.
+    const again = await laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen", "Laptop");
+    expect(again).toMatchObject({ error: null, began: true });
+  });
 });
 
 const SERVER_URL = "https://vuurtoren.example";
