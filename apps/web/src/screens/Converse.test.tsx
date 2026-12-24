@@ -56,8 +56,8 @@ describe("Converse", () => {
     expect(screen.queryByText("Marked as known")).toBeNull();
   });
 
-  it("starts a chat, shows coverage, adds a new word to Anki and shows corrections", async () => {
-    const { ai, user } = setup("/converse");
+  it("starts a chat, shows coverage and shows corrections", async () => {
+    const { user } = setup("/converse");
     await user.click(await screen.findByText("Your own topic"));
     await user.type(await screen.findByLabelText("Topic"), "koffie");
     // Suggested target words are prefilled.
@@ -72,10 +72,6 @@ describe("Converse", () => {
     // The word with its sentence from the message as the context.
     await waitFor(() => expect(panel).toHaveTextContent(/Drink je graag koffie\?/));
 
-    await user.click(await screen.findByRole("button", { name: "Add to Anki: gezellig" }));
-    await waitFor(() => expect(ai.added).toEqual([MOCK_NEW_WORD]));
-    expect(screen.getByRole("button", { name: "Add gezellig to Anki" })).toBeDisabled();
-
     await user.type(screen.getByLabelText("Your message"), "Ik is blij");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await bubble("Wat leuk. Waar drink je koffie?")).toBeInTheDocument();
@@ -87,6 +83,74 @@ describe("Converse", () => {
     expect(screen.getByText("coffee shop", { exact: false })).toBeInTheDocument();
     // One line for the whole talk, weighted by the words of each reply.
     expect(screen.getByText("You know 95% of the words in this talk.")).toBeInTheDocument();
+  });
+});
+
+describe.each([
+  { words: "in Anki", native: false, status: "Not in Anki", add: "Add to Anki" },
+  { words: "in Vuurtoren", native: true, status: "Not in your words", add: "Learn “snug”" },
+])("A new word in an answer, words $words", ({ native, status, add }) => {
+  const NEW = { lemma: "knus", gloss: "snug", example: "De kamer is knus." };
+  async function talk(text: string) {
+    const ai = createMockAI(() => Promise.resolve(), { configured: true });
+    const base = createMockServices({ latencyMs: 0, native });
+    const addToAnki = vi.fn(base.addToAnki.bind(base));
+    const addConversationWord = vi.fn(ai.addConversationWord);
+    const { user } = setup("/talk", true, {
+      ...base,
+      ...ai,
+      // A word with no card and no meaning of its own (the demo knows every word it is asked).
+      inspectForm: async (...a) => ({
+        ...(await base.inspectForm(...a)),
+        glosses: [],
+        state: "unknown",
+        anki: { status: "absent", noteIds: [], cardIds: [], ...(native ? { native } : {}) },
+      }),
+      addToAnki,
+      addConversationWord,
+      startConversation: async (input) => {
+        const c = await ai.startConversation(input);
+        return { ...c, messages: [{ ...c.messages[0]!, text, newWords: [NEW] }] };
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /At the bakery/ }));
+    return { user, addToAnki, addConversationWord, said: await bubble(text) };
+  }
+
+  it("is underlined and its card has the meaning, the sentence and the add button", async () => {
+    const { user, addToAnki, said } = await talk("Hoi! Het is hier knus.");
+    const word = within(said).getByRole("button", { name: "knus" });
+    expect(word).toHaveAttribute("data-new", "true");
+    expect(within(said).getByRole("button", { name: "Hoi" })).not.toHaveAttribute("data-new");
+    // Nothing under the bubble for it.
+    expect(screen.queryByText("snug")).toBeNull();
+    expect(screen.queryByRole("button", { name: /knus to Anki|Add to Anki: knus/ })).toBeNull();
+
+    word.focus();
+    await user.keyboard("{Enter}");
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(panel).findByText("snug")).toBeInTheDocument();
+    await waitFor(() => expect(panel).toHaveTextContent("Het is hier knus."));
+    expect(await within(panel).findByText(status)).toBeInTheDocument();
+    await user.click(await within(panel).findByRole("button", { name: add }));
+    await waitFor(() => expect(addToAnki).toHaveBeenCalledOnce());
+    const [entry, opts] = addToAnki.mock.calls[0]!;
+    expect(entry).toMatchObject({ glosses: ["snug"], sentence: "Het is hier knus." });
+    // Talk's deck, as the button under the bubble had it.
+    expect(opts?.deck).toBeTruthy();
+    // It is added: "Add the new words" does not add it again.
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull(),
+    );
+  });
+
+  it("stands under the bubble when the answer has another form of it", async () => {
+    const { user, said } = await talk("Wat een knusse kamer!");
+    expect(said.querySelector("[data-new]")).toBeNull();
+    await user.click(within(said.parentElement!).getByRole("button", { name: "knus" }));
+    const panel = await screen.findByRole("complementary", { name: "Inspector" });
+    expect(await within(panel).findByText("snug")).toBeInTheDocument();
+    await waitFor(() => expect(panel).toHaveTextContent("De kamer is knus."));
   });
 });
 

@@ -95,21 +95,19 @@
   color: var(--ink);
   font-weight: 600;
 }
-.cv-new {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 14px;
+.cv-bubble .k-tok[data-new] {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
-.cv-new-word [lang="nl"] {
-  font-weight: 600;
-}
-/* A new word opens the inspector: the chip is the button. */
+/* A new word that the answer does not have as written. */
 .cv-new-word {
   all: unset;
   cursor: pointer;
-  border-radius: 999px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .cv-new-word:focus-visible {
   outline: 2px solid var(--accent);

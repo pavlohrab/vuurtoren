@@ -1,15 +1,13 @@
 import { SettingsButton } from "../shell/SettingsButton.js";
 import { SETTINGS_PLACES } from "../services/errors.js";
 import { pct, plural } from "../format.js";
+import { normalizeKey, splitMeaningKey } from "@app/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  type AddDeckChoice,
-  AddToAnki,
   Button,
-  Chip,
   EmptyState,
   Input,
   NoticeLine,
@@ -48,41 +46,47 @@ interface TalkStart {
   words: string[];
 }
 
-/** A message's text with every word opening the inspector. */
-function Bubble({ text, inspector }: { text: string; inspector: WordInspectorHandle }) {
+/** A new word as it is looked up: without its article. */
+const newKey = (w: NewWord) => normalizeKey(w.lemma.replace(/^(de|het|een)\s+/i, ""));
+
+/** A message's text with every word opening the inspector; a new word is underlined. */
+function Bubble({
+  text,
+  inspector,
+  newWords = [],
+}: {
+  text: string;
+  inspector: WordInspectorHandle;
+  newWords?: NewWord[] | undefined;
+}) {
+  const fresh = new Map(newWords.map((w) => [newKey(w), w]));
   return (
     <div className="cv-bubble" lang="nl">
       <WordText
         text={text}
         selected={inspector.current}
-        onWord={(form, el) => inspector.open(form, sentenceWith(text, form), el)}
+        marked={new Set(fresh.keys())}
+        onWord={(form, el) => {
+          const w = fresh.get(normalizeKey(form));
+          // The AI's English stands in where the card has none of its own.
+          const about = w ? { key: newKey(w), meaning: w.gloss, form } : undefined;
+          inspector.open(form, sentenceWith(text, form), el, about);
+        }}
       />
     </div>
   );
 }
 
 /** One partner message with its glosses and new words. */
-function PartnerMessage({
-  m,
-  added,
-  onAdd,
-  addDeck,
-  inspector,
-}: {
-  m: ChatMessageView;
-  added: Set<string>;
-  onAdd: (w: NewWord) => void;
-  /** Destination deck and picker (absent while loading: a plain button). */
-  addDeck?: AddDeckChoice | undefined;
-  inspector: WordInspectorHandle;
-}) {
-  const native = useNativeMode();
-  const addLabel = native ? "Add to my words" : "Add to Anki";
+function PartnerMessage({ m, inspector }: { m: ChatMessageView; inspector: WordInspectorHandle }) {
   const glosses = Object.entries(m.glosses ?? {});
   const unknownWithout = (m.unknown ?? []).filter((u) => !(m.glosses ?? {})[u]);
+  // A new word that the answer has in another form, or not at all, keeps a button of its own.
+  const said = new Set((m.text.match(/[\p{L}'’-]+/gu) ?? []).map(normalizeKey));
+  const elsewhere = (m.newWords ?? []).filter((w) => !said.has(newKey(w)));
   return (
     <div className="cv-msg">
-      <Bubble text={m.text} inspector={inspector} />
+      <Bubble text={m.text} inspector={inspector} newWords={m.newWords} />
       <div className="cv-meta">
         {m.rewritten ? <span>Simplified once to fit your vocabulary</span> : null}
         {m.parseFailed ? <span>The AI&rsquo;s reply could not be read. Try again.</span> : null}
@@ -92,39 +96,24 @@ function PartnerMessage({
           </span>
         ))}
         {unknownWithout.length ? <span>Not sure of: {unknownWithout.join(", ")}</span> : null}
-      </div>
-      {(m.newWords ?? []).map((w) => (
-        <div className="cv-new" key={w.lemma}>
+        {elsewhere.map((w) => (
           <button
             type="button"
             className="cv-new-word"
-            onClick={(e) => inspector.openKey(w.lemma, e.currentTarget)}
+            lang="nl"
+            key={w.lemma}
+            onClick={(e) =>
+              inspector.open(newKey(w), w.example || undefined, e.currentTarget, {
+                key: newKey(w),
+                meaning: w.gloss,
+                form: newKey(w),
+              })
+            }
           >
-            <Chip tone="warm">
-              <span lang="nl">{w.lemma}</span> <span>{w.gloss}</span>
-            </Chip>
+            {w.lemma}
           </button>
-          {w.example ? <span lang="nl">{w.example}</span> : null}
-          {addDeck && !added.has(w.lemma) ? (
-            <AddToAnki
-              {...addDeck}
-              size="sm"
-              variant="secondary"
-              subject={w.lemma}
-              onAdd={() => onAdd(w)}
-            />
-          ) : (
-            <Button
-              size="sm"
-              disabled={added.has(w.lemma)}
-              onClick={() => onAdd(w)}
-              aria-label={`Add ${w.lemma}${native ? "" : " to Anki"}`}
-            >
-              {added.has(w.lemma) ? "Added" : addLabel}
-            </Button>
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -220,7 +209,11 @@ export function Converse() {
   const [pending, setPending] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
-  const inspector = useWordInspector("converse");
+  // A word added or marked known on its card is not one of the new words any more.
+  const inspector = useWordInspector("converse", (act, key) => {
+    if (act === "add" || act === "know")
+      setAdded((s) => new Set(s).add(splitMeaningKey(key).lemma));
+  });
   const native = useNativeMode();
   const waits = useAIWaits();
   const computer = useIsComputer(false);
@@ -274,7 +267,7 @@ export function Converse() {
     mutationFn: (w: NewWord) =>
       services.addConversationWord(w, deckChoice.chosen ? { deck: deckChoice.chosen } : undefined),
     onSuccess: (r, w) => {
-      setAdded((s) => new Set(s).add(w.lemma));
+      setAdded((s) => new Set(s).add(newKey(w)));
       toast(native ? "Added to your words" : "Added to Anki", deckName(r.deck));
     },
     onError: (e) =>
@@ -286,7 +279,7 @@ export function Converse() {
         ...new Map(
           conv.messages
             .flatMap((m) => m.newWords ?? [])
-            .filter((w) => !added.has(w.lemma))
+            .filter((w) => !added.has(newKey(w)))
             .map((w) => [w.lemma, w]),
         ).values(),
       ]
@@ -485,14 +478,7 @@ export function Converse() {
       <div className="cv-list" aria-live="polite">
         {conv.messages.map((m) =>
           m.role === "assistant" ? (
-            <PartnerMessage
-              key={m.id}
-              m={m}
-              added={added}
-              onAdd={(w) => add.mutate(w)}
-              addDeck={deckChoice.addDeck}
-              inspector={inspector}
-            />
+            <PartnerMessage key={m.id} m={m} inspector={inspector} />
           ) : (
             <UserMessage key={m.id} m={m} inspector={inspector} />
           ),
