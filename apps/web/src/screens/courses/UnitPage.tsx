@@ -92,8 +92,10 @@ function WordsTab({
   if (unit.words.length === 0) {
     return (
       <p className="cs-note">
-        This unit has no word list yet. Map it to {native ? "a deck" : "an Anki deck"} and its notes
-        become the unit&rsquo;s words.
+        This unit has no word list yet.
+        {native
+          ? null
+          : " Map it to an Anki deck and its notes become the unit\u2019s words."}
       </p>
     );
   }

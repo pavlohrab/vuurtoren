@@ -127,7 +127,7 @@ describe("Courses", () => {
     const { user } = setup("/courses/demo-course/1", { unit });
     const tab = await screen.findByRole("tab", { name: "Words" });
     await user.click(tab);
-    expect(screen.getByText(/This unit has no word list yet/)).toBeVisible();
+    expect(screen.getByText(/This unit has no word list yet\. Map it to an Anki deck and its notes become/)).toBeVisible();
   });
 
   it("leads with one primary; the unit's Anki actions sit with its words, which open the inspector", async () => {
@@ -526,5 +526,16 @@ describe("Courses", () => {
     } finally {
       Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
     }
+  });
+
+  it("with words in Vuurtoren a unit without words asks for no deck", async () => {
+    const native = createMockServices({ latencyMs: 0, native: true });
+    const unit: AppServices["unit"] = async (c, n) => {
+      const u = await native.unit(c, n);
+      return u && { ...u, words: [] };
+    };
+    const { user } = setup("/courses/demo-course/1", { ...native, unit });
+    await user.click(await screen.findByRole("tab", { name: "Words" }));
+    expect(await screen.findByText("This unit has no word list yet.")).toBeVisible();
   });
 });
