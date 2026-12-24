@@ -41,7 +41,8 @@ it("keeps the room of what is still loading, unseen", () => {
 
 it("keeps no room for what could not be read", async () => {
   const fails = () => Promise.reject(new Error("no"));
-  const container = show({ getSettings: fails, learnerSummary: fails });
+  // The count of the words comes from the list that Words shows.
+  const container = show({ getSettings: fails, words: fails });
   await waitFor(() => {
     for (const part of PARTS) expect(container.querySelector(part), part).toBeNull();
   });

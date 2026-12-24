@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { SettingRow, Switch } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { lessonSizeOf } from "../../../services/todayInput.js";
-import { useListCounts } from "../../words/useWordRows.js";
+import { useListCountsRead } from "../../words/useWordRows.js";
 import { MinutesPerDay } from "../MinutesPerDay.js";
 import { useOwnSaves } from "../ownSaves.js";
 import { SavedNote } from "../SavedNote.js";
@@ -19,7 +19,7 @@ export function CardsCount() {
   const services = useServices();
   const decks = useQuery({ queryKey: ["review", "decks"], queryFn: () => services.nativeDecks() });
   // Counted as Words and Progress count them: a word can be known by its answers too.
-  const words = useListCounts();
+  const { counts: words, failed: uncounted } = useListCountsRead();
   // What the day gets, as Words, Today and Review count it. The decks can have more that is due.
   const today = useQuery({
     queryKey: ["review", "overview"],
@@ -35,7 +35,7 @@ export function CardsCount() {
         <p>No cards yet. Add words while you read, or import a deck.</p>
       ) : decks.data && words && today.data ? (
         <p>{line(words.known, words.learning, due)}</p>
-      ) : decks.isError || today.isError ? null : (
+      ) : decks.isError || today.isError || uncounted ? null : (
         <p style={{ visibility: "hidden" }}>{line(0, 0, 0)}</p>
       )}
     </div>
