@@ -15,14 +15,16 @@ import {
   type MoreContent,
   contentOf,
   escapeHtml,
+  furtherSentences,
   newContent,
   notYet,
   sameText,
   splitMeaningKey,
   stripHtml,
 } from "@app/core";
-import { cleanField } from "./clean.js";
-import { VUURTOREN_NOTETYPE } from "./native.js";
+import { cleanField, fieldLines } from "./clean.js";
+import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "./native.js";
+import { NOTE_FIELDS, TAG_MOVED } from "./note.js";
 import {
   type StarterWord,
   starterDeck,
@@ -42,6 +44,93 @@ export function picturesOf(fields: readonly string[]): string {
   return fields.flatMap((f) => f.match(/<img\b[^>]*>/gi) ?? []).join(" ");
 }
 
+const joinLines = (...parts: (string | undefined)[]) => parts.filter(Boolean).join("<br>");
+
+/** Where a note has its word. A note type that does not name the field has it where the key says. */
+function wordPlace(note: NativeNote, type: NativeNotetype): number {
+  const named = type.vocab ? type.fields.indexOf(type.vocab.word) : -1;
+  if (named >= 0) return named;
+  const forms = [splitMeaningKey(note.key ?? "").lemma, ...(note.aliases ?? [])].map(sameText);
+  const word = (f: string) => sameText(cleanField(f)).replace(/^(?:de|het) /, "");
+  return Math.max(
+    0,
+    note.fields.findIndex((f) => forms.includes(word(f))),
+  );
+}
+
+/**
+ * A note's fields for Anki, with what it keeps beside them (`more`): sentences by the sentence, the
+ * other texts in Source, pictures and sounds in Picture. A note type without such a field has them
+ * in its last one without a part on the card, else by the meaning. The word's field has the word
+ * alone, since its text is the key of the card, so in a note type with no other field they stay in
+ * Vuurtoren. The number of fields stays, since Anki does not update notes whose note type changed.
+ */
+export function fieldsWithMore(note: NativeNote, type: NativeNotetype): string[] {
+  const fields = type.fields
+    .map((_, i) => note.fields[i] ?? "")
+    .concat(note.fields.slice(type.fields.length));
+  const { more } = note;
+  if (!more) return fields;
+  const word = wordPlace(note, type);
+  const { gloss, sentence, sentenceTranslation } = type.vocab ?? {};
+  const place = (name: string | undefined, otherwise: number) => {
+    const i = name === undefined ? -1 : type.fields.indexOf(name);
+    return i < 0 || i === word ? otherwise : i;
+  };
+  const parts = [gloss, sentenceTranslation, sentence].map((name) => place(name, -1));
+  // Not the first field: Anki sorts notes by it and finds duplicates with it.
+  const free = type.fields.findLastIndex((_, i) => i > 0 && i !== word && !parts.includes(i));
+  const spare = [free, ...parts, word === 0 ? -1 : 0].find((i) => i >= 0) ?? -1;
+  const add = (i: number, before: string, after: string, join = joinLines) => {
+    if (i >= 0) fields[i] = join(before, fields[i], after);
+  };
+  const html = (texts: readonly (string | undefined)[]) =>
+    joinLines(...texts.map((t) => escapeHtml(t ?? "")));
+  const texts = place("Source", spare);
+  const { before, after } = furtherSentences(note);
+  const dutch = place(sentence, texts);
+  const english = place(sentenceTranslation, texts);
+  if (sentence && type.fields[dutch] === sentence && type.fields[english] === sentenceTranslation) {
+    // The English stands on the line of its sentence, so it is found again when the file comes in.
+    const row = (s: { text: string; translation?: string }) => [s.text, s.translation ?? ""];
+    const own = [fields[dutch]!, fields[english]!];
+    const rows = [
+      ...before.map((s) => row(s).map(escapeHtml)),
+      ...(own.some(Boolean) ? [own] : []),
+      ...after.map((s) => row(s).map(escapeHtml)),
+    ];
+    fields[dutch] = joinLines(...rows.map((r) => r[0]));
+    fields[english] = rows
+      .map((r) => r[1])
+      .join("<br>")
+      .replace(/(?:<br>)+$/, "");
+  } else {
+    add(dutch, html(before.map((s) => s.text)), html(after.map((s) => s.text)));
+    const said = (list: typeof before) => html(list.map((s) => s.translation));
+    add(english, said(before), said(after));
+  }
+  add(texts, "", html([...(more.glosses ?? []), ...(more.fields ?? [])]));
+  // Clip ids are ours, and only `[sound:…]` tags name a file of the learner's.
+  const media = [...(more.pictures ?? []), ...(more.audio ?? []).filter((a) => a.startsWith("["))];
+  add(place("Picture", spare), "", media.join(" "), (...p) => p.filter(Boolean).join(" "));
+  return fields;
+}
+
+/** Is it a note of Vuurtoren's own that comes back from Anki, from a file or after Move to Anki? */
+const fromVuurtoren = (n: NativeNote) =>
+  n.notetypeId === `anki:${VUURTOREN_NOTETYPE_ANKI_ID}` || n.tags.includes(TAG_MOVED);
+
+/** The sentences of a note that Vuurtoren wrote (`fieldsWithMore`): a line each, with its English. */
+function writtenSentences(n: NativeNote): NonNullable<MoreContent["sentences"]> {
+  const at = (name: (typeof NOTE_FIELDS)[number]) =>
+    (n.fields[NOTE_FIELDS.indexOf(name)] ?? "").split(/<br\s*\/?>/i).map(cleanField);
+  const english = at("SentenceTranslation");
+  const dutch = at("Sentence");
+  // Changed in Anki since: which English belongs to which sentence is not known.
+  if (dutch.length < english.length || !dutch.every(Boolean)) return contentOf(n).sentences;
+  return dutch.map((text, i) => (english[i] ? { text, translation: english[i] } : { text }));
+}
+
 /** What `others` have that `keep` (filled in already) says differently or does not have. */
 export function furtherContent(keep: NativeNote, others: readonly NativeNote[]): MoreContent {
   const has = keep.fields.map(cleanField);
@@ -51,6 +140,12 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
       // Vuurtoren's own word type has no other fields than the ones of `contentOf` and the source.
       if (n.notetypeId === VUURTOREN_NOTETYPE.id)
         return { ...contentOf(n), fields: n.more?.fields ?? [] };
+      const content = contentOf(n);
+      if (fromVuurtoren(n)) content.sentences = writtenSentences(n);
+      const lines = n.fields.map(fieldLines);
+      // A meaning of several lines is as many meanings.
+      const meanings = lines.find((l) => l.length > 1 && l.join(" ") === n.gloss);
+      if (meanings) content.glosses = [...meanings, ...(n.more?.glosses ?? [])];
       const word = splitMeaningKey(n.key ?? "").lemma;
       // "het bank" beside "de bank" is something the learner wrote, so it stays as text.
       const article = keep.article === n.article ? n.article : undefined;
@@ -58,13 +153,23 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
         ...has,
         word,
         article ? `${article} ${word}` : "",
-        ...(n.aliases ?? []),
         n.gloss,
         n.sentence,
         n.sentenceTranslation,
+        ...content.glosses,
+        ...content.sentences.flatMap((s) => [s.text, s.translation]),
       ];
-      const texts = notYet(known, n.fields.map(cleanField), sameText);
-      return { ...contentOf(n), fields: [...(n.more?.fields ?? []), ...texts] };
+      const said = new Set(known.map((k) => sameText(k ?? "")));
+      // By line, so that a line which is kept already (the card's sentence) is not kept twice.
+      // Nor the sentence of a line that has another one after it.
+      const shown = [n.sentence, n.sentenceTranslation].filter((k) => k !== undefined);
+      const after = (line: string) => {
+        const k = shown.find((k) => k && line.startsWith(`${k} `));
+        return k ? line.slice(k.length + 1) : line;
+      };
+      const rest = lines.flatMap((l) => (said.has(sameText(l.join(" "))) ? [] : l.map(after)));
+      const texts = notYet(known, rest, sameText);
+      return { ...content, fields: [...(n.more?.fields ?? []), ...texts] };
     }),
   );
 }

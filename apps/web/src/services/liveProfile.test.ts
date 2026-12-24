@@ -4,6 +4,7 @@ import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
 import type { NlpClient } from "@app/nlp-client";
 import { afterEach, describe, expect, it } from "vitest";
+import { readStartLevel, writeStartLevel } from "./stories.js";
 import { createLiveProfile } from "./liveProfile.js";
 import { DEFAULT_SETTINGS } from "./liveSettings.js";
 import type { Settings } from "./types.js";
@@ -147,6 +148,39 @@ describe("live language profile", () => {
     // Saved as an event, so it is stable and visible to the MCP server.
     expect(await repo.languageProfile("nl")).toEqual(p);
     expect((await live.services.deckChoices("converse")).deck).toBe("Vuurtoren::Reading");
+  });
+
+  it("the start level that the app finds never replaces the one the learner said", async () => {
+    const { repo, live } = await setup(collection());
+    const before = defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    await live.services.saveLanguageProfile(before);
+    // The answer and the found level are saved at the same moment, the answer first.
+    const said = live.services.saveLanguageProfile({ ...before, starterFrom: 2 });
+    await Promise.all([said, live.saveFoundStart({ ...before, starterFrom: 1 })]);
+    expect((await repo.languageProfile("nl"))!.starterFrom).toBe(2);
+    expect((await live.current()).starterFrom).toBe(2);
+  });
+
+  it("saves the start level that the app finds when there is none, and nothing else", async () => {
+    const { repo, live } = await setup(collection());
+    const before = defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    await live.services.saveLanguageProfile({ ...before, tags: ["mine"] });
+    await live.saveFoundStart({ ...before, starterFrom: 3 });
+    expect(await repo.languageProfile("nl")).toMatchObject({ starterFrom: 3, tags: ["mine"] });
+  });
+
+  it("the stories have the start level as soon as the profile is saved or read", async () => {
+    const { repo, live } = await setup(collection());
+    writeStartLevel("A1");
+    const profile = defaultProfile("nl", [], "native");
+    await live.services.saveLanguageProfile({ ...profile, starterFrom: 5 });
+    expect(readStartLevel()).toBe("B1");
+    // As a sync brings it.
+    await repo.append({ type: "LanguageProfileSet", profile: { ...profile, starterFrom: 3 } });
+    live.invalidate();
+    await live.services.languageProfile();
+    expect(readStartLevel()).toBe("A2");
+    localStorage.clear();
   });
 
   it("the snapshot reads only confirmed sources plus course-mapped decks", async () => {

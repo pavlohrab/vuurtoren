@@ -66,6 +66,7 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
             </>
           ) : null}
         </p>
+        <CardTexts entry={entry} />
       </div>
     );
   const recall = recallLine(entry);
@@ -85,6 +86,7 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
         </p>
       ) : null}
       {away ? <p className="wc-one">{entry.anki.detail}</p> : null}
+      <CardTexts entry={entry} />
       {entry.studiedMeanings?.length ? (
         <ul className="wc-meanings" aria-label={`Meanings of ${entry.lemma} you study`}>
           {entry.studiedMeanings.map((m) => (
@@ -113,6 +115,15 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
       <NextReview entry={entry} reviews={reviews} />
     </div>
   );
+}
+
+/** What the learner's cards said beside our meaning and sentence: their words, as text. */
+function CardTexts({ entry }: { entry: InspectorEntry }) {
+  return entry.anki.further?.texts.map((t) => (
+    <p key={t} className="wc-after" dir="auto">
+      {t}
+    </p>
+  ));
 }
 
 /** The step the word counts at, the one Progress and the words goal use. */

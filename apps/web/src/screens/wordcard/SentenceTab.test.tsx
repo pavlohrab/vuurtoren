@@ -53,6 +53,53 @@ describe("the Sentence tab", () => {
     expect(screen.getByText("No sentence for this word.")).toBeVisible();
   });
 
+  it("has the learner's own sentence before ours, as text", () => {
+    const further = {
+      before: [{ text: "Ik woon <b>bij oma</b>.", translation: "I live with gran." }],
+      after: [],
+      texts: [],
+    };
+    const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
+    expect(
+      [...container.querySelectorAll('p[lang="nl"]:not(.wc-meta)')].map((p) => p.textContent),
+    ).toEqual(["Ik woon <b>bij oma</b>.", "Ik woon in Utrecht."]);
+    expect(screen.getByText("I live with gran.")).toBeVisible();
+  });
+
+  it("has a sentence once, with every English the cards gave it", () => {
+    const further = {
+      before: [
+        { text: "Ik woon in  utrecht.", translation: "Utrecht is my home." },
+        { text: "Ik woon bij oma." },
+        { text: "Ik woon bij oma.", translation: "I live with gran." },
+        { text: "Ik woon bij oma.", translation: "I live at gran's." },
+      ],
+      after: [{ text: "Ik woon bij oma.", translation: "I live with gran." }],
+      texts: [],
+    };
+    const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
+    expect(
+      [...container.querySelectorAll("p[lang]")].map((p) => p.textContent).slice(0, 5),
+    ).toEqual([
+      "Ik woon bij oma.",
+      "I live with gran.",
+      "I live at gran's.",
+      "Ik woon in Utrecht.",
+      "I live in Utrecht.",
+    ]);
+    expect(screen.getByText("Utrecht is my home.")).toBeVisible();
+  });
+
+  it("a card with only the learner's sentence does not say that it has none", () => {
+    const further = { before: [], after: [{ text: "Ik woon bij oma." }], texts: [] };
+    show(
+      { sentence: "", sentenceHighlight: [0, 0], anki: { further } } as unknown as InspectorEntry,
+      true,
+    );
+    expect(screen.getByText("Ik woon bij oma.")).toBeVisible();
+    expect(screen.queryByText("No sentence for this word.")).toBeNull();
+  });
+
   it("another sentence than the entry's has no mark and not its English", () => {
     const { container } = show(ENTRY, false, "Wij wonen hier al lang.");
     expect(screen.getByText("Wij wonen hier al lang.")).toBeVisible();
@@ -140,10 +187,10 @@ const READER: ReaderSentence = {
   onShowInText: () => undefined,
 };
 
-function showInReader(over: Partial<ReaderSentence> = {}) {
+function showInReader(over: Partial<ReaderSentence> = {}, anki?: object) {
   const services = createMockServices({ latencyMs: 0 });
   const client = new QueryClient();
-  const entry = { sentence: TEXT, sentenceTranslation: "After a while." } as InspectorEntry;
+  const entry = { sentence: TEXT, sentenceTranslation: "After a while.", anki } as InspectorEntry;
   const tab = (more: Partial<ReaderSentence>) => (
     <ServicesProvider services={services}>
       <QueryClientProvider client={client}>
@@ -162,6 +209,14 @@ describe("the Sentence tab in the reader", () => {
   it("has no hint about marking more words", () => {
     showInReader();
     expect(screen.queryByText(/add it to this phrase/)).toBeNull();
+  });
+
+  it("the text's sentence does not stand under itself when a card keeps it too", () => {
+    const further = { before: [{ text: TEXT }], after: [{ text: "Doe open!" }], texts: [] };
+    const { container } = showInReader({}, { further });
+    expect([...container.querySelectorAll(".wc-further")].map((p) => p.textContent)).toEqual([
+      "Doe open!",
+    ]);
   });
 
   it("a tap lights a word and its partners; Ctrl-click adds the next colour", async () => {

@@ -44,9 +44,12 @@ const counts = async (known: number, learning: number, due: number) => {
   const base = createMockServices({ latencyMs: 0 });
   const summary = await base.learnerSummary();
   const [deck] = await base.nativeDecks();
+  const overview = await base.reviewOverview();
   page({
     learnerSummary: async () => ({ ...summary, known, learning }),
-    nativeDecks: async () => [{ ...deck!, due }],
+    // The decks can have more that is due than the day gets.
+    nativeDecks: async () => [{ ...deck!, due: due + 80 }],
+    reviewOverview: async () => ({ ...overview, native: true, due: due - 1, waiting: 1 }),
   });
 };
 

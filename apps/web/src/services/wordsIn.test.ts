@@ -3,7 +3,7 @@
  * answer, and the move can stop anywhere and go on.
  */
 import { createHash } from "node:crypto";
-import { VUURTOREN_NOTETYPE } from "@app/anki";
+import { VUURTOREN_NOTETYPE, cleanField, readAnkiPackage } from "@app/anki";
 import { type NativeNote, contentOf, wordsHere } from "@app/core";
 import type { AppEvent } from "@app/db";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -16,6 +16,7 @@ import {
   keysOf,
   manyWords,
   NOW,
+  nodeSqlite,
   setup,
   storedBy04x,
   sync,
@@ -285,6 +286,38 @@ describe("nothing is lost", () => {
     expect(Object.keys(files).sort()).toEqual(["b.png", "bram.jpg", "kat.mp3"]);
     // A backup went out before the first merge.
     expect(s.backups).toHaveLength(1);
+  });
+
+  it("from Anki to Vuurtoren to Anki: every text, picture and sound of the fields comes back", async () => {
+    const fields = [
+      ["kat", "my cat", "Mijn eigen kat Bram.", 'van oma<img src="bram.jpg">[sound:kat.mp3]'],
+      ["hond", "dog", "Mijn eigen hond.", "My own dog."],
+      ["zeis", "big blade", "Een zeis van opa.", "A < B & C"],
+    ];
+    const s = await setup({
+      starter: ["kat", "hond"],
+      server: { zeis: ["scythe"] },
+      anki: collection({}, { notes: fields.map((f) => ({ fields: f, answers: [2] })) }),
+    });
+    expect(await s.live.moveFromAnki()).toMatchObject({ words: 3 });
+    const kat = (await wordsOf(s.repo)).find((n) => n.key === "kat")!;
+    expect(kat.note.more!.sentences).toContainEqual({ text: "Mijn eigen kat Bram." });
+    expect(kat.note.more!.fields).toContain("van oma");
+    const { bytes } = await s.live.exportPackage([]);
+    const back = await readAnkiPackage(bytes, nodeSqlite().open);
+    const all = back.notes.map((n) => n.fields.join("\n"));
+    for (const own of fields) {
+      const word = own[0]!;
+      const note = all.find((f) => cleanField(f.split("\n")[0]!).split(" ").at(-1) === word)!;
+      const said = cleanField(note.replace(/\n/g, " "));
+      for (const f of own) {
+        expect(said).toContain(cleanField(f));
+      }
+    }
+    const cat = all.find((f) => f.includes("Bram"))!;
+    expect(cat).toContain('<img src="bram.jpg">');
+    expect(cat).toContain("[sound:kat.mp3]");
+    expect(back.media.map((m) => m.name)).toEqual(expect.arrayContaining(["bram.jpg", "kat.mp3"]));
   });
 
   it("a word that is on hold everywhere stays on hold", async () => {
