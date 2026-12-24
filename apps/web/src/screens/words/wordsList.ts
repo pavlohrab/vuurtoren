@@ -123,6 +123,8 @@ export interface WordRow {
   /** A meaning met while reading: the sentence it was met in, and where the word stands. */
   sentence?: string;
   sentenceHighlight?: [number, number];
+  /** Known by its rung while its card still comes back. */
+  comesBack?: boolean;
 }
 
 /**

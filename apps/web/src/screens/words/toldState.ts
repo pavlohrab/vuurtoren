@@ -3,8 +3,8 @@
  * words that count as known. They show it until the next read of them.
  */
 import { type QueryClient, skipToken, useQuery } from "@tanstack/react-query";
-import { type InspectorEntry, splitMeaningKey } from "@app/core";
-import type { Levels } from "./WordsRoom.js";
+import type { InspectorEntry, WordRungRow } from "@app/core";
+import { RUNGS } from "../../shell/todayBadge.js";
 import type { WordRow } from "./wordsList.js";
 
 const ROWS = ["words", "rows", "page"];
@@ -35,7 +35,7 @@ const toldOf = ({ state, hasCard, appLearning, pKnown }: WordRow): Told => ({
   pKnown,
 });
 const isCredited = (qc: QueryClient, key: string) =>
-  !!qc.getQueryData<Levels>(LEVELS)?.credited.has(key);
+  !!qc.getQueryData<WordRungRow[]>(RUNGS)?.some((r) => r.key === key && r.credit >= 1);
 
 function tell(qc: QueryClient, key: string, told: Told, credited: boolean | undefined) {
   qc.setQueriesData<WordRow[]>({ queryKey: ROWS }, (rows) =>
@@ -43,17 +43,15 @@ function tell(qc: QueryClient, key: string, told: Told, credited: boolean | unde
       ? rows.map((r) => (r.key === key ? { ...r, ...told } : r))
       : rows,
   );
-  qc.setQueryData<Levels>(LEVELS, (l) => {
-    if (!l || credited === undefined || l.credited.has(key) === credited) return l;
-    const { lemma } = splitMeaningKey(key);
-    const keys = new Set(l.credited);
-    if (credited) keys.add(key);
-    else keys.delete(key);
-    const known = new Set(l.known);
-    // One known meaning makes its word known.
-    if ([...keys].some((k) => splitMeaningKey(k).lemma === lemma)) known.add(lemma);
-    else known.delete(lemma);
-    return { ...l, credited: keys, known };
+  // The rungs say which words count as known: to the list, the levels and the card.
+  qc.setQueryData<WordRungRow[]>(RUNGS, (rungs) => {
+    if (!rungs || credited === undefined || isCredited(qc, key) === credited) return rungs;
+    const had = rungs.find((r) => r.key === key);
+    const rest = rungs.filter((r) => r.key !== key);
+    return [
+      ...rest,
+      { rank: null, use: false, ...had, key, credit: credited ? (1 as const) : (0 as const) },
+    ];
   });
   // The last, so that whoever hears it finds the rest told.
   qc.setQueryData<number>(TOLD, (n = 0) => n + 1);
@@ -61,7 +59,11 @@ function tell(qc: QueryClient, key: string, told: Told, credited: boolean | unde
 
 /** A list that was read before the save would bring the old state back. */
 export async function forgetOldReads(qc: QueryClient) {
-  await Promise.all([ROWS, LEVELS].map((queryKey) => qc.cancelQueries({ queryKey })));
+  await Promise.all([
+    ...[ROWS, LEVELS].map((queryKey) => qc.cancelQueries({ queryKey })),
+    // A first read of the rungs goes on: nothing shows yet that it could bring back.
+    qc.cancelQueries({ queryKey: RUNGS, predicate: (q) => q.state.data !== undefined }),
+  ]);
 }
 
 /** An action gave the word this state. */

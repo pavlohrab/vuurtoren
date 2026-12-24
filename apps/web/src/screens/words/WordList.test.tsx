@@ -218,6 +218,27 @@ describe("the list of the new page", () => {
     expect(await rowOf(/^huis No meaning yet Known$/)).toBeVisible();
   });
 
+  it("S61: a word known by its rung says Known and still when it comes back", async () => {
+    phone();
+    const soon = Date.now() + 3 * 86_400_000;
+    setup(PAGE, {
+      ...having([{ key: "gracht" }], ["gracht"]),
+      nextReviews: async () => ({ gracht: soon }),
+    });
+    expect(await rowOf(/^gracht No meaning yet Next review in 3 days Known$/)).toBeVisible();
+  });
+
+  it("the list, the levels and a word's card read the rungs once", async () => {
+    phone();
+    const patch = having([{ key: "gracht" }], ["gracht"]);
+    const wordRungs = vi.fn(patch.wordRungs!);
+    const { user } = setup(PAGE, { ...patch, wordRungs });
+    await user.click(await rowOf(/^gracht No meaning yet Known$/));
+    await waitFor(() => expect(document.querySelector(".k-sheet .k-wc")).not.toBeNull());
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(wordRungs).toHaveBeenCalledTimes(1);
+  });
+
   it("Due says how late a word is", async () => {
     phone();
     setup(`${PAGE}&state=due`, {

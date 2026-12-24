@@ -7,11 +7,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { RARER_GROUPS, rarerGroupOf, starterBand } from "@app/anki";
-import { splitMeaningKey } from "@app/core";
+import { type WordRungRow, splitMeaningKey } from "@app/core";
 import { Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
+import { rungsQuery } from "../wordcard/useCredited.js";
 import {
   type LevelProgress,
   type StarterIndex,
@@ -42,37 +43,64 @@ export interface Levels {
   credited: ReadonlySet<string>;
 }
 
+/** What the levels are counted from, beside the rungs. */
+async function readLevels(services: AppServices) {
+  const idx = await loadStarterIndex();
+  const keys = [...idx.rank.keys()];
+  const [words, sources] = await Promise.all([
+    services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
+    services.wordSources().catch(() => null),
+  ]);
+  return { idx, words, fromAnki: sources?.fromAnki };
+}
+type LevelsRead = Awaited<ReturnType<typeof readLevels>>;
+
+/** Counted once for all who ask: the same read and rungs give the same object. */
+const counted = new WeakMap<LevelsRead, WeakMap<WordRungRow[], Levels>>();
+function levelsFrom(read: LevelsRead, rungs: WordRungRow[]): Levels {
+  const of = counted.get(read) ?? new WeakMap<WordRungRow[], Levels>();
+  counted.set(read, of);
+  let l = of.get(rungs);
+  if (!l) {
+    l = {
+      levels: levelProgress(read.idx, byCredit(read.words, rungs), new Set(read.fromAnki)),
+      known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
+      credited: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : []))),
+    };
+    of.set(rungs, l);
+  }
+  return l;
+}
+
 /**
  * Known and learning words per starter level. A word is known from the rung it counts at, so
  * Words, Today and Progress say one number.
  */
 export async function loadLevels(services: AppServices): Promise<Levels> {
-  const idx = await loadStarterIndex();
-  const keys = [...idx.rank.keys()];
-  const [words, rungs, sources] = await Promise.all([
-    services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
-    services.wordRungs(),
-    services.wordSources().catch(() => null),
-  ]);
-  return {
-    levels: levelProgress(idx, byCredit(words, rungs), new Set(sources?.fromAnki)),
-    known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
-    credited: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : []))),
-  };
+  const [read, rungs] = await Promise.all([readLevels(services), services.wordRungs()]);
+  return levelsFrom(read, rungs);
 }
 
 function useLevels<T>(select: (l: Levels) => T, enabled = true) {
   const services = useServices();
-  return useQuery({
+  const read = useQuery({
     queryKey: ["words", "level-progress"],
-    queryFn: () => loadLevels(services),
-    select,
+    queryFn: () => readLevels(services),
     enabled,
     staleTime: 60_000,
     // The list of words waits for it, so it is kept as long as the list is.
     gcTime: 60 * 60_000,
     retry: false,
   });
+  const rungs = useQuery({ ...rungsQuery(services), enabled, staleTime: 60_000, retry: false });
+  return {
+    data: read.data && rungs.data ? select(levelsFrom(read.data, rungs.data)) : undefined,
+    isPending: read.isPending || rungs.isPending,
+    isFetching: read.isFetching || rungs.isFetching,
+    isError: read.isError || rungs.isError,
+    error: read.error ?? rungs.error,
+    refetch: () => Promise.all([read.refetch(), rungs.refetch()]),
+  };
 }
 
 const levelsOf = (l: Levels) => l.levels;

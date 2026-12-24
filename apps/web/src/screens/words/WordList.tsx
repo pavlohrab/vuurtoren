@@ -88,7 +88,7 @@ export function WordList(p: WordListProps) {
 
   const whenOf = (row: WordRow): string | undefined => {
     if (row.due !== undefined) return dueAgo(row.due).replace(/^d/, "D");
-    const at = row.state === "learning" ? next?.[row.key] : undefined;
+    const at = row.state === "learning" || row.comesBack ? next?.[row.key] : undefined;
     return at === undefined ? undefined : `Next review ${nextIn(at)}`;
   };
 

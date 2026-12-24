@@ -45,7 +45,8 @@ function byRung(
       : r.state === "known"
         ? "learning"
         : r.state;
-    return state === r.state ? r : { ...r, state };
+    if (state === r.state) return r;
+    return { ...r, state, comesBack: r.state === "learning" };
   });
 }
 

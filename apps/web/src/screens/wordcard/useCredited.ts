@@ -1,8 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { type InspectorEntry, splitMeaningKey, type WordRungRow } from "@app/core";
 import { useNativeMode } from "@app/ui";
+import type { AppServices } from "../../services/types.js";
 import { useServices } from "../../services/context.js";
 import { RUNGS } from "../../shell/todayBadge.js";
+
+/**
+ * The one read of the rungs, for the word card, the list and the levels. It stands until something
+ * marks it old.
+ */
+export const rungsQuery = (services: AppServices) => ({
+  queryKey: RUNGS,
+  queryFn: () => services.wordRungs(),
+  staleTime: Infinity,
+  gcTime: 60 * 60_000,
+});
 
 /**
  * Whether the list on Words calls this word Known by the rung it counts at (S61). Null while the
@@ -11,14 +23,7 @@ import { RUNGS } from "../../shell/todayBadge.js";
 export function useCredited(entry: InspectorEntry | null): boolean | null | undefined {
   const native = useNativeMode();
   const services = useServices();
-  // One read for all cards: it stands until something marks it old.
-  const rungs = useQuery({
-    queryKey: RUNGS,
-    queryFn: () => services.wordRungs(),
-    enabled: native && !!entry,
-    staleTime: Infinity,
-    gcTime: 60 * 60_000,
-  });
+  const rungs = useQuery({ ...rungsQuery(services), enabled: native && !!entry });
   if (!native || !entry) return undefined;
   if (rungs.isError) return false;
   if (!rungs.data || (rungs.isStale && rungs.isFetching)) return null;
