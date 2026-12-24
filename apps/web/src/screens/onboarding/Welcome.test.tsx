@@ -1326,6 +1326,18 @@ describe("the steps of Task 15", () => {
     expect(convertAnkiWords).not.toHaveBeenCalled();
   });
 
+  it("words in Anki by the time of Yes: no common words, and the last page", async () => {
+    const addStarterLevels = vi.fn(async () => ({ added: 4900, skipped: 0 }));
+    at({ step: "starter", usesAnki: false, level: "A1" });
+    const { user } = setup({
+      addStarterLevels,
+      languageProfile: async () => defaultProfile("nl", [{ deck: "Core" }], "connected"),
+    });
+    await user.click(await screen.findByRole("button", { name: "Yes" }));
+    expect(await screen.findByRole("heading", { name: READY })).toBeVisible();
+    expect(addStarterLevels).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["a lesson: words of 0.4.x, cards that moved in", aLesson, LESSON_TOO],
     ["nothing to learn yet", nothingToLearn, STORY_ONLY],

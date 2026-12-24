@@ -238,7 +238,9 @@ export function Welcome() {
       if (place) await syncFirst(services);
       const profile = await services.languageProfile();
       return services.addStarterLevels(
+      // Looked at once more, now that the other devices' changes are here: words in Anki get none.
         {
+      if (profile && profileMode(profile) === "connected") return null;
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
           // The level's own, or what the reviews from Anki say.
           from: profile?.starterFrom ?? 1,
@@ -246,11 +248,11 @@ export function Welcome() {
         (done, total) => setAdded({ done, total }),
       );
     },
-    onSuccess: async () => {
-      for (const k of ["learner", "review", "words", "home"]) {
+    onSuccess: async (added) => {
+      for (const k of ["languageProfile", "learner", "review", "words", "home", "today"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
-      setDraft({ words: true, step: nextStep("starter", facts) });
+      go(added ? nextStep("starter", facts) : "ready");
     },
   });
   // ---- A phone that joined: what the computer has done meanwhile comes in first.
