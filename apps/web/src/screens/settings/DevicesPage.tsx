@@ -25,6 +25,17 @@ const LOOK_MS = 5_000;
 /** What stays on the page itself of the places to sync through. */
 const HERE = ["paired", "server"] as const;
 
+const JOIN_ROWS = {
+  start: {
+    label: "Start syncing from this device",
+    line: "Start with the data on this device. You choose a passphrase and get a recovery key.",
+  },
+  join: {
+    label: "Join your synced data",
+    line: "Get the data you synced before. You need its passphrase or recovery key.",
+  },
+};
+
 export function DevicesPage({
   sub,
   head,
@@ -237,20 +248,15 @@ export function DevicesPage({
               <>
                 <Connected host={new URL(status.paired!).host} />
                 <ul className="k-list dev-join">
-                  <li data-page="start">
-                    <RowLink
-                      label="Start syncing from this device"
-                      line="Start with the data on this device. You choose a passphrase and get a recovery key."
-                      onOpen={() => open("start")}
-                    />
-                  </li>
-                  <li data-page="join">
-                    <RowLink
-                      label="Join your synced data"
-                      line="Get the data you synced before. You need its passphrase or recovery key."
-                      onOpen={() => open("join")}
-                    />
-                  </li>
+                  {/* The one that fits what the server held stands first. */}
+                  {(status.pairedEmpty === false
+                    ? (["join", "start"] as const)
+                    : (["start", "join"] as const)
+                  ).map((name) => (
+                    <li key={name} data-page={name}>
+                      <RowLink {...JOIN_ROWS[name]} onOpen={() => open(name)} />
+                    </li>
+                  ))}
                 </ul>
                 {/* A link to another server asks for this first. */}
                 {invitation.prompt ? <ChangeServer host={new URL(status.paired!).host} /> : null}

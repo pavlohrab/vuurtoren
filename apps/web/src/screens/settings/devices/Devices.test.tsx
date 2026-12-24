@@ -57,6 +57,10 @@ const OFF: SyncStatus = {
   problems: [],
 };
 
+/** The rows Start and Join, in the order in which they stand. */
+const joinRows = () =>
+  [...document.querySelectorAll(".dev-join > li")].map((li) => li.getAttribute("data-page"));
+
 afterEach(() => {
   sessionStorage.clear();
   vi.unstubAllGlobals();
@@ -358,6 +362,16 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
       await screen.findByRole("heading", { name: "Start syncing from this device" }),
     ).toBeVisible();
     expect(screen.getByText("This device is connected to vuurtoren.example.org.")).toBeVisible();
+  });
+
+  it.each([
+    ["had data", false, ["join", "start"]],
+    ["was empty", true, ["start", "join"]],
+    ["was not read", null, ["start", "join"]],
+  ])("the row that fits stands first: the server %s", async (_, pairedEmpty, order) => {
+    setup({ syncStatus: async () => ({ ...OFF, paired: "https://a.example", pairedEmpty }) });
+    await screen.findByRole("button", { name: /^Join your synced data/ });
+    expect(joinRows()).toEqual(order);
   });
 
   it("the screen for data that is already there takes the focus on its heading", async () => {

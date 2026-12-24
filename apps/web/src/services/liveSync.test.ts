@@ -1218,6 +1218,21 @@ describe("connecting to a server with a pairing code", () => {
     expect(second).toMatchObject({ paired: SERVER, pairedEmpty: false });
   });
 
+  it("a server that could not be read when pairing is neither empty nor full", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const server = pairingServer(new Map(), "ksync_a", "ABCDE-FGHJK");
+    const fetch: typeof server.fetch = async (input, init) => {
+      if (init?.method !== "POST") throw new TypeError("offline");
+      return server.fetch(input, init);
+    };
+    const a = await device("aaaaaaaaaaaa", fetch, clock, { tokens: memTokens() });
+    const paired = await a.sync.services.connectServer(
+      { server: SERVER, code: "ABCDE-FGHJK" },
+      "Computer A",
+    );
+    expect(paired).toMatchObject({ paired: SERVER, pairedEmpty: null });
+  });
+
   it("the pairing sends the name the app shows", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     const files = new Map<string, Uint8Array>();

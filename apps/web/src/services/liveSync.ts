@@ -454,7 +454,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       places: [...places],
       scan: !!deps.scanQr,
       paired: pairing?.url ?? null,
-      pairedEmpty: pairing?.empty ?? false,
+      pairedEmpty: pairing ? (pairing.empty ?? null) : false,
       place: s
         ? {
             kind: s.place.kind,
@@ -988,8 +988,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
         if (pendingLink === handling) spend(handling);
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
-          // starts it. Unknown when the check fails: joining stays the first choice.
-          let empty = false;
+          // starts it. Unknown when the check fails: the first visit still offers joining.
+          let empty: boolean | undefined;
           try {
             // Your computer answers only with its certificate pinned.
             const place: SyncPlace = {
@@ -1004,7 +1004,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Ignored here: setting up reads the server again (`connect`) and shows the error.
           }
           if (repairing) write(null);
-          writePaired({ url: paired.url, name, empty });
+          writePaired({ url: paired.url, name, ...(empty === undefined ? {} : { empty }) });
           return status(null);
         }
         // "Connect a phone": the computer handed over the key, so the phone joins at once.
