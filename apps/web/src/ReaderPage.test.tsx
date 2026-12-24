@@ -2282,7 +2282,7 @@ describe("ReaderPage: the place in Scroll", () => {
       // Every character of the text was seen before, so a first reading has nothing left.
       setup("/read/t-utrecht", (s) => ({
         ...s,
-        seenRanges: async () => [{ start: 0, end: 1_000_000 }],
+        seenRanges: async (textId) => [{ textId, at: 0, start: 0, end: 1_000_000 }],
       }));
       await screen.findByText("trein");
       expect(await screen.findByText("0 min left", { exact: false })).toBeInTheDocument();
