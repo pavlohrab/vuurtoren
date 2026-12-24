@@ -432,11 +432,12 @@ export function useReadingSession(deps: SessionDeps) {
   /** The finish screen goes: a new reading of the text starts with no tapped words. */
   const leaveEnd = useCallback(
     (next: false) => {
+      forgetTapped(textId);
       setPageTaps(new Map());
       knownTaps.current.clear();
       setComplete(next);
     },
-    [setPageTaps],
+    [textId, setPageTaps],
   );
 
   /** A new page, or the text planned again: its answers and taps start over. */

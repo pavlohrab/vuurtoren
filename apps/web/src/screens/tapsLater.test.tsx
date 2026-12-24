@@ -111,3 +111,16 @@ it("an 'I know it' that lands after Finish takes only its word from the end, and
   expect(result.current.taps).toEqual([a!.key, c!.key, b!.key]);
   expect(localStorage.getItem("vuurtoren-tapped-words")).toBeNull();
 });
+
+it("Read it again forgets the kept words too", async () => {
+  const { result, words } = await reading();
+  const [a, b] = [...new Map(words.map((w) => [w.key, w])).values()];
+  await act(async () => {
+    await result.current.session.finishFlow();
+  });
+  // Another tab on the same text kept a word after this one ended it.
+  localStorage.setItem("vuurtoren-tapped-words", JSON.stringify({ "t-utrecht": [[0, [a!.key]]] }));
+  act(() => result.current.session.leaveEnd(false));
+  act(() => result.current.session.onTap(b!.i));
+  expect(result.current.taps).toEqual([b!.key]);
+});
