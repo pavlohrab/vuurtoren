@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { Button } from "@app/ui";
+import { Button, PageHead } from "@app/ui";
 import { plural } from "../../format.js";
 import type { CountedOverview } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 
 /** What Practice is for, in one quiet line (both modes). Without `keys` the keys are shown
  * elsewhere (the side column on a computer). */
@@ -54,9 +53,9 @@ export function NamedWords({
 }: NamedWordsProps) {
   return (
     <>
-      <PageHeader
+      <PageHead
         title={focus ? "Practice these words" : "Practice"}
-        lede={
+        line={
           focus ? (
             <>
               {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
@@ -68,21 +67,19 @@ export function NamedWords({
             "Short exercises from words you are learning."
           )
         }
-        actions={
-          <>
-            {focus && day ? (
-              <Link to="/" className="k-btn k-btn--ghost">
-                Open Today
-              </Link>
-            ) : null}
-            <Button variant="primary" busy={loading} disabled={!o && !focus} onClick={go}>
-              {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
-              {startLabel}
-            </Button>
-          </>
+        action={
+          focus && day ? (
+            <Link to="/" className="k-btn k-btn--secondary">
+              Open Today
+            </Link>
+          ) : null
         }
       />
       <div className="practice-form">
+        <Button variant="primary" busy={loading} disabled={!o && !focus} onClick={go}>
+          {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
+          {startLabel}
+        </Button>
         {o?.degraded && !quiet ? (
           <p className="k-hint practice-note">
             Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of

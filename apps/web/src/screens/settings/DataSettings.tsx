@@ -69,15 +69,15 @@ export function DataSettings() {
   const device = data.mode === "desktop" ? "computer" : data.mode === "phone" ? "phone" : "browser";
   const place = status.data?.place;
   // Restored data has a new device id. A computer refuses it. A server too, but it lets the device
-  // that started the sync go on, until that device tidies up its synced files (`foldOwn`).
-  const goesOn = status.data?.began === true && !place?.computer;
+  // that started the sync go on. Only a device that started it with 0.5.0 or later knows it did.
+  const own = place?.code || place?.syncToken;
   const sync: RestoreSync = !place
     ? "none"
-    : !place.code && !place.syncToken
+    : !own || (status.data?.began && !place.computer)
       ? "keeps"
-      : goesOn
-        ? "later"
-        : "code";
+      : place.computer
+        ? "code"
+        : "may";
   return (
     <section className="stack" aria-label="Your data">
       <p style={{ margin: 0 }}>

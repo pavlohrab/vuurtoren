@@ -1087,9 +1087,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice > * {
   max-width: 100%;
 }
-.practice .page-lede {
-  margin-bottom: 0;
-}
 /* The end of a lesson: the ring and its count. */
 .done-ring {
   position: relative;
@@ -1486,59 +1483,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   flex-wrap: wrap;
 }
 
-/* ---------- Page header (shell/PageHeader.tsx) ---------- */
-.page-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "back back"
-    "title actions"
-    "lede lede";
-  align-items: center;
-  gap: 0 24px;
-  margin-bottom: var(--s-6);
-}
-.page-back {
-  grid-area: back;
-  justify-self: start;
-  margin-bottom: var(--s-3);
-}
-.page-back a,
-.page-back button {
-  font: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-muted);
-  font-size: 13.5px;
-  text-decoration: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .page-back a:hover,
-  .page-back button:hover {
-    color: var(--accent);
-  }
-}
-.page .page-head .page-title {
-  grid-area: title;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.page-actions {
-  grid-area: actions;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
 /* A topic's Practice slot when its session would not reach five exercises: why, in one muted
    line (GrammarCommon PracticeNotReady). Its link, here and in an empty topic session's lede,
    wraps with the sentence and keeps its underline, so it does not rest on color alone. */
@@ -1558,35 +1502,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
   text-underline-offset: 3px;
 }
-.page-head .page-lede {
-  grid-area: lede;
-  margin: 6px 0 0;
-  max-width: 62ch;
-}
-:where(.shell[data-frame="phone"]) {
-  .page .page-head .page-title {
-    font-size: 24px;
-  }
-  .page-head {
-    margin-bottom: var(--s-5);
-    grid-template-areas:
-      "back"
-      "title"
-      "lede"
-      "actions";
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .page-actions {
-    justify-content: flex-start;
-    margin-top: 12px;
-  }
-}
-
 /* ---------- Practice: Practice vs Anki, next steps ---------- */
-.practice .page-head {
-  width: 100%;
-  margin-bottom: 8px;
-}
 .practice-next-due > .k-hint {
   margin: 6px 0 0;
 }

@@ -184,10 +184,12 @@ export function useWordRows(params: WordsSearch): WordRows {
   };
 }
 
-/** How many words each view holds, counted from the rows that it lists. */
-export function useViewCounts(on: boolean): WordCounts | undefined {
+/** The views whose words are part of the list All. */
+type ListCounts = Omit<WordCounts, "decide" | "due">;
+
+/** How many words are known, learning and so on, counted from the rows that Words lists. */
+export function useListCounts(on = true): ListCounts | undefined {
   const services = useServices();
-  const native = useNativeMode();
   const all = useQuery({
     // The list's own read of All, so the two say one number.
     queryKey: ["words", "rows", "page", null, "all"],
@@ -195,6 +197,23 @@ export function useViewCounts(on: boolean): WordCounts | undefined {
     gcTime: KEPT_MS,
     enabled: on,
   }).data;
+  const credited = useCredited().data;
+  const words = useKnownWords();
+  return useMemo(() => {
+    if (!all || !credited || !words) return undefined;
+    const rows = byRung(withKnown(all, words), credited, words);
+    const counts = {} as ListCounts;
+    for (const { id } of VIEWS)
+      if (id !== "decide" && id !== "due") counts[id] = rows.filter((r) => inView(id, r)).length;
+    return counts;
+  }, [all, credited, words]);
+}
+
+/** How many words each view of Words holds. */
+export function useViewCounts(on: boolean): WordCounts | undefined {
+  const services = useServices();
+  const native = useNativeMode();
+  const list = useListCounts(on);
   const own = useQuery({
     queryKey: ["words", "own-counts", native],
     queryFn: async () => {
@@ -207,14 +226,5 @@ export function useViewCounts(on: boolean): WordCounts | undefined {
     placeholderData: keepPreviousData,
     enabled: on,
   }).data;
-  const credited = useCredited().data;
-  const words = useKnownWords();
-  return useMemo(() => {
-    if (!all || !own || !credited || !words) return undefined;
-    const rows = byRung(withKnown(all, words), credited, words);
-    const counts = { ...own } as WordCounts;
-    for (const { id } of VIEWS)
-      if (id !== "decide" && id !== "due") counts[id] = rows.filter((r) => inView(id, r)).length;
-    return counts;
-  }, [all, own, credited, words]);
+  return useMemo(() => (list && own ? { ...own, ...list } : undefined), [list, own]);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type AlignItem, type AlignedText, NlpClient, type PairedText } from "./index.js";
 
 interface Call {
@@ -420,5 +420,39 @@ describe("NlpClient grammar endpoints", () => {
       name: "NlpError",
       status: 503,
     });
+  });
+});
+
+describe("NlpClient when a request does not arrive", () => {
+  /** The first try fails after `ms`; a second one gets an answer. */
+  function failing(ms: number) {
+    let tries = 0;
+    const client = new NlpClient({
+      fetch: async () => {
+        if (++tries > 1) return Response.json([{ text: "x", translation: "a" }]);
+        await new Promise((r) => setTimeout(r, ms));
+        throw new TypeError("fetch failed");
+      },
+    });
+    return { client, tries: () => tries };
+  }
+
+  it("asks again after a fast failure", async () => {
+    const { client, tries } = failing(0);
+    await expect(client.translate(["x"])).resolves.toBeDefined();
+    expect(tries()).toBe(2);
+  });
+
+  it("does not ask again when the failure took more than half a second", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client, tries } = failing(501);
+      const said = expect(client.translate(["x"])).rejects.toThrow("unreachable");
+      await vi.advanceTimersByTimeAsync(1000);
+      await said;
+      expect(tries()).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

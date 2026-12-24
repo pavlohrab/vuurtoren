@@ -1,5 +1,5 @@
 /** "Practice these words", and what the address starts. */
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppServices } from "../../services/types.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
@@ -17,6 +17,20 @@ describe("Practice these words", () => {
     expect(await screen.findByRole("button", { name: "Start, 2 words" })).toBeVisible();
     expect(await screen.findByRole("link", { name: "Open Today" })).toHaveAttribute("href", "/");
     expect(screen.queryByText("All due exercises")).toBeNull();
+  });
+
+  it("has the head of the other pages, with the way to the day in it and Start under it", async () => {
+    renderApp("/practice?words=huis,kat", demo({ day: "normal" }));
+    const title = await screen.findByRole("heading", { level: 1, name: "Practice these words" });
+    const head = title.closest<HTMLElement>(".k-pagehead")!;
+    expect(head).toHaveTextContent("2 words: huis, kat");
+    expect(await within(head).findByRole("link", { name: "Open Today" })).toBeVisible();
+    expect(within(head).queryByRole("button")).toBeNull();
+    const start = screen.getByRole("button", { name: "Start, 2 words" });
+    expect(head.compareDocumentPosition(start)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(start.compareDocumentPosition(screen.getByText(/^Practice trains forms/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("with words in Anki it has no way to the day", async () => {

@@ -41,7 +41,13 @@ const fails = async () => {
   throw new Error("The disk is full.");
 };
 /** `practiced` of the known words are known by their answers, with a card still in learning. */
-const counts = async (known: number, learning: number, due: number, practiced = 0) => {
+const counts = async (
+  known: number,
+  learning: number,
+  due: number,
+  practiced = 0,
+  over: Parameters<typeof page>[0] = {},
+) => {
   const base = createMockServices({ latencyMs: 0 });
   const [entry] = await base.words({ limit: 1 });
   const rows = Array.from({ length: known + learning }, (_, i) => ({
@@ -52,7 +58,7 @@ const counts = async (known: number, learning: number, due: number, practiced = 
   }));
   const [deck] = await base.nativeDecks();
   const overview = await base.reviewOverview();
-  page({
+  return page({
     words: async (o) =>
       rows.filter(
         (r) => (!o?.keys || o.keys.includes(r.key)) && (!o?.state || r.state === o.state),
@@ -64,6 +70,7 @@ const counts = async (known: number, learning: number, due: number, practiced = 
     // The decks can have more that is due than the day gets.
     nativeDecks: async () => [{ ...deck!, due: due + 80 }],
     reviewOverview: async () => ({ ...overview, native: true, due: due - 1, waiting: 1 }),
+    ...over,
   });
 };
 
@@ -83,6 +90,28 @@ describe("Cards and new words, in the new look", () => {
     expect(
       await screen.findByText("You know 30 words and are learning 12. 5 cards are due today."),
     ).toBeVisible();
+  });
+
+  it("K1 with words in Anki a word known by your answers is known too", async () => {
+    const synced = createMockServices({ latencyMs: 0, native: false, synced: true });
+    const summary = { ...(await synced.learnerSummary()), known: 20, learning: 22 };
+    const { user } = await counts(30, 12, 5, 10, {
+      mode: "connected",
+      learnerSummary: async () => summary,
+      syncAnki: async () => summary,
+    });
+    expect(await screen.findByText(/^Last synced .*: 30 known, 12 learning\.$/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Sync from Anki" }));
+    expect(await screen.findByText(/^Synced\. 30 words known, 12 in progress,/)).toBeVisible();
+  });
+
+  it("C1 does not count what the line does not say", async () => {
+    const wordsToDecide = vi.fn(async () => []);
+    const dueWords = vi.fn(async () => []);
+    await counts(3, 2, 1, 0, { wordsToDecide, dueWords });
+    await screen.findByText(/^You know 3 words and are learning 2\./);
+    expect(wordsToDecide).not.toHaveBeenCalled();
+    expect(dueWords).not.toHaveBeenCalled();
   });
 
   it("C1 counts one of each as one", async () => {
