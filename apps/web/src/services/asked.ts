@@ -46,6 +46,8 @@ export interface Asked {
    * has it kept until it is done, also when this page goes too.
    */
   again(by: Record<string, (...args: never[]) => Promise<unknown>>): Promise<void>;
+  /** Until `until` is there, new work waits, kept: what an earlier page left comes first. */
+  after(until: Promise<unknown>): void;
 }
 
 /** For tests and for data that ends with the page. */
@@ -53,6 +55,7 @@ export const keepsNothing: Asked = {
   keep: (name, args, work) => keepsNothing.hold(name, args, work)(),
   hold: (_name, _args, work) => () => work({ next: () => undefined, done: () => undefined }),
   again: () => Promise.resolve(),
+  after: () => undefined,
 };
 
 /** `now` gives the time of a press. */
@@ -76,9 +79,12 @@ export function createAsked(storage: KeyValueStorage, db: string, now?: () => Pr
   let n = 0;
   /** The question that is being asked again, until its work keeps it: it keeps its place then. */
   let resumed: Question | undefined;
+  /** What new work waits for. */
+  let before: Promise<unknown> | undefined;
   const hold: Asked["hold"] = (name, args, work) => {
     const id = resumed?.id ?? `${Date.now()}-${n++}`;
     const press = resumed?.press;
+    const first = resumed ? undefined : before;
     if (!resumed) write([...read(), { id, db, name, args, ...(now ? { press: now() } : {}) }]);
     resumed = undefined;
     const kept: Kept = {
@@ -91,6 +97,7 @@ export function createAsked(storage: KeyValueStorage, db: string, now?: () => Pr
     };
     return async () => {
       try {
+        if (first) await first;
         const answer = await work(kept);
         kept.done();
         return answer;
@@ -103,6 +110,16 @@ export function createAsked(storage: KeyValueStorage, db: string, now?: () => Pr
   };
   return {
     hold,
+    after(until) {
+      const ended = until.then(
+        () => undefined,
+        () => undefined,
+      );
+      before = ended;
+      void ended.then(() => {
+        if (before === ended) before = undefined;
+      });
+    },
     keep: (name, args, work) => hold(name, args, work)(),
     async again(by) {
       const left = read();

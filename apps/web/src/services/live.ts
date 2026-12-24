@@ -50,6 +50,7 @@ import { deviceDictionary } from "../dictionary/device.js";
 import type { DeviceAudio } from "../desktop/bridge.js";
 import { clearDegraded, reportSyncFailed } from "./degraded.js";
 import { type Platform, browserPlatform } from "./platform.js";
+import type { AutoSync } from "./syncTypes.js";
 import type { AppServices } from "./types.js";
 import { saveFile } from "../saveFile.js";
 import { onboardingUnfinished } from "../screens/onboarding/unfinished.js";
@@ -79,6 +80,15 @@ function browserStorage(): Storage | null {
     return null;
   }
 }
+
+/** How long the start waits for what an earlier page left (the opening has its own part). */
+const ASK_AGAIN_MS = 900;
+/**
+ * A long replay holds every read, so it begins when the first screen has read what it shows: after
+ * this long without a call, or at the latest after `SCREEN_READ_MOST_MS`.
+ */
+const SCREEN_READ_MS = 1_500;
+const SCREEN_READ_MOST_MS = 15_000;
 
 export function createLiveServices(
   repo: VuurtorenRepository,
@@ -340,6 +350,13 @@ export function createLiveServices(
 
   const exam = createLiveExam({ repo, lang, changed });
 
+  /** What an earlier page left is still being done, behind the screen. */
+  let catching: Promise<void> | null = null;
+  /** It ended there, and the screens have not read again since. */
+  let caught = false;
+  /** The sync that waited for it, and comes after the screens. */
+  let owed: AutoSync | undefined;
+
   /** Languages whose start day was seen since the app opened. */
   const started = new Set<string>();
   let starting: Promise<void> | null = null;
@@ -403,10 +420,11 @@ export function createLiveServices(
       // A joining device has no plan of its own before the learner's words are here.
       (!sync.firstSyncPending() || (await repo.lastActiveAt(await lang())) !== null),
     synced: (day) =>
-      syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
+      catching || syncEnded(day) ? Promise.resolve() : new Promise((done) => waiting.add(done)),
     // Not before a sync that still runs: it can bring the start day of another device.
     startDay: async () => {
-      if (syncEnded(studyDayStart(Date.now())) && !started.has(await lang())) await startDay();
+      if (!catching && syncEnded(studyDayStart(Date.now())) && !started.has(await lang()))
+        await startDay();
     },
   };
   const today = createLiveToday(todayDeps);
@@ -545,6 +563,13 @@ export function createLiveServices(
       profileMode(await profile.current()) === "native" ? config.services.minutesNotice() : null,
 
     ...sync.services,
+    async syncNow(onProgress) {
+      await catching;
+      return sync.services.syncNow(onProgress);
+    },
+    // The database is busy with what is left, and the next start goes on with it.
+    syncBeforeLeaving: () =>
+      catching ? Promise.resolve() : (sync.services.syncBeforeLeaving?.() ?? Promise.resolve()),
     async stopSync() {
       try {
         await sync.services.stopSync();
@@ -558,7 +583,16 @@ export function createLiveServices(
       const server = await sync.languageServer();
       return server ? { nlp: server.url, token: server.token } : null;
     },
-    async autoSync(why) {
+    async autoSync(asked) {
+      await catching;
+      if (caught) {
+        // The screens first: the sync can take long, and comes with the next look at the log.
+        caught = false;
+        owed = asked;
+        return true;
+      }
+      const why = owed ?? asked;
+      owed = undefined;
       // Sync when it is due (the caches drop on new changes, also when it failed after them).
       const r = await sync.auto(why).finally(() => {
         if (why === "local") return;
@@ -577,7 +611,20 @@ export function createLiveServices(
       return r.changed || wrote;
     },
   };
-  services.askAgain = async () => {
+  /** One replay for all that is older than the end of the log; a long one lets the screen in first. */
+  const replay = async (letIn: () => void): Promise<void> => {
+    const due = await repo.replayDue();
+    if (due === "none") return;
+    if (due === "long") {
+      letIn();
+      await repo.quiet(SCREEN_READ_MS, SCREEN_READ_MOST_MS);
+    }
+    await repo.importEvents([]);
+  };
+  const doAgain = async (letIn: () => void): Promise<void> => {
+    await repo.writeKept();
+    // Before the questions: their answers go by the cards as they are now.
+    await replay(letIn);
     await asked.again({
       review: native.services.answerReview,
       undoReview: native.services.undoReview,
@@ -588,9 +635,45 @@ export function createLiveServices(
         words.services.keepKnown!(...asked)(),
       ...answersAgain,
     });
-    // One replay for all that is older than the end of the log; else there is nothing to do.
-    await repo.importEvents([]).catch((e: unknown) => console.warn("The replay waits:", e));
+    await replay(letIn);
   };
+  services.askAgain = async () => {
+    let shown = false;
+    let letIn!: () => void;
+    const screen = new Promise<void>((done) => (letIn = done));
+    const work = doAgain(letIn)
+      .catch((e: unknown) => console.warn("What was left waits:", e))
+      .then(() => {
+        catching = null;
+        if (!shown) return;
+        dropCaches();
+        caught = true;
+      });
+    catching = work;
+    asked.after(work);
+    const limit = setTimeout(letIn, ASK_AGAIN_MS);
+    await Promise.race([work, screen]);
+    clearTimeout(limit);
+    shown = true;
+  };
+  services.caughtUp = async () => void (await catching);
+  // No card comes on the screen while an answer to it can still be on its way.
+  const waits =
+    <A extends unknown[], R>(ask: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      await catching;
+      return ask(...args);
+    };
+  services.reviewQueue = waits(services.reviewQueue);
+  services.moreDueCards = waits(services.moreDueCards);
+  services.lastReview = waits(services.lastReview);
+  services.startPractice = waits(services.startPractice);
+  services.startTopicPractice = waits(services.startTopicPractice);
+  services.startMoreWords = waits(services.startMoreWords);
+  services.startMoreDue = waits(services.startMoreDue);
+  services.startToday = waits(services.startToday);
+  services.unitPractice = waits(services.unitPractice);
+  services.moreLikeThis = waits(services.moreLikeThis);
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.
   const page = globalThis as { __vuurtorenTiming?: unknown; __vuurtoren?: unknown };
   if (page.__vuurtorenTiming === true) page.__vuurtoren = { services };

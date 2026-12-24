@@ -599,9 +599,12 @@ export interface AppServices
     RouteServices {
   /**
    * Do what was asked just before the page went last time, while it was still reading (asked.ts).
-   * Before any screen reads; never throws. Absent where nothing is kept.
+   * Before any screen reads; never throws. Absent where nothing is kept. After a moment it lets the
+   * start go on, and the rest is done behind the screen: Review, lessons and sync wait for it.
    */
   askAgain?(): Promise<void>;
+  /** Until everything that `askAgain` began is in the data; never throws. */
+  caughtUp?(): Promise<void>;
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its

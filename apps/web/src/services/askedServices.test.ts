@@ -40,7 +40,7 @@ function device() {
     setItem: (k: string, v: string) => void items.set(k, v),
     removeItem: (k: string) => void items.delete(k),
   };
-  return { items, kept, storage };
+  return { items, acts, kept, storage };
 }
 
 const platformOf = (d: ReturnType<typeof device>) => ({
@@ -55,7 +55,7 @@ const platformOf = (d: ReturnType<typeof device>) => ({
 async function start(
   data: SqlDriver,
   d: ReturnType<typeof device>,
-  { after = Infinity, error = false } = {},
+  { after = Infinity, error = false, wait = true } = {},
 ) {
   let left = after;
   let gone = false;
@@ -91,6 +91,8 @@ async function start(
     platform: platformOf(d),
   });
   await services.askAgain?.();
+  // What takes longer than the start waits goes on behind it.
+  if (wait) await Promise.race([services.caughtUp?.(), new Promise((r) => setTimeout(r, 5_000))]);
   return {
     repo,
     services,
@@ -353,4 +355,92 @@ describe.each([
     expect(tried).toBeGreaterThan(60);
     expect(lost).toEqual([]);
   }, 120_000);
+});
+
+describe("a start with a big log and an older save", () => {
+  async function older() {
+    const { data, d, first } = await withCard();
+    const page = await start(data, d);
+    const huis = await page.services.inspectWord("huis");
+    page.leave();
+    void page.services.markKnown(huis);
+    const asked = d.items.get("vuurtoren.asked")!;
+    d.items.clear();
+    d.acts.clear();
+    vi.setSystemTime(NOW + HOUR);
+    await first.repo.appendAll(
+      Array.from({ length: 1_001 }, (_, i) => ({
+        type: "WordStateSet" as const,
+        lang: "nl",
+        key: `w${i}`,
+        state: "known" as const,
+      })),
+    );
+    d.items.set("vuurtoren.asked", asked);
+    return { data, d };
+  }
+
+  it("shows the first screen first, and Review waits for the replay", async () => {
+    const { data, d } = await older();
+    const page = await start(data, d, { wait: false });
+    expect(page.replays).toHaveLength(0);
+    let order = "";
+    const queue = page.services.reviewQueue().then((q) => {
+      order += `review after ${page.replays.length}`;
+      return q;
+    });
+    const lesson = page.services.startPractice().then(() => (order += ", lesson"));
+    const synced = page.services.autoSync!("start").then((changed) => {
+      expect(page.replays).toHaveLength(1);
+      return changed;
+    });
+    // Other pages are not held up.
+    expect(await page.services.languageProfile()).not.toBeNull();
+    expect((await page.services.reviewOverview()).native).toBe(true);
+    expect(page.replays).toHaveLength(0);
+    expect(order).toBe("");
+    // An answer of now waits, kept, and comes after the ones before it.
+    const now = page.services.answerReview(11, 3, 900, NOW + HOUR);
+    expect(d.items.get("vuurtoren.asked")).toContain('"review"');
+    await queue;
+    expect(order).toContain("review after 1");
+    // The screens read again.
+    expect(await synced).toBe(true);
+    await Promise.all([now, lesson]);
+    expect(page.replays).toHaveLength(1);
+    expect(await reviews(page.repo)).toHaveLength(1);
+    expect(d.items.get("vuurtoren.asked")).toBeUndefined();
+  });
+
+  it("goes on at the next start when the page is closed before the replay", async () => {
+    const { data, d } = await older();
+    const page = await start(data, d, { wait: false });
+    await page.services.syncBeforeLeaving?.();
+    page.leave();
+    const before = await data.exec("SELECT count(*) AS n FROM events");
+    const next = await start(data, d);
+    expect(next.replays).toHaveLength(1);
+    expect(await data.exec("SELECT count(*) AS n FROM events")).toEqual(before);
+    const [known] = await data.exec(
+      "SELECT count(*) AS n FROM events WHERE json_extract(payload, '$.reason') = 'known'",
+    );
+    expect(known!["n"]).toBe(1);
+  });
+
+  it("does not wait longer than a moment for a question that takes long", async () => {
+    const { data, d } = await older();
+    const slow: SqlDriver = {
+      ...data,
+      exec: async (sql, params) => {
+        if (sql.startsWith("INSERT INTO events")) await new Promise((r) => setTimeout(r, 3_000));
+        return data.exec(sql, params);
+      },
+    };
+    const from = performance.now();
+    const page = await start(slow, d, { wait: false });
+    expect(performance.now() - from).toBeLessThan(2_500);
+    expect(d.items.size + d.acts.size).toBeGreaterThan(0);
+    await page.services.caughtUp?.();
+    expect(d.items.size + d.acts.size).toBe(0);
+  });
 });
