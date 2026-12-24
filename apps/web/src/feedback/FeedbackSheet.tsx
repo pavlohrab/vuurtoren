@@ -51,6 +51,7 @@ import {
   type Message,
 } from "./feedback.js";
 import "./feedback.css";
+import { shortDay } from "../format.js";
 
 interface OpenOptions {
   /** The error message the user was looking at ("Tell Pavlo"). */
@@ -720,7 +721,7 @@ function when(at: number): string {
   if (d.toDateString() === now.toDateString())
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (now.getTime() - at < 6 * 86_400_000) return d.toLocaleDateString([], { weekday: "short" });
-  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+  return shortDay(d);
 }
 
 /** The conversation with Pavlo, oldest first; an answer not seen yet is scrolled to. */

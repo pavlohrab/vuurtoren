@@ -3,6 +3,7 @@ import { placeName } from "@app/db";
 import { currentDevice } from "../../../platform/index.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
 import { useIsComputer } from "../../../shell/isComputer.js";
+import { shortDay } from "../../../format.js";
 
 export type DeviceView =
   | { kind: "new" }
@@ -58,9 +59,7 @@ export function focusOn(...ids: string[]): void {
 export function atTime(ms: number, now = Date.now()): string {
   const d = new Date(ms);
   const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date(now).toDateString()
-    ? time
-    : `${time}, ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  return d.toDateString() === new Date(now).toDateString() ? time : `${time}, ${shortDay(d)}`;
 }
 
 /** What a sentence calls this device: "this phone", or "this computer". */

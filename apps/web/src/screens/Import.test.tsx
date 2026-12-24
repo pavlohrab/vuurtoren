@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { shortDay } from "../format.js";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import {
@@ -1166,7 +1167,7 @@ describe("Scan pages on Android", () => {
     phone();
     expect(await screen.findByRole("heading", { name: "Saved scans" })).toBeVisible();
     expect(screen.getByText(/^3 pages, /)).toBeVisible();
-    expect(screen.getByText(/^1 page, /)).toBeVisible();
+    expect(screen.getByText(`1 page, ${shortDay(CREATED)}`)).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Finish" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
   });

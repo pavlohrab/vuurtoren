@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { examBank, examSets } from "@app/content";
+import { shortDay } from "../../format.js";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { currentDevice } from "../../platform/index.js";
@@ -90,6 +91,7 @@ describe("Results and unknown addresses", () => {
     expect(items).toHaveLength(12);
     expect(items[0]).toHaveTextContent("13");
     expect(items[11]).toHaveTextContent("2");
+    expect(within(items[0]!).getByText(shortDay(Date.now()))).toBeVisible();
   });
 
   it("says that a part or a set is not there", async () => {

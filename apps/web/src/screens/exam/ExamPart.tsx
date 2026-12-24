@@ -45,7 +45,7 @@ import { WritingSession } from "./WritingSession.js";
 import { NoDutchVoice, ResultsError, useExamAttempts } from "./Exam.js";
 import { useThisDevice } from "../settings/devices/deviceState.js";
 import { useDutchVoice } from "../../practice/speech.js";
-import { pct, plural } from "../../format.js";
+import { pct, plural, shortDay } from "../../format.js";
 import "./exam.css";
 import "../lesson/lessonDone.css";
 import { UpLink } from "../../shell/UpLink.js";
@@ -521,9 +521,7 @@ function History({ attempts }: { attempts: readonly ExamAttemptRecord[] }) {
                 <span className="k-row-title">
                   {labelOf(a.setId)}, {MODE_LABEL[a.mode].toLowerCase()}
                 </span>{" "}
-                <span className="k-row-hint">
-                  {new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}
-                </span>
+                <span className="k-row-hint">{shortDay(a.at)}</span>
               </span>{" "}
               <span className="k-row-end">
                 {a.correct} of {a.total} ({pct(a.total ? a.correct / a.total : 0)})

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, Dialog } from "@app/ui";
 import type { PageScanner, SavedScan } from "../../platform/pageScan.js";
+import { shortDay } from "../../format.js";
 
 /** The query of the scans kept on the phone; invalidated after every scan import ends. */
 export const SAVED_SCANS_KEY = ["page-scan", "list"] as const;
@@ -50,11 +51,7 @@ export function SavedScans({
         {list.map((s) => (
           <li key={s.id} className="saved-scans-item">
             <span>
-              {pagesLabel(s.pages)},{" "}
-              {new Date(s.created).toLocaleDateString(undefined, {
-                day: "numeric",
-                month: "short",
-              })}
+              {pagesLabel(s.pages)}, {shortDay(s.created)}
             </span>
             <span className="row">
               <Button size="sm" disabled={!canFinish} onClick={() => onFinish(s)}>

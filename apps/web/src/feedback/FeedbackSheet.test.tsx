@@ -231,13 +231,17 @@ describe("the feedback button", () => {
     expect(report.replyTo).toMatch(/^d-/);
     localStorage.setItem(
       "vuurtoren.feedback.replies",
-      JSON.stringify([{ report: report.id, text: "Looking at it today.", at: Date.now() + 1000 }]),
+      JSON.stringify([
+        { report: report.id, text: "An older one.", at: new Date(2026, 8, 28).getTime() },
+        { report: report.id, text: "Looking at it today.", at: Date.now() + 1000 },
+      ]),
     );
     await waitFor(() => expect(screen.queryByText("Sending…")).toBeNull(), { timeout: 6000 });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
     panel = await screen.findByRole("dialog", { name: /feedback/i });
     const log = within(panel).getByRole("log", { name: "Your messages with Pavlo" });
     expect(log).toHaveTextContent(/Tour skips a step.*Pavlo.*Looking at it today\./s);
+    expect(within(log).getByText("28 Sep")).toBeInTheDocument();
   }, 15_000);
 
   it("the picture can be left out and added again", async () => {
