@@ -3266,7 +3266,7 @@ html:has(#how:not([hidden])) {
   }
 }
 /* A field that only a robot fills in, as on the form before. */
-.v .v-hp {
+.v .v-robot {
   position: absolute;
   left: -9999px;
 }
