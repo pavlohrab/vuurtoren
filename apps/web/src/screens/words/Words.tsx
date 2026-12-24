@@ -68,7 +68,7 @@ import { useWordActions } from "../useWordActions.js";
 import { useReaderAudio } from "../../audio/ReaderAudio.js";
 import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
 import { PracticeStepLine } from "../PracticeLadder.js";
-import { parsePile } from "./wordPiles.js";
+import { parsePile, pileOfView } from "./wordPiles.js";
 import { SortWords } from "./SortWords.js";
 import {
   COLUMNS_KEY,
@@ -101,6 +101,8 @@ export interface WordsSearch {
    * phone's only way to the list without a filter.
    */
   layout?: string;
+  /** The set of cards on Sort new words. */
+  pile?: string;
 }
 
 /**
@@ -140,14 +142,11 @@ export function Words() {
   const wide = useWideDesk();
   // The old address of the cards leads on to their own page.
   if (!onSort && !showsList(params, !wide)) {
-    const level = params.level && /^\d+$/.test(params.level) ? Number(params.level) : null;
+    const pile = pileOfView(params);
     return (
       <Navigate
         to={SORT}
-        search={{
-          ...(level === null ? {} : { pile: `level:${level}` }),
-          ...(params.word ? { word: params.word } : {}),
-        }}
+        search={{ ...(pile ? { pile } : {}), ...(params.word ? { word: params.word } : {}) }}
         replace
       />
     );
@@ -163,7 +162,7 @@ function WordsList() {
   const toast = useToast();
   const native = useNativeMode();
   const qc = useQueryClient();
-  const params: WordsSearch & { pile?: string } = useSearch({ strict: false });
+  const params: WordsSearch = useSearch({ strict: false });
   const onSort = useMatch({ strict: false, select: (m) => m.routeId === SORT });
   const navigate = useNavigate();
   const { inspectorEl, setInspectorAvailable, setInspectorOpen } = useShell();
@@ -182,7 +181,7 @@ function WordsList() {
   }, [asList]);
   const setSearch = (patch: Partial<Record<keyof WordsSearch, string | undefined>>) => {
     const next: Record<string, string | undefined> = { ...params, ...patch };
-    const clean: WordsSearch & { pile?: string } = {};
+    const clean: WordsSearch = {};
     for (const k of ["state", "source", "level", "group", "q", "word", "layout", "pile"] as const)
       if (next[k]) clean[k] = next[k];
     // The phone's list stays a list when its filters are cleared.

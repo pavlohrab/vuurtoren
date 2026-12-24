@@ -21,6 +21,7 @@ import {
 } from "./wordsList.js";
 import type { WordsPageProps } from "./WordsPage.js";
 import { WordSuggestions } from "./WordSuggestions.js";
+import { pileOfView } from "./wordPiles.js";
 
 const num = new Intl.NumberFormat("en");
 /** Practice takes at most this many of the list's words. */
@@ -146,16 +147,8 @@ export function WordMenu({
     {
       label: "Show as cards",
       onSelect: () => {
-        const { state, source: from, level: at } = params;
-        void navigate({
-          to: "/words/all",
-          search: {
-            layout: "cards",
-            ...(state ? { state } : {}),
-            ...(from ? { source: from } : {}),
-            ...(at ? { level: at } : {}),
-          },
-        });
+        const pile = pileOfView(params);
+        void navigate({ to: "/words/sort", search: pile ? { pile } : {} });
       },
     },
   ];

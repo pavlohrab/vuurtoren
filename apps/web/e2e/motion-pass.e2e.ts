@@ -830,8 +830,8 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 test("H12: the words-left count rolls when a word goes (412)", async ({ page }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&level=1&demo");
-  const line = page.getByText(/^\d+ words? left in /);
+  await page.goto("/words/sort?pile=level:1&demo");
+  const line = page.getByText(/^[\d,]+ words? to go$/);
   await expect(line).toHaveCount(1, { timeout: 20000 });
   const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
   await finishAll(page);
@@ -842,7 +842,7 @@ test("H12: the words-left count rolls when a word goes (412)", async ({ page }, 
   await still(page, info, "h12-left-412");
   await finishAll(page);
   await expect(
-    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? left in `)),
+    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? to go$`)),
   ).toHaveCount(1);
 });
 
@@ -886,7 +886,7 @@ for (const w of WIDTHS) {
 /** The word stack in the demo, its top card's details loaded and its rise ended. */
 async function demoStack(page: Page): Promise<Locator> {
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&demo");
+  await page.goto("/words/sort?pile=reading&demo");
   const card = page.locator(".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)");
   await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
