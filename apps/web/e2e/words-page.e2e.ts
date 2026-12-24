@@ -324,8 +324,13 @@ for (const [width, height] of [
     await page.locator(`[data-key="${start.at(-3)!.key}"] .wl-open`).click();
     await page.getByRole("button", { name: "I know it", exact: true }).click();
     await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page).not.toHaveURL(/word=/);
+    if (width < 760) {
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/word=/);
+    }
+    // Beside the list the card stays, on the next word.
+    else
+      await expect(page.locator(".wl-row[data-on]")).toHaveAttribute("data-key", start.at(-2)!.key);
     await page.getByRole("link", { name: "Library" }).first().click();
     await expect(page).toHaveURL(/library/);
     await expect(rows(page)).toHaveCount(0);

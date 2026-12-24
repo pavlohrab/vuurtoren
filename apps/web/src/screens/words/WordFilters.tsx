@@ -167,6 +167,7 @@ export function WordChips({
           onClick={() => showView(setSearch, v.id)}
         >
           {v.label}
+          {counts && " "}
           {counts ? <span className="wf-n">{num.format(counts[v.id])}</span> : null}
         </button>
       ))}

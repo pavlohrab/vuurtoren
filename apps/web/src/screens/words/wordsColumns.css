@@ -1,12 +1,16 @@
 /* Words on a computer: one, two or three columns (WordsColumns.tsx). Their widths grow with the
    text, whose usual size is 14.5 px. */
-.shell[data-frame="computer"] .wp:not(.wp-none) {
+.shell[data-frame="computer"] .wp {
   max-width: none;
   margin: 0;
 }
 .wp-grid[data-cols] > .wp-side,
 .wp-grid[data-cols] > .wp-mid {
   min-width: 0;
+}
+.wp-grid[data-cols] .wp-goal-line {
+  display: grid;
+  justify-content: start;
 }
 .wp-grid[data-cols] .wf {
   margin-top: 0;
@@ -99,10 +103,6 @@
   }
   .lv-part {
     margin-top: 18px;
-  }
-  .wp-goal-line {
-    display: grid;
-    justify-content: start;
   }
 }
 .wp-views-h.wp-views-h {
