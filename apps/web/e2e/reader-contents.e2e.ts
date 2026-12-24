@@ -409,6 +409,171 @@ test.describe("computer 1440px: Contents beside the word card", () => {
   }
 });
 
+/** The card is open as a column. */
+const cardColumn = (page: Page) => page.locator(".inspector-panel:not([inert])");
+const cardWidth = async (page: Page) =>
+  Math.round((await boxOf(page, ".inspector-panel:not([inert])")).width);
+const contentsWidth = async (page: Page) =>
+  Math.round((await boxOf(page, ".contents-panel")).width);
+/** The first word that shows, by its number in the text, in Book and in Scroll. */
+const firstWord = (page: Page) =>
+  page.evaluate(() => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const book = document.querySelector(".book-vp") !== null;
+    const el = [
+      ...document.querySelectorAll<HTMLElement>(
+        ".book > .book-inner .k-tok[data-i], .scroll-flow .k-tok[data-i]",
+      ),
+    ].find((t) => {
+      const r = t.getClientRects()[0];
+      if (!r) return false;
+      // Scroll fades its first 12 px: the word kept is the first one clear of them.
+      return book ? r.left >= vp.left - 1 && r.left < vp.right : r.bottom > vp.top + 12;
+    });
+    return Number(el!.dataset["i"]);
+  });
+/** Word `i` shows in the text's column. */
+const wordShows = (page: Page, i: number) =>
+  page.evaluate((n) => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const r = document
+      .querySelector(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${n}"]`)!
+      .getClientRects()[0]!;
+    return r.left >= vp.left - 1 && r.left < vp.right && r.bottom > vp.top && r.top < vp.bottom;
+  }, i);
+/** Open the card of a word in the middle of what shows (a line cut at the top would scroll first). */
+async function openCard(page: Page): Promise<void> {
+  const i = await page.evaluate(() => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const shown = [
+      ...document.querySelectorAll<HTMLElement>(
+        ".book > .book-inner .k-tok[data-i], .scroll-flow .k-tok[data-i]",
+      ),
+    ].filter((t) => {
+      const r = t.getBoundingClientRect();
+      return (
+        r.left >= vp.left && r.right <= vp.right && r.top > vp.top + 60 && r.bottom < vp.bottom - 60
+      );
+    });
+    return shown[Math.floor(shown.length / 2)]!.dataset["i"];
+  });
+  await page
+    .locator(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${i}"]`)
+    .click({ position: { x: 3, y: 8 } });
+  await expect(cardColumn(page)).toBeVisible();
+  await page.waitForTimeout(500);
+}
+
+test.describe("computer: Contents, the text and the word card", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: false, isMobile: false });
+
+  test("1024: three columns and one page of 300 px", async ({ page }) => {
+    await openPasted(page, { pages: "turn", turn: "none" }, LONG);
+    await openCard(page);
+    await openContents(page);
+    await expect(cardColumn(page)).toBeVisible();
+    expect(await contentsWidth(page)).toBe(280);
+    expect(await cardWidth(page)).toBe(340);
+    const col = await page.evaluate(() => {
+      const book = document.querySelector<HTMLElement>(".book")!;
+      return [
+        book.style.getPropertyValue("--book-per"),
+        parseFloat(book.style.getPropertyValue("--book-col")),
+      ] as const;
+    });
+    expect(col[0]).toBe("1");
+    expect(col[1]).toBeGreaterThanOrEqual(300);
+    // The width is fixed here: no strip to pull.
+    await expect(page.getByRole("separator", { name: "Word panel width" })).toHaveCount(0);
+  });
+
+  test("the learner's width comes back when Contents closes, and after a restart", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await openCard(page);
+    const strip = page.getByRole("separator", { name: "Word panel width" });
+    await strip.focus();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect.poll(() => cardWidth(page)).toBe(388);
+    await openContents(page);
+    await expect.poll(() => cardWidth(page)).toBe(340);
+    await page.locator(".rbar-contents:visible").click();
+    await expect.poll(() => cardWidth(page)).toBe(388);
+    await openContents(page);
+    // The app starts again (the demo's texts go with it).
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await openCard(page);
+    expect(await cardWidth(page)).toBe(388);
+  });
+
+  test("a tablet turned upright and back keeps the first word and Contents", async ({ page }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await page.locator(".scroll-flow").evaluate((el) => (el.scrollTop = 1500));
+    await page.waitForTimeout(600);
+    await openCard(page);
+    await openContents(page);
+    const first = await firstWord(page);
+    // Upright the card is a sheet over the text.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await expect(page.locator('.k-sheet[data-state="open"]')).toBeVisible();
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+    await page.waitForTimeout(600);
+    expect(await wordShows(page, first)).toBe(true);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(cardColumn(page)).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await firstWord(page)).toBe(first);
+  });
+});
+
+for (const width of [1024, 1440, 1720])
+  for (const pages of ["turn", "scroll"] as const)
+    for (const size of [2, 4])
+      test.describe(`computer ${width}px, ${pages === "turn" ? "Book" : "Scroll"}, size ${size}`, () => {
+        test.use({ viewport: { width, height: 800 }, hasTouch: false, isMobile: false });
+
+        test("opening the card keeps the first word", async ({ page }) => {
+          await openPasted(page, { pages, turn: "none", size }, LONG);
+          for (const at of ["start", "middle", "end"] as const) {
+            if (pages === "turn") {
+              const press = { start: 0, middle: 3, end: 0 }[at];
+              for (let k = 0; k < press; k++) await page.keyboard.press("ArrowRight");
+              if (at === "end")
+                await scrub(page).evaluate((el: HTMLInputElement) => {
+                  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+                  set.set!.call(el, el.max);
+                  el.dispatchEvent(new Event("input", { bubbles: true }));
+                  el.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+            } else
+              await page.locator(".scroll-flow").evaluate((el, to) => {
+                el.scrollTop = to === "start" ? 0 : to === "middle" ? 2000 : el.scrollHeight;
+              }, at);
+            await page.waitForTimeout(700);
+            const first = await firstWord(page);
+            await openCard(page);
+            expect(await wordShows(page, first), `${at}: the card`).toBe(true);
+            await openContents(page);
+            await expect(cardColumn(page)).toBeVisible();
+            expect(await wordShows(page, first), `${at}: both`).toBe(true);
+            if (width === 1440) {
+              await page.getByRole("separator", { name: "Word panel width" }).focus();
+              await page.keyboard.press("Shift+ArrowLeft");
+              await page.waitForTimeout(400);
+              expect(await wordShows(page, first), `${at}: pulled wider`).toBe(true);
+              await page.keyboard.press("Shift+ArrowRight");
+            }
+            await page.locator(".rbar-contents:visible").click();
+            await page.waitForTimeout(500);
+            await page.locator(".inspector-panel .k-wc-close").click();
+            await expect(cardColumn(page)).toHaveCount(0);
+            await page.waitForTimeout(600);
+            expect(await firstWord(page), `${at}: as before`).toBe(first);
+          }
+        });
+      });
+
 for (const width of [360, 412]) {
   for (const pages of ["turn", "scroll"] as const) {
     test.describe(`phone ${width}px, ${pages === "turn" ? "book" : "scroll"}: the focus after a jump`, () => {

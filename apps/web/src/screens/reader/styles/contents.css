@@ -1,5 +1,5 @@
-/* Contents (annotations/ContentsPanel.tsx): a 330 px column on the left of the reader on a
-   computer, a sheet on a phone. It sits beside .reader-page, not in it, so it keeps the app
+/* Contents (annotations/ContentsPanel.tsx): a column on the left of the reader on a computer
+   (330 px, or 280 beside the word card: columns.ts), a sheet on a phone. It sits beside .reader-page, not in it, so it keeps the app
    theme, as the bar and the word card do. Closed, it is hidden. */
 .rbar-contents--phone {
   display: none;
@@ -20,7 +20,7 @@
   top: 52px;
   bottom: 0;
   left: 0;
-  width: 330px;
+  width: var(--contents-w);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -51,7 +51,7 @@
   opacity: 1;
 }
 .reader-page[data-contents] {
-  padding-left: 330px;
+  padding-left: var(--contents-w);
 }
 /* With Contents open a spread keeps its pages (BookPages counts the column in) and so has less
    room at its sides: the paper's side inset shrinks to what is there, so the paper and its 2 px

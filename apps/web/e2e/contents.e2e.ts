@@ -413,7 +413,8 @@ test.describe("computer 1440px: You are here", () => {
 
 test.describe("Contents and the word card", () => {
   for (const [width, both] of [
-    [1024, false],
+    [880, false],
+    [1024, true],
     [1440, true],
   ] as const) {
     test(`${width}px: ${both ? "both stay open" : "opening one closes the other"}`, async ({
@@ -421,16 +422,19 @@ test.describe("Contents and the word card", () => {
     }) => {
       await page.setViewportSize({ width, height: 800 });
       await openPasted(page, { pages: "scroll" }, withHeadings(3));
-      const card = page.locator(".shell[data-inspector='open']");
+      // Under 900 px the card is a sheet.
+      const card = page.locator(
+        width < 900 ? ".k-sheet[data-state='open']" : ".shell[data-inspector='open']",
+      );
       const panel = page.locator(".contents-panel");
       await page.locator(".k-reader .k-tok").nth(3).click();
       await expect(card).toHaveCount(1);
       await openContents(page);
       await expect(card).toHaveCount(both ? 1 : 0);
       if (both) {
-        // The text column keeps room to read.
+        // The text column keeps room to read: a page of 300 px at 1024 px.
         const column = (await page.locator(".k-reader").boundingBox())!.width;
-        expect(column).toBeGreaterThanOrEqual(480);
+        expect(column).toBeGreaterThanOrEqual(width === 1440 ? 480 : 300);
       }
       await page.locator(".k-reader .k-tok").nth(5).click();
       await expect(card).toHaveCount(1);

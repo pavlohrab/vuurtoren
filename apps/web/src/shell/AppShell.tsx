@@ -21,7 +21,15 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -36,6 +44,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { readerColumns } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
@@ -173,6 +182,8 @@ export function AppShell() {
     [sidebarW, sidebarSet, sidebarReset, sidebarMin, sidebarMax],
   );
   const [resizing, setResizing] = useState(false);
+  /** The reader's Contents stands open as a column. */
+  const [contentsColumn, setContentsColumn] = useState(false);
   /** A word's full entry widens the panel; closing the panel ends it. */
   const [inspectorWide, setInspectorWide] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
@@ -259,6 +270,21 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const showInspector = inspectorAvailable && inspectorOpen;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const room = useRoom(bodyRef, contentsColumn);
+  const columnsWith = (card: boolean) =>
+    readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
+  const contentsWidth = columnsWith(showInspector).contents;
+  // The card's own width also while it slides out.
+  const { card: cardWidth, cardMax } = columnsWith(true);
+  const cardSize = {
+    ...inspectorSize,
+    width: cardWidth,
+    max: Math.min(inspectorSize.max, cardMax),
+    set: (w: number) => inspectorSize.set(Math.min(w, cardMax)),
+  };
+
   const shell = useMemo<ShellState>(
     () => ({
       setHeader,
@@ -272,6 +298,8 @@ export function AppShell() {
       setInspectorAvailable,
       inspectorOpen,
       setInspectorOpen,
+      contentsWidth,
+      setContentsColumn,
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
@@ -283,6 +311,7 @@ export function AppShell() {
       toggleSidebar,
       inspectorEl,
       inspectorOpen,
+      contentsWidth,
       inspectorWide,
     ],
   );
@@ -291,7 +320,6 @@ export function AppShell() {
     header?.title ??
     PAGE_TITLES[pathname] ??
     (pathname.startsWith("/courses/") ? "Courses" : "Vuurtoren");
-  const showInspector = inspectorAvailable && inspectorOpen;
   // Only while the panel is open: closed, the next word opens at the normal width.
   const wideNow = inspectorWide && showInspector;
   const sheetRef = useRef<HTMLElement>(null);
@@ -451,7 +479,8 @@ export function AppShell() {
                   "--sidebar-w": `${sidebarSize.width}px`,
                   "--inspector-w": wideNow
                     ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
-                    : `${inspectorSize.width}px`,
+                    : `${cardWidth}px`,
+                  "--contents-w": `${contentsWidth || 330}px`,
                 } as CSSProperties
               }
             >
@@ -597,7 +626,7 @@ export function AppShell() {
                     </div>
                   </header>
                 )}
-                <div className="main-body">
+                <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                     <Outlet />
                   </main>
@@ -611,9 +640,9 @@ export function AppShell() {
                     inert={!showInspector}
                     data-sheet={sheet.size}
                   >
-                    {showInspector ? (
+                    {showInspector && cardMax > 0 ? (
                       <ResizeHandle
-                        size={wideNow ? inspectorWideSize : inspectorSize}
+                        size={wideNow ? inspectorWideSize : cardSize}
                         grows="left"
                         label={wideNow ? "Full entry width" : "Word panel width"}
                         onResizing={setResizing}
@@ -668,6 +697,25 @@ export function AppShell() {
       </NativeModeKnownContext.Provider>
     </NativeModeContext.Provider>
   );
+}
+
+/** The window's width and the room beside the sidebar, followed while `on`. */
+function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
+  const [room, setRoom] = useState({ window: 0, page: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const look = () => {
+      const now = { window: window.innerWidth, page: el.clientWidth };
+      setRoom((was) => (was.window === now.window && was.page === now.page ? was : now));
+    };
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, on]);
+  return room;
 }
 
 /**

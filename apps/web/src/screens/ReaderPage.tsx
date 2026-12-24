@@ -54,6 +54,7 @@ import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { useReadingSession } from "./readingSession.js";
+import { useReaderColumns } from "./reader/useReaderColumns.js";
 import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
@@ -65,14 +66,6 @@ import { currentDevice } from "../platform/index.js";
 import { useGoUp } from "../shell/UpLink.js";
 
 const HARD_SEEN = "vuurtoren-hard-seen:";
-
-/** Contents' column on a computer (reader.css, .contents-panel). */
-const CONTENTS_W = 330;
-/**
- * Contents and the word card both open leave the text this much room at least, or opening one
- * closes the other: a 480 px column and its margins (1440 px keeps both, 1024 px does not).
- */
-const ROOM_FOR_BOTH = 480 + 44;
 
 /**
  * Route component. Keying the page on the text id makes TanStack's reuse of the mounted
@@ -419,23 +412,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   useWordLift({ flow, book, selected, inspectorOpen, setLift, liftRestRef: liftRest });
 
   // Contents: a column on the left on a computer, a sheet on a phone.
-  const [contentsOpen, setContentsOpen] = useState(false);
-  /** The room the text would have beside Contents and the word card, on a computer. */
-  const roomForBoth = () => {
-    const page = pageRef.current?.clientWidth ?? 0;
-    const shell = document.querySelector(".shell");
-    const card = shell ? parseFloat(getComputedStyle(shell).getPropertyValue("--inspector-w")) : 0;
-    // The page's width holds Contents' column as padding when it is open, and is already
-    // narrowed by the card when that is open.
-    return page - CONTENTS_W - (inspectorOpen ? 0 : card || 0);
-  };
+  const showContents = flow && !complete;
+  const columns = useReaderColumns(showContents);
+  const { contentsOpen, setContentsOpen } = columns;
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
-    // A narrow computer has no room for Contents beside the card: the column goes.
-    if (contentsOpen && !inspectorOpen && roomForBoth() < ROOM_FOR_BOTH) setContentsOpen(false);
-    setInspectorOpen(true);
+    columns.openCard();
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     // In the flow the tap may be on another segment: the word is looked up and filed there.
@@ -498,11 +482,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Where the focus goes as Contents opens: the row where the reader is, or the search field. */
   const [contentsAt, setContentsAt] = useState<"row" | "search">("row");
   const toggleContents = (at: "row" | "search" = "row") => {
-    // On a phone the sheet takes the word sheet's place; on a narrow computer the column does.
-    if (!contentsOpen && inspectorOpen && (phoneWide() || roomForBoth() < ROOM_FOR_BOTH))
-      setInspectorOpen(false);
     setContentsAt(at);
-    setContentsOpen((v) => !v);
+    columns.toggleContents();
   };
   /**
    * A phone jump that moved the text: closing gave the focus to the Contents button; if the bars
@@ -664,7 +645,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     />
   );
 
-  const showContents = flow && !complete;
   const ribbon = canBookmark
     ? {
         marked: bookmarks.bookmarksHere.length > 0,
@@ -770,7 +750,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             // Contents' column keeps the spread a spread (its pages narrower).
-            aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
+            aside={columns.aside}
             handle={bookRef}
           >
             {pageBody}
