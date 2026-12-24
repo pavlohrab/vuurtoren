@@ -26,8 +26,8 @@ export function BlockedScreen({
     <Page title="Your data needs a newer Vuurtoren">
       <p role="alert">{message}</p>
       <p className="lone-quiet">
-        Nothing was changed or deleted. Update Vuurtoren (pull the newest version and rebuild or
-        redeploy it), then reload this page. You can save a copy of your data first.
+        Nothing was changed or deleted. Press Reload. If this page comes back, update Vuurtoren and
+        open it again. You can save a copy of your data first.
       </p>
       <div className="lone-act">
         <Button

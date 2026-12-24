@@ -196,8 +196,8 @@ export function ImportPack() {
         {result.textsFailed ? (
           <p className="error-text">
             {plural(result.textsFailed, "text")} could not be analyzed. Check that Vuurtoren can
-            reach the server that prepares texts, then open the course&rsquo;s outline and run the
-            analysis again to add them.
+            reach the server that prepares texts. Then open the course&rsquo;s menu, choose Edit
+            outline and press Save the outline.
           </p>
         ) : null}
         <div className="cs-actions" ref={done}>
