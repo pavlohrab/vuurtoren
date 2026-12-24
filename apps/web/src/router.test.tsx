@@ -61,6 +61,9 @@ describe("addresses", () => {
     // The empty frame has a × of its own, which goes when the lesson is there.
     await waitFor(() => expect(screen.getByRole("button", { name: /^(Close|End)/ })).toBeVisible());
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    // Once more with the first exercise on the page: waitFor passes before a late second start.
+    await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
+    expect(start).toHaveBeenCalledOnce();
     expect(history.location.pathname).toBe("/lesson");
   });
 
