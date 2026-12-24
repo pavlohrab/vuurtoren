@@ -189,8 +189,8 @@ export function FocusChip({
   onClear: () => void;
   onChange: () => void;
 }) {
-  // The chip floats over the foot of the page: it goes above the line ‹ › led to, when it would
-  // cover it. The notes over it go up with it.
+  // The chip floats over the foot of the page: it goes above the line ‹ › led to and above the
+  // book's button to practice, when it would cover them. The notes over it go up with it.
   const chip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = chip.current;
@@ -198,23 +198,41 @@ export function FocusChip({
     const stack = el.closest<HTMLElement>(".reader-bottom-body") ?? el;
     const place = () => {
       stack.style.removeProperty("translate");
-      if (current === null) return;
       const box = stack.getBoundingClientRect();
-      // All of the lines it is on: a place can run over two.
-      const lines = [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
-        hit.getBoundingClientRect(),
-      );
-      if (!lines.some((r) => r.top < box.bottom && r.bottom > box.top)) return;
-      const top = Math.min(...lines.map((r) => r.top));
-      stack.style.setProperty("translate", `0 ${Math.floor(top - box.bottom) - 8}px`);
+      // All of the lines the hit is on: a place can run over two.
+      const lines =
+        current === null
+          ? []
+          : [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
+              hit.getBoundingClientRect(),
+            );
+      // Scroll has room under its button. The book's can be on a page beside the screen.
+      const button = document.querySelector(".book-flow .page-end .k-btn")?.getBoundingClientRect();
+      const inTheWay = [
+        ...(lines.length ? [{ top: Math.min(...lines.map((r) => r.top)), boxes: lines }] : []),
+        ...(button && button.left < box.right && button.right > box.left
+          ? [{ top: button.top, boxes: [button] }]
+          : []),
+      ].sort((a, b) => b.top - a.top);
+      let up = 0;
+      for (const { top, boxes } of inTheWay)
+        if (boxes.some((r) => r.top < box.bottom + up && r.bottom > box.top + up))
+          up = Math.floor(top - box.bottom) - 8;
+      if (up) stack.style.setProperty("translate", `0 ${up}px`);
     };
     place();
     // Again while the text moves to it.
     document.addEventListener("scroll", place, true);
     document.addEventListener("transitionend", place, true);
+    // And when a turned window cuts the book's pages again.
+    const flow = document.querySelector(".book-flow");
+    const cut =
+      flow && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => place()) : null;
+    if (flow) cut?.observe(flow);
     return () => {
       document.removeEventListener("scroll", place, true);
       document.removeEventListener("transitionend", place, true);
+      cut?.disconnect();
       stack.style.removeProperty("translate");
     };
   });

@@ -3,6 +3,8 @@ import { type Page, expect, test } from "@playwright/test";
 import { barsUp, openStory } from "./reader.js";
 
 const chip = (page: Page) => page.getByRole("group", { name: "Show grammar" });
+const card = (page: Page) =>
+  page.locator('.k-sheet[data-live="page"][data-state="open"], .inspector-panel:not([inert])');
 
 /** A text with grammar in it. */
 async function openUtrecht(page: Page, pages: "turn" | "scroll"): Promise<void> {
@@ -47,5 +49,40 @@ for (const [name, use] of [
       expect([...new Set(after.map(([, height]) => height))]).toHaveLength(1);
       // And no line moved for it.
       expect(after.map(([top]) => top)).toEqual(before.map(([top]) => top));
+    });
+
+    test("Book: the chip never covers the button to practice", async ({ page }) => {
+      await openUtrecht(page, "turn");
+      for (const i of [8, 12]) {
+        await page.locator(".book .k-tok").nth(i).click();
+        await expect(card(page)).toHaveCount(1);
+        await page.keyboard.press("Escape");
+        await expect(card(page)).toHaveCount(0);
+      }
+      await showGrammar(page);
+      const width = page.viewportSize()!.width;
+      let above = 0;
+      // The text is one page: in some of these windows the button is at its foot.
+      for (let height = 360; height >= 304; height -= 4) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(300);
+        // A phone puts its bars and the chip away by itself after 4 s.
+        await expect(async () => {
+          await barsUp(page);
+          await expect(chip(page)).toBeVisible({ timeout: 100 });
+        }).toPass();
+        const at = await page.evaluate(() => {
+          const a = document.querySelector(".book-flow .page-end .k-btn")!.getBoundingClientRect();
+          const b = document.querySelector(".gfocus")!.getBoundingClientRect();
+          const float = document.querySelector<HTMLElement>(".reader-bottom-body")!;
+          return {
+            covered: a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
+            moved: float.style.translate !== "",
+          };
+        });
+        expect(at.covered, `${height} px`).toBe(false);
+        if (at.moved) above++;
+      }
+      expect(above).toBeGreaterThan(0);
     });
   });

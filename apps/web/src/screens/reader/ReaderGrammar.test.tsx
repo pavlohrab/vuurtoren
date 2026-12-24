@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, within, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { grammarTopic, type GrammarTopic } from "@app/content";
@@ -187,6 +187,36 @@ describe("the chip and a place at the foot", () => {
     line = box(720, 740);
     act(() => void document.dispatchEvent(new Event("scroll")));
     expect(bar.style.translate).toBe("0px -34px");
+    rect.mockRestore();
+    page.remove();
+  });
+
+  it("goes above the button to practice on the page of a book, and above a line over it", () => {
+    const box = (top: number, bottom: number, left = 0) =>
+      ({ top, bottom, left, right: left + 300 }) as DOMRect;
+    let button = box(690, 734, 1000);
+    let line = box(100, 120);
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("gfocus")) return box(700, 746);
+      return this.classList.contains("k-btn") ? button : line;
+    });
+    const page = document.body.appendChild(document.createElement("div"));
+    page.innerHTML = `<div class="k-reader"><span class="k-tok--spot-current">op</span></div>
+      <div class="book-flow"><section class="page-end"><a class="k-btn">Practice</a></section></div>`;
+    chip({ current: null });
+    const bar = screen.getByRole("group", { name: "Show grammar" });
+    // On a page further on, to the right of the screen, it is in nobody's way.
+    expect(bar.style.translate).toBe("");
+    button = box(690, 734);
+    act(() => void document.dispatchEvent(new Event("transitionend")));
+    expect(bar.style.translate).toBe("0px -64px");
+    cleanup();
+    chip();
+    line = box(650, 670);
+    act(() => void document.dispatchEvent(new Event("scroll")));
+    expect(screen.getByRole("group", { name: "Show grammar" }).style.translate).toBe("0px -104px");
     rect.mockRestore();
     page.remove();
   });
