@@ -39,7 +39,7 @@ export interface Stage {
   /**
    * Fonts there, pictures painted, first frame drawn. At most 1.5 s, then without the fonts. When
    * the intro is left or destroyed before that, it stays open. A step asked for earlier waits for
-   * it.
+   * it. It rejects when the picture can't be drawn.
    */
   ready: Promise<void>;
   /** The scene goes from the logo to step 1. */
@@ -653,7 +653,7 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
   sightWatch.observe(root);
   wake();
 
-  const ready = new Promise<void>((resolve) => {
+  const ready = new Promise<void>((resolve, reject) => {
     const start = () => {
       if (over || isReady) return;
       clearTimeout(fontTimer);
@@ -664,8 +664,15 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
       resolve();
       if (asked) begin();
     };
-    fontTimer = setTimeout(start, FONT_WAIT);
-    void Promise.allSettled(FONTS.map((f) => document.fonts?.load(f))).then(start);
+    const attempt = () => {
+      try {
+        start();
+      } catch (e) {
+        reject(e);
+      }
+    };
+    fontTimer = setTimeout(attempt, FONT_WAIT);
+    void Promise.allSettled(FONTS.map((f) => document.fonts?.load(f))).then(attempt);
   });
 
   return {

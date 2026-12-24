@@ -218,6 +218,14 @@ export function Intro() {
     leave();
   }, [invited, leave]);
 
+  const failed = useCallback(
+    (e: unknown) => {
+      console.warn("The intro can't be drawn:", e);
+      leave();
+    },
+    [leave],
+  );
+
   // Before the first paint, because the engine puts everything in its place.
   useLayoutEffect(() => {
     if (!canDraw()) return leave();
@@ -226,8 +234,7 @@ export function Intro() {
     try {
       made = create(page);
     } catch (e) {
-      console.warn("The intro can't be drawn:", e);
-      return leave();
+      return failed(e);
     }
     stage.current = made;
     let begin: ReturnType<typeof setTimeout>;
@@ -238,6 +245,8 @@ export function Intro() {
       page.focus({ preventScroll: true });
       begin = setTimeout(() => made.begin(), logo);
     };
+    // The page is inert until it takes over, so a failure before that must lead on.
+    made.ready.catch((e: unknown) => !gone && failed(e));
     const loading = !fromSettings && !!document.getElementById("boot");
     if (loading) {
       // It lets taps through, and there is nothing to tap yet.
@@ -247,12 +256,17 @@ export function Intro() {
         .then(() => {
           if (gone) return;
           frame = requestAnimationFrame(() => {
-            made.set({}); // draws a frame
+            try {
+              made.set({}); // draws a frame
+            } catch (e) {
+              return failed(e);
+            }
             takeOver();
             const age = bootAge();
             show(age === Infinity ? LOGO_AGAIN_MS : Math.max(0, LOGO_MS - age));
           });
-        });
+        })
+        .catch(failed);
     } else show(fromSettings ? LOGO_MS : LOGO_AGAIN_MS);
     const measure = () => made.set(letters(page));
     window.addEventListener("resize", measure);
@@ -265,10 +279,14 @@ export function Intro() {
       stage.current = null;
       coverBars(null);
     };
-  }, [leave, fromSettings]);
+  }, [leave, failed, fromSettings]);
   useEffect(() => {
-    stage.current?.set({ dark, still });
-  }, [dark, still]);
+    try {
+      stage.current?.set({ dark, still });
+    } catch (e) {
+      failed(e);
+    }
+  }, [dark, still, failed]);
 
   // The page after it is there now, and its heading gets the focus.
   useEffect(() => {

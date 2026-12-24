@@ -22,6 +22,7 @@ const made = vi.hoisted(() => ({
   stages: [] as Fake[],
   canDraw: true,
   broken: false,
+  frameFails: false,
   ready: Promise.resolve(),
 }));
 vi.mock("./canDraw.js", () => ({ canDraw: () => made.canDraw }));
@@ -44,7 +45,10 @@ vi.mock("./stage.js", () => ({
         return true;
       },
       skip: () => fake.asked.push("skip"),
-      set: (v) => fake.set.push(v),
+      set: (v) => {
+        if (made.frameFails && Object.keys(v).length === 0) throw new Error("no frame");
+        fake.set.push(v);
+      },
       destroy: () => {
         fake.destroyed = true;
       },
@@ -71,7 +75,12 @@ let back: () => void;
 
 beforeEach(() => {
   made.stages.length = 0;
-  Object.assign(made, { canDraw: true, broken: false, ready: Promise.resolve() });
+  Object.assign(made, {
+    canDraw: true,
+    broken: false,
+    frameFails: false,
+    ready: Promise.resolve(),
+  });
   localStorage.clear();
   setDarkBars.mockClear();
   exit.mockClear();
@@ -413,6 +422,29 @@ describe("after the loading screen", () => {
     expect(stage().asked).toEqual([]);
     await pass(250);
     expect(stage().asked).toEqual(["begin"]);
+  });
+
+  it("the picture fails after the page is there: the questions, and the loading screen goes", async () => {
+    loading(2000);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let fail = (_: Error) => {};
+    made.ready = new Promise((_, no) => (fail = no));
+    await open();
+    fail(new Error("no picture"));
+    expect(await question()).toBeVisible();
+    await waitFor(() => expect(boot()).toBeNull());
+    expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
+    warned.mockRestore();
+  });
+
+  it("the frame of the takeover fails: the questions, not a page that takes no taps", async () => {
+    loading(2000);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    made.frameFails = true;
+    await open();
+    expect(await question()).toBeVisible();
+    await waitFor(() => expect(boot()).toBeNull());
+    warned.mockRestore();
   });
 
   it("the picture can't be made: the questions, and the loading screen goes", async () => {

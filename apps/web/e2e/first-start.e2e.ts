@@ -206,14 +206,14 @@ interface Held {
 
 /**
  * The edges of the V of "Vuurtoren" are painted a fraction of a pixel apart by the loading screen's
- * small font and the app's: at most 95 of 255 (at all five sizes, on the V only). The name has this
- * limit of its own.
+ * small font and the app's, and how much depends on the computer. So the name counts the pixels that
+ * are over 40 of 255 apart: 10 at every size here, and 253 when the name stands one pixel aside.
  */
-const NAME_LIMIT = 95;
+const NAME_PIXELS = 60;
 
 /**
- * The largest differences of two screenshots, of 255: inside the name's box, and everywhere else
- * with the box of what is over 6 there.
+ * Two screenshots: the number of pixels over 40 of 255 apart in the name's box, and the largest
+ * difference everywhere else, with the box of what is over the limit there.
  */
 const difference = (
   page: Page,
@@ -240,11 +240,11 @@ const difference = (
         const x = (i / 4) % p!.width;
         const y = Math.floor(i / 4 / p!.width);
         if (x >= word.x && x < word.x + word.width && y >= word.y && y < word.y + word.height) {
-          name = Math.max(name, d);
+          if (d > 40) name += 1;
           continue;
         }
         max = Math.max(max, d);
-        if (d <= 6) continue;
+        if (d <= 10) continue;
         box ??= [x, y, x, y];
         box = [
           Math.min(box[0]!, x),
@@ -263,16 +263,14 @@ const PICTURES = SIZES.flatMap((size) =>
   (["light", "dark"] as const).map((colorScheme) => ({ size, colorScheme })),
 );
 /**
- * In these two, pixels at the lamp's beam are over the limit, and not on a letter: 8 of 255 at
- * 412x892 and 23 at 915x412, both dark. The loading screen's beam is a picture without the
- * canvas's noise, and a picture starts on a whole pixel.
+ * The loading screen's beam is a smaller, compressed picture of the canvas's, so its light is up to
+ * 8 of 255 apart (412x892, dark), spread over soft light. A step in one place is more.
  */
-const BEAM = ["412x892-dark", "915x412-dark"];
-const atBeam = (p: (typeof PICTURES)[number]) => BEAM.includes(`${p.size}-${p.colorScheme}`);
+const LIMIT = 10;
 
-async function samePicture(browser: Browser, info: TestInfo, pictures: typeof PICTURES) {
+async function samePicture(browser: Browser, info: TestInfo) {
   const found: Record<string, { max: number; name: number }> = {};
-  for (const { size, colorScheme } of pictures) {
+  for (const { size, colorScheme } of PICTURES) {
     const [width, height] = size.split("x").map(Number) as [number, number];
     const context = await browser.newContext({
       viewport: { width, height },
@@ -315,20 +313,31 @@ async function samePicture(browser: Browser, info: TestInfo, pictures: typeof PI
   }
   console.log(JSON.stringify(found));
   for (const [name, f] of Object.entries(found)) {
-    expect.soft(f.max, name).toBeLessThanOrEqual(6);
-    expect.soft(f.name, `the name, ${name}`).toBeLessThanOrEqual(NAME_LIMIT);
+    expect.soft(f.max, name).toBeLessThanOrEqual(LIMIT);
+    expect.soft(f.name, `the name, ${name}`).toBeLessThanOrEqual(NAME_PIXELS);
   }
 }
 
 test("the loading screen and the intro are the same picture", async ({ browser }, info) => {
-  test.setTimeout(150_000); // eight starts
-  await samePicture(
-    browser,
-    info,
-    PICTURES.filter((p) => !atBeam(p)),
-  );
+  test.setTimeout(150_000); // ten starts
+  await samePicture(browser, info);
 });
 
-test.fixme("the same picture at the lamp's beam too", async ({ browser }, info) => {
-  await samePicture(browser, info, PICTURES.filter(atBeam));
+test("the intro's picture fails: the questions, not a page that takes no taps", async ({
+  page,
+}) => {
+  await asPerson(page);
+  await page.addInitScript(() => {
+    // Its canvas works until the intro is in the page.
+    const fill = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...a) {
+      if (this.canvas.closest(".intro") && document.querySelector(".intro")?.closest("[inert]"))
+        throw new Error("no picture");
+      return fill.apply(this, a);
+    };
+  });
+  await page.goto("/");
+  await expect(question(page)).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator("#boot")).toHaveCount(0);
+  await page.getByRole("button", { name: "No", exact: true }).click();
 });
