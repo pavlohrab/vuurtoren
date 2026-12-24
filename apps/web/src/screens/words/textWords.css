@@ -147,3 +147,14 @@
   position: absolute;
   right: 10px;
 }
+/* A phone on its side: one line, so that a word stays in sight. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .tw-apply {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 8px 16px;
+    padding-block: 8px;
+  }
+}

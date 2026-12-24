@@ -111,6 +111,16 @@ export function TextWords({ textId }: { textId: string }) {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  // Apply is off while it runs and the browser drops its focus: it comes back to Apply, or to what
+  // was done when nothing is left to press.
+  useEffect(() => {
+    const at = document.activeElement;
+    const apply = barRef.current?.querySelector<HTMLButtonElement>(".k-btn--primary");
+    if (!summary || !apply || (at && at !== document.body && at !== apply)) return;
+    (apply.disabled ? summaryRef.current : apply)?.focus({ preventScroll: true });
+  }, [summary]);
 
   // The text's title and kind from the list, not the reader: this page is not an opening, so
   // the text's English from AI can still come.
@@ -363,8 +373,14 @@ export function TextWords({ textId }: { textId: string }) {
               />
             ))}
           </ul>
-          <div className="tw-apply">
-            <p className="tw-apply-text" role="status" aria-live="polite">
+          <div ref={barRef} className="tw-apply">
+            <p
+              ref={summaryRef}
+              tabIndex={-1}
+              className="tw-apply-text"
+              role="status"
+              aria-live="polite"
+            >
               {progress ?? summary ?? ""}
             </p>
             {deckChoice.addDeck && jobs.some((j) => j.item.entry.anki.status === "absent") ? (

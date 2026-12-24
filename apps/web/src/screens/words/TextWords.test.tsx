@@ -280,6 +280,8 @@ describe("TextWords page", () => {
     expect(calls).toEqual(["add:vertrekken", "learn:meenemen", "learn:reis"]);
     expect(screen.getByText("Failed. Its card is no longer new in Anki")).toBeVisible();
     expect(screen.getByText("Done. Added to Reading")).toBeVisible();
+    // the focus is on Apply again, for the word that is left
+    expect(screen.getByRole("button", { name: "Apply 1 action" })).toHaveFocus();
     // finished rows are locked; only the failed one is left to retry
     expect(row("vertrekken")).toBeDisabled();
     expect(row("meenemen")).toBeEnabled();
@@ -293,6 +295,8 @@ describe("TextWords page", () => {
     );
     expect(calls).toEqual(["add:vertrekken", "learn:meenemen", "learn:reis", "learn:meenemen"]);
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    // Nothing is left to press: the focus is on what was done.
+    expect(screen.getByText(/^1 moved to the front of its deck\.$/)).toHaveFocus();
   });
 
   it("disables Apply while running and shows progress", async () => {
