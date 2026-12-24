@@ -8,7 +8,7 @@ import { useReaderColumns } from "./useReaderColumns.js";
 /** The shell's part: the card open or closed, and whether both columns have room. */
 function setup() {
   const room = { bothFit: true };
-  const wrapper = ({ children }: { children: ReactNode }) => {
+  const Wrapper = ({ children }: { children: ReactNode }) => {
     const [inspectorOpen, setInspectorOpen] = useState(false);
     const shell = {
       inspectorOpen,
@@ -21,7 +21,7 @@ function setup() {
   };
   const hook = renderHook(
     () => ({ columns: useReaderColumns(true), card: useShell().inspectorOpen }),
-    { wrapper },
+    { wrapper: Wrapper },
   );
   const narrow = () => {
     room.bothFit = false;
