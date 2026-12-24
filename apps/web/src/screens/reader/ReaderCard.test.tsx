@@ -367,3 +367,32 @@ describe("the word card over the text", () => {
     expect(await tab("Sentence")).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("the words tapped, for the end of the text", () => {
+  const kept = () => {
+    const all = JSON.parse(localStorage.getItem("vuurtoren-tapped-words") ?? "{}") as Record<
+      string,
+      [number, string[]][]
+    >;
+    return (all["t-utrecht"] ?? []).flatMap(([, words]) => words).sort();
+  };
+  const press = async (name: string) =>
+    userEvent.click(await screen.findByRole("button", { name }, SLOW));
+  const tap = async (word: string, lemma: RegExp) => {
+    await userEvent.click(flowWord(word));
+    await cardOf(lemma);
+  };
+
+  it("a text read again after Finish starts with an empty list", async () => {
+    await open();
+    await tap("trein", /trein/);
+    await tap("grachten", /gracht/);
+    expect(kept()).toEqual(["gracht", "trein"]);
+    await press("Finish");
+    await press("Read it again");
+    await waitFor(() => expect(document.querySelector(".scroll-flow .k-tok")).not.toBeNull(), SLOW);
+    expect(screen.queryByRole("region", { name: "Practice the words you tapped" })).toBeNull();
+    await tap("neemt", /nemen/);
+    expect(kept()).toEqual(["meenemen"]);
+  });
+});

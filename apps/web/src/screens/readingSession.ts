@@ -396,6 +396,12 @@ export function useReadingSession(deps: SessionDeps) {
     pageStart.current = Date.now();
   }, [current]);
 
+  /** The finish screen goes: a new reading of the text starts with no tapped words. */
+  const leaveEnd = useCallback((next: false) => {
+    setPageTaps(new Map());
+    setComplete(next);
+  }, []);
+
   /** A new page, or the text planned again: its answers and taps start over. */
   const resetPage = useCallback(() => {
     setRevealed(new Set());
@@ -685,6 +691,7 @@ export function useReadingSession(deps: SessionDeps) {
     try {
       await services.markNotRead!(textId);
       forgetTapped(textId);
+      setPageTaps(new Map());
     } catch (e) {
       saves.go();
       seen.go();
@@ -700,7 +707,7 @@ export function useReadingSession(deps: SessionDeps) {
     pageTaps,
     finishing,
     complete,
-    setComplete,
+    leaveEnd,
     wpm,
     resetPage,
     onTap,
