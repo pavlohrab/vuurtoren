@@ -51,7 +51,18 @@
 }
 .text-done-practice .page-end-chips {
   justify-content: center;
+  gap: 6px;
   max-width: 320px;
+}
+/* As the mock's: square, a thin line, in ink. The reader's own keep the look of the book. */
+.text-done-practice .page-end-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.3;
 }
 .text-done-nextcard {
   display: flex;
@@ -154,9 +165,23 @@
   }
 }
 
-/* A phone has no sidebar button to keep, so no empty bar over the page. */
-@media not all and (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  .rbar.rbar--end {
-    display: none;
+/* The bar over the end: on a phone it keeps the words of the way back, as the bar with the
+   controls put away. */
+.rbar--end .rbar-library {
+  display: inline;
+}
+.rbar--end .rbar-back {
+  position: static;
+}
+.rbar--end .rbar-title:focus {
+  outline: none;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  .rbar--end .rbar-back {
+    min-width: 44px;
+    padding: 0 8px 0 16px;
+  }
+  .rbar--end .rbar-title {
+    padding-inline: 0;
   }
 }

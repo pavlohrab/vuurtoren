@@ -28,7 +28,7 @@ const MODES = [
 /** The bookmark button: whether the screen has a bookmark, and its tap. */
 type RibbonState = Pick<ComponentProps<typeof Ribbon>, "marked" | "label" | "onToggle">;
 
-function SidebarButton() {
+export function SidebarButton() {
   const { sidebarCollapsed, toggleSidebar } = useShell();
   return (
     <Button
@@ -41,15 +41,6 @@ function SidebarButton() {
     >
       <PanelLeft size={16} aria-hidden />
     </Button>
-  );
-}
-
-/** The end screen's bar has the sidebar's button only: the title and the way back are on the page. */
-export function ReaderEndBar() {
-  return (
-    <header className="rbar rbar--end" data-look="0.5">
-      <SidebarButton />
-    </header>
   );
 }
 

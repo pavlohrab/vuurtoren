@@ -5,7 +5,7 @@ import { PRACTICE_FROM, TextComplete } from "../TextComplete.js";
 import { useServices } from "../../services/context.js";
 import type { ReadingView } from "../../services/types.js";
 import { NewsCredit } from "./NewsCredit.js";
-import { ReaderEndBar } from "./ReaderBar.js";
+import { SidebarButton } from "./ReaderBar.js";
 import { StoryCredit } from "./StoryCredit.js";
 
 /** Where a story or a news text comes from. */
@@ -39,12 +39,16 @@ const tappedOf = (pageTaps: ReadonlyMap<number, readonly string[]>) => [
   ...new Set([...pageTaps.values()].flat()),
 ];
 
+/** The end of the text has a button for the words that were tapped. */
+export const offersPractice = (pageTaps: ReadonlyMap<number, readonly string[]>) =>
+  tappedOf(pageTaps).length >= PRACTICE_FROM;
+
 /** The finish screen. */
 export function ReaderFinish({
   textId,
   text,
   book,
-  coverage,
+  known,
   pageTaps,
   countedAtOpen,
   onReadAgain,
@@ -52,31 +56,26 @@ export function ReaderFinish({
   textId: string;
   text: ReadingView["text"];
   book: boolean;
-  /** The whole text's share of known words, 0 to 1. */
-  coverage: number;
+  /** The whole text's share of known words that the ⋯ menu has, in percent. */
+  known: number;
   pageTaps: ReadonlyMap<number, readonly string[]>;
   countedAtOpen: Promise<boolean>;
   onReadAgain: () => void;
 }) {
   return (
-    <>
-      <ReaderEndBar />
-      <div className="reader-page">
-        <TextComplete
-          textId={textId}
-          title={text.title}
-          lang={text.lang}
-          sourceRef={text.sourceRef}
-          // The nudge keeps a whole percent whole (0.57 * 100 is 56.99999999999999).
-          share={Math.floor(coverage * 100 + 1e-9)}
-          tapped={tappedOf(pageTaps)}
-          countedAtOpen={countedAtOpen}
-          // In Book the credit waits for the end: under the book it took the pages' room.
-          credit={book ? <Credit sourceRef={text.sourceRef} /> : null}
-          onReadAgain={onReadAgain}
-        />
-      </div>
-    </>
+    <TextComplete
+      textId={textId}
+      title={text.title}
+      lang={text.lang}
+      sourceRef={text.sourceRef}
+      share={known}
+      sidebar={<SidebarButton />}
+      tapped={tappedOf(pageTaps)}
+      countedAtOpen={countedAtOpen}
+      // In Book the credit waits for the end: under the book it took the pages' room.
+      credit={book ? <Credit sourceRef={text.sourceRef} /> : null}
+      onReadAgain={onReadAgain}
+    />
   );
 }
 

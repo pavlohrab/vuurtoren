@@ -169,6 +169,7 @@ describe("the reader's own bar", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(namesIn(document.querySelector(".rbar")!)).toEqual([
       "Collapse sidebar",
+      "Library",
       "Een dag in Utrecht",
     ]);
   });

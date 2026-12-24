@@ -15,3 +15,7 @@ export function countText(n: number, one: string, other: string): string {
   const num = formatNumber(n);
   return form.includes("{n}") ? form.replaceAll("{n}", num) : `${num} ${form}`;
 }
+
+/** The share of a text's words that are known, in whole percent: 0.946 -> 94, so it never says a
+    goal before it is reached. The nudge keeps a whole percent whole (0.57 * 100 is 56.99…). */
+export const knownPercent = (coverage: number): number => Math.floor(coverage * 100 + 1e-9);

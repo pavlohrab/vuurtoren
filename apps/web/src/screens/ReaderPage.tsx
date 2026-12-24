@@ -29,7 +29,7 @@ import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
 import { ReaderCard } from "./reader/ReaderCard.js";
-import { ReaderFinish, useCountedAtOpen } from "./reader/ReaderEnd.js";
+import { offersPractice, ReaderFinish, useCountedAtOpen } from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
 import { ReaderBottom } from "./reader/ReaderBottom.js";
@@ -39,7 +39,7 @@ import { ReaderStates } from "./reader/ReaderStates.js";
 import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { headingMap, textDifficulty } from "@app/core";
-import { useToast } from "@app/ui";
+import { knownPercent, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
@@ -582,8 +582,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     writeLocal(`${HARD_SEEN}${textId}`, "1");
     setHardSeen(true);
   };
-  // The whole text's coverage, the same number as on Read.
-  const known = Math.round(difficulty.coverage * 100);
+  // The whole text's coverage, the same number as at its end.
+  const known = knownPercent(difficulty.coverage);
   const knownTitle = `${known}% of this text known`;
 
   if (complete) {
@@ -592,7 +592,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         textId={textId}
         text={data.text}
         book={book}
-        coverage={difficulty.coverage}
+        known={known}
         pageTaps={session.pageTaps}
         countedAtOpen={countedAtOpen}
         onReadAgain={() => {
@@ -649,6 +649,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     />
   );
 
+  // Not over the button on Book's last page. Scroll has room under its own (scroll.css).
+  const notesFit =
+    book && bookAt.screen === bookAt.screens - 1 ? !offersPractice(session.pageTaps) : true;
   const ribbon = canBookmark
     ? {
         marked: bookmarks.bookmarksHere.length > 0,
@@ -824,11 +827,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
         <ReaderBottom
           help={
-            (book || flowStart) && hardOffered && mode !== "gloss" && !hardSeen
+            notesFit && (book || flowStart) && hardOffered && mode !== "gloss" && !hardSeen
               ? { onMode: setMode, onClose: closeHard }
               : null
           }
           cloze={
+            notesFit &&
             (book || flowStart) &&
             mode === "cloze" &&
             !clozeSeen &&
