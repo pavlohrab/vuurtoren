@@ -77,17 +77,13 @@ export function DataSettings() {
             ? "Your words, texts and progress are stored on this phone. Only this app sees them."
             : "Your words, texts and progress are stored in this browser. Only this browser on this device sees them."}
       </p>
-      {data.mode === "browser" ? (
+      {data.mode !== "browser" || (data.persistent && data.persisted === true) ? null : (
         <p className="k-setting-line" role="status">
-          {!data.persistent
-            ? "Not saved: this browser cannot store data here, so it disappears when the tab closes."
-            : data.persisted === true
-              ? "The browser has promised to keep this data (persistent storage granted)."
-              : data.persisted === false
-                ? "The browser may clear this data when disk space runs low (persistent storage was not granted). Keep a backup."
-                : "This browser may delete your data when it runs low on space."}
+          {data.persistent
+            ? "This browser may delete your data when it runs low on space."
+            : "Not saved: this browser cannot store data here, so it disappears when the tab closes."}
         </p>
-      ) : null}
+      )}
       {!data.secure ? (
         <p className="k-setting-line">
           This page is not a secure context (plain http), so some browser features are limited.

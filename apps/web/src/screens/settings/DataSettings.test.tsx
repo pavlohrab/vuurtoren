@@ -126,3 +126,18 @@ describe("Settings → Data: backups", () => {
     expect(screen.getByText("This replaces what is in this browser.")).toBeInTheDocument();
   });
 });
+
+describe("Settings → Data: the browser's warning", () => {
+  const warning = "This browser may delete your data when it runs low on space.";
+
+  it("is the one sentence when the browser has not promised to keep the data", () => {
+    setup("browser", { persisted: false });
+    expect(screen.getByText(warning)).toBeInTheDocument();
+  });
+
+  it("is not there when the browser has promised", () => {
+    setup("browser", { persisted: true });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/promised|may delete/)).toBeNull();
+  });
+});
