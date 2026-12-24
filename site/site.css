@@ -932,7 +932,7 @@ body{margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var
 .v-sec--end{padding-bottom: var(--sec);}
 .v-head{display: grid; gap: 20px 64px; padding-bottom: 28px; border-bottom: 2px solid var(--tower); margin-bottom: 36px;}
 @media (min-width: 900px){.v-head--two{grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end;}}
-.v-btn{display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 22px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-decoration: none; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);}
+.v-btn{display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 22px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font: 600 16px/1.2 var(--font-ui); text-align: center; text-decoration: none; cursor: pointer; transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);}
 .v-act .v-btn{min-width: 0; overflow-wrap: break-word;}
 .v-btn:active{transform: translateY(1px);}
 .v-btn--p{background: var(--accent); border-color: var(--accent); color: var(--accent-ink);}
@@ -1124,7 +1124,7 @@ body{margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var
 .v-src span{white-space: nowrap; margin-right: 14px;}
 .v sup a i{font-style: normal; color: var(--ink);}
 @media (max-width: 600px){.v-src--refs{display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px;}.v-src--refs span{margin: 0; white-space: normal;}.v-src--refs a{display: inline-block; min-height: 44px; line-height: 44px;}}
-.v sup{font-size: 0.68em; line-height: 0; vertical-align: baseline; position: relative; top: -0.45em;}
+.v sup{white-space: nowrap; font-size: 0.68em; line-height: 0; vertical-align: baseline; position: relative; top: -0.45em;}
 .v sup a{text-decoration: none !important; color: var(--accent) !important;}
 .v-deck{display: grid; gap: 14px; min-width: 0;}
 .v-stack{display: grid; touch-action: pan-y;}
