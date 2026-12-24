@@ -280,6 +280,11 @@
 ::view-transition-group(nav) {
   animation: none;
 }
+/* A lesson has neither: they fade out with the page they belong to. */
+::view-transition-old(topbar):only-child,
+::view-transition-old(nav):only-child {
+  animation: k-vt-out var(--dur-fast) var(--ease-out) both;
+}
 .topbar-heading {
   display: flex;
   align-items: baseline;
