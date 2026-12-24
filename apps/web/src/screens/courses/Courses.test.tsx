@@ -3,8 +3,14 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
+import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+
+vi.mock("../../practice/feel.js", async (load) => ({
+  ...(await load<typeof import("../../practice/feel.js")>()),
+  play: vi.fn(),
+}));
 
 const COURSE = "Nederlands voor beginners";
 
@@ -197,6 +203,8 @@ describe("Courses", () => {
     await user.click(within(ex).getByRole("button", { name: "Check answers" }));
     expect(await within(ex).findByText("Correct")).toBeInTheDocument();
     expect(within(ex).getByText(/Not quite\. Expected: komen/)).toBeInTheDocument();
+    // One sound for the whole check.
+    expect(vi.mocked(play).mock.calls).toEqual([["wrong"]]);
 
     await user.click(within(ex).getByRole("button", { name: "Menu of item 4" }));
     await user.click(await screen.findByRole("menuitem", { name: "Fix answer…" }));

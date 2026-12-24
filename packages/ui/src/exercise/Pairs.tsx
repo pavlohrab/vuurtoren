@@ -2,7 +2,8 @@ import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState }
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
-import { Mark, shortcutBlocked, useFoot, useTabbed } from "./shared.js";
+import { Mark, shortcutBlocked, Tick, useFoot, useTabbed } from "./shared.js";
+import { Sparks } from "./Sparks.js";
 
 /** How long a matched pair takes to go. It is `--spring-pop-d`, which the pop takes. */
 const LEAVE_MS = 460;
@@ -19,16 +20,19 @@ export function Pairs({
   onSay,
   onTick,
   onMiss,
+  onRight,
   onFoot,
 }: {
   pairs: readonly { nl: string; en: string }[];
   onDone: () => void;
   /** Say a Dutch word when it's tapped. */
   onSay?: ((text: string) => void) | undefined;
-  /** A small sound on a match. */
+  /** A small sound on a match, but not on the last one. */
   onTick?: (() => void) | undefined;
   /** The not-quite sound on a pair that doesn't match. */
   onMiss?: (() => void) | undefined;
+  /** The sound of a right answer, on the last match. */
+  onRight?: (() => void) | undefined;
   onFoot: ExerciseCardProps["onFoot"];
 }) {
   // The meanings in a fixed shuffled order (by length, then text), so they don't line up.
@@ -76,7 +80,8 @@ export function Pairs({
       const a = wordEl(nl)?.getBoundingClientRect();
       const b = enEl.getBoundingClientRect();
       setPicked(null);
-      onTick?.();
+      if (done.size + 1 === pairs.length) onRight?.();
+      else onTick?.();
       // The match counts at once (the next tap is never held up); the line plays over it.
       setDone((d) => new Set(d).add(nl));
       setSaid({ nl, en });
@@ -161,6 +166,12 @@ export function Pairs({
               ) : null,
             )}
           </svg>
+        ) : all ? (
+          // The board is empty: the tick of a right answer stands in its middle.
+          <span className="ex-pairs-right" aria-hidden>
+            <Tick />
+            <Sparks />
+          </span>
         ) : null}
         <div role="group" aria-label="Dutch">
           {pairs.map((p) => (

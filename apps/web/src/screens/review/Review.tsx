@@ -47,7 +47,7 @@ import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
-import { useFeel } from "../../practice/feel.js";
+import { useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
 import { reviewCounts } from "./reviewCounts.js";
@@ -239,6 +239,8 @@ export function Review() {
 
   // Sound: the word as the front shows, the sentence as the answer shows (each a setting).
   const keys = useFeel().keysForAnswers;
+  // For the chime at the end.
+  useSoundUnlock();
   const speech = useSay();
   const { play } = speech;
   const audio = speech.settings;

@@ -210,6 +210,18 @@
     opacity: 0;
   }
 }
+/* All pairs are matched: the tick in the middle of the empty board. */
+.ex-pairs-right {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.ex-pairs-right .ex-tick {
+  width: 56px;
+  height: 56px;
+}
 /* In the corner, so that the word stays where it is. */
 .ex-pair .ex-mark {
   position: absolute;
@@ -465,6 +477,15 @@
     animation:
       ex-spark-fly var(--dur-slow) var(--ease-out) calc(300ms + var(--d)) both,
       ex-spark-fade var(--dur-slow) linear calc(300ms + var(--d)) both;
+  }
+  /* As the tick in the panel (styles.css). */
+  .practice-move .ex-pairs-right .ex-tick circle {
+    transform-origin: 20px 20px;
+    animation: ex-tick-grow 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  .practice-move .ex-pairs-right .ex-tick path {
+    stroke-dasharray: 30;
+    animation: ex-tick-draw 0.25s 0.2s ease-out both;
   }
   .practice-move .ex-filled {
     animation: ex-fill var(--dur-fast) var(--ease-out);
