@@ -341,3 +341,50 @@ test("the intro's picture fails: the questions, not a page that takes no taps", 
   await expect(page.locator("#boot")).toHaveCount(0);
   await page.getByRole("button", { name: "No", exact: true }).click();
 });
+
+test.describe("under a finger", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+
+  test("every link and button of the questions has 44 px of its own", async ({ page }) => {
+    /** The buttons that get less than 44 px in height, at their middle, with what they get. */
+    const small = () =>
+      page.locator(".ob-step button:not([role])").evaluateAll((all) =>
+        all.flatMap((b) => {
+          b.scrollIntoView({ block: "center" });
+          const box = b.getBoundingClientRect();
+          const x = box.x + box.width / 2;
+          const own = (y: number) => b.contains(document.elementFromPoint(x, y));
+          let [top, bottom] = [box.y + box.height / 2, box.y + box.height / 2];
+          while (own(top - 0.5)) top -= 0.5;
+          while (own(bottom + 0.5)) bottom += 0.5;
+          return bottom - top < 43 ? [`${b.textContent} ${bottom - top}`] : [];
+        }),
+      );
+    // Asked again while a page is still coming in over the one before.
+    const fits = () => expect.poll(small).toEqual([]);
+    const press = (name: string | RegExp) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const title = (name: string) =>
+      expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await page.goto("/");
+    await passIntro(page);
+    await title("Do you use Anki?");
+    await fits();
+    await press("No");
+    await title("How much Dutch do you know?");
+    await fits();
+    await press("Check my level with 20 words");
+    await title("Check your level");
+    await expect(page.getByRole("button", { name: "Not yet" })).toBeVisible();
+    await fits();
+    await press("Back");
+    await press(/^I am starting/);
+    await press("Continue");
+    await title("Start with the most common A1 words?");
+    await fits();
+    await press("Not now");
+    await title("You are ready");
+    await expect(page.getByRole("button", { name: "Add my own text" })).toBeVisible();
+    await fits();
+  });
+});
