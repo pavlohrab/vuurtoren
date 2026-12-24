@@ -2,41 +2,31 @@
  * Sort new words (`/words/sort?pile=&word=`): the head of the page around the cards of WordStack,
  * and the card of the word in the address.
  */
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Search } from "lucide-react";
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
-import { Button, PageHead, WordInspector } from "@app/ui";
-import { useReaderAudio } from "../../audio/ReaderAudio.js";
-import { useServices } from "../../services/context.js";
-import { errorText } from "../../services/errors.js";
-import { revealAboveSheet } from "../../shell/revealAboveSheet.js";
-import { useShell } from "../../shell/ShellContext.js";
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
+import { Button, PageHead } from "@app/ui";
 import { UpLink } from "../../shell/UpLink.js";
-import { PracticeStepLine } from "../PracticeLadder.js";
-import { dictionaryCard, useWordEntry } from "../reader/WordEntry.js";
-import { useWordActions } from "../useWordActions.js";
+import { useWordInspector } from "../useWordInspector.js";
 import { askForSearch } from "./searchAsked.js";
 import { OWN_LEVEL, parsePile } from "./wordPiles.js";
 import { WordStack } from "./WordStack.js";
 import "./sortWords.css";
 
+const TOP_CARD = ".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)";
+
 export function SortWords() {
   const { pile, word } = useSearch({ from: "/words/sort" });
   const navigate = useNavigate();
-  const { setInspectorOpen } = useShell();
-  const go = (search: { pile?: string; word?: string }) =>
+  const go = (search: { pile?: string; word?: string | undefined }) => {
+    const to = { pile, word, ...search };
     void navigate({
       to: "/words/sort",
-      search: { ...(pile ? { pile } : {}), ...(word ? { word } : {}), ...search },
+      search: { ...(to.pile ? { pile: to.pile } : {}), ...(to.word ? { word: to.word } : {}) },
       replace: true,
     });
-  const open = (key: string) => {
-    go({ word: key });
-    setInspectorOpen(true);
-    revealAboveSheet(null);
   };
+  const card = useOpenedWord(word, () => go({ word: undefined }));
   return (
     <div className="page sw" data-look="0.5">
       <PageHead
@@ -65,57 +55,26 @@ export function SortWords() {
         initialChoice={parsePile(pile)}
         ownLevel={pile === OWN_LEVEL}
         onChoose={(chosen) => go({ pile: chosen })}
-        onOpen={open}
+        onOpen={(key) => go({ word: key })}
       />
-      <OpenedWord word={word} onOpen={open} />
+      {card}
     </div>
   );
 }
 
-/** The card of the word in the address, in the shell's panel. */
-function OpenedWord({ word, onOpen }: { word: string | undefined; onOpen: (key: string) => void }) {
-  const services = useServices();
-  const { inspectorEl, setInspectorAvailable, setInspectorOpen } = useShell();
-  const inspect = useQuery({
-    queryKey: ["inspect-word", word],
-    queryFn: () => services.inspectWord(word!),
-    enabled: Boolean(word),
-  });
-  const entry = word ? (inspect.data ?? null) : null;
-  const dictionary = useWordEntry(entry?.lemma, entry?.pos ?? "");
-  const audio = useReaderAudio();
-  const actions = useWordActions("reading");
-
+/** The card of the word in the address: a sheet on a phone, the panel beside the page elsewhere. */
+function useOpenedWord(word: string | undefined, onShut: () => void): ReactNode {
+  const { openKey, current, portal } = useWordInspector("reading");
   useEffect(() => {
-    setInspectorAvailable(Boolean(word));
-    if (word) setInspectorOpen(true);
-  }, [word, setInspectorAvailable, setInspectorOpen]);
-  useEffect(() => () => setInspectorAvailable(false), [setInspectorAvailable]);
-
-  if (!inspectorEl || !word) return null;
-  return createPortal(
-    <WordInspector
-      entry={entry}
-      loading={!entry && !inspect.isError}
-      error={inspect.isError ? errorText(inspect.error) : null}
-      onRetry={() => void inspect.refetch()}
-      emptyText="Select a word to see its details."
-      headerAction={audio.wordButton(entry)}
-      card={
-        entry
-          ? dictionaryCard(
-              entry,
-              dictionary,
-              audio.say,
-              onOpen,
-              null,
-              <PracticeStepLine wordKey={entry.key} />,
-              actions.senseStudy(entry),
-            )
-          : undefined
-      }
-      {...actions.props(entry)}
-    />,
-    inspectorEl,
-  );
+    // The card that was pressed gets the focus back.
+    if (word) openKey(word, document.querySelector(TOP_CARD));
+  }, [word, openKey]);
+  // The card was shut: the address has no word then.
+  const was = useRef(false);
+  const shut = useEffectEvent(onShut);
+  useEffect(() => {
+    if (was.current && current === null) shut();
+    was.current = current !== null;
+  }, [current]);
+  return portal;
 }

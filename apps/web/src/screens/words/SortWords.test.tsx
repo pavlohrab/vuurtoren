@@ -1,11 +1,12 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { later } from "../wordcard/wordCardTestKit.js";
 import { loadStarterIndex } from "./WordsRoom.js";
 
 /** The `autoPlay` keys that the card's play button was drawn with. */
@@ -190,6 +191,52 @@ describe("Sort new words, the page", () => {
     expect(history.location.pathname).toBe("/words/sort");
     expect(decodeURIComponent(history.location.search)).toContain("pile=level:3");
     expect(await screen.findByRole("radio", { name: /1,001 to 1,500$/ })).toBeChecked();
+  });
+});
+
+describe.each(["phone", "computer"])("the word card of Sort new words, on a %s", (kind) => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: (kind === "phone") === q.includes("max-width"),
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const opened = () =>
+    screen.findByRole(kind === "phone" ? "dialog" : "region", { name: /^((de|het) )?[a-z]+$/ });
+
+  it("opens the word of the card, marks it known, takes it back and shuts", async () => {
+    const { user, history } = open("/words/sort?pile=level:1");
+    const top = await card();
+    const name = top.querySelector("h2")!.textContent!;
+    top.focus();
+    await user.keyboard("{Enter}");
+    const it = await opened();
+    expect(within(it).getByRole("tab", { name: "Word", hidden: true })).toBeInTheDocument();
+    expect(it).toHaveAccessibleName(name);
+    expect(history.location.search).toContain("word=");
+    const foot = () => document.querySelector<HTMLElement>(".k-card-foot")!;
+    await user.click(await within(foot()).findByRole("button", { name: "I know it" }));
+    await waitFor(() =>
+      expect(within(foot()).getByRole("status")).toHaveTextContent(/^(✓ )?Known/),
+    );
+    // A press this soon after the last one would be a double tap.
+    await later();
+    await user.click(await within(foot()).findByRole("button", { name: "Undo" }));
+    await within(foot()).findByRole("button", { name: "I know it" });
+    await waitFor(async () => expect((await card()).querySelector("h2")).toHaveTextContent(name));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(history.location.search).not.toContain("word="));
+    expect(history.location.search).toContain("pile=");
+  });
+
+  it("opens the word of the address", async () => {
+    open("/words/sort?pile=level:1&word=gracht");
+    expect(await opened()).toHaveAccessibleName(/gracht/);
   });
 });
 
