@@ -10,9 +10,15 @@ import { Button } from "@app/ui";
 import { recordError } from "../feedback/feedback.js";
 import { TellPavlo } from "../feedback/FeedbackSheet.js";
 import { LonePage, onThisDevice } from "./LonePage.js";
+import { withoutAddress } from "../services/errors.js";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The error as it is kept or sent: no server's address in it. */
+function cleaned(error: unknown): string {
+  return withoutAddress(message(error), error);
 }
 
 /** The bundle frames of a stack, as `file.js:line:col`, the first (where it threw) first. */
@@ -39,7 +45,7 @@ export function rememberCrash(error: unknown, componentStack?: string): void {
     ? [...componentStack.matchAll(/at ([A-Z][\w$]*)/g)].map((m) => m[1]).slice(0, 4)
     : [];
   const text = [
-    message(error).slice(0, 120),
+    cleaned(error).slice(0, 120),
     frames(error).slice(0, 3).join(" < "),
     parts.length ? `in ${parts.join(" < ")}` : "",
   ]
@@ -82,7 +88,7 @@ export function RouteError({ error, info }: ErrorComponentProps) {
         <TellPavlo
           link
           label="Send the details"
-          error={place ? `${message(error)} (${place})` : message(error)}
+          error={place ? `${cleaned(error)} (${place})` : cleaned(error)}
         />
       </div>
     </LonePage>

@@ -4,6 +4,7 @@
  * FeedbackSheet.tsx; the Worker is server/feedback.
  */
 import { appVersionLabel } from "../version.js";
+import { withoutAddress } from "../services/errors.js";
 
 /** Where reports go, and the key built into this app (README of server/feedback). */
 const urlBase = () =>
@@ -45,7 +46,7 @@ const recent: string[] = [];
 
 /** An error the user saw (ErrorNotice) or one the page threw. */
 export function recordError(text: string): void {
-  const t = text.trim().slice(0, 300);
+  const t = withoutAddress(text, null).trim().slice(0, 300);
   if (!t || recent[0] === t) return;
   recent.unshift(t);
   recent.length = Math.min(recent.length, ERRORS_KEPT);
@@ -107,7 +108,8 @@ export function newReport(opts: {
 }): Report {
   const name = feedbackName();
   const errors = recentErrors();
-  if (opts.error && errors[0] !== opts.error) errors.unshift(opts.error.slice(0, 300));
+  const given = opts.error ? withoutAddress(opts.error, null).slice(0, 300) : "";
+  if (given && errors[0] !== given) errors.unshift(given);
   return {
     id: randomId("r"),
     text: opts.text.trim(),
