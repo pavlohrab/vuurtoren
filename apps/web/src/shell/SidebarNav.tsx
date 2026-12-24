@@ -185,12 +185,9 @@ export const SidebarNav = memo(function SidebarNav({
               aria-label={`Command menu (${PALETTE_KEY})`}
               onClick={onPalette}
             >
-              {/* The column of signs has the sign, and with its labels only the key. */}
-              {over ? null : signs || collapsed ? (
-                <Search size={16} />
-              ) : isMac ? (
-                <CommandIcon size={14} />
-              ) : null}
+              {/* index.css shows the sign wherever it hides the key, so the box is never empty. */}
+              <Search size={16} className="palette-sign" />
+              {isMac ? <CommandIcon size={14} className="palette-mac" /> : null}
               <kbd className="topbar-kbd">{PALETTE_KEY}</kbd>
             </Button>
             <Button
