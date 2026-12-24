@@ -24,6 +24,7 @@ export function Around({ services, children }: { services: AppServices; children
     () => ({
       setHeader: () => {},
       holdMenusOff: () => () => {},
+      holdTopBarOff: () => () => {},
       showMenus: () => () => {},
       mode: "read",
       setMode: () => {},

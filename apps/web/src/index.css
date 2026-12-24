@@ -926,14 +926,19 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   padding: 6px 16px;
 }
 /* Desktop app, offline mode: language tools starting / data packs downloading */
-.desktop-setup-sub {
-  color: var(--ink-subtle, var(--ink-muted));
+/* A notice line draws its own rules, so the strip's ground and edge go. */
+.shell-notices.desktop-setup {
+  padding: 0 var(--s-5);
+  border-bottom: 0;
+  background: none;
 }
-.desktop-setup--error {
-  color: var(--ink);
+.desktop-setup-sub {
+  color: var(--ink-muted);
 }
 .desktop-setup-bar {
-  flex: 0 0 140px;
+  display: block;
+  width: 140px;
+  margin-top: 6px;
   height: 4px;
   border-radius: 2px;
   background: var(--hairline);
@@ -1062,6 +1067,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 .error-notice-next {
   color: var(--ink-muted);
+}
+.error-notice-next a {
+  color: var(--accent);
+  text-decoration: underline;
 }
 .error-notice-details {
   color: var(--ink-muted);
@@ -1645,58 +1654,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   flex-wrap: wrap;
 }
 
-/* ---------- Data file in use elsewhere (desktop/LockedScreen.tsx) ---------- */
-.signin {
-  min-height: 100vh;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: calc(48px + var(--safe-top)) 16px calc(48px + var(--safe-bottom));
-  box-sizing: border-box;
-  background:
-    radial-gradient(60rem 30rem at 50% -10rem, var(--accent-soft), transparent 70%), var(--bg);
-  color: var(--ink);
-}
-.signin-main {
-  width: 100%;
-  max-width: 380px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.signin-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  margin-bottom: 12px;
-}
-.signin-card {
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.signin-title {
-  font-size: 22px;
-  font-weight: 600;
-  margin: 0;
-}
-.signin-lede {
-  margin: 0 0 16px;
-  color: var(--ink-muted);
-  line-height: 1.45;
-}
-@media (max-width: 420px) {
-  .signin-card {
-    padding: 24px 20px;
-  }
-}
-
 /* ---------- Page header (shell/PageHeader.tsx) ---------- */
 .page-head {
   display: grid;
@@ -2034,12 +1991,16 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .pwa-update {
   position: fixed;
   right: calc(16px + var(--safe-right));
-  bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + 16px);
+  bottom: calc(max(var(--tabbar-h, 0px), var(--lesson-band, 0px), var(--safe-bottom)) + 16px);
   z-index: 85;
-  display: flex;
-  align-items: center;
-  gap: 12px;
   max-width: calc(100vw - 32px);
+}
+/* It floats over the page, so the line has its own ground. */
+.pwa-update .k-noteline {
+  min-width: 260px;
+  padding-inline: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2, 0 4px 16px rgb(0 0 0 / 18%));
 }
 
 /* ---------- First-run walkthrough (shell/Tour.tsx) ---------- */

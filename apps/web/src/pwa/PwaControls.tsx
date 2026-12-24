@@ -1,4 +1,4 @@
-import { Button } from "@app/ui";
+import { Button, NoticeLine } from "@app/ui";
 import { applyUpdate, iosBrowser, promptInstall, usePwa } from "./pwa.js";
 
 /** "A new version is ready — Reload", shown once a new service worker is waiting. */
@@ -6,11 +6,10 @@ export function UpdateBanner() {
   const { updateReady } = usePwa();
   if (!updateReady) return null;
   return (
-    <div role="status" className="k-toast pwa-update">
-      <span>A new version is ready</span>
-      <Button variant="primary" size="sm" onClick={applyUpdate}>
-        Reload
-      </Button>
+    <div className="pwa-update">
+      <NoticeLine action={{ label: "Reload", onAct: applyUpdate }}>
+        A new version is ready
+      </NoticeLine>
     </div>
   );
 }

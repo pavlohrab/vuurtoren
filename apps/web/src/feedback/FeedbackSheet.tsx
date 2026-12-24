@@ -1026,12 +1026,28 @@ export function FeedbackDot() {
 }
 
 /** "Tell Pavlo" under an error message: the sheet opens with the error in it. */
-export function TellPavlo({ error }: { error: string }) {
+export function TellPavlo({
+  error,
+  label = "Tell Pavlo",
+  link = false,
+}: {
+  error: string;
+  label?: string;
+  /** Looks like a link, beside a page's filled button. */
+  link?: boolean;
+}) {
   const { open, on } = useFeedback();
   if (!on) return null;
+  if (link) {
+    return (
+      <button type="button" className="k-link" onClick={() => open({ error })}>
+        {label}
+      </button>
+    );
+  }
   return (
     <Button size="sm" variant="ghost" onClick={() => open({ error })}>
-      Tell Pavlo
+      {label}
     </Button>
   );
 }

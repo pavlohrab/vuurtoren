@@ -6,7 +6,7 @@ import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
 
 describe("not found", () => {
-  it("shows a message and a link back to Library, with the tab bar kept", async () => {
+  it("shows a message and Open Today, with the tab bar kept", async () => {
     const services = createMockServices({ latencyMs: 0, synced: true });
     render(
       <App
@@ -14,9 +14,10 @@ describe("not found", () => {
         history={createMemoryHistory({ initialEntries: ["/nothing-here"] })}
       />,
     );
-    expect(await screen.findByText("This page was not found.")).toBeVisible();
-    const back = screen.getByRole("link", { name: "Back to Library" });
-    expect(back.getAttribute("href")).toBe("/library");
+    expect(await screen.findByText("This page does not exist.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toHaveFocus();
+    const open = screen.getByRole("link", { name: "Open Today" });
+    expect(open.getAttribute("href")).toBe("/");
     expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
   });
 });

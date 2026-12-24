@@ -480,11 +480,11 @@ export function OcrReview({
   const nextPage = pages.find((n) => n > shown);
   const firstPage = pages[0] ?? 1;
   // Pages 1..N read "Page 2 of 5"; other pages (a course book's 12 and 13) give the book's page and
-  // the count of pages in this check: "Page 12 · 1 of 2".
+  // the count of pages in this check: "Page 12, 1 of 2".
   const oneToN = pages.every((n, k) => n === k + 1);
   const pagerLabel = oneToN
     ? `Page ${shown} of ${pages.length}`
-    : `Page ${shown} · ${pages.indexOf(shown) + 1} of ${pages.length}`;
+    : `Page ${shown}, ${pages.indexOf(shown) + 1} of ${pages.length}`;
   const paged = pages.length > 1;
 
   // A new text (the next course page): start at its first open word. The learner's own edit of

@@ -19,6 +19,8 @@ export interface ShellState {
   setHeader(header: PageHeader | null): void;
   /** No tab bar, top bar or sidebar until the returned function is called. */
   holdMenusOff(): () => void;
+  /** No top bar until the returned function is called. */
+  holdTopBarOff(): () => void;
   /** Menus on a page that has none; returns the way back. */
   showMenus(): () => void;
   mode: ReaderMode;
