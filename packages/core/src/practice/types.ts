@@ -165,8 +165,6 @@ export interface SameWord {
   word: string;
   /** spaCy universal POS; missing when it is not known. */
   pos?: string;
-  /** Its English says more than the English shown: "to go, proceed" for "to go". */
-  more?: true;
 }
 
 /** A ready-to-show exercise. Pure data: the UI renders it, the engine grades it. */
@@ -213,7 +211,7 @@ export interface Exercise {
   pairOf?: Record<string, { nl: string; en: string }>;
   /** The canonical correct answer. */
   answer: string;
-  /** Other accepted answers (typed exercises). */
+  /** Other accepted answers (typed exercises); in `cloze-typed`, the words of `meansTheSame`. */
   accept?: string[];
   /** Short explanation shown after answering (e.g. "het: neuter nouns…", "zijn: verb of motion"). */
   explanation?: string;

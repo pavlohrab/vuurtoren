@@ -877,3 +877,51 @@ describe("an answer that could not be saved", () => {
     expect(app.stored).toEqual([{ id: "q-een", answer: "wrong" }]);
   });
 });
+
+describe("another word with the same English in a blank", () => {
+  const spring = {
+    id: "q-lente",
+    kind: "cloze-typed",
+    skill: "recall",
+    key: "lente",
+    instruction: "Fill in the missing word",
+    prompt: { text: "De ____ komt eraan!", sentence: "De lente komt eraan!", hint: "spring" },
+    answer: "lente",
+    accept: ["veer"],
+  } as Exercise;
+  const lines = [spring];
+
+  it.each(["/lesson", "/practice?words=lente&start=1", TOPIC])(
+    "at %s it is no answer: only the next one is saved",
+    async (path) => {
+      const app = await run(path, {
+        more: {
+          startPractice: async () => lines,
+          startToday: async () => ({
+            lesson: { step: "words", refs: [], index: 1, of: 1 } as never,
+            stepName: "Your words",
+            exercises: lines,
+            before: { done: 0, right: 0 },
+          }),
+          startTopicPractice: async () => lines,
+        },
+      });
+      await rested();
+      const field = screen.getByRole("textbox", { name: "The missing word" });
+      await app.user.type(field, "veer{Enter}");
+      expect(document.querySelector(".ex-card .k-sr")).toHaveTextContent(
+        "That word can mean the same. Try another one.",
+      );
+      expect(app.services.answerExercise).not.toHaveBeenCalled();
+      expect(screen.queryByTestId("result")).toBeNull();
+      // The word is selected, so typing replaces it.
+      await app.user.keyboard("lente{Enter}");
+      expect(await screen.findByTestId("result")).toHaveAttribute("data-tone", "right");
+      expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(app.services.answerExercise).mock.calls[0]![1]).toMatchObject({
+        answer: "lente",
+        hintsUsed: 0,
+      });
+    },
+  );
+});

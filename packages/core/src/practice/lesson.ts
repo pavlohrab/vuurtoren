@@ -190,7 +190,7 @@ function* eachCandidate(
 function candidates(...a: Parameters<typeof eachCandidate>): Exercise[] {
   const all = [...eachCandidate(...a)];
   const inSentence = all.some((ex) => ex.kind === "cloze-typed");
-  return inSentence ? all.filter((ex) => ex.kind !== "write" || !ex.accept) : all;
+  return inSentence && a[0].sameAnswers?.length ? all.filter((ex) => ex.kind !== "write") : all;
 }
 
 /**

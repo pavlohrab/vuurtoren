@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from "vitest";
 import type { StarterWord } from "@app/anki";
-import { checkAnswer } from "@app/core";
+import { checkAnswer, meansTheSame } from "@app/core";
 import { answered, AT_9, bare, cards, closeAll, DAY, todaySetup, usedApp } from "./todayTestKit.js";
 
 afterEach(closeAll);
@@ -71,7 +71,7 @@ it("a noun of the learner's own counts with its article", async () => {
   expect(checkAnswer(letter, "brief")).toEqual({ correct: true });
 });
 
-it("a blank takes the other word, also in a lesson of one kind", async () => {
+it("a blank gives another try after the other word, also in a lesson of one kind", async () => {
   const EACH = [
     { rank: 1, word: "elk", pos: "determiner", gloss: "each" },
     { rank: 2, word: "ieder", pos: "determiner", gloss: "each" },
@@ -90,10 +90,10 @@ it("a blank takes the other word, also in a lesson of one kind", async () => {
   const inBlank = (await kit.services.startPractice({ kinds: ["cloze-typed"] })).find(
     (e) => e.key === "elk",
   )!;
-  expect(checkAnswer(inBlank, "ieder")).toEqual({
-    correct: true,
-    note: "Also right. The word here was elk.",
-  });
+  expect(meansTheSame(inBlank, "ieder")).toBe("ieder");
+  expect(meansTheSame(inBlank, "elk")).toBeUndefined();
+  // Judged, as the second time, it is no answer.
+  expect(checkAnswer(inBlank, "ieder")).toEqual({ correct: false });
 });
 
 // At A1 "erg" is asked for its meaning among words of other sorts; the starter list says that it

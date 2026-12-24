@@ -128,6 +128,7 @@ export function ReaderText({
         sourceRef={data.text.sourceRef}
         book={book}
         pageTaps={pageTaps}
+        data={data}
         finishing={finishing}
         onFinish={() => void session.finishFlow()}
       />

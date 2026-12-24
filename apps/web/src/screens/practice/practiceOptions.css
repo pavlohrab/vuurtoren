@@ -99,6 +99,7 @@
 :root .po-size .k-tabs-list.settings-segment {
   display: flex;
   flex-wrap: nowrap;
+  width: 100%;
 }
 :root .po-size .settings-segment .k-tabs-trigger.k-tabs-trigger {
   flex: 1 1 auto;

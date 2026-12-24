@@ -56,7 +56,13 @@ export function useOwnSaves() {
   const save: { status: SaveStatus; error?: unknown } = first
     ? { status: "error", error: first.error }
     : { status };
-  return { form: saved.data ? { ...saved.data, ...chosen } : null, set, save };
+  return {
+    form: saved.data ? { ...saved.data, ...chosen } : null,
+    /** The settings are still being read. After a failed read there is no form and no wait. */
+    pending: saved.isPending,
+    set,
+    save,
+  };
 }
 
 /** A setting that is on or off. A tap on the label turns it. */

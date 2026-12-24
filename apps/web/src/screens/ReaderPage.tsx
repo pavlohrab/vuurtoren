@@ -597,7 +597,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     return (
       <ReaderFinish
         textId={textId}
-        text={data.text}
+        data={data}
         book={book}
         known={known}
         pageTaps={session.pageTaps}
@@ -659,7 +659,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   // Not over the button on Book's last page. Scroll has room under its own (scroll.css).
   const notesFit =
-    book && bookAt.screen === bookAt.screens - 1 ? !offersPractice(session.pageTaps) : true;
+    book && bookAt.screen === bookAt.screens - 1 ? !offersPractice(session.pageTaps, data) : true;
   const ribbon = canBookmark
     ? {
         marked: bookmarks.bookmarksHere.length > 0,
