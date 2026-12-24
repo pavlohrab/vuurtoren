@@ -16,7 +16,7 @@ export const PAGES = [
   {
     key: "home",
     file: "index.html",
-    title: "Vuurtoren: Read Dutch at your level",
+    title: "Vuurtoren · Read Dutch at your level",
     description:
       "Read Dutch in Vuurtoren. Tap words for their meanings and save them to practice later. Free and open source.",
     scripts: ["home.js", "deck.js"],
@@ -35,7 +35,7 @@ export const PAGES = [
     key: "phone",
     file: "phone.html",
     title: "Vuurtoren for Phone",
-    description: "Vuurtoren for Android and iPhone",
+    description: "Vuurtoren runs on Android, and on an iPhone in the browser.",
     scripts: ["order.js", "deck.js", "phone.js"],
     html: phonePage,
   },
@@ -51,14 +51,15 @@ export const PAGES = [
     key: "about",
     file: "about.html",
     title: "About Vuurtoren",
-    description: "Vuurtoren is made by Pavlo, one person learning Dutch. Write to him here.",
+    description:
+      "Vuurtoren is made by Pavlo, one person learning Dutch. You can write to Pavlo on this page.",
     scripts: ["about.js"],
     html: aboutPage,
   },
   {
     key: "beta",
     file: "beta.html",
-    title: "Android beta",
+    title: "Android beta · Vuurtoren",
     description:
       "Vuurtoren for Android is in testing on Google Play. You can also download the APK from GitHub.",
     html: betaPage,
@@ -72,7 +73,13 @@ export const PAGES = [
     scripts: ["connect.js"],
     html: connectPage,
   },
-  { key: "404", file: "404.html", title: "Page not found", alone: true, html: lostPage },
+  {
+    key: "404",
+    file: "404.html",
+    title: "Page not found · Vuurtoren",
+    alone: true,
+    html: lostPage,
+  },
 ];
 
 // Where each page of the mock stands on the site. A page of the docs, docs-reading, is docs/reading.html.
