@@ -62,8 +62,9 @@ import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./
 import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
 import { GRAMMAR_VERSION } from "./liveGrammar.js";
+import { SYNC_KEY } from "./restored.js";
 
-const STORAGE_KEY = "vuurtoren.sync";
+const STORAGE_KEY = SYNC_KEY;
 /**
  * The server connected with a pairing code, until sync is set up with it: its address, the name
  * this device paired with, and whether the server held no sync data then.
@@ -143,6 +144,13 @@ interface Saved {
   deviceName: string;
   last: SyncStatus["last"];
   error: string | null;
+  /** Since when `error` stands (ms); the same reason again keeps it. */
+  errorSince?: number;
+  /**
+   * A backup was restored here (`markRestored`), and "refused" once the place turned the restored
+   * device away (`SyncStatus.restored`). Only Your devices reads it.
+   */
+  restored?: "marked" | "refused";
   /** The key store had no key for this place. */
   needsKey?: boolean;
   devices: SyncStatus["devices"];
@@ -463,6 +471,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
+      ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
+      ...(s?.restored === "refused" ? { restored: true } : {}),
     };
   }
 
@@ -525,6 +535,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
       received = r.received;
       const kept: Saved = { ...saved };
       delete kept.stopped;
+      delete kept.errorSince;
+      delete kept.restored;
       const next: Saved = {
         ...kept,
         last: { at: now(), sent: filled + r.sent, received: r.received },
@@ -548,7 +560,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
       startSkipsWait = (caught as { startSkipsWait?: boolean }).startSkipsWait === true;
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
-      const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
+      const error = messageOf(e);
+      const next: Saved = {
+        ...saved,
+        error,
+        errorSince: (saved.error === error && saved.errorSince) || now(),
+        ...(stopped ? { stopped } : {}),
+        ...(saved.restored && isForbidden(caught) ? { restored: "refused" as const } : {}),
+      };
       // The place did not say again that its data is another: it is only out of reach for now.
       if (!stopped && saved.stopped === "otherData") delete next.stopped;
       save(next);
