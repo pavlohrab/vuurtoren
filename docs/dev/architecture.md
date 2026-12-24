@@ -43,7 +43,7 @@ line per sentence. With `--write` it bundles the stories, with their spaCy analy
 `content/stories/stories.json`. The web app imports the bundle as a chunk of its own
 (`apps/web/src/services/stories.ts`), precached like the starter list.
 
-The Stories for you shelf on Read computes how much of each story the learner knows (coverage,
+The Stories for you shelf on Library computes how much of each story the learner knows (coverage,
 [algorithms 4.3](algorithms.md#43-coverage)) from the bundled
 analysis (`classifyTokens` and `coverageOf`, the reader's rule), and puts the learner's level
 first. Opening a story adds it to Your texts once, as a normal text (source ref `story:<slug>`)
@@ -60,8 +60,10 @@ src/
   router.tsx          routes (lazy screens)
   shell/              app shell, PageHeader, degraded indicator, start screens, auto sync
   screens/            one folder per area where it has several files:
-    courses/ exam/ grammar/ library/ ocr/ onboarding/ reader/ review/ settings/ words/
-    Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
+    courses/ exam/ grammar/ import/ intro/ lesson/ library/ ocr/ onboarding/ practice/
+    progress/ reader/ review/ route/ settings/ today/ wordcard/ words/
+    today/Today: the first screen (the day's lesson, the text to continue, the coast)
+    Library (Stories for you, Your texts), Import, ReaderPage, Practice, Converse (Talk), ...
     words/WordsPage: Words (the goal, Review, Sort new words, the list, the word's card)
     words/SortWords: Sort new words, one card at a time
     words/levelData: the counts of the levels
@@ -115,6 +117,8 @@ module gets only what it needs:
 | `liveGrammar.ts`    | Grammar hits of a text, topic overview and examples.                                                                                                               |
 | `liveAI.ts`         | AI config and keys, stories, conversations, AI sentences, exam items.                                                                                              |
 | `liveExam.ts`       | Exam attempts.                                                                                                                                                     |
+| `liveToday.ts`      | Today: the day's plan and its lessons (`planLessons.ts`, the `today*.ts` modules), [algorithms 5.7](algorithms.md).                                                |
+| `liveRoute.ts`      | The route: its stops, goals and moving on.                                                                                                                         |
 | `liveNative.ts`     | Native mode: review queue, answers and undo, deck options, package import, the move from Anki, FSRS tuning.                                                        |
 | `liveSync.ts`       | Sync: the sync folder, its credentials and the key on this device; pairing; one sync at a time; syncs by itself ([algorithms 9.6](algorithms.md#96-when-it-runs)). |
 | `liveCourses.ts`    | Composition of `courses/`: `context` (shared lookups), `import`, `packs`, `views`, `anki`, `practice`, `grammar`.                                                  |
@@ -148,7 +152,9 @@ flowchart LR
   `packages/db/src/types.ts`). An app keeps an event newer than it understands in the log
   without applying it, syncs it on, and applies it once updated (`canApply`, `unapplied_events`).
   `ExerciseAnswered` is v2 for an answer from a grammar topic session (`fromTopic`): it has no
-  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1.
+  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1. The day's plan
+  (`TodayPlanned`) and the route's events (`RouteMovedOn`, `RouteStopReached`,
+  `RouteStopSheetSeen`) are v1.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.
   `saveTextAnalysis` and `saveTextGrammar` write them to `text_tokens` and `text_grammar` on
   this device. Sync sends this data separately from the event log, in [text
@@ -169,7 +175,8 @@ flowchart LR
   optimizer runs in a worker as WebAssembly, and a package file's SQLite collection is opened in
   another worker. Both work offline, in the browser and in the desktop app.
 - **Degraded modes** (NLP, Anki, AI, translation, storage) report to one signal
-  (`services/degraded.ts`) shown in the top bar.
+  (`services/degraded.ts`) shown in the top bar, and on pages without one in the sidebar's foot and
+  the phone's More sheet.
 
 ## A Vuurtoren server
 
