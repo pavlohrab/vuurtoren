@@ -50,7 +50,9 @@
   flex-direction: column;
   align-items: center;
   vertical-align: baseline;
-  line-height: 1.2;
+  /* As tall as the letters of the font, which is the box of a word without English: the line and
+     the tint of a word to learn stand as on the words beside it. */
+  line-height: normal;
 }
 /* Room under every line for the English, so lines keep one rhythm. From the mode, not from the
    English being there: an answer landing must not change the lines. */
