@@ -48,8 +48,15 @@ export function MergeWords() {
     setDecided((n) => n + 1);
   };
 
+  const found = find.data
+    ? (mergedText(find.data.merged, find.data.backup ?? null) || "No word was there twice.") +
+      (pairs.length ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:` : "")
+    : null;
+  const error = find.error ?? merge.error;
+
   return (
     <PartRow
+      result={error ? errorText(error) : merge.isPending ? null : found}
       id="merge-h"
       title="Merge your words"
       line="One card for each word. The card with your reviews stays."
@@ -63,10 +70,7 @@ export function MergeWords() {
         </div>
       ) : (
         <p role="status" className="merge-done">
-          {mergedText(find.data.merged, find.data.backup ?? null) || "No word was there twice."}
-          {pairs.length
-            ? ` Check ${pairs.length === 1 ? "this one" : `these ${pairs.length}`}:`
-            : ""}
+          {found}
         </p>
       )}
       {find.isError ? (

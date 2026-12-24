@@ -1,7 +1,15 @@
 /** Cards and new words: a deck file out (.apkg) and in (.apkg, .colpkg). */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
-import { type ChangeEvent, type ReactNode, type Ref, useState } from "react";
+import {
+  type ChangeEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { Button, Select, Spinner, useToast } from "@app/ui";
 import { plural } from "../../../format.js";
 import { saveFile } from "../../../saveFile.js";
@@ -15,16 +23,33 @@ export function PartRow({
   title,
   line,
   children,
+  result = null,
   ref,
 }: {
   id: string;
   title: string;
   line: string;
   children: ReactNode;
+  /** How its action ended, in words. Said from outside the row when that happens while it is closed. */
+  result?: string | null;
   ref?: Ref<HTMLDetailsElement>;
 }) {
-  return (
-    <details className="part-row" ref={ref}>
+  const row = useRef<HTMLDetailsElement>(null);
+  useImperativeHandle(ref, () => row.current!, []);
+  const [told, setTold] = useState<string | null>(null);
+  const opened = useRef(false);
+  // An open row says it itself; only a row that a person closed has no voice.
+  useEffect(() => setTold(opened.current && !row.current!.open ? result : null), [result]);
+  const part = (
+    <details
+      className="part-row"
+      ref={row}
+      onToggle={() => {
+        if (!row.current?.open) return;
+        opened.current = true;
+        setTold(null);
+      }}
+    >
       <summary className="k-row k-rowlink">
         <div className="k-row-main">
           <h3 className="k-row-title" id={id}>
@@ -36,6 +61,14 @@ export function PartRow({
       </summary>
       <div className="stack part-row-body">{children}</div>
     </details>
+  );
+  return (
+    <div>
+      {part}
+      <p className="k-sr" role="status">
+        {told}
+      </p>
+    </div>
   );
 }
 
@@ -49,8 +82,13 @@ export function ExportPackage({ decks }: { decks: string[] }) {
     mutationFn: () => services.exportPackage(deck ? [deck] : []),
     onSuccess: (r) => saveFile(r.bytes, r.fileName, "application/octet-stream"),
   });
+  const said = run.data
+    ? `Exported ${plural(run.data.summary.notes, "note")}, ${plural(run.data.summary.cards, "card")} and ${plural(run.data.summary.reviews, "review")} to ${run.data.fileName}.`
+    : null;
+  const failed = run.isError ? `The export did not finish. ${errorText(run.error)}` : null;
   return (
     <PartRow
+      result={said ?? failed}
       id="export-deck-h"
       title="Export to a deck file"
       line="Your cards and their past reviews, for Anki."
@@ -72,16 +110,14 @@ export function ExportPackage({ decks }: { decks: string[] }) {
           Export to .apkg
         </Button>
       </div>
-      {run.isSuccess ? (
+      {said ? (
         <p role="status" style={{ margin: 0 }}>
-          Exported {plural(run.data.summary.notes, "note")},{" "}
-          {plural(run.data.summary.cards, "card")} and {plural(run.data.summary.reviews, "review")}{" "}
-          to {run.data.fileName}.
+          {said}
         </p>
       ) : null}
-      {run.isError ? (
+      {failed ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
-          The export did not finish. {errorText(run.error)}
+          {failed}
         </p>
       ) : null}
     </PartRow>
@@ -115,6 +151,11 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
     run.reset();
     if (f) open.mutate(f);
   };
+  const failed = open.isError
+    ? errorText(open.error)
+    : run.isError
+      ? `The import did not finish. ${errorText(run.error)}`
+      : null;
   const body = (
     <>
       <label className="k-btn k-btn--secondary cards-file">
@@ -127,7 +168,7 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
         </p>
       ) : open.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
-          {errorText(open.error)}
+          {failed}
         </p>
       ) : open.data && !run.isSuccess ? (
         <fieldset className="stack cards-decks" style={{ gap: 6 }}>
@@ -190,7 +231,7 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
       ) : null}
       {run.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
-          The import did not finish. {errorText(run.error)}
+          {failed}
         </p>
       ) : null}
     </>
@@ -204,6 +245,8 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
     <div>
       {before}
       <PartRow
+        // The toast says the result of a move.
+        result={failed ?? (run.data && !moves ? summaryText(run.data) : null)}
         id="import-deck-h"
         title="Import a deck file"
         line="An Anki deck or collection, with past reviews."

@@ -33,8 +33,16 @@ export function MoveToAnki() {
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
     },
   });
+  // A move that worked is said by the toast.
+  const failed = move.isError ? `The move did not finish. ${errorText(move.error)}` : null;
   return (
-    <PartRow id="to-anki-h" title="Move to Anki" line="Review in Anki from now on." ref={row}>
+    <PartRow
+      id="to-anki-h"
+      title="Move to Anki"
+      line="Review in Anki from now on."
+      ref={row}
+      result={failed}
+    >
       <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
         <input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} />
         <span>
@@ -71,7 +79,7 @@ export function MoveToAnki() {
       ) : null}
       {move.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
-          The move did not finish. {errorText(move.error)}
+          {failed}
         </p>
       ) : null}
     </PartRow>

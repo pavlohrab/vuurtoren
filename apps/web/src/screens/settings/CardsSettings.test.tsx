@@ -399,3 +399,56 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     );
   });
 });
+
+describe("a result while its row is closed", { timeout: 20_000 }, () => {
+  /** What the live regions outside every row say. */
+  const told = () =>
+    screen
+      .queryAllByRole("status")
+      .filter((el) => !el.closest("details") && /Exported|export did not/.test(el.textContent!))
+      .map((el) => el.textContent);
+  const start = async () => {
+    const { services, user } = setup(true);
+    const real = await services.exportPackage([]);
+    let done!: () => void;
+    let fail!: (e: Error) => void;
+    vi.spyOn(services, "exportPackage").mockReturnValue(
+      new Promise((resolve, reject) => {
+        done = () => resolve(real);
+        fail = reject;
+      }),
+    );
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    await open(user, "Export to a deck file");
+    await user.click(await screen.findByRole("button", { name: "Export to .apkg" }));
+    const row = screen.getByRole("heading", { name: "Export to a deck file" }).closest("details")!;
+    return { user, row, done: () => done(), fail: (e: Error) => fail(e) };
+  };
+
+  it("is said once from outside the row, which stays closed", async () => {
+    const { user, row, done } = await start();
+    await open(user, "Export to a deck file");
+    expect(row.open).toBe(false);
+    done();
+    await waitFor(() => expect(told()).toEqual([expect.stringMatching(/^Exported /)]));
+    expect(row.open).toBe(false);
+    // Opened, it stands in the row alone.
+    await open(user, "Export to a deck file");
+    await waitFor(() => expect(told()).toEqual([]));
+  });
+
+  it("a failure is said too", async () => {
+    const { user, row, fail } = await start();
+    await open(user, "Export to a deck file");
+    fail(new Error("No room."));
+    await waitFor(() => expect(told()).toEqual(["The export did not finish. No room."]));
+    expect(row.open).toBe(false);
+  });
+
+  it("is not said a second time when the row is open", async () => {
+    const { done } = await start();
+    done();
+    expect(await screen.findByText(/^Exported /)).toBeVisible();
+    expect(told()).toEqual([]);
+  });
+});
