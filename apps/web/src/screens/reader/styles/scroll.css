@@ -44,7 +44,8 @@
 }
 .scroll-end {
   max-width: var(--measure);
-  margin: 40px auto 48px;
+  /* Room under Finish for what floats over the foot (ReaderBottom), so it can stand above it. */
+  margin: 40px auto max(48px, calc(var(--reader-bottom, 0px) + 8px));
   display: flex;
   justify-content: flex-end;
 }
