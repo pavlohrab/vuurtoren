@@ -93,7 +93,7 @@ export function DictionaryPack({
       window.removeEventListener("offline", on);
     };
   }, []);
-  const focus = useProgressFocus();
+  const [pressed, progress] = useProgressFocus();
   const started = useRef(false);
   const waitingForWifi = !mobileOk && onMobileData();
   const missing = status.data && !status.data.installed && !status.data.downloading;
@@ -131,7 +131,7 @@ export function DictionaryPack({
         />
       )}
       {s.installed ? null : (install.isPending || s.downloading) && !stalled ? (
-        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={focus.progress}>
+        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={progress}>
           <span>
             {received > 0
               ? `Downloading the dictionary: ${formatBytes(received)} of ${size}`
@@ -168,7 +168,7 @@ export function DictionaryPack({
             size="sm"
             onClick={() => {
               setStalled(false);
-              focus.pressed();
+              pressed();
               install.mutate();
             }}
           >
@@ -188,7 +188,7 @@ export function DictionaryPack({
           <div className="row">
             <Button
               onClick={() => {
-                focus.pressed();
+                pressed();
                 install.mutate();
               }}
             >

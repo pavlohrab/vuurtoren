@@ -119,7 +119,7 @@ export function RecordingsPack({
     enabled: autoStart && !!dictionary,
     refetchInterval: (q) => (autoStart && !q.state.data?.installed ? 2000 : false),
   });
-  const focus = useProgressFocus();
+  const [pressed, progress] = useProgressFocus();
   const started = useRef(false);
   const dictReady = !dictionary || dict.data?.installed === true;
   const missing = !!status.data && !status.data.installed && !status.data.downloading;
@@ -169,7 +169,7 @@ export function RecordingsPack({
           </div>
         </>
       ) : busy ? (
-        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={focus.progress}>
+        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={progress}>
           <span>
             {received > 0
               ? `Downloading the recordings: ${formatBytes(received)} of ${size}`
@@ -201,7 +201,7 @@ export function RecordingsPack({
           <div className="row">
             <Button
               onClick={() => {
-                focus.pressed();
+                pressed();
                 install.mutate();
               }}
             >

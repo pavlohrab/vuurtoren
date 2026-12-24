@@ -1,8 +1,8 @@
 import { useCallback, useRef } from "react";
 
 /**
- * A download's button makes way for how far it is, and the focus goes there with it. `pressed` is
- * for the button, `progress` the ref of what takes its place (with `tabIndex={-1}`).
+ * A download's button makes way for how far it is, and the focus goes there with it. The first is
+ * for the button, the second the ref of what takes its place (with `tabIndex={-1}`).
  */
 export function useProgressFocus() {
   const waiting = useRef(false);
@@ -13,5 +13,5 @@ export function useProgressFocus() {
     if (el && waiting.current) el.focus();
     if (el) waiting.current = false;
   }, []);
-  return { pressed, progress };
+  return [pressed, progress] as const;
 }

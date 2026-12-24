@@ -1095,7 +1095,6 @@ describe("the browser app without a server sends no word and no sentence", () =>
 });
 
 describe("the recordings an export takes along", () => {
-  const there = { audio: "own" };
   const clips = (o: { computer?: boolean; pack?: boolean; nlpUrl?: string }) => {
     const asked: string[] = [];
     const fetch = (async (u: RequestInfo | URL) => {
