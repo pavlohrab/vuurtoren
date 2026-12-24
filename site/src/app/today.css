@@ -1,21 +1,21 @@
-/* Stage C, area 1: Today. Inlined by build.mjs after weather.css. */
+/* Today. Inlined by build.mjs after weather.css. */
 
-/* The route row's goals on a phone: "1,202 of 1,600" keeps one line at 412 px (element 10). The
+/* The route row's goals on a phone: "1,202 of 1,600" keeps one line at 412 px. The
    first two columns take their content's width up to 40%, and the reading goal, the longest,
    wraps its noun when it must. At 200% text every column may wrap. */
 .app--phone .route-goals { grid-template-columns: fit-content(40%) fit-content(40%) minmax(0, 1fr) 16px; gap: 10px 14px; }
 
-/* The upgrade line (decision 31, U21): a notice (element 13) right under the page head, with Close. */
+/* The upgrade line: a notice right under the page head, with Close. */
 .td-note { display: flex; align-items: center; gap: 4px 12px; }
 .td-note > span { flex: 1; min-width: 0; }
 .app .td-x { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -12px -12px 0; border: 0; background: none; color: var(--ink-muted); }
 .app--desk .td-x { margin-right: -10px; }
 .app .td-x:hover { color: var(--ink); }
 
-/* The question on new words with Anki (decision 18): in the page, above the lesson card, ruled off
+/* The question on new words with Anki: in the page, above the lesson card, ruled off
    like a notice, at body size because it asks for a choice. */
 
-/* The skeleton (element 13, Loading; I8). Bars stand where the text will be, inside the page's
+/* The skeleton. Bars stand where the text will be, inside the page's
    own boxes, so each line keeps its line height. Hidden for 150 ms, then a 1.2 s sweep: one light
    band crosses every bar, transform only. Today's content replaces it at once, no cross-fade. */
 .td-skel { --sk: color-mix(in srgb, var(--surface-2) 55%, var(--line-strong)); --sk-hi: color-mix(in srgb, var(--sheet) 70%, transparent); }

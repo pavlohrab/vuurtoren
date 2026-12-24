@@ -1,4 +1,4 @@
-/* Stage C, More and the rest (9b): the first visit's decks step, and the first visit on a computer.
+/* the first visit's decks step, and the first visit on a computer.
    Add text and Check the text use the shared parts as they are. */
 .ob-decks { display: grid; gap: 4px; margin-top: 18px; border-top: 1px solid var(--hairline); }
 .ob-decks .ck-tick { padding: 10px 0; border-bottom: 1px solid var(--hairline); margin: 0; }
@@ -6,8 +6,8 @@
 /* The first visit on a computer: one column of at most 560 px in the middle, with no sidebar. */
 .app--desk .ob { max-width: 560px; margin: 0 auto; padding-top: 96px; }
 
-/* Review 9b. The first visit: the mark and BETA above the step bar (N11), and the shipped round
-   Back at the bar's left on every step after the first (I8), one kind of Back. */
+/* Review 9b. The first visit: the mark and BETA above the step bar, and the shipped round
+   Back at the bar's left on every step after the first, one kind of Back. */
 .ob-brand { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 18px; font: 600 16px/1 var(--font-ui); color: var(--ink); }
 .ob-brand .beta-tag { margin-left: 2px; }
 .ob-top { display: flex; align-items: center; gap: 12px; min-height: 44px; }

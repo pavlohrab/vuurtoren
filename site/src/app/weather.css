@@ -98,7 +98,7 @@
   .wx-mist-g { animation: none !important; }
 }
 
-/* ---------- The first-time note: a small sheet, element 7 ---------- */
+/* ---------- The first-time note: a small sheet ---------- */
 .wn { padding: 20px 16px 20px; }
 .wn-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 18px; }
 .wn-row p { font-size: 16px; line-height: 1.45; color: var(--ink); }
@@ -108,10 +108,10 @@
 .wn-scrim { z-index: 40; }
 .wn { z-index: 41; }
 
-/* ---------- Drafts: app text that waits for Pavlo's texts page ---------- */
+/* ---------- Drafts: notes on the lighthouse ---------- */
 [data-draft] { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 .draft-key { font-weight: 600; color: var(--ink); }
-/* The first-time note on a computer (Stage C, TD-30): a small dialog in the middle of the window. */
+/* The first-time note on a computer: a small dialog in the middle of the window. */
 .wn--desk { display: grid; inset: 50% auto auto 50%; width: 420px; max-width: calc(100% - 40px); transform: translate(-50%, -50%); padding: 20px; border: 2px solid var(--tower); border-radius: 0; box-shadow: var(--shadow-pop); }
 .wn--desk .wn-row { margin-bottom: 14px; }
 .wn--desk .k-btn--block { display: inline-flex; width: auto; justify-self: end; }

@@ -1,6 +1,6 @@
-/* Stage C, area 2: the lesson and lesson done. Inlined by build.mjs after today.css. */
+/* The lesson and lesson done. Inlined by build.mjs after today.css. */
 
-/* No Dutch voice (LS-20): one muted line right under the top line, said once in a lesson. It is in
+/* No Dutch voice: one muted line right under the top line, said once in a lesson. It is in
    the flow: the body starts under the top line, and the line holds the room down to the task, so
    the task stays on its 228 px line (64 + 8 + 140 + 16). Longer text, at 200%, grows the line and
    moves the task down; nothing overlaps. The item shows no speaker. */
@@ -8,9 +8,9 @@
 .ls-note { min-height: 140px; margin: 0 0 16px !important; max-width: 44ch; }
 .app--bare .ls-note { min-height: 120px; }
 
-/* The topic cloze (G18): the hit sentence in Literata 20 with an empty blank, its English (meta),
+/* The topic cloze: the hit sentence in Literata 20 with an empty blank, its English (meta),
    and the topic's words as choices in Literata. The chosen word fills the blank in 150 ms as its
-   choice turns green or red (motion N21). Only the word moves; the line stays; under reduced motion it shows at once. */
+   choice turns green or red. Only the word moves; the line stays; under reduced motion it shows at once. */
 .lz-s { font-size: 20px; margin-top: 14px !important; }
 .lz-blank { display: inline-block; min-width: calc(var(--lz, 8ch) + 12px); padding: 0 6px; border-bottom: 2px solid var(--ink-muted); font-style: normal; text-align: center; line-height: 1.25; vertical-align: baseline; }
 .lz-blank:empty::before { content: "\200b"; }
@@ -22,12 +22,12 @@
 .lz-en { margin: 2px 0 18px !important; }
 .choice--nl > span[lang="nl"] { font: 500 17px/1.3 var(--font-reading); }
 
-/* A topic session's result sheet (C16): the sentence's note in place of Where you met it, at
+/* A topic session's result sheet: the sentence's note in place of Where you met it, at
    text size, since it is what the answer teaches. A miss never says the word comes back. */
 .fb .fb-note { margin-top: 6px !important; font-size: 16px; line-height: 1.45; color: var(--ink); max-width: 60ch; }
 .tile[data-s="wrong"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--sheet)); }
 
-/* The narrowest phone, 360 px (LS-17). */
+/* The narrowest phone, 360 px. */
 .app--phone:has(.ls-body--360) { width: 360px; }
 .ba-live:has(.ls-body--360) { width: calc(360px * var(--z)); }
 .ba-live > .app--phone:has(.ls-body--360) { width: calc(360px - 4px / var(--z)); }
@@ -48,6 +48,6 @@
 .blank[data-focus] { border-bottom-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
 .caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -0.15em; background: var(--accent); }
 
-/* Lesson done and the topic cloze on a computer (LS-24, LS-25): the window has no sidebar, and
+/* Lesson done and the topic cloze on a computer: the window has no sidebar, and
    the page keeps the lesson's 640 px column, centered. */
 .app--desk .ld { max-width: 640px; margin: 0 auto; padding-top: 96px; }

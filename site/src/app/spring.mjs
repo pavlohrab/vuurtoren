@@ -17,4 +17,3 @@ export const SPRING = {
   card: spring(0.42, 0.26), // things you throw or drop: a card, a tile
   pop: spring(0.3, 0.38), // small marks: a chip, a pair, the stamp settling
 };
-export const springText = (k) => `${k} spring (${SPRING[k].duration} s, bounce ${SPRING[k].bounce}, settled after ${SPRING[k].ms} ms)`;

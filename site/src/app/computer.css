@@ -1,6 +1,6 @@
-/* Stage C, area 10: the computer layouts (10-computer.md). */
+/* the computer layouts (10-computer.md). */
 
-/* The sidebar's width (element 15): 232 px, resizable from 180 to 360 px by its right edge.
+/* The sidebar's width: 232 px, resizable from 180 to 360 px by its right edge.
    The edge is a separator; it shows as a 2 px amber line under the mouse and while it is dragged
    (A6 keeps its motion, B4 the labels'). At rest it draws nothing. */
 .app--desk:not([data-icons], .app--bare) { grid-template-columns: var(--side-w, 232px) 1fr; }
@@ -11,31 +11,31 @@
 .side-rz[data-drag]::after, .side-rz:focus-visible::after { background: var(--accent); }
 .side-rz:focus-visible { outline: 0; }
 
-/* A short window with a mouse (CP-07) keeps the computer layout. The sidebar is taller than the
+/* A short window with a mouse keeps the computer layout. The sidebar is taller than the
    window, so its links scroll under a foot that stays: the sync line, Collapse and Ctrl K. */
 .app--desk[data-short] .sidebar { overflow-y: auto; scrollbar-width: thin; padding-bottom: 0; }
 .app--desk[data-short] .sidebar > * { flex-shrink: 0; }
 .app--desk[data-short] .side-sync { position: sticky; bottom: 44px; z-index: 1; background: var(--bg); }
 .app--desk[data-short] .side-foot { position: sticky; bottom: 0; z-index: 1; height: 44px; box-sizing: border-box; padding-bottom: 8px; background: var(--bg); }
-/* Settings joins the foot (review 10, I4), and the foot takes a 1 px edge while links scroll under it. */
+/* Settings joins the foot, and the foot takes a 1 px edge while links scroll under it. */
 .app--desk[data-short] .side-sync { margin-top: 0; height: 30px; box-sizing: border-box; }
 .app--desk[data-short] .side-sp + .side-link { position: sticky; bottom: 74px; z-index: 1; background: var(--bg); }
 .app--desk[data-short] .side-sp + .side-link::before { content: ""; position: absolute; left: -10px; right: -10px; top: -4px; height: 4px; background: var(--bg); box-shadow: 0 -1px 0 var(--line); }
 
-/* The exam session on a computer (CP-06): two columns like the official exam, no sidebar; the
+/* The exam session on a computer: two columns like the official exam, no sidebar; the
    timer and Hand in sit in the top line. */
 .app--bare .ls:has(.ex-screen) { max-width: none; padding-inline: 40px; }
 .app--desk .ls:has(.ex-screen) .ls-top { max-width: calc(62ch + 380px + 32px); margin-inline: auto; width: 100%; }
 .app--desk .ls:has(.ex-screen) .ls-body { max-width: calc(62ch + 380px + 32px); margin-inline: auto; width: 100%; }
-/* Two columns from 900 px of content; below that the text sits over its questions, as on a phone
-   (review 10, I9). The questions stay in view beside a long text (M6). */
+/* Two columns from 900 px of content; below that the text sits over its questions, as on a phone.
+   The questions stay in view beside a long text. */
 .app--desk .ls:has(.ex-screen) { container: ex / inline-size; }
 .app--desk .ex-qs { position: sticky; top: 24px; max-height: calc(var(--win-h, 900px) - 48px); overflow-y: auto; scrollbar-width: thin; }
-/* Round 2 (N4): the sticky questions never grow past the window; a long set scrolls inside. */
+/* Round 2: the sticky questions never grow past the window; a long set scrolls inside. */
 @container ex (max-width: 899px) { .app--desk .ex-screen { grid-template-columns: minmax(0, 1fr); } .app--desk .ex-qs { position: static; max-height: none; overflow: visible; } }
 /* The exam's letters are the option's letter, as 0.4.x and the paper exam have them, not key chips:
-   no key answers an exam (I10). The heading sits 8 px over its choices, the first one level with the
-   text's box (M5). The text keeps its lines (shipped .exam-paper-body, pre-line). */
+   no key answers an exam. The heading sits 8 px over its choices, the first one level with the
+   text's box. The text keeps its lines (shipped .exam-paper-body, pre-line). */
 .ex-l { flex: none; width: 16px; font: 600 13px/1 var(--font-ui); color: var(--ink-muted); }
 .ex-q .ls-task { margin-bottom: 8px !important; }
 .app--desk .ex-qs > .ex-q:first-child { margin-top: 0; }
@@ -44,7 +44,7 @@
 .ex-clock { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; color: var(--ink-muted); font-size: 14px; white-space: nowrap; }
 .ex-top { display: inline-flex; align-items: center; gap: 20px; margin-left: 8px; }
 
-/* A phone turned sideways (CP-08, CP-09): a short touch screen keeps the phone layout and its
+/* A phone turned sideways: a short touch screen keeps the phone layout and its
    tab bar. The lesson frame is at most 640 px and the swipe card at most 440 px, both centered. */
 .app--phone.app--land { width: 915px; height: 412px; }
 .dk-wrap .app--land { zoom: var(--dz, 0.8); }
@@ -53,7 +53,7 @@
 .app--land .ls-body { padding-top: 24px; }
 .app--land .fb { left: 50%; right: auto; width: 640px; margin-left: -320px; }
 .app--land .page--stack .page-head { max-width: 640px; margin-inline: auto; }
-/* Sideways the actions stay in view (review 10, I12, I13): a lesson's answers sit two by two in the
+/* Sideways the actions stay in view: a lesson's answers sit two by two in the
    640 px frame; Sort new words drops its head's line, the card takes the height that is left, and
    Keep learning and I know it sit left and right of it, Undo and the count under it. */
 .app--land .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -94,7 +94,7 @@
    taller than the 44 px title's 41.8 px line, so Today's title sits where every other page's does. */
 .app--desk .ph-row > .wk { margin-top: -2.2px; }
 
-/* Words from 760 px of content (review 10, I3, round 2): the page scrolls, the list with it (from
+/* Words from 760 px of content: the page scrolls, the list with it (from
    760 to 1099 px the whole left column), and the word panel is sticky at the top as D7 says. At rest
    the panel starts under the head; over the first 122 px of scrolling it grows by the head's height
    (a scroll-driven animation on the page's scroller), so its footer stays at the window's bottom and
@@ -106,17 +106,17 @@
   .wd-card { animation: wd-grow linear both; animation-timeline: scroll(nearest block); animation-range: 0 var(--wd-y, 122px); }
 }
 
-/* The icon column on a touch screen (review 10, I5): links and the foot's buttons are 44 px. */
+/* The icon column on a touch screen: links and the foot's buttons are 44 px. */
 .app--desk[data-icons][data-coarse] .side-link { height: 44px; }
 .app--desk[data-icons][data-coarse] .side-sync--ic { height: 44px; }
 .app--desk[data-icons][data-coarse] .side-foot span { width: 44px; height: 44px; }
 
-/* An icon's name shows under the mouse and on keyboard focus (element 18; review 10, I7). Moving to
+/* An icon's name shows under the mouse and on keyboard focus. Moving to
    the next icon shows its name at once. */
 .side-link[data-focus] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .side-tip { position: absolute; z-index: 5; left: calc(100% + 10px); top: 50%; transform: translateY(-50%); padding: 4px 8px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop); font: 400 12px/1.4 var(--font-ui); color: var(--ink); white-space: nowrap; }
 
-/* Under 1200 px, Expand the sidebar opens it with its labels over the page (review 10, I6). The
+/* Under 1200 px, Expand the sidebar opens it with its labels over the page. The
    columns under it do not move. Esc, a click outside or a place chosen closes it. */
 .side-scrim { position: absolute; inset: 0 0 0 56px; z-index: 20; background: var(--scrim); }
 .app--desk .sidebar--over { position: absolute; z-index: 21; top: 0; bottom: 0; left: 0; width: 232px; box-sizing: border-box; background: var(--bg); box-shadow: var(--shadow-pop); }
@@ -127,6 +127,6 @@
 .app--desk[data-icons] .sidebar--over .side-div { width: auto; margin: 10px; }
 .app--desk[data-icons] .sidebar--over .side-foot { flex-direction: row; padding: 6px 4px 0; }
 
-/* Book text with under 300 px of text is aligned left (review 10, M12): a webview may have no Dutch
+/* Book text with under 300 px of text is aligned left: a webview may have no Dutch
    hyphenation, and a justified 260 px column then shows wide gaps. */
 .app .rx-dw--tight .rx--desk .rx-book p[lang="nl"] { text-align: left; }

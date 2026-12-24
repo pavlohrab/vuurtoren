@@ -45,7 +45,7 @@ export const STYLES = [
   // The app sets --lv on the element itself. The fallback is for a page whose pictures have no beam.
   ...app(["weather"]).map((css) => css.replace("var(--lv)", "var(--lv, 1)")),
   ...app(["today", "lesson", "words", "counts", "library", "progress", "settings"]),
-  ...app(["plans", "rest", "add", "reader", "computer", "answers"]),
+  ...app(["rest", "add", "reader", "computer", "answers"]),
   MOTION,
   read("./styles/site.css"),
   read("./styles/pages.css"),
