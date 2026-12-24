@@ -104,6 +104,14 @@ export class OurError extends Error {
   }
 }
 
+/** A move from Anki that was told to stop (`moveFromAnki`): the words stay where they live. */
+export class MoveStopped extends Error {
+  constructor() {
+    super("The move stopped.");
+    this.name = "MoveStopped";
+  }
+}
+
 /** What an AI provider's error says, one entry per cause. Each text is here once. */
 const AI_TEXTS = {
   auth: {

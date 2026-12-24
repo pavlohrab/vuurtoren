@@ -317,6 +317,125 @@ describe("a device that joins takes the account's profile (S67)", () => {
   });
 });
 
+describe("a device that joins takes the account's minutes a day", () => {
+  const KEY = "settings050.minutesPerDay";
+  const choose = (d: Device, value: number) =>
+    d.repo.append({ type: "SettingChanged", key: KEY, value });
+  const all = (devices: Device[]) => Promise.all(devices.map((d) => d.repo.setting(KEY)));
+
+  /** An account of a computer with `theirs` minutes, and a phone that chose 20 and then joins. */
+  async function joining(theirs?: number) {
+    const acc = account();
+    const computer = await acc.device();
+    await computer.save(NATIVE);
+    if (theirs) await choose(computer, theirs);
+    await computer.start();
+    const phone = await acc.device();
+    await phone.save(NATIVE);
+    await choose(phone, 20);
+    return { ...acc, computer, phone };
+  }
+
+  it("the minutes chosen before the join give way on every device", async () => {
+    const { computer, phone, device, settle } = await joining(45);
+    await phone.join();
+    expect(await phone.repo.setting(KEY)).toBe(45);
+    await settle(phone, computer);
+    const tablet = await device();
+    await tablet.join();
+    expect(await all([phone, computer, tablet])).toEqual([45, 45, 45]);
+  });
+
+  it("an account without minutes takes those of the person who joins", async () => {
+    const { computer, phone, settle } = await joining();
+    await phone.join();
+    await settle(phone, computer);
+    expect(await all([phone, computer])).toEqual([20, 20]);
+  });
+
+  it.each(["phone", "computer"] as const)("a later choice on the %s wins", async (which) => {
+    const v = await joining(45);
+    await v.phone.join();
+    await v.settle(v.phone, v.computer);
+    await choose(v[which], 30);
+    await v.settle(v.phone, v.computer);
+    expect(await all([v.phone, v.computer])).toEqual([30, 30]);
+  });
+
+  it("minutes chosen between leaving the sync and pairing again hold", async () => {
+    const { computer, phone, settle } = await joining(45);
+    await phone.join();
+    await phone.sync.stopSync();
+    await choose(phone, 30);
+    await phone.join();
+    await settle(phone, computer);
+    expect(await all([phone, computer])).toEqual([30, 30]);
+  });
+
+  it("are held back while the file with the account's waits", async () => {
+    const { computer, phone, files, settle } = await joining(45);
+    const path = [...files.keys()].find((k) => /\/[0-9A-Z]{26}\.kev$/.test(k))!;
+    const whole = files.get(path)!;
+    files.set(path, whole.slice(0, 40));
+    await phone.join();
+    await computer.sync.syncNow();
+    expect(await computer.repo.setting(KEY)).toBe(45);
+    files.set(path, whole);
+    await settle(phone, computer);
+    expect(await all([phone, computer])).toEqual([45, 45]);
+  });
+});
+
+describe("an account that has no profile (`noProfile`)", () => {
+  const said = async (d: Device) => (await d.sync.syncStatus()).noProfile;
+
+  it("is said once the join is done, and no more when another device's profile comes", async () => {
+    const { device, settle } = account();
+    const computer = await device();
+    await computer.start();
+    const phone = await device();
+    expect(await said(phone)).toBeUndefined();
+    await phone.join();
+    expect(await said(phone)).toBe(true);
+    await phone.sync.syncNow();
+    expect(await said(phone)).toBe(true);
+    await computer.save(ANKI);
+    await settle(computer, phone);
+    expect(await said(phone)).toBeUndefined();
+  });
+
+  it("is said of the first sync that brought everything in, also when its sending fails", async () => {
+    const { device } = account();
+    await (await device()).start();
+    const phone = await device();
+    await phone.save(NATIVE);
+    phone.line.before = (method) => {
+      if (method === "PUT") throw new TypeError("Failed to fetch");
+    };
+    expect((await phone.join()).error).not.toBeNull();
+    delete phone.line.before;
+    await phone.sync.syncNow();
+    expect(await said(phone)).toBe(true);
+  });
+
+  it("is not said with a profile there, nor while a file of the account waits", async () => {
+    const { files, device } = account();
+    const computer = await device();
+    await computer.save(ANKI);
+    await computer.start();
+    const path = [...files.keys()].find((k) => /\/[0-9A-Z]{26}\.kev$/.test(k))!;
+    const whole = files.get(path)!;
+    files.set(path, whole.slice(0, 40));
+    const phone = await device();
+    await phone.join();
+    expect(await said(phone)).toBeUndefined();
+    files.set(path, whole);
+    await phone.sync.syncNow();
+    expect(await phone.profile()).toEqual(ANKI);
+    expect(await said(phone)).toBeUndefined();
+  });
+});
+
 describe("a deck file imported while the join comes through (S67)", () => {
   it.each(["during the import", "between opening the file and Import"] as const)(
     "%s: the computer's words stay in Anki and the cards are kept",
@@ -348,6 +467,24 @@ describe("a deck file imported while the join comes through (S67)", () => {
       expect((await computer.repo.nativeStats("nl")).cards).toBe(2);
     },
   );
+});
+
+describe("a device that looked for a profile before it joined", () => {
+  it("has the account's as soon as it is there, before the first sync has ended", async () => {
+    const { device } = account();
+    const computer = await device();
+    await computer.save(ANKI);
+    await computer.start();
+    const second = await device();
+    // What the first visit reads at its start, and keeps.
+    expect(await second.profile()).toBeNull();
+    const seen: (LanguageProfile | null)[] = [];
+    second.line.before = async (method) => {
+      if (method === "PUT") seen.push(await second.profile());
+    };
+    await second.join();
+    expect(seen.at(-1)).toEqual(ANKI);
+  });
 });
 
 describe("a move to Anki that another device's change comes into", () => {

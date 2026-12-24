@@ -492,7 +492,7 @@ test.describe("a long text", () => {
       const entries = await page.evaluate(() => history.length);
       await bar.click();
       await expect(page.locator(".scroll-flow")).toHaveCount(0);
-      // The reader opened from the welcome, so Back to library takes the reader's place (UpLink).
+      // The reader opened from the tour, so Back to library takes the reader's place (UpLink).
       expect(await page.evaluate(() => history.length)).toBe(entries);
       const library = page.url();
       // The text opens again from the library.
@@ -512,7 +512,7 @@ test.describe("a long text", () => {
         await expect(note).toBeInViewport({ ratio: 1 });
       }
       // Opened from the library, Back to library goes history back to it, and the browser's Back
-      // then goes to the screen before, the welcome, not to a second library.
+      // then goes to the screen before, Today from the end of the welcome, not to a second library.
       const index = () =>
         page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
       const reader = await index();
@@ -522,7 +522,7 @@ test.describe("a long text", () => {
       expect(await index()).toBe(reader - 1);
       expect(await page.evaluate(() => history.length)).toBe(entries + 1);
       await page.goBack();
-      await expect(page).toHaveURL(/\/welcome$/);
+      await expect(page).toHaveURL(/:\d+\/$/);
     });
 
     test("scrolling with the word sheet open moves nothing when the place is read", async ({

@@ -247,6 +247,31 @@ describe("sync on a device", () => {
     expect(laptop.keys.raw).toBeNull();
   });
 
+  it("remembers that the sync began here, also when its first run fails", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      // The vault is written, everything after it fails.
+      if (init?.method === "PUT" && !String(input).includes("vault"))
+        throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    const first = await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
+    expect(first).toMatchObject({ began: true, last: null });
+    // 0.4.7 to 0.4.9 did not write that down, only that the first sync still has to send all.
+    const saved = JSON.parse(phone.storage.m.get("vuurtoren.sync")!) as Record<string, unknown>;
+    expect(saved).toMatchObject({ fill: true, began: true });
+    delete saved.began;
+    phone.storage.m.set("vuurtoren.sync", JSON.stringify(saved));
+    expect(await phone.reopen().services.syncStatus()).toMatchObject({ began: true, last: null });
+    const laptop = await device("aaaaaaaaaaaa", server as typeof globalThis.fetch, clock);
+    const joined = await laptop.sync.services.setUpSync(place, "join", PASS, "Laptop");
+    expect(joined.began).toBeUndefined();
+  });
+
   it("keeps why a sync failed, and stops without touching the data", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     let up = true;

@@ -75,6 +75,7 @@ import {
   newInImport,
   takeTurn,
 } from "@app/db";
+import { MoveStopped } from "./errors.js";
 import { firstNewCard } from "./firstNewCard.js";
 import type { KeyValueStorage } from "@app/ai";
 import { withoutMerged } from "./liveLearner.js";
@@ -356,7 +357,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
     imp: NativeImport,
     here: boolean,
     onProgress?: (m: string) => void,
+    stop?: () => Promise<boolean>,
   ): Promise<ImportSummary> {
+    if (await stop?.()) throw new MoveStopped();
     // Cards already here are not new: count the new ones, not the file's.
     const before = (await repo.nativeStats(lang)).cards;
     const { again, kept } = await wordsIn.begin(lang, here);
@@ -375,7 +378,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     const { done, merged } = await wordsIn.all(lang, {
       kept,
       onProgress: countOf(onProgress),
-      last: () => settle(here ? "import" : "move"),
+      last: () => settle(here ? "import" : "move", stop),
     });
     const backup = merged ? tell(lang) : {};
     wordsChanged();
@@ -428,11 +431,12 @@ export function createLiveNative(deps: LiveNativeDeps) {
   }
 
   /** The last event of a move: where the route starts, and that the words live here. */
-  async function settle(by: "move" | "import"): Promise<void> {
+  async function settle(by: "move" | "import", stop?: () => Promise<boolean>): Promise<void> {
     const level = await startLevel(by);
     const profile = await deps.profile();
     // An import never moves the words: another device's profile can have come in meanwhile.
     if (by === "import" && (level === null || !wordsHere(profile))) return;
+    if (await stop?.()) throw new MoveStopped();
     await deps.saveProfile({
       ...profile,
       ...(level === null ? {} : { starterFrom: level }),
@@ -964,7 +968,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         return summary;
       }),
 
-    moveFromAnki: (onProgress) =>
+    moveFromAnki: (onProgress, stop) =>
       inTurn(async () => {
         const profile = await deps.profile();
         const lang = await deps.lang();
@@ -976,7 +980,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         onProgress?.("Reading your decks in Anki");
         const col = await collectionFromAnki(client, decks, onProgress);
         const imp = await buildNativeImport(col, decks, await importDeps(lang, "anki", onProgress));
-        return bringIn(lang, imp, wordsHere(profile), onProgress);
+        return bringIn(lang, imp, wordsHere(profile), onProgress, stop);
       }),
 
     async exportPackage(decks) {

@@ -148,6 +148,7 @@ export function AISettings() {
       {st?.locked ? (
         <form
           className="row"
+          style={{ alignItems: "flex-end" }}
           onSubmit={(e) => {
             e.preventDefault();
             if (unlockPass && !unlock.isPending) unlock.mutate();

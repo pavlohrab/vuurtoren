@@ -102,7 +102,11 @@ function useLevels<T>(select: (l: Levels) => T, enabled = true) {
     isFetching: read.isFetching || rungs.isFetching,
     isError: read.isError || rungs.isError,
     error: read.error ?? rungs.error,
-    refetch: () => Promise.all([read.refetch(), rungs.refetch()]),
+    /** Reads both again. What they say then, or undefined when one can't be read. */
+    refetch: async () => {
+      const [r, g] = await Promise.all([read.refetch(), rungs.refetch()]);
+      return r.data && g.data ? select(levelsFrom(r.data, g.data)) : undefined;
+    },
   };
 }
 

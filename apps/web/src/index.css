@@ -2239,10 +2239,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .shell[data-sidebar="collapsed"] .sidebar-brand .beta-tag {
   display: none;
 }
-.ob-brand {
-  align-items: center;
-  gap: 10px;
-}
 
 /* The end of a lesson: the ring with its counter beside the heading, the book and what to
    practise again, one way back, then the words. Result and way back on the first screen. */

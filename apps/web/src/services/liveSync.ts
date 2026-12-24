@@ -162,6 +162,10 @@ interface Saved {
    * the other devices' events too, so a device that joins later gets them. Kept until done.
    */
   fill?: true;
+  /** The sync data was started on this device, not taken over (`SyncStatus.began`). */
+  began?: true;
+  /** It joined, and the others have no language profile (`SyncStatus.noProfile`). */
+  noProfile?: true;
   /**
    * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
    * try would count as a failed sign-in there. Stop syncing ends it. With `otherData` the app also
@@ -476,6 +480,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
+      // 0.4.7 to 0.4.9 kept only `fill`, until the first sync was done.
+      ...(s?.began || s?.fill ? { began: true } : {}),
+      ...(s?.noProfile ? { noProfile: true } : {}),
       ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
       ...(s?.restored === "refused" ? { restored: true } : {}),
     };
@@ -495,6 +502,20 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let received = 0;
     /** Profiles of this device that the account's took the place of (its first sync). */
     let replaced = 0;
+    /** Another device's profile came in, or a join looked for one: did it find one? */
+    let theirProfile: boolean | null = null;
+    /** `s` with what this sync learned of it, once the join has read every file. */
+    const withProfile = async (s: Saved): Promise<Saved> => {
+      if (theirProfile === null) return s;
+      const next = { ...s };
+      delete next.noProfile;
+      // A state that can't be read says nothing, and must not hide the error of the sync.
+      const state = (await repo.syncState().catch(() => ({ joining: true }))) as {
+        joining?: true;
+      } | null;
+      if (!theirProfile && !s.began && !state?.joining) next.noProfile = true;
+      return next;
+    };
     // Count what is imported as it happens: a sync can fail after some files came in.
     const counting = new Proxy(repo, {
       get(target, prop, receiver) {
@@ -502,15 +523,17 @@ export function createLiveSync(deps: LiveSyncDeps) {
           return async (...args: Parameters<VuurtorenRepository["takeJoinedProfiles"]>) => {
             const r = await target.takeJoinedProfiles(...args);
             replaced += r.replaced;
+            theirProfile = r.found > 0;
             // At once, not after the sending: a screen that saves the profile it has cached would
-            // bring the old one back.
-            if (r.replaced > 0) deps.changed();
+            // bring the old one back, and one that cached "no profile" would save its own.
+            if (r.replaced > 0 || r.found > 0) deps.changed();
             return r;
           };
         if (prop !== "importEvents") return Reflect.get(target, prop, receiver) as unknown;
         return async (...args: Parameters<VuurtorenRepository["importEvents"]>) => {
           const r = await target.importEvents(...args);
           applied += r.added;
+          if (args[0].some((e) => e.event.type === "LanguageProfileSet")) theirProfile = true;
           return r;
         };
       },
@@ -538,7 +561,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
         ...(onProgress ? { onProgress } : {}),
       });
       received = r.received;
-      const kept: Saved = { ...saved };
+      const kept: Saved = { ...(await withProfile(saved)) };
       delete kept.stopped;
       delete kept.errorSince;
       delete kept.restored;
@@ -567,7 +590,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
       const error = messageOf(e);
       const next: Saved = {
-        ...saved,
+        ...(await withProfile(saved)),
         error,
         ...(stopped ? { stopped } : {}),
         ...(saved.restored && isForbidden(caught) ? { restored: "refused" as const } : {}),
@@ -700,7 +723,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
-          ...(how === "start" ? { fill: true as const } : {}),
+          ...(how === "start" ? { fill: true as const, began: true as const } : {}),
         };
         write(saved);
         writePaired(null);
@@ -776,6 +799,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
+          began: true,
         };
         write(saved);
         writePaired(null);
@@ -895,6 +919,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           error: null,
           devices: [],
           fill: true,
+          began: true,
         };
         write(saved);
         try {

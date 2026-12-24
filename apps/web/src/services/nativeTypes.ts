@@ -262,8 +262,13 @@ export interface NativeServices {
    * Move from Anki to Vuurtoren in one step: import the confirmed decks from Anki (notes, cards,
    * review history), make their words Vuurtoren words with one card each, find the start level, and
    * switch the profile to native last. Nothing is written to Anki.
+   * `stop` is asked before anything is stored and again before the profile: on true it throws
+   * `MoveStopped`. What was copied by then shows nowhere while the words live in Anki.
    */
-  moveFromAnki(onProgress?: (msg: string) => void): Promise<ImportSummary>;
+  moveFromAnki(
+    onProgress?: (msg: string) => void,
+    stop?: () => Promise<boolean>,
+  ): Promise<ImportSummary>;
   /**
    * Export decks and their subdecks (every deck when `decks` is empty) as an Anki package:
    * notes, cards with their schedule and memory, deck options, the review history and media.
