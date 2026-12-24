@@ -1,7 +1,7 @@
 import type { InspectorEntry } from "@app/core";
 import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { entry as wonen } from "./test-wordCard.js";
 import { type CardTab, WordCard, type WordCardProps, WordCardSentence } from "./WordCard.js";
@@ -294,6 +294,25 @@ describe("the sheet", () => {
     look.disconnect();
     expect(seen.filter((s) => s.includes("wonen"))).toEqual([]);
     expect(card()).toHaveAccessibleName("het huis");
+  });
+  it("a word that is there when the page is drawn never shows as loading as the card rises", async () => {
+    const said: (string | null | undefined)[] = [];
+    function Drawn({ late }: { late: InspectorEntry | null }) {
+      useLayoutEffect(() => void said.push(document.querySelector("h2")?.textContent), [late]);
+      return null;
+    }
+    const page = (late: InspectorEntry | null) => (
+      <>
+        <Page late={late} />
+        <Drawn late={late} />
+      </>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(page(null));
+    await user.click(button("woont"));
+    expect(card()).toHaveAttribute("data-moving");
+    rerender(page(wonen));
+    expect(said.at(-1)).toBe("wonen");
   });
   it("opened again on its way out, it starts at the peek", async () => {
     const { user } = await atFull();
@@ -975,6 +994,15 @@ describe("what a fault would go unnoticed in", () => {
     const word = () => document.querySelector("h2")!;
     expect(word()).toHaveAttribute("aria-live", "polite");
     await user.click(button("Word details"));
+    await settle();
+    expect(word()).not.toHaveAttribute("aria-live");
+    // On its way down the text is live again, so the next word is said.
+    await user.click(button("Show less"));
+    expect(card()).toHaveAttribute("data-moving");
+    expect(word()).toHaveAttribute("aria-live", "polite");
+    // Sent up again before it came to rest.
+    act(() => button("Word details").click());
+    expect(word()).not.toHaveAttribute("aria-live");
     await settle();
     expect(word()).not.toHaveAttribute("aria-live");
   });
