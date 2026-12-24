@@ -114,6 +114,125 @@ for (const width of [1024, 1280, 1440]) {
   });
 }
 
+/** The sizes and edges of what stands in the text: as they are, and with the page's look taken off. */
+async function withAndWithoutLook(page: Page, selectors: string[]) {
+  const measure = () =>
+    page.evaluate(
+      (all) =>
+        all.map((selector) => {
+          const el = document.querySelector(selector)!;
+          const s = getComputedStyle(el);
+          const b = el.getBoundingClientRect();
+          return [b.width, b.height, s.borderTopWidth, s.borderTopColor, s.fontSize, s.paddingLeft];
+        }),
+      selectors,
+    );
+  await expect(page.locator(selectors[0]!).first()).toBeAttached();
+  const now = await measure();
+  await page.evaluate(() =>
+    document.querySelectorAll("[data-look]").forEach((el) => el.removeAttribute("data-look")),
+  );
+  return { now, without: await measure() };
+}
+
+for (const [where, use] of [
+  ["on a phone", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }],
+  ["on a computer", { viewport: { width: 1440, height: 900 } }],
+] as const) {
+  test.describe(`the reader's look stays out of the text, ${where}`, () => {
+    test.use(use);
+
+    for (const pages of ["turn", "scroll"]) {
+      test(`the row of Side by side, ${pages}`, async ({ page }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await page.goto("/?demo");
+        await page.goto("/read/t-regen");
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        const controls = page.getByRole("button", { name: "Reading controls" });
+        const tab = page.getByRole("tab", { name: "Side by side" });
+        if (where === "on a phone") {
+          const mode = page.getByRole("button", { name: /^Reading mode/ });
+          if (!(await mode.isVisible())) await controls.click();
+          await mode.click();
+          await page.getByRole("radio", { name: /^Side/ }).click();
+        } else await tab.click();
+        await expect(page.locator(".k-sbs-row")).toHaveCount(4);
+        const sizes = await withAndWithoutLook(page, [".k-sbs-row .play-btn", ".k-sbs-row"]);
+        expect(sizes.now).toEqual(sizes.without);
+      });
+
+      test(`the box of the last page, ${pages}`, async ({ page }) => {
+        await page.addInitScript(
+          (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: p })),
+          pages,
+        );
+        await page.goto("/?demo");
+        await page.goto("/read/t-regen");
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        // Two tapped words: the end of the text offers to practice them.
+        for (const i of [1, 4]) {
+          await page.waitForTimeout(600);
+          await page.locator(".k-reader .k-tok").nth(i).click();
+          await page.waitForTimeout(400);
+          await page.keyboard.press("Escape");
+        }
+        const sizes = await withAndWithoutLook(page, [
+          ".page-end",
+          ".page-end .k-btn",
+          ...(pages === "scroll" ? [".scroll-end .k-btn"] : []),
+        ]);
+        expect(sizes.now).toEqual(sizes.without);
+      });
+    }
+  });
+}
+
+for (const [where, use] of [
+  ["a phone", { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }],
+  ["a computer", { viewport: { width: 1440, height: 900 } }],
+] as const) {
+  test.describe(`the end of a text on ${where}`, () => {
+    test.use(use);
+
+    test("the number at Still to sort stands under the others, with a target of 44px", async ({
+      page,
+    }) => {
+      await page.addInitScript(() =>
+        localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+      );
+      await page.goto("/?demo");
+      await page.goto("/read/t-regen");
+      await page.getByRole("button", { name: "Finish" }).click();
+      const link = page.locator(".text-done-learn a");
+      await link.scrollIntoViewIfNeeded();
+      const ends = await page.locator(".text-done-rows .k-row-end").evaluateAll((all) =>
+        all.map((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.querySelector("a") ?? el);
+          return range.getBoundingClientRect().right;
+        }),
+      );
+      expect(ends).toHaveLength(3);
+      for (const end of ends) expect(Math.abs(end - ends[0]!)).toBeLessThan(0.5);
+      // A press 21px from the middle of the number, to every side, is a press on the link.
+      const hit = await link.evaluate((a) => {
+        const b = a.getBoundingClientRect();
+        const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+        return [
+          [-21, 0],
+          [21, 0],
+          [0, -21],
+          [0, 21],
+        ].map(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === a);
+      });
+      expect(hit).toEqual([true, true, true, true]);
+    });
+  });
+}
+
 test("side by side follows the window as it is resized, with the word panel open", async ({
   page,
 }) => {

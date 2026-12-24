@@ -106,15 +106,19 @@ export function scrollToWord(text: string): void {
   fireEvent.scroll(flowScroller());
 }
 
+/** The book measures its words again, as after a change of its width. */
+export const cutAgain = () => document.querySelector(".book-flow")!.append("");
+
 /** Book's fake: the words on one screen. */
 const BOOK_WORDS = 4;
 
 /**
  * For tests only. Book on a phone 412 px wide, with BOOK_WORDS words (by token index) on each
- * screen, so a turn moves the first word on the screen. A screen starts at token `start`.
+ * screen, so a turn moves the first word on the screen. A screen starts at token `start`; `words`
+ * is another number of words on a screen, as in a wider or a narrower page.
  */
-export function fakeBookLayout(start = 0): () => void {
-  const shift = (BOOK_WORDS - (start % BOOK_WORDS)) % BOOK_WORDS;
+export function fakeBookLayout(start = 0, words = BOOK_WORDS): () => void {
+  const shift = (words - (start % words)) % words;
   const rect = Element.prototype.getBoundingClientRect;
   const width = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
   Object.defineProperty(Element.prototype, "clientWidth", {
@@ -133,14 +137,14 @@ export function fakeBookLayout(start = 0): () => void {
     const last = () =>
       Math.max(...[...flow.querySelectorAll<HTMLElement>("[data-i]")].map((e) => +e.dataset["i"]!));
     // A grammar mark is at its sentence's first word. Anything else without an index is the end.
-    const words = () => [...flow.querySelectorAll<HTMLElement>("[data-i]")];
+    const all = () => [...flow.querySelectorAll<HTMLElement>("[data-i]")];
     const at = this.classList.contains("k-gmark")
-      ? words().find((w) => this.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)
+      ? all().find((w) => this.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING)
       : this;
     // An open blank has its index in data-blank.
     const index = at?.dataset["i"] ?? at?.dataset["blank"];
     const i = index !== undefined ? Number(index) : last();
-    const left = Math.floor((i + shift) / BOOK_WORDS) * step;
+    const left = Math.floor((i + shift) / words) * step;
     return { ...box(0, LINE), left, right: left + 10, x: left, width: 10 } as DOMRect;
   };
   return () => {

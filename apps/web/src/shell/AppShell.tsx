@@ -19,9 +19,16 @@ import {
   GraduationCap,
   Lighthouse,
   Plus,
-  X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -35,6 +42,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
@@ -46,7 +54,6 @@ import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
 import { useFinishWords } from "./useFinishWords.js";
 import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.js";
-import { useBottomSheet } from "./useBottomSheet.js";
 import { Tour } from "./Tour.js";
 import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
@@ -141,13 +148,6 @@ export function AppShell() {
   // Resizable panels on a computer: widths kept per device.
   const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 232, 180, 360);
   const inspectorSize = usePanelWidth("vuurtoren.inspector-w", 340, 300, 640);
-  // The full entry has its own width: about 0.7 of the old fixed one, draggable too.
-  const inspectorWideSize = usePanelWidth(
-    "vuurtoren.inspector-wide-w",
-    typeof window === "undefined" ? 620 : Math.round(Math.min(window.innerWidth * 0.44, 690)),
-    480,
-    1400,
-  );
   // usePanelWidth returns a new object at each render; the memo'd sidebar needs a stable one.
   const {
     width: sidebarW,
@@ -167,14 +167,14 @@ export function AppShell() {
     [sidebarW, sidebarSet, sidebarReset, sidebarMin, sidebarMax],
   );
   const [resizing, setResizing] = useState(false);
-  /** A word's full entry widens the panel; closing the panel ends it. */
-  const [inspectorWide, setInspectorWide] = useState(false);
+  /** The reader's Contents stands open as a column. */
+  const [contentsColumn, setContentsColumn] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
-  // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
+  // Closed until a word is chosen: it then slides in. On a phone it stays away: the card is a sheet.
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
@@ -254,6 +254,22 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const showInspector = inspectorAvailable && inspectorOpen;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const room = useRoom(bodyRef, contentsColumn || showInspector);
+  const bothFit = roomForBoth(room.page);
+  const columnsWith = (card: boolean) =>
+    readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
+  const contentsWidth = columnsWith(showInspector).contents;
+  // The card's own width also while it slides out.
+  const { card: cardWidth, cardMax } = columnsWith(true);
+  const cardSize = {
+    ...inspectorSize,
+    width: cardWidth,
+    max: Math.min(inspectorSize.max, cardMax),
+    set: (w: number) => inspectorSize.set(Math.min(w, cardMax)),
+  };
+
   const shell = useMemo<ShellState>(
     () => ({
       setHeader,
@@ -267,8 +283,9 @@ export function AppShell() {
       setInspectorAvailable,
       inspectorOpen,
       setInspectorOpen,
-      inspectorWide: inspectorWide && inspectorOpen,
-      setInspectorWide,
+      contentsWidth,
+      setContentsColumn,
+      bothFit,
     }),
     [
       holdMenusOff,
@@ -278,7 +295,8 @@ export function AppShell() {
       toggleSidebar,
       inspectorEl,
       inspectorOpen,
-      inspectorWide,
+      contentsWidth,
+      bothFit,
     ],
   );
 
@@ -286,13 +304,9 @@ export function AppShell() {
     header?.title ??
     PAGE_TITLES[pathname] ??
     (pathname.startsWith("/courses/") ? "Courses" : "Vuurtoren");
-  const showInspector = inspectorAvailable && inspectorOpen;
-  // Only while the panel is open: closed, the next word opens at the normal width.
-  const wideNow = inspectorWide && showInspector;
-  const sheetRef = useRef<HTMLElement>(null);
-  const closeSheet = useCallback(() => setInspectorOpen(false), []);
-  const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
-  useBackClose(showInspector, closeSheet);
+  const closeCard = useCallback(() => setInspectorOpen(false), []);
+  // The reader has the card in its own order (useReaderLayers.ts).
+  useBackClose(showInspector && !inReader, closeCard);
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
   const headingHidden = pageTitleInView && !header?.always;
 
@@ -435,9 +449,8 @@ export function AppShell() {
               style={
                 {
                   "--sidebar-w": `${sidebarSize.width}px`,
-                  "--inspector-w": wideNow
-                    ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
-                    : `${inspectorSize.width}px`,
+                  "--inspector-w": `${cardWidth}px`,
+                  "--contents-w": `${contentsWidth || 330}px`,
                 } as CSSProperties
               }
             >
@@ -580,54 +593,25 @@ export function AppShell() {
                     </div>
                   </header>
                 )}
-                <div className="main-body">
+                <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                     <Outlet />
                   </main>
-                  {/* Over the content, not beside it: closed it takes no space, open it slides in and
-                the reader column moves aside (transform only, no reflow). */}
+                  {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside
-                    ref={sheetRef}
                     className="inspector-panel"
                     aria-label="Inspector"
                     hidden={!inspectorAvailable}
                     inert={!showInspector}
-                    data-sheet={sheet.size}
                   >
-                    {showInspector ? (
+                    {showInspector && cardMax > 0 ? (
                       <ResizeHandle
-                        size={wideNow ? inspectorWideSize : inspectorSize}
+                        size={cardSize}
                         grows="left"
-                        label={wideNow ? "Full entry width" : "Word panel width"}
+                        label="Word panel width"
                         onResizing={setResizing}
                       />
                     ) : null}
-                    {/* Phones and tablets: the grab handle of the bottom sheet (also a button). */}
-                    <button
-                      type="button"
-                      className="sheet-grip"
-                      aria-label={
-                        sheet.size === "peek"
-                          ? "Show all of the word panel"
-                          : "Show less of the word panel"
-                      }
-                      aria-expanded={sheet.size === "full"}
-                      onClick={sheet.toggle}
-                    >
-                      <span className="sheet-grip-bar" aria-hidden />
-                    </button>
-                    <div className="inspector-head">
-                      <span className="k-overline">Word</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon
-                        aria-label="Close the word panel (Esc)"
-                        onClick={() => setInspectorOpen(false)}
-                      >
-                        <X size={16} />
-                      </Button>
-                    </div>
                     <div className="inspector-scroll">
                       <div className="inspector-body" ref={setInspectorEl} />
                     </div>
@@ -651,6 +635,25 @@ export function AppShell() {
       </NativeModeKnownContext.Provider>
     </NativeModeContext.Provider>
   );
+}
+
+/** The window's width and the room beside the sidebar, followed while `on`. */
+function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
+  const [room, setRoom] = useState({ window: 0, page: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const look = () => {
+      const now = { window: window.innerWidth, page: el.clientWidth };
+      setRoom((was) => (was.window === now.window && was.page === now.page ? was : now));
+    };
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, on]);
+  return room;
 }
 
 /**

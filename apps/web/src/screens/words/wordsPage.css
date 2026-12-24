@@ -51,12 +51,6 @@
 .wp-waiting {
   margin: 12px 0 0;
 }
-.wp-h {
-  margin: 24px 0 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
 .wp-lone {
   max-width: 40ch;
   margin: 0 0 16px;

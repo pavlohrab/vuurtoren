@@ -35,8 +35,10 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
     }
     // Not when the choice already gave the focus a place, such as a dialog.
     const at = document.activeElement;
-    if (!at || at === document.body || nav.contains(at))
+    if (!at || at === document.body || nav.contains(at)) {
+      // A new page chosen takes it from here to its title (PageHead).
       nav.querySelector<HTMLElement>(".side-collapse")?.focus();
+    }
     let here = true;
     const fades = (nav.getAnimations?.({ subtree: true }) ?? []).filter(
       (a) => (a as CSSTransition).transitionProperty === "opacity",

@@ -12,6 +12,7 @@ import { useWordColors } from "./reader/useWordColors.js";
 import { useReaderSettings } from "./reader/useReaderSettings.js";
 import { useFocusMode, useFullScreen } from "./reader/useFocusMode.js";
 import { useReaderBookmarks } from "./reader/useReaderBookmarks.js";
+import { type ScreenWords, screenWords as wordsOnScreen } from "./reader/screenWords.js";
 import { useFocusAfterJump, useReaderContents } from "./reader/useReaderContents.js";
 import { useReaderEnglish } from "./reader/useReaderEnglish.js";
 import {
@@ -24,10 +25,16 @@ import { useReaderSearch } from "./reader/useReaderSearch.js";
 import { useReaderSelection } from "./reader/useReaderSelection.js";
 import { useAboutText, useFactsForReport, useMinutesLeft } from "./reader/useTextFacts.js";
 import { useWordLift } from "./reader/useWordLift.js";
-import { type ReaderLayer, useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
+import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
+import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
 import { ReaderCard } from "./reader/ReaderCard.js";
-import { ReaderFinish } from "./reader/ReaderEnd.js";
+import {
+  offersPractice,
+  ReaderFinish,
+  useCountedAtOpen,
+  useBookFocus,
+} from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
 import { ReaderBottom } from "./reader/ReaderBottom.js";
@@ -37,7 +44,7 @@ import { ReaderStates } from "./reader/ReaderStates.js";
 import { ReaderText } from "./reader/ReaderText.js";
 import { MarginMarks } from "./reader/annotations/MarginMarks.js";
 import { headingMap, textDifficulty } from "@app/core";
-import { useToast } from "@app/ui";
+import { knownPercent, useToast } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { type MenuView, ShortcutsDialog } from "./reader/ReaderMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
@@ -54,25 +61,17 @@ import { useReaderAudio } from "../audio/ReaderAudio.js";
 import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { useReadingSession } from "./readingSession.js";
+import { useReaderColumns } from "./reader/useReaderColumns.js";
 import { usePlaceSave } from "./reader/usePlaceSave.js";
 import { ReaderLeave, rememberReader, takeReaderReturn } from "./reader/readerReturn.js";
 import { pageNeedsHelp } from "./reader/pageNeedsHelp.js";
 import { useSoundUnlock } from "../practice/feel.js";
-import { useBackClose } from "../shell/backStack.js";
 import { usePhoneWindow } from "../shell/revealAboveSheet.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
 import { useGoUp } from "../shell/UpLink.js";
 
 const HARD_SEEN = "vuurtoren-hard-seen:";
-
-/** Contents' column on a computer (reader.css, .contents-panel). */
-const CONTENTS_W = 330;
-/**
- * Contents and the word card both open leave the text this much room at least, or opening one
- * closes the other: a 480 px column and its margins (1440 px keeps both, 1024 px does not).
- */
-const ROOM_FOR_BOTH = 480 + 44;
 
 /**
  * Route component. Keying the page on the text id makes TanStack's reuse of the mounted
@@ -128,7 +127,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [selected, setSelected] = useState<number | null>(back?.selected ?? null);
   /** Words opened from the card, and its tab. */
   const card = useWordCard(back?.card);
-  const { stack, backWord, close: closeCard } = card;
+  const { stack, close: closeCard } = card;
   /** The restored word's sheet has not opened yet: closing logic must not clear it. */
   const restoring = useRef(back?.selected != null);
   /** The "this text is hard for you" note was closed for this text. */
@@ -139,7 +138,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Bumped when the plan is deliberately recomputed (new-word budget changed). */
   const [epoch, setEpoch] = useState(0);
   const grammarChoice = useGrammarChoice(back?.focusTopic);
-  const { focusTopic, setFocusTopic, openMark, setOpenMark, setHitIndex } = grammarChoice;
+  const { focusTopic, openMark, setOpenMark, setHitIndex } = grammarChoice;
 
   const data = reading.data;
   const plans = data?.plans;
@@ -213,10 +212,15 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [bookAt, setBookAt] = useState({ screen: 0, screens: 1 });
   /** The words on screen, from Book or Scroll. In Scroll null until the reader has scrolled. */
   const [at, setAt] = useState<FlowAnchor | null>(null);
+  // Kept while the tokens are the same: saving the place refetches the text, not its words.
+  const tokens = data?.tokens;
+  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   /** The same, also when the text opens and when its lines move. The place is never read from it. */
-  const [screenWords, setScreenWords] = useState<{ first: number; last: number } | null>(null);
-  const showWords = (a: FlowAnchor | null) =>
-    setScreenWords(a?.first == null || a.last == null ? null : { first: a.first, last: a.last });
+  const [screenWords, setScreenWords] = useState<ScreenWords | null>(null);
+  const showWords = (
+    a: FlowAnchor | null,
+    how?: { opened?: number | undefined; stays?: boolean },
+  ) => setScreenWords((was) => wordsOnScreen(was, a, charOfToken, how));
   /** How far the text is lifted so the tapped word shows above the word sheet. */
   const [lift, setLift] = useState(0);
   // Book and Scroll switched mid-text, or the text planned again: the flow opens on the same word.
@@ -236,11 +240,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
 
   const bookmarks = useReaderBookmarks({ textId, data, plans, current, book, at, flowStart });
   const { annotations, canBookmark, ribbonPlace, toggleBookmark } = bookmarks;
-  /** The characters on screen, from its first word to the end of its last. */
+  /** The characters on screen that can count as read: to the end of the last word. */
   const screenRange = useMemo(() => {
     const first = screenWords ? data?.tokens[screenWords.first] : undefined;
     const last = screenWords ? data?.tokens[screenWords.last] : undefined;
-    return first && last ? { start: first.start, end: last.end } : null;
+    if (!screenWords || !first || !last) return null;
+    return { start: Math.max(first.start, screenWords.from), end: last.end };
   }, [screenWords, data?.tokens]);
   // The session calls these only from events and effects, so they may use what is defined below.
   const session = useReadingSession({
@@ -261,6 +266,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onPass,
   });
   const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
+  const today = useCountedAtOpen();
   const colors = useWordColors(plan, setFrozen, session.replan);
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
@@ -274,8 +280,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     () => (plan ? textDifficulty(plans ?? [plan]) : { coverage: 0 }),
     [plans, plan],
   );
-  const minutes = useMinutesLeft(textId, data, session);
   const flowChar = at?.char ?? flowStart?.char;
+  const [again, setAgain] = useState(false);
+  const minutes = useMinutesLeft(textId, data, session, again ? flowChar : undefined);
   /** Scroll, at the end of the text: the lift that could not become scroll. It stays meanwhile. */
   const liftRest = useRef(0);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -288,6 +295,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     plan,
     pageRef,
   });
+  useBookFocus(pageRef, again && book && !complete);
   // The "…" menu (and its grammar view), the shortcuts list and Simplify this part.
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>("menu");
@@ -295,7 +303,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const [detailsOpen, setDetailsOpen] = useState(false);
   const simplify = useSimplify();
   const chipPicker = useRef(false);
-  useBackClose(simplify.open, simplify.close);
   const { barRef } = barRefs;
   const exitsRef = useFullScreen({ readingFocus, setReadingFocus, flow, barRef });
 
@@ -308,37 +315,6 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const stepRef = useRef<(dir: 1 | -1) => void>(() => {});
   /** The / key: the search field, in Contents (set below). */
   const searchKeyRef = useRef<() => void>(() => {});
-  // Esc steps back one layer: the selected word, then the grammar shown, then focus mode.
-  const layers: ReaderLayer[] = [
-    { id: "simplify", open: simplify.open, close: simplify.close },
-    {
-      id: "grammar",
-      open: selected === null && focusTopic !== null,
-      close: () => {
-        setFocusTopic(null);
-        setHitIndex(null);
-      },
-    },
-    { id: "focus", open: selected === null && readingFocus, close: () => setReadingFocus(false) },
-    {
-      id: "card",
-      // Always open: Esc comes here when no layer above took it.
-      open: true,
-      // A word opened from the card: back one word first. Then the card closes.
-      close: () => (stack.length > 0 ? backWord() : setInspectorOpen(false)),
-    },
-  ];
-  useReaderKeys({
-    layers,
-    onSize: (d) => setPrefs({ size: d === 0 ? 2 : prefs.size + d }),
-    onFocusMode: () => setReadingFocus((v) => !v),
-    // The ribbon's tap: only while the text is open, not on the finish screen.
-    onBookmark: flow && !complete ? toggleBookmark : () => {},
-    onShortcuts: () => setShortcutsOpen(true),
-    onSearch: () => searchKeyRef.current(),
-    onStep: (dir) => stepRef.current(dir),
-  });
-
   const heldRef = useRef(false);
   const closeWord = useStableHandler((why: "close" | "hold") => {
     heldRef.current = why === "hold" && inspectorOpen;
@@ -419,23 +395,14 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   useWordLift({ flow, book, selected, inspectorOpen, setLift, liftRestRef: liftRest });
 
   // Contents: a column on the left on a computer, a sheet on a phone.
-  const [contentsOpen, setContentsOpen] = useState(false);
-  /** The room the text would have beside Contents and the word card, on a computer. */
-  const roomForBoth = () => {
-    const page = pageRef.current?.clientWidth ?? 0;
-    const shell = document.querySelector(".shell");
-    const card = shell ? parseFloat(getComputedStyle(shell).getPropertyValue("--inspector-w")) : 0;
-    // The page's width holds Contents' column as padding when it is open, and is already
-    // narrowed by the card when that is open.
-    return page - CONTENTS_W - (inspectorOpen ? 0 : card || 0);
-  };
+  const showContents = flow && !complete;
+  const columns = useReaderColumns(showContents);
+  const { contentsOpen, setContentsOpen } = columns;
   // Stable for the memo'd Reader: a tap draws the text once, not again per lookup.
   const onTokenClick = useStableHandler((i: number) => {
     setSelected(i);
     card.restart();
-    // A narrow computer has no room for Contents beside the card: the column goes.
-    if (contentsOpen && !inspectorOpen && roomForBoth() < ROOM_FOR_BOTH) setContentsOpen(false);
-    setInspectorOpen(true);
+    columns.openCard();
     // The tour opening a word's card is not the learner looking it up.
     if (isTourTap()) return;
     // In the flow the tap may be on another segment: the word is looked up and filed there.
@@ -461,18 +428,21 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const volumeOn = flow && !!plan && prefs.volumeKeys && !complete;
   useReaderStep({ stepRef, book, bookRef, scrollRef, volumeOn });
 
-  // Kept while the tokens are the same: saving the place refetches the text, not its words.
-  const tokens = data?.tokens;
-  const charOfToken = useCallback((i: number) => tokens?.[i]?.start, [tokens]);
   const onFlowOpen = (a: FlowAnchor) => {
     onOpen(a);
-    showWords(a);
+    showWords(a, { opened: flowStart?.char });
   };
   const onBookScreen = ({ screen, screens, anchor }: BookScreen) => {
     // A jump that left the same word first did not move the place: nothing to wait for.
     if (anchor?.char === at?.char) session.setJumping(false);
-    // The screen a jump landed on; leaving it, the place is the screen's first word again.
-    setJumpedTo((j) => (j && (j.screen === null || j.screen === screen) ? { ...j, screen } : null));
+    // The page a jump landed on, also when it is cut again (the word kept on it is the same, or it
+    // is the same screen). After a turn the place is the screen's first word again.
+    const same = screen === bookAt.screen && screens === bookAt.screens;
+    setJumpedTo((j) =>
+      j && anchor && (j.at === null || j.at === anchor.char || same)
+        ? { ...j, at: anchor.char }
+        : null,
+    );
     if (screen !== bookAt.screen) {
       setLift(0);
       // A page turn puts the controls away on a phone: the page is the screen.
@@ -488,7 +458,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // A jump that left the same word at the top did not move the place: nothing to wait for.
     if (a.char === at?.char) session.setJumping(false);
     setAt(a);
-    showWords(a);
+    showWords(a, { stays: byLift });
     // The same word again (a small scroll): the place did not move.
     if (a.char === at?.char) return;
     // Scrolling on puts the controls away on a phone, as a page turn does.
@@ -498,11 +468,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   /** Where the focus goes as Contents opens: the row where the reader is, or the search field. */
   const [contentsAt, setContentsAt] = useState<"row" | "search">("row");
   const toggleContents = (at: "row" | "search" = "row") => {
-    // On a phone the sheet takes the word sheet's place; on a narrow computer the column does.
-    if (!contentsOpen && inspectorOpen && (phoneWide() || roomForBoth() < ROOM_FOR_BOTH))
-      setInspectorOpen(false);
     setContentsAt(at);
-    setContentsOpen((v) => !v);
+    columns.toggleContents();
   };
   /**
    * A phone jump that moved the text: closing gave the focus to the Contents button; if the bars
@@ -578,6 +545,28 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     // The sheet covers the words to select; the panel beside the text does not.
     onHold: () => (inPanel ? undefined : closeWord("hold")),
   });
+  const layers = useReaderLayers({
+    shown: flow && !complete,
+    simplify,
+    selection,
+    columns,
+    card,
+    cardOpen: inspectorOpen,
+    onCloseCard: () => closeWord("close"),
+    topic: focusTopic !== null,
+    onCloseTopic: () => grammar.chooseFocus(null),
+    focus: { readingFocus, setReadingFocus },
+  });
+  useReaderKeys({
+    layers,
+    onSize: (d) => setPrefs({ size: d === 0 ? 2 : prefs.size + d }),
+    onFocusMode: () => setReadingFocus((v) => !v),
+    // The ribbon's tap: only while the text is open, not on the finish screen.
+    onBookmark: flow && !complete ? toggleBookmark : () => {},
+    onShortcuts: () => setShortcutsOpen(true),
+    onSearch: () => searchKeyRef.current(),
+    onStep: (dir) => stepRef.current(dir),
+  });
   if (!data || !plan || data.analysisPending)
     return (
       <ReaderStates
@@ -600,8 +589,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     writeLocal(`${HARD_SEEN}${textId}`, "1");
     setHardSeen(true);
   };
-  // The whole text's coverage, the same number as on Read.
-  const known = Math.round(difficulty.coverage * 100);
+  // The whole text's coverage, the same number as at its end.
+  const known = knownPercent(difficulty.coverage);
   const knownTitle = `${known}% of this text known`;
 
   if (complete) {
@@ -610,8 +599,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         textId={textId}
         text={data.text}
         book={book}
+        known={known}
+        pageTaps={session.pageTaps}
+        {...today}
         onReadAgain={() => {
           setComplete(false);
+          setAgain(true);
           // From the first word: not where this visit opened, nor where it ended.
           setAt(null);
           setStartPlace(null);
@@ -664,7 +657,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     />
   );
 
-  const showContents = flow && !complete;
+  // Not over the button on Book's last page. Scroll has room under its own (scroll.css).
+  const notesFit =
+    book && bookAt.screen === bookAt.screens - 1 ? !offersPractice(session.pageTaps) : true;
   const ribbon = canBookmark
     ? {
         marked: bookmarks.bookmarksHere.length > 0,
@@ -742,6 +737,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
       <div
         ref={pageRef}
         className="reader-page"
+        data-look="0.5"
         style={prefsStyle(prefs)}
         {...(prefs.theme !== "app" ? { "data-reading-theme": prefs.theme } : {})}
         {...(readingFocus ? { "data-focus": "" } : {})}
@@ -770,7 +766,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             // Contents' column keeps the spread a spread (its pages narrower).
-            aside={showContents && contentsOpen && !phoneWide() ? CONTENTS_W : 0}
+            aside={columns.aside}
             handle={bookRef}
           >
             {pageBody}
@@ -782,7 +778,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
             charOf={charOfToken}
             onOpen={onFlowOpen}
             onAnchor={onScrollAnchor}
-            onReflow={showWords}
+            onReflow={(a) => showWords(a, { stays: true })}
             onMiddle={toggleBars}
             lift={inspectorOpen ? lift : 0}
             onLift={(rest) => {
@@ -840,11 +836,12 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         />
         <ReaderBottom
           help={
-            (book || flowStart) && hardOffered && mode !== "gloss" && !hardSeen
+            notesFit && (book || flowStart) && hardOffered && mode !== "gloss" && !hardSeen
               ? { onMode: setMode, onClose: closeHard }
               : null
           }
           cloze={
+            notesFit &&
             (book || flowStart) &&
             mode === "cloze" &&
             !clozeSeen &&

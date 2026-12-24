@@ -20,8 +20,7 @@
   display: none;
 }
 @media (min-width: 900px) {
-  .sidebar,
-  .inspector-panel {
+  .sidebar {
     position: relative;
   }
   .panel-resize {
@@ -33,11 +32,6 @@
     width: 7px;
     cursor: col-resize;
     touch-action: none;
-  }
-  /* Not a content column: the panel's "> * { min-width }" rule must not widen it over the card
-     (it did, and caught every click in the word panel). */
-  .inspector-panel > .panel-resize {
-    min-width: 0;
   }
   /* Just inside the edge: both panels clip what sticks out. */
   .panel-resize--end {
@@ -349,6 +343,7 @@
      scroll area instead of stretching the document. */
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
 }
@@ -412,128 +407,82 @@
   padding: 48px 24px 96px;
 }
 
-/* Content plus the word panel over its right edge. */
+/* The content and beside it the word panel. */
 .main-body {
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
-/* Closed by default and takes no space; slides in when a word is chosen. */
+/* The word card on a computer (isComputer.ts): a column of the layout, not a layer over the text.
+   The content takes what the sidebar and the panel leave, and the reader, side by side included,
+   reflows into it. Closed, the column has no width; it widens when a word is chosen. On a phone it
+   is hidden, and the card is a sheet of its own (WordCardSheet). */
 .inspector-panel {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  width: var(--inspector-w);
+  position: relative;
+  flex: none;
+  width: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border-left: 1px solid var(--hairline);
+  border-left: 0 solid var(--hairline);
   overflow: hidden;
   visibility: hidden;
-  transform: translateX(100%);
   transition:
-    transform var(--dur-slow) var(--ease-in-out),
+    width var(--dur-slow) var(--ease-in-out),
     visibility 0s linear var(--dur-slow);
 }
 .shell[data-inspector="open"] .inspector-panel {
   visibility: visible;
-  transform: none;
-  transition: transform var(--dur-slow) var(--ease-out);
+  width: var(--inspector-w);
+  border-left-width: 1px;
+  transition: width var(--dur-slow) var(--ease-out);
 }
-/* From 900px the word panel is a column of the layout, not a layer over the text: the content
-   (min-width 0) takes what the sidebar and the panel leave, and the reader, side by side
-   included, reflows into it. Closed, the column has no width; it widens when a word is chosen.
-   Below 900px it is the bottom sheet further down. */
-@media (min-width: 900px) {
-  .main-body {
-    flex-direction: row;
-  }
-  .content {
-    min-width: 0;
-  }
-  .inspector-panel {
-    position: relative;
-    inset: auto;
-    z-index: auto;
-    flex: none;
-    width: 0;
-    border-left-width: 0;
-    transform: none;
-    transition:
-      width var(--dur-slow) var(--ease-in-out),
-      visibility 0s linear var(--dur-slow);
-  }
-  .shell[data-inspector="open"] .inspector-panel {
-    width: var(--inspector-w);
-    border-left-width: 1px;
-    transform: none;
-    transition: width var(--dur-slow) var(--ease-out);
-  }
-  /* The panel's insides keep their width while the column opens and closes. */
-  .inspector-panel > * {
-    min-width: calc(var(--inspector-w) - 1px);
-  }
-  /* In the book the width would reflow both pages on every frame of the slide, so the panel
-     snaps and its insides fade in instead. */
-  :root[data-book] .inspector-panel,
-  :root[data-book] .shell[data-inspector="open"] .inspector-panel {
-    transition: none;
-  }
-  :root[data-book] .inspector-panel > * {
-    opacity: 0;
-    transition: opacity var(--dur) var(--ease-out);
-  }
-  :root[data-book] .shell[data-inspector="open"] .inspector-panel > * {
-    opacity: 1;
-  }
+/* The panel's insides keep their width while the column opens and closes. */
+.inspector-panel > * {
+  min-width: calc(var(--inspector-w) - 1px);
+}
+/* Not a content column: the rule above must not widen the strip over the card (it did, and caught
+   every click in the word panel). */
+.inspector-panel > .panel-resize {
+  min-width: 0;
+}
+/* In the book the width would reflow both pages on every frame of the slide, so the panel snaps
+   and its insides fade in instead. */
+:root[data-book] .inspector-panel,
+:root[data-book] .shell[data-inspector="open"] .inspector-panel {
+  transition: none;
+}
+:root[data-book] .inspector-panel > * {
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+:root[data-book] .shell[data-inspector="open"] .inspector-panel > * {
+  opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   .inspector-panel,
-  .shell[data-inspector="open"] .inspector-panel,
-  .reader-page {
+  .shell[data-inspector="open"] .inspector-panel {
     transition: none;
   }
-}
-.inspector-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--hairline);
 }
 .inspector-panel[hidden] {
   display: none;
 }
-.inspector-head {
-  flex: none;
-}
+/* The card has its own ×, its own scroll and its foot at the bottom. */
 .inspector-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-.inspector-body {
-  padding: 16px;
-  min-width: 0;
-}
-/* The new word card in the panel has its own ×, its own scroll and its foot at the bottom. */
-.inspector-panel:has(.k-wc) .inspector-head {
-  display: none;
-}
-.inspector-panel:has(.k-wc) .inspector-scroll {
   overflow: hidden;
   background: var(--bg);
 }
-.inspector-body:has(> .k-wc) {
+.inspector-body {
   box-sizing: border-box;
   height: 100%;
+  padding: 16px;
+  min-width: 0;
 }
 /* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
    reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
@@ -544,11 +493,6 @@
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practice-card) {
   padding-bottom: min(401px, 50dvh);
 }
-/* The bottom sheet's grab handle: only where the panel is a sheet (below 900px). */
-.sheet-grip {
-  display: none;
-}
-
 /* No menus: a lesson and Review have the page alone. */
 .shell[data-menus="off"],
 .shell[data-menus="off"][data-sidebar="collapsed"] {
@@ -694,114 +638,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   }
 }
 
-/* Below 900px the inspector becomes a bottom sheet, for the reader's old card and Words. */
 @media (max-width: 899px) {
-  /* A bottom sheet: it opens at a peek (--sheet-peek, revealAboveSheet.ts), a drag up shows
-     everything, a drag down closes it (useBottomSheet.ts). Transform only, with a spring. */
-  .inspector-panel {
-    --sheet-h: min(88dvh, calc(100dvh - var(--safe-top) - var(--s-5)));
-    /* Measured from the peek's content plus --safe-bottom (useBottomSheet.ts); this is the
-       first frame's guess. */
-    --sheet-peek: 30dvh;
-    --sheet-rest: calc(var(--sheet-h) - min(var(--sheet-h), var(--sheet-peek)));
-    position: fixed;
-    inset: auto 0 0 0;
-    width: 100%;
-    max-width: 100vw;
-    height: var(--sheet-h);
-    transform: translateY(100%);
-    /* It closes in --dur from where it is: a drag let go mid-way goes on down, it never comes
-       back first (useBottomSheet.ts). */
-    transition:
-      transform var(--dur) var(--ease-out),
-      visibility 0s linear var(--dur);
-    border-left: 0;
-    border-top: 1px solid var(--hairline);
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    box-shadow: var(--shadow-pop);
-    z-index: 40;
-    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
-  }
-  .shell[data-inspector="open"] .inspector-panel {
-    transform: translateY(calc(var(--sheet-rest) + var(--sheet-drag, 0px)));
-    transition: transform var(--spring-sheet-d) var(--spring-sheet);
-  }
-  /* The surface goes on below the sheet, so the spring never shows a gap under it. */
-  .inspector-panel::after {
-    content: "";
-    position: absolute;
-    inset: 100% 0 auto;
-    height: var(--s-7);
-    background: var(--surface);
-  }
-  .shell[data-inspector="open"] .inspector-panel[data-sheet="full"] {
-    transform: translateY(max(0px, var(--sheet-drag, 0px)));
-  }
-  .shell[data-inspector="open"] .inspector-panel[data-dragging] {
-    transition: none;
-  }
-  /* The first card of a visit waits below the screen while its word loads, so it rises once
-     (useBottomSheet.ts). */
-  .shell[data-inspector="open"] .inspector-panel[data-sheet-wait] {
-    transform: translateY(100%);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shell[data-inspector="open"] .inspector-panel {
-      transition: none;
-    }
-  }
-  /* At the peek the details wait below the fold: a drag up shows them. */
-  .inspector-panel[data-sheet="peek"] .inspector-scroll {
-    overflow: hidden;
-  }
-  /* At the peek nothing scrolls, so a finger moving up anywhere on the sheet is the drag: the
-     browser must not take it as a page scroll (it would cancel the drag on a touch screen). */
-  .inspector-panel[data-sheet="peek"] {
-    touch-action: none;
-  }
-  /* "In your words" is a detail: the peek keeps its height, the pulled-up card shows it. */
-  .inspector-panel[data-sheet="peek"] .k-card-yours {
-    display: none;
-  }
-  .sheet-grip {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 100%;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: grab;
-    touch-action: none;
-  }
-  .sheet-grip-bar {
-    width: 36px;
-    height: 4px;
-    border-radius: 999px;
-    background: var(--line-strong);
-  }
-  /* The close button sits in the sheet's corner; the "Word" label would cost the peek a row. */
-  .inspector-head {
-    position: absolute;
-    top: 20px;
-    right: calc(var(--safe-right) + var(--s-2));
-    z-index: 1;
-    padding: 0;
-    border-bottom: 0;
-    touch-action: none;
-  }
-  /* At the peek the details fade out of the strip above the gesture line; they fade in as the
-     sheet rises. */
-  .inspector-panel[data-sheet="peek"]:not([data-dragging]) .inspector-body > :not(.k-inspector) {
-    opacity: 0;
-  }
-  .inspector-head .k-overline {
-    display: none;
-  }
-  .inspector-panel .inspector-body {
-    padding-top: 4px;
-  }
   .topbar {
     gap: 8px;
     padding: 0 8px;
@@ -821,77 +658,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     padding: 4px 8px;
     font-size: 12px;
   }
-  .shell[data-inspector="open"] .reader-page {
-    transform: none;
-  }
   .page {
     padding: 28px 16px 48px;
-  }
-  /* Keep the end of the reader page clear of the open bottom sheet. */
-  .shell[data-inspector="open"] .content {
-    padding-bottom: 36dvh;
-  }
-}
-/* The new word card is in the panel only on a computer (isComputer.ts), and there the panel is a
-   column under 900px too: these take the sheet's rules above back. */
-@media (min-width: 700px) and (max-width: 899px) {
-  .main-body:has(.inspector-panel .k-wc) {
-    flex-direction: row;
-  }
-  .main-body:has(.inspector-panel .k-wc) .content {
-    min-width: 0;
-  }
-  .shell[data-inspector="open"] .main-body:has(.inspector-panel .k-wc) .content {
-    padding-bottom: 0;
-  }
-  .shell .inspector-panel:has(.k-wc) {
-    position: relative;
-    inset: auto;
-    z-index: auto;
-    flex: none;
-    width: 0;
-    height: auto;
-    padding: 0;
-    border-width: 0;
-    border-radius: 0;
-    box-shadow: none;
-    transform: none;
-    touch-action: auto;
-    transition:
-      width var(--dur-slow) var(--ease-in-out),
-      visibility 0s linear var(--dur-slow);
-  }
-  .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
-    width: var(--inspector-w);
-    border-left: 1px solid var(--hairline);
-    transform: none;
-    transition: width var(--dur-slow) var(--ease-out);
-  }
-  .inspector-panel:has(.k-wc)::after {
-    content: none;
-  }
-  .inspector-panel:has(.k-wc) > * {
-    min-width: calc(var(--inspector-w) - 1px);
-  }
-  .inspector-panel:has(.k-wc) .sheet-grip {
-    display: none;
-  }
-  .inspector-panel[data-sheet="peek"]:not([data-dragging])
-    .inspector-body
-    > .k-wc:not(.k-inspector) {
-    opacity: 1;
-  }
-  .inspector-panel:has(.k-wc) .inspector-body {
-    padding-top: 16px;
-  }
-  .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
-    right: var(--inspector-w);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shell .inspector-panel:has(.k-wc),
-    .shell[data-inspector="open"] .inspector-panel[data-sheet]:has(.k-wc) {
-      transition: none;
-    }
   }
 }
 /* A phone, upright or on its side (shell/isComputer.ts): a bottom tab bar replaces the icon rail.
@@ -1618,7 +1386,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   bottom: calc(max(var(--lesson-band, 0px), var(--safe-bottom)) + var(--s-2));
 }
 /* On a computer the word panel is a column of the page, so the frame leaves it its room. */
-@media (min-width: 900px) {
+@media (min-width: 700px) {
   .shell[data-inspector="open"] .k-lesson:has(.practice-card) {
     right: var(--inspector-w);
   }
@@ -2089,34 +1857,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   color: var(--ink-muted);
 }
 
-/* ---------- The end of a text or a session: flat, numbers between hairlines, one primary,
-   then the next steps as a hairline list (TextComplete, Practice summary) ---------- */
-.text-done {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: var(--s-6) 0 0;
-  animation: k-fade-in var(--dur-slow) var(--ease);
-}
-.text-done .k-overline {
-  margin: 8px 0 0;
-}
-.text-done-title {
-  margin: 0;
-  font-family: var(--font-reading);
-  font-size: 30px;
-  font-weight: 500;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-.text-done-lede {
-  margin: 0;
-  color: var(--ink-muted);
-}
-.text-done-stats,
+/* ---------- The end of a session: flat, numbers between hairlines (Practice summary) ---------- */
 .done-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2127,12 +1868,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   padding: 16px 0;
   border-block: 1px solid var(--hairline);
 }
-.text-done-stats dt,
 .done-stats dt {
   font-size: 13px;
   color: var(--ink-muted);
 }
-.text-done-stats dd,
 .done-stats dd {
   margin: 2px 0 0;
   font-family: var(--font-display);
@@ -2142,99 +1881,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 .done-stats-learn {
   color: var(--learn-ink);
-}
-.text-done-known {
-  color: var(--known-ink);
-}
-.text-done-learn {
-  color: var(--learn-ink);
-}
-/* The number opens the text's words, so it reads as a link and has a finger-sized target. The
-   negative margin keeps the 44 px box from moving the row. */
-.text-done-learn a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -12px -14px;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-}
-.text-done-learn a:focus-visible {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .text-done-learn a:hover {
-    color: var(--ink);
-  }
-}
-.text-done-home {
-  align-self: stretch;
-}
-.text-done-nextcard {
-  display: flex;
-  gap: var(--s-4);
-  width: 100%;
-  padding: var(--s-4);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
-}
-.text-done-cover {
-  flex: none;
-  width: 64px;
-}
-.text-done-cover > * {
-  width: 100%;
-}
-/* The title stands beside it: the cover alone, as on Read's Today card. */
-.text-done-cover .k-cover-title,
-.text-done-cover .k-cover-top {
-  display: none;
-}
-.text-done-nextmain {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  align-content: start;
-}
-.text-done-nextmain .k-overline {
-  margin: 0;
-}
-.text-done-nexttitle {
-  font-family: var(--font-reading);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.25;
-}
-.text-done-nextmeta {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.text-done-nextgo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-}
-.text-done-part {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  margin-top: var(--s-3);
-}
-.text-done-part > .k-overline {
-  margin: 0 0 4px;
-}
-.text-done-part > .practice-next-link:first-of-type {
-  border-top: 1px solid var(--hairline);
-}
-@media (max-width: 699px) {
-  .text-done-title {
-    font-size: 24px;
-  }
 }
 .import-page > form {
   max-width: var(--w-read);
@@ -2342,8 +1988,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 
 /* ---------- Motion (docs/dev/design-system.md, Motion budget) ---------- */
-/* The word panel slides in (transform) and the reader column moves aside with it: see
-   .inspector-panel above. */
+/* The word panel's column widens and the page takes what is left: see .inspector-panel above. */
 .shell:not([data-sidebar="collapsed"]) .nav-label {
   animation: k-appear var(--dur) var(--ease-out);
 }
@@ -2906,55 +2551,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .ob-brand {
   align-items: center;
   gap: 10px;
-}
-
-/* The end of a text: a checkmark that draws itself. */
-.text-done-check {
-  width: 72px;
-  height: 72px;
-}
-.text-done-check circle {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 4;
-}
-.text-done-check path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .text-done-check circle {
-    stroke-dasharray: 252;
-    animation: done-draw 0.6s ease-out both;
-  }
-  .text-done-check path {
-    stroke-dasharray: 60;
-    animation: done-draw-tick 0.35s 0.5s ease-out both;
-  }
-}
-@keyframes done-draw {
-  from {
-    stroke-dashoffset: 252;
-  }
-}
-@keyframes done-draw-tick {
-  from {
-    stroke-dashoffset: 60;
-  }
-}
-/* The bottom sheet: "Word details ⌄" at the peek; the close button in the same corner at
-   both sizes, above the sticky tabs, which leave it room. */
-@media (max-width: 899px) {
-  .inspector-head {
-    z-index: 4;
-  }
-  /* The word and its forms leave the corner to the close button too. */
-  .inspector-panel .k-card-top {
-    margin-right: 40px;
-  }
 }
 
 /* The end of a lesson: the ring with its counter beside the heading, the book and what to

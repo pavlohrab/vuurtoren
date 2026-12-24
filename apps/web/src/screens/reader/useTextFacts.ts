@@ -23,6 +23,8 @@ export function useMinutesLeft(
   textId: string,
   data: ReadingView | null | undefined,
   session: Pick<ReturnType<typeof useReadingSession>, "visitSeen" | "wpm">,
+  /** After Read it again: the place, a character. The time left then counts from there. */
+  again?: number,
 ) {
   const services = useServices();
   const { wpm } = session;
@@ -41,14 +43,16 @@ export function useMinutesLeft(
     const legacy = Math.min(data.text.legacySegment ?? 0, data.plans.length);
     const legacyEnd = legacy > 0 ? (data.plans[legacy - 1]?.segment.charEnd ?? 0) : 0;
     const share = seenShare(
-      [{ start: 0, end: legacyEnd }, ...seenBefore.data, ...visitSeen],
+      again === undefined
+        ? [{ start: 0, end: legacyEnd }, ...seenBefore.data, ...visitSeen]
+        : [{ start: 0, end: again }],
       data.text.content.length,
     );
     return minutesLeft(
       { ...data.text, pages: data.plans.length, seenShare: share, rangesRecorded: true },
       wpm,
     );
-  }, [data, wpm, seenBefore.data, visitSeen]);
+  }, [data, wpm, seenBefore.data, visitSeen, again]);
   return minutes;
 }
 

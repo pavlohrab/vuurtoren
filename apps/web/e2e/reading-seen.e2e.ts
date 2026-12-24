@@ -214,7 +214,7 @@ for (const width of [412, 1440]) {
     // Past the last screen: the end of the text.
     await page.keyboard.press("ArrowRight");
     await endCard(page);
-    await expect(page.getByText(/You read all [\d,]+ words\./)).toBeVisible();
+    await expect(page.getByText("You finished the text.")).toBeVisible();
     await expectFinished(page, true);
     expect(await pagesRead(page)).toBeGreaterThan(0);
   });
@@ -258,7 +258,7 @@ for (const width of [412, 1440]) {
     }
     await page.getByRole("button", { name: "Finish", exact: true }).click();
     await endCard(page);
-    await expect(page.getByText(/You read all [\d,]+ words\./)).toBeVisible();
+    await expect(page.getByText("You finished the text.")).toBeVisible();
     await expectFinished(page, true);
     expect(await pagesRead(page)).toBeGreaterThan(0);
   });

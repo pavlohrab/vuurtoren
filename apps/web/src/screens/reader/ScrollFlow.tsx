@@ -219,6 +219,28 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     if (stepTo.current !== null) stepTowards(root, stepTo.current + dy);
   };
 
+  /** The scroll went up by `-since` because the browser held it to the end of a shorter text. */
+  const heldAtEnd = (root: HTMLElement, since: number) =>
+    since < 0 && root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
+
+  /** The words have moved: put the kept word back where it was. */
+  const keep = useStableHandler(() => {
+    const root = rootRef.current;
+    const a = kept.current;
+    const el = root && a && wordOf(root, a.i);
+    if (!root || !a || !el) return;
+    const offset = below(root, wordEnd(el));
+    // The reader can have scrolled since the last scroll event: that part stays. At the end of
+    // the text it is the browser, holding the scroll to a text that got shorter.
+    const own = ownTop.current !== null && Math.abs(root.scrollTop - ownTop.current) < 1;
+    const since = own ? 0 : root.scrollTop - (a.depth - a.offset);
+    if (!heldAtEnd(root, since)) a.offset -= since;
+    a.depth = offset + root.scrollTop;
+    // At the top of the text it stays at the top, with the Cloze notice above the first word.
+    if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = offset;
+    else if (offset !== a.offset) follow(root, offset - a.offset);
+  });
+
   const onScroll = useStableHandler(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -233,6 +255,8 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     const el = a && wordOf(root, a.i);
     if (a && el) {
       const grown = below(root, wordEnd(el)) + root.scrollTop - a.depth;
+      // A text that got shorter at its end: the browser moved the scroll, so the word goes back.
+      if (grown <= -1 && heldAtEnd(root, root.scrollTop - (a.depth - a.offset))) return keep();
       if (Math.abs(grown) >= 1) follow(root, grown);
     }
     // Until the place is read, a word at the top is kept. A few words are measured per event.
@@ -275,25 +299,6 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
     root.style.setProperty("--scroll-fade", `${FADE_PX}px`);
   });
 
-  /** The words have moved: put the kept word back where it was. */
-  const keep = useStableHandler(() => {
-    const root = rootRef.current;
-    const a = kept.current;
-    const el = root && a && wordOf(root, a.i);
-    if (!root || !a || !el) return;
-    const offset = below(root, wordEnd(el));
-    // The reader can have scrolled since the last scroll event: that part stays. At the end of
-    // the text it is the browser, holding the scroll to a text that got shorter.
-    const own = ownTop.current !== null && Math.abs(root.scrollTop - ownTop.current) < 1;
-    const since = own ? 0 : root.scrollTop - (a.depth - a.offset);
-    const held = since < 0 && root.scrollTop >= root.scrollHeight - root.clientHeight - 1;
-    if (!held) a.offset -= since;
-    a.depth = offset + root.scrollTop;
-    // At the top of the text it stays at the top, with the Cloze notice above the first word.
-    if (root.scrollTop < 1 && el === root.querySelector(WORD)) a.offset = offset;
-    else if (offset !== a.offset) follow(root, offset - a.offset);
-  });
-
   // Justify and the margins break the lines in other places, and no size has to change.
   const laidOut = useRef(false);
   useLayoutEffect(() => {
@@ -328,6 +333,8 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
   const reflowed = useStableHandler(() => {
     window.clearTimeout(reflowTimer.current);
     reflowTimer.current = window.setTimeout(() => {
+      // The reader is scrolling: `settle` reads the words, as the place they went to.
+      if (settling.current) return;
       const seen = rootRef.current && wordsSeen(rootRef.current);
       if (seen) props.onReflow(seen);
     }, SETTLE_MS);

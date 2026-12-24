@@ -231,6 +231,7 @@
   font-variant-numeric: tabular-nums;
 }
 .gpick-item-meta b {
+  margin-right: 5px;
   font-weight: 600;
   color: var(--ink);
 }

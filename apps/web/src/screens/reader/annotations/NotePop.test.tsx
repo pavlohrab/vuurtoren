@@ -546,6 +546,10 @@ describe("Notes in the reader", () => {
     const { services } = await open([]);
     await noteOn("Utrecht");
     await userEvent.type(noteBox(), "Een stad");
+    // The note's pane first, then the bar.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Selection" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull());
     expect(await services.annotations!(TEXT)).toEqual([]);
@@ -581,6 +585,10 @@ describe("Notes in the reader", () => {
     await open([{ quote: "mijn zus op", note: "Mooi" }]);
     await noteOn("zus", "Highlight");
     await userEvent.type(noteBox(), " en lief");
+    // The note's pane first, then the bar.
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Highlight" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
     await holdOn(word("zus"));

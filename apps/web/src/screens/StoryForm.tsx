@@ -3,14 +3,13 @@
  * The form is the last tab of Add text; a grammar topic page and a course unit link to it with
  * their topic or words preset. Shown only when an AI provider is configured (`useAIReady`).
  */
-import { pct } from "../format.js";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
-import { Button, Input, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
+import { Button, Input, knownPercent, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
 import { useAIWaits } from "./useAIWaits.js";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
 import { useServices } from "../services/context.js";
@@ -215,7 +214,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
       const detail = r.missingTargets.length
         ? `It does not use: ${r.missingTargets.join(", ")}.`
         : r.coverage !== null
-          ? `You know about ${pct(r.coverage)} of its words.`
+          ? `You know about ${knownPercent(r.coverage)}% of its words.`
           : undefined;
       // Still on the form: the story opens. Gone to another screen meanwhile: it stays there,
       // and the toast offers the story. The form's own address, not only mounted: a lazily loaded

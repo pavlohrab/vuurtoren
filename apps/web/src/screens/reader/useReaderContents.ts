@@ -151,13 +151,14 @@ export function useReaderContents({
     };
   });
   /**
-   * Book: the place a jump from Contents went to, and the screen it landed on (null until the book
-   * reports it). While that screen shows, the reader is there, not at the screen's first word.
+   * Book: the place a jump from Contents went to, and the word the book keeps on the screen since
+   * then (its character, null until the book reports it). Until a page is turned, the reader is at
+   * the place jumped to, not at the screen's first word, also when the pages are cut again.
    */
-  const [jumpedTo, setJumpedTo] = useState<{ char: number; screen: number | null } | null>(null);
+  const [jumpedTo, setJumpedTo] = useState<{ char: number; at: number | null } | null>(null);
   /** The heading the reader is under: Book from the screen's first word, Scroll from the top. */
   const placeChar =
-    book && jumpedTo?.screen === bookAt.screen
+    book && jumpedTo && jumpedTo.at === at?.char
       ? jumpedTo.char
       : book && at?.first != null
         ? charOfToken(at.first)
@@ -184,7 +185,7 @@ export function useReaderContents({
     // Only pages the learner sees count: the pages a jump skips are not recorded as read.
     session.setJumping(true);
     // Set first: the book may report the screen it lands on during the jump.
-    setJumpedTo(book ? { char, screen: null } : null);
+    setJumpedTo(book ? { char, at: null } : null);
     jumpHere.current = false;
     focusAfterJumpRef.current = null;
     const moved = jump(char, to);
@@ -196,7 +197,7 @@ export function useReaderContents({
     }
     session.setJumping(false);
     // Already on show: the reader is at it. Refused during a turn: not yet.
-    setJumpedTo(book && jumpHere.current ? { char, screen: bookAt.screen } : null);
+    setJumpedTo(book && at && jumpHere.current ? { char, at: at.char } : null);
   };
   return {
     bookLayoutKey,
@@ -233,7 +234,7 @@ export function useFocusAfterJump({
 }) {
   useEffect(() => {
     const char = focusAfterJumpRef.current;
-    if (char === null || !at || (book && jumpedTo?.screen == null)) return;
+    if (char === null || !at || (book && jumpedTo?.at == null)) return;
     focusAfterJumpRef.current = null;
     // The bars stayed up: the Contents button has the focus (returnFocus).
     if (!bare) return;

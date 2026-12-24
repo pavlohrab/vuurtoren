@@ -1,5 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { takeVolumeKeys } from "../../platform/volumeKeys.js";
+import { isOnTop, openLayers, pushBack } from "../../shell/backStack.js";
+import { useStableHandler } from "../../useStableHandler.js";
 import type { BookHandle } from "./BookPages.js";
 import type { ScrollHandle } from "./ScrollFlow.js";
 
@@ -26,11 +28,27 @@ const WIDGET_SELECTOR = [
   "[role=combobox]",
   "[role=spinbutton]",
 ].join(",");
-/** Overlays that own Esc (closing them must not also clear the selection). */
+/** Overlays that own Esc, but for the reader's own ones (`OWN`), which are in its list. */
 const OVERLAY_SELECTOR =
   "[role=dialog],[role=alertdialog],[role=listbox],[role=option],[role=combobox],[role=menu]";
 
-/** Something open in the reader that Esc closes. */
+const OWN = ".sel-bar, .contents-panel, .simplify-over";
+
+/** Something else lies over the reader, or has the focus, and Esc is for that. */
+function otherOnTop(t: Element | null): boolean {
+  const at = t?.closest(OVERLAY_SELECTOR);
+  if (at && !at.matches(OWN)) return true;
+  return openLayers().some(
+    (l) =>
+      !l.matches(OWN) &&
+      !l.querySelector(OWN) &&
+      !l.querySelector("[role=tooltip]") &&
+      // A menu on its way out takes no key any more.
+      l.firstElementChild?.getAttribute("data-state") !== "closed",
+  );
+}
+
+/** Something open in the reader that Esc and Back close. */
 export interface ReaderLayer {
   id: "simplify" | "selection" | "note" | "translate" | "contents" | "card" | "grammar" | "focus";
   open: boolean;
@@ -38,7 +56,7 @@ export interface ReaderLayer {
 }
 
 interface ReaderKeys {
-  /** Esc closes the first open one. */
+  /** Esc and Back close the first open one. */
   layers: ReaderLayer[];
   /** A step larger or smaller, or 0 for the usual size. */
   onSize(d: -1 | 0 | 1): void;
@@ -51,12 +69,42 @@ interface ReaderKeys {
 }
 
 /**
- * The reader's keys. Esc closes one layer.
+ * Esc and Back read one list, and each closes the first open layer of it. Esc is heard before the
+ * bars over a selection hear it, which would close with their pane.
+ */
+function useCloseInOrder(layers: readonly ReaderLayer[]): void {
+  const closeFirst = useStableHandler(() => layers.find((l) => l.open)?.close());
+  const any = layers.some((l) => l.open);
+  useEffect(() => {
+    if (!any) return;
+    const gone = pushBack(closeFirst);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (!isOnTop(closeFirst) || otherOnTop(t)) return;
+      // A filled search field empties itself first (SearchField).
+      if (t instanceof HTMLInputElement && t.type === "search" && t.value) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // A key held down is one press.
+      if (!e.repeat) closeFirst();
+    };
+    window.addEventListener("keydown", onEsc, true);
+    return () => {
+      gone();
+      window.removeEventListener("keydown", onEsc, true);
+    };
+  }, [any, closeFirst]);
+}
+
+/**
+ * The reader's keys. Esc closes one layer, as Back does.
  * j/k/arrows from nowhere move focus into the text; Ctrl/Cmd +/− change the text size; F
  * toggles focus mode. Keys that belong to a control (slider, tabs, select, buttons, dialogs)
  * are left alone.
  */
 export function useReaderKeys(p: ReaderKeys): void {
+  useCloseInOrder(p.layers);
   const latest = useRef(p);
   useEffect(() => {
     latest.current = p;
@@ -66,11 +114,6 @@ export function useReaderKeys(p: ReaderKeys): void {
       if (e.defaultPrevented) return;
       const t = e.target instanceof Element ? e.target : null;
       const st = latest.current;
-      if (e.key === "Escape") {
-        if (t?.closest(OVERLAY_SELECTOR)) return;
-        st.layers.find((l) => l.open)?.close();
-        return;
-      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && ["+", "=", "-", "0"].includes(e.key)) {
         e.preventDefault();
         st.onSize(e.key === "0" ? 0 : e.key === "-" ? -1 : 1);

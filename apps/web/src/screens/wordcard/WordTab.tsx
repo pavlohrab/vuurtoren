@@ -77,7 +77,7 @@ export function WordPeek({
         </p>
       ) : null}
       <div className="wc-mean">
-        <CardMeaning word={word} commas />
+        <CardMeaning word={word} />
       </div>
       {entry.sentence ? (
         <WordCardSentence
@@ -121,7 +121,7 @@ export function WordTab({
         ))}
       </>
     ) : null,
-    levelLine(zipf, dictionary?.level, ", "),
+    levelLine(zipf, dictionary?.level),
   ].filter(Boolean);
   return (
     <div className="wc-word">
@@ -137,7 +137,7 @@ export function WordTab({
       ) : null}
       {dictionary ? (
         <>
-          <CardSenses word={entry} entry={dictionary} onOpen={onOpenWord} card {...study} />
+          <CardSenses word={entry} entry={dictionary} onOpen={onOpenWord} {...study} />
           {dictionary.forms ? (
             <section className="wc-section">
               <CardForms
@@ -146,7 +146,6 @@ export function WordTab({
                 surface={entry.surface}
                 onSay={audio.say}
                 word={entry.lemma}
-                commas
               />
             </section>
           ) : null}
@@ -162,7 +161,7 @@ export function WordTab({
               )
             }
           >
-            <CardRelated entry={dictionary} onOpen={onOpenWord} withSame={false} full folded />
+            <CardRelated entry={dictionary} onOpen={onOpenWord} />
           </Section>
         </>
       ) : null}

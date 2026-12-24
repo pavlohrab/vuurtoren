@@ -66,15 +66,15 @@ export function NotePop(props: {
 }
 
 /**
- * The bar's Note button (the ref to give it): when the note's pane closes and the bar stays
+ * The button of a bar's pane (the ref to give it): when its pane closes and the bar stays
  * (`open`), the focus goes back to it, not to the page's top.
  */
-export function useNoteButton(noting: boolean, open: boolean) {
+export function usePaneButton(shown: boolean, open: boolean) {
   const ref = useRef<HTMLButtonElement>(null);
-  const was = useRef(noting);
+  const was = useRef(shown);
   useEffect(() => {
-    if (was.current && !noting && open) ref.current?.focus({ preventScroll: true });
-    was.current = noting;
-  }, [noting, open]);
+    if (was.current && !shown && open) ref.current?.focus({ preventScroll: true });
+    was.current = shown;
+  }, [shown, open]);
   return ref;
 }

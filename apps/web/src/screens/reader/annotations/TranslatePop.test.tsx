@@ -417,7 +417,12 @@ describe("Translate in the reader", () => {
     // The selection's tint and handles give way to the colors; the bar stays open over them.
     expect(document.querySelector(".sel-clip")?.classList.contains("sel-clip--quiet")).toBe(true);
     expect(screen.getByRole("dialog", { name: "Selection" })).toBeTruthy();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    // Translate's pane first, then the bar.
+    const esc = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    esc();
+    expect(document.querySelector(".tr-pane")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Selection" })).toBeTruthy();
+    esc();
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Selection" })).toBeNull());
     await waitFor(() => expect(boxes()).toEqual([]));
     expect(calls).toEqual([]);

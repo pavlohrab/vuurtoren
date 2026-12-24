@@ -1,13 +1,12 @@
+import { type RefObject, useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@app/ui";
-import { TextComplete } from "../TextComplete.js";
+import { PRACTICE_FROM, TextComplete } from "../TextComplete.js";
+import { useServices } from "../../services/context.js";
 import type { ReadingView } from "../../services/types.js";
 import { NewsCredit } from "./NewsCredit.js";
-import { ReaderEndBar } from "./ReaderBar.js";
+import { SidebarButton } from "./ReaderBar.js";
 import { StoryCredit } from "./StoryCredit.js";
-
-/** From this many tapped words, the end of the text offers to practice them. */
-const PRACTICE_FROM = 2;
 
 /** Where a story or a news text comes from. */
 function Credit({ sourceRef }: { sourceRef: ReadingView["text"]["sourceRef"] }) {
@@ -19,32 +18,84 @@ function Credit({ sourceRef }: { sourceRef: ReadingView["text"]["sourceRef"] }) 
   );
 }
 
+/**
+ * Whether today counted already when the text opened: the end of the text reads it again and
+ * says when this text made the day count. Not known counts as counted, so nothing is claimed.
+ * Once that was said it counts as counted too, so a second Finish does not say it again.
+ */
+export function useCountedAtOpen() {
+  const services = useServices();
+  const [countedAtOpen, setCounted] = useState(async () => {
+    try {
+      return (await services.todayCounts()).counts;
+    } catch {
+      return true;
+    }
+  });
+  const daySaid = useCallback(() => setCounted(Promise.resolve(true)), []);
+  return { countedAtOpen, daySaid };
+}
+
+/**
+ * Book after Read it again: the focus on the text, as Scroll takes it by itself. Set from
+ * outside, as the book stays as it is. No ring: the whole page is not a control.
+ */
+export function useBookFocus(page: RefObject<HTMLElement | null>, on: boolean) {
+  useEffect(() => {
+    const book = on ? page.current?.querySelector<HTMLElement>(".book") : null;
+    const at = document.activeElement;
+    if (!book || (at && !at.contains(book))) return;
+    book.tabIndex = -1;
+    book.style.outline = "none";
+    book.focus({ preventScroll: true });
+  }, [page, on]);
+}
+
+/** Each tapped word of the text once. */
+const tappedOf = (pageTaps: ReadonlyMap<number, readonly string[]>) => [
+  ...new Set([...pageTaps.values()].flat()),
+];
+
+/** The end of the text has a button for the words that were tapped. */
+export const offersPractice = (pageTaps: ReadonlyMap<number, readonly string[]>) =>
+  tappedOf(pageTaps).length >= PRACTICE_FROM;
+
 /** The finish screen. */
 export function ReaderFinish({
   textId,
   text,
   book,
+  known,
+  pageTaps,
+  countedAtOpen,
+  daySaid,
   onReadAgain,
 }: {
   textId: string;
   text: ReadingView["text"];
   book: boolean;
+  /** The whole text's share of known words that the ⋯ menu has, in percent. */
+  known: number;
+  pageTaps: ReadonlyMap<number, readonly string[]>;
+  countedAtOpen: Promise<boolean>;
+  daySaid: () => void;
   onReadAgain: () => void;
 }) {
   return (
-    <>
-      <ReaderEndBar title={text.title} lang={text.lang} />
-      <div className="reader-page">
-        <TextComplete
-          textId={textId}
-          title={text.title}
-          wordCount={text.wordCount}
-          onReadAgain={onReadAgain}
-        />
-        {/* In Book the credit waits for the end: under the book it took the pages' room. */}
-        {book ? <Credit sourceRef={text.sourceRef} /> : null}
-      </div>
-    </>
+    <TextComplete
+      textId={textId}
+      title={text.title}
+      lang={text.lang}
+      sourceRef={text.sourceRef}
+      share={known}
+      sidebar={<SidebarButton />}
+      tapped={tappedOf(pageTaps)}
+      countedAtOpen={countedAtOpen}
+      onDaySaid={daySaid}
+      // In Book the credit waits for the end: under the book it took the pages' room.
+      credit={book ? <Credit sourceRef={text.sourceRef} /> : null}
+      onReadAgain={onReadAgain}
+    />
   );
 }
 
@@ -66,7 +117,7 @@ export function ReaderEnd({
   onFinish: () => void;
 }) {
   // The words to practice at the end: all of the text's taps.
-  const endTaps = [...new Set([...pageTaps.values()].flat())];
+  const endTaps = tappedOf(pageTaps);
   return (
     <>
       {/* Scroll's end card: the credits, the words to practice, Finish. The book shows the

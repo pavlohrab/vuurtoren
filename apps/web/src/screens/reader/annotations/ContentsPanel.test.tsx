@@ -4,6 +4,8 @@
  */
 import type { OutlineEntry } from "@app/core";
 import type { Annotation } from "@app/db";
+import type { ComponentProps } from "react";
+import { useReaderKeys } from "../useReaderKeys.js";
 import { createMemoryHistory } from "@tanstack/react-router";
 import {
   act,
@@ -24,6 +26,7 @@ import type { AppServices } from "../../../services/types.js";
 import type { BookHandle } from "../BookPages.js";
 import type { ScrollHandle } from "../ScrollFlow.js";
 import {
+  cutAgain,
   fakeBookLayout,
   fakeFlowLayout,
   flowScroller,
@@ -194,6 +197,17 @@ describe("ContentsTab", () => {
     expect(screen.getByRole("tabpanel")).toHaveFocus();
   });
 
+  it("headings of one level stand as a first level, and only the current one is bold", () => {
+    const flat = OUTLINE.map((h) => ({ ...h, level: 2 as const }));
+    tab({ outline: flat, bookmarks: [mark(70, "Op het")] });
+    const rows = document.querySelectorAll<HTMLElement>(".contents-row, .contents-bm");
+    expect([...rows].map((r) => r.dataset["level"])).toEqual(["1", "1", "1", "1", "1"]);
+    expect(document.querySelector(".contents-tab")).toHaveAttribute("data-flat", "");
+    cleanup();
+    tab();
+    expect(document.querySelector(".contents-tab")).not.toHaveAttribute("data-flat");
+  });
+
   it("a bookmark takes its heading's level; before the first one and without headings, 1", () => {
     tab({ bookmarks: [mark(5, "Het begin"), mark(70, "Op het"), mark(110, "Het station")] });
     const levels = () =>
@@ -252,6 +266,21 @@ describe("the rows of the new look", () => {
   });
 });
 
+/** The panel with the reader's Esc, which closes it. */
+function InReader(p: ComponentProps<typeof ContentsPanel>) {
+  const none = () => {};
+  useReaderKeys({
+    layers: [{ id: "contents", open: p.open, close: p.onClose }],
+    onSize: none,
+    onFocusMode: none,
+    onBookmark: none,
+    onShortcuts: none,
+    onSearch: none,
+    onStep: none,
+  });
+  return <ContentsPanel {...p} />;
+}
+
 describe("ContentsPanel", () => {
   const two = [
     { id: "contents" as const, label: "Contents", panel: <p>The headings</p> },
@@ -274,12 +303,12 @@ describe("ContentsPanel", () => {
 
   it("closed, it is out of reach; Escape and the close button close it", async () => {
     const onClose = vi.fn();
-    const view = render(<ContentsPanel open={false} onClose={onClose} tabs={two} />);
+    const view = render(<InReader open={false} onClose={onClose} tabs={two} />);
     const panel = screen.getByRole("complementary", { hidden: true });
     expect(panel).not.toHaveAttribute("data-open");
     expect(panel).toHaveAttribute("inert");
     expect(panel).toHaveAttribute("aria-hidden", "true");
-    view.rerender(<ContentsPanel open onClose={onClose} tabs={two} />);
+    view.rerender(<InReader open onClose={onClose} tabs={two} />);
     expect(panel).toHaveAttribute("data-open");
     expect(panel).not.toHaveAttribute("inert");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Contents" }), { key: "Escape" });
@@ -317,7 +346,7 @@ describe("ContentsPanel", () => {
     it("Shift+Tab from the toast's start goes back into the panel; Esc closes the panel", async () => {
       view = toast();
       const onClose = vi.fn();
-      render(<ContentsPanel open modal onClose={onClose} tabs={two} />);
+      render(<InReader open modal onClose={onClose} tabs={two} />);
       screen.getByRole("button", { name: "Undo" }).focus();
       await userEvent.tab({ shift: true });
       expect(view.querySelector("li")).toHaveFocus();
@@ -681,7 +710,7 @@ describe("Contents in the reader", () => {
     restoreLayout = fakeFlowLayout();
     open("/read/t-trein");
     await userEvent.click(await contentsButton());
-    expect(rows()).toEqual(["2 De reis", "2 Het station"]);
+    expect(rows()).toEqual(["1 De reis", "1 Het station"]);
     expect(row("De reis")).toHaveAttribute("aria-current", "location");
     scrollToWord("druk");
     await waitFor(() => expect(row("Het station")).toHaveAttribute("aria-current", "location"));
@@ -990,6 +1019,14 @@ describe("Contents in the reader", () => {
     await waitFor(() => expect(pageLine()).toMatch(/^Page 2 of/));
     expect(row("drie")).toHaveAttribute("aria-current", "location");
     expect(row("twee")).not.toHaveAttribute("aria-current");
+    // The pages cut again: narrower, wider and as they were. The page has another number each time.
+    for (const words of [2, 8, 4]) {
+      restoreLayout();
+      restoreLayout = fakeBookLayout(0, words);
+      cutAgain();
+      await act(() => new Promise((r) => setTimeout(r, 60)));
+      expect(row("drie"), `${words} words a page`).toHaveAttribute("aria-current", "location");
+    }
     // A turn back: the heading of the page's first word again.
     fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
     await waitFor(() => expect(pageLine()).toMatch(/^Page 1 of/));

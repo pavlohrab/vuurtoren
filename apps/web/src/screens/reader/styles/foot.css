@@ -11,7 +11,7 @@
     opacity var(--dur) var(--ease-out);
 }
 /* No ruled line over the foot (siteLook.css and phoneBars.css draw one). */
-:root[data-book] .book-chrome[data-look] {
+:root[data-book] [data-look] .book-chrome {
   box-shadow: none;
 }
 .book-left {
@@ -35,12 +35,12 @@
 }
 /* A phone's foot lies over the page: it keeps its height, so it covers no more of the text. */
 @media (max-width: 699px), (max-height: 559px) {
-  :root[data-book] .book-chrome[data-look] {
+  :root[data-book] [data-look] .book-chrome {
     width: 100%;
     margin: 0;
     padding: 0 22px calc(6px + var(--safe-bottom, 0px));
   }
-  :root[data-book] .book-chrome[data-look]:has(> .book-left:first-child) {
+  :root[data-book] [data-look] .book-chrome:has(> .book-left:first-child) {
     padding-bottom: calc(4px + var(--safe-bottom, 0px));
   }
 }

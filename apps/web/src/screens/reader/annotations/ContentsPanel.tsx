@@ -2,7 +2,7 @@
  * The Contents panel: a column on the left on a computer, a sheet on a phone. Search on top (when
  * there is one), then the tabs, which take the arrow keys. Closed, it is hidden and out of reach.
  * Opening it puts the focus on the row where the reader is, or on the search field when asked;
- * Escape closes it from anywhere (a filled search field is emptied first), and closing gives the
+ * Escape and Back close it in the reader's order (useReaderLayers.ts), and closing gives the
  * focus back. On a phone the sheet is a modal dialog: what is behind it is inert.
  */
 import { Button, Tabs } from "@app/ui";
@@ -37,10 +37,6 @@ const CLOSE_MS = 600;
 
 /** More than a browser's own bars take, less than any keyboard. */
 const KEYBOARD_MIN = 150;
-
-/** Menus, lists and other dialogs over the reader keep their own Escape. */
-const OWN_ESCAPE =
-  "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog],[role=alertdialog]";
 
 export interface ContentsPanelTab {
   id: "contents" | "highlights";
@@ -87,7 +83,6 @@ export function ContentsPanel({
   useLayoutEffect(() => {
     startRef.current = startAt;
   });
-  const close = useStableHandler(onClose);
   const back = useStableHandler(returnFocus);
 
   useEffect(() => {
@@ -144,18 +139,7 @@ export function ContentsPanel({
         }
         return;
       }
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const t = e.target instanceof Element ? e.target : null;
-      const own = t?.closest(OWN_ESCAPE);
-      if (own && own !== panel) return;
-      // A filled search field empties itself first (SearchField).
-      if (t instanceof HTMLInputElement && t.type === "search" && t.value && panel.contains(t))
-        return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
     };
-    // Before the reader's and the shell's own Escape.
     window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
@@ -166,7 +150,7 @@ export function ContentsPanel({
       const at = document.activeElement;
       if (!openRef.current && (!at || at === document.body || panel.contains(at))) back();
     };
-  }, [open, modal, close, back]);
+  }, [open, modal, back]);
 
   // The phone's sheet ends above the keyboard. A WebView that does not resize for the keyboard
   // still shrinks its visual viewport: the sheet takes that room, and sits on the keyboard. Closed,

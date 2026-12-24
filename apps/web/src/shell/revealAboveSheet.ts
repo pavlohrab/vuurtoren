@@ -1,6 +1,6 @@
 /**
- * Below 900px the inspector is a bottom sheet. After selecting a word, scroll the content so
- * the word sits above the sheet instead of under it. Runs after the sheet has laid out.
+ * On a phone the word card is a sheet. After selecting a word, scroll the content so the word sits
+ * above the sheet instead of under it. Runs after the sheet has laid out.
  * A book page can't scroll: `liftAboveSheet` says how far to lift the text instead, and the
  * page stays on its screen.
  */
@@ -24,9 +24,7 @@ export function usePhoneWindow(): boolean {
   );
 }
 
-/** The share of the screen the sheet shows at its peek before it has been measured. */
-const SHEET_PEEK = 0.3;
-/** The new word card's peek, at most half the screen. */
+/** The word card's peek, at most half the screen. */
 const CARD_PEEK = 401;
 const MARGIN = 24;
 /** How many frames the card's sheet is waited for. */
@@ -34,13 +32,7 @@ const SHEET_WAIT = 30;
 /** In a lesson the room over the card is low: as far as an answer keeps from the panel (result.css). */
 const LESSON_MARGIN = 10;
 
-/** The peek's height: measured into `--sheet-peek` (useBottomSheet.ts), else a guess. */
-function peekHeight(sheet: HTMLElement): number {
-  const measured = parseFloat(sheet.style.getPropertyValue("--sheet-peek"));
-  return Number.isFinite(measured) ? measured : window.innerHeight * SHEET_PEEK;
-}
-
-/** The new word card is open as a sheet. */
+/** The word card is open as a sheet. */
 const cardSheet = () =>
   document.querySelector('.k-sheet[data-live="page"][data-state="open"]') !== null;
 
@@ -49,20 +41,12 @@ const isSheet = () =>
 
 /**
  * Where the top of the sheet's peek comes to rest (the sheet may still be sliding), or null
- * without a sheet. The peek is what the text keeps clear of. Pulled up to full, the card covers
- * the text, and the text stays where it is.
+ * without a sheet: on a computer the card is a column, also under 900 px. The peek is what the text
+ * keeps clear of, and it has one height (WordCardSheet.tsx). Pulled up to full, the card covers the
+ * text, and the text stays where it is.
  */
-function sheetTop(): number | null {
-  // The new word card is a sheet of its own, and its peek has one height (WordCardSheet.tsx).
-  if (cardSheet()) return window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2);
-  const sheet = document.querySelector<HTMLElement>(".inspector-panel");
-  // On a computer the new card is a column, also under 900 px.
-  if (!sheet || sheet.querySelector(".k-wc")) return null;
-  // Its bottom edge is fixed (useBottomSheet.ts).
-  const bottom = sheet.getBoundingClientRect().bottom;
-  const slide = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
-  return bottom - slide - Math.min(sheet.offsetHeight, peekHeight(sheet));
-}
+const sheetTop = (): number | null =>
+  cardSheet() ? window.innerHeight - Math.min(CARD_PEEK, window.innerHeight / 2) : null;
 
 /** Where the lesson or the page stood before the card moved it, and what was on it then. */
 let stood: { box: HTMLElement; kept: Element | null; top: number; text: number } | null = null;
@@ -110,16 +94,14 @@ export function revealAboveSheet(target: Element | null): void {
         flipFrom(band, was, { duration: MOTION.slow, property: "translate" });
       return;
     }
-    // The card's sheet can come some frames after the tap. Until then the shell's panel, which a
-    // phone does not draw, would be measured as a sheet at the screen's top.
-    if (!cardSheet() && !document.querySelector(".inspector-panel")?.getClientRects().length) {
+    // The card's sheet can come some frames after the tap.
+    const top = sheetTop();
+    if (top === null) {
       if (frames) requestAnimationFrame(() => place(frames - 1));
       return;
     }
-    if (!cardSheet() && !isSheet()) return;
     const content = document.getElementById("content");
-    const top = sheetTop();
-    if (top === null || !content) return;
+    if (!content) return;
     const r = target.getBoundingClientRect();
     if (r.bottom > top - MARGIN) {
       remember(content, target);

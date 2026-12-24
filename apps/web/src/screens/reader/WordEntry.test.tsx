@@ -7,7 +7,6 @@ import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { InspectorEntry } from "@app/core";
 import {
-  CardExtra,
   levelLine,
   CardForms,
   CardMeaning,
@@ -42,9 +41,9 @@ function Parts({ lemma, pos, surface }: { lemma: string; pos: string; surface: s
   if (!entry) return null;
   return (
     <>
-      <CardForms entry={entry} surface={surface} />
+      <CardForms entry={entry} surface={surface} word={lemma} title="Forms" />
+      <CardSenses entry={entry} word={word({ surface, lemma })} />
       <CardRelated entry={entry} />
-      <CardExtra entry={entry} />
     </>
   );
 }
@@ -70,14 +69,13 @@ describe("WordEntry", () => {
     expect(screen.getByText("opengedaan")).toBeVisible();
     expect(screen.getByText("doen")).toBeVisible();
     expect(screen.getByText("openen")).toBeVisible();
-    expect(screen.getByText("about A2")).toBeVisible();
     // The page's own form is marked; a tapped form says what it is.
     expect(screen.getByText("doet open").closest("tr")).toHaveAttribute("data-here");
     await userEvent.click(screen.getByRole("button", { name: "deed open" }));
-    expect(screen.getByRole("status")).toHaveTextContent("deed open · past, ik/hij/zij");
+    expect(screen.getByRole("status")).toHaveTextContent("deed open, past, ik/hij/zij");
     // No opposite in the data: no Opposite row.
     expect(screen.queryByText("Opposite")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "All forms" }));
+    await userEvent.click(screen.getByRole("button", { name: "All forms of opendoen" }));
     expect(screen.getByText("doen open")).toBeVisible();
     // The order of all forms; a separable verb joins up in a subordinate clause.
     expect(screen.getByText("… opendoet")).toBeVisible();
@@ -107,7 +105,7 @@ describe("WordEntry", () => {
     );
     expect(await screen.findByText("burgemeesters")).toBeVisible();
     expect(screen.queryByText("Same meaning")).toBeNull();
-    expect(screen.queryByRole("button", { name: "All forms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^All forms/ })).toBeNull();
   });
 
   it("shows nothing when the dictionary has nothing", async () => {
@@ -186,9 +184,6 @@ describe("WordEntry", () => {
       .filter((li) => li.textContent?.includes("in this sentence"));
     expect(marked).toHaveLength(1);
     expect(marked[0]).toHaveTextContent("to love; to like");
-    expect(screen.getAllByRole("listitem").filter((li) => li.hasAttribute("data-peek"))).toEqual(
-      marked,
-    );
   });
 
   it("each other meaning has its own Study; studied ones show their state", async () => {
@@ -234,14 +229,14 @@ describe("WordEntry", () => {
     await userEvent.click(
       within(rows[0]!).getByRole("button", { name: "Learn next “to keep, preserve”" }),
     );
-    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Learn$/);
+    expect(within(rows[0]!).getByRole("button")).toHaveTextContent(/^Learn next “to keep”$/);
     // Studied: its state, no button.
     expect(within(rows[1]!).queryByRole("button")).toBeNull();
     expect(rows[1]).toHaveTextContent("Learning");
     // The sentence's meaning: the card's main button, none on the row.
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
     await userEvent.click(within(rows[3]!).getByRole("button", { name: "Learn “to last”" }));
-    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Learn$/);
+    expect(within(rows[3]!).getByRole("button")).toHaveTextContent(/^Learn “to last”$/);
     // An old or specialist meaning has no Study.
     expect(within(rows[4]!).queryByRole("button")).toBeNull();
     expect(studied).toEqual(["houden", "houden~last"]);
@@ -280,7 +275,7 @@ describe("WordEntry", () => {
       <CardSenses word={word({ key: "houden", senseCards })} entry={entry} onStudy={() => {}} />,
     );
     const rows = screen.getAllByRole("listitem");
-    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Learn$/);
+    expect(within(rows[1]!).getByRole("button")).toHaveTextContent(/^Learn “to hold/);
     expect(within(rows[2]!).queryByRole("button")).toBeNull();
   });
 
@@ -307,7 +302,6 @@ describe("WordEntry", () => {
     const { rerender } = render(<CardSenses word={word({ glosses: ["garden"] })} entry={entry} />);
     const rows = () => screen.getAllByRole("listitem");
     expect(rows()[0]).not.toHaveTextContent("in this sentence");
-    expect(rows()[0]).toHaveAttribute("data-peek");
     rerender(
       <CardSenses
         word={word({ glosses: ["garden"], glossNote: "in this sentence" })}
@@ -364,7 +358,7 @@ describe("WordEntry", () => {
 
 describe("how common a word is, beside its level", () => {
   it("says both, either, or nothing", () => {
-    expect(levelLine(6.1, "A1")).toBe("very common · about A1");
+    expect(levelLine(6.1, "A1")).toBe("very common, about A1");
     expect(levelLine(3.4, undefined)).toBe("less common");
     expect(levelLine(undefined, "B2")).toBe("about B2");
     expect(levelLine(0, null)).toBe("");

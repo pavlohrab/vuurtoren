@@ -9,7 +9,9 @@ export interface PageHeadProps {
   action?: ReactNode;
   /** The caller's link to the page above. */
   back?: ReactNode;
-  /** The title takes the focus as the page opens, so a screen reader starts there. */
+  /**
+   * The title takes the focus as the page opens, so a screen reader starts there.
+   */
   focusOnOpen?: boolean;
 }
 

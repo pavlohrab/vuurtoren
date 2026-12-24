@@ -33,6 +33,9 @@ export function Around({ services, children }: { services: AppServices; children
       setInspectorAvailable: () => {},
       inspectorOpen,
       setInspectorOpen,
+      contentsWidth: 0,
+      setContentsColumn: () => {},
+      bothFit: true,
     }),
     [inspectorEl, inspectorOpen],
   );

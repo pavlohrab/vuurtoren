@@ -28,6 +28,37 @@
   /* The side space of a book page (ScrollFlow sets it from the width and the margin setting). */
   padding: var(--scroll-fade, 12px) var(--scroll-side, 32px) 0;
 }
+/* Every word's box is as tall as that of a word to learn, which has 1px for its line (styles.css).
+   ScrollFlow reads the first line from these boxes: with one taller box, a word in the middle of a
+   line that had just left was the first word, and the text opened on another one. */
+:where(.scroll-flow) .k-tok:where(:not(.k-tok--spot)) {
+  --under: 1px;
+  padding-bottom: 1px;
+  margin-bottom: -1px;
+}
+/* While a word has the dots of Show grammar, which stand under its text, all have that room. It is
+   a border, so that a word's tint and its lines stay as they are, and a browser that rounds it does
+   so for all. */
+:where(.scroll-flow:has(.k-tok--spot)) .k-tok {
+  border-bottom: calc(0.26em - 1px) solid transparent;
+  border-end-start-radius: 3px calc(2px + 0.26em);
+  border-end-end-radius: 3px calc(2px + 0.26em);
+  background-clip: padding-box;
+}
+.scroll-flow .k-tok.k-tok--spot {
+  /* The English keeps its distance to the dots. It is set at 0.55em, so 0.473em there is 0.26em. */
+  --under: calc(1px - 0.473em);
+  padding-bottom: 1px;
+  margin-bottom: -1px;
+  background-origin: border-box;
+  background-clip: border-box;
+}
+/* Forced colors would draw the border. */
+@media (forced-colors: active) {
+  :where(.scroll-flow) .k-tok:where(:not(.k-tok--spot)) {
+    border-bottom-color: Canvas;
+  }
+}
 /* The end card sits in the text's column, as the book's finish screen does. */
 .scroll-flow .page-end,
 .scroll-flow .reader-story-credit {
@@ -36,7 +67,8 @@
 }
 .scroll-end {
   max-width: var(--measure);
-  margin: 40px auto 48px;
+  /* Room under Finish for what floats over the foot (ReaderBottom), so it can stand above it. */
+  margin: 40px auto max(48px, calc(var(--reader-bottom, 0px) + 8px));
   display: flex;
   justify-content: flex-end;
 }

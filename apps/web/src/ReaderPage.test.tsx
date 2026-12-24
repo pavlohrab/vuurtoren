@@ -16,6 +16,7 @@ import { recentErrors } from "./feedback/feedback.js";
 import { readLastText } from "./lastText.js";
 import { createMockServices } from "./services/mock.js";
 import {
+  cutAgain,
   LINE,
   fakeBookLayout,
   fakeFlowLayout,
@@ -386,6 +387,12 @@ describe("ReaderPage", () => {
 });
 
 describe("the reader bar and word panel", () => {
+  it("has the look of 0.5.0 on the page, for all that is on it", async () => {
+    setup("/read/t-utrecht");
+    await screen.findByRole("heading", { level: 1, name: "Een dag in Utrecht" });
+    expect(document.querySelector(".reader-page")).toHaveAttribute("data-look", "0.5");
+  });
+
   it("shows one slim bar: known share, mode switch, Aa and …, and no inspector toggle", async () => {
     setup("/read/t-utrecht");
     expect(await screen.findByText(/^\d+% known$/)).toHaveAttribute(
@@ -772,11 +779,9 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     scroller().scrollTop = 10_000;
     fireEvent.scroll(scroller());
     await passTime(300);
-    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read it again" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
-    expect(
-      await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Read it again" })).toBeInTheDocument();
     expect(finish.mock.calls.map((c) => c[1])).toEqual([0, 1]);
   });
 
@@ -800,7 +805,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     expect(credit()).toHaveLength(0);
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
     await waitFor(() => expect(credit()).toHaveLength(1));
   });
 
@@ -1337,7 +1342,7 @@ describe("ReaderPage: what counts as read", () => {
   };
   const finish = async () => {
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
   };
 
   it("a screen read for 2 s is recorded when the reader moves on; one passed in less is not", async () => {
@@ -1427,6 +1432,83 @@ describe("ReaderPage: what counts as read", () => {
     expect(bookMinutes()).toBe(minutes);
   });
 
+  /** Where token `i` of the story starts. */
+  const charAt = (services: AppServices, i: number) =>
+    services.getReading("t-utrecht").then((v) => v!.tokens[i]!.start);
+
+  it("Book: a new cut counts no words before the place, and the page itself counts once", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", turn: "none", size: 2 }),
+    );
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const { seen, services } = open();
+    await screen.findByText("trein");
+    const line = () => document.querySelector(".book-left")!.textContent!;
+    // On at once to page 3: token 8 is its first word.
+    for (const n of [2, 3]) {
+      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      await waitFor(() => expect(line()).toMatch(new RegExp(`^Page ${n} of`)));
+    }
+    await passTime(2100);
+    // Cut again: the page now starts two words earlier.
+    restoreLayout();
+    restoreLayout = fakeBookLayout(2);
+    cutAgain();
+    await passTime(2500);
+    // And cut as it was.
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    cutAgain();
+    await passTime(2500);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => expect(seen).toHaveBeenCalled());
+    await passTime(300);
+    const ranges = (seen.mock.calls as [number, number][]).toSorted((a, b) => a[0] - b[0]);
+    expect(ranges[0]![0]).toBe(await charAt(services, 8));
+    ranges.forEach(([start], k) => {
+      if (k > 0) expect(start).toBeGreaterThanOrEqual(ranges[k - 1]![1]);
+    });
+    // Turned back by the learner, the page before counts as any page.
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    await waitFor(() => expect(line()).toMatch(/^Page 2 of/));
+    await passTime(2100);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    const four = await charAt(services, 4);
+    await waitFor(() => expect(seen.mock.calls.some(([start]) => start === four)).toBe(true));
+  });
+
+  it("Book: a text opened at its place counts from that word, not from the page's first", async () => {
+    localStorage.setItem(
+      "vuurtoren-reader-prefs",
+      JSON.stringify({ pages: "turn", turn: "none", size: 2 }),
+    );
+    restoreLayout();
+    restoreLayout = fakeBookLayout();
+    const seen = vi.fn();
+    let char = 0;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = (await s.getReading(id))!;
+        // The page starts at token 8.
+        char = v.tokens[10]!.start;
+        return { ...v, text: { ...v.text, place: { segment: 0, char } } };
+      },
+      recordSeen: async (_, start, end) => void seen(start, end),
+    }));
+    await screen.findByText("trein");
+    await waitFor(() =>
+      expect(document.querySelector(".book-left")!.textContent).toMatch(/^Page 3 of/),
+    );
+    await passTime(2100);
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    await waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    expect(seen.mock.calls[0]![0]).toBe(char);
+  });
+
   it("Scroll's minutes drop as screens are read for 2 s", async () => {
     localStorage.setItem("vuurtoren-reading-wpm", "10");
     open();
@@ -1467,7 +1549,7 @@ describe("ReaderPage: what counts as read", () => {
     // Turning past the last screen finishes, as Finish does.
     scrub.blur();
     await userEvent.keyboard("{ArrowRight}");
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
     expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
     expect((await services.getReading("t-utrecht"))!.staircase).toEqual(before);
   });
@@ -1919,6 +2001,68 @@ describe("ReaderPage: the lift above the word sheet", () => {
   });
 });
 
+describe("ReaderPage: the lift above the word card is not a move of the reader", () => {
+  let restoreLayout = () => {};
+  beforeEach(() => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    fakePhoneSheet();
+  });
+  afterEach(() => {
+    restoreLayout();
+    vi.unstubAllGlobals();
+  });
+
+  it("the words over the saved place do not count after a word's card opened and closed", async () => {
+    // The text ends here, so two lines before the place stand on the screen with it.
+    restoreLayout = fakeFlowLayout(8 * LINE);
+    const seen = vi.fn();
+    let char = 0;
+    let lifted = 0;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      getReading: async (id) => {
+        const v = (await s.getReading(id))!;
+        char = v.tokens[10]!.start;
+        lifted = v.tokens[13]!.start;
+        return { ...v, text: { ...v.text, place: { segment: 0, char } } };
+      },
+      recordSeen: async (_, start, end) => void seen(start, end),
+    }));
+    await screen.findByText("trein");
+    await waitFor(() => expect(flowScroller().scrollTop).toBe(8 * LINE));
+    const lift = () =>
+      parseFloat(
+        document
+          .querySelector<HTMLElement>(".scroll-lift")!
+          .style.getPropertyValue("--book-lift") || "0",
+      );
+    /** A touch that ends where it began: the place is read again. */
+    const touch = async () => {
+      for (const top of [8 * LINE - 1, 8 * LINE]) {
+        flowScroller().scrollTop = top;
+        fireEvent.scroll(flowScroller());
+      }
+      await passTime(300);
+    };
+    await touch();
+    await userEvent.click(document.querySelector('.scroll-flow [data-i="13"]')!);
+    await waitFor(() => expect(lift()).toBeGreaterThan(LINE));
+    await passTime(500);
+    // Read with the lift, which has no room to become scroll, and again as the text comes down.
+    await touch();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(lift()).toBe(0));
+    // The place is read once the text is down, and then its 2 s start.
+    await passTime(300);
+    await passTime(2500);
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    const from = () => Math.min(...seen.mock.calls.map(([start]) => start as number));
+    // The words read with the card open are saved first.
+    await waitFor(() => expect(from()).toBeLessThan(lifted));
+    expect(from()).toBe(char);
+  });
+});
+
 describe("ReaderPage: each page is recorded once, with its own taps", () => {
   let restoreLayout = () => {};
   beforeEach(() => {
@@ -1947,7 +2091,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     return { gate, release: () => act(async () => release()) };
   };
   const finishButton = () => screen.getByRole("button", { name: "Finish" });
-  const done = () => screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+  const done = () => screen.findByRole("button", { name: "Read it again" });
 
   for (const pages of ["turn", "scroll"]) {
     it(`a tap on the second page counts for the second page (${pages})`, async () => {
@@ -1979,7 +2123,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await userEvent.click(finishButton());
     await passTime(50);
     expect(calls.map((c) => c[1])).toEqual([0]);
-    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read it again" })).toBeNull();
     await release();
     await done();
     expect(calls.map((c) => c[1])).toEqual([0, 1]);
@@ -2106,6 +2250,69 @@ describe("ReaderPage: the place in Scroll", () => {
       await passTime(300);
       expect(flowScroller().scrollTop).toBe(0);
       expect(screen.getByText(/^0% read, \d+ min left$/)).toBeInTheDocument();
+    });
+  }
+
+  it("Read it again and a second Finish do not say again that today counts", async () => {
+    let finished = false;
+    setup("/read/t-utrecht", (s) => ({
+      ...s,
+      todayCounts: async () => ({ counts: finished, answers: 0, size: 10 }),
+      listTexts: async () =>
+        (await s.listTexts()).map((t) =>
+          t.id === "t-utrecht" ? { ...t, finishedAt: 1, seenShare: 0.95, rangesRecorded: true } : t,
+        ),
+    }));
+    await screen.findByText("trein");
+    finished = true;
+    await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+    expect(await screen.findByText("You finished a text, so today counts.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Read it again" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    await screen.findByText("You finished the text.");
+    await passTime(300);
+    expect(screen.queryByText(/today counts/)).toBeNull();
+  });
+
+  for (const pages of ["scroll", "turn"]) {
+    it(`after Read it again the time left is from the place to the end (${pages})`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      // Every character of the text was seen before, so a first reading has nothing left.
+      setup("/read/t-utrecht", (s) => ({
+        ...s,
+        seenRanges: async (textId) => [{ textId, at: 0, start: 0, end: 1_000_000 }],
+      }));
+      await screen.findByText("trein");
+      expect(await screen.findByText("0 min left", { exact: false })).toBeInTheDocument();
+      if (pages === "scroll") await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      }
+      await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+      await screen.findByText("trein");
+      await waitFor(() =>
+        expect(document.querySelector(".book-left")).toHaveTextContent(
+          /(^|[^0-9])[1-9]\d* min left/,
+        ),
+      );
+    });
+  }
+
+  for (const pages of ["scroll", "turn"]) {
+    it(`after Read it again the focus is on the text (${pages})`, async () => {
+      localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages }));
+      setup("/read/t-utrecht");
+      await screen.findByText("trein");
+      if (pages === "scroll") await userEvent.click(screen.getByRole("button", { name: "Finish" }));
+      else {
+        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      }
+      await userEvent.click(await screen.findByRole("button", { name: "Read it again" }));
+      await screen.findByText("trein");
+      const text = pages === "scroll" ? ".scroll-flow" : ".book";
+      await waitFor(() => expect(document.activeElement).toBe(document.querySelector(text)));
     });
   }
 

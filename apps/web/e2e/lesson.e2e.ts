@@ -322,12 +322,9 @@ for (const size of SIZES) {
         .locator(".k-reader .k-tok", { hasText: /^straat$/ })
         .first()
         .click();
-      await page
-        .locator(".inspector-panel")
-        .getByRole("button", { name: /^Learn “/ })
-        .last()
-        .click();
-      await page.getByRole("button", { name: /Close the word panel/ }).click();
+      const sheet = page.locator('.k-sheet[data-live="page"]');
+      await sheet.getByRole("button", { name: /^Learn( “|$)/ }).click();
+      await sheet.getByRole("button", { name: "Close", exact: true }).click();
       await page.goto("/lesson");
       const end = page.getByRole("button", { name: "Close the lesson" });
       await expect(end).toBeVisible();

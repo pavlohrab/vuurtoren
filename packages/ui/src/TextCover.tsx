@@ -11,6 +11,7 @@ import {
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { cn } from "./cn.js";
 import { useMotion } from "./motion.js";
+import { knownPercent } from "./numbers.js";
 
 /** Where a text came from, as its cover shows it. */
 export type CoverKind = "paste" | "url" | "pdf" | "image" | "ai" | "course" | "talk" | "story";
@@ -196,7 +197,7 @@ export function TextCover({
           </span>
           {showPercent && cov !== null ? (
             <span className="k-cover-pct" aria-hidden>
-              {Math.round(cov * 100)}%
+              {knownPercent(cov)}%
             </span>
           ) : null}
         </span>
