@@ -177,6 +177,16 @@ describe("Connect a phone", () => {
     expect(lan.start).toHaveBeenLastCalledWith("/home/me/Sync/vuurtoren");
   });
 
+  it("on Windows, says that Windows may ask to allow Vuurtoren", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
+    expect(
+      await screen.findByText("Windows may ask to allow Vuurtoren on private networks. Say yes."),
+    ).toBeVisible();
+    vi.restoreAllMocks();
+  });
+
   it("lists the phones, and Remove takes one off", async () => {
     const { lan } = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
