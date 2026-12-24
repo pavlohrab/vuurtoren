@@ -21,6 +21,7 @@ import {
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
 import { createBrowserAdmin } from "./storage/browserAdmin.js";
+import { keptSaves } from "./storage/keptSaves.js";
 import { markSaved, savedBefore } from "./storage/saved.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
@@ -160,6 +161,8 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
       await createRepository(driver, {
         probe,
         timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // Not for data that ends with the page: it would take what waits for the saved data.
+        ...(driver.persistent ? { kept: keptSaves } : {}),
       }),
       "repo",
     );

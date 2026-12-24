@@ -9,7 +9,7 @@ import {
   type AnkiConnectionState,
 } from "@app/anki";
 import { LESSON_SIZE, MINUTES_DEFAULT } from "@app/core";
-import { DatabaseTerminatedError, type VuurtorenRepository } from "@app/db";
+import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
 import { DEGRADED_MESSAGES, clearDegraded, watchClient } from "./degraded.js";
@@ -26,7 +26,6 @@ import {
   SCAN_WORDS_NO_SCANS_COMPUTER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
-import { keepOnTheWay, leftOnTheWay } from "./settingsOnTheWay.js";
 import { minutesOf } from "./todayInput.js";
 import type {
   AnkiStatus,
@@ -264,21 +263,22 @@ export function createLiveSettings({
   localClip,
 }: LiveSettingsDeps) {
   let cache: Settings | null = null;
+  /** The `settings` object as `cache` was read from it, without defaults. */
+  let saved: Partial<Settings> | undefined;
   /** Counts what makes a copy that is being read an old one. */
   let version = 0;
 
-  /** The settings, after what an earlier page could not write is in the data. */
-  async function settings(): Promise<Settings> {
-    await begun;
-    return load();
-  }
+  type Lay = <T extends Partial<Settings>>(over: T) => T;
+  /** The changes of the saves that are under way, oldest first. */
+  const underWay: Lay[] = [];
+  const withUnderWay: Lay = (over) => underWay.reduce((all, lay) => lay(all), over);
 
-  async function load(): Promise<Settings> {
+  async function settings(): Promise<Settings> {
     while (!cache) {
       const reading = version;
-      const saved = await repo.setting<Partial<Settings>>("settings");
+      const read = await repo.setting<Partial<Settings>>("settings");
       // Older versions stored the key in the event log; ignore it there.
-      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...saved };
+      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...read };
       delete rest.ankiKey;
       // The all-topics spotlight toggle became margin marks (on by default): whoever had the
       // spotlights on keeps grammar in the reader; the old default (off) is not a choice.
@@ -287,6 +287,7 @@ export function createLiveSettings({
       delete rest.grammarSpotlights;
       const own = await read050();
       if (reading !== version) continue;
+      saved = read;
       cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
@@ -323,19 +324,22 @@ export function createLiveSettings({
     if (cache) cache = { ...cache, ...patch };
   }
 
-  async function save(given: Partial<Settings>): Promise<void> {
+  async function write(given: Partial<Settings>): Promise<void> {
     // The note about the minutes is not a setting to choose: the carry-over opens it and
     // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
     const patch = { ...given };
     delete patch.minutesNotice;
-    const before = await load();
+    // The writes are asked for before anything is waited for, where the settings were read before: a
+    // page that goes in the next moment has them kept (kept.ts in the database package).
+    if (alone050) await alone050;
+    const before = withUnderWay(cache ?? (await settings()));
     // A screen may save the whole object: only what changed is a choice.
     for (const k of Object.keys(patch) as (keyof Settings)[])
       if (patch[k] === before[k]) delete patch[k];
     // English from AI is for texts added from the moment it is turned on.
     const since =
       patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
-    const lay = <T extends Partial<Settings>>(over: T): T => {
+    const lay: Lay = (over) => {
       const next = { ...over, ...patch, ...since };
       if ("translationSource" in patch && !since) delete next.translationSourceSince;
       return next;
@@ -349,46 +353,57 @@ export function createLiveSettings({
         // storage full or blocked: the key lasts for this session only
       }
     }
+    const known = withUnderWay(saved ?? {});
+    const writes: Promise<unknown>[] = [];
     const own = KEYS_050.filter((k) => k in patch);
-    if (own.length) await keep050(Object.fromEntries(own.map((k) => [k, patch[k]])));
+    if (own.length) writes.push(keep050(Object.fromEntries(own.map((k) => [k, patch[k]]))));
     const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
-    if (Object.keys(patch).some((k) => !isOwn(k))) {
-      // Laid over what is in the data now: a sync may have brought other settings since `before`.
-      const persisted = Object.fromEntries(
-        Object.entries(lay(await stored())).filter(([k]) => !isOwn(k)),
+    if (Object.keys(patch).some((k) => !isOwn(k)))
+      writes.push(
+        // Laid over what is in the data then: a sync may have brought other settings since `before`.
+        repo
+          .changeSetting<Partial<Settings>>("settings", known, (now) =>
+            Object.fromEntries(Object.entries(lay(now ?? {})).filter(([k]) => !isOwn(k))),
+          )
+          .then(({ event }) => {
+            if (event.type === "SettingChanged") saved = event.value as Partial<Settings>;
+          }),
       );
-      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
+    underWay.push(lay);
+    const failed = (await Promise.allSettled(writes)).find((w) => w.status === "rejected");
+    underWay.splice(underWay.indexOf(lay), 1);
+    version++;
+    if (failed) {
+      // One of the two can be in the data: read again what is.
+      cache = null;
+      throw failed.reason;
     }
     // What a sync or another save brought meanwhile stays: only this change is laid over it.
-    version++;
     if (cache) cache = lay(cache);
     if ("newWords" in patch || "lang" in patch) changed();
   }
 
-  /** What was changed just before the app closed is written first, and read by nobody before. */
-  const left = leftOnTheWay(platform.storage);
-  const begun: Promise<void> = left
-    ? save(left)
-        // Until then it stays kept, for the start after this one.
-        .then(keepOnTheWay(platform.storage, left))
-        .catch((e: unknown) => console.warn("Could not save the last settings:", e))
-    : Promise.resolve();
-  let lastSave: Promise<unknown> = begun;
-  /** Runs after the saves before it: what it reads is not changed by one under way. */
-  function inTurn<T>(work: () => Promise<T>): Promise<T> {
-    const turn = lastSave.then(work);
-    lastSave = turn.catch(() => undefined);
-    return turn;
+  /** The saves that are under way. */
+  const saves = new Set<Promise<unknown>>();
+  function save(given: Partial<Settings>): Promise<void> {
+    const saving = write(given);
+    const ended = saving.catch(() => undefined).finally(() => saves.delete(ended));
+    saves.add(ended);
+    return saving;
   }
 
-  /** Saves, and keeps the change in the device's storage until it is in the data. */
-  function saveKept(given: Partial<Settings>): Promise<void> {
-    const ended = keepOnTheWay(platform.storage, given);
-    return inTurn(() => save(given)).then(ended, (e: unknown) => {
-      // The page is going: the next start saves it. Any other failure is said on the page.
-      if (!(e instanceof DatabaseTerminatedError)) ended();
-      throw e;
-    });
+  /** The carry-over while it runs: it reads what is there and writes what is not. */
+  let alone050: Promise<unknown> | undefined;
+  /** Runs `work` after the saves before it; the ones after it wait. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = Promise.all([...saves, alone050]).then(work);
+    const ended = turn
+      .catch(() => undefined)
+      .finally(() => {
+        if (alone050 === ended) alone050 = undefined;
+      });
+    alone050 = ended;
+    return turn;
   }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
@@ -638,9 +653,7 @@ export function createLiveSettings({
     languageHealth,
 
     async saveSettings(given: Partial<Settings>): Promise<void> {
-      // One after another: two parts of a page save at once when it is left, and each lays its
-      // change over what the other wrote.
-      return saveKept(given);
+      return save(given);
     },
 
     async ankiStatus(): Promise<AnkiStatus> {
@@ -742,10 +755,7 @@ export function createLiveSettings({
       version++;
       cache = null;
     },
-    stored: async () => {
-      await begun;
-      return stored();
-    },
+    stored,
     keep050,
     inTurn,
     services,

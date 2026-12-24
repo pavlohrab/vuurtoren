@@ -155,7 +155,9 @@ describe("a language server that does not answer", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => ({ nlpUrl }),
-        append: async () => undefined,
+        changeSetting: async (key: string, value: unknown) => ({
+          event: { type: "SettingChanged", key, value },
+        }),
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: down as unknown as typeof fetch,
@@ -767,7 +769,10 @@ describe("English from AI", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => null,
-        append: async (e: { value: unknown }) => void saved.push(e.value),
+        changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+          saved.push(change(saved.at(-1)));
+          return { event: { type: "SettingChanged", key, value: saved.at(-1) } };
+        },
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: (async () => new Response("{}")) as unknown as typeof fetch,
@@ -797,6 +802,11 @@ function device(data: Record<string, unknown> = {}) {
     append: async (e: { key: string; value: unknown }) => {
       appended.push(e.key);
       data[e.key] = e.value;
+    },
+    changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+      const event = { type: "SettingChanged", key, value: change(data[key]) };
+      await repo.append(event);
+      return { event };
     },
     appendAll: async (events: { key: string; value: unknown }[]) => {
       together.push(events.map((e) => e.key));
@@ -927,10 +937,11 @@ it("what arrives while a setting is saved is not lost from the app's copy", asyn
   });
   await config.settings();
   const append = repo.append.bind(repo);
-  vi.spyOn(repo, "append").mockImplementationOnce(async (e) => {
+  const change = repo.changeSetting.bind(repo);
+  vi.spyOn(repo, "changeSetting").mockImplementationOnce(async (...asked) => {
     await append({ type: "SettingChanged", key: "settings050.minutesPerDay", value: 45 });
     config.invalidate();
-    return append(e);
+    return change(...asked);
   });
   await config.services.saveSettings({ theme: "dark" });
   expect(await config.settings()).toMatchObject({ minutesPerDay: 45, theme: "dark" });

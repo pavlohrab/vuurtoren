@@ -1,7 +1,6 @@
 import { type DataAdmin, type VuurtorenRepository, databaseStats } from "@app/db";
 import { forgetCarryOver } from "../services/carryOver.js";
 import { markRestored } from "../services/restored.js";
-import { forgetOnTheWay } from "../services/settingsOnTheWay.js";
 
 /** The part of the web driver backup needs (see `@app/db/web`). */
 export interface BackupDriver {
@@ -34,7 +33,6 @@ export function createBrowserAdmin(repo: VuurtorenRepository, driver: BackupDriv
             return;
           }
           forgetCarryOver(localStorage);
-          forgetOnTheWay(localStorage);
           markRestored(localStorage);
           // This page still has the old device id and a sync may be halfway: nothing it writes
           // may reach the restored data. Its calls wait here until the page reloads.

@@ -100,9 +100,8 @@ describe("saves kept until they are in the data", () => {
   it("is empty after a save, and an act already in the data is not written twice", async () => {
     const kept = memory();
     const p = await page(kept);
-    let copy: [string, string][] = [];
     const saved = p.repo.append(known("huis"));
-    copy = kept.all();
+    const copy = kept.all();
     expect(copy).toHaveLength(1);
     await saved;
     expect(kept.acts.size).toBe(0);
