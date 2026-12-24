@@ -195,12 +195,15 @@ const reviewRoute = createRoute({
 const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
   "from",
 ]);
-/** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
+/**
+ * /settings?section=words|reading|devices|ai|data&fold=advanced|schedule|claude (older names:
+ * language, sync, account, advanced; screens/settings/places.ts)
+ */
 const settingsRoute = searchScreen(
   "/settings",
   () => import("./screens/settings/Settings.js"),
   "SettingsScreen",
-  ["section"],
+  ["section", "fold"],
 );
 /** /exam: the A2 inburgeringsexamen overview; /exam/<part>?mode=practice|exam&set=1&theme=… */
 const examRoute = screen("/exam", () => import("./screens/exam/Exam.js"), "Exam");

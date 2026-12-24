@@ -1,5 +1,5 @@
 /**
- * Settings → Data → Advanced → Server status: what a self-hoster checks first when something is off.
+ * Settings → Your devices → Advanced → Server status: what a self-hoster checks first when something is off.
  * Everything is asked from this browser (so Anki's row is the real answer for this device):
  * the open health endpoint of the language server (`<nlp>/health`), the data counters, the
  * AnkiConnect status. scripts/doctor.sh does the same from a shell.

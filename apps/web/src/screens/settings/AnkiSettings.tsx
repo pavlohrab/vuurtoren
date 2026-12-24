@@ -33,8 +33,8 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
   if (status.state === "needs-key") {
     return (
       <p role="alert" className="error-text" style={{ margin: 0 }}>
-        This site is allowed, but AnkiConnect has an API key set. Enter it in Settings → Data →
-        Advanced.
+        This site is allowed, but AnkiConnect has an API key set. Enter it in Settings → Cards and
+        new words → Advanced.
       </p>
     );
   }
@@ -59,7 +59,7 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
 
 /**
  * Settings → Cards and new words, top: is Anki reachable? Connect (Anki asks to allow this site),
- * check again, and sync the decks. The address and key are under Advanced.
+ * check again, and sync the decks. The address and key are under Advanced (AnkiAdvanced.tsx).
  */
 export function AnkiConnection() {
   const services = useServices();

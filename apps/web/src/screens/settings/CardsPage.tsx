@@ -1,26 +1,29 @@
 /** Settings → Cards and new words: its parts, for words in Vuurtoren or in Anki. */
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton, useNativeMode } from "@app/ui";
+import { Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { AnkiConnection } from "./AnkiSettings.js";
 import { ConvertAnki } from "./ConvertAnki.js";
 import { LanguageDecksSettings } from "./LanguageDecksSettings.js";
 import { MergeWords } from "./MergeWords.js";
 import { PracticeFeelSettings } from "./PracticeFeelSettings.js";
+import { AnkiAdvanced } from "./cards/AnkiAdvanced.js";
 import { CommonWords } from "./cards/CommonWords.js";
 import { ExportPackage, ImportPackage } from "./cards/DeckFiles.js";
 import { MoveToAnki } from "./cards/Move.js";
 import { MoveFromAnki } from "./cards/MoveFromAnki.js";
 import { DeckTable, ReverseCards, ReviewWeek, Tuning } from "./cards/Schedule.js";
 import { Study } from "./cards/Study.js";
+import { useWordsPlace } from "./useWordsPlace.js";
 
 export function CardsPage() {
-  const native = useNativeMode();
+  const place = useWordsPlace();
   return (
     <div className="stack settings-stack">
-      {native ? null : <AnkiConnection />}
+      {place === "anki" ? <AnkiConnection /> : null}
       <LanguageDecksSettings cards={{ vuurtoren: <CardsHere />, anki: <CardsInAnki /> }} />
       <PracticeFeelSettings />
+      {place === "anki" ? <AnkiAdvanced /> : null}
     </div>
   );
 }

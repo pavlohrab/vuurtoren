@@ -134,7 +134,7 @@ export function ReverseCards() {
   });
   if (!settings.data) return null;
   return (
-    <section className="stack" aria-labelledby="reverse-h">
+    <section className="stack" aria-labelledby="reverse-h" data-setting="reverseCards">
       <h3 className="settings-h3" id="reverse-h">
         English → Dutch
       </h3>
@@ -181,7 +181,7 @@ export function ReviewWeek() {
     save.mutate(next);
   };
   return (
-    <section className="stack" aria-labelledby="review-week-h">
+    <section className="stack" aria-labelledby="review-week-h" data-setting="reviewWeek">
       <h3 className="settings-h3" id="review-week-h">
         Review days
       </h3>

@@ -59,7 +59,7 @@ export function ReadingPage() {
           </Button>
         </div>
       </div>
-      <div className="settings-field">
+      <div data-setting="help" className="settings-field">
         <span className="k-label" id="help-dial">
           Help while reading
         </span>
@@ -73,7 +73,7 @@ export function ReadingPage() {
           show it only for new words, or right to show it for most words.
         </p>
       </div>
-      <div style={{ maxWidth: 320 }}>
+      <div data-setting="newWords" style={{ maxWidth: 320 }}>
         <Select
           label="New words to learn per 150 words"
           value={String(form.newWords)}
@@ -81,7 +81,7 @@ export function ReadingPage() {
           onValueChange={(v) => set({ newWords: v === "auto" ? "auto" : Number(v) })}
         />
       </div>
-      <div style={{ maxWidth: 320 }}>
+      <div data-setting="english" style={{ maxWidth: 320 }}>
         <Select
           label="English under sentences"
           value={prefs.english}
@@ -92,7 +92,7 @@ export function ReadingPage() {
         />
         <p className="k-hint">Hard sentences are ones where you know less than 85% of the words.</p>
       </div>
-      <label className="settings-check">
+      <label data-setting="glossClozes" className="settings-check">
         <input
           type="checkbox"
           checked={form.glossClozes}
@@ -103,7 +103,7 @@ export function ReadingPage() {
           <small>In Gloss mode, a few known words become blanks for you to fill in.</small>
         </span>
       </label>
-      <label className="settings-check">
+      <label data-setting="clozeMeaning" className="settings-check">
         <input
           type="checkbox"
           checked={prefs.clozeMeaning}
@@ -117,7 +117,7 @@ export function ReadingPage() {
           </small>
         </span>
       </label>
-      <label className="settings-check">
+      <label data-setting="grammarMarks" className="settings-check">
         <input
           type="checkbox"
           checked={form.grammarMarks}
@@ -129,7 +129,7 @@ export function ReadingPage() {
         </span>
       </label>
       {aiReady ? (
-        <label className="settings-check">
+        <label data-setting="translationSource" className="settings-check">
           <input
             type="checkbox"
             checked={form.translationSource === "ai"}
@@ -146,7 +146,7 @@ export function ReadingPage() {
       ) : null}
       {/* The daily story and news are in Dutch only. */}
       {profile.data?.lang === "nl" ? (
-        <label className="settings-check">
+        <label data-setting="daily" className="settings-check">
           <input
             type="checkbox"
             checked={prefs.daily}
@@ -163,7 +163,7 @@ export function ReadingPage() {
         Choose the voice of the recordings.
       </p>
       <div className="row" style={{ alignItems: "flex-start" }}>
-        <div style={{ minWidth: 160 }}>
+        <div data-setting="voice" style={{ minWidth: 160 }}>
           <Select
             label="Recordings"
             value={form.voice}
@@ -174,7 +174,7 @@ export function ReadingPage() {
             onValueChange={(v) => set({ voice: v === "male" ? "male" : "female" })}
           />
         </div>
-        <div style={{ minWidth: 160 }}>
+        <div data-setting="audioRate" style={{ minWidth: 160 }}>
           <Select
             label="Speed"
             value={String(form.audioRate)}
@@ -187,7 +187,7 @@ export function ReadingPage() {
       {/* The phone's downloads, together and easy to find: the dictionary, then the recordings. */}
       <DictionaryPack />
       <RecordingsPack />
-      <label className="settings-check">
+      <label data-setting="autoplayWord" className="settings-check">
         <input
           type="checkbox"
           checked={form.autoplayWord}
@@ -200,7 +200,7 @@ export function ReadingPage() {
           </small>
         </span>
       </label>
-      <label className="settings-check">
+      <label data-setting="autoplaySentence" className="settings-check">
         <input
           type="checkbox"
           checked={form.autoplaySentence}

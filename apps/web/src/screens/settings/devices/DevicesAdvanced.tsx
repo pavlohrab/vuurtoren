@@ -1,0 +1,60 @@
+/** Your devices → Advanced: the server that prepares texts, and Server status. */
+import { Input, SettingRow, Skeleton, Switch } from "@app/ui";
+import { useId } from "react";
+import { useBrowserAppAlone } from "../../../platform/canAddTexts.js";
+import { ADD_TEXTS_ELSEWHERE } from "../../../services/errors.js";
+import { useAppInfo } from "../../../shell/AppInfo.js";
+import { Fold } from "../Fold.js";
+import { SavedNote } from "../SavedNote.js";
+import { ServerStatus } from "../ServerStatus.js";
+import { useSettingsDraft } from "../useSettingsDraft.js";
+
+export function DevicesAdvanced() {
+  const { form, set, save } = useSettingsDraft();
+  const { data } = useAppInfo();
+  const alone = useBrowserAppAlone();
+  const onServer = useId();
+  return (
+    <Fold id="advanced" label="Advanced" hint="Language server address, server status">
+      <div className="stack settings-stack">
+        <SavedNote status={save.status} error={save.error} />
+        {form ? (
+          <>
+            <div data-setting="nlpUrl">
+              <Input
+                label="Language server address"
+                value={form.nlpUrl}
+                hint={
+                  alone
+                    ? ADD_TEXTS_ELSEWHERE
+                    : "The server that reads Dutch grammar and looks up words. Change it only if you run your own."
+                }
+                onChange={(e) => set({ nlpUrl: e.target.value })}
+              />
+            </div>
+            {data?.mode === "desktop" ? (
+              <div data-setting="analyseOnServer">
+                <SettingRow
+                  htmlFor={onServer}
+                  label="Analyze texts on your server"
+                  line="This works only when you sync with a Vuurtoren server. If the server can't be reached, this computer analyzes the texts."
+                  control={
+                    <Switch
+                      id={onServer}
+                      aria-describedby={`${onServer}-line`}
+                      checked={form.analyseOnServer !== false}
+                      onCheckedChange={(on) => set({ analyseOnServer: on })}
+                    />
+                  }
+                />
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <Skeleton style={{ height: 80 }} />
+        )}
+        <ServerStatus />
+      </div>
+    </Fold>
+  );
+}

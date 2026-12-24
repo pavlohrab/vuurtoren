@@ -38,7 +38,7 @@ export function MinutesPerDay() {
   const minutes = draft ?? minutesOf(settings.data);
   const start = minutesStart(startStop(profile.data ?? {}));
   return (
-    <section className="mins" aria-labelledby={name}>
+    <section className="mins" aria-labelledby={name} data-setting="minutesPerDay">
       <div className="settings-h3 mins-head">
         <h3 id={name}>Minutes a day, at most</h3>
         <span className="mins-value">{inMinutes(minutes)}</span>

@@ -53,7 +53,11 @@ export function ErrorNotice({
           {settings ? (
             <Link
               to="/settings"
-              {...(f.go ? { search: { section: f.go.section } } : {})}
+              {...(f.go
+                ? {
+                    search: { section: f.go.section, ...(f.go.fold ? { fold: f.go.fold } : {}) },
+                  }
+                : {})}
               className="k-btn k-btn--secondary k-btn--sm"
             >
               {f.go ? `${f.go.label} →` : "Open Settings"}

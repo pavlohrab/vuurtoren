@@ -198,8 +198,8 @@ for (const size of SIZES) {
       await page.goto("/settings?section=devices&demo");
       await expect(page.locator("#sync-h")).toBeVisible();
       const m = await page.evaluate(() => {
-        const head = document.querySelector(".settings-panel-head")!.getBoundingClientRect();
-        const stack = document.querySelector(".settings-panel-head + *")!;
+        const head = document.querySelector(".k-pagehead")!.getBoundingClientRect();
+        const stack = document.querySelector(".k-pagehead + *")!;
         const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
         return {
           section: stack.getBoundingClientRect().top - head.bottom,

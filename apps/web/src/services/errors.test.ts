@@ -17,7 +17,8 @@ describe("describeError", () => {
     expect(f.message).toMatch(/can.t reach the server that prepares texts/);
     // Where the fix is, as a button target, not "in Settings" in words.
     expect(f.next).toMatch(/address/);
-    expect(f.go).toEqual({ section: "data", label: "Data" });
+    expect(f.next).toContain("(Your devices → Advanced)");
+    expect(f.go).toEqual({ section: "devices", fold: "advanced", label: "Your devices" });
     expect(f.details).toBe("NLP /analyze/text: HTTP 502, not JSON: <html>");
   });
 

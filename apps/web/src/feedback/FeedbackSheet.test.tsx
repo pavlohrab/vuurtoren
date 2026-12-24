@@ -34,10 +34,10 @@ describe("the feedback button", () => {
     expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
   });
 
-  it("Settings → Data → Feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
+  it("Settings → This app → Send feedback opens the panel; Send goes to Pavlo after the Undo time", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /Feedback/ });
     await user.type(
@@ -71,7 +71,7 @@ describe("the feedback button", () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { sent, user } = setup("/settings?section=data");
     setReadingFacts({ text: "t1", analyzer: "3.8.0+x", highlighted: 4 });
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /Feedback/ });
     await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Odd marks.");
@@ -91,7 +91,7 @@ describe("the feedback button", () => {
         <p>The task</p>
       </LessonFrame>,
     );
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     await screen.findByRole("dialog", { name: /Feedback/ });
     const panel = () => document.querySelector("[data-feedback-skip][role=dialog], .fb-sheet");
@@ -115,7 +115,7 @@ describe("the feedback button", () => {
   it("says what's missing when there's nothing to send", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { user } = setup("/settings?section=data");
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /Feedback/ });
     await user.click(within(panel).getByRole("button", { name: "Send" }));
@@ -125,7 +125,7 @@ describe("the feedback button", () => {
   it("shows the count near the limit and keeps an over-limit draft", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const { user, sent } = setup("/settings?section=data");
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: "Send feedback" }));
     const panel = await screen.findByRole("dialog", { name: /Feedback/ });
     const message = within(panel).getByRole("textbox", { name: "Write to Pavlo" });
@@ -144,7 +144,7 @@ describe("the feedback button", () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     localStorage.clear();
     const { sent, user } = setup("/settings?section=data");
-    const section = await screen.findByRole("region", { name: "Feedback" });
+    const section = await screen.findByRole("region", { name: "This app" });
     await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
     let panel = await screen.findByRole("dialog", { name: /Feedback/ });
     expect(within(panel).getByText(/He answers here\./)).toBeVisible();

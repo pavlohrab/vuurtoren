@@ -170,7 +170,7 @@ describe("Settings → Cards and new words", { timeout: 20_000 }, () => {
       />,
     );
     expect(
-      await screen.findByRole("heading", { level: 2, name: "Cards and new words" }),
+      await screen.findByRole("heading", { level: 1, name: "Cards and new words" }),
     ).toBeVisible();
     expect(await screen.findByRole("slider", { name: "Minutes a day, at most" })).toBeVisible();
     expect(screen.queryByText("New words a day")).toBeNull();

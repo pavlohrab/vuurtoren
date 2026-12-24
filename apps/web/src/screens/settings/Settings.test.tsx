@@ -34,7 +34,7 @@ describe("Settings: the list, the way back and the links out", () => {
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
     await userEvent.click(within(nav).getByRole("link", { name: /^Reading/ }));
     await screen.findByRole("heading", { name: "Reading" });
-    await userEvent.click(screen.getByRole("link", { name: "All settings" }));
+    await userEvent.click(screen.getByRole("link", { name: "Settings" }));
     await waitFor(() => expect(history.location.href).toBe("/settings"));
     act(() => history.back());
     await waitFor(() => expect(history.location.href).toBe("/library"));
@@ -84,13 +84,13 @@ describe("Settings", () => {
       "AI settings",
       "Data",
     ]);
-    expect(screen.getByRole("heading", { level: 2, name: "Cards and new words" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Cards and new words" })).toBeVisible();
     // With words in Anki there are no minutes to name.
-    expect(screen.getAllByText("Your cards and deck files.").length).toBeGreaterThan(0);
-    const anki = screen.getByRole("group", { name: "Anki connection" });
+    expect(await screen.findByText("Your cards and deck files.")).toBeVisible();
+    const anki = await screen.findByRole("group", { name: "Anki connection" });
     expect(await within(anki).findByText(/Anki is (connected|not connected)/)).toBeInTheDocument();
-    // No theme picker here: the theme lives in the top bar only.
-    expect(screen.queryByLabelText("Theme")).toBeNull();
+    // The theme is in This app, under the list.
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save settings/ })).toBeNull();
   });
 
@@ -110,7 +110,7 @@ describe("Settings", () => {
 
   it("opens old section links in their new home", async () => {
     setup("/settings?section=sync");
-    expect(await screen.findByRole("heading", { level: 2, name: "Your devices" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Your devices" })).toBeVisible();
   });
 
   it("explains each reading switch in a line, and English under sentences is on this device", async () => {
@@ -316,7 +316,7 @@ describe("Settings", () => {
     render(
       <App
         services={services}
-        history={createMemoryHistory({ initialEntries: ["/settings?section=advanced"] })}
+        history={createMemoryHistory({ initialEntries: ["/settings?section=words&fold=advanced"] })}
       />,
     );
     const user = userEvent.setup();
@@ -327,7 +327,7 @@ describe("Settings", () => {
     expect(field).toHaveValue("");
   });
 
-  it("keeps the addresses under Advanced", async () => {
+  it("keeps the language server's address under Advanced of Your devices", async () => {
     const { saves, user } = setup("/settings?section=advanced");
     const field = await screen.findByLabelText("Language server address");
     await user.clear(field);
@@ -335,7 +335,6 @@ describe("Settings", () => {
     await waitFor(() => expect(saves.at(-1)?.nlpUrl).toBe("http://nlp.local"), {
       timeout: 2000,
     });
-    expect(screen.getByLabelText("AnkiConnect address")).toBeInTheDocument();
   });
 
   it("saving a new address asks the language server status again", async () => {

@@ -16,7 +16,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Button, RowLink, useToast } from "@app/ui";
+import { Button, RowLink, Switch, useToast } from "@app/ui";
 import {
   Camera,
   Image as ImageIcon,
@@ -949,11 +949,52 @@ function setFeedbackTab(on: boolean): void {
   window.dispatchEvent(new Event(TAB_EVENT));
 }
 
-/** Settings → Data: the name that goes with feedback, and Send feedback. */
-export function FeedbackSettings() {
+/** Settings → This app: Send feedback with the number of new answers, and the tab in test builds. */
+export function FeedbackRow() {
   const { open, on, unread } = useFeedback();
-  const [name, setName] = useState(feedbackName);
   const [tab, setTab] = useState(readTab);
+  if (!on) return null;
+  return (
+    <>
+      <li>
+        <RowLink
+          label="Send feedback"
+          {...(unread
+            ? {
+                end: (
+                  <span className="fb-count" aria-label={`${unread} new`}>
+                    {unread}
+                  </span>
+                ),
+              }
+            : {})}
+          onOpen={() => open()}
+        />
+      </li>
+      {testBuild() && currentDevice().kind === "android" ? (
+        <li>
+          <label className="k-row">
+            <span className="k-row-main k-control-label">
+              Show the Feedback tab on the side of the screen
+            </span>
+            <Switch
+              checked={tab}
+              onCheckedChange={(on) => {
+                setTab(on);
+                setFeedbackTab(on);
+              }}
+            />
+          </label>
+        </li>
+      ) : null}
+    </>
+  );
+}
+
+/** Settings → Data: the name that goes with feedback, until the sheet asks it (plan 9, Task 10). */
+export function FeedbackSettings() {
+  const { on } = useFeedback();
+  const [name, setName] = useState(feedbackName);
   if (!on) return null;
   return (
     <section className="stack" aria-labelledby="feedback-h" style={{ gap: 8 }}>
@@ -972,22 +1013,6 @@ export function FeedbackSettings() {
           autoComplete="given-name"
         />
       </label>
-      {testBuild() && currentDevice().kind === "android" ? (
-        <label className="row" style={{ gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={tab}
-            onChange={(e) => {
-              setTab(e.target.checked);
-              setFeedbackTab(e.target.checked);
-            }}
-          />
-          Show the Feedback tab on the side of the screen
-        </label>
-      ) : null}
-      <div className="row">
-        <Button onClick={() => open()}>Send feedback{unread ? ` (${unread} new)` : ""}</Button>
-      </div>
     </section>
   );
 }

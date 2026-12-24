@@ -1,6 +1,7 @@
 /**
- * Settings: five pages with a sub-nav on the left (a list on phones), each saving itself a
- * moment after a change. Old section names in links still open their new home.
+ * Settings: a list of five pages with This app under it, and the pages, each saving itself a moment
+ * after a change. A phone shows the list or a page; a computer the list with the page beside it.
+ * Which page has which setting, and what older links open, is in places.ts.
  */
 import { Link, useSearch } from "@tanstack/react-router";
 import {
@@ -13,136 +14,155 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useNativeMode } from "@app/ui";
-import { PageHeader } from "../../shell/PageHeader.js";
+import { PageHead, RowLink } from "@app/ui";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { AIPage } from "./AIPage.js";
 import { CardsPage } from "./CardsPage.js";
 import { DataPage } from "./DataPage.js";
 import { DevicesPage } from "./DevicesPage.js";
+import { OpenFold } from "./Fold.js";
+import { isFold, PAGE_NAMES, type SettingsSection, settingsAddress } from "./places.js";
 import { ReadingPage } from "./ReadingPage.js";
+import { ThisApp } from "./ThisApp.js";
+import { useWordsPlace } from "./useWordsPlace.js";
 import "./settings.css";
 
-type SectionId = "words" | "reading" | "devices" | "ai" | "data";
-
-type Section = {
-  id: SectionId;
-  label: string;
-  hint: string;
-  /** The line with words in Anki, where it names less. */
-  ankiHint?: string;
-  icon: ReactNode;
+const CARDS_LINE = {
+  vuurtoren: "Your cards, the minutes a day, and deck files.",
+  anki: "Your cards and deck files.",
 };
 
-const SECTIONS: Section[] = [
-  {
-    id: "words",
-    label: "Cards and new words",
-    hint: "Your cards, the minutes a day, and deck files.",
-    ankiHint: "Your cards and deck files.",
-    icon: <Languages size={18} />,
-  },
+/** The list, in its order. Cards and new words has a line for where the words are (CARDS_LINE). */
+const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactNode }[] = [
+  { id: "words", icon: <Languages size={18} />, page: <CardsPage /> },
   {
     id: "reading",
-    label: "Reading",
-    hint: "Help while you read, the voice, and the dictionary.",
+    line: "Help while you read, the voice, and the dictionary.",
     icon: <BookOpen size={18} />,
+    page: <ReadingPage />,
   },
   {
     id: "devices",
-    label: "Your devices",
-    hint: "Your phone and your computer, with the same words and texts.",
+    line: "Your phone and your computer, with the same words and texts.",
     icon: <RefreshCw size={18} />,
+    page: <DevicesPage />,
   },
   {
     id: "ai",
-    label: "AI settings",
-    hint: "Stories, Talk and easier pages, with your own AI key.",
+    line: "Stories, Talk and easier pages, with your own AI key.",
     icon: <Sparkles size={18} />,
+    page: <AIPage />,
   },
   {
     id: "data",
-    label: "Data",
-    hint: "Backups and server addresses.",
+    line: "Where your data is stored, and backups.",
     icon: <Database size={18} />,
+    page: <DataPage />,
   },
 ];
 
-/** Section names in older links and bookmarks, and where they live now. */
-const OLD_SECTIONS: Record<string, SectionId> = {
-  language: "words",
-  sync: "devices",
-  account: "data",
-  advanced: "data",
-};
-
-function sectionOf(v: string | undefined): SectionId | null {
-  if (!v) return null;
-  if (SECTIONS.some((s) => s.id === v)) return v as SectionId;
-  return OLD_SECTIONS[v] ?? null;
+/** The frame of a page: its head, on a phone with Settings as the way back, and its parts. */
+function SettingsPage({
+  title,
+  line,
+  children,
+}: {
+  title: string;
+  line?: string;
+  children: ReactNode;
+}) {
+  const computer = useIsComputer(false);
+  return (
+    <div className="settings-panel">
+      <PageHead
+        title={title}
+        line={line}
+        back={
+          computer ? undefined : (
+            <UpLink to="/settings" className="settings-back">
+              <ArrowLeft size={16} aria-hidden /> Settings
+            </UpLink>
+          )
+        }
+      />
+      {children}
+    </div>
+  );
 }
 
-/** Settings: a section list and the chosen section. */
-export function SettingsScreen() {
-  const { section: raw }: { section?: string } = useSearch({ from: "/settings" });
-  const chosen = sectionOf(raw);
-  // Wide screens always show a section; phones show the list until one is picked.
-  const section = chosen ?? "words";
-  const meta = SECTIONS.find((s) => s.id === section)!;
-  // Native mode has no Anki connection: Move to Anki and deck files live in Cards and new words.
-  const native = useNativeMode();
-  const hintOf = (s: Section) => (native ? s.hint : (s.ankiHint ?? s.hint));
+function SettingsList({ current }: { current: SettingsSection | null }) {
+  const words = useWordsPlace();
   return (
-    <div className="page page--list settings-page" data-picked={chosen ? "" : undefined}>
-      <PageHeader title="Settings" />
-      <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {SECTIONS.map((s) => (
-            <Link
-              key={s.id}
-              to="/settings"
-              search={{ section: s.id }}
-              className="settings-nav-item"
-              aria-current={s.id === section ? "page" : undefined}
-            >
-              <span className="settings-nav-icon" aria-hidden>
-                {s.icon}
-              </span>
-              <span className="settings-nav-text">
-                {s.label}
-                <small>{hintOf(s)}</small>
-              </span>
-              <ChevronRight size={16} className="settings-nav-go" aria-hidden />
-            </Link>
+    <>
+      <nav className="settings-nav" aria-label="Settings sections">
+        <ul className="k-list">
+          {PAGES.map((p) => (
+            <li key={p.id}>
+              <RowLink
+                icon={p.icon}
+                label={PAGE_NAMES[p.id]}
+                // A line's room is kept until it is known which one it is.
+                line={p.line ?? (words ? CARDS_LINE[words] : "\u00a0")}
+                end={<ChevronRight size={16} aria-hidden />}
+                link={
+                  <Link
+                    to="/settings"
+                    search={{ section: p.id }}
+                    aria-current={p.id === current ? "page" : undefined}
+                  />
+                }
+              />
+            </li>
           ))}
-        </nav>
-        <section className="settings-panel" aria-labelledby="settings-section-h">
-          <UpLink to="/settings" className="settings-back">
-            <ArrowLeft size={16} aria-hidden /> All settings
-          </UpLink>
-          <header className="settings-panel-head">
-            <h2 id="settings-section-h">{meta.label}</h2>
-            <p className="k-hint">{hintOf(meta)}</p>
-          </header>
-          {section === "words" ? (
-            <CardsPage />
-          ) : section === "reading" ? (
-            <ReadingPage />
-          ) : section === "ai" ? (
-            <AIPage />
-          ) : section === "devices" ? (
-            <DevicesPage />
-          ) : (
-            <DataPage />
-          )}
-        </section>
+          {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
+          {import.meta.env.VITE_ELEMENTS === "1" ? (
+            <li>
+              <RowLink label="Elements" link={<Link to={"/elements" as "/"} />} />
+            </li>
+          ) : null}
+        </ul>
+      </nav>
+      <ThisApp />
+    </>
+  );
+}
+
+export function SettingsScreen() {
+  const search: { section?: string; fold?: string } = useSearch({ from: "/settings" });
+  const computer = useIsComputer(false);
+  const address = search.section ? settingsAddress(search.section) : null;
+  const fold = isFold(search.fold) ? search.fold : (address?.fold ?? null);
+  // A computer always shows a page beside the list.
+  const section = address?.section ?? (computer ? "words" : null);
+  const chosen = PAGES.find((p) => p.id === section);
+  const page = chosen ? (
+    <OpenFold value={fold}>
+      <SettingsPage key={chosen.id} title={PAGE_NAMES[chosen.id]}>
+        {chosen.page}
+      </SettingsPage>
+    </OpenFold>
+  ) : null;
+  if (!computer)
+    return (
+      <div className="page page--list settings-page" data-look="0.5">
+        {page ?? (
+          <>
+            <PageHead title="Settings" />
+            <SettingsList current={null} />
+          </>
+        )}
       </div>
-      {/* The gallery of a test build (router.tsx): a phone has no address bar to open it with. */}
-      {import.meta.env.VITE_ELEMENTS === "1" ? (
-        <Link to={"/elements" as "/"} className="k-link">
-          Elements
-        </Link>
-      ) : null}
+    );
+  return (
+    <div className="page settings-page" data-look="0.5">
+      <div className="settings-layout">
+        <div className="settings-side">
+          <p className="settings-side-title">Settings</p>
+          <SettingsList current={section} />
+        </div>
+        {page}
+      </div>
     </div>
   );
 }

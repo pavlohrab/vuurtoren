@@ -1,74 +1,51 @@
-/* Settings: sub-nav on the left, one section at a time, autosave. */
+/* Settings: the list with This app under it, and one page at a time. A computer has both. */
 .settings-layout {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: var(--s-7);
+  grid-template-columns: minmax(200px, 300px) minmax(0, 760px);
+  gap: clamp(24px, 4vw, 56px);
   align-items: start;
 }
-.settings-nav {
-  position: sticky;
-  top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
-}
-@media (hover: hover) {
-  .settings-nav-item:hover {
-    background: var(--surface-2);
-  }
-}
-.settings-nav-item[aria-current="page"] {
-  background: var(--accent-soft);
-  /* A touch toward ink: the accent alone is 4.49:1 on its soft fill. */
-  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
-}
-.settings-nav-icon {
-  display: grid;
-  place-items: center;
-  color: var(--ink-muted);
-}
-.settings-nav-item[aria-current="page"] .settings-nav-icon {
-  color: var(--accent);
-}
-.settings-nav-text {
-  flex: 1;
-  min-width: 0;
-}
-.settings-nav-text small,
-.settings-nav-go {
-  display: none;
-}
-/* The section sits on the page (no box): a section header, then rows and fields. */
 .settings-panel {
   min-width: 0;
-  max-width: var(--w-read);
+  max-width: 760px;
 }
-.settings-panel-head {
-  margin-bottom: var(--s-5);
-  padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--hairline);
+.settings-side-title {
+  margin: 0 0 20px;
+  padding: 0 0 14px;
+  font: 700 22px/1.2 var(--font-display);
 }
-.settings-panel-head h2 {
-  margin: 0 0 4px;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
+/* The page's own rule starts the list. */
+.k-pagehead + .settings-nav > .k-list,
+.settings-side .settings-nav > .k-list {
+  border-top: 0;
 }
-.settings-panel-head p {
-  margin: 0;
+/* The chosen row's tint reaches past the text, which stays on the column's edge. */
+:root .settings-side .settings-nav .k-row {
+  margin-inline: -10px;
+  padding-inline: 10px;
 }
-.settings-back {
-  display: none;
+:root .settings-side .settings-nav .k-row[aria-current="page"] {
+  background: var(--accent-soft);
+}
+.settings-app {
+  margin-top: 32px;
+}
+.settings-version {
+  margin: 12px 0 0;
+}
+.settings-segment .k-tabs-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+.settings-segment .k-tabs-trigger:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-fold > summary {
+  min-height: 44px;
+}
+.settings-panel > .settings-fold {
+  margin-top: 16px;
 }
 .settings-stack {
   gap: 16px;
@@ -159,62 +136,11 @@
   display: flex;
   gap: 8px;
 }
-@media (max-width: 899px) {
-  /* A form that opens the panel (Set up sync): no blank band and second hairline under the head. */
-  .settings-panel-head + * > form:first-child > .settings-h3:first-child {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  /* Phones: the section list is a hairline list like every other list. */
-  .settings-nav {
-    position: static;
-    gap: 0;
-    border-top: 1px solid var(--hairline);
-  }
-  .settings-nav-item {
-    padding: var(--s-3) var(--s-1);
-    border-radius: 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .settings-nav-text small {
-    display: block;
-    font-weight: 400;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
-  .settings-nav-go {
-    display: block;
-    color: var(--ink-muted);
-  }
-  .settings-nav-item[aria-current="page"] {
-    background: none;
-    color: var(--ink);
-  }
-  .settings-nav-item[aria-current="page"] .settings-nav-icon {
-    color: var(--ink-muted);
-  }
-  /* Phones: the list until a section is picked, then the section with a way back. */
-  .settings-page:not([data-picked]) .settings-panel,
-  .settings-page[data-picked] .settings-nav {
-    display: none;
-  }
-  .settings-page[data-picked] .page-head {
-    display: none;
-  }
-  .settings-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 12px;
-    color: var(--accent);
-    text-decoration: none;
-    font-size: 14px;
-  }
+/* A form that opens the page (Set up sync): no blank band and second hairline under the head. */
+.k-pagehead + * > form:first-child > .settings-h3:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .settings-h3 {
   font-size: 15px;
@@ -222,10 +148,10 @@
   padding-top: var(--s-5);
   border-top: 1px solid var(--hairline);
 }
-/* The first heading of a panel sits under the panel's own hairline: no second one. A welcome
+/* The first heading of a page sits under the head's own rule: no second one. A welcome
    step without a title (its name is for screen readers) has nothing to divide it from. */
 .ob-card h1.k-sr + section > .settings-h3:first-child,
-.settings-panel-head + * > .settings-h3:first-child {
+.k-pagehead + * > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
