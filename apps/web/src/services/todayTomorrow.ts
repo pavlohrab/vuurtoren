@@ -11,7 +11,6 @@ import {
   parseRef,
   wordsHere,
 } from "@app/core";
-import { readPrefs } from "../screens/reader/readerPrefs.js";
 import { routePlace } from "./routePlace.js";
 import { dayPlanInput, windowOf } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices } from "./todayTypes.js";
@@ -80,10 +79,7 @@ export function createTodayTomorrow(deps: TodayDataDeps): Pick<TodayDataServices
             return p.type === "x" ? p.key : r;
           }),
       ).size;
-    return {
-      items: Math.min(...plans.map(words)),
-      newStory: lang === "nl" && readPrefs().daily,
-    };
+    return { items: Math.min(...plans.map(words)) };
   }
 
   return { tomorrowDue };

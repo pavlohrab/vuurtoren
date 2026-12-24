@@ -102,7 +102,7 @@ export function DaySummary({
     setSettled({
       day,
       reading: ends && texts.data ? pickContinue(texts.data, readLastText()) : null,
-      tomorrow: ends && firstWeek && tomorrow.data ? tomorrowLine(tomorrow.data, true) : null,
+      tomorrow: ends && firstWeek && tomorrow.data ? tomorrowLine(tomorrow.data) : null,
     });
   }
   const day = settled?.day ?? null;
@@ -228,7 +228,7 @@ export function DaySummary({
         <p className="ld-small">{tomorrowSays}</p>
       ) : waited && expectsLast && firstWeek ? (
         <p className="ld-small ld-room" aria-hidden>
-          Tomorrow: 8 words come back, and a new story.
+          Tomorrow: 8 words come back.
         </p>
       ) : null}
       {state.skipped > 0 ? (
