@@ -2814,10 +2814,7 @@ describe("ReaderPage: grammar marks cover the same pages as the English", () => 
     fireEvent.scroll(flowScroller());
     await waitFor(() => expect(markPages(pageOfSent)).toContain(4));
     expect(markPages(pageOfSent)).toEqual(new Set([0, 1, 2, 3, 4]));
-    // The room under the words for the dots comes with them (scroll.css).
-    expect(flowScroller()).not.toHaveAttribute("data-dots");
     await countMatches(1);
-    expect(flowScroller()).toHaveAttribute("data-dots");
   });
 
   it("in Book the pages after the current one have their marks", async () => {

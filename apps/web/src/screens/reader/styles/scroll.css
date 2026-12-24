@@ -38,9 +38,8 @@
 }
 /* While a word has the dots of Show grammar, which stand under its text, all have that room. It is
    a border, so that a word's tint and its lines stay as they are, and a browser that rounds it does
-   so for all. ScrollFlow says that there are dots. A :has() for it styled every word again at each
-   page turn in Book, where a copy of the page comes and goes. */
-:where(.scroll-flow[data-dots]) .k-tok {
+   so for all. */
+:where(.scroll-flow:has(.k-tok--spot)) .k-tok {
   border-bottom: calc(0.26em - 1px) solid transparent;
   border-end-start-radius: 3px calc(2px + 0.26em);
   border-end-end-radius: 3px calc(2px + 0.26em);
