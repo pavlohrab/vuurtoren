@@ -16,6 +16,7 @@ import type { GrammarOverview } from "../../services/types.js";
 import {
   LEVEL_LINE,
   topicCount,
+  small,
   topicLine,
   topicState,
   frequent,
@@ -253,9 +254,8 @@ function TopicRow({
   onLeave: () => void;
 }) {
   const hits = frequent(t) ? 0 : (topicCount(t, overview)?.hits ?? 0);
-  const facts = [next ? "Next for you" : "", hits > 0 ? `Seen ${plural(hits, "time")}` : ""]
-    .filter(Boolean)
-    .join(", ");
+  const seen = hits > 0 ? `Seen ${plural(hits, "time")}` : "";
+  const facts = next ? ["Next for you", small(seen)].filter(Boolean).join(", ") : seen;
   return (
     <li>
       <RowLink

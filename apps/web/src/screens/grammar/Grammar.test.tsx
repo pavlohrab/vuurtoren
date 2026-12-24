@@ -11,7 +11,7 @@ import { createMockServices } from "../../services/mock.js";
 import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
-import { practiceOffer } from "./GrammarCommon.js";
+import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
 
 // The routes are code-split: load the screens once up front, so the first test of the file
@@ -58,6 +58,20 @@ describe("a grammar topic", () => {
         topic: "negation",
       }),
     );
+  });
+});
+
+describe("a row's line", () => {
+  it("goes on with a small letter after a comma", () => {
+    const line = (state: string) => render(topicLine({ level: "A2", state })).container.textContent;
+    expect(line("Not practiced yet")).toBe("A2, not practiced yet");
+    expect(line("Next for you, seen 4 times")).toBe("A2, next for you, seen 4 times");
+  });
+
+  it("says Next for you, seen so many times", async () => {
+    setup("/grammar");
+    const both = await screen.findByText(/^Next for you, /);
+    expect(both).toHaveTextContent(/^Next for you, seen \d+ times?$/);
   });
 });
 

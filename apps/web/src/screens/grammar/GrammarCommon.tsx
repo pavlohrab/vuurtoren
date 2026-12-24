@@ -64,6 +64,9 @@ export function topicState(
   return score.state === "mastered" ? "Mastered" : `${score.percent}% right`;
 }
 
+/** A text that goes on after a comma. */
+export const small = (text: string): string => text.slice(0, 1).toLowerCase() + text.slice(1);
+
 /** The level in bold, then the group and the state after commas. */
 export function topicLine(t: { level: CefrLevel; state: string; group?: GrammarTopic["group"] }) {
   const group = GRAMMAR_GROUPS.find((g) => g.id === t.group)?.title;
@@ -71,13 +74,13 @@ export function topicLine(t: { level: CefrLevel; state: string; group?: GrammarT
     return (
       <>
         <b>{t.level}</b>, {group}
-        {t.state ? `, ${t.state[0]!.toLowerCase()}${t.state.slice(1)}` : null}
+        {t.state ? `, ${small(t.state)}` : null}
       </>
     );
   return (
     <>
       <b>{t.level}</b>
-      {t.state ? `, ${t.state}` : null}
+      {t.state ? `, ${small(t.state)}` : null}
     </>
   );
 }
