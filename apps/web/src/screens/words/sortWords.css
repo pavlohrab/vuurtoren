@@ -115,17 +115,6 @@
     min-height: 0;
     padding-block: 12px 10px;
   }
-  .sw .k-pagehead {
-    width: 100%;
-    max-width: 640px;
-    margin: 0 auto 8px;
-  }
-  .sw .k-pagehead-line {
-    display: none;
-  }
-  .sw .k-pagehead-title {
-    font-size: 34px;
-  }
   .sw .word-stack {
     max-width: none;
     grid-template-columns: minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
