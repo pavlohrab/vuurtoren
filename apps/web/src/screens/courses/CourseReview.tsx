@@ -96,7 +96,6 @@ export function CourseReview({ pages, onDone }: Props) {
             >
               <ChevronRight size={16} aria-hidden />
             </Button>
-            <span aria-hidden>·</span>{" "}
           </span>
         }
         more={[

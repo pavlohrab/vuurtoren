@@ -30,6 +30,8 @@ it("the course review still resolves edits per page", async () => {
       onDone={onDone}
     />,
   );
+  // No dot between facts (decision 204).
+  expect(document.querySelector(".cs-review-pages")?.textContent).not.toContain("·");
   await user.click(screen.getByRole("button", { name: "Menu of this text" }));
   await user.click(await screen.findByRole("menuitem", { name: "Accept all suggestions" }));
   await user.click(screen.getByRole("button", { name: "Continue" }));
