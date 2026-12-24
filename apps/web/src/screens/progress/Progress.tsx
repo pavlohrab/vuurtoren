@@ -28,14 +28,14 @@ function useFirstDay() {
   const firstDay =
     learner.data?.known === 0 &&
     weeks.data?.every((w) => w.reviews + w.exercises + w.pages === 0) === true;
-  return { firstDay, learner };
+  return { firstDay, learner, weeksPending: weeks.isPending };
 }
 
 export function Progress() {
   const computer = useIsComputer(false);
   const native = useNativeMode();
   const nativeKnown = useNativeModeKnown();
-  const { firstDay, learner } = useFirstDay();
+  const { firstDay, learner, weeksPending } = useFirstDay();
   return (
     <div className="page progress" data-look="0.5">
       <PageHead
@@ -57,7 +57,7 @@ export function Progress() {
             <>
               <WordSkills />
               <div className="progress-added">
-                {learner.isPending ? (
+                {learner.isPending || (learner.data?.known === 0 && weeksPending) ? (
                   <Skeleton style={{ height: 145 }} />
                 ) : (
                   <AddedChart firstDay={firstDay} known={learner.data?.known ?? 0} />
@@ -68,7 +68,11 @@ export function Progress() {
         </div>
         <div className="progress-col">
           <CountedDays />
-          <WeekCharts firstDay={firstDay} native={nativeKnown && native} />
+          <WeekCharts
+            firstDay={firstDay}
+            native={nativeKnown && native}
+            wait={learner.isPending}
+          />
           <GrammarBoard />
           {firstDay ? null : <ReadingShelf />}
         </div>

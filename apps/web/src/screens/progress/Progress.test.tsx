@@ -95,6 +95,16 @@ describe("Progress", () => {
     expect(screen.queryByText("Your first week shows here as you study.")).toBeNull();
   });
 
+  it("draws no week before it is known whether this is the first day", async () => {
+    const services = demo();
+    const weeks = vi.fn(() => services.activityWeeks());
+    open(services, { activityWeeks: weeks, learnerSummary: never });
+    await screen.findByRole("heading", { level: 3, name: "Reading per week" });
+    await waitFor(() => expect(weeks).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("table", { name: "Reading per week" })).toBeNull();
+  });
+
   it("with words in Anki: no Words, no added cards, no Reviews per week", async () => {
     const skills = vi.fn(never);
     open(demo({ native: false }), { addedOverTime: skills });

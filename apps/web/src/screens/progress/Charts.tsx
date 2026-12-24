@@ -40,7 +40,16 @@ type Kind = keyof typeof WEEKLY;
 let grown = false;
 
 /** "Each week": reviews (not with words in Anki), practice and reading, from Monday to Sunday. */
-export function WeekCharts({ firstDay, native }: { firstDay: boolean; native: boolean }) {
+export function WeekCharts({
+  firstDay,
+  native,
+  wait = false,
+}: {
+  firstDay: boolean;
+  native: boolean;
+  /** It is not known yet whether this is the first day: no week is drawn before. */
+  wait?: boolean;
+}) {
   const services = useServices();
   // One query for the three, asked here: a chart that asked by itself when it appeared would ask
   // again after every failure.
@@ -68,7 +77,7 @@ export function WeekCharts({ firstDay, native }: { firstDay: boolean; native: bo
               <div className="wchart-bars" aria-hidden />
             </div>
           ) : (
-            <WeeklyChart key={kind} kind={kind} q={q} grow={grow} />
+            <WeeklyChart key={kind} kind={kind} q={q} grow={grow} wait={wait} />
           ),
         )}
       </div>
@@ -80,7 +89,9 @@ function WeeklyChart({
   kind,
   q,
   grow,
+  wait,
 }: {
+  wait: boolean;
   kind: Kind;
   q: UseQueryResult<ActivityWeek[]>;
   grow: boolean;
@@ -89,7 +100,7 @@ function WeeklyChart({
   return (
     <div className="wchart">
       <h3 className="wchart-t">{c.title}</h3>
-      {q.data ? (
+      {q.data && !wait ? (
         <Bars kind={kind} weeks={q.data} grow={grow} />
       ) : q.isError ? (
         <ErrorNotice title={c.error} error={q.error} onRetry={() => void q.refetch()} />
