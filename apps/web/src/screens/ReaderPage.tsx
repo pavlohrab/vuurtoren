@@ -267,7 +267,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   });
   const { revealed, credits, finishing, complete, leaveEnd, resetPage } = session;
   const today = useCountedAtOpen();
-  const colors = useWordColors(plan, setFrozen, session.replan);
+  const colors = useWordColors(plan, setFrozen, session.replan, session.tapsFollow);
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
     setHitIndex(null);

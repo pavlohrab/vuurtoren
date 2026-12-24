@@ -396,9 +396,39 @@ export function useReadingSession(deps: SessionDeps) {
     pageStart.current = Date.now();
   }, [current]);
 
+  /** The pages each word marked known was taken from, for its Undo. */
+  const knownTaps = useRef(new Map<string, number[]>());
+  /**
+   * After an action on a word's card: "I know it" takes the word out of the words tapped, and Undo
+   * puts it back. The label "known" alone does not: a tap on a known word can mean it was forgotten.
+   */
+  const tapsFollow = useStableHandler((key: string, act: string) => {
+    const { pageTaps: taps } = latest.current;
+    const next = new Map(taps);
+    if (act === "know") {
+      const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
+      if (!pages.length) return;
+      knownTaps.current.set(key, pages);
+      for (const seg of pages)
+        next.set(
+          seg,
+          next.get(seg)!.filter((k) => k !== key),
+        );
+    } else if (act === "undo") {
+      const pages = knownTaps.current.get(key);
+      if (!pages) return;
+      knownTaps.current.delete(key);
+      for (const seg of pages)
+        if (!next.get(seg)?.includes(key)) next.set(seg, [...(next.get(seg) ?? []), key]);
+    } else return;
+    setPageTaps(next);
+    keepTapped(textId, next);
+  });
+
   /** The finish screen goes: a new reading of the text starts with no tapped words. */
   const leaveEnd = useCallback((next: false) => {
     setPageTaps(new Map());
+    knownTaps.current.clear();
     setComplete(next);
   }, []);
 
@@ -674,6 +704,7 @@ export function useReadingSession(deps: SessionDeps) {
       s.onFinished();
       setComplete(true);
       forgetTapped(textId);
+      knownTaps.current.clear();
       void s.qc.invalidateQueries({ queryKey: ["activity"] });
     } finally {
       setFinishing(false);
@@ -691,6 +722,7 @@ export function useReadingSession(deps: SessionDeps) {
     try {
       await services.markNotRead!(textId);
       forgetTapped(textId);
+      knownTaps.current.clear();
       setPageTaps(new Map());
     } catch (e) {
       saves.go();
@@ -705,6 +737,7 @@ export function useReadingSession(deps: SessionDeps) {
     reveal: (blanks: readonly number[]) => setRevealed((r) => new Set([...r, ...blanks])),
     credits,
     pageTaps,
+    tapsFollow,
     finishing,
     complete,
     leaveEnd,

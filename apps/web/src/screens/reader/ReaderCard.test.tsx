@@ -395,4 +395,20 @@ describe("the words tapped, for the end of the text", () => {
     await tap("neemt", /nemen/);
     expect(kept()).toEqual(["meenemen"]);
   });
+
+  it("a word marked known is not offered at the end, and Undo offers it again", async () => {
+    await open("t-utrecht", undefined, true);
+    await tap("trein", /trein/);
+    await tap("grachten", /gracht/);
+    const offered = () => document.querySelector(".page-end-chips")?.textContent ?? "";
+    expect(offered()).toContain("gracht");
+    await press("I know it");
+    await waitFor(() => expect(kept()).toEqual(["trein"]), SLOW);
+    expect(offered()).not.toContain("gracht");
+    // The card takes no second tap right after the first one.
+    await wait(600);
+    await press("Undo");
+    await waitFor(() => expect(kept()).toEqual(["gracht", "trein"]), SLOW);
+    expect(offered()).toContain("gracht");
+  });
 });
