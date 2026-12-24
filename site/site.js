@@ -80,4 +80,31 @@
     { rootMargin: "600px" },
   );
   for (const el of $$("[data-late]")) near.observe(el);
+
+  // With large text a word of a title can be wider than a phone. The title then gets smaller until the word
+  // fits. Words that stay together on one line may break when they are wider than the screen.
+  const titles = $$("main :is(h1, h2, h3):not(:has(button))").filter(
+    (e) => !e.closest('[role="img"]'),
+  );
+  const together = $$("main .v-nw").filter((e) => !e.closest('[role="img"], .v-tw'));
+  const fit = () => {
+    for (const e of titles) {
+      e.style.zoom = "";
+      e.style.overflowWrap = "normal";
+    }
+    for (const e of together) e.style.whiteSpace = e.style.overflowWrap = "";
+    const parts = titles.map((e) => e.clientWidth / e.scrollWidth);
+    const wide = together.filter((e) => e.getBoundingClientRect().right > innerWidth);
+    titles.forEach((e, i) => {
+      e.style.overflowWrap = "";
+      if (parts[i] < 1) e.style.zoom = Math.floor(parts[i] * 98) / 100;
+    });
+    for (const e of wide) {
+      e.style.whiteSpace = "normal";
+      e.style.overflowWrap = "anywhere";
+    }
+  };
+  const resized = new ResizeObserver(fit);
+  for (const e of [...titles, ...together]) resized.observe(e);
+  document.fonts.addEventListener("loadingdone", fit);
 })();

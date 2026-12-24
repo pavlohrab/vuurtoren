@@ -551,7 +551,8 @@
     z-index: 20;
     margin-inline: calc(-1 * var(--gut));
     padding-inline: var(--gut);
-    gap: 24px;
+    flex-wrap: wrap;
+    gap: 0 24px;
     background: var(--bg);
     border-bottom: 1px solid var(--line-strong);
   }
@@ -637,7 +638,7 @@
     padding-top: 24px;
   }
   .v-db {
-    gap: 18px;
+    gap: 0 18px;
   }
 }
 @media (max-width: 359px) {
