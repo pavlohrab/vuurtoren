@@ -66,6 +66,9 @@ export const VUURTOREN_NOTETYPE: NativeNotetype = {
   },
 };
 
+/** Anki's id of Vuurtoren's own note type ("vuurtoren-word"), the same in every export. */
+export const VUURTOREN_NOTETYPE_ANKI_ID = 1_761_000_000_000;
+
 /** Structurally the @app/db NativeNotesAdded event of one word. */
 export interface NativeWordAddedEvent {
   type: "NativeNotesAdded";

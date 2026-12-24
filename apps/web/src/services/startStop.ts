@@ -16,6 +16,11 @@ const LEVEL_KNOWN = 0.8;
 export const startStop = (profile: Pick<LanguageProfile, "starterFrom">): StopLevel =>
   starterBand(profile.starterFrom ?? 1);
 
+/** The level the stories start at, or null when the profile names none. */
+export const storyStart = (
+  profile: Pick<LanguageProfile, "starterFrom"> | null | undefined,
+): StopLevel | null => (profile?.starterFrom === undefined ? null : startStop(profile));
+
 /** The starter level (1-based) that a stop begins with. */
 export function firstLevelOf(stop: StopLevel): number {
   for (let level = 1; level < STARTER_LEVELS; level++)

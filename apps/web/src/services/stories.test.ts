@@ -18,7 +18,10 @@ import {
   shelfCovers,
   storyCovers,
   storyEnglish,
+  markFoundLevel,
+  readStartLevel,
   storyRows,
+  writeStartLevel,
   storyToStart,
   firstStoryFor,
   nextStory,
@@ -150,6 +153,36 @@ describe("stories", () => {
     expect(nextStory(beginner, "A1")?.slug).toBe("easy");
   });
 
+  it("the first story has the level that was said, also for who knows more words", () => {
+    const easy = story({ slug: "easy", level: "A2", content: "Sam slaapt." });
+    const hard = story({ slug: "hard", level: "B1", content: "Sam slaapt niet." });
+    const none = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), []);
+    expect(storyToStart(none)?.slug).toBe("hard");
+    expect(storyToStart(none, "A2")?.slug).toBe("easy");
+    expect(nextStory(none, "A2")?.slug).toBe("easy");
+    expect(storyRows(none, "A2")[0]?.level).toBe("A2");
+    // Once they read, the level goes up with the words.
+    const read = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), [
+      { id: "t1", sourceRef: "story:easy" },
+    ]);
+    expect(nextStory(read, "A2")?.slug).toBe("hard");
+  });
+
+  it("a level the app found holds nothing back: the words known count", () => {
+    const easy = story({ slug: "easy", level: "A2", content: "Sam slaapt." });
+    const hard = story({ slug: "hard", level: "B1", content: "Sam slaapt niet." });
+    const covers = storyCovers([easy, hard], known("slapen", "slaapt", "niet"), []);
+    markFoundLevel("A2");
+    expect(storyToStart(covers, "A2")?.slug).toBe("hard");
+    expect(storyRows(covers, "A2")[0]?.level).toBe("B1");
+    // It is still where someone who knows fewer words begins.
+    expect(storyToStart(storyCovers([easy, hard], known(), []), "A2")?.slug).toBe("easy");
+    // Another level was said since, here or on another device.
+    expect(storyToStart(storyCovers([easy, hard], known("slapen"), []), "B1")?.slug).toBe("hard");
+    markFoundLevel(null);
+    expect(storyToStart(covers, "A2")?.slug).toBe("easy");
+  });
+
   it("bundles every level, with one English line per Dutch sentence", async () => {
     const list = await loadStories();
     for (const level of STORY_LEVELS) {
@@ -203,6 +236,28 @@ describe("the first story", () => {
 });
 
 describe("opening a story", () => {
+  it("the level of the profile comes first, and the one of this device while there is none", async () => {
+    localStorage.clear();
+    let synced: "A2" | null = "A2";
+    const live = createLiveStories({
+      repo: await createRepository(await createNodeDriver()),
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [story({ slug: "klaas", level: "A1", content: "Sam slaapt." })],
+      startLevel: async () => synced,
+    });
+    expect(readStartLevel()).toBeNull();
+    await live.services.storyShelf();
+    expect(readStartLevel()).toBe("A2");
+    writeStartLevel("B1");
+    expect(readStartLevel()).toBe("A2");
+    synced = null;
+    await live.services.storyShelf();
+    expect(readStartLevel()).toBe("B1");
+    localStorage.clear();
+    expect(readStartLevel()).toBeNull();
+  });
+
   it("a story whose save failed halfway has its level when it is opened again", async () => {
     // The disk fails once, on the story's level, after the text was written.
     const repo = await createRepository(

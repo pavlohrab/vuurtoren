@@ -66,9 +66,12 @@ describe("Settings: the list, the way back and the links out", () => {
 
   it("Change my level opens at the row with the level, with the focus on it", async () => {
     const shown: Element[] = [];
-    Element.prototype.scrollIntoView = function (this: Element) {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
       shown.push(this);
-    };
+    });
+    onTestFinished(() => scroll.mockRestore());
     const services = createMockServices({ latencyMs: 0, native: true });
     services.starterLevels = async () => ({ held: [1, 2], all: 10, from: 1 });
     const history = createMemoryHistory({
@@ -78,7 +81,6 @@ describe("Settings: the list, the way back and the links out", () => {
     const level = await screen.findByRole("combobox", { name: "Start new words from level" });
     await waitFor(() => expect(level).toHaveFocus());
     expect(shown.some((el) => el.contains(level))).toBe(true);
-    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   });
 
   it("without a known profile it leads to Set up step by step", async () => {

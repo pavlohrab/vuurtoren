@@ -29,7 +29,11 @@ import {
   hasDetachedParticle,
   senseInSentence,
   separableInSentence,
+  furtherSentences,
   type InspectorReview,
+  type NativeNote,
+  notYet,
+  sameText,
   meaningInSentence,
   meaningKey,
   splitMeaningKey,
@@ -329,6 +333,26 @@ export function createLiveWords(deps: LiveWordsDeps) {
     };
   }
 
+  /** Native mode: what the word's cards keep beside the meaning and sentence they show. */
+  async function furtherOf(cardIds: number[]): Promise<InspectorEntry["anki"]["further"]> {
+    const l = await lang();
+    const notes = new Map<number, NativeNote>();
+    for (const id of cardIds) {
+      const note = (await repo.nativeCard(l, id))?.note;
+      if (note?.more) notes.set(note.id, note);
+    }
+    const held = [...notes.values()];
+    const sentences = held.map(furtherSentences);
+    const before = sentences.flatMap((s) => s.before);
+    const after = sentences.flatMap((s) => s.after);
+    const texts = notYet(
+      [],
+      held.flatMap((n) => [...(n.more?.glosses ?? []), ...(n.more?.fields ?? [])]),
+      sameText,
+    );
+    return before.length || after.length || texts.length ? { before, after, texts } : undefined;
+  }
+
   /** Native mode: the last thing done with this known word was "I know it", not an answer. */
   async function knownByYou(info: WordInfo): Promise<boolean> {
     const l = await lang();
@@ -348,6 +372,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     if (await native()) {
       const state = (await nativeCards([info]))[0]!;
       if (info?.state === "known" && (await knownByYou(info))) state.knownByYou = true;
+      const further = await furtherOf(state.cardIds);
+      if (further) state.further = further;
       const { reviews, since } = await nativeHistory(state.cardIds);
       return reviews.length ? { ...state, reviews, ...(since ? { since } : {}) } : state;
     }

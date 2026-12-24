@@ -3,7 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
-import { START_LEVEL_KEY, loadStories } from "../../services/stories.js";
+import { START_LEVEL_KEY, loadStories, setProfileStart } from "../../services/stories.js";
 import type { AppServices } from "../../services/types.js";
 
 function show(patch: (s: AppServices) => void = () => {}) {
@@ -98,6 +98,17 @@ describe("Stories for you, the new look", () => {
     await waitFor(() => expect(shelf.querySelector(".stories-level")).not.toBeNull());
     expect(shelf.querySelector(".stories-level")!.textContent).toBe("A2 10 stories");
     localStorage.removeItem(START_LEVEL_KEY);
+  });
+
+  it("a level that changes is there at once, on a page that is open", async () => {
+    show(beginner);
+    await klaas();
+    const level = () => document.querySelector(".stories-level b")!.textContent;
+    expect(level()).toBe("A1");
+    act(() => setProfileStart("B1"));
+    expect(level()).toBe("B1");
+    act(() => setProfileStart(null));
+    expect(level()).toBe("A1");
   });
 
   it("two fast taps open one text", async () => {

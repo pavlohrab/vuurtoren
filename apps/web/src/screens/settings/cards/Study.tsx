@@ -17,15 +17,20 @@ export function CardsCount() {
   const services = useServices();
   const decks = useQuery({ queryKey: ["review", "decks"], queryFn: () => services.nativeDecks() });
   const words = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
-  const due = decks.data?.reduce((n, d) => n + d.due, 0) ?? 0;
-  const line = (known: number, learning: number, today: number) =>
-    `You know ${counted(known, "word", "words")} and are learning ${number.format(learning)}. ${counted(today, "card is", "cards are")} due today.`;
+  // What the day gets, as Words, Today and Review count it. The decks can have more that is due.
+  const today = useQuery({
+    queryKey: ["review", "overview"],
+    queryFn: () => services.reviewOverview(),
+  });
+  const due = today.data ? today.data.due + (today.data.waiting ?? 0) : 0;
+  const line = (known: number, learning: number, cards: number) =>
+    `You know ${counted(known, "word", "words")} and are learning ${number.format(learning)}. ${counted(cards, "card is", "cards are")} due today.`;
   return (
     <div className="cards-count">
       <h2>Your cards are in Vuurtoren</h2>
       {decks.data && !decks.data.length ? (
         <p>No cards yet. Add words while you read, or import a deck.</p>
-      ) : decks.data && words.data ? (
+      ) : decks.data && words.data && today.data ? (
         <p>{line(words.data.known, words.data.learning, due)}</p>
       ) : (
         <p style={{ visibility: "hidden" }}>{line(0, 0, 0)}</p>

@@ -167,6 +167,15 @@ export function contentOf(n: NativeNote): Required<Omit<MoreContent, "fields">> 
   };
 }
 
+/**
+ * The further sentences of a note, as they stand around its own: the learner's before ours. A note
+ * whose sentence has a recording of the audio pack shows our sentence; any other has the learner's.
+ */
+export function furtherSentences(n: NativeNote): { before: Sentence[]; after: Sentence[] } {
+  const further = n.more?.sentences ?? [];
+  return n.sentenceAudio ? { before: further, after: [] } : { before: [], after: further };
+}
+
 /** What `parts` have that `note` says differently or does not have, once each. */
 export function newContent(note: NativeNote, parts: readonly MoreContent[]): MoreContent {
   const has = contentOf(note);

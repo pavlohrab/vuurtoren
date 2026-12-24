@@ -28,7 +28,7 @@ import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
-import { firstLevelOf } from "./startStop.js";
+import { firstLevelOf, storyStart } from "./startStop.js";
 import { createLiveRoute } from "./liveRoute.js";
 import { createProgressData } from "./progressData.js";
 import { routePlace } from "./routePlace.js";
@@ -198,6 +198,7 @@ export function createLiveServices(
   const newsStorage = browserStorage();
   const stories = createLiveStories({
     repo,
+    startLevel: async () => storyStart(await repo.languageProfile(await lang())),
     model,
     lang,
     // No news where the browser's storage is blocked.
@@ -423,7 +424,7 @@ export function createLiveServices(
       const slug =
         shelf.find((c) => c.textId !== null)?.slug ??
         (stop === "A1" ? null : firstStoryFor(stop, shelf)) ??
-        storyToStart(shelf)?.slug;
+        storyToStart(shelf, readStartLevel())?.slug;
       const story = (await loadStories()).find((s) => s.slug === slug);
       return story?.tokens.map((t) => normalizeKey(t.lemma)) ?? null;
     },
@@ -465,6 +466,7 @@ export function createLiveServices(
     lang,
     profile: profile.current,
     saveProfile: profile.services.saveLanguageProfile,
+    saveFoundStart: profile.saveFoundStart,
     anki: () => anki(),
     nlp,
     changed: () => {
