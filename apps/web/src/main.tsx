@@ -239,14 +239,14 @@ async function boot(): Promise<Boot> {
   // The demo data loads only for the demo, not on every start.
   if (isDemo()) {
     const { createMockServices } = await import("./services/mock.js");
-    // A day of Today (`?day=`) is one with Vuurtoren's own cards. Only in the builds that also have
+    // The demo has Vuurtoren's own cards, and `?day=anki` the words in Anki. `?day=` only in the builds that also have
     // the element gallery (router.tsx): development, and the one of the browser tests.
     // `?many=12000` has that many words more, for the list of Words.
     const asked =
       import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
         ? new URLSearchParams(location.search)
         : null;
-    const native = asked?.has("day") ?? false;
+    const native = asked?.get("day") !== "anki";
     const moreWords = Number(asked?.get("many")) || 0;
     return {
       kind: "app",

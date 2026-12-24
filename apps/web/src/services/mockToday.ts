@@ -37,6 +37,8 @@ const DAYS = ["normal", "half", "done", "first", "none", "back", "kinds"] as con
 const ENDS = {
   due23: { day: "done", due: 23, moreUsed: false },
   clear: { day: "done", due: 0, moreUsed: false },
+  // The normal day with the words in Anki (main.tsx); the plain demo has them in Vuurtoren.
+  anki: { day: "normal", due: 0, moreUsed: false },
   added: { day: "done", due: 0, moreUsed: true },
   firstdone: { day: "first", due: 0, moreUsed: false },
   // Days with nothing to do: the common words are offered again, and no new words are left.
