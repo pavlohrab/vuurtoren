@@ -1399,24 +1399,32 @@ button.k-word-chip {
   }
 }
 /* Loading placeholder: invisible for the first 150 ms (fast loads never flash), then a soft
-   sweep. The sweep is one of the two loops the motion budget allows, and only while loading. */
+   sweep. The sweep is one of the two loops the motion budget allows, and only while loading. It
+   moves a wide layer behind the shape by its transform, so a frame of it paints nothing again. */
 .k-skeleton {
   display: block;
-  background: linear-gradient(
-    90deg,
-    var(--surface-2) 30%,
-    color-mix(in srgb, var(--surface-2) 70%, var(--line)) 50%,
-    var(--surface-2) 70%
-  );
-  background-size: 200% 100%;
+  contain: paint;
+  background: none;
   border-radius: var(--radius-control);
-  animation:
-    k-appear var(--dur) var(--ease-out) var(--dur-fast) both,
-    k-shimmer 1.2s var(--ease-in-out) infinite;
+  animation: k-appear var(--dur) var(--ease-out) var(--dur-fast) both;
+}
+.k-skeleton::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -200%;
+  width: 400%;
+  background: linear-gradient(
+      90deg,
+      var(--sk, var(--surface-2)) 30%,
+      var(--sk-hi, color-mix(in srgb, var(--surface-2) 70%, var(--line))) 50%,
+      var(--sk, var(--surface-2)) 70%
+    )
+    0 0 / 50% 100%;
+  animation: k-shimmer 1.2s var(--ease-in-out) infinite;
 }
 @keyframes k-shimmer {
   to {
-    background-position: -200% 0;
+    transform: translateX(50%);
   }
 }
 .k-empty {

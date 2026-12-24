@@ -52,6 +52,25 @@ const backToToday = async () => {
 };
 
 describe("the card of a finished day", () => {
+  it("asks for its button while the card itself still waits", async () => {
+    const services = demo({ day: "done" });
+    services.todayFirst = () => new Promise(() => undefined);
+    const asked = vi.spyOn(services, "moreDue");
+    renderApp("/", services);
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    expect(screen.queryByText("Done for today")).toBeNull();
+    expect(await screen.findByText("Done for today")).toBeVisible();
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it("a day with a lesson asks for none of it", async () => {
+    const services = demo();
+    const asked = vi.spyOn(services, "moreDue");
+    renderApp("/", services);
+    await screen.findByRole("link", { name: /^(Start|Continue) lesson/ });
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("due words first, with the real number and what it is good for", async () => {
     renderApp("/", demo({ day: "done" }));
     const more = await link(DUE_10);

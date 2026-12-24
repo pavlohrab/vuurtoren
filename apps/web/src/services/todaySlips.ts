@@ -18,7 +18,7 @@ import {
   studyDayStart,
   wordsHere,
 } from "@app/core";
-import { type NativeCardFacts, type WordInfo, takeTurn } from "@app/db";
+import { type NativeCardFacts, type Turn, type WordInfo, takeTurn } from "@app/db";
 import { addDays } from "./todayDays.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { routePlace } from "./routePlace.js";
@@ -89,7 +89,8 @@ export function createTodaySlips(
 ): Pick<TodayDataServices, "slips" | "startMoreWords"> {
   /** How many wait for the new words alone: the button of a done day, which goes before the slips. */
   let waiting = 0;
-  const repo = takeTurn(deps.repo, () => (waiting > 0 ? "first" : "normal"));
+  const turn = (): Turn => (waiting > 0 ? "first" : "normal");
+  const repo = takeTurn(deps.repo, turn);
   const clock = deps.now ?? Date.now;
 
   /** The list of now. Practice can be the first page of a day, and then the list is made. */
@@ -171,12 +172,13 @@ export function createTodaySlips(
     textId: string | null | undefined,
     voice: Voice,
   ): Promise<ReadonlySet<string>> =>
-    (await deps.practice.askableKeys?.(keys, textId, voice)) ?? new Set(keys);
+    (await deps.practice.askableKeys?.(keys, textId, { ...voice, turn })) ?? new Set(keys);
 
   async function slipOf(keys: string[]): Promise<Slip> {
     const shown = keys.slice(0, SHOWN);
     const words =
-      (await deps.practice.wordNames?.(shown)) ?? shown.map((key) => splitMeaningKey(key).lemma);
+      (await deps.practice.wordNames?.(shown, { turn })) ??
+      shown.map((key) => splitMeaningKey(key).lemma);
     return { keys, words };
   }
 

@@ -4,6 +4,7 @@
  * does not change.
  */
 import { type DayPlan, type DueEntry, type Exercise, type ItemRef, UNGRADED } from "@app/core";
+import { type Turn, takeTurn } from "@app/db";
 import { dueWordsLeft } from "./todayInput.js";
 import type { TodayDataDeps, TodayDataServices, TodayOptions } from "./todayTypes.js";
 
@@ -13,11 +14,15 @@ const MORE = 10;
 export function createTodayMore(
   deps: TodayDataDeps,
 ): Pick<TodayDataServices, "moreDue" | "startMoreDue" | "moreDueCards"> {
-  const { repo, list, practice } = deps;
+  const { list, practice } = deps;
+  /** How many wait for the button of a done day, which goes before the rest of the page. */
+  let waiting = 0;
+  const turn = (): Turn => (waiting > 0 ? "first" : "normal");
+  const repo = takeTurn(deps.repo, turn);
 
   /** What is due after the list; null as long as the list is not done. */
   async function read(): Promise<{ plan: DayPlan; due: DueEntry[] } | null> {
-    const now = await list.listNow();
+    const now = await list.listNow({ first: waiting > 0 });
     if (!now?.finished) return null;
     return { plan: now.plan, due: await dueWordsLeft(repo, await deps.lang(), now.plan) };
   }
@@ -36,7 +41,8 @@ export function createTodayMore(
       const next = open.slice(from, from + look);
       from += look;
       const refs = next.map((e) => e.ref);
-      const ask = async () => (await practice.askableRefs?.(refs, { noVoice })) ?? new Set(refs);
+      const ask = async () =>
+        (await practice.askableRefs?.(refs, { noVoice, turn })) ?? new Set(refs);
       let can = await ask();
       const question = can.size < refs.length ? practice.englishAsked?.() : null;
       if (question) {
@@ -87,17 +93,24 @@ export function createTodayMore(
   let making: Promise<Exercise[]> | null = null;
 
   return {
-    async moreDue() {
-      const now = await read();
-      const words = now ? await firstAskable(now.due, now.plan, list.voiceOff(), MORE) : [];
-      if (!now || words.length === 0) {
-        said = null;
-        return null;
-      }
-      const refs = words.map((e) => e.ref);
-      said = { day: now.plan.day, refs };
-      return { refs, left: now.due.length };
-    },
+    // One look with the new words and with tomorrow, which Today asks at the same time.
+    moreDue: () =>
+      deps.repo.oneLook(async () => {
+        waiting++;
+        try {
+          const now = await read();
+          const words = now ? await firstAskable(now.due, now.plan, list.voiceOff(), MORE) : [];
+          if (!now || words.length === 0) {
+            said = null;
+            return null;
+          }
+          const refs = words.map((e) => e.ref);
+          said = { day: now.plan.day, refs };
+          return { refs, left: now.due.length };
+        } finally {
+          waiting--;
+        }
+      }),
     async moreDueCards() {
       const found = await list.listNow();
       if (!found) return [];

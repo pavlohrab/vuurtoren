@@ -1,8 +1,9 @@
 /** The week's postcard (spec S56). */
 import { studyDayHere, studyDayStart } from "@app/core";
+import { takeTurn } from "@app/db";
 import { sentencesOf } from "../sentence.js";
 import { storySlugOf } from "./stories.js";
-import { addDays, daysBetween } from "./todayDays.js";
+import { DAY_MS, addDays, daysBetween } from "./todayDays.js";
 import type { Postcard, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
 /** A heading ends without one of these. A closing quote or bracket may follow. */
@@ -10,7 +11,15 @@ const SENTENCE_END = /[.!?…][\p{Pe}\p{Pf}"'“]*$/u;
 
 export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices, "weekPostcard"> {
   const { repo } = deps;
+  /** The day's card waits for a postcard, so that there is none is told with the plan. */
+  const early = takeTurn(deps.repo, () => "first");
   const clock = deps.now ?? Date.now;
+
+  /** Whether anything was done before `until`. A day in another time zone ends up to 12 hours later. */
+  async function begunBefore(lang: string, until: number): Promise<boolean> {
+    if ((await early.lastActiveAt(lang, until + DAY_MS / 2)) !== null) return true;
+    return [...(await deps.list.doneDays(lang, early))].some((day) => day < until);
+  }
 
   /**
    * The first sentence that starts inside the last range seen, or inside the one before it when
@@ -67,6 +76,8 @@ export function createTodayPostcard(deps: TodayDataDeps): Pick<TodayDataServices
       const lang = await deps.lang();
       const monday = studyDayHere(weekStart);
       const until = addDays(monday, 7);
+      // In the first week of use there is no week before it to look for.
+      if (!(await begunBefore(lang, until))) return null;
       const startDay = await repo.startDay(lang);
       const start = startDay === null ? monday : studyDayHere(startDay);
       const from = start > monday && start < until ? start : monday;

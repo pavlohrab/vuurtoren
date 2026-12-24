@@ -32,6 +32,12 @@ const UI_TSX = ["Overlay.tsx", "Select.tsx", "AddToAnki.tsx", "CommandPalette.ts
   read(`src/${f}`),
 );
 
+describe("the sweep of a loading placeholder", () => {
+  it("moves by its transform alone, as it runs all the while a page loads", () => {
+    expect(frames("k-shimmer")).toMatch(/^\s*transform: [^;]+;\s*$/);
+  });
+});
+
 describe("motion tokens", () => {
   it("--ease-out is the stronger curve; --ease-fill keeps the old one (D1)", () => {
     expect(css).toMatch(/--ease-out:\s*cubic-bezier\(0\.23, 1, 0\.32, 1\);/);
