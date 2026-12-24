@@ -3,6 +3,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
+import { closeTopmost } from "./backStack.js";
+import { layout } from "./testLayout.js";
 import { createMockServices } from "../services/mock.js";
 import { NEW_CONTENT_WORD, startTour, visible, waitForTour } from "./Tour.js";
 
@@ -278,6 +280,79 @@ describe("the tour after the first visit", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 30_000);
+});
+
+describe("ways out of the tour", () => {
+  const start = async (services = createMockServices({ latencyMs: 0 })) => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    return history;
+  };
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+  it("waits when the page is left, and starts again in the next text", async () => {
+    const history = await start();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+    const story = history.location.pathname;
+    act(() => history.push("/grammar"));
+    await screen.findByRole("heading", { level: 1, name: "Grammar" });
+    await wait(5000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/grammar");
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
+    act(() => history.push(story));
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 40_000);
+
+  it("waits, unseen, when the text does not load", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    vi.spyOn(services, "getReading").mockRejectedValue(new Error("no"));
+    const history = await start(services);
+    await wait(6000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toMatch(/^\/read\//);
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
+    // It is not on screen, so Back is not its to take.
+    expect(closeTopmost()).toBe(false);
+  }, 40_000);
+
+  it("ends on a phone's Back with the card open, and closes the card", async () => {
+    layout("phone");
+    await start();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
+    await screen.findByRole("dialog", { name: "Word details" }, { timeout: 9000 });
+    act(() => void closeTopmost());
+    await waitFor(() => expect(document.querySelector(".tour-card")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+    await waitFor(() =>
+      expect(document.querySelector('.k-sheet[data-live="page"][data-state="open"]')).toBeNull(),
+    );
+  }, 40_000);
+});
+
+describe("Esc with the card open", () => {
+  it("ends the tour from its own focus, on a phone", async () => {
+    layout("phone");
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    await user.click(within(first).getByRole("button", { name: "Next" }));
+    const card = await screen.findByRole("group", { name: "Word details" }, { timeout: 9000 });
+    await waitFor(() => expect(card).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector(".tour-card")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 40_000);
 });
 
 describe("the word the tour taps first", () => {

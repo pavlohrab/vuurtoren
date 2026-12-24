@@ -1,6 +1,7 @@
 /**
  * The tour of the reader: five short steps, each lighting up one thing with one line. After the
- * first visit it waits (`waitForTour`) until a text is open and ready. Tap a word,
+ * first visit it waits (`waitForTour`) until a text is open and ready; a page left, or a text that
+ * does not load, puts it back to waiting. Skip, Esc and Back end it. Tap a word,
  * its card, the sentence and its grammar, Aa and the reading modes, in the text on screen. It
  * changes nothing the person chose, and ends where they were with the card closed. Steps you can
  * do yourself say "Try it" and go on when you tap. Skippable at every step, and started again
@@ -207,7 +208,8 @@ export function Tour() {
   // The reader steps open a story once per start of the tour (then wait for it to load).
   const opening = useRef<"no" | "busy" | "done">("no");
   const [on, setOn] = useState(false);
-  const inReader = useRouterState({ select: (state) => READER.test(state.location.pathname) });
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const inReader = READER.test(path);
   // Waiting: it starts once a text is on screen with nothing over it.
   const free = usePageFree(!on && inReader && readLocal(STATE) === "pending");
   const [at, setAt] = useState(0);
@@ -247,8 +249,15 @@ export function Tour() {
     if (at > 0) shell.setInspectorOpen(false);
   };
   const next = () => (at + 1 < STEPS.length ? setAt(at + 1) : end());
-  // Android Back ends the walkthrough before it closes anything under it.
-  useBackClose(on, end);
+  // It is on the screen: only then are Back and Esc its own.
+  const shown = on && inReader && spot !== null;
+  // Android Back ends the tour before it closes anything, the word card under it too.
+  useBackClose(shown, end, { over: true });
+
+  // The text it was in is left (a link, the browser's Back): wait for the next one.
+  useEffect(() => {
+    if (on && story.current && path !== story.current) setOn(false);
+  }, [on, path]);
 
   // What a step does as it begins (once): the card opened or closed, a tab.
   useEffect(() => {
@@ -277,8 +286,10 @@ export function Tour() {
       const step = STEPS[at];
       if (!step) return;
       const el = visible(step.target);
-      if (!story.current && router.state.location.pathname.startsWith("/read/"))
-        story.current = router.state.location.href;
+      const at_ = router.state.location.pathname;
+      // Left: the effect above takes it from here.
+      if (story.current && at_ !== story.current) return;
+      if (!story.current && el && READER.test(at_)) story.current = at_;
       if (step.word) setTargetWord(el?.firstChild?.textContent?.trim().toLowerCase() ?? "");
       if (!el && !document.querySelector(".k-reader")) {
         // Started away from a text: the tour brings the current story.
@@ -317,11 +328,9 @@ export function Tour() {
         setSpot(null);
       } else if (++missing > 10) {
         missing = 0;
-        if (at + 1 < STEPS.length) setAt(at + 1);
-        else {
-          writeLocal(STATE, "done");
-          setOn(false);
-        }
+        // No text on screen: it did not load, or there is none. The tour waits.
+        if (!document.querySelector(".k-reader .k-tok")) setOn(false);
+        else next();
       } else setSpot(null);
     };
     const first = window.requestAnimationFrame(find);
@@ -367,21 +376,28 @@ export function Tour() {
   }, [on, at]);
 
   useEffect(() => {
-    if (!on) return;
+    if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
-      // A dialog over the tour took the key.
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        writeLocal(STATE, "done");
-        setOn(false);
-      }
+      if (e.key !== "Escape") return;
+      // Typed in the tour: its own, before the word card under it takes it. Else a dialog over
+      // the tour may have taken the key.
+      const own = cardRef.current?.contains(e.target as Node) ?? false;
+      if (e.defaultPrevented || (e.eventPhase === Event.CAPTURING_PHASE && !own)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      end();
     };
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [on]);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  });
 
   const step = STEPS[at];
   const rect = spot?.at === at ? spot.rect : null;
-  if (!on || !step || !rect) return null;
+  if (!on || !inReader || !step || !rect) return null;
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
