@@ -75,6 +75,15 @@ describe("introAtStart", () => {
     }
   });
 
+  it.each(["/welcome/", "/intro?from=settings"])("nor at %s", async (address) => {
+    window.history.replaceState(null, "", address);
+    try {
+      expect(await introAtStart(person(), false)).toBe(false);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("no canvas: the questions, and the file is not loaded", async () => {
     file.canDraw = false;
     expect(await introAtStart(person(), false)).toBe(false);
