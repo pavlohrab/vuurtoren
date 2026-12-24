@@ -1068,14 +1068,12 @@ test.describe("a new word in a lesson at 412px", () => {
     await page.goto("/");
     await finishOnboarding(page);
     // Three words studied in the story: two to mark, and one that keeps the lesson going.
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     for (const studied of [/^straat$/, /^kat$/, /^deur$/]) {
       await page.locator(".k-reader .k-tok", { hasText: studied }).first().click();
-      await panel
-        .getByRole("button", { name: /^Learn “/ })
-        .last()
-        .click();
-      await page.getByRole("button", { name: /Close the word panel/ }).click();
+      await panel.getByRole("button", { name: /^Learn( “|$)/ }).click();
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(panel).toHaveCount(0);
     }
     // The three words are in the day's lesson.
     await page.goto("/");
