@@ -7,7 +7,15 @@ import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { setReadingFacts } from "./readingFacts.js";
 
+/** jsdom takes no picture of the screen: a test that needs one puts it here. */
+const camera = vi.hoisted(() => ({ shot: null as Blob | null }));
+vi.mock("./capture.js", async (original) => ({
+  ...(await original<typeof import("./capture.js")>()),
+  screenshot: async () => camera.shot,
+}));
+
 afterEach(() => {
+  camera.shot = null;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -185,4 +193,59 @@ describe("the feedback button", () => {
     const log = within(panel).getByRole("log", { name: "Your messages with Pavlo" });
     expect(log).toHaveTextContent(/Tour skips a step.*Pavlo.*Looking at it today\./s);
   }, 15_000);
+
+  const openSheet = async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    localStorage.clear();
+    URL.createObjectURL = () => "blob:shot";
+    URL.revokeObjectURL = () => undefined;
+    const { user, sent } = setup("/settings?section=data");
+    const section = await screen.findByRole("region", { name: "This app" });
+    await user.click(within(section).getByRole("button", { name: "Send feedback" }));
+    return { user, sent, panel: await screen.findByRole("dialog", { name: /feedback/i }) };
+  };
+
+  it("the picture can be left out and added again", async () => {
+    camera.shot = new Blob(["x"], { type: "image/jpeg" });
+    const { user, panel } = await openSheet();
+    const picture = () => within(panel).queryByRole("img");
+    await waitFor(() => expect(picture()).not.toBeNull());
+    await user.click(within(panel).getAllByRole("button", { name: "Leave the screen out" })[0]!);
+    expect(picture()).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add the screen" }));
+    await waitFor(() => expect(picture()).not.toBeNull());
+  });
+
+  it("says why when the microphone is refused", async () => {
+    vi.stubGlobal("MediaRecorder", class {});
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          throw new DOMException("no", "NotAllowedError");
+        },
+      },
+    });
+    const { user, panel } = await openSheet();
+    await user.click(within(panel).getByRole("button", { name: /^Record/ }));
+    expect(
+      await within(panel).findByText("The microphone isn't allowed. You can type instead."),
+    ).toBeVisible();
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  });
+
+  it("Esc closes the drawing before the sheet", async () => {
+    camera.shot = new Blob(["x"], { type: "image/jpeg" });
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1 }));
+    HTMLCanvasElement.prototype.getContext = () => null;
+    HTMLCanvasElement.prototype.toBlob = (done: BlobCallback) => done(camera.shot);
+    const { user, panel } = await openSheet();
+    await user.click(await within(panel).findByRole("button", { name: "Draw on it" }));
+    await screen.findByRole("dialog", { name: "Draw on the picture" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Draw on the picture" })).toBeNull();
+    expect(panel).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(panel).not.toBeInTheDocument();
+  });
 });
