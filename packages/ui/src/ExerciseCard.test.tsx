@@ -857,6 +857,91 @@ describe("the pairs", () => {
     expect(screen.getByRole("button", { name: "klimmen" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "the tower" })).toBeEnabled();
   });
+
+  describe("a matched pair leaves", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+    const word = (text: string) => screen.getByText(text, { selector: ".ex-pair" });
+    const match = (p: (typeof PAIRS)[number]) => {
+      fireEvent.click(word(p.nl));
+      fireEvent.click(word(p.en));
+    };
+    const lines = () => document.querySelectorAll(".ex-pair-link line").length;
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+    it("a line joins its words, then all three go and the places stay", () => {
+      setCard(pairs);
+      match(PAIRS[0]!);
+      expect(lines()).toBe(1);
+      for (const w of ["de toren", "the tower"]) expect(word(w)).toHaveClass("ex-pair--match");
+      wait(500);
+      expect(lines()).toBe(0);
+      for (const w of ["de toren", "the tower"]) {
+        expect(word(w)).toHaveClass("ex-pair--done");
+        expect(word(w)).not.toHaveClass("ex-pair--match");
+      }
+      expect(document.querySelectorAll(".ex-pair")).toHaveLength(6);
+    });
+
+    it("the next pair is taken while the last one leaves, and each has its own time", () => {
+      const onTick = vi.fn();
+      setCard(pairs, { onTick });
+      match(PAIRS[0]!);
+      wait(300);
+      match(PAIRS[1]!);
+      expect(lines()).toBe(2);
+      // A second tap on a word that leaves does nothing.
+      match(PAIRS[0]!);
+      expect(onTick).toHaveBeenCalledTimes(2);
+      expect(word("de toren")).toHaveAttribute("aria-pressed", "false");
+      wait(200);
+      expect(lines()).toBe(1);
+      expect(word("de toren")).not.toHaveClass("ex-pair--match");
+      expect(word("klimmen")).toHaveClass("ex-pair--match");
+      wait(300);
+      expect(lines()).toBe(0);
+    });
+
+    it("a pair that is right just after a miss leaves in green", () => {
+      setCard(pairs);
+      fireEvent.click(word("klimmen"));
+      fireEvent.click(word("the tower"));
+      expect(word("klimmen")).toHaveClass("ex-pair--miss");
+      fireEvent.click(word("to climb"));
+      expect(word("klimmen")).toHaveClass("ex-pair--match");
+      expect(word("klimmen")).not.toHaveClass("ex-pair--miss");
+    });
+
+    it("the focus goes to the next Dutch word that is left, and to Continue after the last", () => {
+      setCard(pairs);
+      match(PAIRS[1]!);
+      expect(word("de boer")).toHaveFocus();
+      match(PAIRS[2]!);
+      expect(word("de toren")).toHaveFocus();
+      match(PAIRS[0]!);
+      expect(go()).toBeEnabled();
+      expect(go()).toHaveFocus();
+    });
+
+    it("a screen reader hears that the pair is right", () => {
+      setCard(pairs);
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      match(PAIRS[0]!);
+      expect(screen.getByRole("status")).toHaveTextContent("Right: de toren, the tower");
+      match(PAIRS[1]!);
+      expect(screen.getByRole("status")).toHaveTextContent("Right: klimmen, to climb");
+    });
+
+    it("an Enter that is still held presses neither the next word nor Continue", () => {
+      setCard(pairs);
+      const held = { key: "Enter", repeat: true };
+      match(PAIRS[0]!);
+      expect(fireEvent.keyDown(document.activeElement!, held)).toBe(false);
+      match(PAIRS[1]!);
+      match(PAIRS[2]!);
+      expect(fireEvent.keyDown(go(), held)).toBe(false);
+    });
+  });
 });
 
 describe("choices and de or het", () => {

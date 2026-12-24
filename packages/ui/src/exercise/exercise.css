@@ -120,7 +120,7 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-:root :is(.k-lesson, .ex-look) :is(.ex-choice--right, .ex-pair--done, .ex-pair--match) {
+:root :is(.k-lesson, .ex-look) :is(.ex-choice--right, .ex-pair--match) {
   border-color: var(--success);
   background: color-mix(in srgb, var(--known) 14%, var(--sheet));
   opacity: 1;
@@ -195,6 +195,20 @@
 :root .k-lesson .ex-pairs > div {
   min-width: 0;
   grid-auto-rows: 1fr;
+}
+/* A matched pair leaves, and its places stay empty: nothing moves under the finger, and the sheet
+   keeps its height. It is green for as long as it goes. */
+:root :is(.k-lesson, .ex-look) .ex-pair--done {
+  visibility: hidden;
+}
+:root :is(.k-lesson, .ex-look) .ex-pair--match {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The pop ends with nothing to see, also when its class goes a moment later. */
+  :root .practice-move .ex-pair--match {
+    opacity: 0;
+  }
 }
 /* In the corner, so that the word stays where it is. */
 .ex-pair .ex-mark {

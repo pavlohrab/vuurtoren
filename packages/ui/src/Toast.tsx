@@ -121,6 +121,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className="k-toast"
             data-toast-id={t.id}
             data-rm-fade=""
+            // Radix opens its list to presses one step after the toast is drawn.
+            style={{ pointerEvents: "auto" }}
             // Kept in the page while it leaves; its exit's end takes it away (a timer too, in
             // case no animation runs).
             forceMount

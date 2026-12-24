@@ -2,10 +2,15 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+
+// The page's code is loaded with the first visit: that is no part of what the tests wait for.
+beforeAll(async () => {
+  await import("./WordsPage.js");
+});
 
 /** What the columns have, in px. */
 let width = 1128;
