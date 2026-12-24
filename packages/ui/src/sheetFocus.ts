@@ -24,7 +24,7 @@ export function makeInert(els: Element[]): () => void {
 }
 
 /** Their places are over a scrim. */
-const OVER_SCRIM = ".k-toast-viewport";
+const OVER_SCRIM = ".k-toast-viewport, .pwa-update";
 
 /**
  * The page under a sheet that moves between a live page and a covered one. `inert` there makes the
