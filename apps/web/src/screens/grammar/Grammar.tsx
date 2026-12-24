@@ -1,8 +1,8 @@
 import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowRight, Dumbbell, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CEFR_LEVELS,
   type GrammarTopic,
@@ -13,7 +13,6 @@ import {
 import { Button, PageHead, RowLink, SectionHead, Tabs } from "@app/ui";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import type { GrammarOverview } from "../../services/types.js";
-import { inline } from "../Markdown.js";
 import {
   LEVEL_LINE,
   topicCount,
@@ -91,6 +90,9 @@ export function topicToPractise(
   return topicsToPractise(path, overview)[0];
 }
 
+/** Where the list was left for a topic: its history entry, the scroll and the search. */
+let leftAt: { entry: string | undefined; top: number; query: string } | null = null;
+
 /** /grammar: the learning path (by level) or the topic shelves, with search. */
 export function Grammar() {
   usePageHeader("Grammar");
@@ -100,7 +102,18 @@ export function Grammar() {
   const state = useBrowserAppState();
   const quiet = state === "alone" || state === "unknown";
   const [view, setView] = useState<View>(readView);
-  const [query, setQuery] = useState("");
+  // Back to the same history entry stands where the list was left.
+  const entry = useRouter().history.location.state.key;
+  const [back] = useState(() => (leftAt && leftAt.entry === entry ? leftAt : null));
+  const page = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState(back?.query ?? "");
+  useLayoutEffect(() => {
+    const main = page.current?.closest("main");
+    if (back && main) main.scrollTop = back.top;
+  }, [back]);
+  const leave = () => {
+    leftAt = { entry, query, top: page.current?.closest("main")?.scrollTop ?? 0 };
+  };
 
   const shelves = useMemo<Shelf[]>(() => {
     if (view === "topic") {
@@ -136,7 +149,7 @@ export function Grammar() {
   const practise = practiseReady.data ? grammarTopic(practiseReady.data) : undefined;
 
   return (
-    <div className="page page--list grammar" data-look="0.5">
+    <div ref={page} className="page page--list grammar" data-look="0.5">
       <PageHead title="Grammar" />
       {o && o.missing > 0 && !quiet ? (
         <p className="k-hint grammar-note" role="status">
@@ -212,6 +225,7 @@ export function Grammar() {
                   state={topicState(t, scores)}
                   level={view === "topic"}
                   next={view === "path" && t.id === nextId}
+                  onLeave={leave}
                 />
               ))}
             </ul>
@@ -228,6 +242,7 @@ function TopicRow({
   state,
   level,
   next,
+  onLeave,
 }: {
   topic: GrammarTopic;
   overview: GrammarOverview | undefined;
@@ -235,6 +250,7 @@ function TopicRow({
   /** The topic shelves mix levels, so each row says its own. */
   level: boolean;
   next: boolean;
+  onLeave: () => void;
 }) {
   const hits = frequent(t) ? 0 : (topicCount(t, overview)?.hits ?? 0);
   const facts = [next ? "Next for you" : "", hits > 0 ? `Seen ${plural(hits, "time")}` : ""]
@@ -255,7 +271,7 @@ function TopicRow({
               ),
             }
           : {})}
-        link={<Link to="/grammar/$topic" params={{ topic: t.id }} />}
+        link={<Link to="/grammar/$topic" params={{ topic: t.id }} onClick={onLeave} />}
       />
     </li>
   );

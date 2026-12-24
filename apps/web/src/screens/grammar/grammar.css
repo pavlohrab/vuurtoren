@@ -110,9 +110,11 @@
 .grammar-example-nl {
   font-size: 17px;
 }
+.grammar-example-nl {
+  font-style: italic;
+}
 .grammar-example-nl strong {
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--state-grammar-line) 60%, transparent);
 }
 .grammar-example-en,
 .grammar-found-meta {
@@ -132,7 +134,6 @@
   background: none;
   color: inherit;
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--state-grammar-line) 75%, transparent);
 }
 .grammar-credit {
   margin: 8px 0 0;
@@ -141,17 +142,17 @@
   max-width: 68ch;
   margin: var(--s-6) 0 0;
 }
-/* The pattern box: the one tinted surface on the page (docs/dev/design-system.md, Surfaces). */
+/* The pattern box, under its heading. */
 .grammar-pattern {
   margin: var(--s-5) 0 0;
-  padding: var(--s-4) var(--s-5);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .grammar-pattern figcaption {
   margin: 0 0 var(--s-2);
-  color: var(--accent);
+}
+.grammar-pattern figcaption + ul {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
 }
 .grammar-pattern ul {
   list-style: none;
@@ -270,9 +271,6 @@
   .grammar-search {
     width: 100%;
   }
-  .grammar-pattern {
-    padding: var(--s-3) var(--s-4);
-  }
   .grammar-pattern ul {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
@@ -301,6 +299,10 @@
 .grammar-credit {
   max-width: 68ch;
 }
+.grammar-summary {
+  line-height: 1.6;
+  margin: 0 0 var(--s-3);
+}
 .grammar-seen {
   color: var(--ink-muted);
   font-size: 13px;
@@ -313,12 +315,16 @@
   align-items: flex-start;
   min-height: 4rem;
   max-width: 68ch;
-  margin: var(--s-4) 0 var(--s-5);
+  margin: var(--s-4) 0 0;
 }
 .grammar-practice-slot .topic-practice-note {
   margin: 0;
   color: var(--ink-muted);
   font-size: 13px;
+}
+.grammar-found-meta a {
+  display: block;
+  width: fit-content;
 }
 .grammar-story {
   margin: var(--s-5) 0 0;

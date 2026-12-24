@@ -103,6 +103,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow" data-look="0.5">
+        <PageHead title="Grammar" />
         <EmptyState
           title="This topic was not found"
           description="It may have been renamed."
@@ -313,7 +314,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
 function PatternBox({ lines }: { lines: string[] }) {
   return (
     <figure className="grammar-pattern" aria-labelledby="g-pattern">
-      <figcaption id="g-pattern" className="k-overline">
+      <figcaption id="g-pattern" className="k-section-title">
         Pattern
       </figcaption>
       <ul>

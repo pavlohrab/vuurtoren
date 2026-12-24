@@ -1054,7 +1054,7 @@ describe("Grammar in the new look", () => {
   });
 
   it("the button's place keeps its height from checking to not ready", async () => {
-    let answer = (_: false) => {};
+    let answer: (ready: false) => void = () => {};
     setup("/grammar/inversion", (s) => ({
       ...s,
       topicPracticeReady: () => new Promise<false>((done) => (answer = done)),
@@ -1065,5 +1065,21 @@ describe("Grammar in the new look", () => {
     await act(async () => answer(false));
     await waitFor(() => expect(slot.querySelector(".topic-practice-note")).not.toBeNull());
     expect(document.querySelector(".grammar-practice-slot")).toBe(slot);
+  });
+
+  it("Back from a topic stands at the same place in the list, with its search", async () => {
+    const { history } = setup("/grammar");
+    await shelf(/^A1$/);
+    const main = document.querySelector("main")!;
+    let top = 0;
+    Object.defineProperty(main, "scrollTop", { get: () => top, set: (v: number) => (top = v) });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search topics" }), "pro");
+    top = 640;
+    await userEvent.click(document.querySelector<HTMLElement>(".k-rowlink")!);
+    await screen.findByRole("navigation", { name: "Learning path" });
+    top = 0;
+    act(() => history.back());
+    await waitFor(() => expect(top).toBe(640));
+    expect(screen.getByRole("searchbox", { name: "Search topics" })).toHaveValue("pro");
   });
 });
