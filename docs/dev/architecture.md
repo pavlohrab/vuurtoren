@@ -140,7 +140,8 @@ flowchart LR
 - **A page that closes during a save.** `append` gives its events their ids and times at once and
   keeps them in localStorage until COMMIT (`kept.ts`), and the next start writes what is left before
   anything is read. An answer or "I know it" that is still reading what it needs is kept as a
-  question and asked again then (`asked.ts`).
+  question and asked again then (`asked.ts`). The browser writes localStorage to disk some seconds
+  later, so a save can still be lost when the whole browser or app is killed within that time.
 - **Event versions.** Each event is written with its payload version (`eventVersion` in
   `packages/db/src/types.ts`). An app keeps an event newer than it understands in the log
   without applying it, syncs it on, and applies it once updated (`canApply`, `unapplied_events`).
