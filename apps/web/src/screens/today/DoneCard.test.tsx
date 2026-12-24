@@ -95,20 +95,16 @@ describe("the card of a finished day", () => {
     cleanup();
     const services = demo({ day: "clear" });
     const slips = async () => ({ ...(await services.slips("today")), more: null });
-    const tomorrowDue = async () => ({ items: 1, newStory: true });
+    const tomorrowDue = async () => ({ items: 1 });
     renderApp("/", { ...services, slips, tomorrowDue });
     expect(await screen.findByText("Tomorrow: 1 word comes back.")).toBeVisible();
   });
 
-  it("in the first week the line for tomorrow stands under the card, with the story", async () => {
+  it("in the first week the line for tomorrow stands under the card, and promises no story", async () => {
     renderApp("/", demo({ day: "firstdone" }));
-    const line = await screen.findByText("Tomorrow: 8 words come back, and a new story.");
+    const line = await screen.findByText("Tomorrow: 8 words come back.");
     expect(card()).not.toContainElement(line);
     expect(await link(NEW_10)).toBeVisible();
-    cleanup();
-    const services = demo({ day: "firstdone" });
-    renderApp("/", { ...services, tomorrowDue: async () => ({ items: 8, newStory: false }) });
-    expect(await screen.findByText("Tomorrow: 8 words come back.")).toBeVisible();
   });
 
   it("the last look says that it is the first week, until it is read again", async () => {
@@ -117,7 +113,7 @@ describe("the card of a finished day", () => {
     cleanup();
     const firstWeek = () => new Promise<never>(() => {});
     renderApp("/", { ...demo({ day: "firstdone" }), firstWeek });
-    expect(await screen.findByText("Tomorrow: 8 words come back, and a new story.")).toBeVisible();
+    expect(await screen.findByText("Tomorrow: 8 words come back.")).toBeVisible();
   });
 
   it("in the first week the line is there once, also after the new words", async () => {

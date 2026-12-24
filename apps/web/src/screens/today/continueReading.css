@@ -47,7 +47,7 @@
   background: none;
   box-shadow: none;
   color: #fbf6ee;
-  font-size: 13px;
+  font-size: calc(13px * var(--title-fit, 1));
   line-height: 1.2;
   -webkit-line-clamp: 3;
   clip-path: inset(0 0 9px);

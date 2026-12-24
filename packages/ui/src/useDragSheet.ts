@@ -33,6 +33,8 @@ function newLive() {
   return {
     /** Laid out in full and placed by its transform. */
     moving: false,
+    /** A finger has dragged it since it last came to rest. */
+    byFinger: false,
     y: 0,
     /** Where it rests at the peek, and where it is out of sight below the screen. */
     peek: 0,
@@ -122,6 +124,11 @@ export interface DragSheet {
   };
   /** While a finger drags it, whether it is past halfway to full; null otherwise. */
   pastHalf: boolean | null;
+  /**
+   * Calls `then` once no finger moves it and it rests again: now if none did, and never if the
+   * return is called first.
+   */
+  afterDrag(then: () => void): () => void;
 }
 
 const within = (target: EventTarget | null, selector: string) =>
@@ -158,6 +165,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
   });
   const live = useRef(newLive());
   const [pastHalf, setPastHalf] = useState<boolean | null>(null);
+  const waiting = useRef(new Set<() => void>());
 
   const yAt = (r: Rest) => {
     const s = live.current;
@@ -219,11 +227,13 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const { el } = opts.current;
     place(yAt(r));
-    s.moving = false;
+    s.moving = s.byFinger = false;
     s.rest = s.goal = r;
     el?.removeAttribute("data-moving");
     if (el) el.style.transform = "";
     opts.current.onPlace?.(null);
+    for (const then of [...waiting.current]) then();
+    waiting.current.clear();
   };
 
   /** Stops what moves it, where it is, with the scrim as it shows. */
@@ -461,6 +471,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     if (!el || !open || s.goal === at || s.goal === "closed") return;
     drop();
+    s.byFinger = false;
     setPastHalf(null);
     go(at);
     if (!moves) play(el, [{ opacity: 0 }, { opacity: 1 }], MOTION.fast, () => {});
@@ -489,7 +500,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const p = s.press;
     s.press = null;
-    opts.current.el?.removeAttribute("data-drag");
+    for (const mark of ["data-drag", "data-held"]) opts.current.el?.removeAttribute(mark);
     return p;
   };
   const lost = () => {
@@ -547,7 +558,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     halt();
     lift();
     shade();
-    p.following = true;
+    p.following = s.byFinger = true;
     // The pull past the top is a third of the finger's: caught there, it counts back.
     p.base = s.y < 0 ? s.y / GESTURE.pullShare : s.y;
     opts.current.el?.setAttribute("data-drag", "");
@@ -595,6 +606,11 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
 
   return {
     pastHalf,
+    afterDrag(then) {
+      if (!live.current.byFinger) then();
+      else waiting.current.add(then);
+      return () => void waiting.current.delete(then);
+    },
     handlers: {
       onPointerDown(e) {
         if (!own(e)) return;
@@ -624,6 +640,8 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           target: e.target,
         };
         s.press = p;
+        // Its layers are there before the first move (sheet.css).
+        if (p.free) el.setAttribute("data-held", "");
         s.tracker.reset();
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         // On the pressed element, so that its click stays its own.

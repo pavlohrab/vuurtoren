@@ -2503,8 +2503,15 @@ svg.lucide {
   border-radius: 10px;
 }
 .k-cover--sm .k-cover-title {
-  font-size: 15px;
+  font-size: calc(15px * var(--title-fit, 1));
   -webkit-line-clamp: 3;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+/* While TextCover measures the longest word. */
+.k-cover.k-cover--sm .k-cover-title[data-measure] {
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .k-cover-meter {
   position: absolute;

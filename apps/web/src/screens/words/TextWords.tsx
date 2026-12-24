@@ -336,7 +336,7 @@ export function TextWords({ textId }: { textId: string }) {
       {words.isPending ? (
         <div className="stack" aria-busy>
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} style={{ height: 96, borderRadius: 10 }} />
+            <Skeleton key={i} style={{ height: 96 }} />
           ))}
         </div>
       ) : words.isError && !list ? (

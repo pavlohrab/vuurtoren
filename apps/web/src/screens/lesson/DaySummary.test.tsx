@@ -122,7 +122,7 @@ async function finish({
       return view as never;
     },
     todayCounts: async () => ({ counts: counted || looks++ > 0, answers: 10, size: 10 }),
-    tomorrowDue: async () => ({ items: 8, newStory: true }),
+    tomorrowDue: async () => ({ items: 8 }),
     firstWeek: async () => firstWeek,
     answerExercise: async (x, a) => ({
       grade: a.answer === x.answer ? "good" : "again",
@@ -230,7 +230,7 @@ describe("the end of a day's lesson", () => {
 
   it("in the first week: what comes tomorrow, and the level", async () => {
     await finish({ lesson: 4, firstWeek: true });
-    expect(await screen.findByText("Tomorrow: 8 words come back, and a new story.")).toBeVisible();
+    expect(await screen.findByText("Tomorrow: 8 words come back.")).toBeVisible();
     expect(link("Change my level")).toHaveAttribute("href", "/settings?section=words#starter-h");
   });
 

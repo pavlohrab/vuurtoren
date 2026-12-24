@@ -3,12 +3,11 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ExerciseKind } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { Button, Skeleton } from "@app/ui";
+import { Button, PageHead } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { serverUnreachable } from "../../services/errors.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NotReadyText, type NotReadyWhy, notReadyWhy } from "../grammar/GrammarCommon.js";
@@ -16,6 +15,7 @@ import { readyQuery, topicReadyChanged } from "../grammar/topicReady.js";
 import { useWordInspector } from "../useWordInspector.js";
 import type { Phase } from "./prepare.js";
 import { useLeaveLesson } from "./leave.js";
+import { LessonWaiting } from "./LessonWaiting.js";
 import { Session } from "./Session.js";
 import { Summary } from "./Summary.js";
 import { TopicSummary } from "./TopicSummary.js";
@@ -126,46 +126,45 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow practice">
-        <PageHeader title="Practice" lede="This grammar topic was not found." />
-        <Link to="/grammar" className="k-btn k-btn--secondary">
-          All grammar topics
-        </Link>
+        <PageHead title="Practice" line="This grammar topic was not found." />
+        <div className="ld-acts ld-acts-topic">
+          <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
+            All grammar topics
+          </Link>
+        </div>
       </div>
     );
   }
-  const backLink = (
-    <UpLink to="/grammar/$topic" params={{ topic: topic.id }} className="k-btn k-btn--secondary">
+  const backLink = (look: "primary" | "secondary") => (
+    <UpLink
+      to="/grammar/$topic"
+      params={{ topic: topic.id }}
+      className={`k-btn k-btn--${look} k-btn--lg`}
+    >
       Back to {topic.title}
     </UpLink>
   );
   const back = (
-    <div className="practice-actions">
-      <Button variant="primary" onClick={again}>
+    <div className="ld-acts ld-acts-topic">
+      <Button variant="primary" size="lg" onClick={again}>
         Practice again
       </Button>
-      {backLink}
+      {backLink("secondary")}
     </div>
   );
   // Nothing to practice: trying again would build the same empty session.
-  const backOnly = <div className="practice-actions">{backLink}</div>;
+  const backOnly = <div className="ld-acts ld-acts-topic">{backLink("primary")}</div>;
   return (
     <div className="page page--narrow practice">
-      {phase.name === "loading" || phase.name === "start" ? (
+      {phase.name === "loading" ? (
+        <LessonWaiting title={`Practice: ${topic.title}`} onLeave={() => void leave()} />
+      ) : phase.name === "start" ? (
         <>
-          <PageHeader
-            title={`Practice: ${topic.title}`}
-            lede={error ? "The lesson could not be prepared." : "Preparing…"}
-          />
-          {error ? (
-            <>
-              <p className="error-text" role="alert">
-                {error}
-              </p>
-              {back}
-            </>
-          ) : (
-            <Skeleton style={{ height: 160, width: "100%", borderRadius: 10 }} />
-          )}
+          <PageHead title={`Practice: ${topic.title}`} line="The lesson could not be prepared." />
+          <p className="error-text" role="alert">
+            {error}
+          </p>
+          {back}
         </>
       ) : phase.name === "session" ? (
         <Session

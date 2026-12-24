@@ -3,12 +3,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
-import { Button, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
+import { Button, PageHead, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { pickContinue } from "../../textPages.js";
 import type { Answered } from "../practiceSession.js";
@@ -176,7 +175,7 @@ export function Summary({
         : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
     return (
       <>
-        <PageHeader title={emptyTitle} lede={lede} />
+        <PageHead title={emptyTitle} line={lede} />
         {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
       </>
     );

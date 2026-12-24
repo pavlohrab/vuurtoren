@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -166,6 +166,33 @@ describe("the browser app without a server", () => {
     expect(
       await screen.findByText(/can.t reach the server that prepares texts, so there are fewer/),
     ).toBeInTheDocument();
+  });
+
+  it("the phone and the desktop app say it only when a server was set up", async () => {
+    site.on = false;
+    const base = createMockServices({ latencyMs: 0 });
+    const degraded = { ...(await base.practiceOverview()), degraded: true };
+    const NOTE = /can.t reach the server that prepares texts, so there are fewer/;
+    for (const path of ["/practice", "/practice?words=huis,kat"]) {
+      const asked = vi.fn(async () => degraded);
+      setup(path, "/nlp", { practiceOverview: asked });
+      await screen.findByRole("heading", { level: 1 });
+      await waitFor(() => expect(asked).toHaveResolved());
+      await new Promise((r) => setTimeout(r, 100));
+      expect(screen.queryByText(NOTE)).toBeNull();
+      cleanup();
+      setup(path, "https://my.server/nlp", { practiceOverview: asked });
+      expect(await screen.findByText(NOTE)).toBeInTheDocument();
+      cleanup();
+      // Its address is the default one, and the server is where it syncs.
+      const sync = await base.syncStatus();
+      setup(path, "/nlp", {
+        practiceOverview: asked,
+        syncStatus: async () => ({ ...sync, place: { kind: "server" } as never }),
+      });
+      expect(await screen.findByText(NOTE)).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it("the topic practice empty text blames the server only when it was not reached", async () => {

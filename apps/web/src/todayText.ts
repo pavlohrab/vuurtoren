@@ -101,12 +101,11 @@ export function cardsLeft({ next, holds }: TodayView): boolean {
 export const moreNewWords = (n: number, finished: boolean): string =>
   `Learn ${n} ${finished ? "more " : ""}new ${n === 1 ? "word" : "words"}`;
 
-/** What comes back tomorrow; null when that is nothing. The story is named in the first week. */
-export function tomorrowLine(
-  { items, newStory }: { items: number; newStory: boolean },
-  firstWeek: boolean,
-): string | null {
+/**
+ * What comes back tomorrow; null when that is nothing. It names no new story: the story of the day
+ * arrives on its own day, and until then nobody knows whether this learner can read it (90%).
+ */
+export function tomorrowLine({ items }: { items: number }): string | null {
   if (items === 0) return null;
-  const story = firstWeek && newStory ? ", and a new story" : "";
-  return `Tomorrow: ${plural(items, "word")} ${items === 1 ? "comes" : "come"} back${story}.`;
+  return `Tomorrow: ${plural(items, "word")} ${items === 1 ? "comes" : "come"} back.`;
 }

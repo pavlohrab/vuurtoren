@@ -53,16 +53,19 @@ describe("the Sentence tab", () => {
     expect(screen.getByText("No sentence for this word.")).toBeVisible();
   });
 
-  it("has the learner's own sentence before ours, as text", () => {
+  it("has the learner's own sentence after ours and its Explain, as text", async () => {
     const further = {
       before: [{ text: "Ik woon <b>bij oma</b>.", translation: "I live with gran." }],
       after: [],
       texts: [],
     };
     const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
+    await screen.findByRole("button", { name: "Explain this sentence" });
     expect(
-      [...container.querySelectorAll('p[lang="nl"]:not(.wc-meta)')].map((p) => p.textContent),
-    ).toEqual(["Ik woon <b>bij oma</b>.", "Ik woon in Utrecht."]);
+      [...container.querySelectorAll('p[lang="nl"]:not(.wc-meta), button')].map(
+        (p) => p.textContent,
+      ),
+    ).toEqual(["Ik woon in Utrecht.", "Explain this sentence", "Ik woon <b>bij oma</b>."]);
     expect(screen.getByText("I live with gran.")).toBeVisible();
   });
 
@@ -78,16 +81,15 @@ describe("the Sentence tab", () => {
       texts: [],
     };
     const { container } = show({ ...ENTRY, anki: { further } } as unknown as InspectorEntry, true);
-    expect(
-      [...container.querySelectorAll("p[lang]")].map((p) => p.textContent).slice(0, 5),
-    ).toEqual([
+    expect([...container.querySelectorAll("p[lang]")].map((p) => p.textContent)).toEqual([
+      "Ik woon in Utrecht.",
+      "I live in Utrecht.",
+      "Utrecht is my home.",
+      "Een dag in Utrecht",
       "Ik woon bij oma.",
       "I live with gran.",
       "I live at gran's.",
-      "Ik woon in Utrecht.",
-      "I live in Utrecht.",
     ]);
-    expect(screen.getByText("Utrecht is my home.")).toBeVisible();
   });
 
   it("a card with only the learner's sentence does not say that it has none", () => {

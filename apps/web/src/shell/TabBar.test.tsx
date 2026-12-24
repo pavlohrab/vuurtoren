@@ -361,6 +361,39 @@ async function choice(name: RegExp) {
   return button;
 }
 
+describe("the way into a lesson and out of it", () => {
+  it("the menus go and come with the page that is shown", async () => {
+    phone();
+    const history = renderApp("/", demo({ day: "normal" }));
+    await main();
+    await waitFor(() => expect(document.querySelector(".td-plate")).toBeTruthy());
+    const wrong = new Set<string>();
+    const watch = new MutationObserver(() => {
+      const tabs = !!screen.queryByRole("navigation", { name: "Main" });
+      if (!tabs && document.querySelector(".td-plate")) wrong.add("Today without tabs");
+      if (tabs && document.querySelector(".k-lesson")) wrong.add("a lesson with tabs");
+      if (tabs && !screen.queryByRole("link", { name: /^Today/, current: "page" }))
+        wrong.add("another tab");
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    act(() => history.push("/lesson"));
+    await waitFor(() => expect(document.querySelector(".k-lesson")).toBeTruthy());
+    act(() => history.back());
+    await waitFor(() => expect(document.querySelector(".td-plate")).toBeTruthy());
+    await main();
+    watch.disconnect();
+    expect([...wrong]).toEqual([]);
+  });
+
+  it("a tab is marked at once, before its page is there", async () => {
+    phone();
+    const history = renderApp("/", demo({ day: "done" }));
+    const tabs = within(await main());
+    act(() => history.push("/practice"));
+    expect(tabs.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
 describe("the badge after an answer", () => {
   it("is read again after a lesson, a review or practice", async () => {
     computer();

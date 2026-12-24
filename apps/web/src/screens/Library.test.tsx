@@ -445,6 +445,35 @@ describe("The earlier days of stories and news in Library", () => {
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
 
+  it("lists what Today hides of the newest day, first and with its date", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    // Under 90% known words Today shows the story only.
+    const onToday = await services.todayShelf();
+    services.todayShelf = async () => onToday.filter((e) => e.kind === "story");
+    const { user } = setup("/library", services);
+    const daily = await screen.findByRole("region", { name: "Last few days" });
+    await user.click(within(daily).getByText("Stories and news from the last few days"));
+    const days = within(daily).getAllByRole("heading", { level: 3 });
+    expect(days.map((h) => h.textContent)).toEqual(
+      [0, 1].map((ago) => dayMonth(localDate(Date.now() - ago * 864e5))),
+    );
+    const today = within(days[0]!.closest("section")!);
+    expect(today.getByRole("button", { name: /Koud weer dit weekend/ })).toBeVisible();
+    expect(today.getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByText("Stories and news from earlier days")).toBeNull();
+  });
+
+  it("lists the newest day when Today shows nothing, also when that is the only day", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const shelf = services.newsShelf.bind(services);
+    services.newsShelf = async () => (await shelf()).slice(0, 1);
+    services.todayShelf = async () => [];
+    setup("/library", services);
+    const daily = await screen.findByRole("region", { name: "Last few days" });
+    // The story of the day and the two news items.
+    expect(within(daily).getAllByRole("button", { hidden: true })).toHaveLength(3);
+  });
+
   it("has no Earlier days with a single day", async () => {
     const services = createMockServices({ latencyMs: 0 });
     const shelf = services.newsShelf.bind(services);

@@ -61,6 +61,11 @@
 .k-sheet[data-size="peek"] .k-sheet-body {
   touch-action: none;
 }
+/* Layers of their own from the moment a finger is on it until it rests. Without them the card and
+   the page under it were painted again on each frame. */
+.k-sheet:is([data-held], [data-moving]) {
+  will-change: transform;
+}
 .k-sheet[data-drag] {
   user-select: none;
   cursor: grabbing;

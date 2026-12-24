@@ -116,7 +116,13 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
-  const inReader = pageOf(pathname) === READER;
+  // `pathname` is the page to come while it loads. The frame goes with the page that is drawn, as
+  // in Root, so the menus never leave Today before Today does. An address without a page has only
+  // the root's match.
+  const shown = useRouterState({
+    select: (s) => (s.matches.length > 1 ? s.matches.at(-1)!.pathname : s.location.pathname),
+  });
+  const inReader = pageOf(shown) === READER;
   const phone = !useIsComputer(inReader);
   const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
@@ -309,8 +315,8 @@ export function AppShell() {
 
   const title =
     header?.title ??
-    PAGE_TITLES[pathname] ??
-    (pathname.startsWith("/courses/") ? "Courses" : "Vuurtoren");
+    PAGE_TITLES[shown] ??
+    (shown.startsWith("/courses/") ? "Courses" : "Vuurtoren");
   const closeCard = useCallback(() => setInspectorOpen(false), []);
   // The reader has the card in its own order (useReaderLayers.ts).
   useBackClose(showInspector && !inReader, closeCard);
@@ -424,7 +430,9 @@ export function AppShell() {
   ]);
 
   // The page without a trailing slash, as the lists of pages have it.
-  const path = pageOf(pathname);
+  const path = pageOf(shown);
+  // A tab is marked as it is pressed. A lesson has no tab: the one before it stays marked.
+  const marked = NO_MENUS.includes(pageOf(pathname)) ? path : pageOf(pathname);
   const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
   const bare = barHolds > 0 || hasNewLook(path);
   // The column of signs, which opens over the page. The reader keeps its own frame.
@@ -468,7 +476,7 @@ export function AppShell() {
               {!menus ? null : phone ? (
                 <>
                   <TabBar
-                    here={tabOf(path, from)}
+                    here={tabOf(marked, from)}
                     waiting={left !== null}
                     moreButton={moreButton}
                     moreOpen={moreOpen}
@@ -487,7 +495,7 @@ export function AppShell() {
                   size={sidebarPanel}
                   onResizing={setResizing}
                   // Progress has its own link here, and Your route opens from it.
-                  here={path === "/progress" || path === "/route" ? "progress" : tabOf(path)}
+                  here={marked === "/progress" || marked === "/route" ? "progress" : tabOf(marked)}
                   talk={talk}
                   // Not while Today is open: its lesson card says it.
                   left={path === "/" ? null : left}

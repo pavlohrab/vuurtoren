@@ -140,17 +140,32 @@ export function Sheet(p: SheetProps) {
   useLayoutEffect(() => {
     parts.current = p.inertParts;
   });
+  const lift = useRef<(() => void) | null>(null);
+  const free = () => {
+    lift.current?.();
+    lift.current = null;
+  };
+  useLayoutEffect(() => free, [el]);
   useLayoutEffect(() => {
-    if (!modal || !el || !scrim) return;
-    const all = parts.current?.() ?? [...document.body.children];
-    // The tour stands over the sheet it explains.
-    const under = (n: Element) =>
-      n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
-    const lift = makeInert(all.filter(under));
+    if (!el || !scrim) return;
+    const settle = () => {
+      if (!modal) return free();
+      if (lift.current) return;
+      const all = parts.current?.() ?? [...document.body.children];
+      // The tour stands over the sheet it explains.
+      const under = (n: Element) =>
+        n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
+      lift.current = makeInert(all.filter(under));
+    };
     // The page was live and may still have the focus.
-    if (live === "page" && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-    return lift;
-  }, [modal, el, scrim, live]);
+    if (modal && live === "page" && !el.contains(document.activeElement))
+      el.focus({ preventScroll: true });
+    // The browser works out the style of the whole page again for it, which is a skipped frame in
+    // a long text. Under a finger the page gets no press anyway, so it waits until the card rests.
+    if (open && live === "page") return sheet.afterDrag(settle);
+    settle();
+    return;
+  }, [modal, open, el, scrim, live]);
 
   useEffect(() => {
     if (!open || !el) return;

@@ -1,5 +1,5 @@
 import { lessonCounts, rightFirst } from "./lessonCounts.js";
-import { useBrowserAppState } from "../platform/canAddTexts.js";
+import { useServerSetUp } from "../platform/canAddTexts.js";
 import {
   isListening,
   makeLesson,
@@ -81,12 +81,6 @@ export function Practice() {
   );
 }
 
-/** The browser app on its own, or not known yet: no line about a server that is away. */
-function useNoServer(): boolean {
-  const state = useBrowserAppState();
-  return state === "alone" || state === "unknown";
-}
-
 function PracticeSession({
   focus,
   atRung,
@@ -110,7 +104,7 @@ function PracticeSession({
   useEffect(() => rememberLessonEntry(undefined), []);
   const [error, setError] = useState<unknown>(null);
   const services = useServices();
-  const quiet = useNoServer();
+  const quiet = !useServerSetUp();
   const client = useQueryClient();
   const navigate = useNavigate();
   const inspector = useWordInspector("reading");
@@ -395,7 +389,7 @@ function StartView({
 }) {
   const services = useServices();
   const client = useQueryClient();
-  const quiet = useNoServer();
+  const quiet = !useServerSetUp();
   const wide = useWideDesk();
   // Undefined until it is known, so that the reason for no key is not said before.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() }).data;

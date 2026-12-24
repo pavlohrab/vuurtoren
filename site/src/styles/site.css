@@ -238,12 +238,17 @@ body {
   background: transparent;
   color: var(--ink);
   font: 600 16px/1.2 var(--font-ui);
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
+}
+.v-act .v-btn {
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .v-btn:active {
   transform: translateY(1px);
@@ -525,11 +530,12 @@ body {
   }
 }
 @media (max-width: 380px) {
+  /* With large text the padding gives way first, so that both buttons stay on the screen. */
   .v-nav .v-btn--s {
-    padding-inline: 10px;
+    padding-inline: clamp(4px, 22px - 0.8em, 10px);
   }
   .v-menu--m summary {
-    padding-inline: 6px;
+    padding-inline: clamp(1px, 18px - 0.8em, 6px);
   }
   .v-menu--m summary > svg {
     display: none;
@@ -551,14 +557,6 @@ body {
   }
   .v-brand-n {
     line-height: 44px;
-  }
-}
-@media (max-width: 339px) {
-  .v-foot .rv-bs {
-    gap: 4px;
-  }
-  .v-foot .rv-b {
-    padding-inline: 0;
   }
 }
 /* The first stop of the keyboard: seen only when it has the focus. */
@@ -1461,6 +1459,7 @@ body {
   }
 }
 .v sup {
+  white-space: nowrap;
   font-size: 0.68em;
   line-height: 0;
   vertical-align: baseline;
@@ -1557,6 +1556,19 @@ body {
   min-height: 60px;
   min-width: 0;
   padding: 8px 2px;
+}
+@media (max-width: 339px) {
+  /* Four in a row. With large text they go on to a second row. */
+  .v-foot .rv-bs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .v-foot .rv-b {
+    flex: 1 1 0;
+    min-width: max-content;
+    padding-inline: 0;
+  }
 }
 @media (hover: hover) {
   .v-foot .rv-b:hover {

@@ -360,6 +360,7 @@ describe("Practice start view", () => {
     const base = createMockServices({ latencyMs: 0 });
     const services: AppServices = {
       ...base,
+      getSettings: async () => ({ ...(await base.getSettings()), nlpUrl: "https://my.server/nlp" }),
       practiceOverview: async () => ({ ...(await base.practiceOverview()), degraded: true }),
     };
     render(

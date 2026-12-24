@@ -867,6 +867,8 @@
 }
 .v-md video.clip {
   width: var(--pw);
+  /* Whole pixels: a playing video covers its own border when its width is a fraction. */
+  width: round(down, var(--pw), 2px);
 }
 .v-tasks {
   display: grid;
