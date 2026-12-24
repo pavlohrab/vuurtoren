@@ -31,6 +31,7 @@ import { desktopBridge } from "../desktop/bridge.js";
 import { useBackClose } from "../shell/backStack.js";
 import { appVersionLabel } from "../version.js";
 import { readingFacts } from "./readingFacts.js";
+import { screenName } from "./screenName.js";
 import {
   canRecord,
   pictureAround,
@@ -273,7 +274,8 @@ function FeedbackForm({
   onSent: (how: "sent" | "kept") => void;
   onUndoable: (go: () => Promise<void>) => void;
 }) {
-  const screen = useRouterState({ select: (s) => s.location.href });
+  // The screen's name, never its address: an address can hold a word.
+  const screen = useRouterState({ select: (s) => screenName(s.location.pathname) });
   const toast = useToast();
   const [text, setText] = useState("");
   // The picture: the one drawn on, else the screenshot (which may still be on its way).
@@ -367,7 +369,7 @@ function FeedbackForm({
           .join("\n\n");
         const log = logText ? new Blob([logText], { type: "text/plain" }) : null;
         const how = await submit(report, { screenshot, voice, log });
-        rememberSent(report, { picture: !!screenshot, voice: !!voice }, screenLabel(screen));
+        rememberSent(report, { picture: !!screenshot, voice: !!voice }, screen);
         onTalk();
         onSent(how);
       } catch (e) {
@@ -584,12 +586,6 @@ function useObjectUrl(blob: Blob | null): string | null {
     };
   }, [blob]);
   return url;
-}
-
-/** "/read/t42" → "Read": the screen a message was sent from. */
-function screenLabel(href: string): string {
-  const first = href.replace(/^\/+/, "").split(/[/?#]/)[0] ?? "";
-  return first ? first[0]!.toUpperCase() + first.slice(1) : "Today";
 }
 
 /** "12:40" today, "Mon" this week, else "3 Nov". */

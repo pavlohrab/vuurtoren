@@ -26,7 +26,26 @@ function setup(url: string) {
   return { sent, user: userEvent.setup() };
 }
 
+/** Open the sheet on a page, send a message, and give back what left the app. */
+async function sendFrom(url: string) {
+  vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+  localStorage.clear();
+  const { sent, user } = setup(url);
+  await user.click((await screen.findAllByRole("button", { name: "Send feedback" }))[0]!);
+  const panel = await screen.findByRole("dialog", { name: /feedback/i });
+  await user.type(within(panel).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
+  await user.click(within(panel).getByRole("button", { name: "Send" }));
+  await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+  return { report: JSON.parse(String(sent[0]!.get("report"))) as { screen: string } };
+}
+
 describe("the feedback button", () => {
+  it("a report never holds the address", async () => {
+    const { report } = await sendFrom("/words?word=huis");
+    expect(JSON.stringify(report)).not.toContain("huis");
+    expect(report.screen).toBe("Words");
+  }, 15_000);
+
   it("is not there without a key in the build", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
     setup("/settings?section=data");
@@ -49,7 +68,7 @@ describe("the feedback button", () => {
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
     const report = JSON.parse(String(sent[0]!.get("report"))) as { text: string; screen: string };
     expect(report.text).toBe("The plural says Verb.");
-    expect(report.screen).toContain("/settings");
+    expect(report.screen).toBe("Settings");
   }, 10_000);
 
   it("a message sent from Today says Today", async () => {
