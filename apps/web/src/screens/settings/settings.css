@@ -108,18 +108,19 @@
 .saved-note[data-status="error"] {
   color: var(--danger);
 }
-/* Anki connection card at the top of Language & decks */
+/* The Anki connection at the top of Cards and new words: its state, the last sync, the check. */
 .anki-conn {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: var(--s-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  align-items: flex-start;
+  gap: 8px;
+}
+.anki-conn p {
+  margin: 0;
 }
 .anki-conn-head {
   display: flex;
+  align-self: stretch;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
@@ -136,19 +137,24 @@
   background: var(--known);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--known) 20%, transparent);
 }
-.anki-conn-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 220px;
+.anki-conn-state {
+  flex: 1 1 10rem;
   min-width: 0;
 }
-.anki-conn-text .k-hint {
-  margin: 0;
+/* A quiet action that stands alone under a text. */
+.anki-check {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
 }
-.anki-conn-actions {
-  display: flex;
-  gap: 8px;
+.anki-move-say {
+  margin: 0;
+  max-width: 68ch;
 }
 /* A phone: a form that opens the page (Set up sync): no blank band and second hairline under the head. */
 .shell[data-frame="phone"] .k-pagehead + * > form:first-child > .settings-h3:first-child {

@@ -114,12 +114,12 @@ describe("onboarding", () => {
     await user.click(cont());
 
     expect(await screen.findByRole("heading", { name: "Decks Vuurtoren reads" })).toBeVisible();
-    const core = await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
+    const core = await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
     expect(core).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Opmaat::Thema 01/ })).not.toBeChecked();
-    expect(screen.getByText("de fiets · gezellig · lopen")).toBeVisible();
+    expect(screen.getByRole("switch", { name: /Opmaat::Thema 01/ })).not.toBeChecked();
+    expect(screen.getByText("de fiets, gezellig, lopen")).toBeVisible();
     // Untick one suggestion
-    await user.click(screen.getByRole("checkbox", { name: /A Frequency Dictionary/ }));
+    await user.click(screen.getByRole("switch", { name: /A Frequency Dictionary/ }));
     await user.click(cont());
 
     expect(await screen.findByRole("heading", { name: "Where new words go" })).toBeVisible();
@@ -364,6 +364,7 @@ describe("onboarding", () => {
     // No level question and nothing to untick here: Check your level comes after Practice.
     expect(screen.queryByText("Where should new words start?")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Skip this" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip setup for now" })).toBeNull();
@@ -532,7 +533,7 @@ describe("onboarding", () => {
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
-    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
+    await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
     await user.click(cont());
     await user.click(await screen.findByRole("button", { name: "Save and continue" }));
     expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();
@@ -578,7 +579,7 @@ describe("onboarding", () => {
     await user.click(cont());
     expect(await screen.findByText(/Anki is connected/)).toBeVisible();
     await user.click(cont());
-    await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ });
+    await screen.findByRole("switch", { name: /Dutch::Core 2k/ });
     await user.click(cont());
     await user.click(await screen.findByRole("button", { name: "Save and continue" }));
     expect(await screen.findByRole("heading", { name: "Importing your decks" })).toBeVisible();

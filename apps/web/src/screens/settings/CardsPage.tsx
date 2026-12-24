@@ -21,7 +21,12 @@ export function CardsPage() {
   const place = useWordsPlace();
   return (
     <div className="stack settings-stack">
-      {place === "anki" ? <AnkiConnection /> : null}
+      {place === "anki" ? (
+        <div>
+          <AnkiConnection />
+          <AnkiAdvanced />
+        </div>
+      ) : null}
       <LanguageDecksSettings
         cards={{
           vuurtoren: { head: <CardsCount />, rows: <Study />, rest: <CardsHere /> },
@@ -29,7 +34,6 @@ export function CardsPage() {
         }}
       />
       <PracticeFeelSettings />
-      {place === "anki" ? <AnkiAdvanced /> : null}
     </div>
   );
 }

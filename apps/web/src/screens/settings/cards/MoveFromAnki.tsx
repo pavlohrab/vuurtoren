@@ -2,7 +2,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { defaultProfile } from "@app/core";
-import { Button, Spinner, useToast } from "@app/ui";
+import { Button, SectionHead, Spinner, useToast } from "@app/ui";
+import { ArrowRight } from "lucide-react";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import { AFFECTED, summaryText } from "./imported.js";
@@ -38,13 +39,7 @@ export function MoveFromAnki() {
   });
   return (
     <section className="stack" aria-labelledby="cards-h">
-      <h3 className="settings-h3" id="cards-h">
-        Reviews
-      </h3>
-      <p className="k-hint" style={{ margin: 0 }}>
-        Move your decks into Vuurtoren once, with every card and its past reviews. Anki itself is
-        not changed.
-      </p>
+      <SectionHead id="cards-h" title="Where your cards live" />
       {move.isSuccess ? (
         <p role="status" style={{ margin: 0 }}>
           {summaryText(move.data)} Your reviews now happen in Vuurtoren.
@@ -71,12 +66,25 @@ export function MoveFromAnki() {
           ) : null}
         </div>
       ) : (
-        <div className="row">
-          <Button onClick={() => setConfirm(true)}>Move from Anki to Vuurtoren</Button>
-          <Button variant="ghost" disabled={fresh.isPending} onClick={() => fresh.mutate()}>
-            I don&apos;t use Anki: keep my cards in Vuurtoren
-          </Button>
-        </div>
+        <>
+          <p className="anki-move-say">
+            Your words are in Anki. Move them to Vuurtoren to get daily lessons and the words goal.
+          </p>
+          <div>
+            <Button onClick={() => setConfirm(true)}>Move my words</Button>
+          </div>
+          <p className="k-hint">
+            Your decks and their review history are copied once. Anki stays as it is.
+          </p>
+          <button
+            type="button"
+            className="link-button anki-check"
+            disabled={fresh.isPending}
+            onClick={() => fresh.mutate()}
+          >
+            I don&apos;t use Anki: keep my cards in Vuurtoren <ArrowRight size={14} aria-hidden />
+          </button>
+        </>
       )}
       {move.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>

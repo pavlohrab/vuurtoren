@@ -18,7 +18,7 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
   it("K2 checking again asks Anki again", async () => {
     const ankiStatus = vi.fn(async () => ({ connected: true, state: "connected" as const }));
     const { user } = setup({ ankiStatus });
-    const again = await screen.findByRole("button", { name: "Check again" });
+    const again = await screen.findByRole("button", { name: "Check the connection" });
     await waitFor(() => expect(again).toBeEnabled());
     const before = ankiStatus.mock.calls.length;
     await user.click(again);
@@ -52,5 +52,101 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
     expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
     expect((await services.languageProfile())?.mode).toBe("native");
     expect(moveFromAnki).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["connected", { connected: true, state: "connected", version: 6 }, /^Anki is connected$/],
+    [
+      "not running",
+      { connected: false, state: "not-running" },
+      /add-on is not installed\. Open Anki/,
+    ],
+    ["needs a key", { connected: false, state: "needs-key" }, /has an API key set\. Enter it in/],
+    ["busy", { connected: false, state: "busy" }, /Look for a dialog open in Anki/],
+    ["refused", { connected: false, state: "not-allowed" }, /this site is not allowed yet/],
+  ] as const)("Anki's five states each say what to do: %s", async (_, status, says) => {
+    setup({ ankiStatus: async () => status });
+    expect(await screen.findByText(says)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check the connection" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: status.connected ? "Sync from Anki" : "Connect to Anki" }),
+    ).toBeVisible();
+  });
+
+  it("the key's path opens Advanced", async () => {
+    const { user, history } = setup({
+      ankiStatus: async () => ({ connected: false, state: "needs-key" }),
+    });
+    const advanced = (await screen.findByText("Advanced", { selector: "summary" })).closest(
+      "details",
+    )!;
+    expect(advanced).not.toHaveAttribute("open");
+    await user.click(
+      await screen.findByRole("link", { name: "Settings → Cards and new words → Advanced" }),
+    );
+    await waitFor(() => expect(advanced).toHaveAttribute("open"));
+    expect(history.location.href).toContain("fold=advanced");
+    expect(await screen.findByLabelText("AnkiConnect key")).toBeVisible();
+  });
+
+  it("a deck is a switch and its card type and word field open under it", async () => {
+    const { user, services } = setup();
+    await user.click(await screen.findByRole("button", { name: "Detect decks" }));
+    const deck = await screen.findByRole("switch", { name: "Dutch::Core 2k" });
+    expect(deck).toHaveAccessibleDescription(/Basic \(and reversed card\), word field “Front”/);
+    expect(screen.queryByRole("checkbox", { name: /Core 2k/ })).toBeNull();
+    const was = deck.getAttribute("aria-checked") === "true";
+    await user.click(deck);
+    await waitFor(async () =>
+      expect(
+        (await services.languageProfile())?.sources.some((d) => d.deck === "Dutch::Core 2k"),
+      ).toBe(!was),
+    );
+  });
+
+  it("K6 one deck field is open, the rest waits in a fold, and only its own field is saved", async () => {
+    const { user, services } = setup();
+    expect(await screen.findByLabelText("Default deck")).toBeVisible();
+    const fold = screen.getByText("A deck per source", { selector: "summary" });
+    expect(screen.getByLabelText("Talk")).not.toBeVisible();
+    await user.click(fold);
+    const before = (await services.languageProfile())!;
+    await user.type(screen.getByLabelText("Talk"), "Dutch::Talk2");
+    await waitFor(async () =>
+      expect((await services.languageProfile())?.destinations.converse).toContain("Talk2"),
+    );
+    expect((await services.languageProfile())?.sources).toEqual(before.sources);
+    expect(screen.getByLabelText("Claude (MCP)")).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Words from a course go to" }));
+    await user.click(await screen.findByRole("option", { name: "One deck per course" }));
+    await waitFor(async () =>
+      expect((await services.languageProfile())?.courseDecks).toBe("course"),
+    );
+    const example = screen.getByText("De Opmaat").closest("p");
+    expect(example).toHaveTextContent(/^For example .+::De Opmaat\.$/);
+  });
+
+  it("K8 'Move my words' asks first and moves nothing by itself", async () => {
+    const { user, services } = setup();
+    const move = vi.spyOn(services, "moveFromAnki");
+    expect(await screen.findByRole("heading", { name: "Where your cards live" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "Your words are in Anki. Move them to Vuurtoren to get daily lessons and the words goal.",
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Your decks and their review history are copied once. Anki stays as it is."),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Move my words" }));
+    expect(screen.getByText(/Keep Anki open while it runs/)).toBeVisible();
+    expect(move).not.toHaveBeenCalled();
+  });
+
+  it("no Advanced with words in Vuurtoren", async () => {
+    setup(createMockServices({ latencyMs: 0, synced: true, native: true }));
+    expect(await screen.findByText("How your cards are scheduled")).toBeVisible();
+    expect(screen.queryByText("Advanced", { selector: "summary" })).toBeNull();
+    expect(screen.queryByLabelText("AnkiConnect key")).toBeNull();
   });
 });

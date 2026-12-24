@@ -18,7 +18,7 @@ function setup(native: boolean) {
 describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
   it("moves a connected learner from Anki to Vuurtoren", async () => {
     const { services, user } = setup(false);
-    await user.click(await screen.findByRole("button", { name: "Move from Anki to Vuurtoren" }));
+    await user.click(await screen.findByRole("button", { name: "Move my words" }));
     expect(screen.getByText(/Keep Anki open while it runs/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Move to Vuurtoren" }));
     expect(await screen.findByText(/Your reviews now happen in Vuurtoren/)).toBeVisible();

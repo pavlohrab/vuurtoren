@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { type LanguageProfile, PROFILE_LANGUAGES, defaultProfile, profileMode } from "@app/core";
-import { Button, SettingRow, Skeleton, Spinner, useToast } from "@app/ui";
+import { Button, SectionHead, SettingRow, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { DeckChecklist, DestinationFields, deckRows } from "../onboarding/deckParts.js";
 
@@ -80,7 +80,7 @@ export function LanguageDecksSettings({
 
       {native ? null : (
         <>
-          <h3 className="settings-h3">Decks Vuurtoren reads</h3>
+          <SectionHead id="decks-h" title="Decks Vuurtoren reads" />
           <p className="k-hint" style={{ margin: 0 }}>
             Words in these decks count as known or learning.
           </p>
@@ -110,7 +110,7 @@ export function LanguageDecksSettings({
         </>
       )}
 
-      <h3 className="settings-h3">Where new words go</h3>
+      <SectionHead id="new-words-h" title="Where new words go" />
       <DestinationFields
         profile={profile}
         onChange={(next) =>
