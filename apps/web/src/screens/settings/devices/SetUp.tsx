@@ -1,4 +1,5 @@
 /** Set up sync on this device: a place, a passphrase and a name, then the first sync. */
+import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useId, useState } from "react";
 import { placeName } from "@app/db";
@@ -530,19 +531,24 @@ export function SetUp({
         </>
       ) : step === "where" && kind === "webdav" ? (
         <>
-          <details className="sync-help">
-            <summary>How to set it up with Nextcloud</summary>
-            <ol>
-              <li>In Nextcloud Files, make a folder named Vuurtoren.</li>
-              <li>
-                Copy the WebDAV address from Files → Files settings (bottom left) and add /Vuurtoren
-                to it.
-              </li>
-              <li>
-                Make an app password: Settings → Security → Devices &amp; sessions → Create new app
-                password. Use it here, not your main password.
-              </li>
-            </ol>
+          <details className="k-disclosure sync-help">
+            <summary>
+              <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+              How to set it up with Nextcloud
+            </summary>
+            <div className="k-disclosure-body">
+              <ol>
+                <li>In Nextcloud Files, make a folder named Vuurtoren.</li>
+                <li>
+                  Copy the WebDAV address from Files → Files settings (bottom left) and add
+                  /Vuurtoren to it.
+                </li>
+                <li>
+                  Make an app password: Settings → Security → Devices &amp; sessions → Create new
+                  app password. Use it here, not your main password.
+                </li>
+              </ol>
+            </div>
           </details>
           <Input
             label="WebDAV address"
@@ -570,13 +576,18 @@ export function SetUp({
         </>
       ) : step === "where" ? (
         <>
-          <details className="sync-help">
-            <summary>How to set it up with Syncthing</summary>
-            <ol>
-              <li>Make a folder, for example ~/Sync/Vuurtoren.</li>
-              <li>In Syncthing, share that folder with your other computers.</li>
-              <li>Choose it here on each computer. Phones sync through your server or WebDAV.</li>
-            </ol>
+          <details className="k-disclosure sync-help">
+            <summary>
+              <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+              How to set it up with Syncthing
+            </summary>
+            <div className="k-disclosure-body">
+              <ol>
+                <li>Make a folder, for example ~/Sync/Vuurtoren.</li>
+                <li>In Syncthing, share that folder with your other computers.</li>
+                <li>Choose it here on each computer. Phones sync through your server or WebDAV.</li>
+              </ol>
+            </div>
           </details>
           <div className="row" style={{ alignItems: "center" }}>
             <Button type="button" onClick={() => pick.mutate()} disabled={pick.isPending}>

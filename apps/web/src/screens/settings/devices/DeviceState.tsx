@@ -2,6 +2,7 @@
  * This device in Your devices, while it syncs through a place: its state, why it is so, and the one
  * next step.
  */
+import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Button, Dialog, NoticeLine, SectionHead, Spinner } from "@app/ui";
@@ -286,22 +287,25 @@ function Unlock({ account }: { account: string }) {
 /** Files and changes sync left out, or still waits for. */
 function Problems({ problems }: { problems: SyncStatus["problems"] }) {
   return (
-    <details className="sync-problems">
+    <details className="k-disclosure sync-problems">
       <summary>
+        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
         {problems.length === 1 ? "1 file or change" : `${problems.length} files or changes`} not
         synced
       </summary>
-      <ul aria-label="Not synced">
-        {problems.map((p) => (
-          <li key={p.what}>
-            <code>{p.what}</code>{" "}
-            <span className="k-hint">
-              {p.leftOut ? "left out: " : "waiting: "}
-              {p.error}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="k-disclosure-body">
+        <ul aria-label="Not synced">
+          {problems.map((p) => (
+            <li key={p.what}>
+              <code>{p.what}</code>{" "}
+              <span className="k-hint">
+                {p.leftOut ? "left out: " : "waiting: "}
+                {p.error}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </details>
   );
 }

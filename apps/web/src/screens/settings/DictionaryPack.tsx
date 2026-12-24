@@ -10,6 +10,7 @@
  * full. Renders nothing where the device has no such pack (computers use their bundled
  * language server).
  */
+import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button, Checkbox, SettingRow } from "@app/ui";
@@ -150,9 +151,14 @@ export function DictionaryPack({
                 ? "No connection: the dictionary downloads once you are online."
                 : "The download is not getting anywhere: check the connection."}
             {install.isError ? (
-              <details className="dict-details">
-                <summary>Technical details</summary>
-                <code>{installError(install.error)}</code>
+              <details className="k-disclosure dict-details">
+                <summary>
+                  <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+                  Technical details
+                </summary>
+                <div className="k-disclosure-body">
+                  <code>{installError(install.error)}</code>
+                </div>
               </details>
             ) : null}
           </span>
