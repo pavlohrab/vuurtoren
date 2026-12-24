@@ -420,8 +420,12 @@ test("a phone: chosen words stay chosen through scrolling and a filter", async (
   await rows(page).nth(0).locator("label").click();
   await rows(page).nth(1).locator("label").click();
   await scrollTo(page, 200_000);
-  await page.getByRole("button", { name: "Learning", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search your words" }).fill("zzzz");
+  await expect(page.getByText(/^No word matches/)).toBeVisible();
   await expect(choosing(page).getByRole("status")).toHaveText("2 words to add");
+  // Another view is another list.
+  await page.getByRole("button", { name: "Learning", exact: true }).click();
+  await expect(choosing(page)).toBeHidden();
 });
 
 test("a band filters, its number is the Known of the list, a second tap clears", async ({
