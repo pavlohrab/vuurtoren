@@ -61,7 +61,7 @@ import {
   wordsPracticed,
 } from "./today.js";
 import { WORDS_NOW, itemsNow, withMerged, wordsNow } from "./cards-merge.js";
-import { migrate } from "./schema.js";
+import { SCHEMA_VERSION, migrate } from "./schema.js";
 import { type Turns, createTurns } from "./turns.js";
 import { canApply, eventVersion } from "./types.js";
 import type {
@@ -136,6 +136,11 @@ export interface RepositoryProbe {
   applied?(type: string, execs: number): void;
 }
 
+/** Up to this many events in the log, a start does its replay before the first screen. */
+const SHORT_REPLAY = 1_000;
+/** How long an opening writes the saves that an earlier page left, before the rest waits. */
+const WRITE_KEPT_MS = 500;
+
 export interface RepositoryOptions {
   /** Override the persisted device id (mainly for tests). */
   deviceId?: string;
@@ -163,6 +168,12 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
   press(): Press;
   /** Close the underlying driver. */
   close(): Promise<void>;
+  /** The saves of an earlier page that did not fit in the moment that the opening has for them. */
+  writeKept(): Promise<void>;
+  /** Whether `importEvents([])` has a replay to do, and whether a screen can wait for it. */
+  replayDue(): Promise<"none" | "short" | "long">;
+  /** Until no call waited or ran for `ms`, or until `atMost` ms from now. */
+  quiet(ms: number, atMost: number): Promise<void>;
   /**
    * Set `key` to what `change` makes of its value in the data when the turn of this write comes, so
    * what a sync brought meanwhile stays. `known` is that value as the caller knows it now: when the
@@ -457,7 +468,20 @@ export async function createRepository(
   const turns = createTurns();
   let lastQueued: string | undefined;
   let pending = 0;
+  let open = 0;
+  let quietFrom = performance.now();
   const queue = <T>(fn: () => Promise<T>, kind: "read" | "write"): Promise<T> => {
+    open += 1;
+    return inOrder(async () => {
+      try {
+        return await fn();
+      } finally {
+        open -= 1;
+        quietFrom = performance.now();
+      }
+    }, kind);
+  };
+  const inOrder = <T>(fn: () => Promise<T>, kind: "read" | "write"): Promise<T> => {
     if (!probe?.waited) return turns.queue(fn, kind);
     const queued = performance.now();
     const who = probe.caller;
@@ -478,6 +502,7 @@ export async function createRepository(
   /** May write: every call asked after it waits for it. */
   const write = <T>(fn: () => Promise<T>): Promise<T> => queue(fn, "write");
 
+  const wasVersion = Number((await driver.exec("PRAGMA user_version"))[0]?.["user_version"] ?? 0);
   await migrate(driver);
 
   const stored = await driver.exec("SELECT value FROM meta WHERE key = 'device_id'");
@@ -505,10 +530,10 @@ export async function createRepository(
   ];
   const hlc = createHlc(deviceId, now, isHlc(own?.["hlc"]) ? own["hlc"] : undefined);
   if (isHlc(lastHlc) && parseHlc(lastHlc).ms <= now() + MAX_AHEAD_MS) hlc.receive(lastHlc);
-  const newestOwn = typeof own?.["id"] === "string" ? own["id"] : "";
+  let newestOwn = typeof own?.["id"] === "string" ? own["id"] : "";
   const kept = keptActs(opts.kept, deviceId);
-  // Saves that an earlier page could not finish; written below, before anything is read. New ids
-  // and times come after theirs.
+  // Saves that an earlier page could not finish; written below, before anything is read, or by
+  // `writeKept`. New ids and times come after theirs.
   const left = kept.left();
   for (const e of left.flatMap(({ act }) => act)) hlc.receive(e.hlc);
   const lastId = left
@@ -520,6 +545,8 @@ export async function createRepository(
   const inLog = (stamp: string): void => {
     if (!end || compareHlc(stamp, end) > 0) end = stamp;
   };
+  /** The log has events that the tables don't have yet: their replay runs behind the first screen. */
+  let behind = false;
 
   /**
    * An event as it leaves this device: its clock names its own device, else the others refuse
@@ -790,6 +817,21 @@ export async function createRepository(
     return { id, deviceId, hlc: stamp, event };
   }
 
+  /** The newest event of `type` in the log that says something of `id`, for tables that are behind. */
+  async function newestInLog<T extends AppEvent["type"]>(
+    type: T,
+    path: string,
+    id: string,
+  ): Promise<Extract<AppEvent, { type: T }> | undefined> {
+    const rows = await driver.exec(
+      `SELECT payload, v FROM events WHERE type = ? AND json_extract(payload, ?) = ?
+        ORDER BY hlc DESC, id DESC LIMIT 20`,
+      [type, path, id],
+    );
+    const row = rows.find((r) => canApply(type, Number(r["v"])));
+    return row && json<Extract<AppEvent, { type: T }>>(row["payload"]);
+  }
+
   /** The projections do not have an event of the log in its place yet. */
   const noteReplay = () =>
     driver.exec(
@@ -818,6 +860,8 @@ export async function createRepository(
     try {
       const stored = await write(async () => {
         const was = act;
+        // What is made from the data comes after all that was kept.
+        if (remake && left.length) await writeLeft(false);
         if (remake) act = [{ ...act[0]!, event: await remake() }];
         // A sync before this one can have brought a later time: this act comes after it, in the log
         // and in every replay.
@@ -836,6 +880,7 @@ export async function createRepository(
           if (late && pressed) await noteReplay();
         });
         if (act.length) inLog(act.at(-1)!.hlc);
+        for (const { id } of act) if (id > newestOwn) newestOwn = id;
         return done;
       });
       if (isKept) kept.drop(name);
@@ -849,66 +894,84 @@ export async function createRepository(
 
   /**
    * Write what an earlier page left, each act on its own, and answer whether the log has to be
-   * replayed for it. With `replays` that comes anyway, and the acts only go into the log.
+   * replayed for it. With `replays` that comes anyway, and the acts only go into the log. After
+   * `forMs` the rest stays in `left`.
    */
-  async function writeLeft(replays: boolean): Promise<boolean> {
+  const renamed = new Map<string, string>();
+  async function writeLeft(replays: boolean, forMs = Infinity): Promise<boolean> {
     let replay = false;
-    const renamed = new Map<string, string>();
-    for (const { id: name, act: was } of left) {
-      const held = await driver.exec(
-        "SELECT 1 AS x FROM events WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1",
-        [JSON.stringify(was.map((e) => e.id))],
-      );
-      // Written just before the page went: an act goes in whole or not at all.
-      if (held.length > 0) {
-        kept.drop(name);
-        continue;
-      }
-      let act = was;
-      // Sync sends this device's events in the order of their ids: one that comes after a later one
-      // gets a new id, or it could stay behind for ever. Its time stays, and the replay goes by that.
-      if (act.some((e) => e.id <= newestOwn) || renamed.size > 0) {
-        let text = JSON.stringify(act);
-        for (const [from, to] of renamed) text = text.replaceAll(from, to);
-        for (const e of act) {
-          if (e.id > newestOwn) continue;
-          const id = nextId();
-          renamed.set(e.id, id);
-          text = text.replaceAll(e.id, id);
-        }
-        act = JSON.parse(text) as SyncEvent[];
-        kept.keep(name, act);
-      }
-      const late = !!end && compareHlc(act[0]!.hlc, end) <= 0;
-      try {
-        await driver.transaction(async () => {
-          const facts = new StudyFacts();
-          for (const e of act) {
-            const understood = canApply(e.event.type, e.v);
-            if (replays || late || !understood) await driver.exec(EVENT_ROW, eventRow(e));
-            else await insertEvent(e, facts);
-            if (!understood)
-              await driver.exec(
-                "INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-              );
-          }
-          await writeStudyDays(facts);
-          // Noted with the act: a start that stops here replays at the next one.
-          if (late) await noteReplay();
-        });
-      } catch (e) {
-        if (e instanceof DatabaseTerminatedError) throw e;
-        console.warn("Could not write a save of the last time:", e);
-        // It can't hold up the others or the start. A full disk can be over the next time.
-        if (!canPass(e)) kept.drop(name);
-        continue;
-      }
-      kept.drop(name);
-      inLog(act.at(-1)!.hlc);
-      replay ||= late;
+    const from = performance.now();
+    while (left[0] && performance.now() - from < forMs) {
+      const { id: name, act: was } = left[0];
+      const isLate = await writeOneLeft(name, was, replays);
+      left.shift();
+      replay ||= isLate;
+      behind ||= isLate;
     }
     return replay;
   }
+
+  /** True when the act is older than the end of the log. */
+  async function writeOneLeft(name: string, was: SyncEvent[], replays: boolean): Promise<boolean> {
+    const held = await driver.exec(
+      "SELECT 1 AS x FROM events WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1",
+      [JSON.stringify(was.map((e) => e.id))],
+    );
+    // Written just before the page went: an act goes in whole or not at all.
+    if (held.length > 0) {
+      kept.drop(name);
+      return false;
+    }
+    let act = was;
+    // Sync sends this device's events in the order of their ids: one that comes after a later one
+    // gets a new id, or it could stay behind for ever. Its time stays, and the replay goes by that.
+    if (act.some((e) => e.id <= newestOwn) || renamed.size > 0) {
+      let text = JSON.stringify(act);
+      for (const [from, to] of renamed) text = text.replaceAll(from, to);
+      for (const e of act) {
+        if (e.id > newestOwn) continue;
+        const id = nextId();
+        renamed.set(e.id, id);
+        text = text.replaceAll(e.id, id);
+      }
+      act = JSON.parse(text) as SyncEvent[];
+      kept.keep(name, act);
+    }
+    const late = !!end && compareHlc(act[0]!.hlc, end) <= 0;
+    try {
+      await driver.transaction(async () => {
+        const facts = new StudyFacts();
+        for (const e of act) {
+          const understood = canApply(e.event.type, e.v);
+          if (replays || late || !understood) await driver.exec(EVENT_ROW, eventRow(e));
+          else await insertEvent(e, facts);
+          if (!understood)
+            await driver.exec(
+              "INSERT INTO meta (key, value) VALUES ('unapplied_events', 'true') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            );
+        }
+        await writeStudyDays(facts);
+        // Noted with the act: a start that stops here replays at the next one.
+        if (late) await noteReplay();
+      });
+    } catch (e) {
+      if (e instanceof DatabaseTerminatedError) throw e;
+      console.warn("Could not write a save of the last time:", e);
+      // It can't hold up the others or the start. A full disk can be over the next time.
+      if (!canPass(e)) kept.drop(name);
+      return false;
+    }
+    kept.drop(name);
+    inLog(act.at(-1)!.hlc);
+    return late;
+  }
+
+  const has = async (key: string) =>
+    (await driver.exec("SELECT 1 AS x FROM meta WHERE key = ?", [key])).length > 0;
+  /** The first screen can wait for a replay of this log. */
+  const isShort = async () =>
+    Number((await driver.exec("SELECT max(rowid) AS n FROM events"))[0]?.["n"] ?? 0) <=
+    SHORT_REPLAY;
 
   const repo: VuurtorenRepository = {
     deviceId,
@@ -924,6 +987,10 @@ export async function createRepository(
     changeSetting: async (key, known, change) => {
       const event = (value: unknown): AppEvent => ({ type: "SettingChanged", key, value });
       const remake = async () => {
+        if (behind) {
+          const newest = await newestInLog("SettingChanged", "$.key", key);
+          return event(change(newest?.value as Parameters<typeof change>[0]));
+        }
         const rows = await driver.exec("SELECT value FROM settings WHERE key = ?", [key]);
         return event(change(rows[0] ? json(rows[0]["value"]) : undefined));
       };
@@ -936,7 +1003,12 @@ export async function createRepository(
         type: "LanguageProfileSet",
         profile: change(now),
       });
-      const remake = async () => event(await profileOf(lang));
+      const remake = async () =>
+        event(
+          behind
+            ? ((await newestInLog("LanguageProfileSet", "$.profile.lang", lang))?.profile ?? null)
+            : await profileOf(lang),
+        );
       const made = await writeAct([event(known)], { remake });
       return made[0]!;
     },
@@ -1683,9 +1755,11 @@ export async function createRepository(
 
     rebuild: () =>
       write(() =>
-        driver.transaction(async () => {
-          await replayAll();
-        }),
+        driver
+          .transaction(async () => {
+            await replayAll();
+          })
+          .then(() => void (behind = false)),
       ),
 
     exportEvents: (afterId, limit = 10_000, device = deviceId) =>
@@ -1776,6 +1850,7 @@ export async function createRepository(
           }
         });
         if (fresh.length) inLog(fresh.at(-1)!.hlc);
+        if (result.rebuilt) behind = false;
         return result;
       }),
 
@@ -2177,13 +2252,29 @@ export async function createRepository(
 
     exclusive: (fn) => write(fn),
 
+    writeKept: async () => {
+      // In parts: what a screen reads meanwhile comes between them.
+      while (left.length) await write(() => writeLeft(false, WRITE_KEPT_MS));
+    },
+
+    replayDue: () =>
+      read(async () =>
+        !(await has("replay_pending")) ? "none" : (await isShort()) ? "short" : "long",
+      ),
+
+    quiet: async (ms, atMost) => {
+      const until = performance.now() + atMost;
+      const isQuiet = () => open === 0 && performance.now() - quietFrom >= ms;
+      const from = performance.now();
+      while (performance.now() < until && !(isQuiet() && performance.now() - from >= ms))
+        await new Promise((done) => setTimeout(done, 100));
+    },
+
     close: () => write(() => driver.close()),
   };
 
   // What is worked out from the log is made again, once a start at most, for any of these reasons:
   // a sync stopped before its replay (the replay clears the note);
-  const has = async (key: string) =>
-    (await driver.exec("SELECT 1 AS x FROM meta WHERE key = ?", [key])).length > 0;
   const noted = await has("replay_pending");
   // the log keeps events of a newer app version, and this version understands them all;
   const understood =
@@ -2199,8 +2290,17 @@ export async function createRepository(
     !pv ||
     json<number>(pv["value"]) !== PROJECTION_VERSION ||
     (startZone !== undefined && zone?.["value"] !== JSON.stringify(startZone));
-  const late = left.length > 0 && (await writeLeft(noted || understood || changed));
-  if (noted || understood || changed || late) {
+  // Tables of another version can't be shown.
+  const unreadable = understood || changed || wasVersion !== SCHEMA_VERSION;
+  const late = left.length > 0 && (await writeLeft(unreadable, WRITE_KEPT_MS));
+  // Without the profile the app would take the learner for a new one.
+  const profileMissing = async () =>
+    (await driver.exec("SELECT 1 AS x FROM language_profiles LIMIT 1")).length === 0 &&
+    (await driver.exec("SELECT 1 AS x FROM events WHERE type = 'LanguageProfileSet' LIMIT 1"))
+      .length > 0;
+  // Else a long replay runs behind the first screen, when the host asks for it.
+  behind = (noted || late) && !unreadable && !(await isShort()) && !(await profileMissing());
+  if (unreadable || ((noted || late) && !behind)) {
     const hasEvents = (await driver.exec("SELECT 1 AS x FROM events LIMIT 1")).length > 0;
     // The speed test (today-speed.e2e.ts) times this rebuild; its init script sets the flag.
     const timing =

@@ -407,4 +407,96 @@ describe("saves kept until they are in the data", () => {
       await repo.close();
     },
   );
+
+  describe("with a big log", () => {
+    /** A log that takes long to replay, and a save of before its newest event. */
+    async function older(...lostActs: AppEvent[][]) {
+      const kept = memory();
+      await lost(kept, ...lostActs);
+      const waiting = kept.all();
+      const mid = await page(memory());
+      await mid.repo.appendAll(Array.from({ length: 1_001 }, (_, i) => known(`w${i}`)));
+      await mid.repo.append(setting("later", { theirs: 1 }));
+      await mid.leave();
+      for (const [id, act] of waiting) kept.keep(id, act);
+      return kept;
+    }
+    const replays = (d: SqlDriver, seen: { n: number }): SqlDriver => ({
+      ...d,
+      exec: (sql, params) => {
+        if (sql.includes("DELETE FROM meta WHERE key = 'replay_pending'")) seen.n++;
+        return d.exec(sql, params);
+      },
+    });
+
+    it("opens before the replay, and replays once when it is asked to", async () => {
+      const kept = await older([known("huis")], [known("boom")]);
+      const seen = { n: 0 };
+      const { repo, leave } = await page(kept, (d) => replays(d, seen));
+      expect(seen.n).toBe(0);
+      expect(kept.acts.size).toBe(0);
+      expect(await repo.eventCount()).toBe(1_004);
+      expect((await repo.word("nl", "w1"))?.state).toBe("known");
+      expect(await repo.replayDue()).toBe("long");
+      // Left before the replay: the next start still has it to do, and writes nothing twice.
+      await leave();
+      const next = await page(kept, (d) => replays(d, seen));
+      expect(await next.repo.replayDue()).toBe("long");
+      expect(seen.n).toBe(0);
+      expect((await next.repo.importEvents([])).rebuilt).toBe(true);
+      expect(seen.n).toBe(1);
+      expect(await next.repo.replayDue()).toBe("none");
+      expect((await next.repo.word("nl", "huis"))?.state).toBe("known");
+      expect(await next.repo.eventCount()).toBe(1_004);
+      await next.repo.close();
+    });
+
+    it("makes a setting on what was kept, before the replay", async () => {
+      const kept = await older([setting("s", { a: 1 })]);
+      const { repo } = await page(kept);
+      const put = (b: number) => (now: object | undefined) => ({ ...now, b });
+      await repo.changeSetting("s", undefined, put(2));
+      expect(await repo.setting("s")).toEqual({ a: 1, b: 2 });
+      await repo.importEvents([]);
+      expect(await repo.setting("s")).toEqual({ a: 1, b: 2 });
+      await repo.close();
+    });
+
+    it("replays at the opening when the profile is only in the log", async () => {
+      const profile = defaultProfile("nl", [], "native");
+      const kept = await older([{ type: "LanguageProfileSet", profile }]);
+      const { repo } = await page(kept);
+      expect(await repo.languageProfile("nl")).toEqual(profile);
+      expect(await repo.replayDue()).toBe("none");
+      await repo.close();
+    });
+  });
+
+  it("writes in the opening what fits in a moment, and the rest in its place", async () => {
+    const kept = memory();
+    await lost(kept, [setting("s", { a: 1 })], [setting("s", { a: 1, b: 1 })], [known("huis")]);
+    const slow = (d: SqlDriver): SqlDriver => ({
+      ...d,
+      exec: async (sql, params) => {
+        if (sql.startsWith("INSERT INTO events")) await new Promise((r) => setTimeout(r, 600));
+        return d.exec(sql, params);
+      },
+    });
+    const { repo } = await page(kept, slow);
+    expect(kept.acts.size).toBe(2);
+    // A new choice comes after what is still kept.
+    await repo.changeSetting("s", { a: 1 }, (now) => ({ ...now, c: 1 }));
+    expect(await repo.setting("s")).toEqual({ a: 1, b: 1, c: 1 });
+    await repo.writeKept();
+    expect(kept.acts.size).toBe(0);
+    expect((await repo.exportEvents()).map((e) => e.event.type)).toEqual([
+      "SettingChanged",
+      "SettingChanged",
+      "WordStateSet",
+      "SettingChanged",
+    ]);
+    await repo.importEvents([]);
+    expect(await repo.setting("s")).toEqual({ a: 1, b: 1, c: 1 });
+    await repo.close();
+  });
 });
