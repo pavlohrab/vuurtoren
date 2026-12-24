@@ -1847,6 +1847,31 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 #beta .v-act{margin-top: 20px;}
 @media (max-width: 860px){.v-bt .v-in{grid-template-columns: minmax(0, 1fr); padding-top: 48px;}.v-bt-p{grid-area: auto; justify-self: center; margin-top: 48px;}}
 @media (max-width: 600px){.v-bt .v-in{padding-top: 24px;}.v-bt-t .v-lead{margin-top: 14px;}.v-bt-s{margin-top: 36px;}.v-go3 li{grid-template-columns: 28px minmax(0, 1fr); gap: 12px;}.v-go3 .v-btn{grid-column: 2; justify-self: stretch;}}
+.v-pv{padding-block: 88px var(--sec);}
+.v-pv-h{display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 64px; align-items: end; padding-bottom: 32px; border-bottom: 2px solid var(--tower);}
+.v-pv-h p{font: 600 clamp(22px, 2.3vw, 28px)/1.35 var(--font-display); letter-spacing: -0.01em; max-width: 25em;}
+.v-pv-o,.v-pv-t > section{display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 64px;}
+.v-pv-o{padding-top: 32px;}
+.v-pv-o .v-lead{max-width: 21em;}
+.v-pv-o li a{display: grid; grid-template-columns: 210px minmax(0, 1fr) 18px; gap: 2px 20px; align-items: center; min-height: 48px; padding-block: 10px; border-bottom: 1px solid var(--line-strong); color: var(--ink); text-decoration: none;}
+.v-pv-o ul:first-child li:first-child a{border-top: 1px solid var(--line-strong);}
+.v-pv-o b{font-weight: 600;}
+.v-pv-o svg{color: var(--accent); transition: transform var(--dur-fast) var(--ease-out);}
+.v-pv-d{margin-top: 12px;}
+@media (hover: hover){.v-pv-o a:hover b{color: var(--accent);}.v-pv-o a:hover svg{transform: translateY(3px);}}
+.v-pv-t{margin-top: var(--sec);}
+.v-pv-t > section{padding-block: 36px 40px; border-top: 1px solid var(--line-strong);}
+.v-pv-t > section:last-child{padding-bottom: 0;}
+.v-pv-t h2{font-size: 30px; line-height: 1.1; letter-spacing: -0.02em;}
+.v-pv-t p{max-width: 38em; line-height: 1.65;}
+.v-pv-t p + p{margin-top: 16px;}
+.v-pv-t .v-fold{max-width: 40.4em; margin-top: 24px;}
+.v-pv-t .v-fold summary{gap: 16px;}
+.v-pv-t .v-fold summary svg{flex: none;}
+.v-pv-t .v-fold > div{padding-block: 16px 4px;}
+@media print{.v-pv-t .v-fold::details-content{display: block; content-visibility: visible;}.v-pv-t .v-fold summary svg{display: none;}}
+@media (max-width: 860px){.v-pv{padding-top: 48px;}.v-pv-h,.v-pv-o,.v-pv-t > section{grid-template-columns: minmax(0, 1fr);}.v-pv-t > section{gap: 12px; padding-block: 28px 32px;}}
+@media (max-width: 600px){.v-pv{padding-top: 24px;}.v-pv-t h2{font-size: 27px;}.v-pv-h{gap: 14px; padding-bottom: 24px;}.v-pv-o{padding-top: 24px;}.v-pv-o li a{grid-template-columns: minmax(0, 1fr) 18px; gap: 0 16px;}.v-pv-o li a span{grid-row: 2; font-size: 15px;}.v-pv-o li a svg{grid-area: 1 / 2 / 3 / 3;}}
 .v-co{max-width: calc(560px + 2 * var(--gut)); padding-block: 72px var(--sec);}
 .v-co h1{font-size: clamp(36px, 6vw, 52px); line-height: 1;}
 #connect:not([data-state="android"]) .v-co-p,#connect[data-state="android"] .v-co-i,#connect:not([data-state^="computer"]) .v-co-pc{display: none;}

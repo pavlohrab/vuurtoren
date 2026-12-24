@@ -7,6 +7,7 @@ import { home } from "./home.mjs";
 import { howPage } from "./how.mjs";
 import { lostPage } from "./lost.mjs";
 import { phonePage } from "./phone.mjs";
+import { privacyPage } from "./privacy.mjs";
 
 // A page: key (its name in the mock), file, title, description and html, the text between <body> and
 // </body>. scripts: the page's own files beside site.js. draft: not ready, so the build leaves the page of
@@ -63,6 +64,13 @@ export const PAGES = [
     description:
       "Vuurtoren for Android is in testing on Google Play. You can also download the APK from GitHub.",
     html: betaPage,
+  },
+  {
+    key: "privacy",
+    file: "privacy.html",
+    title: "Privacy policy · Vuurtoren",
+    description: "What leaves your device when you use Vuurtoren, and what doesn't.",
+    html: privacyPage,
   },
   // Its address holds a pairing code.
   {
