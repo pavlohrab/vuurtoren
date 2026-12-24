@@ -208,8 +208,13 @@ test.describe("the postcard", () => {
     await page.keyboard.press("Tab");
     await expect(start(page)).toBeFocused();
     const close = page.locator(".pc-back").getByRole("button", { name: "Close the postcard" });
-    const box = (await close.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43.9);
+    // Measured once the card lies still: while it turns, the button is seen from the side.
+    await expect
+      .poll(async () => {
+        const box = (await close.boundingBox())!;
+        return Math.min(box.width, box.height);
+      })
+      .toBeGreaterThanOrEqual(43.9);
     await close.click();
     await expect(card(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeFocused();
