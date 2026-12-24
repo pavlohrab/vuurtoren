@@ -54,7 +54,7 @@
   --s-6: 32px;
   --s-7: 48px;
   --s-8: 64px;
-  --w-wide: 75rem; /* dashboards and shelves: 1200px */
+  --w-wide: 1120px; /* dashboards and shelves: 1200px with the page's edge */
   --w-list: 60rem; /* lists and forms: 960px */
   --w-read: var(--measure); /* reading: ~68ch */
   /* Safe areas (edge to edge on phones): the system bars and cutouts. The browser's env()

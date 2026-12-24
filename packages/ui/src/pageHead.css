@@ -35,8 +35,7 @@
   font-family: inherit;
   cursor: pointer;
 }
-/* 44 px with or without an action, so the title keeps its place from page to page. The title
-   wraps beside its action; the action goes under it only when the longest word does not fit
+/* The title beside its action; the action goes under it only when the longest word does not fit
    beside it. */
 .k-pagehead-row {
   display: flex;
@@ -44,7 +43,6 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
 }
 .k-pagehead .k-pagehead-title {
   flex: 1 1 auto;
@@ -59,6 +57,10 @@
 }
 .k-pagehead-action {
   flex: none;
+}
+/* A "…" ends at the page's edge with its dots, not with its 44 px, as in the mock. */
+.k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn) {
+  margin: 0 -10px -6px 0;
 }
 .k-pagehead .k-pagehead-line {
   max-width: 62ch;

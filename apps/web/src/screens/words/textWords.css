@@ -6,7 +6,6 @@
 }
 :where(.shell[data-frame="computer"]) {
   .tw-page {
-    padding: 36px 40px 0;
     max-width: 720px;
   }
 }
