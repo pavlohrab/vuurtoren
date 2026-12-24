@@ -188,6 +188,20 @@ describe("Courses", () => {
     expect(within(ex).getByLabelText("Correct answer")).toHaveValue("wer");
   });
 
+  it("marks a checked field as Practice does, until it is typed in again", async () => {
+    const { user } = setup("/courses/demo-course/1");
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    const first = within(ex).getByLabelText("Answer 1");
+    expect(first).toHaveClass("ex-input", "ex-blank-field");
+    await user.type(first, "woont");
+    await user.type(within(ex).getByLabelText("Answer 2"), "kom");
+    await user.click(within(ex).getByRole("button", { name: "Check answers" }));
+    await waitFor(() => expect(first).toHaveAttribute("data-s", "right"));
+    expect(within(ex).getByLabelText("Answer 2")).toHaveAttribute("data-s", "wrong");
+    await user.type(first, "x");
+    expect(first).not.toHaveAttribute("data-s");
+  });
+
   it("links the unit's grammar to topic pages and shows exercises made for it", async () => {
     const { user } = setup("/courses/demo-course/1");
     expect(

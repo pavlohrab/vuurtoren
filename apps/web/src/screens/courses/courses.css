@@ -616,3 +616,52 @@
 .courses .cs-words[style] li {
   flex-wrap: wrap;
 }
+
+/* The book's exercises: the fields, choices and marks of a lesson (exercise.css, .ex-look). */
+.courses .cs-ex {
+  padding: var(--s-5) 0;
+  border-color: var(--line-strong);
+}
+.courses .cs-ex-head h3 {
+  font: 600 17px/1.3 var(--font-display);
+}
+.courses .cs-ex ol > .cs-item + .cs-item {
+  border-top: 1px solid var(--line);
+}
+.courses .cs-item {
+  padding: var(--s-3) 0;
+  line-height: 2.2;
+  overflow-wrap: anywhere;
+}
+.cs-item .ex-choices,
+.cs-item .cs-build {
+  flex: 1 0 100%;
+  line-height: 1.3;
+}
+.cs-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.ex-look .cs-option[data-chosen]:not(.ex-choice--right, .ex-choice--wrong) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cs-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .cs-option[data-chosen] {
+    outline: 2px solid Highlight;
+  }
+}
+.cs-build .ex-built {
+  margin: 0;
+}
+.cs-ok .ex-mark,
+.cs-bad .ex-mark {
+  display: inline-block;
+  margin-right: var(--s-1);
+  vertical-align: -3px;
+}

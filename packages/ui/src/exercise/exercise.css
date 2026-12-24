@@ -84,14 +84,14 @@
 }
 
 /* ---------- Choices, de or het, and the pairs ---------- */
-:root .k-lesson .ex-choices {
+:root :is(.k-lesson, .ex-look) .ex-choices {
   gap: 10px;
   margin-top: 4px;
 }
-:root .k-lesson .ex-choice-with-audio {
+:root :is(.k-lesson, .ex-look) .ex-choice-with-audio {
   gap: 10px;
 }
-:root .k-lesson :is(.ex-choice, .ex-pair) {
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .ex-pair) {
   position: relative;
   min-width: 0;
   min-height: 56px;
@@ -104,15 +104,15 @@
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-:root .k-lesson :is(.ex-choice, .ex-pair) :is(.ex-dutch, .ex-gender),
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .ex-pair) :is(.ex-dutch, .ex-gender),
 :root .k-lesson .ex-pair.ex-dutch {
   font: 500 17px/1.3 var(--font-reading);
 }
-:root .k-lesson .ex-choices--gender .ex-choice {
+:root :is(.k-lesson, .ex-look) .ex-choices--gender .ex-choice {
   justify-content: flex-start;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root .k-lesson .ex-choice:hover:not(:disabled) {
+  :root :is(.k-lesson, .ex-look) .ex-choice:hover:not(:disabled) {
     background: var(--surface-2);
   }
 }
@@ -120,20 +120,20 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-:root .k-lesson :is(.ex-choice--right, .ex-pair--done, .ex-pair--match) {
+:root :is(.k-lesson, .ex-look) :is(.ex-choice--right, .ex-pair--done, .ex-pair--match) {
   border-color: var(--success);
   background: color-mix(in srgb, var(--known) 14%, var(--sheet));
   opacity: 1;
 }
-:root .k-lesson :is(.ex-choice--wrong, .ex-pair--miss) {
+:root :is(.k-lesson, .ex-look) :is(.ex-choice--wrong, .ex-pair--miss) {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
 }
-:root .k-lesson .ex-choice--idle {
+:root :is(.k-lesson, .ex-look) .ex-choice--idle {
   color: var(--ink-muted);
   opacity: 1;
 }
-:root .k-lesson :is(.ex-choice, .k-lesson-pinned) .ex-key {
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .k-lesson-pinned) .ex-key {
   padding: 1px 6px;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
   border-radius: 0;
@@ -233,22 +233,22 @@
 }
 
 /* ---------- Word tiles ---------- */
-:root .k-lesson .ex-scramble {
+:root :is(.k-lesson, .ex-look) .ex-scramble {
   gap: 14px;
   margin-top: 4px;
 }
-:root .k-lesson .ex-built,
-:root .k-lesson .ex-pieces {
+:root :is(.k-lesson, .ex-look) .ex-built,
+:root :is(.k-lesson, .ex-look) .ex-pieces {
   justify-content: flex-start;
   gap: 8px;
 }
-:root .k-lesson .ex-built {
+:root :is(.k-lesson, .ex-look) .ex-built {
   /* Two rows of tiles, so the words below do not move with the first one. */
   min-height: 108px;
   padding: 0 0 10px;
   border-bottom: 1px solid var(--line-strong);
 }
-:root .k-lesson .ex-piece {
+:root :is(.k-lesson, .ex-look) .ex-piece {
   min-width: 44px;
   min-height: 44px;
   padding: 4px 14px;
@@ -257,16 +257,16 @@
   background: var(--sheet);
   font: 500 17px/1.3 var(--font-reading);
 }
-:root .k-lesson .ex-piece--gone {
+:root :is(.k-lesson, .ex-look) .ex-piece--gone {
   border-style: dashed;
   background: var(--surface-2);
 }
-:root .k-lesson .ex-piece--now-right {
+:root :is(.k-lesson, .ex-look) .ex-piece--now-right {
   border-color: var(--success);
   background: color-mix(in srgb, var(--success) 12%, var(--sheet));
 }
 /* A dashed line is a second sign beside the color. */
-:root .k-lesson .ex-piece--wrong-place {
+:root :is(.k-lesson, .ex-look) .ex-piece--wrong-place {
   border-style: dashed;
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
@@ -282,7 +282,7 @@
 :root .k-lesson .ex-typed:empty {
   display: none;
 }
-:root .k-lesson .ex-input.ex-input {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-input {
   height: auto;
   min-height: 48px;
   border: 1.5px solid var(--line-strong);
@@ -292,7 +292,7 @@
 }
 /* In its sentence the field is the blank: 44 px to tap, of which the middle 32 are drawn, so its
    frame does not reach the line above and the lines stay as close as in the mock. */
-:root .k-lesson .ex-input.ex-blank-field {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field {
   display: inline-block;
   width: max(96px + 12px, var(--typed) + 24px);
   max-width: 100%;
@@ -310,18 +310,18 @@
   vertical-align: baseline;
 }
 /* With the focus, a 2 px frame stands in place of the line. */
-:root .k-lesson .ex-input.ex-blank-field:focus {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field:focus {
   --blank-line: transparent;
   border-color: transparent;
   box-shadow: none;
   outline: 2px solid var(--accent);
   outline-offset: -7px;
 }
-:root .k-lesson .ex-input.ex-blank-field[data-s="right"] {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field[data-s="right"] {
   --blank-line: var(--known);
   color: var(--known-ink);
 }
-:root .k-lesson .ex-input.ex-blank-field[data-s="wrong"] {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field[data-s="wrong"] {
   --blank-line: var(--danger);
   color: var(--danger);
 }
@@ -330,7 +330,7 @@
   width: 100%;
   resize: none;
 }
-:root .k-lesson .ex-input.ex-input--tall {
+:root :is(.k-lesson, .ex-look) .ex-input.ex-input--tall {
   min-height: 132px;
   padding: 12px;
   font-size: 16px;
