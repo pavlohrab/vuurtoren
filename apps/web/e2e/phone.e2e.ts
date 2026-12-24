@@ -614,17 +614,14 @@ for (const size of SIZES) {
       await expect(page.getByText("Demo data")).toBeVisible();
       await page.goto("/words/all?layout=cards");
       const card = page.getByRole("group", { name: /Swipe right/ });
-      const shell = page.locator(".shell");
+      const sheet = page.locator(CARD);
       for (let i = 0; i < 2; i++) {
         await card.tap();
-        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await expect(sheet, `tap ${i + 1}`).toBeVisible();
         await page.waitForTimeout(300);
-        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
-          "data-inspector",
-          "open",
-        );
-        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
-        await expect(shell).toHaveAttribute("data-inspector", "closed");
+        await expect(sheet, `tap ${i + 1}, a moment later`).toBeVisible();
+        await sheet.getByRole("button", { name: "Close" }).tap();
+        await expect(sheet).toHaveCount(0);
       }
     });
 
@@ -639,14 +636,14 @@ for (const size of SIZES) {
       const card = page.getByRole("group", { name: /Swipe right/ });
       await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
       const word = await card.locator("h2").textContent();
-      const shell = page.locator(".shell");
+      const sheet = page.locator(CARD);
       const box = (await card.boundingBox())!;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       await swipe(page, [x, y], [x + 20, y], { steps: 4 });
-      await expect(shell).toHaveAttribute("data-inspector", "open");
+      await expect(sheet).toBeVisible();
       await page.waitForTimeout(300);
-      await expect(shell, "a moment later").toHaveAttribute("data-inspector", "open");
+      await expect(sheet, "a moment later").toBeVisible();
       // Nothing was answered.
       await expect(page.getByRole("status").filter({ hasText: /Marked|Kept/ })).toHaveCount(0);
       await expect(card.locator("h2")).toHaveText(word!);
