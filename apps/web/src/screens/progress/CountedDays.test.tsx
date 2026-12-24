@@ -106,4 +106,14 @@ describe("the days that counted", () => {
     await title("Days in a row");
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
+
+  it("only this month's day is today, not the same date of the month before", async () => {
+    // The calendar of December begins on 30 November.
+    vi.setSystemTime(new Date(2026, 11, 30, 12));
+    show({ marks: {}, display: { kind: "month", days: 0, month: 11 } });
+    await title("Days that counted in December");
+    expect(said()[0]).toBe("30 November");
+    expect(document.querySelectorAll("li[data-today]")).toHaveLength(1);
+    expect(said().filter((s) => s!.includes("today"))).toEqual(["30 December, today"]);
+  });
 });

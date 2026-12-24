@@ -404,7 +404,12 @@ describe("wordSkills", () => {
       ...understood("fietsen", MON2),
     ]);
     await joinWords(kit.repo, "fiets", "fietsen");
-    expect(await wordSkills()).toMatchObject({ understand: 1, week: { understand: 1 } });
+    // The 20 starter words and the one that stayed.
+    expect(await wordSkills()).toMatchObject({
+      understand: 1,
+      total: 21,
+      week: { understand: 1 },
+    });
   });
 
   it("the counts are those of rungCounts, and Use needs an AI", async () => {

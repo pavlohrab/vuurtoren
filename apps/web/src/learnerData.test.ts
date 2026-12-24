@@ -78,6 +78,16 @@ it.each([
   }
 });
 
+it("an answer makes the words by skill and the grammar scores old", async () => {
+  const qc = new QueryClient();
+  qc.setQueryData(["wordSkills"], 1);
+  qc.setQueryData(["grammarScores"], 1);
+  const services = watchLearner({ answerExercise: async () => ({}) } as unknown as AppServices, qc);
+  await services.answerExercise({} as never, {} as never);
+  expect(qc.getQueryState(["wordSkills"])!.isInvalidated).toBe(true);
+  expect(qc.getQueryState(["grammarScores"])!.isInvalidated).toBe(true);
+});
+
 describe("a read that began before the write", () => {
   const slow = () => {
     const ends: ((n: number) => void)[] = [];

@@ -57,4 +57,24 @@ describe("Words by skill", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(container).toHaveTextContent("");
   });
+
+  it("each skill shows its own gain of the week", async () => {
+    renderSection(<WordSkills />, {
+      ...demo(),
+      wordSkills: async () => ({
+        understand: 30,
+        build: 20,
+        write: 10,
+        use: null,
+        total: 40,
+        week: { understand: 5, build: 2, write: 1 },
+      }),
+    });
+    for (const [name, gain] of [
+      ["Understand", "+5 this week"],
+      ["Build", "+2 this week"],
+      ["Write", "+1 this week"],
+    ] as const)
+      expect((await row(name)).querySelector("small")).toHaveTextContent(gain);
+  });
 });
