@@ -14,6 +14,8 @@ export function useWordColors(
   plan: SegmentPlan | undefined,
   setFrozen: SetFrozen,
   replan: (key: string, change?: WordChange) => Promise<"planned" | "later" | "failed">,
+  /** The words tapped, for the end of the text, after the same action. */
+  followTaps: (key: string, act: CardAct) => void,
 ) {
   /** The word as it was before its last action, for an Undo after which the text can't be read. */
   const was = useRef(new Map<string, PlannedToken[]>());
@@ -36,6 +38,7 @@ export function useWordColors(
       setFrozen((f) => (f ? { ...f, plan: relabelKey(f.plan, key, change) } : f));
     },
     async refresh(key: string, change: WordChange | undefined, act: CardAct) {
+      followTaps(key, act);
       const read = await replan(key, act === "relearn" ? undefined : change);
       if (read === "planned") setFrozen(null);
       else if (read === "failed" && (act === "undo" || act === "relearn")) putBack(key, act);

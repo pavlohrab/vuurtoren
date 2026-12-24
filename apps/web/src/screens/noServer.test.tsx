@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { resetDegraded } from "../services/degraded.js";
+import { currentDevice } from "../platform/index.js";
 import { ServerUnreachableError } from "../services/errors.js";
 import type { AppServices } from "../services/types.js";
 
@@ -17,6 +18,11 @@ vi.mock("../platform/demoSite.js", async (load) => {
       return site.on;
     },
   };
+});
+
+vi.mock("../platform/index.js", async (load) => {
+  const real = await load<typeof import("../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
 });
 
 const ADD_TEXTS = "To add your own texts, use the desktop app or your own server.";
@@ -168,7 +174,7 @@ describe("the browser app without a server", () => {
     ).toBeInTheDocument();
   });
 
-  it("the phone and the desktop app say it only when a server was set up", async () => {
+  it("the phone and the browser app say it only when a server was set up", async () => {
     site.on = false;
     const base = createMockServices({ latencyMs: 0 });
     const degraded = { ...(await base.practiceOverview()), degraded: true };
@@ -193,6 +199,18 @@ describe("the browser app without a server", () => {
       expect(await screen.findByText(NOTE)).toBeInTheDocument();
       cleanup();
     }
+  });
+
+  it("the desktop app says it, as it brings its own server", async () => {
+    site.on = false;
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "desktop" });
+    const degraded = { ...(await createMockServices().practiceOverview()), degraded: true };
+    setup("/practice", "/nlp", { practiceOverview: async () => degraded });
+    expect(
+      await screen.findByText(/can.t reach the server that prepares texts, so there are fewer/),
+    ).toBeInTheDocument();
+    vi.mocked(currentDevice).mockReset();
   });
 
   it("the topic practice empty text blames the server only when it was not reached", async () => {

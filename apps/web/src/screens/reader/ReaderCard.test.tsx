@@ -367,3 +367,57 @@ describe("the word card over the text", () => {
     expect(await tab("Sentence")).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("the words tapped, for the end of the text", () => {
+  const kept = () => {
+    const all = JSON.parse(localStorage.getItem("vuurtoren-tapped-words") ?? "{}") as Record<
+      string,
+      [number, string[]][]
+    >;
+    return (all["t-utrecht"] ?? []).flatMap(([, words]) => words).sort();
+  };
+  const press = async (name: string) =>
+    userEvent.click(await screen.findByRole("button", { name }, SLOW));
+  const tap = async (word: string, lemma: RegExp) => {
+    await userEvent.click(flowWord(word));
+    await cardOf(lemma);
+  };
+
+  it("a text read again after Finish starts with an empty list", async () => {
+    await open();
+    await tap("trein", /trein/);
+    await tap("grachten", /gracht/);
+    expect(kept()).toEqual(["gracht", "trein"]);
+    await press("Finish");
+    await press("Read it again");
+    await waitFor(() => expect(document.querySelector(".scroll-flow .k-tok")).not.toBeNull(), SLOW);
+    expect(screen.queryByRole("region", { name: "Practice the words you tapped" })).toBeNull();
+    await tap("neemt", /nemen/);
+    expect(kept()).toEqual(["meenemen"]);
+  });
+
+  it("a word marked known is not offered at the end, and Undo offers it again", async () => {
+    await open("t-utrecht", undefined, true);
+    await tap("trein", /trein/);
+    await tap("grachten", /gracht/);
+    const offered = () => document.querySelector(".page-end-chips")?.textContent ?? "";
+    expect(offered()).toContain("gracht");
+    await press("I know it");
+    await waitFor(() => expect(kept()).toEqual(["trein"]), SLOW);
+    expect(offered()).not.toContain("gracht");
+    // The card takes no second tap right after the first one.
+    await wait(600);
+    await press("Undo");
+    await waitFor(() => expect(kept()).toEqual(["gracht", "trein"]), SLOW);
+    expect(offered()).toContain("gracht");
+  });
+
+  it("a tap keeps what another tab kept, and does not bring back what it took out", async () => {
+    await open();
+    await tap("trein", /trein/);
+    // Another tab on the same text: "trein" is gone there and it has a word of its own.
+    localStorage.setItem("vuurtoren-tapped-words", '{"t-utrecht":[[1,["brug"]]]}');
+    await tap("grachten", /gracht/);
+    expect(kept()).toEqual(["brug", "gracht"]);
+  });
+});

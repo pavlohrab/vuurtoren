@@ -66,6 +66,21 @@ const ROWS: Row[] = [
     ["Not in your words", ["*add:Learn wonen", KNOW]],
   ],
   [
+    "a part of a longer saved meaning is not quoted",
+    { entry: word(undefined, { senseHere: "hard", studyGloss: "hard work" }) },
+    ["Not in your words", ["*add:Learn wonen", KNOW]],
+  ],
+  [
+    "one whole alternative of the saved meaning is quoted",
+    { entry: word(undefined, { senseHere: "shout", studyGloss: "to call; to shout" }) },
+    ["Not in your words", ["*add:Learn “shout”", KNOW]],
+  ],
+  [
+    "shown with two alternatives, only the second one saved, is not quoted",
+    { entry: word(undefined, { senseHere: "to call, shout", studyGloss: "shout" }) },
+    ["Not in your words", ["*add:Learn wonen", KNOW]],
+  ],
+  [
     "no card, Anki",
     { native: false, meaning: "to live", deck: "Core 2k" },
     ["Not in Anki", ["*add:Add to Anki", KNOW], "New cards go to Core 2k"],

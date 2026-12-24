@@ -1,4 +1,4 @@
-import { type InspectorEntry, lostConnection, oneMeaning, senseInSentence } from "@app/core";
+import { type InspectorEntry, isAlternative, lostConnection, oneMeaning } from "@app/core";
 import { deckName } from "./AddToAnki.js";
 
 /**
@@ -121,8 +121,8 @@ export function wordCardState({
   // The button quotes the English that the card shows first, and only when that is what is learned.
   // A card with another English word keeps it, so the button then names the Dutch word.
   const shown = entry.senseHere ?? entry.sentenceGloss ?? meaning ?? entry.glosses[0];
-  const same = !!gloss && !!shown && (shown === gloss || senseInSentence(shown, [gloss]) !== null);
-  const quoted = same ? oneMeaning(shown) : "";
+  const first = shown ? oneMeaning(shown) : "";
+  const quoted = gloss && first && isAlternative(first, gloss) ? first : "";
   const learn = `Learn ${entry.lemma}`;
   const named = !gloss ? null : quoted && quoted.length <= QUOTE_MAX ? `Learn “${quoted}”` : learn;
 
