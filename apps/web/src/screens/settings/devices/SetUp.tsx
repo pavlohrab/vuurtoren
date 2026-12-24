@@ -129,6 +129,14 @@ export function ChangeServer({ host }: { host: string }) {
   );
 }
 
+/** A screen that takes a form's place says so to a screen reader: its heading takes the focus. */
+function focusHeading(el: HTMLElement | null) {
+  const heading = el?.querySelector("h2");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
 /** Choose a place, a passphrase and this device's name; then the first sync. */
 export function SetUp({
   status,
@@ -363,7 +371,7 @@ export function SetUp({
   }
   if (occupied) {
     return (
-      <section className="stack" aria-labelledby="sync-occupied-h">
+      <section className="stack" aria-labelledby="sync-occupied-h" ref={focusHeading}>
         <SectionHead
           id="sync-occupied-h"
           title={`${placeName(kind, "This")} already has synced data.`}

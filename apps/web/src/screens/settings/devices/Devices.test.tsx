@@ -360,6 +360,20 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(screen.getByText("This device is connected to vuurtoren.example.org.")).toBeVisible();
   });
 
+  it("the screen for data that is already there takes the focus on its heading", async () => {
+    const { user } = setup({
+      syncStatus: async () => ({ ...OFF, paired: "https://a.example" }),
+      setUpSync: async () => {
+        throw new Error("This server already holds Vuurtoren sync data. Choose Join");
+      },
+    });
+    await openStart(user);
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    const heading = await screen.findByRole("heading", { name: /already has synced data/ });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
   it("the pairing sends the name the app shows, and setup does not ask it again", async () => {
     let status: SyncStatus = OFF;
     const connectServer = vi.fn(async (link: { server: string }, name: string) => {
