@@ -44,12 +44,13 @@ const MOVED: readonly string[] = [
 ];
 
 /**
- * A page of MOVED, a grammar topic, or Exam and a part of it. A topic's practice is a lesson and
- * keeps its bar, and so does an exam session, which has `mode` in its address.
+ * A page of MOVED, a grammar topic and its practice (its lesson has no menus, and the page before
+ * and after it has its own head), or Exam and a part of it. An exam session, which has `mode` in
+ * its address, keeps its bar.
  */
 export const hasNewLook = (path: string, mode?: unknown): boolean =>
   MOVED.includes(path) ||
-  /^\/grammar\/[^/]+$/.test(path) ||
+  /^\/grammar\/[^/]+(\/practice)?$/.test(path) ||
   (!mode && /^\/exam(\/[^/]+)?$/.test(path));
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */

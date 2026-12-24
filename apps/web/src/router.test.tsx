@@ -139,9 +139,9 @@ describe("Library and Today", () => {
   });
 
   it("the palette goes to Today and Library, and not to Read", async () => {
-    // A page with a top bar: Today, Library and Words have none.
     const { user } = renderApp("/practice");
-    await user.click(await screen.findByRole("button", { name: "Open command palette" }));
+    // Practice has no top bar: the button stands at the sidebar's foot.
+    await user.click(await screen.findByRole("button", { name: /^Command menu \(/ }));
     const palette = within(await screen.findByRole("dialog", { name: "Command palette" }));
     expect(palette.getByRole("option", { name: "Today" })).toBeInTheDocument();
     expect(palette.getByRole("option", { name: "Library" })).toBeInTheDocument();
