@@ -231,3 +231,102 @@ test("a chosen row with the focus of the keyboard has one frame", async ({ page 
     ["none", "none"],
   ]);
 });
+
+/** The three things a person does here, on a phone and on a computer. */
+for (const phone of [true, false])
+  test.describe(phone ? "a phone" : "a computer", () => {
+    test.use(
+      phone
+        ? { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
+    const own = (page: Page) => page.goto("/words?demo&day=normal");
+    const cardOf = (page: Page) => (phone ? page.getByRole("dialog") : card(page));
+    const press = (page: Page, name: RegExp) => {
+      const button = page.getByRole("main").getByRole("button", { name }).first();
+      return phone ? button.tap() : button.click();
+    };
+
+    test("find a word, learn it, and see it in Learning", async ({ page }) => {
+      await own(page);
+      await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+      // By its English.
+      await page.getByRole("searchbox").fill("depart");
+      await expect(rows(page)).toHaveCount(1);
+      await expect(rows(page)).toContainText("Met while reading");
+      await rows(page).getByRole("button").first().click();
+      await cardOf(page)
+        .getByRole("button", { name: /^Learn “to depart”/ })
+        .click();
+      await expect(cardOf(page)).toContainText("Added, new card");
+      await expect(cardOf(page).getByRole("button", { name: "Undo" })).toBeFocused();
+      if (phone) {
+        await page.keyboard.press("Escape");
+        await expect(cardOf(page)).toBeHidden();
+      }
+      await expect(rows(page)).toContainText("Learning");
+      await page.getByRole("searchbox").fill("");
+      await press(page, /^Learning/);
+      await expect(page.locator('.wl-row[data-key="vertrekken"]')).toBeVisible();
+    });
+
+    test("sort three words and take them back", async ({ page }) => {
+      await own(page);
+      const left = async () =>
+        Number((await page.locator(".word-stack-count").innerText()).replace(/\D/g, ""));
+      await page.getByRole("link", { name: /^Sort new words/ }).click();
+      // Not the copy that flies off.
+      const word = page.getByRole("group", { name: /Swipe right/ }).locator("h2");
+      await expect(word).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".word-stack-count")).toContainText("words to go");
+      const start = await left();
+      const met: string[] = [];
+      for (let n = 1; n <= 3; n++) {
+        met.push(await word.innerText());
+        // The focus is where the page put it: the arrows work from there.
+        if (phone) {
+          // The buttons take a press 300 ms after a card has come (the arming rule).
+          await page.waitForTimeout(350);
+          await press(page, n === 2 ? /^Keep learning/ : /^I know it/);
+        } else await page.keyboard.press(n === 2 ? "ArrowLeft" : "ArrowRight");
+        await expect(word).not.toHaveText(met.at(-1)!);
+        await expect.poll(left).toBe(start - n);
+      }
+      for (let n = 2; n >= 0; n--) {
+        await page.getByRole("button", { name: "Undo" }).click();
+        await expect(word).toHaveText(met[n]!);
+        await expect.poll(left).toBe(start - n);
+      }
+      await page.getByRole("main").getByRole("link", { name: "Words" }).click();
+      await expect(page.getByRole("link", { name: /^Sort new words/ })).toContainText(`${start} `);
+    });
+
+    test("select two words and add them", async ({ page }) => {
+      await page.goto("/words?demo&day=normal&state=decide");
+      await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+      if (phone) await press(page, /^Select words/);
+      const keys: string[] = [];
+      for (const at of [0, 1]) {
+        keys.push((await rows(page).nth(at).getAttribute("data-key"))!);
+        await rows(page).nth(at).getByRole("checkbox").click();
+      }
+      const bar = page.locator(".k-selectbar");
+      await expect(bar).toContainText("2 words to add");
+      await bar.getByRole("button", { name: "Add to my words" }).click();
+      await expect(page.getByText("Added 2 words")).toBeVisible();
+      await expect(bar).toBeHidden();
+      for (const key of keys)
+        await expect(page.locator(`.wl-row[data-key="${key}"]`)).toHaveCount(0);
+    });
+  });
+
+test("after Add on the card the next word has the focus, and J goes on", async ({ page }) => {
+  await open(page, `${PAGE}&state=decide`);
+  const second = await rows(page).nth(1).getAttribute("data-key");
+  const third = await rows(page).nth(2).getAttribute("data-key");
+  await card(page).locator('button[data-act="add"]').click();
+  await expect(chosen(page)).toHaveAttribute("data-key", second!);
+  await expect(card(page).locator("h2:focus")).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(chosen(page)).toHaveAttribute("data-key", third!);
+});
