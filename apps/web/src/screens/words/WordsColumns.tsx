@@ -22,6 +22,7 @@ export function WordsColumns({ children }: { children: (cols: Columns) => ReactN
   useLayoutEffect(() => {
     const el = grid.current;
     if (!computer || !el) return;
+    const root = document.documentElement;
     const look = () => {
       const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || USUAL_TEXT;
       const room = (el.offsetWidth * USUAL_TEXT) / text;
@@ -33,6 +34,8 @@ export function WordsColumns({ children }: { children: (cols: Columns) => ReactN
         : 0;
       el.style.setProperty("--wp-y", `${Math.round(top)}px`);
       if (page) el.style.setProperty("--wp-h", `${page.clientHeight}px`);
+      // The word's sheet, where there is no column for the card, stands over the page alone.
+      if (page) root.style.setProperty("--sheet-left", `${page.getBoundingClientRect().left}px`);
     };
     look();
     const sizes = new ResizeObserver(look);
@@ -41,6 +44,7 @@ export function WordsColumns({ children }: { children: (cols: Columns) => ReactN
     window.addEventListener("resize", look);
     return () => {
       sizes.disconnect();
+      root.style.removeProperty("--sheet-left");
       window.removeEventListener("resize", look);
     };
   }, [computer]);

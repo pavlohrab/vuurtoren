@@ -158,6 +158,25 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+/* As in the mock the foot is as high as a line and a button, also for a word without a button. The
+   line about the deck, which only a new word has, comes on top of that. */
+.wp-pane .k-card-held {
+  display: none;
+}
+.wp-pane .k-card-cell {
+  min-height: 90px;
+}
+/* With its line on top it is 102 px. */
+.wp-pane .k-card-foot {
+  padding-top: 11px;
+}
+/* The two lines of a word that did not load take the room of the line and its gap. */
+.wp-pane .k-card-line:has(+ .k-card-acts > [data-act="retry"]) {
+  margin-bottom: 4px;
+}
+.wp-pane .k-card-line:has(+ .k-card-acts > [data-act="retry"]) > .k-card-state {
+  padding-block: 0;
+}
 /* The room under the foot is there for every word, so the foot stands still. */
 .wp-then {
   flex: none;

@@ -173,3 +173,61 @@ test("less motion: the card's foot stays at the bottom too", async ({ page }) =>
   const box = (await card(page).boundingBox())!;
   expect(Math.abs(box.y + box.height - 900)).toBeLessThanOrEqual(1);
 });
+
+test("the foot of the card is as high as in the mock, and stands still for words with a card", async ({
+  page,
+}) => {
+  await open(page, `${PAGE}&state=learning`);
+  const foot = card(page).locator(".k-card-foot");
+  const button = foot.getByRole("button", { name: "I know it" });
+  await expect(button).toBeVisible();
+  const at = async () => (await foot.boundingBox())!;
+  const first = await at();
+  // 102 px and the 24 px of room under it.
+  expect(first.height).toBeCloseTo(102, 0);
+  expect(900 - (first.y + first.height)).toBeCloseTo(24, 0);
+  await rows(page).first().locator(".wl-open").focus();
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(1)).toHaveAttribute("data-on", "");
+  await expect(button).toBeVisible();
+  expect((await at()).y).toBeCloseTo(first.y, 0);
+});
+
+test("768 px: the word's sheet stands beside the rail, at its peek and pulled up", async ({
+  page,
+}) => {
+  await open(page, PAGE, 768, 1024);
+  const rail = (await page.locator(".sidebar").boundingBox())!;
+  await rows(page).nth(2).locator(".wl-open").click();
+  const sheet = page.locator('.k-sheet[data-live="page"][data-state="open"]');
+  await expect(sheet).toHaveAttribute("data-size", "peek");
+  const beside = async (what: string) => {
+    const box = (await page.locator(what).boundingBox())!;
+    expect(box.x).toBeCloseTo(rail.x + rail.width, 0);
+    expect(box.x + box.width).toBeCloseTo(768, 0);
+  };
+  await beside(".k-sheet");
+  await sheet.getByRole("button", { name: "Word details" }).click();
+  await expect(sheet).toHaveAttribute("data-size", "full");
+  await beside(".k-sheet");
+  await beside(".k-sheet-scrim");
+});
+
+test("a chosen row with the focus of the keyboard has one frame", async ({ page }) => {
+  await open(page, PAGE);
+  await rows(page).first().locator(".wl-open").focus();
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(1).locator(".wl-open")).toBeFocused();
+  const drawn = await rows(page)
+    .nth(1)
+    .evaluate((row) =>
+      [row, row.querySelector(".wl-open")!].map((el) => {
+        const s = getComputedStyle(el);
+        return [s.outlineStyle, s.boxShadow];
+      }),
+    );
+  expect(drawn).toEqual([
+    ["solid", "none"],
+    ["none", "none"],
+  ]);
+});
