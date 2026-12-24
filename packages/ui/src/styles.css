@@ -347,8 +347,7 @@ h4 {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 code,
-kbd,
-.k-mono {
+kbd {
   font-family: var(--font-mono);
   font-size: 13px;
 }
@@ -1184,34 +1183,6 @@ button.k-row {
   line-height: 1.1;
   color: var(--ink);
 }
-.k-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-5) var(--s-6);
-  margin: 0;
-}
-.k-stats > div {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-}
-.k-stats dt {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-stats dd {
-  margin: 0;
-  font-size: 20px;
-}
-.k-stats dd a {
-  color: inherit;
-  text-decoration: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-stats dd a:hover {
-    color: var(--accent);
-  }
-}
 /* A clickable Dutch word: Inter, article muted. */
 .k-word-chip {
   display: inline-flex;
@@ -1245,20 +1216,6 @@ button.k-word-chip {
     border-color: color-mix(in srgb, var(--learn) 60%, transparent);
     background: var(--learn-soft);
   }
-}
-.k-word-chip--quiet {
-  border-color: var(--hairline);
-  background: transparent;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-word-chip--quiet:hover {
-    border-color: var(--line-strong);
-    background: var(--surface-2);
-  }
-}
-.k-word-art {
-  color: var(--ink-muted);
-  font-weight: 400;
 }
 /* Toggle chip: selection is a soft fill, an accent edge and a check, never a solid fill. */
 .k-toggle {
@@ -1871,58 +1828,6 @@ button.k-word-chip {
     color: var(--accent);
     border-color: var(--accent);
   }
-}
-
-.k-recall {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- Text card ---------- */
-.k-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  transition: border-color var(--dur) var(--ease);
-}
-.k-card:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  }
-}
-.k-card-title {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 17px;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-.k-card-title::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-card);
-}
-.k-card-title:focus-visible {
-  outline: none;
-}
-.k-card-title:focus-visible::after {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.k-card-delete {
-  position: relative;
-  z-index: 1;
 }
 
 /* Lucide icons: 1.5px stroke everywhere. */
@@ -2882,17 +2787,10 @@ svg.lucide {
 
 /* ---------- Keyboard hints ----------
    Key caps (<kbd>) and lines about keys (.k-keyhint) show with a mouse and keyboard, or once a
-   hardware keyboard was used (html[data-keyboard], set by the app); on a touch screen the
-   concise touch line (.k-touchhint) shows instead. The keys work either way. */
-.k-touchhint {
-  display: none;
-}
+   hardware keyboard was used (html[data-keyboard], set by the app). The keys work either way. */
 @media not ((hover: hover) and (pointer: fine)) {
   :root:not([data-keyboard]) :is(kbd, .k-keyhint) {
     display: none !important;
-  }
-  :root:not([data-keyboard]) .k-touchhint {
-    display: revert;
   }
 }
 
