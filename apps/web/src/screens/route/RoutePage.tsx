@@ -10,6 +10,8 @@ import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { atOf, goalsOf, goesOnFrom, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useRoute } from "../today/useRoute.js";
+import { GoalsDoneSheet } from "./GoalsDoneSheet.js";
+import { useLighting } from "./goalsDone.js";
 import { GoOn } from "./GoOn.js";
 import { RouteStop } from "./RouteStop.js";
 import "./route.css";
@@ -87,6 +89,7 @@ export function RoutePage() {
   const q = useRoute();
   const movement = useFeel().movement;
   const route = q.data;
+  const lighting = useLighting(route);
   const end = route ? routeReached(route.state) : false;
   return (
     <div className="page route" data-look="0.5">
@@ -110,6 +113,7 @@ export function RoutePage() {
               stops={stopsOf(route).map((s) => ({ ...s, name: STOP_NAMES[s.stop] }))}
               at={atOf(route)}
               end={end}
+              lighting={lighting}
               movement={movement}
             />
           </div>
@@ -125,6 +129,7 @@ export function RoutePage() {
           <Skeleton className="route-wait-stops" />
         </div>
       )}
+      <GoalsDoneSheet route={route} ready />
     </div>
   );
 }

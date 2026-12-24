@@ -25,7 +25,7 @@ function secondOfNovember(now: number): number {
 }
 
 /** The mock's other states of Your route, shown with `?route=` in a build for review. */
-export type MockRouteState = "anki" | "b1" | "done" | "end";
+export type MockRouteState = "anki" | "b1" | "done" | "end" | "sheet" | "sheet-b2";
 
 /** About how long the mock says each goal of A2 still takes; with words in Anki there are two. */
 const times = (words: boolean): GoalTimes => ({
@@ -44,7 +44,9 @@ export function createMockRoute(
     now?: () => number;
   },
 ): RouteServices {
-  const { shown } = deps;
+  // "sheet" and "sheet-b2" are "done" and "end" on the first visit after it, until the page is loaded again.
+  const shown = deps.shown === "sheet" ? "done" : deps.shown === "sheet-b2" ? "end" : deps.shown;
+  let sheet = deps.shown?.startsWith("sheet") ?? false;
   const start: StopLevel = shown === "anki" ? "A2" : shown === "b1" ? "B1" : "A1";
   const place: StopLevel =
     shown === "b1" ? "B1" : shown === "end" ? "B2" : deps.first ? "A1" : "A2";
@@ -95,7 +97,7 @@ export function createMockRoute(
     return {
       state,
       current: goals[place],
-      sheet: null,
+      sheet: sheet ? place : null,
       listUsedUp: false,
       times: timed ? times(goals[place].words !== null) : null,
     };
@@ -103,7 +105,14 @@ export function createMockRoute(
 
   return {
     route,
-    sheetSeen: () => wait(),
+    sheetDue: async (stop) => {
+      await wait();
+      return sheet && stop === place;
+    },
+    async sheetSeen() {
+      sheet = false;
+      await wait();
+    },
     async moveOn(from) {
       await wait();
       throw new Error(`The route does not go on from ${from} yet`);

@@ -54,3 +54,17 @@ it.each([
   expect(state.stops.map((x) => x.status)).toEqual(statuses);
   expect(current.words === null).toBe(name === "anki");
 });
+
+it.each([
+  ["sheet", "A2"],
+  ["sheet-b2", "B2"],
+] as const)("%s has the sheet of the goals to show, once", async (name, place) => {
+  vi.stubGlobal("location", { search: `?route=${name}` });
+  const s = createMockServices({ latencyMs: 0, native: true });
+  vi.unstubAllGlobals();
+  const { sheet, current } = await s.route();
+  expect([sheet, current.done]).toEqual([place, true]);
+  expect(await s.sheetDue(place)).toBe(true);
+  await s.sheetSeen(place);
+  expect([(await s.route()).sheet, await s.sheetDue(place)]).toEqual([null, false]);
+});

@@ -6,6 +6,7 @@ import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
 import { writeLocal } from "../../storage/local.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
 import { DoneCard } from "./DoneCard.js";
@@ -156,6 +157,7 @@ export function Today() {
         </div>
         <div>{parts.Optional()}</div>
       </div>
+      <GoalsDoneSheet route={route.data} ready={stands && settled} />
     </div>
   );
 }

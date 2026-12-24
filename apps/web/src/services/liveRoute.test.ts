@@ -266,6 +266,55 @@ describe("a stop is reached", () => {
   });
 });
 
+describe("whether the sheet may show now", () => {
+  it("until it was shown, also when the page asked before that", async () => {
+    const kit = await setup({ place: "A2", goalsDone: "A2" });
+    expect(await kit.services.sheetDue("A2")).toBe(true);
+    expect(await kit.services.sheetDue("A1")).toBe(false);
+    await kit.services.sheetSeen("A2");
+    expect(await kit.services.sheetDue("A2")).toBe(false);
+  });
+
+  it("waits for the sync of the app's start, which can bring that it was shown", async () => {
+    const a = await setup({ deviceId: "a", place: "A2", goalsDone: "A2" });
+    let ended = () => {};
+    const synced = new Promise<void>((r) => (ended = r));
+    const b = await setup({
+      deviceId: "b",
+      place: "A2",
+      goalsDone: "A2",
+      deps: { starterWords: async () => SHORT, synced: () => synced },
+    });
+    await a.services.sheetSeen("A2");
+    expect((await b.services.route()).sheet).toBe("A2");
+    const due = b.services.sheetDue("A2");
+    await sync(a, b);
+    ended();
+    expect(await due).toBe(false);
+  });
+
+  it("not while a goal is open again, and then once when it is done", async () => {
+    const kit = await setup({ place: "A2", goalsDone: "A2" });
+    await kit.services.route();
+    await kit.repo.append({ type: "ReadingReset", textId: "text-A2" });
+    expect((await kit.services.route()).sheet).toBeNull();
+    await kit.repo.appendAll(readAt("A2", 5000, "again"));
+    expect((await kit.services.route()).sheet).toBe("A2");
+    await kit.services.sheetSeen("A2");
+    await kit.repo.append({ type: "ReadingReset", textId: "again" });
+    await kit.services.route();
+    await kit.repo.appendAll(readAt("A2", 5000, "third"));
+    expect((await kit.services.route()).sheet).toBeNull();
+  });
+
+  it("never with words in Anki", async () => {
+    const kit = await setup({ place: "A2", goalsDone: "A2", profile: { mode: "connected" } });
+    const { sheet, current } = await kit.services.route();
+    expect([sheet, current.done]).toEqual([null, true]);
+    expect(await kit.services.sheetDue("A2")).toBe(false);
+  });
+});
+
 describe("moving on", () => {
   it("needs a used-up list or the goals", async () => {
     const early = await setup({ place: "A2" });

@@ -196,7 +196,7 @@ export interface RouteView {
   state: RouteState;
   /** The goals of the stop where the learner is. */
   current: StopGoals;
-  /** The stop whose one-time sheet is still to show: reached, and not moved on from. */
+  /** The stop whose one-time sheet is still to show: its goals are done, and not moved on from. */
   sheet: StopLevel | null;
   /** The next stop is offered: no word of this one is new, or in Anki its goals are done. */
   listUsedUp: boolean;
@@ -207,6 +207,11 @@ export interface RouteView {
 export interface RouteServices {
   /** The route as it is now. It writes down when a stop is seen with its goals done, once. */
   route(): Promise<RouteView>;
+  /**
+   * Whether the sheet of `stop` may show now, asked right before it does: after the sync of the
+   * app's start, and not when it was shown in the meantime.
+   */
+  sheetDue(stop: StopLevel): Promise<boolean>;
   /** The sheet of a reached stop was shown. It shows once, on all devices together. */
   sheetSeen(stop: StopLevel): Promise<void>;
   /**

@@ -13,6 +13,7 @@ export function GoOn({
   className = "k-link k-link--sm",
   icon,
   onAsk,
+  onMoved,
 }: {
   from: StopLevel;
   to: StopLevel;
@@ -21,6 +22,8 @@ export function GoOn({
   icon?: ReactNode;
   /** The level the open question is about, so that the caller keeps the link while it is open. */
   onAsk?: (from: StopLevel | null) => void;
+  /** The learner has moved on. */
+  onMoved?: () => void;
 }) {
   const services = useServices();
   const qc = useQueryClient();
@@ -36,6 +39,7 @@ export function GoOn({
     mutationFn: (level: StopLevel) => services.moveOn(level),
     onSuccess: () => {
       ask(null);
+      onMoved?.();
       for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey });
     },
     onError: () => {

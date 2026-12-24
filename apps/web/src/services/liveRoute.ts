@@ -30,7 +30,7 @@ export const goalTopics = (level: StopLevel): string[] => practicableTopics(leve
 export function createLiveRoute(
   deps: Pick<
     TodayDataDeps,
-    "repo" | "lang" | "profile" | "starterWords" | "services" | "ready" | "now"
+    "repo" | "lang" | "profile" | "starterWords" | "services" | "ready" | "synced" | "now"
   >,
 ): RouteServices {
   const { repo } = deps;
@@ -96,7 +96,11 @@ export function createLiveRoute(
     return {
       state: routeState({ start, moves, goals, reached }),
       current: goals[place],
-      sheet: here && ready && reached[place] !== undefined && !sheets.has(place) ? place : null,
+      // A goal that opened again before the sheet was seen has to be done first.
+      sheet:
+        here && ready && goals[place].done && reached[place] !== undefined && !sheets.has(place)
+          ? place
+          : null,
       listUsedUp,
       // A level that was reached stays so, and there is no time to it when a goal drops.
       times: times && reached[place] !== undefined ? { ...times, level: null } : times,
@@ -113,6 +117,11 @@ export function createLiveRoute(
 
   return {
     route: () => inTurn(look),
+    sheetDue: async (stop) => {
+      // The sync of the app's start can bring that another device showed it.
+      await deps.synced?.(studyDayStart(clock()));
+      return (await inTurn(look)).sheet === stop;
+    },
     sheetSeen: (stop) =>
       inTurn(async () => {
         const lang = await deps.lang();

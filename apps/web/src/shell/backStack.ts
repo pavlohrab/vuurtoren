@@ -11,7 +11,7 @@
  * Escape, as they would be from a keyboard: they always sit above the rest.
  */
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
 import { isRightAfterLesson, practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
@@ -20,14 +20,18 @@ import { backTransition } from "./viewTransition.js";
 type Close = () => void;
 
 const stack: { close: Close }[] = [];
+const onStack = new Set<() => void>();
+const stackChanged = () => onStack.forEach((l) => l());
 
 /** Put a close action on top of the Back stack; returns its removal. */
 export function pushBack(close: Close): () => void {
   const entry = { close };
   stack.push(entry);
+  stackChanged();
   return () => {
     const i = stack.lastIndexOf(entry);
     if (i >= 0) stack.splice(i, 1);
+    stackChanged();
   };
 }
 
@@ -53,6 +57,46 @@ function openLayer(): Element | null {
     ].join(", "),
   );
   return layers[layers.length - 1] ?? null;
+}
+
+/** Something lies over the page, also on its way out, or nobody sees the page. */
+const covered = (): boolean =>
+  stack.length > 0 ||
+  document.visibilityState === "hidden" ||
+  document.querySelector(
+    "[role='dialog'], [role='alertdialog'], [data-radix-popper-content-wrapper]",
+  ) !== null;
+
+/** How long the page has to be free, ms: what closed has then given the focus back. */
+const FREE_MS = 150;
+
+/** While `asked`: whether the page is free for something that opens by itself. */
+export function usePageFree(asked: boolean): boolean {
+  const [free, setFree] = useState(false);
+  useEffect(() => {
+    if (!asked) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      if (covered()) {
+        clearTimeout(timer);
+        timer = undefined;
+        setFree(false);
+      } else timer ??= setTimeout(() => setFree(!covered()), FREE_MS);
+    };
+    look();
+    const seen = new MutationObserver(look);
+    seen.observe(document.body, { childList: true, subtree: true });
+    onStack.add(look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearTimeout(timer);
+      seen.disconnect();
+      onStack.delete(look);
+      document.removeEventListener("visibilitychange", look);
+      setFree(false);
+    };
+  }, [asked]);
+  return free;
 }
 
 /** Close the topmost overlay; false when nothing is open. */
