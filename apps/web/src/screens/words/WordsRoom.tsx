@@ -20,6 +20,7 @@ import {
   currentLevel,
   levelProgress,
   progressText,
+  rankOf,
   starterIndex,
 } from "./levels.js";
 import "./wordsRoom.css";
@@ -41,6 +42,8 @@ export interface Levels {
   known: ReadonlySet<string>;
   /** The same by key: a word and each of its meanings for itself. */
   credited: ReadonlySet<string>;
+  /** The starter index, with a merged word under the name it has now too. */
+  index: StarterIndex;
 }
 
 /** What the levels are counted from, beside the rungs. */
@@ -55,6 +58,16 @@ async function readLevels(services: AppServices) {
 }
 type LevelsRead = Awaited<ReturnType<typeof readLevels>>;
 
+/** The counts put a merged word at the best rank of its names, so the rows must too. */
+function withMerged(idx: StarterIndex, words: LevelsRead["words"]): StarterIndex {
+  const rank = new Map(idx.rank);
+  for (const w of words) {
+    const at = w.asked ? rankOf(idx, w) : undefined;
+    if (at !== undefined) rank.set(splitMeaningKey(w.key).lemma, at);
+  }
+  return { ...idx, rank };
+}
+
 /** Counted once for all who ask: the same read and rungs give the same object. */
 const counted = new WeakMap<LevelsRead, WeakMap<WordRungRow[], Levels>>();
 function levelsFrom(read: LevelsRead, rungs: WordRungRow[]): Levels {
@@ -66,6 +79,7 @@ function levelsFrom(read: LevelsRead, rungs: WordRungRow[]): Levels {
       levels: levelProgress(read.idx, byCredit(read.words, rungs), new Set(read.fromAnki)),
       known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
       credited: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : []))),
+      index: withMerged(read.idx, read.words),
     };
     of.set(rungs, l);
   }
@@ -106,9 +120,13 @@ function useLevels<T>(select: (l: Levels) => T, enabled = true) {
 const levelsOf = (l: Levels) => l.levels;
 const knownOf = (l: Levels) => l.known;
 const creditedOf = (l: Levels) => l.credited;
+const indexOf = (l: Levels) => l.index;
 
 /** Known and learning words per starter level (shared by Words, the room strip and Read). */
 export const useLevelProgress = (enabled = true) => useLevels(levelsOf, enabled);
+
+/** The index that puts each row in the level that counts it: undefined until it is read. */
+export const useRowIndex = () => useLevels(indexOf).data;
 
 /** The words that the levels count as known: undefined until they are read. */
 export const useKnownWords = () => useLevels(knownOf).data;

@@ -18,6 +18,7 @@ import {
   useCredited,
   useKnownWords,
   useLevelProgress,
+  useRowIndex,
 } from "./WordsRoom.js";
 import {
   type WordRow,
@@ -103,12 +104,14 @@ export function useWordRows(params: WordsSearch): WordRows {
     placeholderData: keepPreviousData,
     gcTime: KEPT_MS,
   });
-  const index = useQuery({
+  const listed = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
     staleTime: Infinity,
     gcTime: Infinity,
   }).data;
+  const merged = useRowIndex();
+  const index = merged ?? listed;
   const starter = useQuery({
     queryKey: ["starter-levels"],
     queryFn: () => services.starterLevels(),
