@@ -39,6 +39,7 @@ import {
   reviewText,
   toggleHeading,
 } from "./ocrReview.js";
+import { type ImportRun, createTextImports } from "./textImports.js";
 import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
@@ -1729,6 +1730,49 @@ describe("live scan import", () => {
     expect(scanner.keepText.mock.calls[0]?.slice(0, 2)).toEqual(["s1", "Het huis is klein."]);
     expect(scanner.discard).not.toHaveBeenCalled();
   });
+
+  it.each(["scan", "pdf", "image"] as const)(
+    "Try again after a failed save uses the checked text of a %s and reads nothing again",
+    async (kind) => {
+      const flags = [{ ...FLAG, start: 4, end: 8 }];
+      const { repo, scanner, services } = await scanSetup({
+        scanEngine: true,
+        analyzeFails: 500,
+        ocrPage: { flags: [FLAG] },
+        ocrResult: { review: { pages: [], flags } },
+      });
+      const file = new File(["x"], "blad.pdf");
+      const jobs = createTextImports({ owners: null });
+      const review = vi.fn((_doc: OcrReviewDoc) => {});
+      const run: ImportRun = (input, { onProgress, ...hooks }) => {
+        const wait = (doc: OcrReviewDoc) => {
+          review(doc);
+          const checked = hooks.review(doc);
+          jobs.answer(id, {
+            text: "De zee\n\nHet huis is klein.",
+            outline: [{ level: 1, text: "De zee", char: 0 }],
+          });
+          return checked;
+        };
+        return services.importText(input, onProgress, { ...hooks, review: wait });
+      };
+      let id = "";
+      const first = jobs.start(kind === "scan" ? SCAN : { kind, file }, run);
+      id = first.id;
+      await expect(first.done).rejects.toThrow();
+      expect(review).toHaveBeenCalledTimes(1);
+      const photos = scanner.photo.mock.calls.length;
+      const again = fakeBackend({ analyze: true, scanEngine: true });
+      vi.stubGlobal("fetch", again.fetchFn);
+      const text = await repo.getText(await jobs.retry(id, run));
+      expect(text?.content).toBe("De zee\n\nHet huis is klein.");
+      expect(text?.outline).toEqual([{ level: 1, text: "De zee", char: 0 }]);
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(scanner.photo.mock.calls.length).toBe(photos);
+      expect(again.nlpCalls.filter((c) => /ocr|extract/.test(c))).toEqual([]);
+      expect(jobs.list()).toEqual([]);
+    },
+  );
 
   it("the server's title is kept with the checked text", async () => {
     const { scanner, services } = await scanSetup({

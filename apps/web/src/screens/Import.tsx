@@ -362,7 +362,10 @@ export function ImportScreen() {
    * available with the provider the tick named; else the photos go nowhere.
    */
   const retryJob = async (id: string, kind: ImportInput["kind"]) => {
-    const named = carefulJobs.get(id);
+    // The learner checked its text already: nothing is read again, and no photo goes anywhere.
+    const input = textImports.input(id);
+    const read = input !== undefined && "checked" in input && input.checked !== undefined;
+    const named = read ? undefined : carefulJobs.get(id);
     const now = named === undefined ? null : await services.carefulStatus().catch(() => null);
     const carefulRun = now?.available === true && now.provider === named;
     if (!carefulRun && named !== undefined) {

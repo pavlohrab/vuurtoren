@@ -1075,13 +1075,15 @@ export function createMockServices(
         onProgress?.(input.kind === "pdf" ? "Extracting text from PDF" : "Reading text from photo");
         await delay(latency * 3);
         content = IMPORT_SAMPLE;
-        if (opts.review) {
+        title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
+        if (input.checked) content = input.checked.text;
+        else if (opts.review) {
           // The demo has no OCR: show the review with a few typical misreadings.
           const checked = await opts.review(demoOcrReview());
           if (checked === null) throw new ImportCancelledError();
           content = checked.text;
+          opts.onChecked?.({ ...checked, title });
         }
-        title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
         kind = input.kind === "scan" ? "image" : input.kind;
       }
       if (!content) throw new Error("There is no text to import.");

@@ -17,6 +17,7 @@
 import { useSyncExternalStore } from "react";
 import { errorText } from "./errors.js";
 import {
+  type CheckedRead,
   type CheckedText,
   ImportCancelledError,
   type OcrReviewDoc,
@@ -33,6 +34,8 @@ export interface ImportHooks {
   onSaved: (textId: string) => void;
   /** A photo or scanned PDF waits here until the learner has checked its words. */
   review: (doc: OcrReviewDoc) => Promise<CheckedText | null>;
+  /** The checked text, kept with the input so that Try again reads and asks nothing again. */
+  onChecked: (read: CheckedRead) => void;
   /** Aborted on Cancel, or when it takes too long. */
   signal: AbortSignal;
 }
@@ -427,6 +430,10 @@ export function createTextImports({
       const running = go(input, {
         onProgress: (step) => {
           if (!stopped) update(id, (j) => ({ ...j, steps: [...j.steps, step] }));
+        },
+        onChecked: (checked) => {
+          if (stopped !== "cancel" && (input.kind === "scan" || "file" in input))
+            inputs.set(id, { ...input, checked });
         },
         onSaved: (textId) => {
           saved = true;

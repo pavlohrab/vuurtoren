@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
+import { CAREFUL_DROPPED } from "../services/errors.js";
 import type { OcrReviewDoc } from "../services/ocrReview.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
@@ -107,5 +108,41 @@ describe("the corrections of a scan", () => {
     await user.click(await screen.findByRole("link", { name: "Check this text: krant.pdf" }));
     await screen.findByRole("heading", { name: "Check the text" });
     expect(screen.getByRole("textbox")).toHaveValue("De verkoqer gaf kaas. En brood.");
+  });
+});
+
+describe("Try again after the check", () => {
+  it("goes on from the checked text, without careful mode or its message", async () => {
+    const importText = vi.fn<AppServices["importText"]>(async (_input, _step, opts) => {
+      if (importText.mock.calls.length > 1) return new Promise<string>(() => {});
+      const checked = await opts?.review?.(doc());
+      opts?.onChecked?.({ ...checked!, title: "De winkel" });
+      throw new Error("offline");
+    });
+    const careful = { available: true, provider: "Mistral" };
+    const { user } = setup("/import?tab=photo", {
+      importText,
+      carefulStatus: async () => careful,
+      readsPhotoPages: async () => true,
+    });
+    await user.click(await screen.findByRole("checkbox"));
+    await user.upload(
+      screen.getByLabelText("Choose a photo or drop it here"),
+      new File(["x"], "page.jpg", { type: "image/jpeg" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await takeSuggestion(user);
+    await user.click(within(checkBar()).getByRole("button", { name: "Add text" }));
+    // The provider changed meanwhile: of no matter, nothing goes to it.
+    careful.provider = "OpenAI";
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(importText).toHaveBeenCalledTimes(2));
+    const [input, , opts] = importText.mock.calls[1]!;
+    expect(input).toMatchObject({
+      kind: "image",
+      checked: { text: "De verkoper gaf kaas.", outline: [], title: "De winkel" },
+    });
+    expect(opts).not.toMatchObject({ careful: true });
+    expect(screen.queryByText(CAREFUL_DROPPED)).toBeNull();
   });
 });
