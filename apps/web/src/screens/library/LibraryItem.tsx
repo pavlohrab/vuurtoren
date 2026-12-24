@@ -70,7 +70,8 @@ export function LibraryItem({
   const line = shelfLine({
     waiting,
     finished,
-    newWords: t.newTypes,
+    // In All texts a text that was begun says how much is left.
+    newWords: variant === "grid" && state.kind === "reading" ? null : t.newTypes,
     started: state.kind === "reading",
     minutes,
   });
