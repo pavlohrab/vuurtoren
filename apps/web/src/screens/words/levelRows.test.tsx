@@ -77,3 +77,15 @@ it("a search finds a word by its meaning too", async () => {
   expect(await found("english broer")).toEqual(["broer"]);
   expect(await found("Zus")).toEqual(["zus"]);
 });
+
+it("a card that is not a word is in no row, so in no count", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
+  await repo.append(
+    cards([
+      { key: null, id: 7100 },
+      { key: "broer", id: 7101 },
+    ]),
+  );
+  const rows = await loadRows(createLiveServices(repo), null, { view: "all", limit: 1000 });
+  expect(rows.map((r) => r.key)).toEqual(["broer"]);
+});
