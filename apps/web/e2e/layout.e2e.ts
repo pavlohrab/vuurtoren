@@ -74,7 +74,7 @@ async function openSideBySide(page: Page): Promise<void> {
 async function setSidebar(page: Page, collapsed: boolean): Promise<void> {
   const now = await page.locator(".shell").getAttribute("data-sidebar");
   if ((now === "collapsed") !== collapsed) {
-    await page.getByRole("button", { name: /(Collapse|Expand) sidebar/ }).click();
+    await page.getByRole("button", { name: /(Collapse|Expand) the sidebar/ }).click();
   }
   await expect(page.locator(".shell")).toHaveAttribute(
     "data-sidebar",
@@ -326,7 +326,8 @@ test("the top bar has no Collapse where the sidebar is a rail", async ({ page })
   // The gallery of a test build keeps the top bar; the pages of the menu have none.
   await page.goto("/elements?demo");
   await expect(page.locator(".topbar")).toBeVisible();
-  await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
+  const bar = page.locator(".topbar");
+  await expect(bar.getByRole("button", { name: /(Collapse|Expand) the sidebar/ })).toHaveCount(0);
 });
 
 test.describe("a touch tablet", () => {

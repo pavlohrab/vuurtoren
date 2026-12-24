@@ -495,9 +495,9 @@ test.describe("a long text", () => {
       // The reader opened from the tour, so Back to library takes the reader's place (UpLink).
       expect(await page.evaluate(() => history.length)).toBe(entries);
       const library = page.url();
-      // The text opens again from the library.
+      // The text opens again from the library: a story that was opened keeps its place on the shelf.
       await page
-        .locator(`a[href="${new URL(url).pathname}"]`)
+        .getByRole("button", { name: /De kat van iedereen/ })
         .first()
         .click();
       await expect(page).toHaveURL(url);
