@@ -37,6 +37,7 @@ import {
   usedApp,
   withoutEnglish,
 } from "./todayTestKit.js";
+import { startDayOn } from "./todayEvents.js";
 import type { TodayOptions } from "./todayTypes.js";
 
 afterEach(closeAll);
@@ -146,6 +147,24 @@ describe("What the card of a done day asks", () => {
       expect(ends.indexOf(name)).toBeLessThan(5);
     },
   );
+
+  it("todayFirst goes first also when it looks for a finished lesson", async () => {
+    // Past the first days, with one day answered in part: it asks for that day's list.
+    const events = [...startDayOn(DAY0 - 40 * DAY), ...usedApp(DAY0 - 3 * DAY)];
+    const { asked, driver } = recorded();
+    const kit = await todaySetup({ driver, starter: [], events });
+    asked.length = 0;
+    const ends: string[] = [];
+    const rest = Array.from({ length: 60 }, () =>
+      kit.repo.lookups("nl").then(() => void ends.push("rest")),
+    );
+    await Promise.all([
+      ...rest,
+      kit.services.todayFirst().then(() => void ends.push("todayFirst")),
+    ]);
+    expect(asked.some((sql) => sql.includes("FROM today_plans"))).toBe(true);
+    expect(ends.indexOf("todayFirst")).toBeLessThan(5);
+  });
 });
 
 describe("More that is due", () => {
