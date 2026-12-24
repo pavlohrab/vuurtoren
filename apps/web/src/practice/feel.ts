@@ -174,13 +174,19 @@ function note(
   o.stop(t + dur + 0.03);
 }
 
-export type Sound = "tick" | "right" | "wrong" | "done";
+export type Sound = "tick" | "pair" | "right" | "wrong" | "done";
+
+/** Three bright notes, quick and rising. */
+const RIGHT = [659, 784, 1047];
+const rising = (c: AudioContext, t: number, notes: readonly number[]) =>
+  notes.forEach((f, i) => note(c, t + i * 0.07, f, 0.2, 0.04));
 
 const SOUNDS: Record<Sound, (c: AudioContext, t: number) => void> = {
-  // Soft pop: a tile placed, a pair matched.
+  // Soft pop: a tile placed.
   tick: (c, t) => note(c, t, [520, 260], 0.06, 0.06, "sine"),
-  // Three bright notes, quick and rising.
-  right: (c, t) => [659, 784, 1047].forEach((f, i) => note(c, t + i * 0.07, f, 0.2, 0.04)),
+  // A right pair: "right" without its last note, which the last pair of the board plays.
+  pair: (c, t) => rising(c, t, RIGHT.slice(0, 2)),
+  right: (c, t) => rising(c, t, RIGHT),
   // Two notes down, the mirror of "right" (high enough for phone speakers).
   wrong: (c, t) => {
     note(c, t, 523, 0.16, 0.06);

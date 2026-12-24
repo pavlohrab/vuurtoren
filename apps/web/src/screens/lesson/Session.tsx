@@ -341,7 +341,8 @@ export function Session({
           {...(topic ? { topic } : {})}
           onSaidRight={() => void saidRight()}
           sayDutch={feel.sayDutch}
-          onTick={() => playSound("tick", feel)}
+          onTick={() => playSound(current.kind === "pairs" ? "pair" : "tick", feel)}
+          onRight={() => playSound("right", feel)}
           onMiss={() => playSound("wrong", feel)}
           onTryAgain={tryAgain}
           onSkipSpeaking={skipSpeaking}

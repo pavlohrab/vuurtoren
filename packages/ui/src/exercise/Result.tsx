@@ -8,7 +8,7 @@ import { ResultSheet } from "../ResultSheet.js";
 import { SayResult } from "../sayResult.js";
 import { WordText } from "../WordText.js";
 import { isChoice, resultOf, typedMiss, wordOf } from "./resultOf.js";
-import { fold, type Mode, SpeakButton } from "./shared.js";
+import { fold, type Mode, SpeakButton, Tick } from "./shared.js";
 
 interface ResultProps {
   e: Exercise;
@@ -100,13 +100,7 @@ export function Result({
       say={asSentences([title, !inTitle && showDutch && resultDutch, feedback.note])}
       heading={
         <>
-          {right ? (
-            // A tick that pops and draws itself.
-            <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
-              <circle cx="20" cy="20" r="20" />
-              <path d="M12 21 l6 6 l11 -13" />
-            </svg>
-          ) : null}
+          {right ? <Tick /> : null}
           <span>
             {inTitle && e.kind !== "meaning-choice" ? (
               <WithDutch text={title} dutch={e.answer.replace(/\.$/, "")} />

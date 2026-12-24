@@ -3,6 +3,7 @@ import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
 import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import { buzz, play as playSound, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
@@ -29,6 +30,15 @@ interface Props {
   onChanged: () => void;
   /** Made with AI for the unit (not from the book): no page, no "More like this". */
   generated?: boolean;
+}
+
+/** One sound for a check, also of many items: right when all that have an answer to compare are. */
+function soundOf(verdicts: readonly (boolean | null)[]): void {
+  const known = verdicts.filter((v) => v !== null);
+  if (!known.length) return;
+  const right = known.every(Boolean);
+  playSound(right ? "right" : "wrong");
+  if (!right) buzz();
 }
 
 /** Remembered notes of an open task; storage may be unavailable (private window). */
@@ -68,7 +78,7 @@ function Item({
   props: Props;
   index: number;
   /** Hands the exercise this item's check (answers only when something was entered). */
-  register: (index: number, check: () => Promise<void>) => void;
+  register: (index: number, check: () => Promise<boolean | null>) => void;
 }) {
   const services = useServices();
   const item = exercise.items[index]!;
@@ -87,15 +97,18 @@ function Item({
   const building = exercise.type === "sentence-building";
   const answer = building ? pieces.join(" ") : values.join("|");
 
-  const check = async (refresh = true) => {
-    if (!answer.replace(/\|/g, "").trim()) return;
+  /** Whether it is right, or null: nothing filled in, or nothing to compare with. */
+  const check = async (refresh = true): Promise<boolean | null> => {
+    if (!answer.replace(/\|/g, "").trim()) return null;
     setError(null);
     try {
       const r = await services.checkBookItem(courseId, unitN, exercise.number, index, answer);
       setResult({ ...r, answer });
       if (refresh) onChanged();
+      return r.correct;
     } catch (e) {
       setError(errorText(e, "The answer could not be checked."));
+      return null;
     }
   };
   // The exercise's Check calls the latest version of this item's check.
@@ -211,7 +224,7 @@ function Item({
                 spellCheck={false}
                 onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void check();
+                  if (e.key === "Enter") void check().then((right) => soundOf([right]));
                 }}
               />
             ) : null}
@@ -291,6 +304,7 @@ function Item({
 export function BookExercise(props: Props) {
   const { courseId, unitN, exercise, generated: made = false } = props;
   const services = useServices();
+  useSoundUnlock();
   const [notes, setNotes] = useNotes(`vuurtoren.course.${courseId}.${unitN}.${exercise.number}`);
   const [generated, setGenerated] = useState<Exercise[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -299,8 +313,8 @@ export function BookExercise(props: Props) {
   const article = useRef<HTMLElement>(null);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
-  const checks = useRef(new Map<number, () => Promise<void>>());
-  const register = useCallback((i: number, fn: () => Promise<void>) => {
+  const checks = useRef(new Map<number, () => Promise<boolean | null>>());
+  const register = useCallback((i: number, fn: () => Promise<boolean | null>) => {
     checks.current.set(i, fn);
   }, []);
   const [checking, setChecking] = useState(false);
@@ -308,7 +322,7 @@ export function BookExercise(props: Props) {
     if (checking) return;
     setChecking(true);
     try {
-      await Promise.all([...checks.current.values()].map((fn) => fn()));
+      soundOf(await Promise.all([...checks.current.values()].map((fn) => fn())));
       props.onChanged();
     } finally {
       setChecking(false);

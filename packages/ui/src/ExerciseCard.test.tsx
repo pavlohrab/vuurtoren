@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -856,6 +856,22 @@ describe("the pairs", () => {
     expect(onTick).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "klimmen" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "the tower" })).toBeEnabled();
+  });
+
+  it("the last pair has the sound of a right answer, and then the board shows the tick", async () => {
+    const onTick = vi.fn();
+    const onRight = vi.fn();
+    const user = userEvent.setup();
+    setCard(pairs, { onTick, onRight });
+    for (const p of PAIRS) {
+      expect(onRight).not.toHaveBeenCalled();
+      expect(document.querySelector(".ex-pairs .ex-tick")).toBeNull();
+      await user.click(screen.getByRole("button", { name: p.nl }));
+      await user.click(screen.getByRole("button", { name: p.en }));
+    }
+    expect(onTick).toHaveBeenCalledTimes(PAIRS.length - 1);
+    expect(onRight).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.querySelector(".ex-pairs .ex-tick")).toBeInTheDocument());
   });
 
   describe("a matched pair leaves", () => {

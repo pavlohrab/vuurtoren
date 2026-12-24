@@ -4,9 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { examBank } from "@app/content";
 import { App } from "../../App.js";
+import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
+
+vi.mock("../../practice/feel.js", async (load) => ({
+  ...(await load<typeof import("../../practice/feel.js")>()),
+  play: vi.fn(),
+}));
 
 const LIMIT = 65 * 60_000;
 const bank = examBank();
@@ -497,6 +503,21 @@ describe("a page with a result", () => {
 });
 
 describe("practice", () => {
+  it.each(["practice", "exam"])(
+    "the sounds of a lesson in practice, none in a mock (%s)",
+    async (mode) => {
+      vi.mocked(play).mockClear();
+      const { user } = open(`/exam/lezen?mode=${mode}&set=1`);
+      await screen.findByRole("timer");
+      const right = first.options[first.answer]!;
+      await user.click(option(right));
+      if (mode === "exam") return expect(play).not.toHaveBeenCalled();
+      expect(vi.mocked(play).mock.calls).toEqual([["right"]]);
+      await user.click(screen.getByRole("button", { name: "Finish" }));
+      expect(vi.mocked(play).mock.calls).toEqual([["right"], ["done"]]);
+    },
+  );
+
   it("Try again stores the time of its own round", async () => {
     const { user, record } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");

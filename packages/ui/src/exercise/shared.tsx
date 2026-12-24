@@ -88,6 +88,14 @@ export function Mark({ right }: { right: boolean }) {
   );
 }
 
+/** The round tick of a right answer, that pops and draws itself. */
+export const Tick = () => (
+  <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
+    <circle cx="20" cy="20" r="20" />
+    <path d="M12 21 l6 6 l11 -13" />
+  </svg>
+);
+
 /** The panel after an answer, in the bar's place or in the card. */
 export function ResultPlace({
   onFoot,
