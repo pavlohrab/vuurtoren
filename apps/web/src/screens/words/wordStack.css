@@ -153,7 +153,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--s-3);
 }
-.word-stack-actions .k-btn {
+:root [data-look="0.5"] .word-stack-actions .k-btn {
   min-height: 48px;
   /* Room for the arrow and Keep learning on one line on a 360px phone. */
   padding-inline: var(--s-3);
