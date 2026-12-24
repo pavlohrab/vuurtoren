@@ -197,8 +197,11 @@ test("the draft an empty session left does not bring onboarding back over the sa
     history.replaceState(null, "", "/welcome");
   });
   await page.reload();
-  await expect(theText(page)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  // Today offers a text only once some of it was read, so the saved data is looked up in Library.
+  await page.goto("/library");
+  await expect(theText(page)).toBeVisible();
 });
 
 test("onboarding again on purpose goes on after a reload", async ({ page }) => {
