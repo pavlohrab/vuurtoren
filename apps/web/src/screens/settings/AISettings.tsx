@@ -89,9 +89,6 @@ export function AISettings() {
   return (
     <section className="stack settings-ai" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
-      <p className="k-setting-line">
-        Stories, Talk and easier pages use your own AI key. Reading and practice work without it.
-      </p>
       <div style={{ maxWidth: 420 }}>
         <Select
           label="Provider"

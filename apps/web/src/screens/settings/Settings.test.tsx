@@ -430,3 +430,14 @@ describe("Settings", () => {
     });
   });
 });
+
+describe("Settings → AI settings: the page's line", () => {
+  it("stands in the page's head, once", async () => {
+    setup("/settings?section=ai");
+    const line = await screen.findByText(
+      "Stories, Talk and easier pages use your own AI key. Reading and practice work without it.",
+    );
+    const head = screen.getByRole("heading", { level: 1, name: "AI settings" }).closest("header");
+    expect(head).toContainElement(line);
+  });
+});

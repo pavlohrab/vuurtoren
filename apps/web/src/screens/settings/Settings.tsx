@@ -26,7 +26,14 @@ const CARDS_LINE = {
 };
 
 /** The list, in its order. Cards and new words has a line for where the words are (CARDS_LINE). */
-const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactNode }[] = [
+const PAGES: {
+  id: SettingsSection;
+  line?: string;
+  /** The line in the page's own head, under its title. */
+  head?: string;
+  icon: ReactNode;
+  page: ReactNode;
+}[] = [
   { id: "words", icon: <Languages size={18} />, page: <CardsPage /> },
   {
     id: "reading",
@@ -44,6 +51,7 @@ const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactN
   {
     id: "ai",
     line: "Stories, Talk and easier pages, with your own AI key.",
+    head: "Stories, Talk and easier pages use your own AI key. Reading and practice work without it.",
     icon: <Sparkles size={18} />,
     page: <AIPage />,
   },
@@ -56,10 +64,18 @@ const PAGES: { id: SettingsSection; line?: string; icon: ReactNode; page: ReactN
 ];
 
 /** The frame of a page: its head, on a phone with Settings as the way back, and its parts. */
-function SettingsPage({ title, children }: { title: string; children: ReactNode }) {
+function SettingsPage({
+  title,
+  line,
+  children,
+}: {
+  title: string;
+  line?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <div className="settings-panel">
-      <SettingsHead title={title} />
+      <SettingsHead title={title} line={line} />
       {children}
     </div>
   );
@@ -136,7 +152,7 @@ export function SettingsScreen() {
           />
         </div>
       ) : (
-        <SettingsPage key={chosen.id} title={PAGE_NAMES[chosen.id]}>
+        <SettingsPage key={chosen.id} title={PAGE_NAMES[chosen.id]} line={chosen.head}>
           {chosen.page}
         </SettingsPage>
       )}

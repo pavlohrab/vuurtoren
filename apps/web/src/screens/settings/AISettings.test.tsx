@@ -88,11 +88,6 @@ describe("Settings → AI settings: the model list and the month", () => {
 describe("Settings → AI settings: the new look", () => {
   it("says what the key is for, and puts Anthropic's note under the key", async () => {
     await setup("anthropic");
-    expect(
-      screen.getByText(
-        "Stories, Talk and easier pages use your own AI key. Reading and practice work without it.",
-      ),
-    ).toBeInTheDocument();
     const hint = screen.getByText(
       "The key stays on this device. Anthropic needs an API key from console.anthropic.com. A claude.ai login does not work here.",
     );
