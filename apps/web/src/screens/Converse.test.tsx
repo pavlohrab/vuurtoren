@@ -236,6 +236,15 @@ describe("Earlier talks", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "De markt" })).toBeInTheDocument();
     expect(await bubble(c.messages[0]!.text)).toBeInTheDocument();
   });
+
+  it("stand under their own heading, away from the fold above", async () => {
+    const ai = createMockAI(() => Promise.resolve(), { configured: true });
+    await ai.startConversation({ topic: "de markt", targetWords: [] });
+    setup("/talk", true, ai);
+    const heading = await screen.findByRole("heading", { name: "Earlier conversations" });
+    // converse.css gives the space to .cv-past.
+    expect(heading.closest("section")).toHaveClass("cv-past");
+  });
 });
 
 describe("Talk in the new look", () => {

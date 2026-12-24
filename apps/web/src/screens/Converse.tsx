@@ -449,7 +449,7 @@ export function Converse() {
         </div>
         {/* Only once there is one: an empty list said nothing useful. */}
         {past.data && past.data.length > 0 ? (
-          <section aria-labelledby="cv-past-h">
+          <section className="cv-past" aria-labelledby="cv-past-h">
             <SectionHead title="Earlier conversations" id="cv-past-h" />
             <ul className="k-list">
               {past.data.map((c) => (
