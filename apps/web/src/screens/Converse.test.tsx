@@ -106,6 +106,9 @@ describe.each([
         state: "unknown" as const,
         anki: {
           status: "absent" as const,
+          prioritized: false,
+          markedKnown: false,
+          overridden: false,
           noteIds: [],
           cardIds: [],
           ...(native ? { native } : {}),
