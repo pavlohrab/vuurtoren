@@ -78,7 +78,7 @@ describe("Practice these words", () => {
   it.each(["", "&rung=", "&rung=0", "&rung=4", "&rung=x", "&rung=2.5"])(
     "an address with no rung or a wrong one starts the lesson as before (%s)",
     async (rung) => {
-      const start = vi.fn(async (_: object) => []);
+      const start = vi.fn<AppServices["startPractice"]>(async () => []);
       renderApp(`/practice?words=huis,kat&start=1${rung}`, {
         ...demo({ day: "normal" }),
         startPractice: start,

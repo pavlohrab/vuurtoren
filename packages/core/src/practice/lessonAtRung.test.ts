@@ -76,7 +76,7 @@ const due = [
 
 // Written down from the lessons before a rung could be asked for.
 describe("a lesson that names no rung asks what it asked before", () => {
-  const { startDay: _, ...noPlan } = base;
+  const noPlan = { ...base, startDay: undefined };
   const built = [...understood, ...NAMES.map((k) => right(k, "scramble", 3))];
   const gaps = "fiets cloze-choice, hond cloze-choice, kat cloze-choice, tafel cloze-choice";
   it.each<[string, LessonInput, string]>([
@@ -121,7 +121,7 @@ describe("a lesson of named words at Build", () => {
   const rungs = (xs: ReturnType<typeof graded>) => xs.map((e) => stageOf(STEP_OF[e.kind]));
 
   it("asks every word an exercise of Build, with and without the day's plan", () => {
-    const { startDay: _, ...noPlan } = atBuild;
+    const noPlan = { ...atBuild, startDay: undefined };
     for (const input of [atBuild, noPlan])
       for (const seed of [1, 2, 3]) {
         const got = graded(input, seed);
@@ -169,7 +169,6 @@ describe("a lesson of named words at Build", () => {
   });
 
   it("asks a word that is not named as before", () => {
-    const { only: _, ...anyWords } = atBuild;
-    expect(asked(anyWords)).toBe(asked(base));
+    expect(asked({ ...base, atRung: 2 })).toBe(asked(base));
   });
 });

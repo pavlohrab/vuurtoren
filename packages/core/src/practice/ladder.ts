@@ -13,6 +13,8 @@ export interface WordRungRow {
   use: boolean;
   /** The chance that the learner knows it now, from cards and answers. */
   pKnown?: number;
+  /** Marked known with no answer since: a lesson asks its check first. */
+  unchecked?: true;
 }
 
 /** The last starter rank of each band (content/stories/README.md, `starterBand` in `@app/anki`). */

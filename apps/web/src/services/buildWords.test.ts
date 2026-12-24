@@ -7,6 +7,7 @@ import {
   AT_9,
   DAY,
   DAY0,
+  HOUR,
   type Kit,
   type TodayKit,
   answer,
@@ -81,6 +82,23 @@ describe("the lesson of Practice building", () => {
     expect(rungs(lesson)).toEqual(lesson.map(() => 2));
     for (const ex of lesson) await answer(kit, ex, true);
     expect((await toBuild(kit)).length).toBeLessThan(12);
+  });
+
+  it("a word whose check of I know it waits comes after the others, and stays a check", async () => {
+    const marked = WORDS.slice(0, 5);
+    const kit = await person(WORDS);
+    await kit.repo.appendAll(marked.map((k) => stateSet(k, "known")));
+    kit.clock.set(AT_9 + HOUR);
+    const names = await toBuild(kit);
+    expect(names).toHaveLength(12);
+    expect(names.slice(7).sort()).toEqual([...marked].sort());
+    const { lesson } = await follow(kit);
+    expect(lesson.filter((e) => e.knownCheck)).toHaveLength(3);
+    expect(rungs(lesson.filter((e) => !e.knownCheck))).toEqual([2, 2, 2, 2, 2, 2, 2]);
+    // Its check done, the word is asked at Build.
+    for (const ex of lesson) await answer(kit, ex, true);
+    const next = await follow(kit);
+    expect(rungs(next.lesson.filter((e) => !e.knownCheck))).toEqual([2, 2, 2]);
   });
 
   it("a wrong answer leaves its word to build, and it comes back in the lesson", async () => {
