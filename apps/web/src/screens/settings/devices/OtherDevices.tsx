@@ -54,7 +54,11 @@ export function OtherDevices({
             Another device is also called “{d.name}”{d.at ? `, synced ${relativeTime(d.at)}` : ""}.
             Was it this same device?
           </span>
-          <Button variant="ghost" onClick={() => replace.mutate(d.id)} disabled={replace.isPending}>
+          <Button
+            variant="ghost"
+            onClick={() => replace.mutate(d.id)}
+            disabled={!current || replace.isPending}
+          >
             Yes, it was this device
           </Button>
         </div>

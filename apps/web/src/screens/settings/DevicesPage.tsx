@@ -25,6 +25,17 @@ const LOOK_MS = 5_000;
 /** What stays on the page itself of the places to sync through. */
 const HERE = ["paired", "server"] as const;
 
+const JOIN_ROWS = {
+  start: {
+    label: "Start syncing from this device",
+    line: "Start with the data on this device. You choose a passphrase and get a recovery key.",
+  },
+  join: {
+    label: "Join your synced data",
+    line: "Get the data you synced before. You need its passphrase or recovery key.",
+  },
+};
+
 export function DevicesPage({
   sub,
   head,
@@ -41,7 +52,12 @@ export function DevicesPage({
       replace,
     });
   /** One step back: the entry before, or Your devices when the app opened on this page. */
+  const leaving = useRef<string | null>(null);
   const back = () => {
+    // A second press comes before the first has gone back.
+    const from = router.history.location.href;
+    if (leaving.current === from || !from.includes("page=")) return;
+    leaving.current = from;
     if (previousHref(router.history)) router.history.back();
     else
       void router.navigate({
@@ -50,6 +66,9 @@ export function DevicesPage({
         replace: true,
       });
   };
+  useEffect(() => {
+    leaving.current = null;
+  }, [sub]);
   const services = useServices();
   const { data: status } = useQuery({
     queryKey: ["sync", "status"],
@@ -131,10 +150,7 @@ export function DevicesPage({
             ) : null
           }
           onBack={back}
-          onRecovery={(key) => {
-            setRecovery(key);
-            back();
-          }}
+          onRecovery={setRecovery}
         />
       ) : null}
       {status && (visited || own === "pair") && pairs ? (
@@ -233,22 +249,15 @@ export function DevicesPage({
               <>
                 <Connected host={new URL(status.paired!).host} />
                 <ul className="k-list dev-join">
-                  <li data-page="start">
-                    <RowLink
-                      label="Start syncing from this device"
-                      line="Start with the data on this device. You choose a passphrase and get a recovery key."
-                      go="angle"
-                      onOpen={() => open("start")}
-                    />
-                  </li>
-                  <li data-page="join">
-                    <RowLink
-                      label="Join your synced data"
-                      line="Get the data you synced before. You need its passphrase or recovery key."
-                      go="angle"
-                      onOpen={() => open("join")}
-                    />
-                  </li>
+                  {/* The one that fits what the server held stands first. */}
+                  {(status.pairedEmpty === false
+                    ? (["join", "start"] as const)
+                    : (["start", "join"] as const)
+                  ).map((name) => (
+                    <li key={name} data-page={name}>
+                      <RowLink {...JOIN_ROWS[name]} go="angle" onOpen={() => open(name)} />
+                    </li>
+                  ))}
                 </ul>
                 {/* A link to another server asks for this first. */}
                 {invitation.prompt ? <ChangeServer host={new URL(status.paired!).host} /> : null}
@@ -280,7 +289,13 @@ export function DevicesPage({
           }
           other={
             others.length && !invitation.active ? (
-              <SetUp key="other" status={status!} onRecovery={setRecovery} places={others} />
+              <SetUp
+                key="other"
+                status={status!}
+                onRecovery={setRecovery}
+                places={others}
+                active={!own}
+              />
             ) : null
           }
         />

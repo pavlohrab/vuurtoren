@@ -53,9 +53,10 @@ export interface SyncStatus {
   paired: string | null;
   /**
    * The paired server held no sync data when this device connected (a new server, or after
-   * Start new sync): Set up offers Start syncing from this device first.
+   * Start new sync): Set up offers Start syncing from this device first. Null when the server
+   * could not be read then.
    */
-  pairedEmpty: boolean;
+  pairedEmpty: boolean | null;
   /** The place in use, or null when sync is off. */
   place: {
     kind: SyncPlace["kind"];

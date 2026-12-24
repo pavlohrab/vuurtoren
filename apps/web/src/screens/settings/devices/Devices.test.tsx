@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { ToastProvider } from "@app/ui";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile } from "@app/core";
@@ -56,6 +57,23 @@ const OFF: SyncStatus = {
   devices: [],
   problems: [],
 };
+
+/** The rows Start and Join, in the order in which they stand. */
+const joinRows = () =>
+  [...document.querySelectorAll(".dev-join > li")].map((li) => li.getAttribute("data-page"));
+
+const firstVisit = (status: SyncStatus) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ServicesProvider
+        services={{ ...createMockServices({ latencyMs: 0 }), syncStatus: async () => status }}
+      >
+        <ToastProvider>
+          <ConnectYourServer />
+        </ToastProvider>
+      </ServicesProvider>
+    </QueryClientProvider>,
+  );
 
 afterEach(() => {
   sessionStorage.clear();
@@ -353,11 +371,107 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     );
     await user.type(screen.getByLabelText("Pairing code"), "abcde fghjk");
     await user.click(screen.getByRole("button", { name: "Connect" }));
+    await screen.findByRole("button", { name: /^Start syncing from this device/ });
+    expect(joinRows()).toEqual(["start", "join"]);
     await openStart(user);
     expect(
       await screen.findByRole("heading", { name: "Start syncing from this device" }),
     ).toBeVisible();
     expect(screen.getByText("This device is connected to vuurtoren.example.org.")).toBeVisible();
+    // The first visit goes by it too: straight to Start.
+    cleanup();
+    firstVisit(status);
+    expect(
+      await screen.findByRole("heading", { name: "Start syncing from this device" }),
+    ).toBeVisible();
+  });
+
+  it("in the first visit a server with data is joined, and Back asks what to do", async () => {
+    const user = userEvent.setup();
+    firstVisit({ ...OFF, paired: "https://a.example", pairedEmpty: false });
+    expect(await screen.findByRole("heading", { name: "Join your synced data" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("radio", { name: /Join your synced data/ })).toBeChecked();
+  });
+
+  it.each([
+    ["had data", false, ["join", "start"]],
+    ["was empty", true, ["start", "join"]],
+    ["was not read", null, ["start", "join"]],
+  ])("the row that fits stands first: the server %s", async (_, pairedEmpty, order) => {
+    setup({ syncStatus: async () => ({ ...OFF, paired: "https://a.example", pairedEmpty }) });
+    await screen.findByRole("button", { name: /^Join your synced data/ });
+    expect(joinRows()).toEqual(order);
+  });
+
+  it("the screen for data that is already there takes the focus on its heading", async () => {
+    const { user } = setup({
+      syncStatus: async () => ({ ...OFF, paired: "https://a.example" }),
+      setUpSync: async () => {
+        throw new Error("This server already holds Vuurtoren sync data. Choose Join");
+      },
+    });
+    await openStart(user);
+    await user.type(screen.getByLabelText("Passphrase"), "lange zinnen lezen");
+    await user.click(screen.getByRole("button", { name: "Start syncing" }));
+    const heading = await screen.findByRole("heading", { name: /already has synced data/ });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it("a phone that syncs with a computer at home calls it Your computer", async () => {
+    setup({
+      syncStatus: async () => ({
+        ...OFF,
+        scan: true,
+        place: { kind: "server", label: "Vuurtoren server · 192.168.1.20:47120", computer: true },
+      }),
+    });
+    expect(await screen.findByText("Your computer, 192.168.1.20:47120")).toBeVisible();
+  });
+
+  it.each([
+    ["the server is away", { error: "Cannot reach your server." }],
+    ["sync is locked", { needsKey: true }],
+    ["sync is stopped", { stopped: "refused" as const, error: "Refused." }],
+  ])("Yes, it was this device waits while %s", async (_, over) => {
+    const status: SyncStatus = {
+      ...OFF,
+      place: { kind: "server", label: "Vuurtoren server · a.example" },
+      devices: [
+        { id: "1", name: "Laptop", self: true, at: 0 },
+        { id: "2", name: "Laptop", self: false, at: 0 },
+      ],
+    };
+    setup({ syncStatus: async () => ({ ...status, ...over }) });
+    expect(await screen.findByRole("button", { name: "Yes, it was this device" })).toBeDisabled();
+  });
+
+  it("the camera stops when the pairing page is left", async () => {
+    let finish: (read: string | null) => void = () => {};
+    const cancelScan = vi.fn(async () => finish(null));
+    const { user, history } = setup({
+      syncStatus: async () => ({ ...OFF, scan: true }),
+      scanConnectLink: () => new Promise<string | null>((resolve) => (finish = resolve)),
+      cancelScan,
+    });
+    await user.click(await screen.findByRole("button", { name: /^Connect with a pairing code/ }));
+    await user.click(await screen.findByRole("button", { name: "Scan the code" }));
+    expect(cancelScan).not.toHaveBeenCalled();
+    act(() => history.push("/settings?section=devices"));
+    await waitFor(() => expect(cancelScan).toHaveBeenCalled());
+  });
+
+  it("the server's password does not stay in the hidden pairing page", async () => {
+    const { user, history } = setup({ syncStatus: async () => ({ ...OFF, scan: true }) });
+    await user.click(await screen.findByRole("button", { name: /^Connect with a pairing code/ }));
+    await user.click(await screen.findByText("Connect manually"));
+    await user.type(screen.getByLabelText("Link or server address"), "a.example.org");
+    await user.click(screen.getByRole("radio", { name: "Username and password" }));
+    await user.type(screen.getByLabelText("Password"), "geheim");
+    act(() => history.back());
+    await screen.findByRole("heading", { level: 1, name: "Your devices" });
+    expect([...document.querySelectorAll("input")].map((i) => i.value)).toContain("a.example.org");
+    expect([...document.querySelectorAll("input")].map((i) => i.value)).not.toContain("geheim");
   });
 
   it("the pairing sends the name the app shows, and setup does not ask it again", async () => {

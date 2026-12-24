@@ -1,7 +1,14 @@
 /** The passphrase and the recovery key of the synced data: change, make, and show once. */
 import { ArrowLeft } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, Checkbox, Input, PageHead, SectionHead, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
@@ -77,10 +84,14 @@ export function OwnPage({
   children: ReactNode;
 }) {
   const page = useRef<HTMLDivElement>(null);
+  const wasHidden = useRef(false);
   useBackClose(!!onBack && !hidden, () => onBack?.());
   // It opens from far down the page.
   useLayoutEffect(() => {
     if (!hidden) page.current?.scrollIntoView?.({ block: "start" });
+    // Its head takes the focus when it first opens. Shown again, it does so too.
+    if (!hidden && wasHidden.current) page.current?.querySelector("h1")?.focus();
+    wasHidden.current = hidden;
   }, [hidden]);
   return (
     <div className="dev-own-page" ref={page} hidden={hidden}>
@@ -168,16 +179,28 @@ export function SecretsPage({
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [shown, setShown] = useState({ current: false, next: false });
+  // A change can end after the person has left: then nothing may move them.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const change = useMutation({
     mutationFn: () => services.changeSyncPassphrase(current, next),
     onSuccess: () => {
       toast("Passphrase changed", "Use the new one on new devices; your devices keep syncing.");
-      onBack();
+      if (here.current) onBack();
     },
   });
   const renew = useMutation({
     mutationFn: () => services.newSyncRecoveryKey(current),
-    onSuccess: onRecovery,
+    onSuccess: (key) => {
+      const stays = here.current;
+      onRecovery(key);
+      if (stays) onBack();
+    },
   });
   const off = change.isPending || renew.isPending || !!waits || !current;
   const failed = (error: Error | null) =>

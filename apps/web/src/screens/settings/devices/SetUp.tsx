@@ -129,6 +129,14 @@ export function ChangeServer({ host }: { host: string }) {
   );
 }
 
+/** A screen that takes a form's place says so to a screen reader: its heading takes the focus. */
+function focusHeading(el: HTMLElement | null) {
+  const heading = el?.querySelector("h2");
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus();
+}
+
 /** Choose a place, a passphrase and this device's name; then the first sync. */
 export function SetUp({
   status,
@@ -136,6 +144,7 @@ export function SetUp({
   needsChoice = false,
   page,
   places,
+  active = page?.active ?? true,
 }: {
   status: SyncStatus;
   onRecovery: (key: string) => void;
@@ -143,6 +152,8 @@ export function SetUp({
   needsChoice?: boolean;
   /** The places it offers in Settings, where the others stand under Advanced. */
   places?: readonly Choice[] | undefined;
+  /** False while it is out of sight. */
+  active?: boolean;
   /** The page Start syncing from this device in Settings: its head is the page's. */
   page?: {
     /** False while the page is out of sight. */
@@ -171,10 +182,11 @@ export function SetUp({
   const [passphrase, setPassphrase] = useState("");
   const [show, setShow] = useState(false);
   // A passphrase does not outlive leaving the page.
-  if (page && !page.active && passphrase) setPassphrase("");
+  if (!active && passphrase) setPassphrase("");
   const [name, setName] = useState(status.deviceName);
   const [progress, setProgress] = useState<string | null>(null);
   const f = (k: string) => fields[k] ?? "";
+  if (!active && f("password")) setFields((x) => ({ ...x, password: "" }));
   const set = (k: string) => (e: { target: { value: string } }) =>
     setFields((x) => ({ ...x, [k]: e.target.value }));
 
@@ -253,9 +265,18 @@ export function SetUp({
       );
       await qc.invalidateQueries();
     },
+    onError: () => document.getElementById(`${own}-pass`)?.focus(),
     // Whatever happened, show what is set up now.
     onSettled: () => qc.invalidateQueries({ queryKey: ["sync"] }),
   });
+  /** Without its passphrase, Replace it has nothing to start with: back to the form. */
+  const again = () => {
+    setConfirmReplace(false);
+    replace.reset();
+    start.reset();
+  };
+  // The question does not wait for someone who left: its passphrase has gone.
+  if (!active && confirmReplace && replace.isIdle) setConfirmReplace(false);
   const pick = useMutation({
     mutationFn: () => services.pickSyncFolder(),
     onSuccess: (path) => path && setFields((x) => ({ ...x, path })),
@@ -334,7 +355,11 @@ export function SetUp({
           </p>
         ) : null}
         <div className="row">
-          <Button variant="primary" disabled={replace.isPending} onClick={() => replace.mutate()}>
+          <Button
+            variant="primary"
+            disabled={replace.isPending}
+            onClick={() => (passphrase ? replace.mutate() : again())}
+          >
             Replace it
           </Button>
           <Button disabled={replace.isPending} onClick={() => setConfirmReplace(false)}>
@@ -346,7 +371,7 @@ export function SetUp({
   }
   if (occupied) {
     return (
-      <section className="stack" aria-labelledby="sync-occupied-h">
+      <section className="stack" aria-labelledby="sync-occupied-h" ref={focusHeading}>
         <SectionHead
           id="sync-occupied-h"
           title={`${placeName(kind, "This")} already has synced data.`}
@@ -378,7 +403,11 @@ export function SetUp({
           </Button>
         </div>
         {canReplace ? (
-          <button type="button" className="link-button" onClick={() => setConfirmReplace(true)}>
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => (passphrase ? setConfirmReplace(true) : again())}
+          >
             Replace it with this device&rsquo;s library
           </button>
         ) : null}
@@ -581,6 +610,7 @@ export function SetUp({
             />
           )}
           <PassphraseField
+            id={`${own}-pass`}
             label={how === "join" ? "Passphrase or recovery key" : "Passphrase"}
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
@@ -656,7 +686,7 @@ function placeHost(p: SyncPlace): string {
 
 export function Connected({ host }: { host: string }) {
   return (
-    <div>
+    <div className="dev-server">
       <p style={{ margin: 0 }}>
         <b>Your Vuurtoren server</b>
       </p>
