@@ -362,6 +362,14 @@ describe("the feedback button", () => {
     expect(localStorage.getItem("vuurtoren.feedback.replyId")).toBeNull();
   });
 
+  it("takes the focus when it opens and gives it back", async () => {
+    const { user, panel } = await openSheet();
+    expect(panel).toHaveFocus();
+    await user.keyboard("{Escape}");
+    const section = screen.getByRole("region", { name: "This app" });
+    expect(within(section).getByRole("button", { name: /Send feedback/ })).toHaveFocus();
+  });
+
   it("pointing shows the whole name that goes, and leaving it out takes it away", async () => {
     camera.shot = new Blob(["x"], { type: "image/jpeg" });
     const word = document.createElement("button");

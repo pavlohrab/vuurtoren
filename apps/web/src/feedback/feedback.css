@@ -38,6 +38,11 @@
   gap: 10px;
   box-shadow: 0 -8px 24px color-mix(in srgb, var(--ink) 16%, transparent);
 }
+/* The sheet itself takes the focus when it opens; its controls show theirs. */
+.fb-sheet:focus,
+.fb-pane:focus {
+  outline: none;
+}
 .fb-sheet > *,
 .fb-pane > * {
   flex: none;

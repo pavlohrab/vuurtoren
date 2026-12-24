@@ -345,6 +345,16 @@ function FeedbackForm({
   );
   useEffect(() => onDraft(now.text.trim() || now.voice ? now : null), [now, onDraft]);
 
+  // The sheet takes the focus, for the keyboard and a screen reader, and gives it back.
+  const sheet = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const before = document.activeElement;
+    sheet.current?.focus({ preventScroll: true });
+    return () => {
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    };
+  }, []);
+
   // Android's back gesture closes the innermost thing too. Without this the app went back a
   // whole page, which at the start of the app left a black window.
   useBackClose(true, () => {
@@ -588,6 +598,8 @@ function FeedbackForm({
       {phone ? (
         <div className="fb-scrim" data-feedback-skip onClick={onClose}>
           <section
+            ref={sheet}
+            tabIndex={-1}
             className="fb-sheet"
             data-look="0.5"
             role="dialog"
@@ -602,6 +614,8 @@ function FeedbackForm({
         </div>
       ) : (
         <aside
+          ref={sheet}
+          tabIndex={-1}
           className="fb-pane"
           data-look="0.5"
           data-feedback-skip
