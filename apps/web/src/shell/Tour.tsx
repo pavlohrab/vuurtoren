@@ -171,7 +171,7 @@ const STEPS: Step[] = [
   {
     // With no lesson yet the page shows its empty state: the step points at that, so the bubble
     // does not cover it.
-    target: ".lesson-hero, .practice-start || .k-empty",
+    target: ".practice-start || .k-empty",
     // The page heading keeps the step when nothing else is there; the last button goes back to
     // the story.
     onPage: "main h1",
