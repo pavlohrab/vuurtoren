@@ -26,7 +26,7 @@ describe("Today, Optional", () => {
     expect(story).toHaveTextContent("A2 90 words, you know 96%");
     const news = await cover(o, /Nieuwe brug in Utrecht/);
     expect(news).toHaveTextContent("News");
-    expect(news).toHaveTextContent(/NU\.nl, \d+ words, you know 93%/);
+    expect(news).toHaveTextContent(/Polderkrant, \d+ words, you know 93%/);
     const links = within(o).getAllByRole("link");
     expect(links.map((l) => l.textContent?.match(/^[A-Z][a-z]+( [a-z]+)*/)?.[0])).toHaveLength(5);
     const met = within(o).getByRole("link", { name: /Words you met while reading/ });
