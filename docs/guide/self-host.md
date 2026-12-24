@@ -1,7 +1,8 @@
 # Your own server
 
-Run a Vuurtoren server if you want to add new texts from your phone or sync when your computer
-is off. The server prepares texts for the phone and stores encrypted sync files. If you just
+Run a Vuurtoren server if you want to add new texts from your Android phone or sync when your
+computer is off. The server prepares texts for the phone and stores encrypted sync files. You read
+and practice in the app, not on the server. If you just
 want to read on your phone what you added on your computer, you can
 [pair the two devices](../phones.md#connect-it-to-your-computer) instead.
 
@@ -30,8 +31,8 @@ Set `VUURTOREN_NLP_VARIANT` in `.env` to pick one. Leave it empty for the standa
 | `-full` | The standard one with the dictionary, sentences and translation inside             | The server has no internet access         |
 
 All three download what they lack on the first start (`-full` only the voices and speech
-recognition, `-slim` not the Dutch voice, which it can't use). Settings → Data → Advanced → Server
-status on a device shows what is still missing.
+recognition, `-slim` not the Dutch voice, which it can't use). **Settings → Your
+devices → Advanced → Server status** in the app shows what is still missing.
 
 ### Scans on a small server
 
@@ -72,17 +73,16 @@ which takes a few minutes. You can watch it with `docker compose logs -f nlp`.
 ## Connect your devices
 
 1. Open your server's address in a browser and sign in. You see **Your devices**.
-2. **First device** (your computer or your phone): in the app, open Settings → Your devices. On a
-   computer or an iPhone, open **Connect with a pairing code** and choose **Username and password**.
-   In the Android app, open **Connect manually** and choose **Username and password**. Type the
-   address, your username and password. Then choose **Start syncing from this device** and a
-   passphrase. Keep the recovery key it shows.
+2. **First device** (your computer or your phone): in the app, open **Settings → Your devices →
+   Connect with a pairing code**. On Android, open **Connect manually** there. Choose **Username and
+   password** and type the address, your username and password. Then choose **Start syncing from this
+   device** and a passphrase. Keep the recovery key it shows.
 3. **Every other device:** connect the same way, or scan the QR code from **Show the QR code** on the
-   server's page with the Android phone. Then **Join your synced data** with the same passphrase.
-   Your words and texts download.
+   server's page with the Android phone. Then choose **Join your synced data** with the same
+   passphrase. Your words and texts download.
 
-If a device says "This server already holds Vuurtoren sync data", another device already started
-sync here. Choose **Join your synced data** on it instead.
+If a device says "This server already has synced data.", another device already started sync here.
+Press **Join this data**.
 
 If you lose a device, remove it on the server's page, and it can no longer sync.
 
