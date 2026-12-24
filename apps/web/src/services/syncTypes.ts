@@ -71,6 +71,13 @@ export interface SyncStatus {
   last: { at: number; sent: number; received: number } | null;
   /** Why the last attempt did not finish, or null. */
   error: string | null;
+  /** Since when `error` stands (ms), as far as this device knows. */
+  errorSince?: number | null;
+  /**
+   * A backup was restored here, and the place does not take the restored device: its connection
+   * belongs to the device from before. Connecting again ends it.
+   */
+  restored?: boolean;
   /** This device does not have its sync key: the passphrase or recovery key brings it back. */
   needsKey: boolean;
   /**
