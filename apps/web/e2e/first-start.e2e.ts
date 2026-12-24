@@ -71,14 +71,22 @@ test.describe("without the service worker, which fetches every file for offline 
     // As after an update: a profile, and no mark.
     await page.evaluate(() => localStorage.removeItem("vuurtoren.intro"));
     const files = introFiles(page);
-    for (const at of ["/", "/intro"]) {
-      await page.goto(at);
+    const today = async () => {
       await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
       await expect(page).toHaveURL(/:\d+\/$/);
+    };
+    // The first of these starts sets the mark, and the next one has it.
+    for (let start = 0; start < 2; start++) {
+      await page.goto("/");
+      await today();
       expect(await mark(page)).toBe("seen");
+      await page.waitForLoadState("networkidle");
     }
-    await page.waitForLoadState("networkidle");
     expect(files).toEqual([]);
+    // An old address of the intro leads there too.
+    await page.goto("/intro");
+    await today();
+    await expect(intro(page)).toHaveCount(0);
   });
 
   test("the intro's file is blocked: the questions within 8 s", async ({ page }) => {
@@ -116,4 +124,36 @@ test("a tap on the loading screen does nothing to the intro under it", async ({ 
   expect(await mark(page)).toBeNull();
   await passIntro(page);
   await expect(question(page)).toBeVisible();
+});
+
+test.describe("while the start waits for the intro", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("another tab takes the database: Opened in another tab stays", async ({ page, context }) => {
+    let asked = () => {};
+    const waiting = new Promise<void>((done) => (asked = done));
+    let give = () => {};
+    const given = new Promise<void>((done) => (give = done));
+    await page.route(INTRO_FILE, async (route) => {
+      asked();
+      await given;
+      await route.continue();
+    });
+    await page.goto("/");
+    await waiting;
+    const other = await context.newPage();
+    await fakeNlp(other);
+    await other.goto("/");
+    await other.getByRole("button", { name: "Use Vuurtoren in this tab" }).click();
+    const elsewhere = page.getByRole("heading", { name: "Opened in another tab" });
+    await expect(elsewhere).toBeVisible();
+    // The other tab has the intro, so the file could have come here too.
+    await expect(intro(other)).toBeVisible();
+    give();
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(3000); // the longest that the start waits
+    await expect(elsewhere).toBeVisible();
+    await expect(intro(page)).toHaveCount(0);
+    await expect(question(page)).toHaveCount(0);
+  });
 });
