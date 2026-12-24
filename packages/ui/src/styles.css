@@ -3086,7 +3086,9 @@ svg.lucide {
   }
   .practice-move .ex-pair-link line {
     stroke-dasharray: 400;
-    animation: ex-draw-line var(--dur) var(--ease-out) both;
+    animation:
+      ex-draw-line var(--dur) var(--ease-out) both,
+      ex-line-out var(--spring-pop-d) both;
   }
   .practice-move .ex-pair--match {
     animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
@@ -3096,6 +3098,17 @@ svg.lucide {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+/* The line goes with its two words (`practice-pop`). */
+@keyframes ex-line-out {
+  0%,
+  65% {
+    opacity: 1;
+    animation-timing-function: var(--ease-in-out);
+  }
+  100% {
+    opacity: 0;
   }
 }
 @keyframes ex-draw-line {

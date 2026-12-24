@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { Mark, shortcutBlocked, useFoot, useTabbed } from "./shared.js";
+
+/** How long a matched pair takes to go. It is `--spring-pop-d`, which the pop takes. */
+const LEAVE_MS = 460;
+
+/** An Enter that is still held presses nothing: the focus moves with the press that matched. */
+const onceOnly = (ev: ReactKeyboardEvent) => {
+  if (ev.repeat && ev.key === "Enter") ev.preventDefault();
+};
 
 /** Match pairs: tap a Dutch word, then its meaning. A warm-up, so misses only flash. */
 export function Pairs({
@@ -46,38 +54,55 @@ export function Pairs({
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   });
-  const linkTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(linkTimer.current), []);
-  /** A match being shown: a thin line joins the two, then they pop away. */
-  const [link, setLink] = useState<{ nl: string; line: [number, number, number, number] } | null>(
-    null,
-  );
-  const tryMeaning = (en: string, enEl?: HTMLElement) => {
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  /** The matches being shown: a line joins the two words, they pop, and all three go away. */
+  const [leaving, setLeaving] = useState<
+    { nl: string; line: [number, number, number, number] | null }[]
+  >([]);
+  const leaves = (nl: string) => leaving.some((l) => l.nl === nl);
+  /** The last match, for a screen reader. */
+  const [said, setSaid] = useState<{ nl: string; en: string } | null>(null);
+  /** Continue takes the focus when it comes on, from the last word that was pressed. */
+  const toContinue = useRef(false);
+  const tryMeaning = (en: string, enEl: HTMLElement, byKey: boolean) => {
     if (!picked) return;
     const right = pairs.find((p) => p.nl === picked)?.en === en;
     if (right) {
-      const box = boxRef.current?.getBoundingClientRect();
-      const nlEl = boxRef.current?.querySelector<HTMLElement>(`[data-nl="${CSS.escape(picked)}"]`);
-      const a = nlEl?.getBoundingClientRect();
-      const b = enEl?.getBoundingClientRect();
       const nl = picked;
+      const wordEl = (w: string) =>
+        boxRef.current?.querySelector<HTMLElement>(`[data-nl="${CSS.escape(w)}"]`);
+      const box = boxRef.current?.getBoundingClientRect();
+      const a = wordEl(nl)?.getBoundingClientRect();
+      const b = enEl.getBoundingClientRect();
       setPicked(null);
       onTick?.();
       // The match counts at once (the next tap is never held up); the line plays over it.
       setDone((d) => new Set(d).add(nl));
-      if (box && a && b) {
-        setLink({
+      setSaid({ nl, en });
+      setLeaving((l) => [
+        ...l,
+        {
           nl,
-          line: [
-            a.right - box.left,
-            a.top + a.height / 2 - box.top,
-            b.left - box.left,
-            b.top + b.height / 2 - box.top,
-          ],
-        });
-        window.clearTimeout(linkTimer.current);
-        linkTimer.current = window.setTimeout(() => setLink(null), 420);
-      }
+          line:
+            box && a
+              ? [
+                  a.right - box.left,
+                  a.top + a.height / 2 - box.top,
+                  b.left - box.left,
+                  b.top + b.height / 2 - box.top,
+                ]
+              : null,
+        },
+      ]);
+      timers.current.push(
+        window.setTimeout(() => setLeaving((l) => l.filter((x) => x.nl !== nl)), LEAVE_MS),
+      );
+      // The pressed word goes off and would drop the focus: the next Dutch word that is left has it.
+      const at = pairs.findIndex((p) => p.nl === nl);
+      const next = [...pairs.slice(at + 1), ...pairs.slice(0, at)].find((p) => !done.has(p.nl));
+      if (next) wordEl(next.nl)?.focus({ preventScroll: !byKey });
+      else toContinue.current = true;
     } else {
       setMiss(en);
       setMissNl(picked);
@@ -91,7 +116,18 @@ export function Pairs({
   const foot = useFoot(
     onFoot,
     <div className="ex-foot">
-      <Button variant="primary" className="ex-check" disabled={!all} onClick={onDone}>
+      <Button
+        ref={(el) => {
+          if (!el || el.disabled || !toContinue.current) return;
+          toContinue.current = false;
+          el.focus({ preventScroll: true });
+        }}
+        variant="primary"
+        className="ex-check"
+        disabled={!all}
+        onClick={onDone}
+        onKeyDown={onceOnly}
+      >
         Continue{" "}
         <kbd className="ex-key" aria-hidden>
           Enter
@@ -102,10 +138,28 @@ export function Pairs({
   return (
     <>
       <p className="ex-en">This warm-up is not counted.</p>
-      <div className="ex-pairs" ref={boxRef}>
-        {link ? (
+      <p className="k-sr" role="status">
+        {said ? (
+          <>
+            Right: <span lang="nl">{said.nl}</span>, {said.en}
+          </>
+        ) : null}
+      </p>
+      <div className="ex-pairs" ref={boxRef} onKeyDown={onceOnly}>
+        {leaving.length ? (
           <svg className="ex-pair-link" aria-hidden>
-            <line x1={link.line[0]} y1={link.line[1]} x2={link.line[2]} y2={link.line[3]} />
+            {leaving.map(({ nl, line }) =>
+              line ? (
+                <line
+                  key={nl}
+                  pathLength={400}
+                  x1={line[0]}
+                  y1={line[1]}
+                  x2={line[2]}
+                  y2={line[3]}
+                />
+              ) : null,
+            )}
           </svg>
         ) : null}
         <div role="group" aria-label="Dutch">
@@ -118,9 +172,9 @@ export function Pairs({
               className={cn(
                 "ex-pair ex-dutch",
                 picked === p.nl && "ex-pair--on",
-                link?.nl === p.nl && "ex-pair--match",
+                leaves(p.nl) && "ex-pair--match",
                 done.has(p.nl) && "ex-pair--done",
-                missNl === p.nl && "ex-pair--miss",
+                missNl === p.nl && !done.has(p.nl) && "ex-pair--miss",
               )}
               disabled={done.has(p.nl)}
               aria-pressed={picked === p.nl}
@@ -142,11 +196,11 @@ export function Pairs({
               className={cn(
                 "ex-pair",
                 done.has(p.nl) && "ex-pair--done",
-                miss === p.en && "ex-pair--miss",
-                link && pairs.find((q) => q.nl === link.nl)?.en === p.en && "ex-pair--match",
+                miss === p.en && !done.has(p.nl) && "ex-pair--miss",
+                leaves(p.nl) && "ex-pair--match",
               )}
               disabled={done.has(p.nl) || !picked}
-              onClick={(ev) => tryMeaning(p.en, ev.currentTarget)}
+              onClick={(ev) => tryMeaning(p.en, ev.currentTarget, ev.detail === 0)}
             >
               {p.en}
               {done.has(p.nl) ? <Mark right /> : miss === p.en ? <Mark right={false} /> : null}

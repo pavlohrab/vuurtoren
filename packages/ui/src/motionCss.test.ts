@@ -261,11 +261,19 @@ describe("pairs (G8)", () => {
   it("the line draws in --dur and the matched pair bounces on the pop spring", () => {
     const rules = cssRules(css);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair-link line")!.body).toMatch(
-      /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both/,
+      /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both,\s*ex-line-out var\(--spring-pop-d\) both/,
     );
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
       /^animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
+  });
+  it("a pair that left is not there anymore, and its place stays", () => {
+    const rules = cssRules(read("src/exercise/exercise.css"));
+    const of = (state: string) =>
+      rules.filter((r) => r.selector.endsWith(` .ex-pair--${state}`) && !r.at.length);
+    expect(of("done").map((r) => r.body)).toEqual(["visibility: hidden;"]);
+    // Green while it leaves, also where nothing moves.
+    expect(of("match").at(-1)!.body).toMatch(/visibility:\s*visible/);
   });
 });
 

@@ -1404,6 +1404,15 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     opacity: 1;
     transform: scale(1.08);
   }
+  65% {
+    opacity: 1;
+    transform: scale(1);
+    animation-timing-function: var(--ease-in-out);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
 }
 @keyframes practice-pulse {
   50% {
