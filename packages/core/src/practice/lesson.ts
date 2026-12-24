@@ -4,7 +4,7 @@
  * the end, one step easier (`comeBack`). FSRS decides when, Elo decides how hard.
  * Deterministic for a given rng.
  */
-import { generate, metIn, withoutMetSentence } from "./generate.js";
+import { generate, meaningAmongAll, metIn, withoutMetSentence } from "./generate.js";
 import { replay, type EloAnswer, type GripStart } from "./elo.js";
 import {
   STEP_OF,
@@ -60,6 +60,11 @@ export interface LessonInput {
    * comes later in the course.
    */
   beginner?: boolean;
+  /**
+   * For a learner at A1: a word that has nothing at its open rung is asked for its meaning before it
+   * is typed, among words of every sort when its own has too few.
+   */
+  meaningFirst?: boolean | undefined;
   /** Only these words (a lesson's source: this page, mistakes…); default all. */
   only?: ReadonlySet<string>;
   /**
@@ -141,7 +146,7 @@ export function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): Wo
 /** What of a lesson says which kinds a word can be asked in. */
 type Askable = Pick<
   LessonInput,
-  "speaking" | "writing" | "beginner" | "coverage" | "startDay" | "cannot"
+  "speaking" | "writing" | "beginner" | "meaningFirst" | "coverage" | "startDay" | "cannot"
 >;
 
 /** The word without its past forms: a beginner is asked for the present. */
@@ -167,7 +172,9 @@ function* eachCandidate(
     if (kind === "use" && !writing) continue;
     if (kind === "perfect" && beginner) continue;
     const from = beginner && kind === "verb-form" ? withoutPast(word) : word;
-    const ex = generate(kind, forKind(from, kind, coverage), pool, rng);
+    const ex =
+      generate(kind, forKind(from, kind, coverage), pool, rng) ??
+      (kind === "meaning-choice" && input.meaningFirst ? meaningAmongAll(word, pool, rng) : null);
     // Building needs the sentence's English on top (5.7.4); without it, no building.
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
       yield input.startDay === undefined ? withoutMetSentence(ex) : ex;

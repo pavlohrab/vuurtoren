@@ -96,13 +96,17 @@ export function distractors(
   return wrongChoices(word, pool, n, rng, by).map((c) => c.out);
 }
 
-/** The wrong options of `distractors`, each with the word it is from. */
+/**
+ * The wrong options of `distractors`, each with the word it is from. `anySort`: words of another
+ * part of speech too.
+ */
 export function wrongChoices(
   word: WordData,
   pool: readonly WordData[],
   n: number,
   rng: Rng,
   by: "lemma" | "gloss" | ((w: WordData) => string | undefined),
+  anySort = false,
 ): { w: WordData; out: string }[] {
   const output = (w: WordData): string | undefined =>
     typeof by === "function" ? by(w) : by === "gloss" ? firstGloss(w) : w.lemma;
@@ -112,7 +116,8 @@ export function wrongChoices(
   const eligible: { w: WordData; out: string }[] = [];
   for (const w of shuffle(pool, rng)) {
     const out = output(w);
-    if (out === undefined || out === "" || w.pos !== word.pos || w.key === word.key) continue;
+    if (out === undefined || out === "" || w.key === word.key) continue;
+    if (!anySort && w.pos !== word.pos) continue;
     if (lc(w.lemma) === lc(word.lemma)) continue;
     if (sharesMeaning(word.glosses, w.glosses)) continue; // synonym: two correct answers
     if (seen.has(lc(out))) continue;

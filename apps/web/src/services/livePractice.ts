@@ -1939,7 +1939,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // On a day with a plan the open rung and the rotation (S22, S23) hold for every lesson.
     const planDay = plan !== undefined || held !== null;
     const handed = plan ? await kindsNotToAsk(heard && !plan.noVoice) : null;
+    const meaningFirst = (await deps.starter?.stop()) === "A1";
     const rules = {
+      ...(meaningFirst ? { meaningFirst } : {}),
       ...(planDay ? { startDay: plan ? plan.startDay : await repo.startDay(lang) } : {}),
       ...((plan ?? byName)?.avoid ? { avoid: (plan ?? byName)!.avoid } : {}),
       ...(handed ? { cannot: handed.cannot } : heard ? {} : { cannot: () => HEARD }),

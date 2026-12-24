@@ -91,10 +91,20 @@ function pairOf(choices: readonly { w: WordData; out: string }[]): Pick<Exercise
  * meaning-choice: "de hond" -> four English glosses (answer = first gloss), with the first
  * sentence from Anki or a text that the word was met in.
  */
-const meaningChoice: Generator = (word, pool, rng) => {
+const meaningChoice: Generator = (word, pool, rng) => meaningOf(word, pool, rng, false);
+
+/** meaning-choice for a word with too few others of its own part of speech: "en" beside "huis". */
+export const meaningAmongAll: Generator = (word, pool, rng) => meaningOf(word, pool, rng, true);
+
+function meaningOf(
+  word: WordData,
+  pool: readonly WordData[],
+  rng: Rng,
+  anySort: boolean,
+): Exercise | null {
   const gloss = word.glosses[0];
   if (!gloss) return null;
-  const wrong = wrongChoices(word, pool, 3, rng, "gloss");
+  const wrong = wrongChoices(word, pool, 3, rng, "gloss", anySort);
   if (wrong.length < MIN_DISTRACTORS) return null;
   return base("meaning-choice", word, rng, {
     instruction: "Choose the meaning",
@@ -103,7 +113,7 @@ const meaningChoice: Generator = (word, pool, rng) => {
     ...pairOf([{ w: word, out: gloss }, ...wrong]),
     answer: gloss,
   });
-};
+}
 
 /** word-choice: English gloss -> four Dutch lemmas. */
 const wordChoice: Generator = (word, pool, rng) => {

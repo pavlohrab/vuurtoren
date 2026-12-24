@@ -10,13 +10,14 @@ const STARTER = [
   { rank: 7, word: "en", pos: "conjunction", gloss: "and" },
 ];
 
+// At A1 the meaning is asked first (meaningFirst).
 it("Write it in Dutch takes every word of the list that the English is right for", async () => {
   const kit = await todaySetup({
     starter: STARTER,
     events: usedApp(),
     practice: {
       ...bare(["de", "het", "en"]),
-      starter: { words: async () => STARTER, stop: async () => "A1" },
+      starter: { words: async () => STARTER, stop: async () => "A2" },
     },
   });
   const written = async (key: string) =>
