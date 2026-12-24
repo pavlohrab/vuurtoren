@@ -15,4 +15,10 @@ describe("Talk's field and Send", () => {
     expect(send?.body).toContain("min-height: 44px");
     expect(send?.body).toContain("height: 44px");
   });
+
+  it("lines in the field grow with the letters", () => {
+    const field = rules.find((r) => r.selector === ".cv-compose .cv-field");
+    // A height in px stays where it is under large letters, and the lines lie over each other.
+    expect(field?.body).toMatch(/line-height: [\d.]+;/);
+  });
 });
