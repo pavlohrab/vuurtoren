@@ -80,6 +80,13 @@ describe("the end of a lesson by choice", () => {
     expect(screen.getByRole("link", { name: "See these words in Words" })).toBeVisible();
   });
 
+  it("no words to see in Words when no exercise had a word of its own", async () => {
+    await finishChoice({
+      more: { startPractice: async () => [0, 1].map((i) => ({ ...question(i), fromTopic: true })) },
+    });
+    expect(screen.queryByRole("link", { name: "See these words in Words" })).toBeNull();
+  });
+
   it("Talk about these words only where Talk can work", async () => {
     await finishChoice();
     expect(await screen.findByRole("link", { name: "Talk about these words" })).toBeVisible();

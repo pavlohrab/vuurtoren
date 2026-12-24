@@ -146,6 +146,10 @@ export function DaySummary({
   const [weakId, weakMisses = 0] = [...misses].sort((a, b) => b[1] - a[1])[0] ?? [];
   const weak = weakId && weakMisses >= 2 ? grammarTopic(weakId) : undefined;
 
+  // A grammar lesson has no words to show in Words.
+  const hadWords = lesson.lesson.step !== "grammar";
+  const talks = last && !!ai.data?.configured && talk.length > 0;
+
   const headRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.querySelector("main.content")?.scrollTo?.({ top: 0 });
@@ -263,46 +267,50 @@ export function DaySummary({
           <span className="ld-place" aria-hidden />
         ) : null}
       </div>
-      <ul className="k-list">
-        {weak ? (
-          <li>
-            <RowLink
-              label="Read about it"
-              line={`${weak.title}: ${weakMisses} missed`}
-              link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
-            />
-          </li>
-        ) : null}
-        <li>
-          <RowLink
-            label="See these words in Words"
-            link={
-              <Link
-                to="/words"
-                search={missed.length ? { source: "practice-again" } : { state: "learning" }}
-                state={OPENED}
-                replace
+      {hadWords || weak || talks || firstWeek ? (
+        <ul className="k-list">
+          {weak ? (
+            <li>
+              <RowLink
+                label="Read about it"
+                line={`${weak.title}: ${weakMisses} missed`}
+                link={<Link to="/grammar/$topic" params={{ topic: weak.id }} />}
               />
-            }
-          />
-        </li>
-        {last && ai.data?.configured && talk.length ? (
-          <li>
-            <RowLink
-              label="Talk about these words"
-              link={<Link to="/talk" search={{ words: talk.join(",") }} replace />}
-            />
-          </li>
-        ) : null}
-        {firstWeek ? (
-          <li>
-            <RowLink
-              label="Change my level"
-              link={<Link to="/settings" search={{ section: "words" }} replace />}
-            />
-          </li>
-        ) : null}
-      </ul>
+            </li>
+          ) : null}
+          {hadWords ? (
+            <li>
+              <RowLink
+                label="See these words in Words"
+                link={
+                  <Link
+                    to="/words"
+                    search={missed.length ? { source: "practice-again" } : { state: "learning" }}
+                    state={OPENED}
+                    replace
+                  />
+                }
+              />
+            </li>
+          ) : null}
+          {talks ? (
+            <li>
+              <RowLink
+                label="Talk about these words"
+                link={<Link to="/talk" search={{ words: talk.join(",") }} replace />}
+              />
+            </li>
+          ) : null}
+          {firstWeek ? (
+            <li>
+              <RowLink
+                label="Change my level"
+                link={<Link to="/settings" search={{ section: "words" }} replace />}
+              />
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
     </Arriving>
   );
 }

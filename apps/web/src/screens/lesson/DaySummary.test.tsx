@@ -176,6 +176,12 @@ describe("the end of a day's lesson", () => {
     expect(link("Change my level")).toBeNull();
   });
 
+  it("a grammar lesson has no words to see in Words", async () => {
+    await finish({ step: "grammar" });
+    expect(screen.getByText("exercises done")).toBeVisible();
+    expect(link("See these words in Words")).toBeNull();
+  });
+
   it("a late day keeps the room of the lines it turns out not to say", async () => {
     await finish({
       late: 600,
