@@ -60,4 +60,24 @@ describe("the look of the word card and of Aa", () => {
   it("Related words has 8 px between a label and its words", () => {
     expect(card).toMatch(/\.k-wc \.card-related \{[^}]*column-gap: 8px;/);
   });
+
+  it("each meaning has its number in an amber circle, as wide for 12 as for 1", () => {
+    const sentence = css("src/screens/reader/styles/cardSentence.css");
+    expect(sentence).toMatch(
+      /\.card-senses li::before \{[^}]*width: 22px;\s*height: 22px;[^}]*border-radius: 50%;\s*color: var\(--accent\);/,
+    );
+    const number = /\.k-wc \.card-senses li::before \{([^}]*)\}/.exec(card)![1];
+    expect(number).toMatch(/border: 1px solid color-mix\(in srgb, var\(--accent\)/);
+    expect(number).not.toMatch(/border: 0|width: auto|color: var\(--ink-muted\)/);
+  });
+
+  it("a row of Structure stays on one line, and its box scrolls sideways", () => {
+    const sentence = css("src/screens/reader/styles/cardSentence.css");
+    for (const part of ["line", "words"])
+      expect(new RegExp(`\\.sframe-${part} \\{([^}]*)\\}`).exec(sentence)![1]).not.toMatch(
+        /wrap: wrap/,
+      );
+    expect(sentence).toMatch(/\.sframe-scroll \{[^}]*overflow: auto hidden;/);
+    expect(sentence).toMatch(/\.sframe-rows \{[^}]*width: max-content;/);
+  });
 });

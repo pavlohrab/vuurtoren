@@ -536,6 +536,7 @@ function ReaderView({
       ref={rootRef}
       className={cn("k-reader", focusParagraphs && "k-reader--focus")}
       data-mode={mode}
+      data-spots={spotlights?.size ? "" : undefined}
       lang="nl"
     >
       {buildParagraphs().map(({ nodes, start }, idx) => {
