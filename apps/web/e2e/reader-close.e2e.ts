@@ -186,3 +186,28 @@ for (const [size, use] of [
         await expect(page).toHaveURL(/\/library/);
       });
   });
+
+test.describe("phone 412px, a keyboard", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+  test("the ring round a button of the bar is whole", async ({ page }) => {
+    await openStory(page, { pages: "turn", turn: "none" });
+    await openContents(page);
+    // Esc gives the focus back to the button that opened it, at the top edge of the screen.
+    await KEYS.Esc(page);
+    await expect(contents(page)).toHaveCount(0);
+    for (const button of [page.locator(".rbar-contents:visible"), page.locator(".rbar .ribbon")]) {
+      await button.focus();
+      const ring = await button.evaluate((el) => {
+        const s = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+        return {
+          width: s.outlineStyle === "none" ? 0 : parseFloat(s.outlineWidth),
+          top: r.top - out,
+        };
+      });
+      expect(ring.width).toBeGreaterThan(0);
+      expect(ring.top).toBeGreaterThanOrEqual(0);
+    }
+  });
+});

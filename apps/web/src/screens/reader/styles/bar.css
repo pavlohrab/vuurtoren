@@ -110,7 +110,8 @@
     color: var(--accent);
   }
 }
-.rbar :is(.rbar-back, .rbar-btn, .rbar-mode):focus-visible {
+/* Inside, as on a phone the bar stands at the top edge of the screen. */
+.rbar :is(.rbar-back, .rbar-btn, .rbar-mode, .ribbon, .k-btn):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
