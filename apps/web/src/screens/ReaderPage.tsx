@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type BookHandle, BookPages, type BookScreen } from "./reader/BookPages.js";
 import { type FlowAnchor } from "./reader/flowAnchor.js";
 import { ScrollFlow, type ScrollHandle } from "./reader/ScrollFlow.js";
@@ -330,8 +330,11 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     if (restoring.current) return;
     const i = selectedRef.current;
     if (i === null) return;
-    setSelected(null);
-    closeCard();
+    // The card is on its way out: the page is drawn for it between the frames.
+    startTransition(() => {
+      setSelected(null);
+      closeCard();
+    });
     // After a hold the selection has the focus.
     const held = heldRef.current;
     heldRef.current = false;

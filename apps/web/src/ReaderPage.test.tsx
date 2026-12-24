@@ -512,6 +512,31 @@ describe("the reader bar and word panel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(inspector()).toHaveAttribute("inert"));
   });
+
+  it("a word tapped right after the card closed keeps its card and its mark", async () => {
+    setup("/read/t-utrecht");
+    await screen.findAllByText("zus");
+    const inText = (t: string) => screen.getAllByText(t).find((el) => el.hasAttribute("data-tok"))!;
+    const [zus, next] = [inText("zus"), inText("neemt")];
+    await userEvent.click(zus);
+    await screen.findByRole("heading", { name: /zus/ });
+    // As in the browser: the page drawn for the closed card is still to come at the second tap.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      screen.getByRole("button", { name: "Close" }).click();
+      await vi.waitFor(() => expect(zus).toHaveFocus());
+      expect(zus).toHaveAttribute("data-selected", "true");
+      next.click();
+      await vi.waitFor(() => expect(next).toHaveAttribute("data-selected", "true"));
+      await new Promise((r) => setTimeout(r, 100));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(next).toHaveAttribute("data-selected", "true");
+    expect(zus).not.toHaveAttribute("data-selected", "true");
+    expect(inspector()).not.toHaveAttribute("inert");
+  });
 });
 
 describe("Anki write actions in the inspector", () => {
