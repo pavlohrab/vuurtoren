@@ -43,7 +43,9 @@ describe("NewsCredit", () => {
         "Written for Vuurtoren from reports by Polderkrant and Radio Duinwijk, 3 December.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Read the full article on Polderkrant" })).toHaveAttribute(
+    expect(
+      screen.getByRole("link", { name: "Read the full article on Polderkrant" }),
+    ).toHaveAttribute(
       "href",
       `/import?tab=web&url=${encodeURIComponent("https://example.nl/nieuws/koud-weekend")}`,
     );
