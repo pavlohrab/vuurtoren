@@ -98,7 +98,7 @@ export const inert = (h) =>
   person(h)
     .replace(/ id="[^"]*"/g, "")
     .replace(/ aria-(labelledby|controls|describedby)="[^"]*"/g, "")
-    .replace(/<a /g, "<span ")
+    .replace(/<a [^>]*>/g, (a) => a.replace("<a ", "<span ").replace(/ href="[^"]*"/, ""))
     .replace(/<\/a>/g, "</span>")
     .replace(/ role="dialog"[^>]*?aria-label="More"/g, "");
 // The phone, one shape for the whole site: 412 x 880, Android's status bar and home bar, the app between them.
