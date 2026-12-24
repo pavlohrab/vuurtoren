@@ -428,7 +428,11 @@ describe("Courses", () => {
     const importCoursePack = vi.fn(base.importCoursePack);
     cleanup();
     const second = setup("/courses", { importCoursePack });
-    await second.user.click(await screen.findByRole("link", { name: /Import a course pack/ }));
+    // A course pack is a tab of Add a course; the foot of Courses has no way of its own.
+    await screen.findByRole("heading", { name: COURSE });
+    expect(screen.queryByRole("link", { name: /Import a course pack/ })).toBeNull();
+    await second.user.click(screen.getByRole("link", { name: "Add a course" }));
+    await second.user.click(await screen.findByRole("tab", { name: "Course pack" }));
     expect(second.history.location.href).toBe("/courses/import?tab=pack");
     let tab = await screen.findByRole("tabpanel", { name: "Course pack" });
     await second.user.upload(

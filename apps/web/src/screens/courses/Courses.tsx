@@ -1,7 +1,7 @@
 import { pct, plural } from "../../format.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FileUp, GraduationCap, Plus } from "lucide-react";
+import { GraduationCap, Plus } from "lucide-react";
 import { EmptyState, Meter, PageHead, RowLink, Skeleton, TextCover } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
@@ -67,13 +67,6 @@ export function Courses() {
           ))}
         </>
       )}
-      {!alone ? (
-        <p className="cs-links">
-          <Link to="/courses/import" search={{ tab: "pack" }} className="k-btn k-btn--ghost">
-            <FileUp size={16} aria-hidden /> Import a course pack
-          </Link>
-        </p>
-      ) : null}
     </div>
   );
 }
