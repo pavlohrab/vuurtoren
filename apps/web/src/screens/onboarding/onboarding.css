@@ -5,8 +5,8 @@
   color: var(--ink);
   display: flex;
   justify-content: center;
-  padding: calc(48px + var(--safe-top)) calc(16px + var(--safe-right))
-    calc(64px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  padding: calc(28px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(40px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 /* Edge to edge on phones: a solid strip under the status bar, so the page never scrolls
    behind its clock and icons. */
@@ -30,12 +30,16 @@
 }
 .ob-card {
   width: 100%;
-  max-width: var(--w-read);
+  max-width: 560px;
 }
 .ob-brand {
   display: flex;
-  width: fit-content;
-  margin: 0 0 28px;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 600;
 }
 /* Steps: a quiet segmented line, no labels; the names are for screen readers. */
 .ob-steps {
@@ -57,9 +61,122 @@
 .ob-steps li[data-done] {
   background: var(--accent);
 }
+/* The steps that have no PageHead yet have its title. */
 .ob-card h1 {
-  font-size: 28px;
+  font: 800 34px/0.95 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
   margin: 0 0 8px;
+}
+/* One question a page: no rule under it. */
+.ob-step .k-pagehead {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ob-step .k-pagehead-line {
+  font-size: 16px;
+}
+.ob-step > * + *,
+.ob-form > * + * {
+  margin-top: 20px;
+}
+/* The answers: equal, side by side, one under the other when the words are large. */
+.ob-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ob-acts > .k-btn {
+  flex: 1 1 9rem;
+}
+.ob-step .ob-under {
+  margin: 12px 0 0;
+  max-width: 68ch;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ob-step .ob-link {
+  margin-top: 14px;
+  text-align: left;
+}
+.ob-step .ob-under + .ob-link {
+  margin-top: 28px;
+}
+.ob-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+/* How much Dutch: the sentence, and the level's name at the end. */
+.ob-levels {
+  display: grid;
+  gap: 10px;
+}
+.ob-level-answer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.ob-level-answer:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.ob-level-answer:disabled {
+  cursor: default;
+}
+.ob-level-answer > span {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.ob-level-answer[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ob-level-answer:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+}
+/* Minutes a day: the question is the title, so only the number stands over the slider. */
+.ob-form .mins-head h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ob-form .mins-value {
+  font: 800 34px/1.1 var(--font-title);
+  letter-spacing: -0.02em;
+}
+.ob-form .mins-line {
+  color: var(--ink);
+  font-size: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-level-answer {
+    transition: none;
+  }
+  .ob-level-answer:active:not(:disabled) {
+    transform: none;
+  }
 }
 .ob-lede {
   color: var(--ink-muted);
@@ -245,42 +362,12 @@
   align-items: center;
   gap: var(--s-3) var(--s-5);
 }
-@media (max-width: 480px) {
-  .ob-shell {
-    padding-top: calc(24px + var(--safe-top));
-  }
-  .ob-card h1 {
-    font-size: 23px;
-  }
-}
-/* The first question under the welcome text. */
-.ob-question {
-  font-size: 18px;
-  margin: 0 0 6px;
-}
-
-/* "Do you use Anki?": the answers are the buttons, full width. */
-.ob-answers {
-  display: grid;
-  gap: var(--s-2);
-  margin-top: var(--s-6);
-  max-width: 420px;
-}
-.ob-answers .k-btn {
-  width: 100%;
-  min-height: 48px;
-  justify-content: center;
-}
-
 /* On a phone the buttons sit low, near the thumb, and the main one is full width. */
 @media (max-width: 599px) {
-  .ob-shell {
-    padding-bottom: calc(20px + var(--safe-bottom));
-  }
   .ob-card {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - 44px - var(--safe-top) - var(--safe-bottom));
+    min-height: calc(100dvh - 68px - var(--safe-top) - var(--safe-bottom));
   }
   .ob-card > form,
   .ob-card > section {
@@ -288,16 +375,9 @@
     flex: 1;
     flex-direction: column;
   }
-  .ob-answers {
-    margin-top: auto;
-    max-width: none;
-  }
   .ob-nav {
     margin-top: auto;
     padding-top: var(--s-5);
-  }
-  .ob-answers ~ .ob-nav {
-    margin-top: 0;
   }
   .ob-nav .k-btn--primary {
     flex: 1 0 100%;
@@ -310,20 +390,22 @@
   }
 }
 
-/* The top row: a round back button, "Step 2 of 3" and one bar that fills. */
+/* The top row: a round Back and one bar that fills. */
 .ob-top {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 var(--s-6);
+  min-height: 44px;
+  margin: 0 0 40px;
 }
 .ob-back {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  margin-left: -4px;
   border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  background: none;
   color: var(--ink);
   display: grid;
   place-items: center;
@@ -339,21 +421,12 @@
 }
 .ob-progress {
   flex: 1;
-  display: grid;
-  gap: 5px;
   min-width: 0;
-}
-.ob-progress span {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--ink-muted);
 }
 .ob-progress i {
   display: block;
   height: 4px;
-  border-radius: 4px;
-  background: var(--hairline);
+  background: var(--line-strong);
   overflow: hidden;
 }
 /* The fill scales from the left (--p, 0 to 1, from Welcome.tsx); the track rounds its end. */
@@ -366,28 +439,14 @@
   transform-origin: left;
   transition: transform var(--dur-slow) var(--ease-out);
 }
-/* On a computer the steps sit in one panel in the middle of the window, the logo at the
-   window's top left. Phones keep the whole screen. */
-@media (min-width: 901px) {
+/* On a computer: the same column in the middle of the window. */
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
   .ob-shell {
-    align-items: center;
+    padding-top: calc(96px + var(--safe-top));
   }
-  .ob-card {
-    max-width: 600px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 20px;
-    padding: 28px 32px;
-    box-shadow: 0 20px 50px color-mix(in srgb, var(--ink) 12%, transparent);
-  }
-  .ob-brand {
-    position: fixed;
-    left: calc(28px + var(--safe-left));
-    top: calc(22px + var(--safe-top));
-    margin: 0;
-  }
-  .ob-card .ob-choice {
-    background: var(--bg);
+  .ob-card h1,
+  .ob-card .k-pagehead .k-pagehead-title {
+    font-size: 44px;
   }
 }
 /* The end of the welcome: try Practice, Check your level, what it means. */
@@ -460,59 +519,4 @@
 .ob-result-list {
   margin: 0;
   padding-left: 20px;
-}
-.ob-practice + .ob-skip {
-  margin-top: 12px;
-}
-.ob-level + .ob-skip {
-  margin-top: 12px;
-}
-
-/* The first story as a card, then Start reading; lesson and level are optional. */
-.ob-story {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: var(--s-4);
-  align-items: center;
-  margin: var(--s-4) 0 var(--s-5);
-  padding: var(--s-3);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-}
-.ob-story-cover .k-cover-title,
-.ob-story-cover .k-cover-top {
-  display: none;
-}
-.ob-story-main {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.ob-story-title {
-  font-family: var(--font-reading);
-  font-size: 22px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.ob-story-meta {
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-.ob-optional {
-  display: grid;
-  gap: 6px;
-  margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--hairline);
-}
-.ob-optional-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-4);
-}
-.ob-optional-note {
-  margin: 0;
-  font-size: 14px;
-  color: var(--ink-muted);
 }

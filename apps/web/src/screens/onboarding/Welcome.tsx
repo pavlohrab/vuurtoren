@@ -1,12 +1,11 @@
 /**
- * First-run onboarding: language → "Do you use Anki?" → (on a phone) Connect your phone.
- * - No (the easy start, three steps): Vuurtoren holds the cards (native mode, saved at once with
- *   the default decks) → the starter words, from the most common one (no question) → ready: Today
- *   opens with a story at the learner's level.
+ * The first visit. Which steps a person sees, and in which order, is in order.ts:
+ * - No Anki: the level, the minutes a day, the most common words, ready.
  * - Yes, and move to Vuurtoren: connect Anki → confirm decks → where new words go → the decks are
- *   imported with their review history (native mode) → first text.
+ *   imported with their review history (native mode), then the same questions.
  * - Yes, and keep using Anki (connected mode): connect Anki → confirm decks → where new words
- *   go → (start fresh) placement check → first text.
+ *   go → (start fresh) placement check → the level → ready.
+ * - A device that joins the data of another one: none of the questions the other has answered.
  * On a phone, Connect your phone comes after "Do you use Anki?": new texts and translations
  * come from the server ("Not now" goes on without one).
  * Not skippable: the step and choices are kept in localStorage until the last step, so leaving
@@ -23,18 +22,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  type LanguageProfile,
-  PROFILE_LANGUAGES,
-  type ProfileSource,
-  defaultProfile,
-  profileMode,
-  rootDeck,
-} from "@app/core";
+import { type LanguageProfile, defaultProfile, profileMode, rootDeck } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
-import { Button, Spinner, Logo, TextCover } from "@app/ui";
-import { storyCoverUrl } from "../../services/storyCovers.js";
-import { plural, savedBefore } from "../../format.js";
+import { Button, LogoMark, Spinner } from "@app/ui";
+import { savedBefore } from "../../format.js";
 import { ChevronLeft } from "lucide-react";
 import { useServices } from "../../services/context.js";
 import type { AnkiStatus } from "../../services/types.js";
@@ -48,62 +39,38 @@ import { RecordingsPack } from "../settings/RecordingsPack.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
 import { packPlace } from "../../dictionary/device.js";
-import {
-  type StoryLevel,
-  firstStoryFor,
-  START_LEVEL_KEY,
-  readStartLevel,
-  storyToStart,
-  writeStartLevel,
-} from "../../services/stories.js";
+import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
 import { startTour } from "../../shell/Tour.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { DeckChecklist, DestinationFields, LanguageChoice, deckRows } from "./deckParts.js";
-import { ONBOARDING_DRAFT } from "./unfinished.js";
 import "./onboarding.css";
-import { readLocalJSON, writeLocal, writeLocalJSON } from "../../storage/local.js";
-import { runAnkiSync } from "../../shell/ankiSync.js";
-import { useAddTextOffered } from "../../platform/canAddTexts.js";
+import { type Draft, type StepProps, readDraft, writeDraft } from "./unfinished.js";
 import {
-  type LevelEstimate,
-  LevelCheck,
-  LevelResult,
-  TryPractice,
-  estimateLevel,
-  levelWords,
-} from "./FirstSteps.js";
+  FIRST_STEP,
+  type StepId,
+  type VisitFacts,
+  nextStep,
+  stepBefore,
+  stepNumber,
+  visitSteps,
+} from "./order.js";
+import { type LevelEstimate, LevelResult, TryPractice } from "./FirstSteps.js";
+import { CommonWords } from "./steps/CommonWords.js";
+import { Join } from "./steps/Join.js";
+import { Level } from "./steps/Level.js";
+import { MinutesStep } from "./steps/MinutesStep.js";
+import { Ready } from "./steps/Ready.js";
+import { NotSaved } from "./steps/NotSaved.js";
+import { Uses } from "./steps/Uses.js";
+import { writeLocal } from "../../storage/local.js";
+import { runAnkiSync } from "../../shell/ankiSync.js";
 
-const STORAGE = ONBOARDING_DRAFT;
-
-type Step =
-  | "language"
-  | "uses"
-  | "server"
-  | "choice"
-  | "anki"
-  | "decks"
-  | "apkg"
-  | "destinations"
-  | "moving"
-  | "placement"
-  | "starter"
-  | "convert"
-  | "known"
-  | "practise"
-  | "level"
-  | "ready"
-  | "first";
-/** The language step is shown only when there is more than one language to choose. */
-const PICK_LANGUAGE = PROFILE_LANGUAGES.filter((l) => l.enabled).length > 1;
-
-/**
- * The stepper shows three fixed parts, whatever the answers add or skip inside them, so it
- * never changes length mid-flow.
- */
+/** The parts of the first visit, for screen readers. */
 const PARTS = ["Getting started", "Your words", "Start reading"] as const;
-const PART: Record<Step, number> = {
+const PART: Record<StepId, number> = {
   language: 0,
   uses: 0,
+  join: 0,
   server: 0,
   choice: 0,
   anki: 0,
@@ -112,81 +79,21 @@ const PART: Record<Step, number> = {
   destinations: 1,
   moving: 1,
   placement: 1,
-  // The 500 words' screen is the last one (Start reading is on it).
-  starter: 2,
-  // An Anki user: convert the Anki words, then what the reviews say you know (no 20 words).
-  convert: 2,
-  known: 2,
-  // Then a few practice questions, Check your level and what it means.
+  convert: 1,
+  known: 1,
+  level: 1,
+  minutes: 1,
+  starter: 1,
+  phone: 2,
   practise: 2,
-  level: 2,
   ready: 2,
-  first: 2,
 };
-
-/** Every step in the order the welcome can show them (each flow shows some of them). */
-const ORDER: Step[] = [
-  "language",
-  "uses",
-  "server",
-  "choice",
-  "anki",
-  "decks",
-  "apkg",
-  "destinations",
-  "moving",
-  "placement",
-  "starter",
-  "convert",
-  "known",
-  "practise",
-  "level",
-  "ready",
-  "first",
-];
-
-interface Draft {
-  step: Step;
-  lang: string;
-  sources: ProfileSource[];
-  /** Suggested decks were pre-ticked once (later visits keep the learner's choice). */
-  decksInit: boolean;
-  /** Continue without Anki or no decks: start fresh. */
-  noAnki: boolean;
-  /** The answer to "Do you use Anki?" (null: not answered yet). */
-  usesAnki: boolean | null;
-  /** Import the Anki decks and review in Vuurtoren (else keep using Anki). */
-  move: boolean;
-  profile: LanguageProfile;
-}
-
-const fresh = (): Draft => ({
-  step: PICK_LANGUAGE ? "language" : "uses",
-  lang: "nl",
-  sources: [],
-  decksInit: false,
-  noAnki: false,
-  usesAnki: null,
-  move: true,
-  profile: defaultProfile("nl"),
-});
-
-function readDraft(): Draft {
-  const saved = readLocalJSON(STORAGE) as Partial<Draft> | undefined;
-  if (!saved || typeof saved !== "object") {
-    // Starting over: the level an earlier run found no longer applies.
-    writeLocal(START_LEVEL_KEY, null);
-    return fresh();
-  }
-  const d = { ...fresh(), ...saved };
-  return d.step === "language" && !PICK_LANGUAGE ? { ...d, step: "uses" } : d;
-}
-function writeDraft(d: Draft | null): void {
-  writeLocalJSON(STORAGE, d);
-}
+/** The steps in files of their own. The others are a form with one button at its end. */
+const OWN: readonly StepId[] = ["uses", "join", "level", "minutes", "starter", "ready"];
+/** What a device that joined has answered elsewhere. */
+const ANSWERED: readonly StepId[] = ["level", "minutes", "starter"];
 
 export function Welcome() {
-  const canAdd = useAddTextOffered();
   const services = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -201,7 +108,6 @@ export function Welcome() {
   useEffect(() => heading.current?.focus(), [draft.step]);
 
   const startFresh = draft.sources.length === 0;
-  // A phone without sync yet: its server brings new texts and translations (after the Anki question).
   const sync = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
   const [phone] = useState(() => currentDevice().kind === "android");
   // AnkiConnect needs Anki on a computer: a phone brings Anki decks in as a file instead, so
@@ -213,62 +119,57 @@ export function Welcome() {
   // Bring them in, but no Dutch deck is ticked (or none exists): nothing to move.
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
-  const askServer = phone && (draft.step === "server" || (!!sync.data && !sync.data.place));
-  // A phone that joined a computer with words in Anki takes them from there, and Anki brings the
-  // new ones, so no starter words are added. A deck file
-  // imported here would say that they live in Vuurtoren, on every device, so none is offered.
+  const place = sync.data?.place ?? null;
+  // This device joined data of another one. One that began the sync itself is alone there.
+  const joinedData =
+    !!place && !(!!sync.data?.last && sync.data.devices.length === 1 && sync.data.devices[0]!.self);
   const account = useQuery({
     queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
     queryFn: () => services.languageProfile(),
-    enabled: phone && !!sync.data?.place,
+    enabled: joinedData,
   });
-  const joinedAnki = phone && !!account.data && profileMode(account.data) === "connected";
-  // Until the first sync has brought the account's profile, where the words live isn't known.
-  const noDeckFile = joinedAnki || (phone && !!sync.data?.place && !sync.data.last);
-  const start: Step[] = [
-    ...(PICK_LANGUAGE ? (["language", "uses"] as const) : (["uses"] as const)),
-    ...(askServer ? (["server"] as const) : []),
-  ];
-  // No Anki: the default decks are fine to start with (Settings changes them), so no deck step.
-  // With the 500 words, their screen is the last one: Start reading sits on it.
-  const steps: Step[] = phoneAnki
-    ? [...start, ...(noDeckFile ? [] : (["apkg"] as const)), "starter", "convert", "known"]
-    : native
-      ? [...start, "starter"]
-      : draft.usesAnki === null
-        ? [...start, "first"]
-        : [
-            ...start,
-            "choice",
-            "anki",
-            "decks",
-            "destinations",
-            ...(moving
-              ? (["moving", "convert", "known"] as const)
-              : startFresh
-                ? (["placement", "first"] as const)
-                : (["first"] as const)),
-          ];
-  const at = Math.max(0, steps.indexOf(draft.step));
-  // "Step N of M" counts only the steps the answers so far show. Before the Anki answer the
-  // shortest flow is assumed; a later screen the flow doesn't list counts as its last step.
-  const counted: Step[] = draft.usesAnki === null ? [...start, "starter"] : steps;
-  const stepNo = Math.min(
-    counted.length,
-    Math.max(1, counted.filter((s) => ORDER.indexOf(s) <= ORDER.indexOf(draft.step)).length),
-  );
-  const go = (step: Step) => setDraft({ step });
-  // Relative to the overall order, so a step the current flow does not show (after an answer
-  // changed the flow) still goes on forward, never back to the start.
-  const rank = ORDER.indexOf(draft.step);
-  const next = () => go(steps.find((s) => ORDER.indexOf(s) > rank) ?? "first");
-  const back = () => go(steps.findLast((s) => ORDER.indexOf(s) < rank) ?? steps[0]!);
-  // Left at the deck file and joined meanwhile.
-  if (noDeckFile && draft.step === "apkg") setDraft({ step: "starter" });
+  const wordsInAnki = joinedData && !!account.data && profileMode(account.data) === "connected";
+  const facts: VisitFacts = {
+    phone,
+    joined: joinedData ? (wordsInAnki ? "anki" : "native") : null,
+    // Until the first sync has brought the account's profile, where the words live isn't known.
+    hasProfile: joinedData && !!sync.data?.last && !!account.data,
+    anki: draft.usesAnki === true,
+    keepsAnki: !draft.move,
+    freshDecks: startFresh,
+    asksServer: phone && (draft.step === "server" || (!!sync.data && !place)),
+    // Joined, or began the sync itself: past the way in either way.
+    otherDevice: draft.otherDevice === true && !place,
+    converts: draft.converts === true,
+    reviewsKnown: draft.reviewsKnown === true,
+  };
+  const steps = visitSteps(facts);
+  const { at: stepNo, of: stepCount } = stepNumber(draft.step, facts);
+  const go = (step: StepId) => setDraft({ step });
+  // From the facts of now, also when an answer or the joining just changed them.
+  const next = () => go(nextStep(draft.step, facts));
+  const back = () => go(stepBefore(draft.step, facts));
+  // Left at a step that joining has answered meanwhile.
+  if (
+    joinedData &&
+    (ANSWERED.includes(draft.step) ||
+      (draft.step === "apkg" && !account.isPending && !steps.includes("apkg")))
+  )
+    setDraft({ step: nextStep(draft.step, facts) });
 
   const [server, setServer] = useState<"none" | "paired" | "on">("none");
   const onServerState = useCallback((s: "none" | "paired" | "on") => setServer(s), []);
   const finish = () => writeDraft(null);
+  // The deck file is in, or not: what it brought says which pages follow.
+  const [leaving, setLeaving] = useState(false);
+  const leaveDeckFile = async () => {
+    setLeaving(true);
+    try {
+      await afterAnkiImport();
+    } finally {
+      setLeaving(false);
+    }
+  };
 
   // ---- Anki
   const status = useQuery({
@@ -353,7 +254,7 @@ export function Welcome() {
   const bands = useQuery({
     queryKey: ["onboarding", "placement"],
     queryFn: () => services.placementWords(),
-    enabled: ["placement", "practise", "level"].includes(draft.step),
+    enabled: ["placement", "practise"].includes(draft.step),
   });
   const [known, setKnown] = useState<Set<string>>(new Set());
   const placement = useMutation({
@@ -364,26 +265,24 @@ export function Welcome() {
     },
   });
 
-  // ---- Native: the most common words, all levels, new cards from the first 500 (no level
-  // question: Check your level in Words marks what you know)
+  // ---- Native: the most common words, all levels, new cards from the level that was chosen
+  const syncFirst = () =>
+    Promise.race([
+      services.syncNow().catch(() => undefined),
+      new Promise((done) => setTimeout(done, 15_000)),
+    ]);
   const [added, setAdded] = useState<{ done: number; total: number } | null>(null);
   const starter = useMutation({
     mutationFn: async () => {
       // With sync set up (a phone joining a computer), bring the other devices' words in first:
       // the starter words they already have are then skipped, not added a second time.
       // At most 15 s: offline or slow, the words are added and compaction drops repeats later.
-      if (sync.data?.place)
-        await Promise.race([
-          services.syncNow().catch(() => {}),
-          new Promise((done) => setTimeout(done, 15_000)),
-        ]);
+      if (place) await syncFirst();
       const profile = await services.languageProfile();
-      // Words in Anki: cards made here would be sent there and never shown.
-      if (phone && profile && profileMode(profile) === "connected") return null;
       return services.addStarterLevels(
         {
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
-          // A synced profile keeps its first new level (S67).
+          // The level's own, or what the reviews from Anki say.
           from: profile?.starterFrom ?? 1,
         },
         (done, total) => setAdded({ done, total }),
@@ -393,28 +292,44 @@ export function Welcome() {
       for (const k of ["learner", "review", "words", "home"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
-      // Then the first story: a learner who came to read reads first. A lesson and Check your level
-      // are offered there, optional. An Anki user's reviews say what they know.
-      if (phoneAnki) await afterAnkiImport();
-      else go("first");
+      setDraft({ words: true, step: nextStep("starter", facts) });
+    },
+  });
+  // ---- A phone that joined: what the computer has done meanwhile comes in first.
+  const leavePhone = useMutation({
+    mutationFn: syncFirst,
+    onSettled: async () => {
+      for (const k of ["learner", "review", "words", "home"]) {
+        await qc.invalidateQueries({ queryKey: [k] });
+      }
+      go("ready");
     },
   });
 
+  const levels = useLevelProgress(draft.step === "known");
   // ---- An Anki user: convert the words, then what the reviews say they know.
   const conversion = useAnkiConversion(draft.step === "convert");
   const { run: convert, progress: converting } = useConvert(false);
-  // Nothing to convert: straight on to what you know.
+  // Nothing to convert, or no reviews: those pages are left out.
   const afterAnkiImport = async () => {
-    const c = await qc
-      .fetchQuery({ queryKey: ["anki-conversion"], queryFn: () => services.ankiConversion() })
-      .catch(() => null);
-    go(c?.words ? "convert" : "known");
+    const [c, l] = await Promise.all([
+      qc
+        .fetchQuery({ queryKey: ["anki-conversion"], queryFn: () => services.ankiConversion() })
+        .catch(() => null),
+      levels.refetch().then((r) => r.data),
+    ]);
+    const found = { converts: !!c?.words, reviewsKnown: !!l && knownWords(l) >= SAYS_A_LEVEL };
+    setDraft({ ...found, step: nextStep(draft.step, { ...facts, ...found }) });
   };
-  const levels = useLevelProgress(draft.step === "known");
+  const leaveConvert = (done: boolean) => {
+    const seen = { ...facts, reviewsKnown: true };
+    // Done: Back does not lead to a page with nothing left to convert.
+    setDraft({ reviewsKnown: true, converts: !done, step: nextStep("convert", seen) });
+  };
   const fromReviews = useMemo((): LevelEstimate | null => {
     if (!levels.data) return null;
-    const known = levels.data.reduce((n, p) => n + p.known, 0);
-    if (known < 50) return null;
+    const known = knownWords(levels.data);
+    if (known < SAYS_A_LEVEL) return null;
     return {
       words: Math.round(known / 100) * 100,
       band: starterBand(Math.max(1, Math.ceil(known / STARTER_LEVEL_SIZE))),
@@ -425,59 +340,31 @@ export function Welcome() {
     if (fromReviews) writeStartLevel(fromReviews.band as StoryLevel);
   }, [fromReviews]);
 
-  // ---- Ready: the story at the learner's level opens in the reader (Today when there is none).
-  const startLevel = readStartLevel();
-  const story = useQuery({
-    queryKey: ["onboarding", "story", startLevel],
-    queryFn: async () => {
-      const shelf = await services.storyShelf();
-      // The card shows the story Start reading opens: the found level's first.
-      const slug = startLevel && startLevel !== "A1" ? firstStoryFor(startLevel, shelf) : null;
-      return shelf.find((c) => c.slug === slug) ?? storyToStart(shelf);
-    },
-    enabled: ["first", "starter", "level", "ready", "convert", "known"].includes(draft.step),
-  });
-  const startReading = useMutation({
+  // ---- Ready
+  const openToday = useMutation({
     mutationFn: async () => {
-      // A quick tap can come before the shelf has loaded: wait for it, don't open Today instead.
-      // The level the check found: its first story; else the one at the learner's level.
-      const shelf = await services.storyShelf();
-      const found = readStartLevel();
-      const slug =
-        (found && found !== "A1" ? firstStoryFor(found, shelf) : null) ??
-        story.data?.slug ??
-        storyToStart(shelf)?.slug;
-      return slug ? services.openStory(slug) : null;
-    },
-    onSettled: async (textId) => {
-      finish();
-      // A short walkthrough of the app follows, once.
-      startTour();
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["stories"] }),
-        qc.invalidateQueries({ queryKey: ["texts"] }),
-      ]);
-      if (textId) void navigate({ to: "/read/$textId", params: { textId } });
-      else void navigate({ to: "/" });
+      // Joined, and the first sync has not finished: the app needs a profile to open. The joined
+      // data's own takes its place when it comes.
+      if (joinedData && !(await services.languageProfile())) {
+        await services.saveLanguageProfile(defaultProfile(draft.lang));
+        await qc.invalidateQueries({ queryKey: ["languageProfile"] });
+      }
     },
   });
-
-  // ---- The end: Check your level marks what you know, then the story opens.
-  const checkWords = useMemo(() => (bands.data ? levelWords(bands.data) : []), [bands.data]);
-  const [estimate, setEstimate] = useState<LevelEstimate | null>(null);
-  const [marking, setMarking] = useState<Promise<unknown> | null>(null);
-  const finishLevel = async () => {
-    await marking?.catch(() => undefined);
-    startReading.mutate();
-  };
+  const leave = (to: "/" | "/import") =>
+    openToday.mutate(undefined, {
+      onSuccess: () => {
+        finish();
+        // A short walkthrough of the app follows, once, but not over Add text.
+        if (to === "/") startTour();
+        void navigate({ to });
+      },
+    });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (draft.step === "uses") {
-      if (draft.usesAnki === true && !phone) next();
-      // No Anki (or a phone, where Anki decks come as a file): save the profile now
-      // (Vuurtoren's cards, default decks) and go on.
-      else if (draft.usesAnki !== null) save.mutate({});
+    if (draft.step === "apkg") {
+      if (!leaving) void leaveDeckFile();
     } else if (draft.step === "decks" && bringNoDecks) {
       // Nothing to bring in: Vuurtoren's own cards, with the same steps as no Anki.
       setDraft({ usesAnki: false, sources: [], noAnki: false });
@@ -487,37 +374,46 @@ export function Welcome() {
       if (move.isSuccess) void afterAnkiImport();
       else if (!move.isPending) move.mutate();
     } else if (draft.step === "placement") placement.mutate();
-    else if (draft.step === "starter") starter.mutate();
-    else if (draft.step === "ready" || draft.step === "known") void finishLevel();
-    else if (!["first", "practise", "level", "convert"].includes(draft.step)) next();
+    else if (draft.step === "phone") leavePhone.mutate();
+    else if (!["practise", "convert"].includes(draft.step)) next();
+  };
+  const answerAnki = (usesAnki: boolean) => {
+    if (usesAnki && !phone) return setDraft({ usesAnki, otherDevice: false, step: "choice" });
+    // Vuurtoren's cards, saved now with the default decks. A phone brings its Anki decks in as a
+    // file, so its cards are Vuurtoren's too.
+    setDraft({ usesAnki, otherDevice: false, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
+    save.mutate({ native: true });
   };
 
   // The round back button, and the system Back while it is shown (from the first step Back
   // moves the app to the background).
-  const showBack =
-    draft.step === "server" || draft.step === "ready" || (at > 0 && draft.step !== "first");
+  const busy = starter.isPending || leavePhone.isPending;
+  const showBack = draft.step !== FIRST_STEP;
   const stepBack = () => {
-    if (starter.isPending) return;
-    // The level result goes back to the story: a wrong tap can be fixed there.
-    if (draft.step === "ready") {
-      setEstimate(null);
+    if (busy) return;
+    if (draft.step === "level" && draft.check) {
+      // From the 20 words, or from what they said, to the question: a wrong tap can be fixed.
       writeLocal(START_LEVEL_KEY, null);
-      go("first");
-    } else back();
+      setDraft({ check: undefined, estimate: undefined, level: undefined });
+    } else if (draft.step === "practise") go("ready");
+    else if (draft.step === "join") setDraft({ otherDevice: false, step: "uses" });
+    else back();
   };
   useBackClose(showBack, stepBack);
 
   const errorOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Try again.");
   const root = rootDeck(draft.lang);
+  const step: StepProps = { draft, set: setDraft, next, back: stepBack };
 
   return (
-    <div className="ob-shell">
-      <main className="ob-card">
+    <div className="ob-shell" data-look="0.5">
+      <main className="ob-card" data-step={draft.step}>
         <div className="ob-brand">
-          <Logo size={28} />
+          <LogoMark size={28} />
+          Vuurtoren
           <span className="beta-tag">Beta</span>
         </div>
-        {/* A round back button, "Step 2 of 3" and one bar (the list is for screen readers). */}
+        {/* A round Back and one bar; the words are for screen readers, which hear each new step. */}
         <div className="ob-top">
           {showBack ? (
             <button
@@ -525,17 +421,17 @@ export function Welcome() {
               className="ob-back"
               aria-label="Back"
               onClick={stepBack}
-              disabled={starter.isPending}
+              disabled={busy}
             >
               <ChevronLeft size={18} aria-hidden />
             </button>
           ) : null}
-          <div className="ob-progress" aria-hidden>
-            <span>
-              Step {stepNo} of {counted.length}
+          <div className="ob-progress">
+            <span className="k-sr" aria-live="polite">
+              Step {stepNo} of {stepCount}
             </span>
-            <i>
-              <b style={{ "--p": stepNo / counted.length } as CSSProperties} />
+            <i aria-hidden>
+              <b style={{ "--p": stepNo / stepCount } as CSSProperties} />
             </i>
           </div>
         </div>
@@ -552,7 +448,44 @@ export function Welcome() {
             </li>
           ))}
         </ol>
-        {draft.step === "server" ? (
+        {OWN.includes(draft.step) ? (
+          <section className="ob-step" key={draft.step}>
+            {draft.step === "uses" ? (
+              <>
+                <Uses
+                  busy={save.isPending}
+                  onAnswer={answerAnki}
+                  onOtherDevice={() => setDraft({ otherDevice: true, step: "join" })}
+                />
+                <NotSaved error={save.error} />
+              </>
+            ) : draft.step === "join" ? (
+              <Join {...step} joined={!!place} />
+            ) : draft.step === "level" ? (
+              <Level {...step} canCheck={!(draft.usesAnki && !phone)} />
+            ) : draft.step === "minutes" ? (
+              <MinutesStep {...step} />
+            ) : draft.step === "starter" ? (
+              <CommonWords
+                {...step}
+                adding={starter.isPending}
+                progress={added}
+                error={starter.error}
+                onAdd={() => starter.mutate()}
+              />
+            ) : (
+              <Ready
+                today={joinedData ? null : draft.words ? "lesson" : "story"}
+                asksRecordings={phone && !joinedData}
+                busy={openToday.isPending}
+                error={openToday.error}
+                onToday={() => leave("/")}
+                onAddText={() => leave("/import")}
+                onPractice={() => go("practise")}
+              />
+            )}
+          </section>
+        ) : draft.step === "server" ? (
           <section aria-labelledby="ob-server-h">
             <h1 id="ob-server-h" ref={heading} tabIndex={-1}>
               Connect your phone
@@ -577,43 +510,6 @@ export function Welcome() {
                   A few questions first. You can change everything later in Settings.
                 </p>
                 <LanguageChoice value={draft.lang} onChange={(lang) => setDraft({ lang })} />
-              </>
-            ) : null}
-
-            {draft.step === "uses" ? (
-              <>
-                {/* One question, nothing to explain: Anki users know Anki, others don't need it. */}
-                <h1 ref={heading} tabIndex={-1}>
-                  Do you use Anki?
-                </h1>
-                <p className="ob-lede">
-                  Vuurtoren helps you read Dutch and keep the words you meet.
-                </p>
-                {/* The answer is the button: Yes or No, low on the screen. */}
-                <div className="ob-answers">
-                  <Button
-                    disabled={save.isPending}
-                    onClick={() => {
-                      if (phone) {
-                        // A phone brings Anki decks in as a file: its cards are Vuurtoren's.
-                        setDraft({ usesAnki: true });
-                        save.mutate({ native: true });
-                      } else setDraft({ usesAnki: true, step: "choice" });
-                    }}
-                  >
-                    Yes
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={save.isPending}
-                    onClick={() => {
-                      setDraft({ usesAnki: false, sources: [], noAnki: false });
-                      save.mutate({ native: true });
-                    }}
-                  >
-                    No
-                  </Button>
-                </div>
               </>
             ) : null}
 
@@ -823,42 +719,17 @@ export function Welcome() {
               </>
             ) : null}
 
-            {draft.step === "starter" ? (
+            {draft.step === "phone" ? (
               <>
-                {joinedAnki ? (
-                  // No words are added: only the dictionary and the recordings are offered.
-                  <h1 ref={heading} tabIndex={-1} className="k-sr">
-                    Dictionary {packPlace()}
-                  </h1>
-                ) : (
-                  <>
-                    <h1 ref={heading} tabIndex={-1}>
-                      You start with the 500 most common words
-                    </h1>
-                    <p className="ob-lede">They come to Words as cards, 10 new ones a day.</p>
-                  </>
-                )}
-                {starter.isPending && !joinedAnki ? (
-                  <p role="status">
-                    <Spinner label="Adding words" />{" "}
-                    {added
-                      ? `Adding words… ${added.done.toLocaleString("en")} of ${added.total.toLocaleString("en")}`
-                      : "Adding the words…"}
-                  </p>
-                ) : null}
-                {starter.isError ? (
-                  <p role="alert" className="error-text">
-                    Could not add the words. {errorOf(starter.error)}
-                  </p>
-                ) : null}
-                {/* A phone: the dictionary comes down now, and one yes or no for the recordings. */}
+                {/* No words are added: only the dictionary and the recordings are offered. */}
+                <h1 ref={heading} tabIndex={-1} className="k-sr">
+                  Dictionary {packPlace()}
+                </h1>
                 <DictionaryPack autoStart onlyProblems />
+                {/* Nothing else may be left here: Not now goes on. */}
                 <RecordingsPack
                   ask
-                  // Beside words in Anki nothing else may be left here: Not now goes on.
-                  onNotNow={
-                    joinedAnki ? () => void (starter.isPending || starter.mutate()) : undefined
-                  }
+                  onNotNow={() => void (leavePhone.isPending || leavePhone.mutate())}
                 />
               </>
             ) : null}
@@ -885,7 +756,9 @@ export function Welcome() {
                       <Button
                         variant="primary"
                         disabled={convert.isPending}
-                        onClick={() => convert.mutate(undefined, { onSuccess: () => go("known") })}
+                        onClick={() =>
+                          convert.mutate(undefined, { onSuccess: () => leaveConvert(true) })
+                        }
                       >
                         {convert.isPending ? <Spinner label="Converting" /> : null}
                         {convert.isPending && converting ? converting : "Yes, convert them"}
@@ -894,7 +767,7 @@ export function Welcome() {
                         type="button"
                         className="ob-skip"
                         disabled={convert.isPending}
-                        onClick={() => go("known")}
+                        onClick={() => leaveConvert(false)}
                       >
                         Keep my Anki cards
                       </button>
@@ -939,159 +812,10 @@ export function Welcome() {
                 </h1>
                 <p className="ob-lede">Three questions with your first words.</p>
                 {bands.data ? (
-                  <TryPractice bands={bands.data} onDone={() => go("first")} />
+                  <TryPractice bands={bands.data} onDone={() => go("ready")} />
                 ) : (
                   <Spinner label="Loading words" />
                 )}
-                {/* Optional: finished or not, back to the story, where Check your level is. */}
-                <button type="button" className="ob-skip" onClick={() => go("first")}>
-                  Back to your story
-                </button>
-              </>
-            ) : null}
-
-            {draft.step === "level" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Check your level
-                </h1>
-                <p className="ob-lede">We'll show you up to 20 words and suggest where to start.</p>
-                {checkWords.length ? (
-                  <LevelCheck
-                    words={checkWords}
-                    onDone={(knownWords) => {
-                      const found = estimateLevel(checkWords, knownWords);
-                      setEstimate(found);
-                      writeStartLevel(found.band as StoryLevel);
-                      // Marked like I know it in Words: those cards leave the review.
-                      setMarking(
-                        Promise.all(
-                          // One word that can't be found (not in the dictionary) is skipped.
-                          knownWords.map(async (w) => {
-                            try {
-                              await services.markKnown(await services.inspectWord(w.key));
-                            } catch {
-                              // Not found (not in the dictionary): this word is skipped.
-                            }
-                          }),
-                        ).then(() =>
-                          Promise.all(
-                            ["learner", "review", "words", "home"].map((k) =>
-                              qc.invalidateQueries({ queryKey: [k] }),
-                            ),
-                          ),
-                        ),
-                      );
-                      go("ready");
-                    }}
-                  />
-                ) : (
-                  <Spinner label="Loading words" />
-                )}
-                {/* Optional: back to the story; Vuurtoren starts at A1 then. */}
-                <button
-                  type="button"
-                  className="ob-skip"
-                  onClick={() => {
-                    setEstimate(null);
-                    go("first");
-                  }}
-                >
-                  Back to your story
-                </button>
-              </>
-            ) : null}
-
-            {draft.step === "ready" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  {estimate
-                    ? `You know about ${estimate.words.toLocaleString("en")} words`
-                    : "You start at A1"}
-                </h1>
-                {estimate ? (
-                  <>
-                    <p className="ob-lede">That&rsquo;s around {estimate.band}. Vuurtoren will:</p>
-                    <LevelResult estimate={estimate} />
-                  </>
-                ) : null}
-              </>
-            ) : null}
-
-            {draft.step === "first" ? (
-              <>
-                <h1 ref={heading} tabIndex={-1}>
-                  Your first story is ready
-                </h1>
-                {/* The story as a card, so the next step is plain. */}
-                {story.data ? (
-                  <div className="ob-story">
-                    <span className="ob-story-cover" aria-hidden>
-                      <TextCover
-                        title={story.data.title}
-                        kind="paste"
-                        showLabel={false}
-                        size="sm"
-                        imageUrl={storyCoverUrl(story.data.slug) ?? null}
-                      />
-                    </span>
-                    <div className="ob-story-main">
-                      <cite className="ob-story-title" lang="nl">
-                        {story.data.title}
-                      </cite>
-                      <span className="ob-story-meta">
-                        about {story.data.level} ·{" "}
-                        {plural(Math.max(1, Math.round(story.data.words / 100)), "minute")}
-                      </span>
-                      <span className="ob-story-meta">
-                        Tap a word you don&rsquo;t know to see what it means.
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="ob-lede">A short story at your level is waiting on Today.</p>
-                )}
-                {/* Then one yes or no for the recordings (230 MB): never a big download unasked. */}
-                <RecordingsPack ask />
-                <div className="ob-first-actions">
-                  <Button
-                    variant="primary"
-                    disabled={story.isPending || startReading.isPending}
-                    onClick={() => startReading.mutate()}
-                  >
-                    {startReading.isPending ? <Spinner label="Opening the story" /> : null}
-                    Start reading
-                  </Button>
-                  {canAdd ? (
-                    <button
-                      type="button"
-                      className="ob-skip"
-                      onClick={() => {
-                        finish();
-                        void navigate({ to: "/import" });
-                      }}
-                    >
-                      Add my own text
-                    </button>
-                  ) : null}
-                </div>
-                {/* Optional, both back here, where the story waits for Start reading. */}
-                <div className="ob-optional">
-                  <span className="k-overline">Optional</span>
-                  <div className="ob-optional-links">
-                    {/* Here, then back to the story: the lesson leads to the level
-                        check, and that to Start reading. */}
-                    <button type="button" className="ob-skip" onClick={() => go("practise")}>
-                      Try a lesson
-                    </button>
-                    {/* Words you already know set the level already. */}
-                    {steps.includes("placement") ? null : (
-                      <button type="button" className="ob-skip" onClick={() => go("level")}>
-                        Check your level
-                      </button>
-                    )}
-                  </div>
-                </div>
               </>
             ) : null}
 
@@ -1113,10 +837,7 @@ export function Welcome() {
                   Continue without Anki
                 </Button>
               ) : null}
-              {draft.step !== "first" &&
-              draft.step !== "uses" &&
-              draft.step !== "practise" &&
-              draft.step !== "level" &&
+              {draft.step !== "practise" &&
               draft.step !== "convert" &&
               !(draft.step === "anki" && !connected) ? (
                 <Button
@@ -1125,8 +846,8 @@ export function Welcome() {
                   disabled={
                     save.isPending ||
                     placement.isPending ||
-                    starter.isPending ||
-                    startReading.isPending ||
+                    leavePhone.isPending ||
+                    leaving ||
                     move.isPending ||
                     (draft.step === "decks" &&
                       connected &&
@@ -1148,11 +869,9 @@ export function Welcome() {
                           : "Import"
                       : draft.step === "placement"
                         ? `Continue${known.size ? ` with ${known.size} known` : ""}`
-                        : draft.step === "starter"
+                        : draft.step === "phone"
                           ? "Next"
-                          : draft.step === "ready" || draft.step === "known"
-                            ? "Start reading"
-                            : "Continue"}
+                          : "Continue"}
                 </Button>
               ) : null}
             </div>
@@ -1162,6 +881,11 @@ export function Welcome() {
     </div>
   );
 }
+
+/** Fewer known words than this say no level. */
+const SAYS_A_LEVEL = 50;
+const knownWords = (levels: readonly { known: number }[]) =>
+  levels.reduce((n, p) => n + p.known, 0);
 
 /** One radio choice with a title and a line under it. */
 function Choice({
