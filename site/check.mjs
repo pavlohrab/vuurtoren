@@ -1,7 +1,7 @@
 // Check the website at phone and computer widths: nothing wider than the screen, no text cut
 // off inside a box, no text squeezed into a column too narrow to read.
 //   node site/check.mjs            (uses the repository's Playwright)
-// The pages that build-pages.mjs makes, drafts too, are also checked for links, ids, files from
+// The pages that build-pages.mjs and build-docs.mjs make, drafts too, are also checked for links, ids, files from
 // another address and their size, and once more without JavaScript.
 // Exits with 1 and lists the problems when there are any.
 import { existsSync, readFileSync } from "node:fs";
@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { buildDocs } from "./build-docs.mjs";
 import { buildSite } from "./build-pages.mjs";
 import { checkPages } from "./src/check-pages.mjs";
 import { PAGES } from "./src/pages.mjs";
@@ -17,7 +18,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(here, "..", "apps", "web", "package.json"));
 const { chromium } = require("@playwright/test");
 
-const ready = new Set(PAGES.filter((p) => !p.draft).map((p) => p.file));
+const docs = buildDocs();
+const docsPages = [...docs.keys()].filter((f) => f.endsWith(".html")).map((file) => ({ file }));
+const ready = new Set([...PAGES.filter((p) => !p.draft), ...docsPages].map((p) => p.file));
 // The pages from before the build. A page leaves this list by itself when its new version is ready.
 const pages = [
   "index.html",
@@ -107,11 +110,12 @@ for (const width of widths) {
 
 // The built pages come from the build itself and the files beside them, at an address that exists
 // only in this check. A request to any other address is a problem.
-const built = buildSite({ drafts: true });
+const built = new Map([...buildSite({ drafts: true }), ...docs]);
 const drafts = new Set(PAGES.filter((p) => p.draft).map((p) => p.file));
 const onDisk = (path) => existsSync(join(here, path));
 const unfinished = [];
-for (const problem of checkPages(built, onDisk)) {
+const texts = new Map([...built].filter(([, body]) => typeof body === "string"));
+for (const problem of checkPages(texts, (path) => built.has(path) || onDisk(path))) {
   // A draft has links to its parts that aren't there yet.
   const later = problem.endsWith("finds no such id") && drafts.has(problem.split(":")[0]);
   (later ? unfinished : problems).push(problem);
@@ -119,15 +123,16 @@ for (const problem of checkPages(built, onDisk)) {
 
 // Cut off on purpose: the text for screen readers, the link that shows with the focus, the name that
 // gives way below 340 px, the drawing behind the first screen, the pictures of the app, and the grammar
-// notes of a phone, which a wide screen keeps for screen readers.
+// notes of a phone, which a wide screen keeps for screen readers. In the docs the word Search beside its icon
+// is for screen readers below 360 px.
 const CLIPPED =
-  ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-cut, .v-ph-hero, .v-gn--m";
+  ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-cut, .v-ph-hero, .v-gn--m, .v-df--s > summary span";
 const HOST = "http://site.test/";
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml" };
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
 views.push({ width: 320, scripts: false }, { width: 1440, scripts: false });
 const sizes = [];
-for (const { file, maxKB = 500 } of PAGES)
+for (const { file, maxKB = 500 } of [...PAGES, ...docsPages])
   for (const { width, scripts } of views) {
     const say = (problem) =>
       problems.push(`${file} @ ${width}px${scripts ? "" : " without JavaScript"}: ${problem}`);

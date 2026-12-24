@@ -5,6 +5,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sample } from "./docs-template/template.mjs";
 import { namesIn, prune } from "./src/css.mjs";
 import { check as checkFacts } from "./src/facts.mjs";
 import { ANCHORS, fileOf, PAGES } from "./src/pages.mjs";
@@ -18,6 +19,10 @@ const PRELOAD = ["inter-latin", "bricolage-grotesque-latin"];
 // From this page to the root of the site. The 404 page stands at any address.
 const base = ({ key }) => (key === "404" ? "/" : key.startsWith("docs") ? "../" : "");
 const idsOf = (html) => new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+
+/** The ids of each finished page, by its key. */
+export const pageIds = () =>
+  new Map(PAGES.filter((p) => !p.draft).map((p) => [p.key, idsOf(p.html)]));
 
 /** Turns the links of the mock, all of them "#name", into links between files. built: the ids of each finished page. */
 export function resolveLinks(html, page, built) {
@@ -61,7 +66,7 @@ const pictures = (html) =>
 /** Every file that the build makes, by its path in the site. With drafts: also the pages that aren't ready. */
 export function buildSite({ drafts = false } = {}) {
   checkFacts(PAGES.map((p) => p.html).join(""));
-  const built = new Map(PAGES.filter((p) => !p.draft).map((p) => [p.key, idsOf(p.html)]));
+  const built = pageIds();
   const files = new Map();
   for (const page of PAGES) {
     if (page.draft && !drafts) continue;
@@ -75,9 +80,9 @@ export function buildSite({ drafts = false } = {}) {
     );
   }
   // Drafts count too, so that the sheet is the same with and without them.
-  const scripts = ["site.js", ...new Set(PAGES.flatMap((p) => p.scripts ?? []))];
+  const scripts = ["site.js", "docs.js", ...new Set(PAGES.flatMap((p) => p.scripts ?? []))];
   const names = namesIn(
-    PAGES.map((p) => p.html),
+    [...PAGES.map((p) => p.html), sample],
     scripts.map((f) => readFileSync(join(here, f), "utf8")),
   );
   files.set(
