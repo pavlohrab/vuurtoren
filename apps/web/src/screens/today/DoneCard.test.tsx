@@ -97,15 +97,14 @@ describe("the card of a finished day", () => {
       expect(moreDue).toHaveBeenCalledTimes(1);
     });
 
-    it("a voice that comes later: the day is read again once the button has its answer", async () => {
+    it("a voice that comes later: the day is read again at once, also while the button asks", async () => {
       const { due, today, moreDue, say } = await looking();
       await say([]);
       await say(["nl-NL"]);
-      expect(today).toHaveBeenCalledTimes(1);
-      expect(moreDue).toHaveBeenCalledTimes(1);
-      await due.give(null);
+      // The button's question has no answer yet.
       await waitFor(() => expect(today).toHaveBeenCalledTimes(2));
       expect(today).toHaveBeenLastCalledWith({ noVoice: false });
+      await due.give(null);
       await waitFor(() => expect(moreDue).toHaveBeenCalledTimes(2));
       expect(await link(NEW_10)).toBeVisible();
     });

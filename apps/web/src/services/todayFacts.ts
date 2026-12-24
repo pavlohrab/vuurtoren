@@ -99,7 +99,7 @@ export function createTodayFacts(
     const answered = [...days].flatMap(([day, d]) => (d.answers > 0 ? [day] : []));
     if (answered.length === 0) return false;
     // A day with a smaller size, or with a list smaller than a lesson, needed less.
-    const plans = await repo.todayPlans(lang, addDays(since, -1), answered);
+    const plans = await early.todayPlans(lang, addDays(since, -1), answered);
     return plans.some((plan) => {
       const items = plan.steps.reduce((n, s) => n + s.items.length, 0);
       const need = Math.min(lessonSizeOn(plan, settings), items || Infinity);
