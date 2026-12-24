@@ -114,6 +114,7 @@ describe.each([
           ...(native ? { native } : {}),
         },
       }),
+      wordRungs: async () => (await base.wordRungs()).filter((r) => r.key !== NEW.lemma),
       addToAnki,
       addConversationWord,
       startConversation: async (input) => {
@@ -146,6 +147,7 @@ describe.each([
     expect(entry).toMatchObject({ glosses: ["snug"], sentence: "Het is hier knus." });
     // Talk's deck, as the button under the bubble had it.
     expect(opts?.deck).toBeTruthy();
+    expect(opts?.from).toBe("converse");
     // It is added: "Add the new words" does not add it again.
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Add the new words" })).toBeNull(),

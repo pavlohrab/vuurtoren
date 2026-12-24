@@ -86,7 +86,12 @@ export function useWordActions(
   const deckChoice = useDeckChoice(source);
   // Talk's words go to Talk's deck: the add itself only tells a story from another text.
   const deck = source === "converse" ? deckChoice.deck : deckChoice.chosen;
-  const deckOpts = deck ? { deck } : undefined;
+  const deckOpts =
+    source === "converse"
+      ? { ...(deck ? { deck } : {}), from: source }
+      : deck
+        ? { deck }
+        : undefined;
 
   /** Undo shows in the lists before it is saved. Returns what a failure calls. */
   const takeBack = async (key: string) => {

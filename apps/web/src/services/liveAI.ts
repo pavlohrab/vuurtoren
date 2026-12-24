@@ -76,6 +76,7 @@ import { toConversationView } from "./conversationView.js";
 import type { ExamServices } from "./examTypes.js";
 import type { GenerateUnitResult, UnitGrammarTopic } from "./courseTypes.js";
 import type { Settings } from "./types.js";
+import { TALK_SOURCE } from "./profileTypes.js";
 
 export interface LiveAIDeps {
   repo: VuurtorenRepository;
@@ -884,7 +885,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
               sentence: at >= 0 ? highlightSentence(example, at, at + word.lemma.length) : example,
             }
           : {}),
-        source: "Vuurtoren conversation",
+        source: TALK_SOURCE,
       });
       deps.changed();
       return { deck };

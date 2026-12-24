@@ -65,7 +65,7 @@ import {
 import type { LearnerCache } from "./liveLearner.js";
 import type { LiveProfile } from "./liveProfile.js";
 import type { LiveTexts } from "./liveTexts.js";
-import type { AddOptions } from "./profileTypes.js";
+import { type AddOptions, TALK_SOURCE } from "./profileTypes.js";
 import { suggestionEntry } from "./suggestions.js";
 import { sentenceSpans } from "../sentence.js";
 import { newsRefOf } from "./news.js";
@@ -262,7 +262,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
       held: heldWords(repo),
       // Words from an AI story go to the profile's AI deck, other texts to the reading deck.
       context: {
-        source: v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const),
+        source:
+          opts?.from ?? (v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const)),
         ...(opts?.deck ? { deck: opts.deck } : {}),
       },
       word,
@@ -273,7 +274,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         ? { gloss: entry.meaning?.gloss ?? entry.glosses[0] }
         : {}),
       ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
-      ...(v ? { source: v.text.title } : {}),
+      ...(opts?.from ? { source: TALK_SOURCE } : v ? { source: v.text.title } : {}),
     };
   };
 

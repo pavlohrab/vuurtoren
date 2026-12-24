@@ -2,7 +2,7 @@
 import { defaultProfile, meaningKey } from "@app/core";
 import { type VuurtorenRepository, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveDictionary } from "./liveDictionary.js";
 import type { LiveTexts } from "./liveTexts.js";
 import { createLiveWords } from "./liveWords.js";
@@ -59,6 +59,24 @@ function entry(gloss: string, key = "bank", article = "de", pos = "NOUN"): Inspe
 
 const notesOf = async (repo: VuurtorenRepository, key = "bank") =>
   (await repo.word("nl", key))?.noteIds ?? [];
+
+it("a word from Talk's card keeps Talk's source and tag, also when it is marked known", async () => {
+  const { repo, services } = await setup();
+  const append = vi.spyOn(repo, "append");
+  const { noteId } = await services.addToAnki(entry("bench"), { from: "converse" });
+  await services.markKnown(entry("to bank", "bank", "", "VERB"), { from: "converse" });
+  const text = await services.addToAnki(entry("shoal", meaningKey("bank", "shoal")));
+  const notes = append.mock.calls
+    .flatMap(([e]) => e)
+    .flatMap((e) => (e.type === "NativeNotesAdded" ? e.notes : []));
+  for (const n of notes.filter((x) => x.id !== text.noteId)) {
+    expect(Object.values(n.fields)).toContain("Vuurtoren conversation");
+    expect(n.tags).toContain("vuurtoren::from::converse");
+  }
+  expect(notes.some((n) => n.id === noteId)).toBe(true);
+  const other = notes.find((n) => n.id === text.noteId)!;
+  expect(other.tags).toContain("vuurtoren::from::reading");
+});
 
 describe("a word added twice", () => {
   it("is one card when the two calls run side by side", async () => {
