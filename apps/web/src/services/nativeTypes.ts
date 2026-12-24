@@ -125,6 +125,8 @@ interface MoveToAnkiSummary {
   skipped: number;
   scheduled: number;
   reviews: number;
+  /** Pictures and sounds that could not be sent to Anki; absent when all went. */
+  mediaLeft?: number;
 }
 
 /** What an export holds. */

@@ -1103,7 +1103,16 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const col = await repo.nativeCollection(lang, []);
       const r = await moveToAnki(
         client,
-        { ...col, params: await params(lang), now: now(), withHistory },
+        {
+          ...col,
+          media: Object.entries(col.media).map(([name, blobId]) => ({
+            name,
+            bytes: async () => (await repo.getBlob(blobId))?.bytes ?? null,
+          })),
+          params: await params(lang),
+          now: now(),
+          withHistory,
+        },
         onProgress,
       );
       // As it is now: the move takes a while, and another device's change can have come in.
@@ -1129,6 +1138,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
         skipped: r.skipped,
         scheduled: r.scheduled,
         reviews: r.reviews,
+        ...(r.mediaLeft ? { mediaLeft: r.mediaLeft } : {}),
       };
     },
 
