@@ -69,6 +69,19 @@ describe("the sidebar over the page, under 1200 px", () => {
     expect(button()).toHaveFocus();
   });
 
+  it("a choice of a page whose title takes the focus leaves it on the button", async () => {
+    await open();
+    await userEvent.click(within(nav()).getByRole("link", { name: "Practice" }));
+    await screen.findByRole("heading", { level: 1, name: "Practice" });
+    await waitFor(() => expect(shell()).not.toHaveAttribute("data-over"));
+    expect(button()).toHaveFocus();
+    // Only for that choice: from another place the title has it again.
+    act(() => within(nav()).getByRole("link", { name: "Library" }).focus());
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("heading", { level: 1, name: "Library" });
+    await waitFor(() => expect(button()).not.toHaveFocus());
+  });
+
   it("closes with the browser's Back, which changes the page", async () => {
     const history = await open("/library");
     await userEvent.click(button());

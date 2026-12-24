@@ -35,8 +35,15 @@ export function useSidebarOver(can: boolean, sidebar: RefObject<HTMLElement | nu
     }
     // Not when the choice already gave the focus a place, such as a dialog.
     const at = document.activeElement;
-    if (!at || at === document.body || nav.contains(at))
-      nav.querySelector<HTMLElement>(".side-collapse")?.focus();
+    if (!at || at === document.body || nav.contains(at)) {
+      const button = nav.querySelector<HTMLElement>(".side-collapse");
+      button?.focus();
+      // The page chosen opens after this, and its title would take the focus (PageHead).
+      if (button) {
+        button.dataset["keepsFocus"] = "";
+        button.addEventListener("blur", () => delete button.dataset["keepsFocus"], { once: true });
+      }
+    }
     let here = true;
     const fades = (nav.getAnimations?.({ subtree: true }) ?? []).filter(
       (a) => (a as CSSTransition).transitionProperty === "opacity",

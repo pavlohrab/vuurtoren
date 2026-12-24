@@ -9,7 +9,10 @@ export interface PageHeadProps {
   action?: ReactNode;
   /** The caller's link to the page above. */
   back?: ReactNode;
-  /** The title takes the focus as the page opens, so a screen reader starts there. */
+  /**
+   * The title takes the focus as the page opens, so a screen reader starts there. Not from an
+   * element with `data-keeps-focus`.
+   */
   focusOnOpen?: boolean;
 }
 
@@ -17,7 +20,8 @@ export interface PageHeadProps {
 export function PageHead({ title, line, action, back, focusOnOpen = true }: PageHeadProps) {
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (focusOnOpen) h1.current?.focus({ preventScroll: true });
+    if (focusOnOpen && !document.activeElement?.matches("[data-keeps-focus]"))
+      h1.current?.focus({ preventScroll: true });
   }, [focusOnOpen]);
   return (
     <header className="k-pagehead">
