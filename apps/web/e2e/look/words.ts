@@ -11,9 +11,12 @@ const list = async (page: Page, search = "") => {
   await page.goto(`/words${OWN}${search}`);
   await expect(page.locator(".wl-row").first()).toBeVisible();
 };
+/** The meaning on Sort's card, not on the copy that flies off. */
+const meaning = (page: Page) =>
+  page.getByRole("group", { name: /Swipe right/ }).locator(".word-stack-meaning");
 const sort = async (page: Page, search = OWN) => {
   await page.goto(`/words/sort${search}`);
-  await expect(page.locator(".word-stack-meaning")).not.toBeEmpty();
+  await expect(meaning(page)).not.toBeEmpty();
 };
 const textWords = async (page: Page, search = OWN) => {
   await page.goto(`/read/t-utrecht/words${search}`);
@@ -31,7 +34,8 @@ const card = async (page: Page, phone: boolean, tab: string) => {
 };
 
 export const SCREENS: Screen[] = [
-  { id: "words-own", open: (page) => list(page) },
+  // Longer than the tallest still.
+  { id: "words-own", grow: false, open: (page) => list(page) },
   {
     id: "words-search",
     open: async (page) => {
@@ -64,9 +68,11 @@ export const SCREENS: Screen[] = [
     id: "sort-undo",
     open: async (page) => {
       await sort(page);
+      // The buttons take a press once the card has been there for a moment (the arming rule).
+      await page.waitForTimeout(350);
       await page.getByRole("button", { name: /^I know it/ }).click();
       await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled();
-      await expect(page.locator(".word-stack-meaning")).not.toBeEmpty();
+      await expect(meaning(page)).not.toBeEmpty();
     },
   },
   { id: "text-words-own", open: (page) => textWords(page) },
