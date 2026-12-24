@@ -56,14 +56,15 @@ function measure(clipped) {
       !e.closest(clipped)
     )
       out.push(`${name(e)} cuts off ${e.scrollHeight - e.clientHeight}px of its content`);
-    // Text squeezed into a column narrower than a short word.
+    // Text squeezed into a column narrower than a short word. A picture of the app is scaled down.
     const r = e.getBoundingClientRect();
     if (
       text.length > 12 &&
       e.getClientRects().length > 0 &&
       r.width < 48 &&
       e.children.length === 0 &&
-      cs.position !== "absolute"
+      cs.position !== "absolute" &&
+      !e.closest('[role="img"]')
     )
       out.push(`${name(e)} squeezes "${text.slice(0, 20)}" into ${Math.round(r.width)}px`);
   }
@@ -116,8 +117,9 @@ for (const problem of checkPages(built, onDisk)) {
 }
 
 // Cut off on purpose: the text for screen readers, the link that shows with the focus, the name that
-// gives way below 340 px, the drawing behind the first screen, and the pictures of the app.
-const CLIPPED = ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane";
+// gives way below 340 px, the drawing behind the first screen, the pictures of the app, and the grammar
+// notes of a phone, which a wide screen keeps for screen readers.
+const CLIPPED = ".v-sr, .v-skip, .v-brand, .v-hero-sc, .v-ph, .v-lap, .v-crop, .v-pane, .v-gn--m";
 const HOST = "http://site.test/";
 const TYPES = { html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml" };
 const views = [320, 412, 768, 1440].map((width) => ({ width, scripts: true }));
@@ -149,7 +151,8 @@ for (const { file, maxKB = 500 } of PAGES)
     p.on("pageerror", (e) => say(e.message));
     await p.goto(HOST + file);
     // What loads only when it comes near loads now.
-    for (const el of await p.$$("section, footer")) await el.scrollIntoViewIfNeeded();
+    for (const el of await p.$$("main > *, main section, footer"))
+      if (await el.isVisible()) await el.scrollIntoViewIfNeeded();
     await p.waitForLoadState("networkidle");
     for (const f of await p.evaluate(measure, CLIPPED)) say(f);
     if (!(await p.locator("h1").first().isVisible())) say("the title doesn't show");

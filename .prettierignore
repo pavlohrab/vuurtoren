@@ -20,6 +20,8 @@ content/stories/*/*.md
 site/docs/
 # generated (pnpm site:pages) from site/src/
 site/site.css
+site/index.html
+site/how.html
 # the pictures of the app on the site, frozen as they were on 24 December 2026
 site/src/app/
 packages/core/src/nl/frames.fixture.json
