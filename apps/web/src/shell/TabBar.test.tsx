@@ -54,21 +54,24 @@ describe("the phone's tab bar", () => {
   it.each([
     [80, true],
     [60, false],
-  ])("a name %i px wide in a tab of 69: icons alone is %s, and the names stay", async (w, alone) => {
-    phone();
-    const isName = (el: HTMLElement) => el.classList.contains("nav-label");
-    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return isName(this) ? w : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(69);
-    renderApp("/library", demo());
-    const bar = await main();
-    expect(bar.hasAttribute("data-icons")).toBe(alone);
-    expect(within(bar).getByRole("link", { name: "Practice" })).toBeInTheDocument();
-    vi.restoreAllMocks();
-  });
+  ])(
+    "a name %i px wide in a tab of 69: icons alone is %s, and the names stay",
+    async (w, alone) => {
+      phone();
+      const isName = (el: HTMLElement) => el.classList.contains("nav-label");
+      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return isName(this) ? w : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(69);
+      renderApp("/library", demo());
+      const bar = await main();
+      expect(bar.hasAttribute("data-icons")).toBe(alone);
+      expect(within(bar).getByRole("link", { name: "Practice" })).toBeInTheDocument();
+      vi.restoreAllMocks();
+    },
+  );
 
   it("five tabs, one dot", async () => {
     phone();

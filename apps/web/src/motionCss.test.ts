@@ -298,6 +298,13 @@ describe("the page's edge", () => {
     );
     expect(phone.map((r) => r.at)).toEqual([[]]);
   });
+  it.each(["progress", "route"])("%s has the wide column on a computer", (name) => {
+    const css = cssRules(read(`src/screens/${name}/${name}.css`));
+    const wide = css.find(
+      (r) => r.selector === `:root :where(.shell[data-frame="computer"]) .${name}`,
+    );
+    expect(wide!.body).toMatch(/max-width:\s*1200px/);
+  });
   it("comes from one place", () => {
     for (const f of CSS_FILES.filter((f) => !f.endsWith("index.css")))
       expect(read(f), f).not.toMatch(/36px 40px/);

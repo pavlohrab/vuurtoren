@@ -94,6 +94,7 @@
 }
 :root :where(.shell[data-frame="computer"]) .route {
   container: route / inline-size;
+  max-width: 1200px;
 }
 @container route (min-width: 720px) {
   .route-cols {

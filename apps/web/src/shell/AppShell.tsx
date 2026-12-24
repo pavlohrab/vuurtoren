@@ -501,7 +501,11 @@ export function AppShell() {
                           Nothing here is saved to your account.
                         </span>
                         {onLeaveDemo ? (
-                          <button type="button" className="link-button k-press" onClick={onLeaveDemo}>
+                          <button
+                            type="button"
+                            className="link-button k-press"
+                            onClick={onLeaveDemo}
+                          >
                             Use my data
                           </button>
                         ) : null}
