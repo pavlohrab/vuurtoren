@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
-    <img alt="Vuurtoren, read Dutch at your level: a lighthouse drawn as a blueprint, its beam lighting the name" src="docs/images/banner-light.webp">
+    <img alt="Vuurtoren, read Dutch at your level: a lighthouse on a map of the Dutch coast, its beam lighting the name" src="docs/images/banner-light.webp">
   </picture>
 </p>
 
