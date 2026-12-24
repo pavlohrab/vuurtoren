@@ -151,3 +151,21 @@ test.describe("with a mouse", () => {
     await expect(row.locator(".lib-open:focus")).toHaveCount(1);
   });
 });
+
+for (const width of [900, 1100, 1440])
+  test(`another level of Stories for you moves nothing under them (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?demo");
+    await page.goto("/library?demo");
+    const levels = page.getByRole("tablist", { name: "Level" }).getByRole("tab");
+    await expect(levels.first()).toBeVisible({ timeout: 20_000 });
+    const height = async () => (await page.locator(".lib-stories").boundingBox())!.height;
+    const seen: number[] = [];
+    for (const level of await levels.all()) {
+      await level.click();
+      await page.waitForTimeout(100);
+      seen.push(Math.round(await height()));
+    }
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen).toEqual(seen.map(() => Math.max(...seen)));
+  });

@@ -125,6 +125,16 @@ describe("Stories for you, the new look", () => {
     expect(tabs.map((t) => t.textContent)).toEqual(["A1", "A2", "B2"]);
   });
 
+  it("keeps no empty room when there is one level only", async () => {
+    show((s) => {
+      const all = s.storyShelf.bind(s);
+      s.storyShelf = async () => (await all()).filter((c) => c.level === "B2");
+    });
+    const shelf = await stories();
+    await within(shelf).findByRole("tab", { name: "B2" });
+    expect(shelf.querySelector(".stories-room")).toBeNull();
+  });
+
   it("the story to start with stands first for a new learner, on A1 only", async () => {
     show(unopened);
     await klaas();
