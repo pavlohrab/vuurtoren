@@ -87,7 +87,7 @@ export function AISettings() {
   const noteAtKey = takesKey && preset.id === "anthropic";
   const calls = usage.data?.calls ?? 0;
   return (
-    <section className="stack" aria-label="AI settings">
+    <section className="stack settings-ai" aria-label="AI settings">
       <SavedNote status={autosave.status} error={autosave.error} />
       <p className="k-setting-line">
         Stories, Talk and easier pages use your own AI key. Reading and practice work without it.

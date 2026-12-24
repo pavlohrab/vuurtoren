@@ -752,10 +752,12 @@
   margin-top: 12px;
 }
 /* "Saved" takes no room above the first row. */
-.settings-reading {
+.settings-reading,
+.settings-ai {
   position: relative;
 }
-.settings-reading > .saved-note:not([data-status="error"]) {
+.settings-reading > .saved-note:not([data-status="error"]),
+.settings-ai > .saved-note:not([data-status="error"]) {
   position: absolute;
   top: 0;
   right: 0;
