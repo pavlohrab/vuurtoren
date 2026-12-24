@@ -40,13 +40,25 @@ const days = () => screen.findByRole("switch", { name: "Days in a row" });
 const fails = async () => {
   throw new Error("The disk is full.");
 };
-const counts = async (known: number, learning: number, due: number) => {
+/** `practiced` of the known words are known by their answers, with a card still in learning. */
+const counts = async (known: number, learning: number, due: number, practiced = 0) => {
   const base = createMockServices({ latencyMs: 0 });
-  const summary = await base.learnerSummary();
+  const [entry] = await base.words({ limit: 1 });
+  const rows = Array.from({ length: known + learning }, (_, i) => ({
+    ...entry!,
+    key: `w${i}`,
+    lemma: `w${i}`,
+    state: i < known - practiced ? ("known" as const) : ("learning" as const),
+  }));
   const [deck] = await base.nativeDecks();
   const overview = await base.reviewOverview();
   page({
-    learnerSummary: async () => ({ ...summary, known, learning }),
+    words: async (o) =>
+      rows.filter((r) => (!o?.keys || o.keys.includes(r.key)) && (!o?.state || r.state === o.state)),
+    wordRungs: async () =>
+      rows
+        .slice(0, known)
+        .map((r) => ({ key: r.key, rank: null, credit: 1 as const, use: false, pKnown: r.pKnown })),
     // The decks can have more that is due than the day gets.
     nativeDecks: async () => [{ ...deck!, due: due + 80 }],
     reviewOverview: async () => ({ ...overview, native: true, due: due - 1, waiting: 1 }),
@@ -61,6 +73,13 @@ describe("Cards and new words, in the new look", () => {
     ).toBeVisible();
     expect(
       await screen.findByText("You know 1,953 words and are learning 419. 22 cards are due today."),
+    ).toBeVisible();
+  });
+
+  it("C1 counts a word known by your answers as known, as Words and Progress do", async () => {
+    await counts(30, 12, 5, 10);
+    expect(
+      await screen.findByText("You know 30 words and are learning 12. 5 cards are due today."),
     ).toBeVisible();
   });
 
