@@ -17,6 +17,7 @@ import { Skeleton } from "./Feedback.js";
 import { MOTION } from "./motion.js";
 import { useTabSwipe } from "./useTabSwipe.js";
 import { WordCardDetails, WordCardFooter } from "./WordCardFooter.js";
+import type { SheetSize } from "./useDragSheet.js";
 import { CardSheetContext } from "./WordCardSheet.js";
 import { wordCardState } from "./wordCardState.js";
 
@@ -69,6 +70,18 @@ const smooth = (n: number) => {
 };
 const px = (n: number) => `translateY(${Math.round(n * 100) / 100 + 0}px)`;
 
+/**
+ * Once the browser has nothing to do; without that call (Safari), soon. The return ends the wait.
+ */
+function whenIdle(then: () => void): () => void {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(then, { timeout: 1000 });
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(then, 50);
+  return () => clearTimeout(id);
+}
+
 /** What the word card shows until its word is here, as tall as a word's peek. */
 const SHAPE = (
   <div className="k-wc-shape" aria-hidden="true">
@@ -82,7 +95,7 @@ const SHAPE = (
 /**
  * The word card (element 8): the head, the tabs Word, Sentence and Your card, and the foot. At the
  * peek it is the top of the Word tab with the foot; the rest is not on the page until the card
- * first moves up.
+ * is still and the browser idle, or it first moves up.
  */
 export function WordCard(p: WordCardProps) {
   const { wordId, tab, as, atPeek = false, back } = p;
@@ -94,13 +107,13 @@ export function WordCard(p: WordCardProps) {
   const late = p.entry !== null && p.entryFor !== wordId;
   const entry = late ? null : p.entry;
 
-  // The panes that are on the page for this word: in a sheet none at the peek and then all, in a
-  // region each one from when it is chosen.
+  // The panes that are on the page for this word: each one from when it is chosen. A sheet has the
+  // others too, but what is not shown is built while nothing moves (`buildNext`).
   const [shown, setShown] = useState<{ wordId: string; tabs: CardTab[] }>({ wordId, tabs: [] });
   const before = shown.wordId === wordId ? shown.tabs : [];
-  const needs = atPeek ? [] : as === "sheet" ? ALL : [tab];
-  if (shown.wordId !== wordId || needs.some((t) => !before.includes(t)))
-    setShown({ wordId, tabs: [...new Set([...before, ...needs])] });
+  const needs = atPeek && tab === "word" ? [] : [tab];
+  const build = (tabs: CardTab[]) => setShown({ wordId, tabs: [...new Set([...before, ...tabs])] });
+  if (shown.wordId !== wordId || needs.some((t) => !before.includes(t))) build(needs);
 
   const root = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -121,8 +134,26 @@ export function WordCard(p: WordCardProps) {
     onIndex: (i) => p.onTab(ALL[i]!),
   });
 
+  // A finger on its way to another tab finds it there.
+  if (swipe.sliding && before.length < ALL.length) build(ALL);
+
+  /** One pane at a time, so that a press in between is answered. The Word tab first, at the peek. */
+  const buildNext = useEffectEvent(() => {
+    const next = (resting() === "peek" ? ["word" as const] : ALL).find((t) => !before.includes(t));
+    if (next) startTransition(() => build([next]));
+  });
+  const waits = useRef<(() => void) | null>(null);
+  const still = (rests: boolean) => {
+    waits.current?.();
+    waits.current = rests ? whenIdle(buildNext) : null;
+  };
+  /** The size the sheet rests at or is going to, which `atPeek` gives only once it rests. */
+  const resting = (): SheetSize => sheet?.goal() ?? (atPeek ? "peek" : "full");
+
   // While the sheet moves: the tabs over the panes, and the peek.
   const rise = useRef<{ tabs: number; peek: number } | null>(null);
+  /** It rests at the peek, with its sentence cut for that. */
+  const fits = useRef(false);
   /** At the peek the sentence shows whole lines, and its English only when all of it fits. */
   const fit = () => {
     const [card, pane] = [root.current, panes()[0]];
@@ -168,9 +199,10 @@ export function WordCard(p: WordCardProps) {
   /** Resting at the peek with more than fits over the foot: an edge says that the text goes on. */
   const markCut = () => {
     const pane = panes()[0];
-    if (!atPeek || !pane) return;
+    if (as !== "sheet" || resting() !== "peek" || !pane) return;
     wordFirst();
     fit();
+    fits.current = !rise.current;
     root.current?.toggleAttribute("data-cut", pane.scrollHeight > pane.clientHeight + 16);
   };
   const landed = useEffectEvent(markCut);
@@ -187,9 +219,9 @@ export function WordCard(p: WordCardProps) {
   // The sheet moves as one piece, laid out at full. The word keeps its place from the peek, the
   // tabs come in over it, and the foot stays at the screen's bottom.
   const isUp = useRef(false);
-  const mountAll = useEffectEvent(() => {
+  const showMore = useEffectEvent(() => {
     // Under a finger that drags: the drag goes first.
-    if (before.length < ALL.length) startTransition(() => setShown({ wordId, tabs: ALL }));
+    if (!before.includes("word")) startTransition(() => build(["word"]));
   });
   useLayoutEffect(
     () =>
@@ -203,11 +235,15 @@ export function WordCard(p: WordCardProps) {
           card.removeAttribute("data-up");
           for (const el of [all, row, end, details])
             if (el) el.style.transform = el.style.opacity = el.style.pointerEvents = "";
+          still(true);
           return landed();
         }
         if (!rise.current) {
+          still(false);
           rise.current = { tabs: view.current?.offsetTop ?? 0, peek: at.peek };
-          fitted();
+          // Up from the peek it is as it was there.
+          if (!fits.current) fitted();
+          fits.current = false;
         }
         const { tabs: over } = rise.current;
         const up = at.peek > 0 ? 1 - clamp01(at.y / at.peek) : 1;
@@ -215,7 +251,7 @@ export function WordCard(p: WordCardProps) {
         if (left !== isUp.current) {
           isUp.current = left;
           card.toggleAttribute("data-up", left);
-          if (left) mountAll();
+          if (left) showMore();
         }
         all.style.transform = px(-(1 - up) * over);
         row.style.opacity = String(Math.round(smooth((up - 0.15) / 0.7) * 1000) / 1000);
@@ -225,11 +261,16 @@ export function WordCard(p: WordCardProps) {
       }),
     [sheet],
   );
+  useEffect(() => {
+    if (sheet && entry && !rise.current) still(true);
+    return () => still(false);
+  }, [sheet, entry, wordId, atPeek, before.length]);
 
   // The peek shows the Word tab. A tab asked for there opens the card; a card that comes down goes
   // back to Word.
   const placed = useRef<{ atPeek: boolean } | null>(null);
   const settleTab = useEffectEvent(() => {
+    const atPeek = resting() === "peek";
     const cameDown = placed.current !== null && !placed.current.atPeek;
     placed.current = { atPeek };
     if (!atPeek) return;
@@ -238,6 +279,15 @@ export function WordCard(p: WordCardProps) {
     if (tab !== "word") p.onTab("word");
   });
   useLayoutEffect(() => settleTab(), [atPeek, tab]);
+  useLayoutEffect(
+    () =>
+      sheet?.onGoal(() => {
+        if (resting() === "full") showMore();
+        settleTab();
+        keepFocus();
+      }),
+    [sheet],
+  );
 
   // The old pane lies over the new one while it fades (C7). Pressed back halfway, the two change
   // places and go on from what shows.
@@ -295,6 +345,7 @@ export function WordCard(p: WordCardProps) {
   // at the peek. The focus outside the card is never touched.
   const held = useRef<Element | null>(null);
   const keepFocus = useEffectEvent(() => {
+    const atPeek = resting() === "peek";
     if (atPeek && tab !== "word") return;
     const at = document.activeElement;
     const removed =
