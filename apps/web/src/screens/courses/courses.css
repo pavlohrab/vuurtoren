@@ -842,3 +842,9 @@
 .cs-ol-kind .k-select-trigger {
   width: max(120px, 7.5em);
 }
+
+/* A unit's four tabs take the room of their words: at 360 px equal quarters break "Exercises 8". */
+:root [data-look="0.5"] .cs-tabs .k-tabs-list--ruled .k-tabs-trigger {
+  flex-basis: auto;
+  white-space: nowrap;
+}
