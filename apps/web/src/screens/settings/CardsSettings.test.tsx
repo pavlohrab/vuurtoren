@@ -221,7 +221,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     const { user } = setup(true);
     await user.click(await screen.findByRole("button", { name: "Find words you have twice" }));
     expect(await screen.findByText(/No word was there twice\. Check this one:/)).toBeVisible();
-    expect(screen.getByText("Same word, another form · 1 left")).toBeVisible();
+    expect(screen.getByText("Same word, another form, 1 left")).toBeVisible();
     expect(screen.getByText(/23 reviews kept/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Merge" }));
     await waitFor(() => expect(screen.queryByText(/23 reviews kept/)).toBeNull());
@@ -302,13 +302,25 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     await openSchedule(user);
     const recall = await screen.findAllByRole("combobox", { name: /^Target recall for/ });
     expect(
-      within(recall[0]!).getByRole("option", { name: /^90% · about \d+ a day$/ }),
+      within(recall[0]!).getByRole("option", { name: /^90%, about \d+ a day$/ }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Saturday" }));
     await user.click(await screen.findByRole("option", { name: "Minimum" }));
     await waitFor(async () =>
       expect((await services.getSettings()).reviewWeek).toEqual([1, 1, 1, 1, 1, 0, 1]),
     );
+  });
+
+  it("shows Mon to Sun and names each review day in full", async () => {
+    const { user } = setup(true);
+    await openSchedule(user);
+    for (const [short, full] of [
+      ["Mon", "Monday"],
+      ["Sun", "Sunday"],
+    ] as const) {
+      expect(screen.getByText(short)).toBeVisible();
+      expect(screen.getByRole("combobox", { name: full })).toBeInTheDocument();
+    }
   });
 
   it("keeps every review day changed quickly, before the first one is saved", async () => {

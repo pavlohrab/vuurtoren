@@ -135,7 +135,7 @@ export function ImportPackage({ moves = false }: { moves?: boolean }) {
                 {d.name}{" "}
                 <span className="k-hint">
                   {plural(d.cards, "card")}
-                  {d.reviews ? ` · ${plural(d.reviews, "review")}` : ""}
+                  {d.reviews ? `, ${plural(d.reviews, "review")}` : ""}
                 </span>
               </span>
             </label>

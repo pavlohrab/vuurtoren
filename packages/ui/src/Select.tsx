@@ -17,6 +17,8 @@ export interface SelectProps {
   disabled?: boolean;
   /** Set for the select of a setting row, which the row's label names. */
   "aria-labelledby"?: string;
+  /** The full name, when the label on screen is a short form of it ("Mon", "Monday"). */
+  "aria-label"?: string;
 }
 
 /** Accessible select (Radix) styled with tokens. */
@@ -28,6 +30,7 @@ export function Select({
   placeholder,
   disabled,
   "aria-labelledby": labelledBy,
+  "aria-label": fullName,
 }: SelectProps) {
   const id = useId();
   return (
@@ -41,6 +44,7 @@ export function Select({
         <RSelect.Trigger
           id={id}
           aria-labelledby={labelledBy}
+          aria-label={fullName}
           className={cn("k-select-trigger", labelledBy && "k-select-trigger--row")}
         >
           <RSelect.Value {...(placeholder ? { placeholder } : {})} />

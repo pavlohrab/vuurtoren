@@ -23,7 +23,7 @@ describe("Cards and new words, as it is", () => {
   it("C1 says how many cards each deck has and how many are due", async () => {
     page();
     const table = await screen.findByRole("table", { name: "Decks" });
-    expect(table).toHaveTextContent(/\d+ · \d+ due/);
+    expect(table).toHaveTextContent(/\d+, with \d+ due/);
   });
 
   it("C7 the English → Dutch cards are off at first and save their own field", async () => {

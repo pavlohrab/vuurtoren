@@ -430,7 +430,7 @@
 /* Review days: one select per weekday, wrapping on narrow screens. */
 .cards-week {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
   gap: var(--s-3);
 }
 /* Sync: where to sync (radio rows), the devices (hairline rows). */

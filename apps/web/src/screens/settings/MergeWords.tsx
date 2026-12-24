@@ -107,7 +107,7 @@ function Side({ n }: { n: NearPair["keep"] }) {
   return (
     <div className="merge-side">
       <span className="merge-from">
-        From {ORIGIN[n.origin] ?? n.origin} ·{" "}
+        From {ORIGIN[n.origin] ?? n.origin},{" "}
         {n.reviews ? plural(n.reviews, "review") : "no reviews"}
       </span>
       <span className="merge-word" lang="nl">
@@ -146,7 +146,7 @@ function PairCard({
   return (
     <div className="merge-pair">
       <span className="merge-why">
-        {pair.why === "form" ? "Same word, another form" : "Spelled almost the same"} · {left} left
+        {pair.why === "form" ? "Same word, another form" : "Spelled almost the same"}, {left} left
       </span>
       <div className="merge-sides">
         <Side n={pair.keep} />
@@ -165,7 +165,7 @@ function PairCard({
             ...adds.map((a) => `+ ${a}`),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
         </span>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

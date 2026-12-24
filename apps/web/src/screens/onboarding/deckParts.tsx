@@ -42,7 +42,7 @@ export function LanguageChoice({
             </span>
             <span className="ob-choice-sub">
               {l.english}
-              {l.enabled ? "" : " · coming"}
+              {l.enabled ? "" : ", coming"}
             </span>
           </span>
         </label>
@@ -134,13 +134,13 @@ export function DeckChecklist({
                 {r.noteCount !== undefined
                   ? `${r.noteCount.toLocaleString("en")} notes`
                   : "Not checked yet"}
-                {r.modelName ? ` · ${r.modelName}` : ""}
-                {r.source.wordField ? ` · word field “${r.source.wordField}”` : ""}
-                {r.suggested ? " · looks like Dutch vocabulary" : ""}
+                {r.modelName ? `, ${r.modelName}` : ""}
+                {r.source.wordField ? `, word field “${r.source.wordField}”` : ""}
+                {r.suggested ? ", looks like Dutch vocabulary" : ""}
               </span>
               {r.examples.length ? (
                 <span className="ob-deck-examples" lang="nl">
-                  {r.examples.join(" · ")}
+                  {r.examples.join(", ")}
                 </span>
               ) : null}
             </span>

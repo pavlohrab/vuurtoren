@@ -70,7 +70,7 @@ export function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
               <td data-label="Cards">
                 <span>
                   {d.total}
-                  {d.due ? <span className="k-hint"> · {d.due} due</span> : null}
+                  {d.due ? <span className="k-hint">, with {d.due} due</span> : null}
                 </span>
               </td>
               <td data-label="Target recall">
@@ -85,7 +85,7 @@ export function DeckTable({ decks }: { decks: DeckWithLoad[] }) {
                     return (
                       <option key={r} value={String(r)}>
                         {Math.round(r * 100)}%
-                        {perDay !== undefined ? ` · about ${perDay} a day` : ""}
+                        {perDay !== undefined ? `, about ${perDay} a day` : ""}
                       </option>
                     );
                   })}
@@ -190,7 +190,8 @@ export function ReviewWeek() {
         {WEEKDAYS.map((day, i) => (
           <Select
             key={day}
-            label={day}
+            label={day.slice(0, 3)}
+            aria-label={day}
             value={String(week[i] ?? 1)}
             onValueChange={(v) => choose(i, Number(v))}
             options={DAY_LOAD}

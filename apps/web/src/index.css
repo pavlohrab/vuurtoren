@@ -1570,9 +1570,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .practice-box .feel-row small {
   display: none;
 }
-.practice-box .k-disclosure-body {
-  padding-left: 0;
-}
 .practice-keys {
   display: grid;
   grid-template-columns: auto 1fr;
