@@ -41,7 +41,7 @@ import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
 import { type MockDay, createMockToday, dayFromAddress } from "./mockToday.js";
-import { createMockRoute } from "./mockRoute.js";
+import { type MockRouteState, createMockRoute } from "./mockRoute.js";
 import { practicableTopics } from "./grammarLevels.js";
 import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
@@ -984,6 +984,10 @@ export function createMockServices(
     ...createMockRoute(wait, {
       wordsGoal: () => services.wordsGoal(),
       first: day === "first" || day === "firstdone",
+      shown:
+        import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+          ? (new URLSearchParams(globalThis.location?.search).get("route") as MockRouteState | null)
+          : null,
     }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,

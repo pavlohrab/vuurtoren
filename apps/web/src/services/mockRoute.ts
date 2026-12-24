@@ -2,6 +2,7 @@
 import {
   READING_WORDS,
   STOPS,
+  type GoalTimes,
   type StopGoals,
   type StopLevel,
   routeState,
@@ -23,29 +24,57 @@ function secondOfNovember(now: number): number {
   return at(year) < now ? at(year) : at(year - 1);
 }
 
+/** The mock's other states of Your route, shown with `?route=` in a build for review. */
+export type MockRouteState = "anki" | "b1" | "done" | "end";
+
+/** About how long the mock says each goal of A2 still takes; with words in Anki there are two. */
+const times = (words: boolean): GoalTimes => ({
+  words: words ? [2, 4] : null,
+  grammar: [1, 2],
+  reading: [1, 1],
+  level: words ? [2, 4] : [1, 2],
+});
+
 export function createMockRoute(
   wait: () => Promise<void>,
-  deps: { wordsGoal: TodayDataServices["wordsGoal"]; first: boolean; now?: () => number },
+  deps: {
+    wordsGoal: TodayDataServices["wordsGoal"];
+    first: boolean;
+    shown?: MockRouteState | null;
+    now?: () => number;
+  },
 ): RouteServices {
-  const place = deps.first ? "A1" : "A2";
+  const { shown } = deps;
+  const start: StopLevel = shown === "anki" ? "A2" : shown === "b1" ? "B1" : "A1";
+  const place: StopLevel =
+    shown === "b1" ? "B1" : shown === "end" ? "B2" : deps.first ? "A1" : "A2";
+  /** The stops whose goals are done. */
+  const full: readonly StopLevel[] =
+    shown === "end"
+      ? STOPS
+      : shown === "done"
+        ? ["A1", "A2"]
+        : deps.first || start !== "A1"
+          ? []
+          : ["A1"];
 
   const route: RouteServices["route"] = async () => {
     await wait();
-    const now = await deps.wordsGoal();
+    const now = shown === "anki" ? null : await deps.wordsGoal();
     const goalsOf = (stop: StopLevel): StopGoals => {
-      const done = stop === "A1" && !deps.first;
+      const done = full.includes(stop);
       const { parts, ...sum } = stop === place && now ? now : wordsGoal(stop, [], SIZES);
-      const full = (g: { have: number; need: number }) => (done ? { ...g, have: g.need } : g);
+      const filled = (g: { have: number; need: number }) => (done ? { ...g, have: g.need } : g);
       const at = stop === "A2" && !deps.first ? AT_A2 : { topics: 0, words: 0 };
       return {
         stop,
         words: now && {
-          ...full({ have: sum.have, need: sum.need }),
+          ...filled({ have: sum.have, need: sum.need }),
           ...("started" in sum && { started: sum.started }),
-          parts: parts.map((p) => ({ ...p, ...full(p) })),
+          parts: parts.map((p) => ({ ...p, ...filled(p) })),
         },
-        grammar: full({ have: at.topics, need: practicableTopics(stop).length }),
-        reading: full({ have: at.words, need: READING_WORDS[stop] }),
+        grammar: filled({ have: at.topics, need: practicableTopics(stop).length }),
+        reading: filled({ have: at.words, need: READING_WORDS[stop] }),
         done,
       };
     };
@@ -54,13 +83,22 @@ export function createMockRoute(
       StopGoals
     >;
     const at = secondOfNovember((deps.now ?? Date.now)());
-    const state = routeState({
-      start: "A1",
-      moves: deps.first ? [] : [{ from: "A1", to: "A2", at }],
-      goals,
-      reached: deps.first ? {} : { A1: at },
-    });
-    return { state, current: goals[place], sheet: null, listUsedUp: false, times: null };
+    const moves = STOPS.slice(STOPS.indexOf(start), STOPS.indexOf(place)).map((from, i) => ({
+      from,
+      to: STOPS[STOPS.indexOf(start) + i + 1]!,
+      at,
+    }));
+    const reached = Object.fromEntries(full.map((stop) => [stop, at]));
+    const state = routeState({ start, moves, goals, reached });
+    // No time before 8 weeks of study, and none to a level that is reached.
+    const timed = !deps.first && !full.includes(place) && shown !== "b1";
+    return {
+      state,
+      current: goals[place],
+      sheet: null,
+      listUsedUp: false,
+      times: timed ? times(goals[place].words !== null) : null,
+    };
   };
 
   return {

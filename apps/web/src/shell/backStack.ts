@@ -134,6 +134,7 @@ export function levelUp(
   if (area === "exam" && id) return { to: "/exam" };
   // Progress leads back to Today, as its own back link does.
   if (area === "progress") return { to: "/" };
+  if (area === "route") return { to: "/progress" };
   if (area === "courses" && id)
     return { to: sub && id !== "import" ? `/courses/${id}` : "/courses" };
   if (area === "read" && id && sub) return { to: `/read/${id}` };

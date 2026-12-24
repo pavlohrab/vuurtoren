@@ -16,6 +16,7 @@ import {
   systemBack,
   tabRoot,
 } from "./backStack.js";
+import { tabOf } from "./pages.js";
 
 afterEach(() => {
   Reflect.deleteProperty(window, "__VUURTOREN_DESKTOP__");
@@ -186,6 +187,8 @@ describe("the More sheet", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });
     expect(levelUp("/progress")).toEqual({ to: "/" });
+    expect(levelUp("/route")).toEqual({ to: "/progress" });
+    expect(tabOf("/route")).toBe("today");
     expect(levelUp("/exam/reading")).toEqual({ to: "/exam" });
     expect(levelUp("/courses/c1/u2")).toEqual({ to: "/courses/c1" });
     expect(levelUp("/courses/c1")).toEqual({ to: "/courses" });

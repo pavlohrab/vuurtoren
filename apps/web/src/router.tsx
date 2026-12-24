@@ -198,6 +198,8 @@ const progressRoute = searchScreen(
   "Progress",
   ["from"],
 );
+/** /route: Your route, opened from Progress. */
+const yourRoute = screen("/route", () => import("./screens/route/RoutePage.js"), "RoutePage");
 /** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
 const settingsRoute = searchScreen(
   "/settings",
@@ -264,6 +266,7 @@ const routeTree = rootRoute.addChildren([
   grammarTopicRoute,
   topicPracticeRoute,
   progressRoute,
+  yourRoute,
   reviewRoute,
   settingsRoute,
   examRoute,

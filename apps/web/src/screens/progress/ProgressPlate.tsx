@@ -10,7 +10,7 @@ import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
-import { goalsOf, stopsOf } from "../../shell/routeGoals.js";
+import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { GoalBar } from "./GoalBar.js";
 import { goalText } from "./goalText.js";
 import { useRoll, useWordRungs } from "./reads.js";
@@ -58,10 +58,9 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
     const all = new Set([...(seenFull() ?? []), ...(kept ? kept.split(",") : [])]);
     writeLocal(SEEN, JSON.stringify([...all]));
   }, [kept]);
-  const reached = state.place === "B2" && state.stops.at(-1)!.reachedAt !== null;
+  const reached = routeReached(state);
   const line = current.words ? goalText(current.words) : null;
-  const at =
-    goals.reduce((sum, g) => sum + (g.need ? Math.min(1, g.have / g.need) : 0), 0) / goals.length;
+  const at = atOf(current);
   return (
     <section className="pl" data-look="0.5" aria-labelledby={id} {...motionAttr(moves)}>
       <Plate as="div">
@@ -69,7 +68,7 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
           <h2 className="pl-title" id={id}>
             {reached ? "B2 reached" : `On your way to ${state.place}`}
           </h2>
-          <Link to={"/route" as string} className="k-link k-link--sm">
+          <Link to="/route" className="k-link k-link--sm">
             Your route <ArrowRight size={14} aria-hidden />
           </Link>
         </div>

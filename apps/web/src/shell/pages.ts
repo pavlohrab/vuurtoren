@@ -39,6 +39,7 @@ export function tabOf(pathname: string, from?: unknown): Tab | null {
   if (/^\/(practice|lesson)(\/|$)/.test(pathname)) return "practice";
   // Progress opens from Today and Words; the More sheet keeps its own place. An old address may
   // still say from=practice, which is Today too.
+  if (pathname === "/route") return "today";
   if (pathname === "/progress") return from === "more" ? "more" : "today";
   return /^\/(grammar|exam|courses|talk|settings)(\/|$)/.test(pathname) ? "more" : null;
 }
