@@ -465,10 +465,17 @@ function learnerStoryLevel(covers: readonly StoryCover[]): StoryLevel {
 
 export const START_LEVEL_KEY = "vuurtoren.startLevel";
 
-/** The level the level check found at setup, or null when it was not taken. */
+/** The start level of the synced profile, as the shelf was last read with it. */
+let profileStart: StoryLevel | null = null;
+export const setProfileStart = (level: StoryLevel | null): void => void (profileStart = level);
+
+/**
+ * The start level that was said or found on this device, else the one of the profile, which a
+ * device that joined has from the sync. Null when there is none.
+ */
 export function readStartLevel(): StoryLevel | null {
   const v = readLocal(START_LEVEL_KEY);
-  return STORY_LEVELS.find((l) => l === v) ?? null;
+  return STORY_LEVELS.find((l) => l === v) ?? profileStart;
 }
 
 /** Remember the level the check found: Start reading and Read begin there. */

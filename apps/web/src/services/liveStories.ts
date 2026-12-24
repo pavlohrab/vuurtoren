@@ -37,6 +37,8 @@ import {
   storyNewWords,
   storyRef,
   storySlugOf,
+  type StoryLevel,
+  setProfileStart,
 } from "./stories.js";
 
 /** A text in Your texts, as far as finding its story goes. */
@@ -48,6 +50,8 @@ export interface LiveStoriesDeps {
   model: () => Promise<LearnerModel>;
   /** The learner's language. */
   lang: () => Promise<string>;
+  /** The start level of the profile, which a device that joined has from the sync. */
+  startLevel?: () => Promise<StoryLevel | null>;
   /** Bundled stories; the app's chunk by default (tests pass their own). */
   stories?: () => Promise<BundledStory[]>;
   /** The cached daily news; without it there is none. */
@@ -115,11 +119,13 @@ export function createLiveStories(deps: LiveStoriesDeps) {
   }
 
   async function storyShelf(): Promise<StoryCover[]> {
-    const [model, texts, rank] = await Promise.all([
+    const [model, texts, rank, start] = await Promise.all([
       deps.model(),
       textsOnePerStory(),
       starterRanks().catch(() => null),
+      deps.startLevel?.() ?? null,
     ]);
+    setProfileStart(start);
     // The shelf's small summary; the full stories load when one opens. Tests that pass their own
     // stories get covers from those.
     if (deps.stories) return storyCovers(await deps.stories(), model, texts, rank);

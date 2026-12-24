@@ -18,7 +18,9 @@ import {
   shelfCovers,
   storyCovers,
   storyEnglish,
+  readStartLevel,
   storyRows,
+  writeStartLevel,
   storyToStart,
   firstStoryFor,
   nextStory,
@@ -203,6 +205,27 @@ describe("the first story", () => {
 });
 
 describe("opening a story", () => {
+  it("a device that joined has the level of the profile, and its own answer comes first", async () => {
+    localStorage.clear();
+    let synced: "A2" | null = "A2";
+    const live = createLiveStories({
+      repo: await createRepository(await createNodeDriver()),
+      model: async () => known(),
+      lang: async () => "nl",
+      stories: async () => [story({ slug: "klaas", level: "A1", content: "Sam slaapt." })],
+      startLevel: async () => synced,
+    });
+    expect(readStartLevel()).toBeNull();
+    await live.services.storyShelf();
+    expect(readStartLevel()).toBe("A2");
+    writeStartLevel("B1");
+    expect(readStartLevel()).toBe("B1");
+    localStorage.clear();
+    synced = null;
+    await live.services.storyShelf();
+    expect(readStartLevel()).toBeNull();
+  });
+
   it("a story whose save failed halfway has its level when it is opened again", async () => {
     // The disk fails once, on the story's level, after the text was written.
     const repo = await createRepository(

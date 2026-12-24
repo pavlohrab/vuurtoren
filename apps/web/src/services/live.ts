@@ -28,7 +28,7 @@ import { createLearnerCache } from "./liveLearner.js";
 import { createLivePractice } from "./livePractice.js";
 import { createLiveStories } from "./liveStories.js";
 import { firstStoryFor, loadStories, readStartLevel, storyToStart } from "./stories.js";
-import { firstLevelOf } from "./startStop.js";
+import { firstLevelOf, startStop } from "./startStop.js";
 import { createLiveRoute } from "./liveRoute.js";
 import { createProgressData } from "./progressData.js";
 import { routePlace } from "./routePlace.js";
@@ -196,6 +196,10 @@ export function createLiveServices(
   const newsStorage = browserStorage();
   const stories = createLiveStories({
     repo,
+    startLevel: async () => {
+      const from = (await repo.languageProfile(await lang()))?.starterFrom;
+      return from === undefined ? null : startStop({ starterFrom: from });
+    },
     model,
     lang,
     // No news where the browser's storage is blocked.
