@@ -509,6 +509,30 @@ describe("an error that the intro does not catch", () => {
   });
 });
 
+describe("a text shared to the app", () => {
+  afterEach(() => {
+    delete window.VuurtorenShare;
+  });
+
+  it("while the intro shows: the intro goes on, and the text is taken", async () => {
+    let text = "";
+    const take = vi.fn(() => text);
+    window.VuurtorenShare = { take };
+    const { history } = await open();
+    act(() => go(2));
+    const visited: string[] = [];
+    history.subscribe(() => visited.push(history.location.pathname));
+    text = "Het regent in Utrecht.";
+    await act(async () => window.__vuurtorenShare!());
+    await act(() => new Promise((done) => setTimeout(done, 200)));
+    expect(take).toHaveBeenCalledTimes(2);
+    expect(visited).toEqual([]);
+    expect(history.location.pathname).toBe("/intro");
+    expect(made.stages).toHaveLength(1);
+    expect(stage().step).toBe(2);
+  });
+});
+
 describe("Back", () => {
   it("goes one step back, and at the first step puts the app in the background", async () => {
     const { history } = await open();

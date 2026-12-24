@@ -63,13 +63,18 @@ export function App({
   useEffect(
     () =>
       installShare((shared, id) => {
+        // The intro of a first start goes on: the questions come next, and Add text is not open
+        // to a person who has not answered them.
+        const at = router.state.location;
+        const from = (at.search as { from?: string }).from;
+        if (at.pathname === "/intro" && from !== "settings" && !demo) return;
         void router.navigate({
           to: "/import",
           // A new id each time, so a second share while Add text is open fills it again.
           search: { tab: shared.kind === "url" ? "web" : "paste", shared: id },
         });
       }),
-    [router],
+    [router, demo],
   );
   // A computer without a Dutch voice (most Linux desktops) speaks with the language server's.
   useEffect(() => {
