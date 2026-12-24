@@ -489,6 +489,8 @@ export interface PracticeOptions extends LessonAsk {
    * Words from this text and the Practice summary. Scheduling still uses each item's own state.
    */
   keys?: string[];
+  /** Ask the words of `keys` at this rung (2 is Build), each where it has an exercise there. */
+  atRung?: 1 | 2 | 3;
   /**
    * A lesson of these kinds only, from the words you have started: due ones first, then the ones
    * answered longest ago. It grades no card. "pairs" alone gives cards of five words, one for every

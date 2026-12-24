@@ -115,3 +115,61 @@ describe("a lesson that names no rung asks what it asked before", () => {
     expect(asked(input)).toBe(before);
   });
 });
+
+describe("a lesson of named words at Build", () => {
+  const atBuild = { ...base, only, atRung: 2 as const };
+  const rungs = (xs: ReturnType<typeof graded>) => xs.map((e) => stageOf(STEP_OF[e.kind]));
+
+  it("asks every word an exercise of Build, with and without the day's plan", () => {
+    const { startDay: _, ...noPlan } = atBuild;
+    for (const input of [atBuild, noPlan])
+      for (const seed of [1, 2, 3]) {
+        const got = graded(input, seed);
+        expect(got.map((e) => e.key).sort()).toEqual([...NAMES].sort());
+        expect(rungs(got)).toEqual([2, 2, 2, 2]);
+      }
+  });
+
+  it("asks a due word there too, once, and the answer is for what is due", () => {
+    const got = graded({ ...atBuild, states: due });
+    expect(got).toHaveLength(4);
+    expect(rungs(got)).toEqual([2, 2, 2, 2]);
+    expect(
+      got
+        .slice(0, 2)
+        .map((e) => [e.key, e.skill])
+        .sort(),
+    ).toEqual([
+      ["hond", "recall"],
+      ["kat", "recognition"],
+    ]);
+  });
+
+  it("asks a word that has no such exercise what the plan would ask", () => {
+    const bare = word("kat", { state: "learning", pKnown: 0.5, article: "de" });
+    const words = [bare, ...base.words.filter((w) => w.key !== "kat")];
+    const got = graded({ ...atBuild, words });
+    expect(got).toHaveLength(4);
+    const kat = got.find((e) => e.key === "kat")!;
+    const scheduled = [{ key: "kat", skill: "recognition" as const }];
+    const [plan] = graded({ ...base, only, words, scheduled });
+    expect(stageOf(STEP_OF[kat.kind])).toBe(1);
+    expect(kat.kind).toBe(plan!.kind);
+  });
+
+  it("does not take a kind that is switched off", () => {
+    const got = graded({ ...atBuild, avoid: new Set(["form"] as const) });
+    expect(got).toHaveLength(4);
+    expect(got.map((e) => e.kind)).not.toContain("scramble");
+  });
+
+  it("a check stays a check", () => {
+    const got = graded({ ...atBuild, knownChecks: new Set(["kat"]) });
+    expect(got.filter((e) => e.key === "kat")).toMatchObject([{ knownCheck: true }]);
+  });
+
+  it("asks a word that is not named as before", () => {
+    const { only: _, ...anyWords } = atBuild;
+    expect(asked(anyWords)).toBe(asked(base));
+  });
+});

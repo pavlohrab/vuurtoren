@@ -350,6 +350,8 @@ interface NamedWords {
   avoid: ReadonlySet<Skill>;
   /** The screen found no Dutch voice. */
   noVoice: boolean;
+  /** The rung they are asked at. */
+  atRung?: 1 | 2 | 3 | undefined;
 }
 
 /** A question to the server that has no answer yet. */
@@ -1973,6 +1975,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(opts.dueOnly ? { dueOnly: true } : {}),
         ...(stair ? { coverage: stair.targetCoverage } : {}),
         ...(focus ? { only: focus } : {}),
+        ...(byName?.atRung ? { atRung: byName.atRung } : {}),
         ...rules,
         knownChecks: checks,
         ...(plan
@@ -2568,7 +2571,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const size = opts.size ?? Math.max(LESSON_WORDS, new Set(opts.keys).size);
       const rest = { ...opts, size };
       delete rest.skills;
-      return startLesson(rest, lang, now, { named: { avoid: new Set(left), noVoice } });
+      return startLesson(rest, lang, now, {
+        named: { avoid: new Set(left), noVoice, atRung: opts.atRung },
+      });
     }
     const some = limited(opts);
     return some ? lessonOfSkills(opts, some, lang, now) : startLesson(opts, lang, now);
