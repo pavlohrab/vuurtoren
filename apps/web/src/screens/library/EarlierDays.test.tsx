@@ -39,6 +39,6 @@ describe("Stories and news from earlier days", () => {
     expect(soup.querySelector("b")!.textContent).toBe("B1");
     expect(soup).toHaveTextContent(/B1, \d+ words, \d+ new/);
     const train = within(fold).getByRole("button", { name: /Meer mensen met de trein/ });
-    expect(train).toHaveTextContent(/RTL Nieuws.*\d+ words, \d+ new/);
+    expect(train).toHaveTextContent(/Radio Duinwijk.*\d+ words, \d+ new/);
   });
 });

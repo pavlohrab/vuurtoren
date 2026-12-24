@@ -438,7 +438,7 @@ describe("The earlier days of stories and news in Library", () => {
     expect(within(earlier).getByRole("button", { name: /Een pan vol soep/ })).toBeVisible();
     expect(within(earlier).queryByRole("button", { name: /Soep voor de buren/ })).toBeNull();
     const train = within(earlier).getByRole("button", { name: /Meer mensen met de trein/ });
-    expect(within(train).getByText("RTL Nieuws")).toBeInTheDocument();
+    expect(within(train).getByText("Radio Duinwijk")).toBeInTheDocument();
     // Today's items stay out.
     expect(within(daily).queryByRole("button", { name: /Koud weer/ })).toBeNull();
     await user.click(train);
