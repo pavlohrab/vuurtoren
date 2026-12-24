@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { Button } from "@app/ui";
@@ -195,7 +195,7 @@ export function ChangeCard({
               </Button>
             ) : null}
             <Button size="sm" variant="ghost" className="ocr-hit" onClick={onUndo}>
-              {undo}
+              <Undo2 size={16} aria-hidden /> {undo}
             </Button>
           </>
         )}

@@ -28,7 +28,7 @@ import {
   ScanKeptError,
   suggestionCount,
 } from "../services/ocrReview.js";
-import { OcrReview } from "./ocr/OcrReview.js";
+import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
 import { useDraft } from "./import/draft.js";
@@ -41,7 +41,6 @@ import { useCanAddTexts } from "../platform/canAddTexts.js";
 import { CAREFUL_DROPPED, CAREFUL_SKIPPED } from "../services/errors.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
-import { PageHeader } from "../shell/PageHeader.js";
 import { refreshTexts } from "../shell/useResumeImports.js";
 import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
 import { UpLink } from "../shell/UpLink.js";
@@ -469,7 +468,7 @@ export function ImportScreen() {
 
   if (review && review.doc.text.trim() === "") {
     return (
-      <div className="page import-page">
+      <div className="page page--list" data-look="0.5">
         <NoTextFound
           canTryAgain={!scanning && !busyBut(waiting?.id)}
           onTryAgain={() => {
@@ -526,15 +525,15 @@ export function ImportScreen() {
               ? "Underlined words may be misread. Fix them, then press Add text."
               : "Nothing is left to check. Press Add text.";
     return (
-      <div className="page import-page">
-        <PageHeader
+      <div className="page check-page" data-look="0.5">
+        <PageHead
           back={
-            <button type="button" className="link-button" onClick={() => finishReview(null)}>
-              <ArrowLeft size={14} aria-hidden /> Add text
+            <button type="button" className="k-back" onClick={() => finishReview(null)}>
+              <ArrowLeft size={16} aria-hidden /> Add text
             </button>
           }
           title="Check the text"
-          lede={lede}
+          line={lede}
         />
         {doc.carefulSkipped ? (
           <p className="k-hint" role="note" style={{ margin: 0 }}>
@@ -567,6 +566,7 @@ export function ImportScreen() {
               <Button
                 size="sm"
                 variant="ghost"
+                className="check-cancel"
                 onClick={() => {
                   // Cancel removes the scan from the phone; leaving the page keeps it.
                   discardScan();
@@ -579,6 +579,7 @@ export function ImportScreen() {
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="check-main"
                   onClick={() => setReview({ ...review, state: acceptAll(state) })}
                 >
                   Accept all AI changes
@@ -587,7 +588,9 @@ export function ImportScreen() {
               <Button
                 size="sm"
                 variant="primary"
+                className="check-main"
                 disabled={pending > 0}
+                aria-describedby={pending > 0 ? OCR_LEFT_ID : undefined}
                 onClick={() => finishReview(checkedText(state))}
               >
                 Add text

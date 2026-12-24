@@ -1,7 +1,6 @@
 import { useRef } from "react";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@app/ui";
-import { PageHeader } from "../../shell/PageHeader.js";
+import { ArrowLeft, Image } from "lucide-react";
+import { Button, PageHead } from "@app/ui";
 
 /** The line above the check screen naming the scanned pages where no text was found. */
 export function emptyPagesLine(pages: number[]): string | null {
@@ -14,7 +13,7 @@ export function emptyPagesLine(pages: number[]): string | null {
 /**
  * In place of the check screen when a scan gave no text at all: scan again (the scanner has its
  * own gallery button), or, without the scanner and when the server reads photos, choose a photo
- * for the Photo tab. Add text and Cancel leave as on the check screen.
+ * for the Photo tab: the one that finds the text is the filled button. Add text and Cancel leave as on the check screen.
  */
 export function NoTextFound({
   canTryAgain,
@@ -36,23 +35,20 @@ export function NoTextFound({
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <PageHeader
+      <PageHead
         back={
-          <button type="button" className="link-button" onClick={onBack}>
-            <ArrowLeft size={14} aria-hidden /> Add text
+          <button type="button" className="k-back" onClick={onBack}>
+            <ArrowLeft size={16} aria-hidden /> Add text
           </button>
         }
         title="No text found"
-        lede="Scan the pages again, or choose a photo of them."
+        line="Scan the pages again, or choose a photo of them."
       />
       <div className="row">
-        <Button variant="primary" disabled={!canTryAgain} onClick={onTryAgain}>
-          Try again
-        </Button>
         {onChoosePhoto ? (
           <>
-            <Button variant="secondary" onClick={() => input.current?.click()}>
-              Choose photo
+            <Button variant="primary" size="lg" onClick={() => input.current?.click()}>
+              <Image size={16} aria-hidden /> Choose photo
             </Button>
             <input
               ref={input}
@@ -67,7 +63,15 @@ export function NoTextFound({
             />
           </>
         ) : null}
-        <Button variant="ghost" onClick={onCancel}>
+        <Button
+          variant={onChoosePhoto ? "secondary" : "primary"}
+          size="lg"
+          disabled={!canTryAgain}
+          onClick={onTryAgain}
+        >
+          Try again
+        </Button>
+        <Button variant="ghost" size="lg" onClick={onCancel}>
           Cancel
         </Button>
       </div>

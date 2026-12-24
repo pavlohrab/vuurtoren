@@ -370,7 +370,9 @@ describe("Careful mode on Add text", () => {
     const actions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
     const add = within(actions).getByRole("button", { name: "Add text" });
     expect(add).toBeDisabled();
-    const lede = document.querySelector(".page-lede");
+    // Why it is off, and how many are left: said with the button too.
+    expect(add).toHaveAccessibleDescription("2 AI changes to check");
+    const lede = document.querySelector(".k-pagehead-line");
     expect(lede).toHaveTextContent(
       "A solid line marks a word the AI changed. Accept or undo each change, then press Add text.",
     );
@@ -383,6 +385,7 @@ describe("Careful mode on Add text", () => {
         name: "Undo",
       }),
     );
+    expect(add).toHaveAccessibleDescription("1 AI change to check");
     expect(add).toBeDisabled();
     await user.click(within(actions).getByRole("button", { name: "Accept all AI changes" }));
     expect(within(actions).queryByRole("button", { name: "Accept all AI changes" })).toBeNull();
@@ -448,7 +451,7 @@ describe("Careful mode on Add text", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("heading", { name: "Check the text" });
-    const lede = document.querySelector(".page-lede");
+    const lede = document.querySelector(".k-pagehead-line");
     expect(lede).toHaveTextContent(
       "A solid line marks a word the AI changed, and a dotted line marks a word we may have misread. Check them, then press Add text.",
     );
@@ -511,7 +514,7 @@ describe("Careful mode on Add text", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("heading", { name: "Check the text" });
-    expect(document.querySelector(".page-lede")).toHaveTextContent(
+    expect(document.querySelector(".k-pagehead-line")).toHaveTextContent(
       "Pick our reading or the AI's, then press Add text.",
     );
   });
@@ -605,7 +608,7 @@ describe("Add a photo on the computer, with headings", () => {
     // The check screen's Add text, not its back link of the same name.
     const add = screen
       .getAllByRole("button", { name: "Add text" })
-      .find((b) => !b.classList.contains("link-button"));
+      .find((b) => !b.classList.contains("k-back"));
     await user.click(add!);
     await waitFor(() => expect(saved).toHaveResolved());
     const id = await saved.mock.results[0]!.value;
@@ -903,7 +906,7 @@ describe("Scan pages on Android", () => {
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
     expect(screen.queryByText(/Underlined words/)).toBeNull();
-    expect(document.querySelector(".page-lede")).toBeNull();
+    expect(document.querySelector(".k-pagehead-line")).toBeNull();
     expect(screen.getByText("No text was found on page 2.")).toBeVisible();
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
       "src",

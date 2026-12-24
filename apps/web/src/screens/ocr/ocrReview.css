@@ -162,6 +162,10 @@
   outline-offset: 2px;
 }
 
+/* Holds the chosen word or change; it lies over the text only in the new look. */
+.ocr-panel {
+  display: contents;
+}
 /* The chosen word: its scan, what is wrong, and the ways to fix it. */
 .ocr-word {
   display: flex;
@@ -227,7 +231,7 @@
   gap: var(--s-2);
 }
 .ocr-word__choices kbd {
-  margin-left: 6px;
+  margin-right: 6px;
   font-size: 11px;
 }
 .ocr-word__input {
@@ -241,6 +245,9 @@
   line-height: 1.6;
 }
 .ocr-review__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
   margin: var(--s-5) 0 0;
   color: var(--ink-muted);
   font-size: 13px;
@@ -619,4 +626,329 @@ s.ocr-change[data-state="pending"][data-active] {
 }
 .ocr-readings__text .ocr-change {
   cursor: default;
+}
+
+/* ---------- Check the text in the new look (data-look="0.5") ---------- */
+/* A course's check keeps the rules above until its page moves. */
+:root [data-look="0.5"] {
+  /* What is left, the menu, Cancel, and the buttons that end the check. */
+  .ocr-review {
+    gap: 0;
+  }
+  .ocr-review__bar {
+    gap: 8px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+  }
+  .ocr-review__actions {
+    display: contents;
+  }
+  .ocr-review__summary {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .lib-menu-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 0;
+  }
+  .ocr-word__read,
+  .ocr-word__take {
+    font-family: var(--font-reading);
+  }
+  .ocr-word__read {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .ocr-word__why {
+    line-height: 1.45;
+  }
+  .ocr-word__head > :first-child {
+    min-width: 0;
+  }
+  .ocr-word__nav {
+    flex: none;
+  }
+  .ocr-word__choices .k-btn--ghost {
+    padding-inline: 12px;
+  }
+  .ocr-word__input {
+    flex: 1 1 8rem;
+    min-width: 0;
+    font-family: var(--font-reading);
+  }
+  .ocr-crop {
+    --crop-h: 64px;
+    width: min(100%, calc(var(--crop-h) * var(--crop-ratio, 3)));
+    border: 1px solid var(--hairline);
+    border-radius: 0;
+  }
+  .ocr-crop--empty {
+    width: 100%;
+    height: var(--crop-h);
+  }
+  /* The photo stays as it is, in the dark too. */
+  .ocr-page img,
+  .ocr-crop {
+    filter: none;
+  }
+  .ocr-page {
+    border-color: var(--line-strong);
+    border-radius: 0;
+  }
+  .ocr-page:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ocr-page__mark {
+    border-radius: 0;
+  }
+
+  /* The panel: the chosen word and what to do with it. */
+  .ocr-panel {
+    display: block;
+    z-index: 3;
+    background: var(--bg);
+  }
+  .ocr-panel:empty {
+    display: none;
+  }
+  .ocr-word {
+    position: static;
+    gap: 10px;
+    margin: 0;
+    padding: 14px 16px;
+    border-color: var(--line-strong);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* Headings, and what was left out: rows with a quiet word at the end. */
+  .ocr-outline {
+    margin-bottom: 18px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .ocr-outline__head {
+    margin: 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .ocr-outline__title {
+    font-size: 17px;
+  }
+  .ocr-outline__row {
+    min-height: 52px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .ocr-outline__row + .ocr-outline__row {
+    border-top: 0;
+  }
+  .ocr-outline__row[data-level] .ocr-outline__text {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .ocr-outline__none {
+    padding-top: 10px;
+    font-size: 13px;
+  }
+  .k-toggle {
+    border-radius: 0;
+  }
+  .ocr-outline__mark {
+    min-height: 32px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+  :is(.ocr-outline__row, .ocr-leftout__row, .ocr-mark) .k-btn {
+    color: var(--accent);
+    font-size: 13px;
+  }
+  .ocr-mark {
+    margin: 6px 0 4px;
+    border-top: 1px solid var(--hairline);
+  }
+  .ocr-leftout__label {
+    font-size: 14px;
+  }
+
+  /* The text. */
+  .ocr-review__prose {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+  }
+  .ocr-review__prose [data-heading] {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+  .ocr-flag {
+    border-radius: 0;
+    text-decoration-color: var(--learn);
+    text-decoration-thickness: 2px;
+  }
+  .ocr-flag[data-active] {
+    background: var(--learn-soft);
+    box-shadow: 0 0 0 2px var(--learn-soft);
+  }
+  .ocr-change,
+  .ocr-change-dot,
+  .ocr-brought {
+    border-radius: 0;
+  }
+  .ocr-readings {
+    gap: 14px;
+  }
+  .ocr-readings__col {
+    padding: 12px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: none;
+  }
+  .ocr-readings__title {
+    font-size: 14px;
+  }
+}
+
+/* One column: the photo, then the text, and the panel at the foot. The panel comes before the text
+   for a keyboard and a screen reader, as on a computer. */
+@media (max-width: 899px), (max-height: 559px) and (not (pointer: fine)) {
+  :root [data-look="0.5"] {
+    .ocr-review__summary {
+      flex: 1 1 40%;
+    }
+    /* Cancel ends the first row; the main buttons share the next. */
+    .ocr-review__bar::after {
+      content: "";
+      flex: 0 0 100%;
+      order: 1;
+      margin-top: -8px;
+    }
+    .check-cancel {
+      padding-inline: 4px 0;
+    }
+    .check-main {
+      flex: 1 1 9rem;
+      order: 2;
+    }
+    .ocr-review__grid,
+    .ocr-review__grid[data-picture] {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .ocr-review__page {
+      position: static;
+      align-self: auto;
+      margin-bottom: 18px;
+    }
+    .ocr-page {
+      height: min(300px, 45dvh);
+      max-height: none;
+    }
+    .ocr-page--empty {
+      aspect-ratio: auto;
+    }
+    .ocr-review__text {
+      display: contents;
+    }
+    .ocr-panel {
+      position: sticky;
+      bottom: 0;
+      order: 1;
+      max-height: 60dvh;
+      margin: 14px calc(-1 * var(--page-pad, 16px)) 0;
+      overflow-y: auto;
+      border-top: 1px solid var(--line-strong);
+    }
+    .ocr-word {
+      padding: 12px var(--page-pad, 16px);
+      border: 0;
+    }
+    .ocr-flag,
+    .ocr-change,
+    .ocr-change-dot,
+    .ocr-change-chip {
+      scroll-margin: 24px 0 calc(var(--ocr-panel-h, 0px) + 16px);
+    }
+  }
+  /* The keyboard takes half the screen: the field and the word are what is needed. */
+  :root[data-screen-keyboard] [data-look="0.5"] .ocr-crop {
+    display: none;
+  }
+}
+
+/* A computer: the page fills the window, and the photo and the text scroll by themselves. */
+@media (min-width: 900px) and ((min-height: 560px) or (pointer: fine)) {
+  :root [data-look="0.5"].check-page {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+    padding-bottom: var(--s-4);
+  }
+  :root [data-look="0.5"] {
+    /* A low window or large text: the page scrolls too. */
+    .ocr-review {
+      flex: 1 1 0;
+      min-height: 480px;
+    }
+    /* Cancel stands with what is left; the buttons that end the check at the right. */
+    .check-main {
+      order: 2;
+    }
+    .ocr-review__bar {
+      justify-content: flex-start;
+    }
+    .ocr-review__bar::after {
+      content: "";
+      flex: 1 1 0;
+      order: 1;
+    }
+    .lib-menu-btn {
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--line-strong);
+    }
+    .ocr-review__grid {
+      flex: 1 1 0;
+      grid-template-rows: minmax(0, 1fr);
+      gap: 32px;
+      min-height: 0;
+    }
+    /* The photo keeps two fifths where the page is narrow. */
+    .ocr-review__grid[data-picture] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, min(62ch, 58%));
+    }
+    .ocr-review__page {
+      position: static;
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
+      min-height: 0;
+    }
+    .ocr-page {
+      flex: 0 1 auto;
+      min-height: 0;
+      max-height: none;
+    }
+    .ocr-review__text {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .ocr-panel {
+      position: sticky;
+      top: 0;
+      margin-bottom: 24px;
+    }
+    .ocr-flag,
+    .ocr-change,
+    .ocr-change-dot,
+    .ocr-change-chip {
+      scroll-margin: calc(var(--ocr-panel-h, 0px) + 16px) 0 24px;
+    }
+  }
 }
