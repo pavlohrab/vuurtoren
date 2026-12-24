@@ -514,6 +514,37 @@ describe("More that is due", () => {
     expect((await kit.services.moreDue())!.refs).toHaveLength(5);
   });
 
+  it("with ten words that can be asked here the look does not wait for the server", async () => {
+    const asked = Array.from({ length: 5 }, (_, i) => `vraag${i}`);
+    const questions: string[][] = [];
+    const kit = await setup({
+      // The words without English came due before the last ten.
+      events: [
+        dueCards(10, 100, DAY0 - 3 * DAY),
+        withoutEnglish(asked, 700),
+        cards(
+          Array.from({ length: 10 }, (_, i) => ({
+            key: `later${i}`,
+            id: 300 + i,
+            due: DAY0 - HOUR,
+          })),
+        ),
+      ],
+      practice: { canHear: async () => false },
+      gloss: (lemmas) => {
+        questions.push(lemmas);
+        return new Promise(() => undefined);
+      },
+    });
+    for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
+    const more = (await kit.services.moreDue())!;
+    expect(more.refs.map((r) => Number(r.slice(2))).filter((id) => id < 700)).toHaveLength(10);
+    expect(more.left).toBe(15);
+    // The server is asked about the others all the same.
+    expect(questions.flat()).toEqual(expect.arrayContaining(asked));
+    expect(kit.practice.englishAsked()).not.toBeNull();
+  });
+
   it("a lesson that is not told about the voice goes by the last look", async () => {
     const mute = Array.from({ length: 4 }, (_, i) => `stil${i}`);
     const kit = await setup({
