@@ -7,7 +7,10 @@ import { LESSON_SIZES, type Skill } from "@app/core";
 import type { Settings } from "../../services/types.js";
 import { SettingRow, Switch } from "@app/ui";
 import { SavedNote } from "../settings/SavedNote.js";
+import { Segment } from "../settings/Segment.js";
 import "./practiceOptions.css";
+
+const SIZE_OPTIONS = LESSON_SIZES.map((n) => ({ value: String(n), label: `${n} words` }));
 
 const DUTCH = (word: string) => <span lang="nl">{word}</span>;
 
@@ -95,6 +98,7 @@ export function PracticeOptions({
   const [open, setOpen] = useState(false);
   const motion = moving(useFeel());
   const name = useId();
+  const sizeName = `${name}-size`;
   return (
     <section className="po" data-motion={motion ? "on" : "off"}>
       <button
@@ -140,23 +144,19 @@ export function PracticeOptions({
             off={aiReady !== true}
             onChange={setAIFill}
           />
-          <fieldset className="po-size">
-            <legend>Lesson size</legend>
-            <div className="po-sizes">
-              {LESSON_SIZES.map((n) => (
-                <label key={n} className="po-choice">
-                  <input
-                    type="radio"
-                    name={name}
-                    checked={size === n}
-                    onChange={() => setSize(n)}
-                  />
-                  {n} words
-                </label>
-              ))}
-            </div>
+          <div className="po-size">
+            <p id={sizeName}>Lesson size</p>
+            <Segment
+              aria-labelledby={sizeName}
+              options={SIZE_OPTIONS}
+              value={String(size)}
+              onValueChange={(v) => {
+                const chosen = LESSON_SIZES.find((n) => String(n) === v);
+                if (chosen) setSize(chosen);
+              }}
+            />
             {sizeError ? <SavedNote status="error" error={sizeError} /> : null}
-          </fieldset>
+          </div>
           <p className="po-meta po-line">
             Sound and movement are in{" "}
             <Link to="/settings" search={{ section: "words" }} className="po-link">

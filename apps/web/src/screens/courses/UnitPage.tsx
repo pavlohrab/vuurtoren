@@ -421,6 +421,7 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
       {/* Another unit starts clean. */}
       <div className="cs-tabs" key={`${courseId}/${n}`}>
         <Tabs
+          ruled
           aria-label="Unit sections"
           value={tab}
           onValueChange={setTab}

@@ -18,17 +18,18 @@ export function CardsCount() {
   const decks = useQuery({ queryKey: ["review", "decks"], queryFn: () => services.nativeDecks() });
   const words = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
   const due = decks.data?.reduce((n, d) => n + d.due, 0) ?? 0;
+  const line = (known: number, learning: number, today: number) =>
+    `You know ${counted(known, "word", "words")} and are learning ${number.format(learning)}. ${counted(today, "card is", "cards are")} due today.`;
   return (
     <div className="cards-count">
       <h2>Your cards are in Vuurtoren</h2>
       {decks.data && !decks.data.length ? (
         <p>No cards yet. Add words while you read, or import a deck.</p>
       ) : decks.data && words.data ? (
-        <p>
-          You know {counted(words.data.known, "word", "words")} and are learning{" "}
-          {number.format(words.data.learning)}. {counted(due, "card is", "cards are")} due today.
-        </p>
-      ) : null}
+        <p>{line(words.data.known, words.data.learning, due)}</p>
+      ) : (
+        <p style={{ visibility: "hidden" }}>{line(0, 0, 0)}</p>
+      )}
     </div>
   );
 }
@@ -37,11 +38,13 @@ export function CardsCount() {
 const failed = (save: ReturnType<typeof useOwnSaves>["save"]) =>
   save.status === "error" ? <SavedNote status="error" error={save.error} /> : null;
 
+/** Until the settings are read, a row keeps its room, unseen. */
+const unread = { visibility: "hidden" } as const;
+
 export function DaysInARow() {
   const { form, set, save } = useOwnSaves();
-  if (!form) return null;
   return (
-    <div data-setting="daysInARow">
+    <div data-setting="daysInARow" style={form ? undefined : unread}>
       <SettingRow
         htmlFor="days-in-a-row"
         label="Days in a row"
@@ -50,7 +53,7 @@ export function DaysInARow() {
           <Switch
             id="days-in-a-row"
             aria-describedby="days-in-a-row-line"
-            checked={form.daysInARow}
+            checked={form?.daysInARow ?? false}
             onCheckedChange={(daysInARow) => void set({ daysInARow })}
           />
         }
@@ -65,16 +68,15 @@ const SIZE_OPTIONS = SIZES.map((n) => ({ value: String(n), label: String(n) }));
 
 function LessonSize() {
   const { form, set, save } = useOwnSaves();
-  if (!form) return null;
   return (
-    <div data-setting="lessonSize">
+    <div data-setting="lessonSize" style={form ? undefined : unread}>
       <SettingRow
         label={<span id="lesson-size">Lesson size</span>}
         control={
           <Segment
             aria-labelledby="lesson-size"
             options={SIZE_OPTIONS}
-            value={String(lessonSizeOf(form))}
+            value={String(form ? lessonSizeOf(form) : SIZES[1])}
             onValueChange={(v) => {
               const size = SIZES.find((n) => String(n) === v);
               if (size) void set({ lessonSize: size });

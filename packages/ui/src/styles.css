@@ -1475,9 +1475,7 @@ button.k-word-chip {
 }
 .k-command-group [cmdk-group-heading] {
   padding: 8px 10px 4px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-12);
   color: var(--ink-muted);
 }
 .k-command-item {

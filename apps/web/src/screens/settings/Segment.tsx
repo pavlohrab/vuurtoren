@@ -1,4 +1,5 @@
 import { useId } from "react";
+import "./segment.css";
 
 /** A few values beside each other, of which one holds: a radio group that looks like boxed tabs. */
 export function Segment<T extends string>({

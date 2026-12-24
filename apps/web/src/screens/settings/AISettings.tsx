@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
@@ -197,9 +197,9 @@ export function AISettings() {
           Test connection
         </Button>
         {st?.keySaved ? (
-          <Button variant="ghost" onClick={() => clear.mutate()}>
-            Remove the key from this device
-          </Button>
+          <button type="button" className="k-link k-link--sm" onClick={() => clear.mutate()}>
+            Remove the key from this device <ArrowRight size={14} aria-hidden />
+          </button>
         ) : null}
       </div>
       {saveKey.isSuccess && !saveKey.isPending && !test.isSuccess ? (

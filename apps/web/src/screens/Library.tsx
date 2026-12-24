@@ -464,10 +464,14 @@ export function Library() {
     >
       <PageHead
         title="Library"
-        // Not before the texts are read: an empty Library has its Add text below.
+        // Not before the texts are read: an empty Library has its Add text below. Its room is kept.
         action={
-          canAdd && !texts.isPending && !empty ? (
-            <Link to="/import" className="k-btn k-btn--secondary">
+          canAdd ? (
+            <Link
+              to="/import"
+              className="k-btn k-btn--secondary"
+              style={texts.isPending || empty ? { visibility: "hidden" } : undefined}
+            >
               <Plus size={16} aria-hidden /> Add text
             </Link>
           ) : undefined

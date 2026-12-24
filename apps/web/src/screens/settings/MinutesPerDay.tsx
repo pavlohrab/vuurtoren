@@ -33,7 +33,19 @@ export function MinutesPerDay() {
     );
     setDraft((d) => (d === minutesPerDay ? null : d));
   });
-  if (!settings.data || profile.data === undefined || !wordsHere(profile.data)) return null;
+  // Until both are read the slider keeps its room, unseen, so nothing below moves.
+  if (!settings.data || profile.data === undefined)
+    return (
+      <div style={{ visibility: "hidden" }}>
+        <MinutesSlider
+          value={MINUTES[1]!}
+          start={minutesStart(startStop({}))}
+          label="Minutes a day, at most"
+          onChange={setDraft}
+        />
+      </div>
+    );
+  if (!wordsHere(profile.data)) return null;
   return (
     <div data-setting="minutesPerDay">
       <MinutesSlider

@@ -91,6 +91,8 @@ describe("Practice options", () => {
     const services = demo({ day: "normal" });
     const save = vi.fn(services.saveSettings);
     const { user } = await options({ saveSettings: save });
+    // The joined buttons of Settings, one look for one setting.
+    expect(screen.getByRole("radiogroup", { name: "Lesson size" })).toHaveClass("k-tabs-list");
     await user.click(screen.getByRole("radio", { name: "15 words" }));
     expect(save).toHaveBeenCalledWith({ lessonSize: 15 });
     expect(stored()).not.toHaveProperty("size");

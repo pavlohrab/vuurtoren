@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type InspectorEntry, type InspectorReview, STAGE_NAMES } from "@app/core";
 import { deckName, WordStateChip } from "@app/ui";
-import { plural, shortDay } from "../../format.js";
+import { intervalWords, plural, shortDay } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { nextIn } from "../words/wordsList.js";
 import "./wordcard.css";
@@ -14,21 +14,6 @@ import "./wordcard.css";
 const ANSWER = { 1: "Again", 2: "Hard", 3: "Good", 4: "Easy" } as const;
 const NEXT = ["", "put it in a sentence.", "write it yourself.", "use it in your own sentence."];
 const DAY_MS = 86_400_000;
-const UNITS: Record<string, [string, string]> = {
-  m: ["min", "min"],
-  h: ["hour", "hours"],
-  d: ["day", "days"],
-  mo: ["month", "months"],
-  y: ["year", "years"],
-};
-
-/** "6d" as "6 days". */
-function inWords(interval: string): string {
-  const [, n, unit] = /^([\d.]+)\s?(mo|m|h|d|y)$/.exec(interval) ?? [];
-  const name = unit ? UNITS[unit] : undefined;
-  return name ? `${n} ${name[Number(n) === 1 ? 0 : 1]}` : interval;
-}
-
 /** "Remembered 72% of the time, in your decks: Core 2k", with what there is of it. */
 function recallLine(entry: InspectorEntry): string | null {
   const recall =
@@ -119,7 +104,7 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
               <li key={`${r.at}-${r.rating}`}>
                 <span>{shortDay(r.at)}</span>
                 <span data-rating={r.rating}>{ANSWER[r.rating]}</span>
-                <span>{inWords(r.interval)}</span>
+                <span>{intervalWords(r.interval)}</span>
               </li>
             ))}
           </ul>

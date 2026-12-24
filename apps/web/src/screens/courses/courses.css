@@ -257,8 +257,15 @@
   outline-offset: 2px;
 }
 /* The "…" of a book exercise item sits quietly at the end of its line. */
+/* At one place at the right edge, however long the sentence is. */
+.courses .cs-item:has(.cs-item-menu) {
+  position: relative;
+  padding-right: 48px;
+}
 .cs-item .cs-item-menu {
-  align-self: center;
+  position: absolute;
+  top: var(--s-3);
+  right: 0;
 }
 
 /* Grammar of the unit, exercises made for it, passages. */
@@ -834,4 +841,10 @@
 /* The kinds are the same width in every row. */
 .cs-ol-kind .k-select-trigger {
   width: max(120px, 7.5em);
+}
+
+/* A unit's four tabs take the room of their words: at 360 px equal quarters break "Exercises 8". */
+:root [data-look="0.5"] .cs-tabs .k-tabs-list--ruled .k-tabs-trigger {
+  flex-basis: auto;
+  white-space: nowrap;
 }

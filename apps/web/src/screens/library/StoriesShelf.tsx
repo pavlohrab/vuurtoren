@@ -95,10 +95,21 @@ export function StoriesShelf({
         {mine ? <Level level={mine.level} start={start} count={mine.covers.length} /> : null}
       </header>
       {shelf.isPending ? (
-        <div className="lib-row" aria-busy>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="stories-skeleton" />
-          ))}
+        // The room of the covers, of their lines and of the fold, so nothing below moves.
+        <div aria-busy>
+          <ul className="lib-row">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="lib-item" data-variant="shelf">
+                <Skeleton className="stories-skeleton" style={{ height: "auto" }} />
+                <div className="lib-item-meta">
+                  <span>&nbsp;</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="lib-fold" style={{ visibility: "hidden" }}>
+            <div className="stories-fold-room" />
+          </div>
         </div>
       ) : null}
       {mine ? <section aria-label={`${mine.level}${start}`}>{covers(mine, first)}</section> : null}

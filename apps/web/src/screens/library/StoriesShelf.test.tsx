@@ -50,6 +50,32 @@ describe("Stories for you", () => {
   });
 });
 
+describe("Stories for you, while they load", () => {
+  beforeAll(() => import("../Library.js"), 30_000);
+
+  it("holds the room of the covers, their lines, the fold and Add text", async () => {
+    show((s) => {
+      s.storyShelf = () => new Promise(() => {});
+    });
+    const shelf = await stories();
+    const covers = shelf.querySelectorAll<HTMLElement>(".stories-skeleton");
+    expect(covers).toHaveLength(3);
+    // Skeleton's own 16 px would win over the cover's shape.
+    for (const c of covers) expect(c.style.height).toBe("auto");
+    expect(shelf.querySelectorAll(".lib-item-meta")).toHaveLength(3);
+    expect(shelf.querySelector(".lib-fold")).not.toBeNull();
+  });
+
+  it("keeps the room of Add text until the texts are read", async () => {
+    show((s) => {
+      s.listTexts = () => new Promise(() => {});
+    });
+    await screen.findByRole("heading", { name: "Your texts" });
+    const add = document.querySelector<HTMLElement>('a[href="/import"]')!;
+    expect(add.style.visibility).toBe("hidden");
+  });
+});
+
 describe("Stories for you, the new look", () => {
   beforeAll(() => Promise.all([import("../Library.js"), loadStories()]), 30_000);
 

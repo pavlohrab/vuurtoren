@@ -481,6 +481,14 @@
   min-height: 64px;
   border-bottom: 1px solid var(--hairline);
 }
+/* The exam's page is no flex column, so the end of the exam centers itself. */
+.exam-results {
+  margin-inline: auto;
+}
+/* A page stands off center where there is room for a sidebar, and the result has none. */
+.page.exam:has(> .exam-results) {
+  margin-inline: auto;
+}
 .exam-results > .exam-fold:first-of-type {
   border-top: 1px solid var(--hairline);
 }

@@ -595,7 +595,13 @@ describe("Review", () => {
     for (const label of ["Again", "Hard", "Good", "Easy"]) {
       expect(within(group).getByRole("button", { name: new RegExp(label) })).toBeVisible();
     }
-    expect(within(group).getByRole("button", { name: /Again/ })).toHaveTextContent(/\dm/);
+    expect(within(group).getByRole("button", { name: /Again/ })).toHaveAccessibleName(
+      "Again 10 min",
+    );
+    // Under a day the button shows "today", and a screen reader hears the exact time.
+    expect(
+      group.querySelector('[data-rate="again"] [aria-hidden].k-rate-interval'),
+    ).toHaveTextContent(/^today$/);
     await user.keyboard("3");
     expect(await screen.findByText("gezellig")).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("1 answered");
@@ -644,7 +650,9 @@ describe("Review", () => {
     expect(screen.queryByText(/Swipe:/)).toBeNull();
     const arrows = { Again: "left", Hard: "down", Good: "right", Easy: "up" };
     for (const [label, way] of Object.entries(arrows)) {
-      const button = within(group).getByRole("button", { name: new RegExp(`^${label}\\s*\\S+$`) });
+      const button = within(group).getByRole("button", {
+        name: new RegExp(`^${label} [\\d.]+ (min|days?|months?|years?)$`),
+      });
       const arrow = button.querySelector(`svg.lucide-arrow-${way}`);
       expect(arrow, label).toHaveAttribute("aria-hidden", "true");
     }

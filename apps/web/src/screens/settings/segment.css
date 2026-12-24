@@ -1,0 +1,9 @@
+/* Segment.tsx: in Settings and in Practice options. */
+.settings-segment .k-tabs-trigger {
+  display: inline-flex;
+  align-items: center;
+}
+.settings-segment .k-tabs-trigger:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

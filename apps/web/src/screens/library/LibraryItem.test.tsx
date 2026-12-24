@@ -79,9 +79,10 @@ describe("LibraryItem", () => {
     expect(await screen.findByText("Waiting for your computer")).toBeVisible();
   });
 
-  it("on a computer it shows the word count as before", async () => {
+  it("on a computer All texts has the shelf's line too", async () => {
     show(false);
-    expect(await screen.findByText("120 words")).toBeVisible();
+    expect(await screen.findByText(/^\d+ minutes?$/)).toBeVisible();
+    expect(screen.queryByText("120 words")).toBeNull();
   });
 
   it("one line under a cover, without a dot", async () => {
@@ -111,15 +112,19 @@ describe("LibraryItem", () => {
     expect(await screen.findByText(/^\d+ minutes? left$/)).toBeVisible();
   });
 
-  it("a grid card has the author and the note on lines of their own", async () => {
-    show(false, "grid", { ...TEXT, author: "NOS", note: "3 mei" } as TextListItem);
-    expect(await screen.findByText("NOS")).toBeVisible();
-    expect(screen.getByText("3 mei")).toBeVisible();
-  });
-
-  it("a grid card says its level with about", async () => {
-    show(false, "grid", { ...TEXT, level: "A1" } as TextListItem);
-    expect(await screen.findByText("about A1")).toBeVisible();
+  it("a grid card has the shelf's one line, with what you know of the text", async () => {
+    show(false, "grid", {
+      ...TEXT,
+      analyzed: true,
+      newTypes: 2,
+      coverage: 0.794,
+      level: "A1",
+      author: "NOS",
+    } as TextListItem);
+    expect(await screen.findByText("2 new words, 79% known")).toBeVisible();
+    expect(screen.queryByText("about A1")).toBeNull();
+    expect(screen.queryByText("NOS")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
   });
 });
 

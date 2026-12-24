@@ -186,7 +186,7 @@ export const SidebarNav = memo(function SidebarNav({
               onClick={onPalette}
             >
               {/* The column of signs has the sign, and with its labels only the key. */}
-              {over ? null : signs ? (
+              {over ? null : signs || collapsed ? (
                 <Search size={16} />
               ) : isMac ? (
                 <CommandIcon size={14} />

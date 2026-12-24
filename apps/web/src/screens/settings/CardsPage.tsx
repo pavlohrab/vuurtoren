@@ -42,7 +42,10 @@ export function CardsPage() {
           anki: { rows: <DaysInARow />, rest: <CardsInAnki /> },
         }}
       />
-      <PracticeFeelSettings />
+      {/* It stands under all of the page: unseen until what is above it has its room. */}
+      <div style={place ? undefined : { visibility: "hidden" }}>
+        <PracticeFeelSettings />
+      </div>
     </div>
   );
 }
