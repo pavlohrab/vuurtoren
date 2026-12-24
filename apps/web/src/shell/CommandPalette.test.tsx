@@ -55,7 +55,7 @@ describe("command palette", () => {
     const dialog = await openPalette(user);
     await user.type(within(dialog).getByRole("combobox"), word!.key);
     const option = await within(dialog).findByRole("option", {
-      name: new RegExp(`(^|\\s)${word!.key}( ·|$)`),
+      name: new RegExp(`(^|\\s)${word!.key}(,|$)`),
     });
     await user.click(option);
     await waitFor(() => expect(history.location.pathname).toBe("/words"));

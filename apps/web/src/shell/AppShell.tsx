@@ -384,7 +384,7 @@ export function AppShell() {
             w.gloss,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           keywords: [w.key],
           icon: <Languages size={16} />,
           onSelect: () => void navigate({ to: "/words", search: { word: w.key }, state: OPENED }),
