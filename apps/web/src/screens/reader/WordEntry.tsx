@@ -91,7 +91,7 @@ function formRows(entry: Entry): { short: Row[]; all: Row[] } {
     const hij = present["hij"];
     const short: Row[] = [
       ik ? { label: "ik", form: ik, what: "present, ik" } : null,
-      hij ? { label: "hij", form: hij, what: "present, hij/zij/het" } : null,
+      hij ? { label: "hij, zij, het", form: hij, what: "present, hij/zij/het" } : null,
       past[0] ? { label: "past", form: past[0], what: "past, ik/hij/zij" } : null,
       perfect,
     ].filter((r): r is Row => r !== null);
@@ -262,7 +262,8 @@ export function CardForms({
       </table>
       {tapped ? (
         <p className="card-forms-said" role="status">
-          ▶ <span lang="nl">{tapped.form}</span>
+          {commas ? null : "▶ "}
+          <span lang="nl">{tapped.form}</span>
           {commas ? ", " : " · "}
           {tapped.what}
         </p>

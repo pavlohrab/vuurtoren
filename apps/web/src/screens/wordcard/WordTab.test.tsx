@@ -130,6 +130,23 @@ describe("the Word tab", () => {
     expect(screen.getByText("hebben")).toHaveAttribute("lang", "nl");
   });
 
+  it("a pressed form is said in one line, with no mark in front of it", async () => {
+    show(ENTRY, {
+      word: "wonen",
+      entries: [
+        {
+          pos: "verb",
+          article: null,
+          glosses: ["to live"],
+          forms: { present: { ik: "woon" }, past: ["woonde"], aux: "hebben" },
+        },
+      ],
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "woonde" }));
+    const said = document.querySelector(".card-forms-said")!;
+    expect(said.textContent).toBe("woonde, past, ik/hij/zij");
+  });
+
   it("Learn on another meaning studies that meaning", async () => {
     const { onStudy } = show({ ...ENTRY, key: "bank", senseHere: "bank" } as InspectorEntry);
     await userEvent.click(await screen.findByRole("button", { name: "Learn “couch”" }));
