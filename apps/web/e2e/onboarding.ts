@@ -29,7 +29,9 @@ export async function openFirstStory(page: Page): Promise<void> {
 
 /** From "Do you use Anki?" to Today. The tour waits for a text. */
 export async function answerQuestions(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "No", exact: true }).click({ timeout: 40_000 });
+  // By the keyboard: for 300 ms after Skip the app takes a click for the second tap of a double tap
+  // (Intro.tsx), and without motion the question is there sooner than that.
+  await page.getByRole("button", { name: "No", exact: true }).press("Enter", { timeout: 40_000 });
   // A phone asks about syncing next; a computer goes straight to the level.
   const level = page.getByRole("button", { name: /^I am starting/ });
   const notNow = page.getByRole("button", { name: "Not now" });
