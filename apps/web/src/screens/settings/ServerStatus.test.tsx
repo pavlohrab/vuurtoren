@@ -8,6 +8,7 @@ import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import type { LanguageHealth } from "../../services/types.js";
 import { AppInfoProvider, type AppInfo } from "../../shell/AppInfo.js";
+import { DevicesAdvanced } from "./devices/DevicesAdvanced.js";
 import { ServerStatus } from "./ServerStatus.js";
 
 function show(
@@ -221,5 +222,37 @@ describe("Server status says where texts are analysed and what is missing", () =
     const text = String((writeText.mock.calls[0] as unknown[])[0]);
     expect(text).toContain("version 3.1.4");
     expect(text).toContain("http://127.0.0.1:9000");
+  });
+});
+
+describe("Advanced of Your devices on a computer", () => {
+  it("Analyze texts on your server saves its own field and nothing else", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const saves: object[] = [];
+    const services = {
+      ...base,
+      saveSettings: async (patch: Parameters<typeof base.saveSettings>[0]) => {
+        saves.push(patch);
+        return base.saveSettings(patch);
+      },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services}>
+          <AppInfoProvider value={mode("desktop")}>
+            <ToastProvider>
+              <DevicesAdvanced />
+            </ToastProvider>
+          </AppInfoProvider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    screen.getByText("Advanced").click();
+    const toggle = await screen.findByRole("switch", { name: "Analyze texts on your server" });
+    expect(toggle).toBeChecked();
+    toggle.click();
+    await vi.waitFor(() => expect(saves).toHaveLength(1), { timeout: 3000 });
+    // The theme goes with every save of the draft.
+    expect(saves[0]).toEqual({ analyseOnServer: false, theme: "system" });
   });
 });
