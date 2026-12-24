@@ -1,7 +1,10 @@
 /**
  * The rule for a device that joined data in this first visit: what it joined has the answers. From
- * then on no answer here writes a profile, moves the words or adds any, whatever is pressed.
+ * then on no answer here writes a profile or the minutes a day, moves the words or adds any,
+ * whatever is pressed.
  */
+import { profileMode } from "@app/core";
+import { MoveStopped } from "../../services/errors.js";
 import type { ImportSummary } from "../../services/nativeTypes.js";
 import type { SyncStatus } from "../../services/syncTypes.js";
 import type { AppServices } from "../../services/types.js";
@@ -46,12 +49,13 @@ export const syncFirst = (services: AppServices): Promise<unknown> =>
 /**
  * The services of the first visit. Each write that says where the words live looks at the sync as
  * it is now, since a join can end after the page was drawn. `onJoined` runs when it kept one back.
+ * `joined` asks the same for a step that has to know before it writes.
  */
 export function visitServices(
   services: AppServices,
   who: Visitor,
   onJoined: () => Promise<unknown>,
-): AppServices {
+): { services: AppServices; joined: () => Promise<boolean> } {
   const joined = async () => {
     let status = await services.syncStatus();
     // Left with Back while the passphrase was opening the data: that join still goes on.
@@ -63,14 +67,37 @@ export function visitServices(
     await onJoined();
     return true;
   };
-  return {
+  const visit: AppServices = {
     ...services,
     saveLanguageProfile: async (profile) => {
       if (!(await joined())) await services.saveLanguageProfile(profile);
     },
     addStarterLevels: async (...args) =>
       (await joined()) ? { added: 0, skipped: 0 } : services.addStarterLevels(...args),
-    moveFromAnki: async (...args) =>
-      (await joined()) ? NOTHING_MOVED : services.moveFromAnki(...args),
+    saveSettings: async (given) => {
+      const { minutesPerDay, ...rest } = given;
+      if (minutesPerDay === undefined || !(await joined())) return services.saveSettings(given);
+      if (Object.keys(rest).length) await services.saveSettings(rest);
+    },
+    moveFromAnki: async (onProgress) => {
+      if (await joined()) return NOTHING_MOVED;
+      try {
+        return await services.moveFromAnki(onProgress, joined);
+      } catch (e) {
+        if (e instanceof MoveStopped) return NOTHING_MOVED;
+        throw e;
+      }
+    },
+    // Beside words in Vuurtoren a file goes in; beside words in Anki it would move them.
+    importPackage: async (...args) => {
+      const inAnki = async () => {
+        const profile = await services.languageProfile();
+        return !!profile && profileMode(profile) === "connected";
+      };
+      return (await joined()) && (await inAnki())
+        ? NOTHING_MOVED
+        : services.importPackage(...args);
+    },
   };
+  return { services: visit, joined };
 }

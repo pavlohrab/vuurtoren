@@ -95,7 +95,7 @@ export function Welcome() {
   const [phone] = useState(() => currentDevice().kind === "android");
   const otherDevice = draft.otherDevice === true;
   // Every step gets these: after a join they keep what joined (joined.ts).
-  const services = useMemo(
+  const { services, joined } = useMemo(
     () =>
       visitServices(app, { phone, otherDevice }, () =>
         qc.invalidateQueries({ queryKey: ["sync", "status"] }),
@@ -170,10 +170,16 @@ export function Welcome() {
 
   // ---- Save the profile when leaving "where new words go"
   const save = useMutation({
-    mutationFn: async (opts: { native?: boolean }) => {
+    mutationFn: async (opts: { native?: boolean; answer?: Pick<Draft, "sources" | "noAnki"> }) => {
+      if (opts.answer && !(await joined())) {
+        // An answer to "Do you use Anki?" never takes the words out of Anki, however this device
+        // got that profile. A computer gets the page that has the way to move them.
+        const profile = await services.languageProfile();
+        if (profile && profileMode(profile) === "connected") return phone ? "kept" : "ask";
+      }
       // A phone that began the sync itself keeps its profile too when it comes back here (S67).
       if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
-        return;
+        return "kept";
       // Once the decks have moved in, the words stay here, also after Back to an earlier step.
       const own = opts.native ?? (native || draft.moved === true);
       // Native from the start, or connected until the move has imported the decks.
@@ -185,8 +191,10 @@ export function Welcome() {
         tags: [draft.lang],
       };
       await services.saveLanguageProfile(profile);
+      return "saved";
     },
-    onSuccess: async () => {
+    onSuccess: async (came, { answer }) => {
+      if (came === "ask") return setDraft({ usesAnki: true, ...answer, step: "choice" });
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
       // Read the confirmed decks in the background while the learner finishes the welcome steps.
@@ -354,8 +362,9 @@ export function Welcome() {
     if (usesAnki && !phone) return setDraft({ usesAnki, step: "choice" });
     // Vuurtoren's cards, saved now with the default decks. A phone brings its Anki decks in as a
     // file, so its cards are Vuurtoren's too.
+    const { sources, noAnki } = draft;
     setDraft({ usesAnki, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
-    save.mutate({ native: true });
+    save.mutate({ native: true, answer: { sources, noAnki } });
   };
 
   // The round back button, and the system Back while it is shown (from the first step Back

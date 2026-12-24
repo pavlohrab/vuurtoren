@@ -8,7 +8,9 @@ import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
+import { MoveStopped } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
+import { visitServices } from "./joined.js";
 
 vi.mock("../settings/DictionaryPack.js", () => ({
   DictionaryPackKeeper: () => null,
@@ -305,6 +307,128 @@ describe("a computer that synced before this visit", () => {
     await press(user, /^I already use/);
     await title(READY);
     expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("a device whose words are in Anki, and that did not join in this visit", () => {
+  const ALONE = { place: null, last: null, devices: [] };
+  const HOW_MUCH = "How much Dutch do you know?";
+
+  it.each([
+    ["syncs already", SYNCS],
+    ["began the sync itself", { ...SYNCS, began: true }],
+    ["is alone", ALONE],
+  ])("a computer that %s: No keeps them there, and shows the way to move them", async (_, sync) => {
+    const { user, saveLanguageProfile } = await visit(null, sync);
+    await press(user, "No");
+    await title("Your Anki cards");
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await title(USES);
+  });
+
+  it.each([
+    ["began the sync itself", { ...SYNCS, began: true }],
+    ["is alone", ALONE],
+  ])("a phone that %s: No keeps them there", async (_, sync) => {
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    const { user, saveLanguageProfile } = await visit(null, sync);
+    await press(user, "No");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: USES })).toBeNull());
+    expect(saveLanguageProfile).not.toHaveBeenCalled();
+  });
+
+  it("a new person who kept Anki and then says No can still leave it, with the same decks", async () => {
+    // Keep using Anki was saved a moment ago, then Back to the first question.
+    const { user, saveLanguageProfile } = await visit(
+      { step: "uses", usesAnki: true, move: false, decksInit: true, sources: [SOURCE] },
+      ALONE,
+    );
+    await press(user, "No");
+    await title("Your Anki cards");
+    expect(JSON.parse(localStorage.getItem(DRAFT)!)).toMatchObject({
+      usesAnki: true,
+      sources: [SOURCE],
+    });
+    await user.click(screen.getByRole("radio", { name: /Move them into Vuurtoren/ }));
+    await press(user, "Continue");
+    await title("Connect Anki");
+    await screen.findByText(/Anki is connected/);
+    await press(user, "Continue");
+    await user.click(await screen.findByRole("checkbox", { name: /Dutch::Core 2k/ }));
+    await press(user, "Continue");
+    await title(HOW_MUCH);
+    expect(saveLanguageProfile.mock.lastCall![0].mode).toBe("native");
+  });
+});
+
+describe("the services of the visit", () => {
+  const computer = { phone: false, otherDevice: true };
+  /** `joins` ends the join. */
+  function services(patch: Partial<AppServices>) {
+    let joined = false;
+    const base = createMockServices({ latencyMs: 0 });
+    const { services: visit } = visitServices(
+      {
+        ...base,
+        languageProfile: async () => IN_ANKI,
+        syncStatus: async () =>
+          ({ ...(await base.syncStatus()), ...(joined ? SYNCS : { place: null }) }) as never,
+        syncNow: () => Promise.reject(new Error("Sync is not set up on this device.")),
+        ...patch,
+      },
+      computer,
+      async () => undefined,
+    );
+    return { visit, joins: () => void (joined = true) };
+  }
+
+  it("the minutes a day are saved, but not after a join, which keeps the other settings", async () => {
+    const saveSettings = vi.fn(async () => undefined);
+    const { visit, joins } = services({ saveSettings });
+    await visit.saveSettings({ minutesPerDay: 45 });
+    expect(saveSettings).toHaveBeenLastCalledWith({ minutesPerDay: 45 });
+    joins();
+    await visit.saveSettings({ minutesPerDay: 30 });
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+    await visit.saveSettings({ minutesPerDay: 30, voice: "male" });
+    expect(saveSettings).toHaveBeenLastCalledWith({ voice: "male" });
+  });
+
+  it("a move from Anki that runs when a join ends is told to stop", async () => {
+    const wrote = vi.fn();
+    const moveFromAnki: AppServices["moveFromAnki"] = async (_, stop) => {
+      joins();
+      if (await stop?.()) throw new MoveStopped();
+      wrote();
+      return {} as never;
+    };
+    const { visit, joins } = services({ moveFromAnki });
+    expect(await visit.moveFromAnki()).toMatchObject({ cards: 0 });
+    expect(wrote).not.toHaveBeenCalled();
+  });
+
+  it("a move that fails by itself still says why", async () => {
+    const { visit } = services({ moveFromAnki: () => Promise.reject(new Error("Anki closed")) });
+    await expect(visit.moveFromAnki()).rejects.toThrow("Anki closed");
+  });
+
+  it("a deck file never moves the words of the data that joined out of Anki", async () => {
+    const importPackage = vi.fn(async () => ({ cards: 7 }) as never);
+    const { visit, joins } = services({ importPackage });
+    joins();
+    expect(await visit.importPackage("t", ["a"])).toMatchObject({ cards: 0 });
+    expect(importPackage).not.toHaveBeenCalled();
+  });
+
+  it("a deck file goes in beside words in Vuurtoren", async () => {
+    const importPackage = vi.fn(async () => ({ cards: 7 }) as never);
+    const { visit, joins } = services({
+      importPackage,
+      languageProfile: async () => defaultProfile("nl"),
+    });
+    joins();
+    expect(await visit.importPackage("t", ["a"])).toMatchObject({ cards: 7 });
   });
 });
 
