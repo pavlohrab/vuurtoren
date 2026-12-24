@@ -83,10 +83,12 @@ export async function bootDesktopLocal(
     }
     throw e;
   }
+  const services = createLiveServices(repo);
+  await services.askAgain?.();
   const notice = conflictNotice(opened.path, opened.conflicts);
   return {
     kind: "app",
-    services: timed(createLiveServices(repo), "services"),
+    services: timed(services, "services"),
     ...(notice ? { notice } : {}),
     data: {
       mode: phone ? "phone" : "desktop",

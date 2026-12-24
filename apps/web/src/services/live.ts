@@ -5,6 +5,7 @@
  * This is the composition root: each domain lives in its own module and gets what it needs
  * from here (settings and clients, the learner-model cache, the dictionary, texts).
  */
+import { createAsked } from "./asked.js";
 import { noteSync } from "./syncSeen.js";
 import { carryOver050 } from "./carryOver.js";
 import { type VuurtorenRepository, ensureStartDay, takeTurn } from "@app/db";
@@ -84,6 +85,7 @@ export function createLiveServices(
   options: LiveServicesOptions = {},
 ): AppServices {
   const platform = options.platform ?? browserPlatform();
+  const asked = createAsked(platform.storage, repo.deviceId);
   // Resolved at call time: the learner cache needs the language from the settings.
   const changed = () => learner.changed();
   // Resolved at call time: sync is created below.
@@ -211,6 +213,7 @@ export function createLiveServices(
 
   const words = createLiveWords({
     repo,
+    asked,
     lang,
     anki,
     learner,
@@ -276,9 +279,11 @@ export function createLiveServices(
     countTopics,
     topicCounted,
     invalidate: invalidatePractice,
+    again: answersAgain,
     ...practice
   } = createLivePractice({
     repo,
+    asked,
     storage: platform.storage,
     studyReady,
     lang,
@@ -407,6 +412,7 @@ export function createLiveServices(
 
   const native = createLiveNative({
     repo,
+    asked,
     storage: platform.storage,
     plan: today.reviewPlan,
     lang,
@@ -569,6 +575,12 @@ export function createLiveServices(
       return r.changed || wrote;
     },
   };
+  services.askAgain = () =>
+    asked.again({
+      review: native.services.answerReview,
+      known: words.services.markKnown,
+      ...answersAgain,
+    });
   // The speed test (e2e/today-speed.e2e.ts) calls the services itself. Its init script sets this.
   const page = globalThis as { __vuurtorenTiming?: unknown; __vuurtoren?: unknown };
   if (page.__vuurtorenTiming === true) page.__vuurtoren = { services };

@@ -111,9 +111,11 @@ export function createLiveProfile(deps: LiveProfileDeps) {
 
     async saveLanguageProfile(given) {
       // The start level is decided once: a form that was open meanwhile does not take it away.
-      const { starterFrom } = (await repo.languageProfile(given.lang)) ?? {};
-      const profile = starterFrom === undefined ? given : { starterFrom, ...given };
-      await repo.append({ type: "LanguageProfileSet", profile });
+      const known = cache?.lang === given.lang ? cache.profile : null;
+      const { event } = await repo.changeProfile(given.lang, known, (now) =>
+        now?.starterFrom === undefined ? given : { starterFrom: now.starterFrom, ...given },
+      );
+      const profile = event.type === "LanguageProfileSet" ? event.profile : given;
       cache = { lang: profile.lang, profile };
       deps.changed();
     },

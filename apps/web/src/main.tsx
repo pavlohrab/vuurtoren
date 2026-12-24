@@ -178,6 +178,7 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
     throw e;
   }
   const services = createLiveServices(repo);
+  await services.askAgain?.();
   // OPFS access handles are exclusive. Release them when the page goes (including the
   // back/forward cache, which keeps frozen pages alive), and reopen by reloading if a frozen
   // page is restored; otherwise the next page load could not open the database. The last sync

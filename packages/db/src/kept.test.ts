@@ -2,7 +2,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_DECK_OPTIONS, DEFAULT_FSRS_PARAMS, answerCard } from "@app/core";
+import {
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
+  type LanguageProfile,
+  answerCard,
+  defaultProfile,
+} from "@app/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prepareImported } from "./backup.js";
 import { DatabaseTerminatedError } from "./driver-core.js";
@@ -333,6 +339,13 @@ describe("saves kept until they are in the data", () => {
     await expect(asked).rejects.toThrow(DatabaseTerminatedError);
     const next = await page(kept);
     expect(await next.repo.setting("s")).toEqual({ a: 3, b: 9 });
+    const profile = (patch: object): LanguageProfile => ({
+      ...defaultProfile("nl", [], "native"),
+      ...patch,
+    });
+    await next.repo.append({ type: "LanguageProfileSet", profile: profile({ starterFrom: 2 }) });
+    await next.repo.changeProfile("nl", null, (now) => profile({ starterFrom: now?.starterFrom }));
+    expect((await next.repo.languageProfile("nl"))?.starterFrom).toBe(2);
     await next.repo.close();
   });
 });

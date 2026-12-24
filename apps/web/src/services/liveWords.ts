@@ -41,6 +41,7 @@ import {
   tokenKey,
   type WordState,
 } from "@app/core";
+import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import type { AppEvent, VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
 import {
@@ -192,6 +193,8 @@ function describeWord(
 export interface LiveWordsDeps {
   repo: VuurtorenRepository;
   lang: () => Promise<string>;
+  /** Keeps "I know it" while the word is read (asked.ts). */
+  asked?: Asked;
   anki: (timeoutMs?: number) => Promise<AnkiConnectClient>;
   learner: LearnerCache;
   dictionary: LiveDictionary;
@@ -712,6 +715,66 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return knownLemmaCards(all.filter((w) => !moved.has(w.key)));
   }
 
+  async function saveKnown(
+    kept: Kept,
+    entry: InspectorEntry,
+    opts?: AddOptions,
+  ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
+    if (entry.anki.status === "unavailable") {
+      throw new Error(entry.anki.detail ?? "Anki is not reachable");
+    }
+    const isNative = await native();
+    // Anki is another app: what was asked of it is not asked again.
+    if (!isNative) kept.done();
+    const l = await lang();
+    // Native mode keeps the cards' state as it was, so Undo can put it back.
+    const before = isNative
+      ? await Promise.all(entry.anki.cardIds.map((id) => repo.nativeCard(l, id)))
+      : [];
+    const mergedCards = isNative ? (await repo.nativeMerged(l)).cards : null;
+    const last: typeof record = (e) => {
+      const saving = record(e);
+      kept.done();
+      return saving;
+    };
+    const { addedToDeck, addedNoteId } = await markKnown(isNative, anki, last, {
+      lang: l,
+      key: entry.key,
+      noteIds: entry.anki.noteIds,
+      cardIds: entry.anki.cardIds,
+      add: await addRequest(entry, opts),
+      schedules: new Map(
+        before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
+      ),
+    });
+    learner.changed();
+    const cards = before.flatMap((v) =>
+      v
+        ? [
+            {
+              cardId: v.card.id,
+              schedule: v.card.schedule ?? null,
+              suspended: !!v.card.suspended,
+              ...mergedField(mergedCards?.get(v.card.id)),
+            },
+          ]
+        : [],
+    );
+    const undo: KnownUndo | undefined = !isNative
+      ? undefined
+      : addedNoteId !== undefined
+        ? { noteId: addedNoteId }
+        : cards.length
+          ? { cards }
+          : undefined;
+    if (!undo) return addedToDeck ? { addedToDeck } : {};
+    const after =
+      "noteId" in undo
+        ? await written(l, await cardsOfNote(l, undo.noteId), true)
+        : await written(l, entry.anki.cardIds);
+    return { ...(addedToDeck ? { addedToDeck } : {}), undo: { ...undo, after } };
+  }
+
   const services: Pick<
     AppServices,
     | "inspect"
@@ -1107,56 +1170,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
       return true;
     },
 
-    async markKnown(
+    markKnown(
       entry: InspectorEntry,
       opts?: AddOptions,
     ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
-      if (entry.anki.status === "unavailable") {
-        throw new Error(entry.anki.detail ?? "Anki is not reachable");
-      }
-      const isNative = await native();
-      const l = await lang();
-      // Native mode keeps the cards' state as it was, so Undo can put it back.
-      const before = isNative
-        ? await Promise.all(entry.anki.cardIds.map((id) => repo.nativeCard(l, id)))
-        : [];
-      const mergedCards = isNative ? (await repo.nativeMerged(l)).cards : null;
-      const { addedToDeck, addedNoteId } = await markKnown(isNative, anki, record, {
-        lang: l,
-        key: entry.key,
-        noteIds: entry.anki.noteIds,
-        cardIds: entry.anki.cardIds,
-        add: await addRequest(entry, opts),
-        schedules: new Map(
-          before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
-        ),
-      });
-      learner.changed();
-      const cards = before.flatMap((v) =>
-        v
-          ? [
-              {
-                cardId: v.card.id,
-                schedule: v.card.schedule ?? null,
-                suspended: !!v.card.suspended,
-                ...mergedField(mergedCards?.get(v.card.id)),
-              },
-            ]
-          : [],
+      return (deps.asked ?? keepsNothing).keep("known", opts ? [entry, opts] : [entry], (kept) =>
+        saveKnown(kept, entry, opts),
       );
-      const undo: KnownUndo | undefined = !isNative
-        ? undefined
-        : addedNoteId !== undefined
-          ? { noteId: addedNoteId }
-          : cards.length
-            ? { cards }
-            : undefined;
-      if (!undo) return addedToDeck ? { addedToDeck } : {};
-      const after =
-        "noteId" in undo
-          ? await written(l, await cardsOfNote(l, undo.noteId), true)
-          : await written(l, entry.anki.cardIds);
-      return { ...(addedToDeck ? { addedToDeck } : {}), undo: { ...undo, after } };
     },
 
     async undoKnown(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean> {

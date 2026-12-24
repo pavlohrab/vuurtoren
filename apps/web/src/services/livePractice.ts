@@ -3,6 +3,7 @@
  * Anki sentences, the learner's own texts and the NLP server, grades answers with the engine
  * and records them as ExerciseAnswered events. Nothing here writes to Anki.
  */
+import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import {
   ALL_SKILLS,
   splitMeaningKey,
@@ -152,6 +153,8 @@ type DictEntries = GlossEntry[];
 export interface LivePracticeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
+  /** Keeps an answer while its word is read, and until its card has it too (asked.ts). */
+  asked?: Asked;
   studyReady?: () => Promise<boolean>;
   lang: () => Promise<string>;
   /** The learner's cards are the app's own, not Anki's; absent: they are Anki's. */
@@ -3399,6 +3402,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
     ) as Rung;
   }
 
+  /** What an answer's card is found by. */
+  type CardOf = Pick<Exercise, "key" | "cardId" | "startsCard" | "askedRung" | "repeat">;
+
+  const cardOf = ({ key, cardId, startsCard, askedRung, repeat }: CardOf): CardOf => ({
+    key,
+    ...(cardId === undefined ? {} : { cardId }),
+    ...(startsCard ? { startsCard } : {}),
+    ...(askedRung === undefined ? {} : { askedRung }),
+    ...(repeat ? { repeat } : {}),
+  });
+
   /**
    * What the first answer to an item of the plan does to its card, to be run after the answer is
    * saved. An item that starts a card (`n:`, `x:`) does so whatever kind its exercise is. Null for
@@ -3406,7 +3420,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
    */
   async function cardAnswer(
     lang: string,
-    { key, cardId, startsCard, askedRung, repeat }: Exercise,
+    { key, cardId, startsCard, askedRung, repeat }: CardOf,
     /** The new card its answer starts, when the word had one. */
     starts: number | undefined,
     correct: boolean,
@@ -3523,7 +3537,17 @@ export function createLivePractice(deps: LivePracticeDeps) {
           throw e;
         }));
     }
-    const mine = saveAnswer(exercise, attempt, left);
+    const at = clock();
+    const starts = starting.get(exercise.key);
+    // A sentence that the AI judges is asked again by the lesson itself.
+    const mine =
+      exercise.kind === "use"
+        ? saveAnswer(exercise, attempt, { at, starts, left })
+        : (deps.asked ?? keepsNothing).keep(
+            "answer",
+            [exercise, attempt, at, starts ?? null],
+            (kept) => saveAnswer(exercise, attempt, { at, starts, left, kept }),
+          );
     saving.set(id, mine);
     try {
       return await mine;
@@ -3535,7 +3559,18 @@ export function createLivePractice(deps: LivePracticeDeps) {
   async function saveAnswer(
     exercise: Exercise,
     attempt: AttemptInput,
-    left?: AbortSignal,
+    {
+      at: now,
+      starts,
+      left,
+      kept,
+    }: {
+      at: number;
+      /** The new card this answer starts, when the word had one. */
+      starts: number | undefined;
+      left?: AbortSignal | undefined;
+      kept?: Kept;
+    },
   ): Promise<AnswerResult> {
     const lang = await deps.lang();
     // "Use it": the AI judges the sentence. Right or almost: the word was used well.
@@ -3565,11 +3600,10 @@ export function createLivePractice(deps: LivePracticeDeps) {
       : checkAnswer(exercise, attempt.answer);
     const full = { ...attempt, correct: checked.correct };
     const grade = gradeAttempt(exercise, full);
-    const now = clock();
     // A grammar topic answer counts for the topic only: no schedule, no card, no sentence memory.
     const ms = Math.max(0, Math.round(attempt.ms));
     if (exercise.fromTopic) {
-      const { id } = await repo.append({
+      const saving = repo.append({
         type: "ExerciseAnswered",
         lang,
         key: exercise.key,
@@ -3584,6 +3618,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
         fromTopic: true,
       });
+      kept?.done();
+      const { id } = await saving;
       noteMiss(exercise, checked.correct, {
         lang,
         key: exercise.key,
@@ -3627,16 +3663,15 @@ export function createLivePractice(deps: LivePracticeDeps) {
     }
     // Left while the words were read: still nothing written.
     if (used) left?.throwIfAborted();
-    const gradeCard = await cardAnswer(
-      lang,
-      { ...exercise, key },
-      starting.get(exercise.key),
-      checked.correct,
-      { ms: attempt.ms, at: now },
-      (saved) => {
-        if (written) written.review = saved;
-      },
-    );
+    const card = cardOf({ ...exercise, key });
+    const when = { ms: attempt.ms, at: now };
+    // An answer of an earlier study day, made again at the next start: the day asks its card again.
+    const gradeCard =
+      nextStudyDayStart(now) > clock()
+        ? await cardAnswer(lang, card, starts, checked.correct, when, (saved) => {
+            if (written) written.review = saved;
+          })
+        : null;
     const missed =
       exercise.knownCheck && !exercise.repeat && !checked.correct
         ? await missedCheck(repo, lang, key, now)
@@ -3657,9 +3692,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       ...(exercise.planRefs && !exercise.repeat ? { planRefs: exercise.planRefs } : {}),
     };
     // A missed check and its answer in one write: the app may close between two.
-    const { id } = missed.length
-      ? (await repo.appendAll([answered, ...missed]))[0]!
-      : await repo.append(answered);
+    const saving = missed.length
+      ? repo.appendAll([answered, ...missed]).then((all) => all[0]!)
+      : repo.append(answered);
+    // Its card is a write of its own, after this one.
+    if (gradeCard) kept?.next("lessonCard", [lang, card, starts ?? null, checked.correct, when]);
+    else kept?.done();
+    const { id } = await saving;
     // After the save: a sentence sent again after a failed one was shown once.
     rememberSentence(
       deps.storage,
@@ -3695,7 +3734,32 @@ export function createLivePractice(deps: LivePracticeDeps) {
     };
   }
 
+  /**
+   * What an earlier page could not finish, at the time it was given. The card only gets an answer of
+   * this study day: after it the day asks the card again, as when the card could not be written.
+   */
+  const again = {
+    answer: (exercise: Exercise, attempt: AttemptInput, at: number, starts: number | null) =>
+      (deps.asked ?? keepsNothing).keep("answer", [exercise, attempt, at, starts], (kept) =>
+        saveAnswer(exercise, attempt, { at, starts: starts ?? undefined, kept }),
+      ),
+    lessonCard: async (
+      lang: string,
+      card: CardOf,
+      starts: number | null,
+      correct: boolean,
+      when: { ms: number; at: number },
+    ) => {
+      if (nextStudyDayStart(when.at) > clock())
+        await (
+          await cardAnswer(lang, card, starts ?? undefined, correct, when)
+        )?.();
+    },
+  };
+
   return {
+    /** Asked by name at the start (asked.ts). */
+    again,
     practiceOverview,
     /** Until the lesson that is being made for a count is there. */
     counting: async (): Promise<void> => void (await making),

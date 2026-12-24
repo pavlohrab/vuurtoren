@@ -1,0 +1,95 @@
+/**
+ * What a person asked for while the app still reads what it needs to save it. The save itself is
+ * kept by the repository (kept.ts in the database package), but only from the moment it is asked
+ * for. Until then the question is kept here, and the next start asks it again.
+ */
+import { DatabaseTerminatedError } from "@app/db";
+import type { KeyValueStorage } from "@app/ai";
+
+const KEY = "vuurtoren.asked";
+
+interface Question {
+  id: string;
+  /** The database it was asked of. */
+  db: string;
+  name: string;
+  args: unknown[];
+}
+
+/** One question that is kept. */
+export interface Kept {
+  /** The first save is asked for; this is what is left to do after it. */
+  next(name: string, args: unknown[]): void;
+  /** Every save is asked for, or there is nothing to save. */
+  done(): void;
+}
+
+export interface Asked {
+  /** Keeps the question while `work` runs. Its last save says `done`, before it is waited for. */
+  keep<T>(name: string, args: unknown[], work: (kept: Kept) => Promise<T>): Promise<T>;
+  /** Asks again what an earlier page left, oldest first, by name. Each is asked once. */
+  again(by: Record<string, (...args: never[]) => Promise<unknown>>): Promise<void>;
+}
+
+/** For tests and for data that ends with the page. */
+export const keepsNothing: Asked = {
+  keep: (_name, _args, work) => work({ next: () => undefined, done: () => undefined }),
+  again: () => Promise.resolve(),
+};
+
+export function createAsked(storage: KeyValueStorage, db: string): Asked {
+  const read = (): Question[] => {
+    try {
+      const all: unknown = JSON.parse(storage.getItem(KEY) ?? "[]");
+      return Array.isArray(all) ? (all as Question[]) : [];
+    } catch {
+      return [];
+    }
+  };
+  const write = (all: Question[]): void => {
+    try {
+      if (all.length) storage.setItem(KEY, JSON.stringify(all));
+      else storage.removeItem(KEY);
+    } catch {
+      // Full or blocked: the save itself still runs.
+    }
+  };
+  let n = 0;
+  return {
+    async keep(name, args, work) {
+      const id = `${Date.now()}-${n++}`;
+      write([...read(), { id, db, name, args }]);
+      const kept: Kept = {
+        next: (name, args) => write(read().map((q) => (q.id === id ? { ...q, name, args } : q))),
+        done: () => {
+          const all = read();
+          if (all.some((q) => q.id === id)) write(all.filter((q) => q.id !== id));
+        },
+      };
+      try {
+        const answer = await work(kept);
+        kept.done();
+        return answer;
+      } catch (e) {
+        // The page is going. Any other failure is said on the page.
+        if (!(e instanceof DatabaseTerminatedError)) kept.done();
+        throw e;
+      }
+    },
+    async again(by) {
+      const left = read();
+      if (!left.length) return;
+      for (const q of left) {
+        // Taken out first: the work keeps it again itself, and one that can't be done is not tried
+        // at every start.
+        write(read().filter((other) => other.id !== q.id));
+        if (q.db !== db) continue;
+        try {
+          await by[q.name]?.(...(q.args as never[]));
+        } catch (e) {
+          console.warn("Could not do again what was asked last time:", e);
+        }
+      }
+    },
+  };
+}

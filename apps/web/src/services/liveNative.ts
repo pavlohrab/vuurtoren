@@ -84,6 +84,7 @@ import { type NearPair, nearPairs, pairId } from "./mergeWords.js";
 import { breather } from "./breathe.js";
 import { createWordsIn, knownWord, madeOf } from "./wordsIn.js";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
+import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import { loadStarterRevisions, loadStarterWords, starterStamp } from "./starterWords.js";
@@ -109,6 +110,8 @@ export interface LessonReview {
 export interface LiveNativeDeps {
   repo: VuurtorenRepository;
   storage?: KeyValueStorage;
+  /** Keeps an answer while its card is read (asked.ts). */
+  asked?: Asked;
   /** Today's plan and its refs not done yet (liveToday); null when there is no plan. */
   plan: (opts?: {
     later?: boolean | undefined;
@@ -297,6 +300,49 @@ export function createLiveNative(deps: LiveNativeDeps) {
     }
     return [...new Set(out)];
   };
+
+  async function saveReview(
+    kept: Kept,
+    shownId: number,
+    rating: CardRating,
+    durationMs: number,
+    at: number,
+    seen: number | undefined,
+  ): Promise<{ reviewId: string; elsewhere?: true }> {
+    const lang = await deps.lang();
+    // A merge that came in while the card was open: the answer is for the card that stayed.
+    const cardId = await repo.nativeCardNow(lang, shownId);
+    const v = await repo.nativeCard(lang, cardId);
+    if (!v) throw new Error("This card no longer exists.");
+    // Not for a merged card: the one that stayed has its own answers.
+    if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
+      return { reviewId: "", elsewhere: true };
+    const prev = v.card.schedule;
+    let schedule = answerCard(prev, rating, at, {
+      options: v.options,
+      params: await params(lang),
+      fuzz: false,
+    });
+    if (schedule.state === 2)
+      schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
+    const notBefore = nextStudyDayStart(at);
+    schedule = cardNotBefore(schedule, notBefore);
+    const saving = repo.append({
+      type: "CardReviewed",
+      lang,
+      cardId,
+      rating,
+      at,
+      durationMs: Math.max(0, Math.round(durationMs)),
+      schedule,
+      notBefore,
+      ...(v.card.schedule ? { previous: v.card.schedule } : {}),
+    });
+    kept.done();
+    const stored = await saving;
+    deps.changed();
+    return { reviewId: stored.id };
+  }
 
   const wordsIn = createWordsIn({
     repo,
@@ -753,39 +799,14 @@ export function createLiveNative(deps: LiveNativeDeps) {
       return { ...q, cards };
     },
 
-    async answerReview(shownId, rating, durationMs, answeredAt, seen) {
-      const lang = await deps.lang();
-      // A merge that came in while the card was open: the answer is for the card that stayed.
-      const cardId = await repo.nativeCardNow(lang, shownId);
-      const v = await repo.nativeCard(lang, cardId);
-      if (!v) throw new Error("This card no longer exists.");
-      // Not for a merged card: the one that stayed has its own answers.
-      if (seen !== undefined && cardId === shownId && (v.card.schedule?.lastReview ?? 0) > seen)
-        return { reviewId: "", elsewhere: true };
+    answerReview(shownId, rating, durationMs, answeredAt, seen) {
       const at = answeredAt ?? now();
-      const prev = v.card.schedule;
-      let schedule = answerCard(prev, rating, at, {
-        options: v.options,
-        params: await params(lang),
-        fuzz: false,
-      });
-      if (schedule.state === 2)
-        schedule = await balanced(lang, schedule, prev, at, v.options.maxInterval);
-      const notBefore = nextStudyDayStart(at);
-      schedule = cardNotBefore(schedule, notBefore);
-      const stored = await repo.append({
-        type: "CardReviewed",
-        lang,
-        cardId,
-        rating,
-        at,
-        durationMs: Math.max(0, Math.round(durationMs)),
-        schedule,
-        notBefore,
-        ...(v.card.schedule ? { previous: v.card.schedule } : {}),
-      });
-      deps.changed();
-      return { reviewId: stored.id };
+      // The next card is shown at once, so the answer counts from here.
+      return (deps.asked ?? keepsNothing).keep(
+        "review",
+        [shownId, rating, durationMs, at, ...(seen === undefined ? [] : [seen])],
+        (kept) => saveReview(kept, shownId, rating, durationMs, at, seen),
+      );
     },
 
     async undoReview(cardId, reviewId) {

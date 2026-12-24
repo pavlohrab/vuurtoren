@@ -170,6 +170,12 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
     known: T | undefined,
     change: (now: T | undefined) => T,
   ): Promise<StoredEvent>;
+  /** The same for the language profile of `lang`. */
+  changeProfile(
+    lang: string,
+    known: LanguageProfile | null,
+    change: (now: LanguageProfile | null) => LanguageProfile,
+  ): Promise<StoredEvent>;
   /** Events with id > `sinceId` (all if omitted), in id order. */
   events(sinceId?: string): Promise<StoredEvent[]>;
   /**
@@ -751,6 +757,11 @@ export async function createRepository(
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
+  async function profileOf(lang: string): Promise<LanguageProfile | null> {
+    const [row] = await driver.exec("SELECT profile FROM language_profiles WHERE lang = ?", [lang]);
+    return row ? json<LanguageProfile>(row["profile"]) : null;
+  }
+
   const EVENT_ROW =
     "INSERT INTO events (id, device_id, hlc, type, payload, created_at, v) VALUES (?,?,?,?,?,?,?)";
   const eventRow = (e: SyncEvent): SqlValue[] => [
@@ -902,6 +913,15 @@ export async function createRepository(
         const rows = await driver.exec("SELECT value FROM settings WHERE key = ?", [key]);
         return event(change(rows[0] ? json(rows[0]["value"]) : undefined));
       });
+      return made[0]!;
+    },
+
+    changeProfile: async (lang, known, change) => {
+      const event = (now: LanguageProfile | null): AppEvent => ({
+        type: "LanguageProfileSet",
+        profile: change(now),
+      });
+      const made = await writeAct([event(known)], async () => event(await profileOf(lang)));
       return made[0]!;
     },
 
@@ -1606,13 +1626,7 @@ export async function createRepository(
         return rows[0] ? json<T>(rows[0]["value"]) : undefined;
       }),
 
-    languageProfile: (lang) =>
-      read(async () => {
-        const rows = await driver.exec("SELECT profile FROM language_profiles WHERE lang = ?", [
-          lang,
-        ]);
-        return rows[0] ? json<LanguageProfile>(rows[0]["profile"]) : null;
-      }),
+    languageProfile: (lang) => read(() => profileOf(lang)),
 
     shelves: () =>
       read(async () =>

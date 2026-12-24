@@ -598,6 +598,11 @@ export interface AppServices
     TodayDataServices,
     RouteServices {
   /**
+   * Do what was asked just before the page went last time, while it was still reading (asked.ts).
+   * Before any screen reads; never throws. Absent where nothing is kept.
+   */
+  askAgain?(): Promise<void>;
+  /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its
    * queries. Absent in demo mode.
