@@ -451,8 +451,9 @@ export function WordStack({
     const dir = e.key === "ArrowRight" ? "right" : e.key === "ArrowLeft" ? "left" : null;
     if (!dir || !top || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const at = e.target instanceof Element ? e.target : null;
-    if (!at || isField(at) || at.closest(".word-stack-chips") || document.querySelector(OVER))
-      return;
+    if (!at || isField(at) || at.closest(".word-stack-chips")) return;
+    // What lies over the page has the keys, but the card itself can still have the focus.
+    if (!cardRef.current?.contains(at) && document.querySelector(OVER)) return;
     e.preventDefault();
     // While an Undo is under way its card is still to come: an answer would go to another one.
     if (undoing || e.repeat) return;

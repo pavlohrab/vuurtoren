@@ -478,7 +478,10 @@ describe("live textWords", () => {
     const tokens = tokenize(content);
     const verb = tokens.find((t) => t.text === "geef")!;
     Object.assign(verb, { lemma: "opgeven", pos: "VERB" });
-    Object.assign(tokens.find((t) => t.text === "op")!, { pos: "ADP", particle_of: verb.i });
+    Object.assign(
+      tokens.find((t) => t.text === "op")!,
+      { pos: "ADP", particle_of: verb.i },
+    );
     await repo.append({
       type: "TextAnalyzed",
       textId: "g",

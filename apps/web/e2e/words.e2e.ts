@@ -313,7 +313,7 @@ for (const phone of [true, false])
       const bar = page.locator(".k-selectbar");
       await expect(bar).toContainText("2 words to add");
       await bar.getByRole("button", { name: "Add to my words" }).click();
-      await expect(page.getByText("Added 2 words")).toBeVisible();
+      await expect(page.locator(".k-toast-title", { hasText: "Added 2 words" })).toBeVisible();
       await expect(bar).toBeHidden();
       for (const key of keys)
         await expect(page.locator(`.wl-row[data-key="${key}"]`)).toHaveCount(0);

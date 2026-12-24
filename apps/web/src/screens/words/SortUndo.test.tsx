@@ -1,6 +1,6 @@
 /** Undo through the answers of a visit to Sort new words, on the page. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -282,7 +282,8 @@ describe("Undo through every answer", () => {
     };
     undo();
     await waitFor(() => expect(word()).toBe(first));
-    expect(screen.getByText("Not in your words")).toBeVisible();
+    // On Sort's card: the word's own card, still open, says it too.
+    expect(within(await card()).getByText("Not in your words")).toBeVisible();
     await key("ArrowRight");
     await key("ArrowRight");
     await waitFor(() => expect(saved).toEqual([`${first} absent`]));
