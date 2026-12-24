@@ -33,3 +33,29 @@
 .import-alone {
   margin: 0 0 var(--s-4);
 }
+/* One column on a computer: the head, the notice, the tabs and the form end together. */
+.import-page[data-look="0.5"] > * {
+  max-width: var(--w-read);
+}
+/* The five tabs stay on one row; with large text the row scrolls, and no word is cut. */
+:root .import-page[data-look="0.5"] > div > .k-tabs-list--ruled {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+:root .import-page[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
+  flex: 1 0 auto;
+  min-width: 44px;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.import-page[data-look="0.5"] .import-story {
+  margin-top: var(--s-4);
+}
+/* The two ways stand right under the notice's own line. */
+.import-alone .k-list {
+  border-top: 0;
+}
+/* Cancel stands alone: its word lines up with the text above it. */
+.import-page[data-look="0.5"] .import-status .k-btn--ghost {
+  margin-left: -12px;
+}

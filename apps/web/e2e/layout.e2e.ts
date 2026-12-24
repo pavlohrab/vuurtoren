@@ -385,4 +385,15 @@ test("five tabs at 320 px without a second row", async ({ page }) => {
   expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
   expect(Math.min(...boxes.map((b) => b.left))).toBeGreaterThanOrEqual(0);
   expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(320);
+  // Text twice as large on 360 px: still one row, and no word cut in two (the row scrolls).
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.addStyleTag({ content: ".k-tabs-trigger { font-size: 30px !important; }" });
+  const large = await tabs.evaluateAll((all) =>
+    all.map((el) => ({
+      top: Math.round(el.getBoundingClientRect().top),
+      cut: el.scrollWidth > el.clientWidth,
+    })),
+  );
+  expect(new Set(large.map((t) => t.top)).size).toBe(1);
+  expect(large.filter((t) => t.cut)).toEqual([]);
 });
