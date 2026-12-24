@@ -83,6 +83,8 @@ import {
 import {
   type StarterVerb,
   askVerbForms,
+  askableForms,
+  saidLately,
   starterVerbs,
   verbForms,
   verbsWithForms,
@@ -1381,7 +1383,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       aiSets.filter((x) => !x.topic && x.key).map((x) => [x.key, x]),
     );
     const formsOf = (lemma: string) =>
-      withObserved(serverForms[lemma], seen.get(lemma.toLowerCase()));
+      askableForms(lemma, withObserved(serverForms[lemma], seen.get(lemma.toLowerCase())));
 
     const words: WordData[] = base.map(({ key, info, lemma, pos, glosses, article, o }) => {
       const sentences: ExampleSentence[] = [];
@@ -2882,8 +2884,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * Asks the server, once for each verb, for the forms of the first verbs of the open stop and of
-   * those the learner knows. True when any came; never fails.
+   * Asks the server for the forms of the first verbs of the open stop and of those the learner
+   * knows, once for each verb and again after 30 days. True when any came; never fails.
    */
   async function askStarterVerbs(lang: string): Promise<boolean> {
     if (!deps.starter) return false;
@@ -2895,9 +2897,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
         stop: read.stop,
         rng: createRng(clock()),
       });
-      const next = known.filter((v) => !Object.hasOwn(said, v.lemma)).slice(0, VERBS_ASKED);
-      return await askVerbForms(deps.storage, [...next, ...open.slice(0, VERBS_ASKED)], (items) =>
-        deps.data.forms(lang, items),
+      const next = known.filter((v) => !saidLately(said, v.lemma, clock())).slice(0, VERBS_ASKED);
+      // Those the server has no forms for, or separable ones, give their places to the next.
+      const first = open.filter((v) => said[v.lemma] !== 0).slice(0, VERBS_ASKED);
+      return await askVerbForms(
+        deps.storage,
+        [...next, ...first],
+        (items) => deps.data.forms(lang, items),
+        clock(),
       );
     } catch {
       return false;
@@ -2959,8 +2966,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /**
-   * `starterExercises`, and with a server but too few verbs with forms on the device again after
-   * asking for them, which the lesson waits for only so long.
+   * `starterExercises`, and with a server but fewer than five exercises from what is on the device,
+   * again after asking for the verbs' forms, which the lesson waits for only so long. `away` when
+   * the server failed or was too slow.
    */
   async function starterLesson(
     topicId: string,
@@ -2971,9 +2979,11 @@ export function createLivePractice(deps: LivePracticeDeps) {
     online: boolean,
   ) {
     const here = await starterExercises(topicId, lang, size, own, lastDay);
-    if (!online || !VERB_TOPICS.has(topicId) || here.exercises.length >= size) return here;
-    const came = await serverLimit(SILENT_MS).wait(() => askStarterVerbs(lang), false);
-    return came ? starterExercises(topicId, lang, size, own, lastDay) : here;
+    const enough = Math.min(size, MIN_TOPIC_ITEMS);
+    if (!online || !VERB_TOPICS.has(topicId) || here.exercises.length >= enough) return here;
+    const came = await serverLimit(SILENT_MS).wait(() => askStarterVerbs(lang), null);
+    if (came) return starterExercises(topicId, lang, size, own, lastDay);
+    return came === null || deps.data.degraded() ? { ...here, away: true as const } : here;
   }
 
   /**
@@ -3142,7 +3152,8 @@ export function createLivePractice(deps: LivePracticeDeps) {
         sentences: w.sentences,
       };
       if (w.pos === "NOUN" && (article === "de" || article === "het")) word.article = article;
-      const f = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
+      const observed = withObserved(forms[w.lemma], seen.get(w.lemma.toLowerCase()));
+      const f = askableForms(w.lemma, observed);
       if (f) word.forms = f;
       return word;
     });
@@ -3177,6 +3188,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         lastDay,
         !material.unreachable,
       );
+      if ("away" in more) material.unreachable = true;
       session = more.exercises;
       const had = new Set(words.map((w) => w.key));
       input.words = [...words, ...more.words.filter((w) => !had.has(w.key))];

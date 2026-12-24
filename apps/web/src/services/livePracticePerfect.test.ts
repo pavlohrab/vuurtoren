@@ -1,12 +1,13 @@
 /** The perfect tense and hebben or zijn also from the starter verbs, for who reads easy stories. */
 import type { StarterWord } from "@app/anki";
-import { type Exercise, type StopLevel, type WordForms, checkAnswer } from "@app/core";
+import { type Exercise, type StopLevel, type WordForms, checkAnswer, topicScore } from "@app/core";
 import type { AppEvent } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LivePracticeDeps } from "./livePractice.js";
 import { firstLevelOf } from "./startStop.js";
 import { rememberVerbForms } from "./starterVerbs.js";
+import { loadStarterWords } from "./starterWords.js";
 import {
   AT_9,
   DAY,
@@ -339,4 +340,148 @@ describe("the perfect from the starter verbs", () => {
     expect(asked(xs)).not.toContain(again.key);
     expect(again.kind).toBe("perfect");
   });
+});
+
+/** The separable ones among the first verbs of the real list. */
+const SEPARABLE = new Set(
+  `aflopen aanbieden opstaan opnemen voorkomen uitmaken uitvoeren voorstellen aankomen terugkomen
+  meenemen uitleggen aannemen toevoegen doorbrengen optreden omgaan weggaan plaatsvinden toegeven
+  uitkomen opgeven uitgaan afsluiten meemaken inzetten terugkeren uitgeven nadenken aantrekken
+  oplossen aanvallen aandoen aangeven ophalen uitbreiden deelnemen doorgaan opleveren oprichten
+  opzetten afmaken aanpassen opkomen voorbereiden meedoen toestaan teruggaan binnenkomen aansluiten
+  overnemen toenemen aanmelden uitkijken opvallen oppakken innemen uitdoen opstellen uitzetten`.split(
+    /\s+/,
+  ),
+);
+
+describe("repairs of the review", () => {
+  const separable = { particle: "op", stem: "staan" };
+
+  it("an A2 learner with mistakes masters both topics", async () => {
+    const list = await loadStarterWords();
+    const own = Object.fromEntries(
+      [...SEPARABLE].map((l) => [l, { participle: `ge${l}`, aux: "hebben" as const, separable }]),
+    );
+    const s = server(own);
+    const stories = Array.from({ length: 12 }, (_, i) =>
+      storyText(`s${i}`, "De kat zit in de tuin. Zij ziet een vogel."),
+    ).flat();
+    const kit = await setup({ list, events: stories, today: true, practice: { data: s.data } });
+    const answers = new Map(TOPICS.map((t) => [t, [] as { correct: boolean; at: number }[]]));
+    const mastered = new Map<string, number>();
+    // One lesson a day, of the grammar topic in the day's plan.
+    for (let day = 1; day <= 40 && mastered.size < 2; day++) {
+      kit.clock.set(AT_9 + (day - 1) * DAY);
+      await kit.practice.countTopics(TOPICS);
+      await kit.services.today();
+      const topic = (await topicsOfPlan(kit)).at(-1)![0];
+      console.info("day", day, topic);
+      if (!topic) continue;
+      const had = answers.get(topic);
+      const xs = await lesson(kit, topic);
+      for (const ex of xs) {
+        const correct = !had || had.length >= 14 || had.length % 2 === 0;
+        await answer(kit, ex, correct);
+        had?.push({ correct, at: kit.clock.now() });
+      }
+      if (had && !mastered.has(topic) && topicScore(had, kit.clock.now()).state === "mastered")
+        mastered.set(topic, day);
+    }
+    console.info("mastered on day", Object.fromEntries(mastered));
+    expect([...mastered.keys()].sort()).toEqual([...TOPICS].sort());
+  });
+
+  const zijn = (lemmas: readonly string[]) =>
+    Object.fromEntries(lemmas.map((l) => [l, { participle: `ge${l}`, aux: "zijn" as const }]));
+  const RIGHT = ["maken", "kopen", "zien", "doen", "lezen"];
+  const OWN = ["gebeuren", "verbieden", ...RIGHT];
+
+  it.each(TOPICS)("%s asks no perfect of a left-out verb of the texts", async (topic) => {
+    const kit = await setup({
+      list: [],
+      practice: { data: server(zijn(OWN)).data, topicMaterial: texts(OWN) },
+    });
+    const xs = await kit.services.startTopicPractice({
+      topicId: topic,
+      detects: ["perfect-tense"],
+      kinds: ["perfect", "cloze-typed"],
+      size: 8,
+    });
+    expect(xs.filter((x) => x.kind === "perfect").map((x) => x.key)).toEqual(
+      expect.not.arrayContaining(["gebeuren", "verbieden"]),
+    );
+    expect(xs.map((x) => x.key)).toEqual(expect.arrayContaining(RIGHT));
+  });
+
+  const verbEntries: LivePracticeDeps["dictionary"] = async (lemmas) =>
+    Object.fromEntries(lemmas.map((l) => [l, [{ pos: "verb", glosses: [l], article: null }]]));
+
+  it("a words lesson asks no perfect of a left-out verb, and keeps the others", async () => {
+    const kit = await setup({
+      list: [],
+      started: OWN,
+      practice: {
+        data: server(zijn(OWN)).data,
+        dictionary: verbEntries,
+        dictionaryHere: async (lemmas) => ({ found: await verbEntries(lemmas), pack: true }),
+      },
+    });
+    const xs = await kit.services.startPractice({ kinds: ["perfect"] });
+    expect(asked(xs)).toEqual(expect.arrayContaining(RIGHT));
+    for (const left of ["gebeuren", "verbieden"]) expect(asked(xs)).not.toContain(left);
+  });
+
+  /** Sentences come, and no starter verb of the list has forms here. */
+  const sentences: NonNullable<LivePracticeDeps["topicMaterial"]> = async () => ({
+    sentences: [],
+    words: [],
+    server: { count: 20, capped: false },
+  });
+  const failing = (forms: () => Promise<Record<string, WordForms>>, degraded: boolean) =>
+    ({ ...server().data, degraded: () => degraded, forms }) as PracticeData;
+
+  it("says the server cannot be reached when the forms fail", async () => {
+    const kit = await setup({
+      practice: { data: failing(async () => ({}), true), topicMaterial: sentences },
+    });
+    await expect(lesson(kit)).rejects.toMatchObject({ unreachable: true });
+  });
+
+  it("waits 10 seconds for slow forms, then says so", async () => {
+    const forms = vi.fn(() => new Promise<Record<string, WordForms>>(() => {}));
+    const kit = await setup({
+      practice: { data: failing(forms, false), topicMaterial: sentences },
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const got = expect(lesson(kit)).rejects.toMatchObject({ unreachable: true });
+      await vi.waitFor(() => expect(forms).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(10_000);
+      await got;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for no forms when the sentences could not be reached", async () => {
+    const forms = vi.fn(async () => ({}));
+    const kit = await setup({
+      practice: {
+        data: failing(forms, false),
+        topicMaterial: async () => ({ sentences: [], words: [], unreachable: true as const }),
+      },
+    });
+    await expect(lesson(kit)).rejects.toMatchObject({ unreachable: true });
+    expect(forms).not.toHaveBeenCalled();
+  });
+
+  it("does not wait for the server with five verbs on the device", async () => {
+    const forms = vi.fn(() => new Promise<Record<string, WordForms>>(() => {}));
+    const kit = await setup({
+      here: formsFor(keys(1001, 1006)),
+      practice: { data: failing(forms, false) },
+    });
+    expect(asked(await lesson(kit))).toEqual(keys(1001, 1006));
+    expect(forms).not.toHaveBeenCalled();
+  }, 5000);
 });
