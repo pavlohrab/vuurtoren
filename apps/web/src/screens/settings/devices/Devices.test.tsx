@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile } from "@app/core";
 import { App } from "../../../App.js";
 import { answered } from "../../../answered.test-util.js";
@@ -13,7 +13,13 @@ import { PASS, PLACE, account, closeDevices } from "../../../services/twoDevices
 import type { AppServices } from "../../../services/types.js";
 import { closeTopmost } from "../../../shell/backStack.js";
 import { LoggedOutError, TokenRefusedError } from "../../../sync/errors.js";
+import { currentDevice } from "../../../platform/index.js";
 import { ConnectYourServer } from "./Connect.js";
+
+vi.mock("../../../platform/index.js", async (load) => {
+  const real = await load<typeof import("../../../platform/index.js")>();
+  return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
 
 function setup(over: Partial<AppServices> = {}): {
   services: AppServices;
@@ -90,17 +96,19 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("Passphrase"), " but longer now");
     await user.click(start);
 
-    expect(await screen.findByText("Sync is on")).toBeVisible();
-    // The recovery key, until it is saved (also after a reload of this tab).
-    expect(screen.getByText("K7QM-2XRA-9F4D-HV3C-T8NW-5BJP-6GZE-1YKS")).toBeVisible();
+    // The recovery key, on a page of its own until it is saved (also after a reload of this tab).
+    expect(await screen.findByText("K7QM-2XRA-9F4D-HV3C-T8NW-5BJP-6GZE-1YKS")).toBeVisible();
     expect(sessionStorage.getItem("vuurtoren.sync.recovery")).toBe(
       "K7QM-2XRA-9F4D-HV3C-T8NW-5BJP-6GZE-1YKS",
     );
     await user.click(screen.getByRole("button", { name: "I have saved it" }));
     expect(sessionStorage.getItem("vuurtoren.sync.recovery")).toBeNull();
     expect(screen.queryByText("K7QM-2XRA-9F4D-HV3C-T8NW-5BJP-6GZE-1YKS")).toBeNull();
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
     // Change the passphrase; make a new recovery key.
-    await user.click(screen.getByRole("button", { name: "Change passphrase…" }));
+    const secrets = () =>
+      user.click(screen.getByRole("button", { name: /^Passphrase and recovery key/ }));
+    await secrets();
     await user.type(
       screen.getByLabelText("Current passphrase or recovery key"),
       "short but longer now",
@@ -108,12 +116,13 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     await user.type(screen.getByLabelText("New passphrase"), "een nieuwe zin");
     await user.click(screen.getByRole("button", { name: "Change passphrase" }));
     expect(await screen.findByText("Passphrase changed")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Make a new recovery key…" }));
+    await secrets();
     await user.type(screen.getByLabelText("Current passphrase or recovery key"), "een nieuwe zin");
     await user.click(screen.getByRole("button", { name: "Make a new recovery key" }));
     expect(await screen.findByText("P3VD-8KQA-2MXN-7HTF-4WJC-9ZBE-6RGS-1YQK")).toBeVisible();
-    // A failed attempt's error goes with Cancel, and does not come back with the next form.
-    await user.click(screen.getByRole("button", { name: "Change passphrase…" }));
+    await user.click(screen.getByRole("button", { name: "I have saved it" }));
+    // A failed attempt's error goes with the page, and does not come back with it.
+    await secrets();
     await user.type(screen.getByLabelText("Current passphrase or recovery key"), "kort");
     await user.type(screen.getByLabelText("New passphrase"), "nog een nieuwe zin");
     await user.click(screen.getByRole("button", { name: "Change passphrase" }));
@@ -122,19 +131,15 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
         "This synced data has a different passphrase. Type its passphrase or its recovery key.",
       ),
     ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(
-      screen.queryByText(
-        "This synced data has a different passphrase. Type its passphrase or its recovery key.",
-      ),
-    ).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Make a new recovery key…" }));
+    await user.click(screen.getByRole("button", { name: "Your devices" }));
+    await secrets();
     expect(screen.queryByRole("alert")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByText(/Vuurtoren server · vuurtoren\.example\.org/)).toBeVisible();
-    const devices = screen.getByRole("list", { name: "Devices" });
+    expect(screen.getByLabelText("Current passphrase or recovery key")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Your devices" }));
+    expect(screen.getByText(/Vuurtoren server, vuurtoren\.example\.org/)).toBeVisible();
+    const devices = screen.getByRole("list", { name: "Your other devices" });
     expect(within(devices).getByText("Phone")).toBeVisible();
-    expect(within(devices).getByText("this device")).toBeVisible();
+    expect(within(devices).getAllByRole("listitem")).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Sync now" }));
     await user.click(screen.getByRole("button", { name: "Stop syncing…" }));
@@ -153,7 +158,7 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(screen.getByLabelText("Passphrase or recovery key")).toBeVisible();
     await user.type(screen.getByLabelText("Passphrase or recovery key"), "lange zinnen lezen");
     await user.click(screen.getByRole("button", { name: "Join and sync" }));
-    expect(await screen.findByText("Sync is on")).toBeVisible();
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Your recovery key" })).toBeNull();
   });
 
@@ -625,12 +630,13 @@ describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", (
 
   it("says so under the place", async () => {
     setup(synced);
-    const place = await screen.findByText("Vuurtoren server · vuurtoren.example.org", {
+    const place = await screen.findByText("Vuurtoren server, vuurtoren.example.org", {
       exact: false,
     });
     const line = await screen.findByText(NEWER);
-    expect(line).toHaveClass("k-hint");
-    expect(place.closest("p")!.nextElementSibling).toBe(line);
+    const note = line.closest(".k-noteline");
+    expect(note).not.toBeNull();
+    expect(place.closest("p")!.nextElementSibling).toBe(note);
   });
 
   it("says so also when the last sync failed", async () => {
@@ -645,7 +651,7 @@ describe("Settings → Your devices → Sync, after a newer Vuurtoren synced", (
   it("says nothing otherwise", async () => {
     const newerSynced = vi.fn(async () => false);
     setup({ ...synced, newerSynced });
-    expect(await screen.findByText("Sync is on")).toBeVisible();
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
     await answered(newerSynced);
     expect(screen.queryByText(NEWER)).toBeNull();
   });
@@ -727,11 +733,11 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
   it("says sync stopped, with Stop syncing as the next step and no Sync now", async () => {
     const syncNow = vi.fn(async () => OUT);
     const { user } = setup({ syncStatus: async () => OUT, syncNow });
-    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
-    expect(screen.queryByText("Sync is on")).toBeNull();
+    expect(await screen.findByText("Sync is stopped")).toBeVisible();
+    expect(screen.queryByText(/^In sync/)).toBeNull();
     // When it last synced says nothing about a device that no longer syncs.
     expect(screen.queryByText(/synced 1 minute ago/)).toBeNull();
-    expect(screen.getAllByText(/logged this device out/)).toHaveLength(1);
+    expect(screen.getAllByText(/logged this computer out/)).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     const stop = screen.getByRole("button", { name: "Stop syncing…" });
     expect(stop).toHaveClass("k-btn--primary");
@@ -739,7 +745,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
     expect(
       screen.getByText(
-        "Stop syncing on this device? Your data stays here. Then connect it again with a new pairing code from your server's page.",
+        "Your data stays here. Then connect it again with a new pairing code from your server's page.",
       ),
     ).toBeVisible();
     expect(syncNow).not.toHaveBeenCalled();
@@ -753,7 +759,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
       stopped: "refused",
     };
     const { user } = setup({ syncStatus: async () => refused });
-    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+    expect(await screen.findByText("Sync is stopped")).toBeVisible();
     // Said once: the heading names the state, the line under it the reason.
     expect(screen.getAllByText(/did not accept the sync token/)).toHaveLength(1);
     // A refused sign-in does not heal by trying again: no Sync now here either.
@@ -762,18 +768,14 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(stop).toHaveClass("k-btn--primary");
     await user.click(stop);
     expect(screen.queryByText(/other devices keep syncing/)).toBeNull();
-    expect(
-      screen.getByText(
-        "Stop syncing on this device? Your data stays here, and you can set up sync again.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Your data stays here, and you can set up sync again.")).toBeVisible();
   });
 
   it("a place with other sync data says sync stopped too", async () => {
     const error = "Your server now holds different sync data.";
     const other: SyncStatus = { ...OUT, error, stopped: "otherData" };
     const { user } = setup({ syncStatus: async () => other });
-    expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
+    expect(await screen.findByText("Sync is stopped")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent(
       `${error} Your changes stay on this device.`,
     );
@@ -781,11 +783,7 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     const stop = screen.getByRole("button", { name: "Stop syncing…" });
     expect(stop).toHaveClass("k-btn--primary");
     await user.click(stop);
-    expect(
-      screen.getByText(
-        "Stop syncing on this device? Your data stays here, and you can set up sync again.",
-      ),
-    ).toBeVisible();
+    expect(screen.getByText("Your data stays here, and you can set up sync again.")).toBeVisible();
   });
 
   it("a phone its computer refused gets the button to scan again, without a line about syncing at home", async () => {
@@ -835,13 +833,14 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
   it("a stopped device has no passphrase buttons: they would change data it no longer syncs", async () => {
     for (const stopped of ["loggedOut", "refused", "otherData"] as const) {
       const { unmount } = setup({ syncStatus: async () => ({ ...OUT, stopped }) });
-      expect(await screen.findByRole("heading", { name: "Sync stopped" })).toBeVisible();
-      expect(screen.queryByRole("button", { name: "Change passphrase…" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Make a new recovery key…" })).toBeNull();
+      expect(await screen.findByText("Sync is stopped")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /^Passphrase and recovery key/ })).toBeNull();
       unmount();
     }
     setup({ syncStatus: async () => ({ ...OUT, error: null, stopped: null }) });
-    expect(await screen.findByRole("button", { name: "Change passphrase…" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: /^Passphrase and recovery key/ }),
+    ).toBeVisible();
   });
 });
 
@@ -875,9 +874,11 @@ describe("Your devices, as it was", { timeout: 20_000 }, () => {
     const error = "Cannot reach your server.";
     setup({ syncStatus: async () => on({ error }) });
     expect(await screen.findByRole("button", { name: "Sync now" })).toBeEnabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      `The last sync did not finish. ${error} Your changes stay on this device.`,
-    );
+    expect(
+      screen.getByText(
+        "Your server cannot be reached right now. What you read and practice is saved on this computer and syncs when your server is back.",
+      ),
+    ).toBeVisible();
   });
 
   it("D8: lists the other devices, with when each synced", async () => {
@@ -888,13 +889,278 @@ describe("Your devices, as it was", { timeout: 20_000 }, () => {
 
   it("D13: a made passphrase stands in the field as text, to write down", async () => {
     const { user } = setup({ syncStatus: async () => on() });
-    await user.click(await screen.findByRole("button", { name: "Change passphrase…" }));
+    await user.click(await screen.findByRole("button", { name: /^Passphrase and recovery key/ }));
     expect(screen.getByLabelText("New passphrase")).toHaveAttribute("type", "password");
     await user.click(screen.getByRole("button", { name: "Make a passphrase for me" }));
     const field = screen.getByLabelText("New passphrase");
     expect(field).toHaveAttribute("type", "text");
     expect((field as HTMLInputElement).value.split("-")).toHaveLength(5);
     expect(screen.getByText("Write it down somewhere safe.")).toBeVisible();
+  });
+});
+
+/** The new look: one state at a time decides the page. */
+describe("Your devices, its states", { timeout: 20_000 }, () => {
+  const TEN = new Date(2026, 11, 24, 10, 42).getTime();
+  const on = (over: Partial<SyncStatus> = {}): SyncStatus => ({
+    ...OFF,
+    deviceName: "Pixel 8",
+    place: { kind: "server", label: "Vuurtoren server · vuurtoren.example" },
+    last: { at: Date.now() - 2 * 60_000, sent: 0, received: 0 },
+    devices: [{ id: "b", name: "Laptop", at: TEN, self: false }],
+    ...over,
+  });
+  const show = (over: Partial<SyncStatus>, more: Partial<AppServices> = {}) =>
+    setup({ syncStatus: async () => on(over), ...more });
+  const away = { error: "Cannot reach your server.", errorSince: TEN };
+  const loggedOut = {
+    stopped: "loggedOut" as const,
+    error: new LoggedOutError().message,
+    errorSince: TEN,
+  };
+  const restored = { restored: true, error: "Two devices use the same connection to your server." };
+  const computer = { kind: "server" as const, label: "Your computer", computer: true };
+  const row = () => screen.getByRole("button", { name: /^Passphrase and recovery key/ });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: TEN + 60_000, shouldAdvanceTime: true, toFake: ["Date"] });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each<[string, Partial<SyncStatus>, string[]]>([
+    ["on", {}, []],
+    ["away", away, []],
+    ["the last sync did not finish", { error: "Your server is full." }, []],
+    ["locked", { needsKey: true, error: "No key." }, ["Unlock sync"]],
+    ["logged out", loggedOut, ["Stop syncing…"]],
+    ["restored", restored, ["Stop syncing…"]],
+    ["a computer to scan", { ...loggedOut, scan: true, place: computer }, ["Scan the code again"]],
+    ["new", { place: null }, ["Next"]],
+    ["new, on a phone", { place: null, scan: true }, ["Scan the code"]],
+    ["paired", { place: null, paired: "https://a.example" }, ["Next"]],
+  ])("one filled button at most in each state: %s", async (_, over, filled) => {
+    show(over);
+    const page = (await screen.findByRole("heading", { level: 1, name: "Your devices" })).closest(
+      ".settings-panel",
+    )!;
+    await waitFor(() => expect(page.querySelector(".k-skeleton")).toBeNull());
+    expect([...page.querySelectorAll(".k-btn--primary")].map((b) => b.textContent)).toEqual(filled);
+  });
+
+  it("while the server is away, the passphrase waits, and Sync now does not", async () => {
+    const syncNow = vi.fn(async () => on());
+    const { user } = show(away, { syncNow });
+    expect(await screen.findByText("Not reachable since 10:42")).toBeVisible();
+    expect(row()).toHaveAttribute("aria-disabled", "true");
+    await user.click(row());
+    expect(screen.queryByLabelText("New passphrase")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Sync now" }));
+    expect(syncNow).toHaveBeenCalledOnce();
+    // The other devices say the time, since nothing newer is known.
+    expect(screen.getByText("Last synced at 10:42")).toBeVisible();
+  });
+
+  it("while a computer's place is away, connecting a phone waits, and a code that shows stays", async () => {
+    const lan = {
+      phones: async () => [],
+      start: async () => ({
+        port: 47120,
+        fingerprint: "ab".repeat(32),
+        addresses: ["192.168.1.20"],
+        placeDir: "/data",
+      }),
+      code: async () => "ABCDE-FGHJK",
+    };
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, bridge: { lan } } as never);
+    let status: SyncStatus = { ...OFF };
+    const folder = { kind: "folder" as const, label: "Folder · Sync" };
+    const { user } = setup({
+      syncStatus: async () => status,
+      startForPhones: async () => {
+        status = on({ place: folder });
+        return { ...status, recoveryKey: "CCCC-DDDD", folder: "/data" };
+      },
+      phoneHandover: async () => "S0VZ",
+    });
+    await user.click(await screen.findByRole("button", { name: "Show the QR code" }));
+    // Sync is on now, and the page around it is another. The code and the key are still there.
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
+    expect(screen.getByText("CCCC-DDDD")).toBeVisible();
+    await user.click(row());
+    await user.click(screen.getByRole("button", { name: "Your devices" }));
+    expect(screen.getByText("CCCC-DDDD")).toBeVisible();
+    cleanup();
+
+    status = on({ place: folder, error: "Cannot reach the folder.", errorSince: TEN });
+    setup({
+      syncStatus: async () => status,
+      startForPhones: async () => ({ ...status, recoveryKey: null, folder: "/data" }),
+      phoneHandover: async () => null,
+    });
+    expect(await screen.findByText("Not reachable since 10:42")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show the QR code" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sync now" })).toBeEnabled();
+    vi.mocked(currentDevice).mockReturnValue(real);
+  });
+
+  it("a server that answered with an error is not called out of reach", async () => {
+    show({ error: "Your server is full." });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The last sync did not finish. Your server is full. Your changes stay on this device.",
+    );
+    expect(screen.queryByText(/cannot be reached/)).toBeNull();
+    expect(screen.queryByText(/^In sync/)).toBeNull();
+    expect(row()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("a phone away from its computer is offered its code, and no server is named", async () => {
+    show({ error: "Cannot reach your computer.", errorSince: TEN, scan: true, place: computer });
+    expect(
+      await screen.findByText(/^Your computer cannot be reached right now\./),
+    ).toHaveTextContent("syncs when your computer is back.");
+    expect(screen.getByRole("button", { name: "Scan the code again" })).toBeVisible();
+    expect(screen.queryByText(/The server cannot read it/)).toBeNull();
+  });
+
+  it("the time of a log-out is written in the device's own time", async () => {
+    show(loggedOut);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your server logged this computer out at 10:42. What you read and practice is saved on this computer. To sync again, press Stop syncing, then connect this computer again with a new pairing code from your server's page.",
+    );
+  });
+
+  it("a log-out from before the app kept the time has none", async () => {
+    show({ ...loggedOut, errorSince: null });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your server logged this computer out. What you read",
+    );
+  });
+
+  it("a restored backup says so, and Stop syncing is the next step", async () => {
+    const stopSync = vi.fn(async () => undefined);
+    const { user } = show(restored, { stopSync });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You restored a backup, so this computer has to be connected again. Open Settings → Your devices, press Stop syncing, then connect this computer again with a new pairing code.",
+    );
+    expect(screen.queryByText(/Two devices use/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Stop syncing…" }));
+    expect(stopSync).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Stop syncing" }));
+    expect(stopSync).toHaveBeenCalledOnce();
+  });
+
+  it("Stop syncing asks first, and Cancel stops nothing", async () => {
+    const stopSync = vi.fn(async () => undefined);
+    const { user } = show({}, { stopSync });
+    await user.click(await screen.findByRole("button", { name: "Stop syncing…" }));
+    const ask = screen.getByRole("alertdialog", { name: "Stop syncing on this computer?" });
+    expect(ask).toHaveTextContent("Your data stays here, and you can set up sync again later.");
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(stopSync).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("locked: the recovery key opens it too, and the passphrase can be shown", async () => {
+    const { user } = show({ needsKey: true, error: "No key." });
+    expect(await screen.findByText("Sync is locked")).toBeVisible();
+    const field = screen.getByLabelText("Enter passphrase");
+    expect(field).toHaveAttribute("autocomplete", "current-password");
+    expect(screen.getByText("You can also enter your recovery key.")).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: "Show the passphrase" }));
+    expect(field).toHaveAttribute("type", "text");
+    expect(field).not.toHaveFocus();
+  });
+
+  it("a change of state is told once, and does not take the focus", async () => {
+    let status = on();
+    const { user, unmount } = setup({
+      syncStatus: async () => status,
+      syncNow: async () => status,
+    });
+    const now = await screen.findByRole("button", { name: "Sync now" });
+    status = on(away);
+    await user.click(now);
+    const line = await screen.findByText(/^Your server cannot be reached right now/);
+    const page = line.closest(".settings-panel")!;
+    const told = [...page.querySelectorAll("[role=status], [role=alert]")].filter((e) =>
+      e.textContent?.match(/reach/),
+    );
+    expect(told).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Sync now" })).toHaveFocus();
+    unmount();
+  });
+
+  it("the recovery key comes back after a reload until I have saved it", async () => {
+    sessionStorage.setItem("vuurtoren.sync.recovery", "AAAA-BBBB");
+    const first = show({});
+    expect(await screen.findByRole("heading", { name: "Your recovery key" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "Keep it in a password manager or on paper. You see it only once, and it opens your data if you forget the passphrase.",
+      ),
+    ).toBeVisible();
+    first.unmount();
+    const again = show({});
+    expect(await screen.findByText("AAAA-BBBB")).toBeVisible();
+    await again.user.click(screen.getByRole("button", { name: "I have saved it" }));
+    again.unmount();
+    show({});
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
+    expect(screen.queryByText("AAAA-BBBB")).toBeNull();
+  });
+
+  it("the page of the passphrase: both fields can be shown, and Back goes to Your devices", async () => {
+    const { user } = show({});
+    await user.click(await screen.findByRole("button", { name: /^Passphrase and recovery key/ }));
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Passphrase and recovery key" }),
+    ).toHaveFocus();
+    const fields = ["Current passphrase or recovery key", "New passphrase"].map((l) =>
+      screen.getByLabelText(l),
+    );
+    for (const box of screen.getAllByRole("checkbox", { name: "Show the passphrase" }))
+      await user.click(box);
+    for (const f of fields) expect(f).toHaveAttribute("type", "text");
+    expect(fields.map((f) => f.getAttribute("autocomplete"))).toEqual([
+      "current-password",
+      "new-password",
+    ]);
+    act(() => void closeTopmost());
+    expect(await screen.findByText(/^In sync/)).toBeVisible();
+    // Where it was opened.
+    expect(row()).toHaveFocus();
+  });
+
+  it("the page of the passphrase waits when the server goes away or sync stops", async () => {
+    let status = on();
+    const { user } = setup({ syncStatus: async () => status });
+    await user.click(await screen.findByRole("button", { name: /^Passphrase and recovery key/ }));
+    await user.type(screen.getByLabelText("Current passphrase or recovery key"), "oude zin hier");
+    await user.type(screen.getByLabelText("New passphrase"), "nieuwe zin hier");
+    const change = screen.getByRole("button", { name: "Change passphrase" });
+    const renew = screen.getByRole("button", { name: "Make a new recovery key" });
+    expect(change).toBeEnabled();
+    expect(renew).toBeEnabled();
+    for (const [next, said] of [
+      [on(away), /^Your server cannot be reached right now/],
+      [on(loggedOut), "Sync is stopped"],
+    ] as const) {
+      status = next;
+      // The page looks again by itself, since a failed sync refetches nothing.
+      expect(
+        await within(change.closest("form")!.parentElement!).findByText(
+          said,
+          {},
+          { timeout: 8000 },
+        ),
+      ).toBeVisible();
+      expect(change).toBeDisabled();
+      expect(renew).toBeDisabled();
+      // What was typed stays.
+      expect(screen.getByLabelText("New passphrase")).toHaveValue("nieuwe zin hier");
+    }
   });
 });
 

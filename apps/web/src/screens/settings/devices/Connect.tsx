@@ -17,7 +17,7 @@ import {
   serverAddress,
 } from "../../../sync/connect.js";
 import { ScanOverlay } from "../ScanOverlay.js";
-import { RecoveryKey, readPending, writePending } from "./Secrets.js";
+import { RecoveryKey, useRecoveryKey } from "./Secrets.js";
 import { SetUp } from "./SetUp.js";
 
 // Anyone can compose a pairing URL. Confirm the destination before contacting it.
@@ -101,11 +101,7 @@ export function ConnectYourServer({
 }) {
   const services = useServices();
   const status = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
-  const [recovery, setRecoveryState] = useState<string | null>(readPending);
-  const setRecovery = (key: string | null) => {
-    writePending(key);
-    setRecoveryState(key);
-  };
+  const { recovery, setRecovery } = useRecoveryKey();
   const state = !status.data
     ? null
     : status.data.place
@@ -195,10 +191,9 @@ export function NotSyncing({
 /**
  * A phone that can't reach its computer: the computer's address may have changed. Scanning its
  * code again (Settings → Your devices → Connect a phone) updates the address; the phone stays
- * paired. Without `hint` only the button shows, as the main one: sync stopped, and the line above
- * says why.
+ * paired. With `main` it is the next step: sync stopped, and the line above says why.
  */
-export function ScanComputerAgain({ hint }: { hint: boolean }) {
+export function ScanComputerAgain({ main }: { main: boolean }) {
   const services = useServices();
   const qc = useQueryClient();
   const [problem, setProblem] = useState<string | null>(null);
@@ -224,14 +219,9 @@ export function ScanComputerAgain({ hint }: { hint: boolean }) {
   const error = problem ?? (again.error ? errorText(again.error) : null);
   return (
     <div className="stack" style={{ gap: 6 }}>
-      {hint ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          If this phone doesn't sync at home, scan your computer's QR code again.
-        </p>
-      ) : null}
       <div className="row">
         <Button
-          variant={hint ? "secondary" : "primary"}
+          variant={main ? "primary" : "secondary"}
           onClick={() => again.mutate()}
           disabled={again.isPending}
         >
