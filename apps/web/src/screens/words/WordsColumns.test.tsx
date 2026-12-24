@@ -300,6 +300,21 @@ describe("after an answer", () => {
     await waitFor(() => expect(chosen()).toBe(first));
   });
 
+  it("a page chosen right after I know it opens, also when it loads slowly", async () => {
+    const { user, history } = setup(DECIDE);
+    const l = await list("Met while reading");
+    const second = keyOf(l, 1);
+    await has("know");
+    act(() => opener(l, 0).focus());
+    await user.keyboard("i");
+    await waitFor(() => expect(chosen()).toBe(second));
+    // The page chosen is still loading, and Words stands there until it comes.
+    act(() => history.push("/library"));
+    expect(chosen()).toBe(second);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(history.location.pathname).toBe("/library");
+  });
+
   it("A adds the word that the card shows, once, and the next one opens", async () => {
     const { user, services } = setup(DECIDE);
     let save = () => {};

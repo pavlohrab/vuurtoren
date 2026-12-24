@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "@tanstack/react-router";
 import { splitMeaningKey } from "@app/core";
 import { Button, type CardAct } from "@app/ui";
 import { CardMovesOn } from "../useWordActions.js";
@@ -93,7 +94,10 @@ export function useCardBeside({
       setWritten(word);
     }
   }
+  const { history } = useRouter();
   const write = useEffectEvent(() => {
+    // Another page was chosen and is still loading: writing the word would bring Words back.
+    if (history.location.pathname !== "/words") return;
     setWritten(picked);
     setSearch({ word: picked });
   });
