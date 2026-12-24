@@ -106,9 +106,12 @@ describe("when a review card is due", () => {
 
   it.each([
     // The study day of 27 March has 23 hours, the one of 30 October 25.
-    ["starts", new Date(2027, 2, 27, 4), new Date(2027, 2, 28, 4, 30), 1],
-    ["ends", new Date(2027, 9, 30, 4), new Date(2027, 9, 31, 3, 30), 0],
-  ])("counts tomorrow's cards when summer time %s", async (_how, today, due, count) => {
+    // The dates are made inside the test, because a table is read before the zone is set.
+    ["starts", () => new Date(2027, 2, 27, 4), () => new Date(2027, 2, 28, 4, 30), 1],
+    ["ends", () => new Date(2027, 9, 30, 4), () => new Date(2027, 9, 31, 3, 30), 0],
+  ])("counts tomorrow's cards when summer time %s", async (_how, from, at, count) => {
+    const today = from();
+    const due = at();
     const { repo } = await newRepo();
     const [first, ...rest] = imported.cards;
     const schedule = { ...mature, due: due.getTime() };

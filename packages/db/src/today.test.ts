@@ -13,7 +13,7 @@ import {
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { driverFromSync } from "./driver-core.js";
 import { createNodeDriver, createNodeSyncDb } from "./node.js";
 import { PROJECTION_VERSION, type VuurtorenRepository, createRepository } from "./repository.js";
@@ -1496,6 +1496,9 @@ describe("what the day's plan is made from and read by", () => {
   });
 
   it("the newest study days with answers", async () => {
+    // DAY is 4:00 in the morning in the Netherlands, when a study day begins.
+    vi.stubEnv("TZ", "Europe/Amsterdam");
+    onTestFinished(() => void vi.unstubAllEnvs());
     const repo = await memRepo();
     for (const t of [DAY - 40 * DAYMS, DAY - 2 * DAYMS, DAY - 2 * DAYMS + HOUR, DAY + HOUR])
       await repo.append(answered({ key: "kat", kind: "scramble", correct: true, at: t }));
