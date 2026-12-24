@@ -667,3 +667,7 @@
 .cs-menu-danger * {
   color: inherit;
 }
+/* The end stands at the top, as after a lesson: it has no line above it. */
+.k-lesson-column:has(.cs-end) .k-lesson-head {
+  min-height: 0;
+}

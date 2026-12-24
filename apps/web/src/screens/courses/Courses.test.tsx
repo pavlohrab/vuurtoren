@@ -238,7 +238,6 @@ describe("Courses", () => {
   });
 
   it("runs more practice as a lesson, records an answer once, and gives the focus back", async () => {
-    const base = createMockServices({ latencyMs: 0 });
     const answerExercise = vi.fn(async () => ({ correct: true }));
     const moreLikeThis = async () => [
       {
@@ -253,8 +252,8 @@ describe("Courses", () => {
       },
     ];
     const { user } = setup("/courses/demo-course/1", {
-      moreLikeThis: moreLikeThis as unknown as typeof base.moreLikeThis,
-      answerExercise: answerExercise as unknown as typeof base.answerExercise,
+      moreLikeThis: moreLikeThis as unknown as AppServices["moreLikeThis"],
+      answerExercise: answerExercise as unknown as AppServices["answerExercise"],
     });
     const ex = await screen.findByRole("article", { name: "Exercise 1" });
     const more = within(ex).getByRole("button", { name: "More practice like this" });

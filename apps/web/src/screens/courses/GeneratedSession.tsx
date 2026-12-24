@@ -161,7 +161,7 @@ export function GeneratedSession({
       bottom={ended ? null : <Foot place={foot} at={current.id} />}
     >
       {ended ? (
-        <div className="ld">
+        <div className="ld cs-end">
           <h1 className="page-title" tabIndex={-1} ref={head}>
             Practice done
           </h1>
