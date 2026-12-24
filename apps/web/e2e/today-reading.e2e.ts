@@ -44,6 +44,25 @@ const worst = (page: Page, title: string) =>
     el.querySelector(".cr-cover .k-cover-title")!.textContent = t;
   }, title);
 
+for (const [width, title, under] of [
+  [360, "De verloren fiets", 0],
+  [412, "De verloren fiets", 0],
+  [1440, "De verloren fiets", 0],
+  // Two lines of 24 px: the button follows the words.
+  [360, "De laatste bakker van het oude dorp", 24],
+] as const)
+  test(`the button ends where the cover does, "${title}" at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/?demo&day=normal");
+    await expect(page.locator(".cr-q:not(:has(.k-skeleton))")).toHaveText(/\S/);
+    await worst(page, title);
+    const end = async (part: string) => {
+      const b = (await page.locator(`.td-reading ${part}`).boundingBox())!;
+      return b.y + b.height;
+    };
+    expect(Math.abs((await end(".cr-go")) - (await end(".cr-cover")) - under)).toBeLessThan(1.5);
+  });
+
 /** Every size of the section doubled: the text is in px, which the root's size leaves alone. */
 const doubleText = (page: Page) =>
   page.evaluate(() => {

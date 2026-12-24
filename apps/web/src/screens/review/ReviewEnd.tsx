@@ -2,9 +2,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
 import { studyDayStart } from "@app/core";
 import { Button, PageHead } from "@app/ui";
 import { plural } from "../../format.js";
+import { play as playSound } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -175,6 +177,11 @@ export function ReviewEnd({
   ...ways
 }: Ways & { answers: number; waiting: number; undoFailed?: UndoFailed }) {
   const due = useMoreDue(ways.readAt);
+  useEffect(() => {
+    if (answers > 0 && waiting === 0) playSound("done");
+    // Once, when the end comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <section className="review-end" aria-labelledby="review-end-title">
       <h1 id="review-end-title" className="review-end-title">

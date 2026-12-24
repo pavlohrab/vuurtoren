@@ -217,6 +217,11 @@ body:has(.k-lesson) .k-swipe-copy {
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+/* More words under the edge: the last lines fade. */
+.k-result-text[data-more] {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 32px);
+  mask-image: linear-gradient(to top, transparent, #000 32px);
+}
 .k-result-text p {
   margin: 0;
 }
@@ -424,10 +429,10 @@ kbd.k-key {
     }
   }
 }
-/* A panel with a reason to read (a sentence the AI could not check): over a phone's keyboard it is
-   read whole, and the exercise scrolls instead. */
+/* A panel with a reason to read (a sentence the AI could not check) may take more of a phone over its
+   keyboard, so that it is read whole. */
 @media (max-width: 559px), (min-height: 560px) {
   :root .k-lesson > .ex-strip:has(.practice-unchecked) {
-    flex: none;
+    max-height: 70%;
   }
 }
