@@ -1,5 +1,5 @@
 /* What floats over the foot of the page (ReaderBottom): the line for a hard text, the line of
-   Cloze (element 13's notice line) and under them Show grammar's chip. It takes no room, so no
+   Cloze (a notice line) and under them Show grammar's chip. It takes no room, so no
    line moves when one comes or goes. The word card and the sheets lie over it. */
 .reader-bottom {
   position: relative;

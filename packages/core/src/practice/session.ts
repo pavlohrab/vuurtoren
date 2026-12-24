@@ -172,7 +172,6 @@ function sessionOfKinds(
  * 1. Due pairs (due <= now), most overdue first.
  * 2. New pairs (never practised) up to `opts.newItems`: words in "learning" state with low
  *    pKnown first, then known, seen, unknown; ignored words are skipped.
- * 3. If still short of `opts.size`, filler: pairs not yet due, soonest due first.
  * Kinds are chosen per skill from what each word supports, least-used kind first. Within each
  * segment the order avoids repeating a key back to back and prefers alternating skills.
  * Deterministic for a given rng. Exercises are only generated for pairs whose word supports
@@ -195,10 +194,6 @@ export function buildSession(
 
   const due = usable
     .filter((s) => s.due <= opts.now)
-    .sort((a, b) => a.due - b.due)
-    .map(asItem);
-  const upcoming = usable
-    .filter((s) => s.due > opts.now)
     .sort((a, b) => a.due - b.due)
     .map(asItem);
 
@@ -250,15 +245,8 @@ export function buildSession(
     if (!progressed) break;
   }
 
-  const fillEx =
-    opts.allowUpcoming === false
-      ? []
-      : collect(upcoming, opts.size - dueEx.length - newEx.length, make);
-
   const a = spread(dueEx, undefined);
-  const b = spread(newEx, a[a.length - 1]);
-  const c = spread(fillEx, b[b.length - 1] ?? a[a.length - 1]);
-  return [...a, ...b, ...c];
+  return [...a, ...spread(newEx, a[a.length - 1])];
 }
 
 /** Generate exercises for items in order until `limit` exercises exist (skipping failures). */

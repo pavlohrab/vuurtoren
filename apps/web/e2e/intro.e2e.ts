@@ -1,7 +1,7 @@
 /**
  * The intro at /intro: its places against the mock's, large letters, a turned phone, keys and
  * swipes, reduced motion, what it leaves behind, what it loads and offline use. The numbers in
- * intro-places.json were read from the mock's page (.plan/html/intro-mock.html) with `?w&h&rm`.
+ * intro-places.json were read from the mock's page.
  */
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";

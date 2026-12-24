@@ -148,7 +148,7 @@ const CASES = sorts.flatMap((sort) =>
   [1, 2, 5].flatMap((n) => [false, true].map((plan) => [n, sort, plan] as const)),
 );
 
-describe("a lesson of named words that have a card (review of Task 39)", () => {
+describe("a lesson of named words that have a card", () => {
   it.each(CASES)("asks %i named %s word(s), plan for the day: %s", async (n, sort, plan) => {
     const named = SORTS[sort].slice(0, n);
     const kit = await missed(named);

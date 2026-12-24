@@ -1,8 +1,7 @@
 """Reading order, furniture, paragraphs and headings of a scanned page, from the word boxes.
 
-Port of the compare-2 prototype (``.plan/notes/mlkit/compare-2-data/rules.py``) with its
-constants and rule order unchanged; the evidence for each rule is in
-``.plan/notes/mlkit/ocr-rules.md``. Rule names B1-B8 are that file's. Every size is measured in
+The rules, their constants and their order were measured on nine reference pages
+(``tests/test_scan_regression.py``). Rule names B1-B8 are used in the comments below. Every size is measured in
 line heights (``h``) or character widths (``cw``), so the rules do not depend on the photo's
 resolution. Boxes are in pixels: the phone's page fractions times the page size.
 

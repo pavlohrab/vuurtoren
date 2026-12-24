@@ -10,7 +10,7 @@ export interface SwitchProps {
 }
 
 /**
- * On or off (element 16). The caller's row is its `<label>`, so the row names it and a tap
+ * On or off. The caller's row is its `<label>`, so the row names it and a tap
  * anywhere on the row turns it. The label's own words go in `.k-control-label`, which dims with
  * a disabled switch.
  */

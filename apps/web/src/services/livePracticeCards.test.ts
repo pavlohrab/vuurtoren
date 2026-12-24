@@ -218,7 +218,7 @@ async function agree(kit: TodayKit) {
   return o;
 }
 
-describe("the numbers on Practice with 60 starter words (review of Task 12)", () => {
+describe("the numbers on Practice with 60 starter words", () => {
   it("agree with their lessons on day 2, before and after the plan", async () => {
     const kit = await todaySetup({ starter: starterList(1, 60), events: usedApp() });
     const doThePlan = async () => {

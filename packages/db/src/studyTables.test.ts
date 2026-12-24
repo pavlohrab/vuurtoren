@@ -1,4 +1,4 @@
-/** The tables Today reads: rungs per word, scores per topic, what a study day held (spec 5.7). */
+/** The tables Today reads: rungs per word, scores per topic, what a study day held. */
 import {
   type EloAnswer,
   type ItemRef,

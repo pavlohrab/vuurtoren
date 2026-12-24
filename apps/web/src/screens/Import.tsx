@@ -498,8 +498,7 @@ export function ImportScreen() {
         onChange={(e) => setCareful(e.target.checked)}
       />
       <span>
-        {/* Pavlo's wording (spec "Decided by Pavlo", .plan/notes/imports/spec.md): a cautious
-            figure under the measured gain, WER 15.9% to 3.8% on nine scanned pages. */}
+        {/* A cautious figure under the measured gain, WER 15.9% to 3.8% on nine scanned pages. */}
         Make the sentences better with AI (about 50% fewer mistakes).{" "}
         <span className="k-hint import-check__hint">
           The page photos and the text we read go to {carefulStatus.provider}.

@@ -1,4 +1,4 @@
-/* Switch (Switch.tsx) and Checkbox (Checkbox.tsx), element 16. */
+/* Switch (Switch.tsx) and Checkbox (Checkbox.tsx). */
 
 /* The box holds the track and its knob, which is an element of its own: an input draws no
    ::after in every browser. */
@@ -171,7 +171,7 @@ label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
   }
 }
 
-/* A setting row's label (element 16). */
+/* A setting row's label. */
 label:has(> .k-switch-box) .k-control-label,
 .k-setting .k-control-label {
   font-weight: 500;

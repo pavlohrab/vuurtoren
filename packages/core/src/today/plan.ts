@@ -155,7 +155,7 @@ function knownFirst(pile: readonly DueEntry[], n: number): DueEntry[] {
   return [...first, ...pile.filter((e) => !chosen.has(e))];
 }
 
-/** The refs a graded answer does (spec 5.5). A grammar topic answer does only the ones it carries. */
+/** The refs a graded answer does. A grammar topic answer does only the ones it carries. */
 export function answerRefs(a: {
   key: string;
   skill: Skill;

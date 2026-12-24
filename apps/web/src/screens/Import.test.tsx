@@ -1363,7 +1363,7 @@ describe("Scan pages on Android", () => {
       phone();
       expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
       const saved = screen.getByRole("region", { name: "Saved scans" });
-      // One line for both ways of being away (row I7).
+      // One line for both ways of being away.
       expect(within(saved).getByText(FINISH_NO_SERVER)).toBeVisible();
       expect(within(saved).queryByText(/when your server can be reached/)).toBeNull();
     } finally {

@@ -1,10 +1,10 @@
-# Today is the page of 0.5.0 with the day's lesson (Task 7, rows T7, T16, T17).
-today-window-412-light decision 197: Today in the new frame, with words in Anki
-today-412-light decision 197: Today in the new frame, with words in Anki
-today-1440-light decision 197: Today in the new frame, with words in Anki
-today-window-412-dark decision 197: Today in the new frame, with words in Anki
-today-412-dark decision 197: Today in the new frame, with words in Anki
-today-1440-dark decision 197: Today in the new frame, with words in Anki
+# Today is the page of 0.5.0 with the day's lesson.
+today-window-412-light Today in the new frame, with words in Anki
+today-412-light Today in the new frame, with words in Anki
+today-1440-light Today in the new frame, with words in Anki
+today-window-412-dark Today in the new frame, with words in Anki
+today-412-dark Today in the new frame, with words in Anki
+today-1440-dark Today in the new frame, with words in Anki
 today-normal-window-412-light row T7: the lesson card of this kind of day
 today-normal-412-light row T7: the lesson card of this kind of day
 today-normal-1440-light row T7: the lesson card of this kind of day

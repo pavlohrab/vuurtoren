@@ -136,8 +136,8 @@ async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set
 }
 
 /**
- * A missed check sets the word back to Learning (R14.6), and its cards come back the next study day
- * (decision 239); one that is due sooner keeps its date. A word no longer marked keeps its state.
+ * A missed check sets the word back to Learning (R14.6), and its cards come back the next study
+ * day; one that is due sooner keeps its date. A word no longer marked keeps its state.
  * The events go in one write with the answer.
  */
 export async function missedCheck(

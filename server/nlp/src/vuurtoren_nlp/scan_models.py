@@ -1,7 +1,7 @@
 """The model files of the scan engine: PP-OCRv5 mobile reading, PP-DocLayoutV4 page layout.
 
 RapidOCR's wheel holds only its default models (PP-OCRv6 small, which ``/ocr`` uses). The scan
-engine reads with the PP-OCRv5 mobile models (``.plan/notes/mlkit/compare-3.md``: more words right
+engine reads with the PP-OCRv5 mobile models (more words right
 on the reference pages, half the time per page), 12.7 MB together. They are downloaded once, at
 build time: the Docker image (``OCR=1``) and the desktop sidecar fetch them with
 ``scripts/fetch_scan_models.py``, which checks each file's size and SHA-256 against the list
@@ -13,8 +13,7 @@ https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx at revision beb3488e, ru
 on the CPU: ``inference.onnx`` (136,832,715 bytes) and ``inference.yml`` (1,482 bytes, the class
 names and input size; the repository has no labels JSON), SHA-256 in ``LAYOUT``. On the nine
 reference pages the export gives the same regions as V4 through Paddle: 9/19 headings marked and
-5/33 furniture blocks kept, against 7/19 and 5/33 for V3
-(``.plan/notes/mlkit/reading-import-research.md``, "Layout detectors"). It is fetched and checked
+5/33 furniture blocks kept, against 7/19 and 5/33 for V3. It is fetched and checked
 with the reader's models.
 
 The files live in ``$VUURTOREN_SCAN_MODELS``, else in ``scan_models/`` next to this file (the

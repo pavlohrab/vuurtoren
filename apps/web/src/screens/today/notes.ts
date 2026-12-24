@@ -1,4 +1,4 @@
-/** Which one-line notes stand above Today's card (spec 5, decision 249). */
+/** Which one-line notes stand above Today's card. */
 import { useQuery } from "@tanstack/react-query";
 import { useServices } from "../../services/context.js";
 import type { Minutes } from "@app/core";

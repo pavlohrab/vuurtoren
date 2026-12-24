@@ -51,7 +51,7 @@
     background: color-mix(in srgb, var(--ink) 4%, transparent);
   }
 }
-/* A short wave, once (motion I1): from the sixth bar on they come with the fifth. */
+/* A short wave, once: from the sixth bar on they come with the fifth. */
 @media (prefers-reduced-motion: no-preference) {
   .wchart-bars[data-grow] > .wchart-bar > i {
     animation: k-fill-y var(--dur-fill) var(--ease-fill) both;

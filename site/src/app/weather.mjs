@@ -1,7 +1,6 @@
-// The lighthouse while the learner is away (Pavlo, 19 Dec): Today's lighthouse weathers in three
+// The lighthouse while the learner is away: Today's lighthouse weathers in three
 // stages and each finished lesson takes one layer away. The art, the layer rules, the beam's
-// flicker values and the Today of a day back. The vision mock owns it; the weathering mock
-// (.plan/html/img/weathering/src/build.mjs) imports it unchanged.
+// flicker values and the Today of a day back.
 import { lighthouseG } from "./art.mjs";
 import * as S from "./screens.mjs";
 
@@ -132,10 +131,6 @@ export function lighthouseW({ lit = false } = {}) {
     .replace('<path class="lh-rail" d="M15.4 12.6h9.2', GLASS + '<path class="lh-rail" d="M15.4 12.6h9.2')
     .replace(/<\/g>\s*$/, MIST + "</g>");
 }
-// The clip path the weather on the tower's face uses: once per page.
-export const DEFS = `<svg class="wx-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
-<clipPath id="wxc-body" clipPathUnits="userSpaceOnUse"><path d="M11 65.6L14.5 27H25.5L29 65.6Z"/></clipPath>
-</defs></svg>`;
 
 /* The CSS that shows each piece. */
 function layerCss() {
@@ -156,7 +151,6 @@ export const weather = (html) => html.replace(/<svg class="bm-lh" width="40" hei
   `<svg class="bm-lh" width="40" height="72" viewBox="0 0 40 72">${lighthouseW({ lit: g.includes("lh-fire") })}</svg>`);
 // After i lessons: the layers of the first i steps, and all of them with the lesson that ends the day.
 export const offOf = (stage, i) => (i >= 4 ? HAS[stage] : STEPS[stage].slice(0, i).flat()).join(" ");
-export const closeup = (stage, w = 120, extra = "", off = "") => `<span class="wx-close" data-wx="${stage}" data-off="${off}"${extra}><svg width="${w}" height="${(w * 72) / 40}" viewBox="0 0 40 72" aria-hidden="true">${lighthouseW()}</svg></span>`;
 
 /* ---------- The beam's flicker ---------- */
 // The beam flickers while it lights a lesson's segment, in the style of the stage the tower is in
@@ -181,8 +175,8 @@ export function dimBeam(h, d, i) {
 
 /* ---------- The days ---------- */
 // Days away are days with no activity of any kind: a lesson, Review, reading or any practice
-// counts as present (Pavlo, 21 Dec, I7).
-// The first day back fits the minutes: 40 in 4 lessons, with a few new words (Pavlo, 22 Dec). The
+// counts as present.
+// The first day back fits the minutes: 40 in 4 lessons, with a few new words. The
 // line says the time away, and the week shows only the days that counted and today. Numbers per stage are examples for the mock.
 const ONLY = [...Array(6).fill(["", "u"]), ["T", "t"]];
 export const AWAY = {
@@ -210,16 +204,3 @@ export function today(day, done, dev = "phone", { wx = false } = {}) {
   return dimBeam(h, day, i).replace('<div class="page">', `<div class="page" data-wx="${day}" data-off="${offOf(day, i)}">`);
 }
 
-/* ---------- The first-time note: a small sheet, element 7 ---------- */
-export const NOTE = "While you were away, the lighthouse weathered. Each lesson you finish repairs a part of it.";
-// live: the weathering mock's phone, which shows and hides it. view: a view of the vision's
-// prototype, where the scrim and OK close it as any sheet; its value keeps the label's id unique.
-// desk (Stage C, TD-30): on a computer the note is a small dialog in the middle of the window
-// (element 7's dialog: the 2 px tower edge, OK at the right), over the sidebar too.
-export const firstNote = (live = false, stage = 1, { view = false, desk = false } = {}) => `<div class="dlg-scrim wn-scrim"${live ? " data-wn-scrim hidden" : ""}${view ? " data-close" : ""}></div><div class="sheet wn${desk ? " wn--desk" : ""}" role="dialog" aria-modal="true" aria-labelledby="wn-t${live ? "L" : view ? "V" + view : "S"}"${live ? " data-wn hidden" : ""}>
-  <div class="wn-row" data-wx="${stage}" data-off=""${live ? " data-wn-row" : ""}><svg class="wn-lh" width="48" height="86" viewBox="0 0 40 72" aria-hidden="true">${lighthouseW()}</svg><p id="wn-t${live ? "L" : view ? "V" + view : "S"}">${NOTE}</p></div>
-  <a class="k-btn k-btn--primary k-btn--lg k-btn--block wn-ok" href="#"${live ? " data-wn-ok" : ""}${view ? ' data-go="today" data-dir="unsheet"' : ""}>OK</a></div>`;
-
-// A still of Lit again as the five amber sparks leave the lantern.
-const SPK = [[-21, -10], [-6, -22], [12, -17], [22, -4], [14, 12]];
-export const midSparks = (h) => h.replace('<div class="m-beam" aria-hidden="true">', '<div class="m-beam" aria-hidden="true">' + SPK.map(([x, y], i) => `<span class="spark wx-spark ${i % 2 ? "spark--a" : "spark--b"}" style="left:${17.5 + x * 0.8}px;top:${20.4 + y * 0.8}px"></span>`).join(""));

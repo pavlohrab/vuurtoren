@@ -34,7 +34,7 @@ const SPEC = "apps/web/e2e/look.e2e.ts";
 /** The screens of each area: the spec reads the whole folder. */
 const SCREENS = "apps/web/e2e/look";
 const CONFIG = "apps/web/playwright.config.ts";
-/** One list of allowed shots for each task. */
+/** One list of allowed shots for each change. */
 const ALLOW = "apps/web/e2e/look-allow";
 /**
  * Both builds carry the same commit id, so it cannot show as a difference, and both are the build

@@ -1,6 +1,6 @@
 /**
- * The number that is announced is the number that is asked (Pavlo, 23 Dec: "it said 11
- * exercises, but ended after 6"), over made-up learners with real services.
+ * The number that is announced is the number that is asked, over made-up learners with real
+ * services.
  */
 import {
   ALL_SKILLS,

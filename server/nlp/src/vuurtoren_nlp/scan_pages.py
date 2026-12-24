@@ -1,9 +1,8 @@
 """A scan's pages into one text: layout (``scan_layout``), Dutch repairs (``scan_dutch``), flags.
 
-The second half of the compare-2 prototype's ``process()`` (``.plan/notes/mlkit/
-compare-2-data/rules.py``) and the step from pages to the ``OcrResult`` the check screen reads.
+The step from pages to the ``OcrResult`` the check screen reads.
 Title, headings and list items are blocks of their own; a paragraph that runs on into the next
-column or onto the next page is joined (B7 in ``ocr-rules.md``), with A1 at the break. The
+column or onto the next page is joined (rule B7), with A1 at the break. The
 result lists the blocks, the furniture left out and the outline, with offsets in UTF-16 code
 units.
 """

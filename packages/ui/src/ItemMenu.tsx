@@ -59,7 +59,7 @@ function arrows(e: KeyboardEvent<HTMLElement>) {
 }
 
 /**
- * The menu of one thing (element 18): a menu sheet under 700 px, a popover at its button from
+ * The menu of one thing: a menu sheet under 700 px, a popover at its button from
  * 700 px. The dangerous rows stand last in both.
  */
 export function ItemMenu({

@@ -50,7 +50,7 @@ describe("Converse", () => {
     await user.click(within(hoi).getByRole("button", { name: "koffie" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await user.click(await within(panel).findByRole("button", { name: "I know it" }));
-    // The new card, which says its new state itself (C25, decision 73).
+    // The new card, which says its new state itself.
     expect(await within(panel).findByText("Known")).toBeInTheDocument();
     expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
     expect(screen.queryByText("Marked as known")).toBeNull();

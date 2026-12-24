@@ -41,8 +41,8 @@ describe("grammar levels without the grammar content", () => {
     expect(source("./textLevel.ts")).not.toMatch(/from "@app\/content"/);
   });
 
-  // Sentences with a hit, of the 97,108 Tatoeba sentences of 5 to 14 words (Task 1.1,
-  // .plan/notes/grammar/precision-recheck.md), for the eight detectors added in 0.4.8.
+  // Sentences with a hit, of the 97,108 Tatoeba sentences of 5 to 14 words, for the
+  // eight detectors added in 0.4.8.
   const HITS: Record<string, number> = {
     "personal-pronouns": 45_627,
     "present-tense": 30_889,

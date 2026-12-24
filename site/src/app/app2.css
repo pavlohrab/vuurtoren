@@ -52,7 +52,7 @@
 @keyframes v-spin { to { transform: rotate(360deg); } }
 
 /* Notes, empty and error */
-/* Right under the page head the head's rule is the line above it, so only the rule under it shows (1.8). */
+/* Right under the page head the head's rule is the line above it, so only the rule under it shows. */
 .notice { margin: 0 0 20px !important; padding: 10px 0; border-bottom: 1px solid var(--line-strong); font-size: 13px; color: var(--ink); }
 .empty { display: grid; gap: 10px; justify-items: start; padding: 8px 0; color: var(--ink-muted); max-width: 40ch; }
 .empty p { color: var(--ink); }

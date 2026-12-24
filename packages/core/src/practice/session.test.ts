@@ -44,11 +44,10 @@ describe("buildSession", () => {
     // The due trio, all gender; different keys, so spread keeps priority order.
     expect(s.slice(0, 3).map((e) => e.key)).toEqual(["woord1", "woord2", "woord0"]);
     expect(s.slice(0, 3).every((e) => e.skill === "gender")).toBe(true);
-    // Then 3 new pairs, then the not-yet-due pair as filler.
+    // Then 3 new pairs; the pair that is not due yet is not asked.
     const rest = s.slice(3);
-    expect(rest).toHaveLength(4);
-    expect(rest.slice(0, 3).some((e) => e.key === "woord3" && e.skill === "gender")).toBe(false);
-    expect(rest[3]).toMatchObject({ key: "woord3", skill: "gender" });
+    expect(rest).toHaveLength(3);
+    expect(rest.some((e) => e.key === "woord3" && e.skill === "gender")).toBe(false);
   });
 
   it("caps new items and never re-offers tracked pairs as new", () => {
@@ -65,22 +64,7 @@ describe("buildSession", () => {
     expect(newOnes.length).toBeGreaterThan(0);
   });
 
-  it("fills up to size with not-yet-due pairs, soonest first, after due and new", () => {
-    const words = vocab(3);
-    const states = [
-      itemState("woord0", "gender", { due: NOW + 20 }),
-      itemState("woord1", "gender", { due: NOW + 10 }),
-    ];
-    const s = buildSession(
-      words,
-      states,
-      opts({ size: 4, newItems: 1, skills: ["gender"] }),
-      createRng(1),
-    );
-    expect(s.map((e) => e.key)).toEqual(["woord2", "woord1", "woord0"]);
-  });
-
-  it("asks no word of `othersOnly`, neither due, new nor early", () => {
+  it("asks no word of `othersOnly`, neither due nor new", () => {
     const words = vocab(6);
     const states = [
       itemState("woord0", "gender", { due: NOW - 10 }),

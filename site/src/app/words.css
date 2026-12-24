@@ -1,7 +1,7 @@
-/* Stage C, area 3: Words, the word card's failed state, Sort new words and Review. Inlined by
+/* Words, the word card's failed state, Sort new words and Review. Inlined by
    build.mjs after lesson.css. */
 
-/* The word card did not load (WD-24, WD-25, T42). The card keeps its peek height and the footer
+/* The word card did not load. The card keeps its peek height and the footer
    keeps every state's cell, so the footer does not move from the loading state. The state line is
    the error, in ink; Try again is the one way forward, so it is filled. */
 .wc[data-st="failed"] .wc-foot > [data-for="failed"] { visibility: visible; }
@@ -14,30 +14,30 @@
 [data-still] .wc[data-st="failed"] [data-for="failed"], .app--desk .wc[data-st="failed"] [data-for="failed"], :root[data-rm] .wc[data-st="failed"] [data-for="failed"] { animation: none; }
 @keyframes wd-in { from { opacity: 0; } }
 
-/* A search with no match and a filter with no words (WD-21, WD-22): the sentence takes the
-   list's place; the field and the chips stay above it (element 13, "Empty Words"). */
+/* A search with no match and a filter with no words: the sentence takes the
+   list's place; the field and the chips stay above it ("Empty Words"). */
 .wd-none { padding: 22px 0 8px; }
 .wd-none .empty { padding: 0; }
 .wd-q > span { color: var(--ink); }
 /* The chosen chip is scrolled into view, as the row does when a chip near its end is pressed. */
 .chips[data-scrolled] > * { transform: translateX(-134px); }
 
-/* All new words are sorted (WD-26, R17): the dashed frame stands where the cards were, the two
+/* All new words are sorted: the dashed frame stands where the cards were, the two
    answers are dimmed and off, and Undo stays. */
 .stack > .stack-card[hidden] { display: none; }
 .page--stack[data-done] [data-stack-b] { opacity: 0.45; pointer-events: none; }
 
-/* Sort new words on a computer (WD-28): the page head on the gutter; the card, its answers and
+/* Sort new words on a computer: the page head on the gutter; the card, its answers and
    the Undo line are one group, at most 440 px, centered in the space under the head. */
 .app--desk .page--stack-desk { min-height: 100%; display: flex; flex-direction: column; }
 .page--stack-desk .stack-zone { flex: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 440px; margin: 0 auto; padding-bottom: 48px; }
 .page--stack-desk .stack { width: 100%; }
 
-/* The J and K tooltip sits above its chevrons, so it covers no tab of the card (WD-18). */
+/* The J and K tooltip sits above its chevrons, so it covers no tab of the card. */
 .wd-chev .tip { top: auto; bottom: calc(100% + 6px); }
 
-/* Loading, after Try again (C11): the loading shape under the word, "Loading the word" and the
-   button disabled in the footer. Both states keep the loaded peek's height (I1). */
+/* Loading, after Try again: the loading shape under the word, "Loading the word" and the
+   button disabled in the footer. Both states keep the loaded peek's height. */
 .wc[data-st="loading"] .wc-foot > [data-for="loading"] { visibility: visible; }
 .wc[data-st="loading"] .wc-for[data-for="loading"] { display: block; }
 /* At the peek the word's own lines stay in the layout unseen, so the failed and loading card take
@@ -53,13 +53,13 @@
 :root[data-rm] .wc-skel .sk::after { animation: none; display: none; }
 @media (prefers-reduced-motion: reduce) { .wc-skel .sk::after { animation: none; display: none; } }
 
-/* Review's answer keeps the question's top (N9, element 9) in the phone still: an unseen copy of
+/* Review's answer keeps the question's top in the phone still: an unseen copy of
    the question takes the front card's centered place, and the card hangs from its top. */
 .rv-hold { position: relative; width: 100%; }
 .rv-hold > .rv-qcopy { visibility: hidden; }
 .rv-hold > [data-rv] { position: absolute; top: 0; left: 0; right: 0; }
 
-/* WD-05: before any answer Undo is at rest (H11), so the still does not show it. */
+/* WD-05: before any answer Undo is at rest, so the still does not show it. */
 [data-still] .page--stack:not([data-done]) [data-undo] { opacity: 0; }
 /* The sort card's sentence breaks evenly, with no word alone on its last line. */
 .stack-s { text-wrap: balance; }

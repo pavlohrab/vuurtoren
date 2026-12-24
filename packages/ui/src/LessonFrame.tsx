@@ -46,7 +46,7 @@ const SAY_AFTER = 100;
 const SAID_AFTER = 1100;
 
 /**
- * The frame of a lesson and of Review (element 11): the whole window, with nothing else on it.
+ * The frame of a lesson and of Review: the whole window, with nothing else on it.
  * The content scrolls between the window's top and the bar, so the bar covers no part of it at
  * any text size. Esc leaves, unless something over the frame took the key: a sheet, a dialog
  * and a menu each close at Esc and prevent its default.

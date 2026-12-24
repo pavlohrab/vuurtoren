@@ -1,5 +1,5 @@
 // How it works: one sentence first, whose parts lead to the parts of the page. Then seven parts over the
-// full width, each with its own shape, under one line with their names (decision 220).
+// full width, each with its own shape, under one line with their names.
 import * as T from "./app/screens2.mjs";
 import {
   icon,
