@@ -1480,6 +1480,10 @@ body {
   position: relative;
   transition: none;
 }
+/* Up and down are answers too, so an open card keeps the finger for itself. Two fingers still zoom. */
+.v-deck[data-a] .v-stack .rv-card {
+  touch-action: pinch-zoom;
+}
 .v-stack .rv-card[data-back],
 .v-deck .v-stack .rv-card[data-back] .v-ans {
   visibility: hidden;

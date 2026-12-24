@@ -105,6 +105,60 @@ test("the review card ends on its next review and starts again, with the keyboar
   }
 });
 
+test("a swipe up or down on the open card answers, and beside the card it scrolls", async (t) => {
+  for (const file of ["index.html", "phone.html"]) {
+    const { page, context } = await open(t, file, {
+      viewport: { width: 390, height: 800 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const client = await context.newCDPSession(page);
+    const card = page.locator(".v-stack .rv-card:not([data-back])");
+    const middle = () =>
+      page
+        .locator(".v-stack")
+        .evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+    // A finger that goes 160 px up or down from here. Gives how far the page moved.
+    const swipe = async (x, y, by) => {
+      const from = await page.evaluate("scrollY");
+      const touch = (type, touchPoints) =>
+        client.send("Input.dispatchTouchEvent", { type, touchPoints });
+      await touch("touchStart", [{ x, y }]);
+      for (let i = 1; i <= 8; i++) await touch("touchMove", [{ x, y: y + (by * i) / 8 }]);
+      await touch("touchEnd", []);
+      // The page rolls on a little after the finger is up.
+      let at;
+      do {
+        at = await page.evaluate("scrollY");
+        await page.waitForTimeout(150);
+      } while (at !== (await page.evaluate("scrollY")));
+      return Math.abs(at - from);
+    };
+    for (const by of [-160, 160]) {
+      // On Phone the cards are always open, and on Home there is one card that asks for a press.
+      const home = file === "index.html";
+      const show = page.locator("[data-show]");
+      if (home && (await show.textContent()) === "Start again") await show.tap();
+      if (home) await show.tap();
+      await middle();
+      const word = await card.locator(".ls-word").textContent();
+      const { x, y, width, height } = await card.boundingBox();
+      assert.ok((await swipe(x + width / 2, y - 24, by)) > 60, "beside the card the page scrolls");
+      assert.ok(await page.locator(".v-deck[data-a]").count());
+      await middle();
+      assert.equal(await swipe(x + width / 2, y + height / 2, by), 0, "the page stays");
+      if (!home) {
+        assert.notEqual(await card.locator(".ls-word").textContent(), word);
+        continue;
+      }
+      assert.equal(await text(page, ".v-nextr"), `Next review in ${by < 0 ? 11 : 2} days`);
+      // A closed card has no answers, so there the finger scrolls too.
+      await middle();
+      assert.ok((await swipe(x + width / 2, y + height / 2, by)) > 60, "a closed card scrolls");
+    }
+  }
+});
+
 test("the words in order: right, another right order, and a miss that is put right", async (t) => {
   const { page } = await open(t, "how.html");
   const go = page.locator("[data-ord-go]");

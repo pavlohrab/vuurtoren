@@ -1111,6 +1111,7 @@ body{margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 var
 .v-deck{display: grid; gap: 14px; min-width: 0;}
 .v-stack{display: grid; touch-action: pan-y;}
 .v-stack .rv-card{grid-area: 1 / 1; min-height: 236px; align-content: center; padding: 28px; position: relative; transition: none;}
+.v-deck[data-a] .v-stack .rv-card{touch-action: pinch-zoom;}
 .v-stack .rv-card[data-back],.v-deck .v-stack .rv-card[data-back] .v-ans{visibility: hidden;}
 .v-stack .rv-card .ls-word{font: 600 34px/1.2 var(--font-reading); margin: 0;}
 .v-stack .cr-q{font: italic 400 19px/1.5 var(--font-reading); margin: 0;}
