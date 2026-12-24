@@ -421,7 +421,7 @@ export function createLiveServices(
     sqlite: browserSqlite,
     reviewWeek: async () => (await settings()).reviewWeek ?? [],
     reverseCards: async () => (await settings()).reverseCards === true,
-    audioClip: (id) => config.services.audioClip(id),
+    audioClip: config.clipHere,
     // Not in the Android app: a download saves nothing there yet. The log keeps every card.
     ...(isAndroidApp(desktopBridge())
       ? {}

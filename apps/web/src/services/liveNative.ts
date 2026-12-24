@@ -123,7 +123,7 @@ export interface LiveNativeDeps {
   optimizer: RunOptimizer;
   /** SQLite for reading package files. */
   sqlite: () => { open: OpenSqlite; create: CreateSqlite; dispose: () => void };
-  /** A clip of the audio pack (Settings' voice), for exports; absent: no clips. */
+  /** A recording on this device (Settings' voice), for exports; absent: no clips. */
   audioClip?: (id: string) => Promise<Blob | null>;
   /** Saves a file with every card, before the learner's words are first merged; absent: no file. */
   saveBackup?: (bytes: Uint8Array, fileName: string) => void;

@@ -399,7 +399,7 @@ from there.
   404 when the clip or the pack is missing (on the desktop this is the bundled server). The app
   fetches clips through its language-server client and caches them per session. When a clip is
   missing it falls back to the system voice, and then to nothing. `.apkg` exports carry the clips
-  as `[sound:<id>.mp3]`.
+  that are on the device (the phone's pack, the desktop's bundled server) as `[sound:<id>.mp3]`.
 - **Releasing new data**: bump the pack's version in `packs.json` and run
   `uv run python scripts/build_packs.py --out dist/packs` (the `packs` workflow does this and
   keeps the archives and `packs.json` as an artifact). Then upload each archive to

@@ -582,6 +582,18 @@ export function createLiveSettings({
   // would otherwise stay silent (or in the phone's own voice) until the app restarts.
   const clips = new Map<string, Promise<Blob | null>>();
 
+  /**
+   * A recording that is on this device, or null: the phone's pack, or the language server inside
+   * the computer app. A server elsewhere is not asked: an export wants thousands of them.
+   */
+  const clipHere = async (id: string): Promise<Blob | null> => {
+    const { voice = DEFAULT_SETTINGS.voice, nlpUrl } = await settings();
+    const kept = await localClip?.(voice, id).catch(() => null);
+    if (kept) return kept;
+    const own = serverLanguageServer && (nlpUrl === DEFAULT_SETTINGS.nlpUrl || isLoopback(nlpUrl));
+    return own ? new NlpClient({ url: nlpUrl, fetch: platform.fetch }).audioClip(voice, id) : null;
+  };
+
   const services: Pick<
     AppServices,
     | "getSettings"
@@ -724,6 +736,7 @@ export function createLiveSettings({
     connection,
     alone,
     anki,
+    clipHere,
     /** Another device changed the settings: read them again. */
     invalidate: () => {
       version++;
