@@ -180,6 +180,29 @@ describe("Progress", () => {
     expect(shown.find((c) => c.value === 4322)?.animated).toBe(true);
   });
 
+  it("with Movement off no count rolls, also not to a sync's", async () => {
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
+    const services = demo();
+    let understand = 4321;
+    let synced = false;
+    shown.length = 0;
+    open({
+      ...services,
+      wordSkills: async () => ({ ...(await services.wordSkills())!, understand }),
+      autoSync: async (why) => why === "focus" && synced,
+    });
+    await waitFor(() => expect(shown.some((c) => c.value === 4321)).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    understand = 4322;
+    synced = true;
+    act(() => {
+      dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(shown.some((c) => c.value === 4322)).toBe(true));
+    localStorage.removeItem("vuurtoren.practice.feel");
+    expect(shown.filter((c) => c.animated)).toEqual([]);
+  });
+
   it("a learner summary that can't be read says so where the added cards stand", async () => {
     let fail = true;
     const services = demo();
