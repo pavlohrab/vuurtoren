@@ -412,6 +412,17 @@ describe("choosing several", () => {
     await waitFor(() => expect(document.querySelector(".wl-none button")).toHaveFocus());
   });
 
+  it("an empty list has nothing to select or practice", async () => {
+    const { user } = setup(`${PAGE}&q=zzzz`);
+    await screen.findByText(/^No word matches/);
+    await user.click(screen.getByRole("button", { name: "Menu of the word list" }));
+    for (const name of ["Select all", "Practice these words"])
+      expect(await screen.findByRole("menuitem", { name })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+  });
+
   it("the words that failed stay chosen", async () => {
     const real = createMockServices({ latencyMs: 0, native: true });
     let n = 0;

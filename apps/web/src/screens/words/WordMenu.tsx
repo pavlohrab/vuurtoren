@@ -54,7 +54,7 @@ export function WordMenu({
   const grouped = params.group === undefined ? hasStarter : params.group === "level";
 
   const items: DropdownMenuEntry[] = [
-    { label: "Select all", onSelect: onSelectAll },
+    { label: "Select all", disabled: !rows.length, onSelect: onSelectAll },
     {
       label: "Group by level",
       checked: grouped,
@@ -91,6 +91,7 @@ export function WordMenu({
     ...(chosenItems ?? [
       {
         label: "Practice these words",
+        disabled: !rows.length,
         onSelect: () =>
           void navigate({
             to: "/practice",
