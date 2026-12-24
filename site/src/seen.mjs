@@ -10,6 +10,8 @@ export function unseen() {
     if (e.closest('[role="img"]')) continue;
     // Connect has the steps for each device and shows one of them.
     if (e.closest("[data-state]") && !e.checkVisibility()) continue;
+    // The form of About can't be sent without scripts.
+    if (e.matches("[data-contact]") && matchMedia("(scripting: none)").matches) continue;
     const r = e.getBoundingClientRect();
     const name = `${e.tagName.toLowerCase()}${e.id && "#" + e.id}.${[...e.classList].join(".")}`;
     if (r.width < 40 || r.height < 16)

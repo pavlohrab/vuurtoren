@@ -3258,7 +3258,8 @@ html:has(#how:not([hidden])) {
     margin-top: 14px;
     font: 400 20px/1.5 var(--font-reading);
   }
-  .v .v-refs h3 button {
+  .v .v-refs h3 button,
+  .v .v-form {
     display: none;
   }
   .v .v-refs h3 span {
