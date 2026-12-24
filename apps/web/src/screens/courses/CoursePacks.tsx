@@ -10,14 +10,14 @@ import {
   summarizePack,
 } from "@app/core";
 import { Button, Dialog, useToast } from "@app/ui";
+import { errorText } from "../../services/errors.js";
+import { useWordsPlace } from "../settings/useWordsPlace.js";
 import { useServices } from "../../services/context.js";
 import type { ImportProgress, PackImportResult } from "../../services/courseTypes.js";
 import { ProgressBar } from "./ImportSteps.js";
 import { plural } from "../../format.js";
 import "./courses.css";
 import { saveFile } from "../../saveFile.js";
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Course page → "Export course pack…": full (with the book's text) or structure only. */
 export function ExportPackDialog({
@@ -140,6 +140,7 @@ export function ImportPack() {
   const packInput = useRef<HTMLInputElement>(null);
   const bookInput = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLDivElement>(null);
+  const wordsPlace = useWordsPlace();
   const [pack, setPack] = useState<CoursePack | null>(null);
   const [book, setBook] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +200,10 @@ export function ImportPack() {
           <p className="error-text">
             {plural(result.textsFailed, "text")} could not be analyzed. Check that Vuurtoren can
             reach the server that prepares texts. Then open the course&rsquo;s menu, choose Edit
-            outline and press Save the outline.
+            outline
+            {wordsPlace === "anki"
+              ? ", press Save the outline and then press Find the exercises."
+              : " and press Save the outline."}
           </p>
         ) : null}
         <div className="cs-actions" ref={done}>

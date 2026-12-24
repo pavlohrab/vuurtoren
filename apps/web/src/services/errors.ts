@@ -366,7 +366,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
         source: "anki",
         go: SETTINGS_PLACES.ankiConnect,
         message: "Anki refused the connection from Vuurtoren.",
-        next: "Open Settings → Cards and new words and press Check the connection.",
+        next: "Open Settings → Cards and new words and press Connect to Anki.",
       });
     }
     if (/cannot reach|not reachable|HTTP 5\d\d|not JSON/.test(raw)) {

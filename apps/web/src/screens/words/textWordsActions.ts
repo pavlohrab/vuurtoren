@@ -3,6 +3,7 @@
  * which others it offers, and how a batch of actions is run and summarised.
  */
 import { deckName } from "@app/ui";
+import { errorText } from "../../services/errors.js";
 import { plural } from "../../format.js";
 import type { AppServices, InspectorEntry, TextWordItem } from "../../services/types.js";
 
@@ -89,8 +90,7 @@ export interface Job {
   action: Exclude<WordAction, "skip">;
 }
 
-const messageOf = (e: unknown): string =>
-  e instanceof Error && e.message ? e.message : "Could not update the words.";
+const messageOf = (e: unknown): string => errorText(e, "This word could not be updated.");
 
 /** Run one action through the services; never throws, a failure becomes a failed result. */
 async function runOne(services: Writes, { item, action }: Job): Promise<RowResult> {
@@ -141,7 +141,7 @@ export async function applyActions(
   return results;
 }
 
-/** A quiet summary, e.g. "5 added to Reading, 2 moved to the front of their decks." */
+/** A quiet summary, e.g. "5 added to Reading, 2 marked to learn next." */
 export function summarize(results: Iterable<RowResult>): string {
   const all = [...results];
   const ok = (kind: RowResult["kind"]) => all.filter((r) => r.ok && r.kind === kind);

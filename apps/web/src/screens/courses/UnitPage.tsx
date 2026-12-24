@@ -304,14 +304,16 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     mutationFn: () => services.learnNextForUnit(courseId, n),
     onSuccess: (r) => {
       toast(
-        r.moved > 0 ? `${plural(r.moved, "word")} marked to learn next${where}` : "Nothing to move",
+        r.moved > 0
+          ? `${plural(r.moved, "word")} marked to learn next${where}`
+          : `No words were marked to learn next${where}`,
         r.skipped > 0
           ? `${plural(r.skipped, "word")} ${r.skipped === 1 ? "has" : "have"} no new card.`
           : undefined,
       );
       refresh();
     },
-    onError: (e) => toast(`Could not move the cards${where}`, errorText(e)),
+    onError: (e) => toast(`The words could not be marked to learn next${where}`, errorText(e)),
   });
   if (unit.isPending) {
     return (

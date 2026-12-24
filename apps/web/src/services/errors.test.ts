@@ -53,6 +53,9 @@ describe("describeError", () => {
       describeError(new Error("AnkiConnect version: origin not allowed (webCorsOriginList)"))
         .message,
     ).toMatch(/refused/);
+    expect(
+      describeError(new Error("AnkiConnect version: origin not allowed (webCorsOriginList)")).next,
+    ).toBe("Open Settings → Cards and new words and press Connect to Anki.");
   });
 
   it("shows the language server's own reason for a 4xx, and keeps JSON out of it", () => {

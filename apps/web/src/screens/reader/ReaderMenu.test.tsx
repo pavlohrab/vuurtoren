@@ -71,6 +71,9 @@ describe("the reader's list of shortcuts", () => {
     expect(screen.getByText("Command menu").closest(".rkeys-row")).toHaveTextContent(
       `${key}Command menu`,
     );
+    expect(screen.getByText("Text size").closest(".rkeys-row")).toHaveTextContent(
+      `${key.replace("K", "+ −")}Text size`,
+    );
     unmount();
     vi.restoreAllMocks();
   });

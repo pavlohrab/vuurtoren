@@ -464,6 +464,66 @@ describe("Courses", () => {
     expect(await within(tab).findByRole("alert")).toHaveTextContent(/newer version of Vuurtoren/);
   });
 
+  it("texts of a pack that failed: every button to press is named, for words here and in Anki", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const { json } = await base.exportCoursePack("demo-course", "full");
+    const profile = await base.languageProfile();
+    for (const [mode, way] of [
+      ["native", "choose Edit outline and press Save the outline."],
+      [
+        "connected",
+        "choose Edit outline, press Save the outline and then press Find the exercises.",
+      ],
+    ] as const) {
+      const { user } = setup("/courses/import?tab=pack", {
+        languageProfile: async () => ({ ...profile!, mode }),
+        importCoursePack: async () => ({
+          courseId: "demo-course",
+          units: 1,
+          words: 1,
+          exercises: 1,
+          texts: 0,
+          textsFailed: 1,
+        }),
+      });
+      await user.upload(
+        await screen.findByLabelText("Course pack file"),
+        new File([json], "x.json", { type: "application/json" }),
+      );
+      await user.click(await screen.findByRole("button", { name: "Import" }));
+      expect(await screen.findByText(/^1 text could not be analyzed/)).toHaveTextContent(way);
+      cleanup();
+    }
+  });
+
+  it("a course before the first sync from Anki names the page and the button", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    setup("/courses/demo-course", {
+      course: async (id) => ({ ...(await base.course(id))!, ankiReady: false }),
+    });
+    expect(
+      await screen.findByText(
+        "Open Settings → Cards and new words and press Sync from Anki to see how much of each unit you already know.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("an answer or new exercises that fail print no raw message", async () => {
+    const raw = async () => Promise.reject(new TypeError("Cannot read properties: TypeError: x"));
+    const { user } = setup("/courses/demo-course/1", { checkBookItem: raw, moreLikeThis: raw });
+    const ex = await screen.findByRole("article", { name: "Exercise 1" });
+    await user.type(within(ex).getByLabelText("Answer 1"), "woont");
+    await user.click(within(ex).getByRole("button", { name: "Check answers" }));
+    expect(
+      await within(ex).findByText("The answer could not be checked. Try again."),
+    ).toBeVisible();
+    await user.click(within(ex).getByRole("button", { name: "More practice like this" }));
+    expect(
+      await within(ex).findByText("The new exercises could not be made. Try again."),
+    ).toBeVisible();
+    expect(ex).not.toHaveTextContent("TypeError");
+  });
+
   it("makes a course of web pages, one unit for each address", async () => {
     const { user, services, history } = setup("/courses/import");
     const importCourse = vi.spyOn(services, "importCourse");

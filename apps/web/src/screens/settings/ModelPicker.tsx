@@ -6,6 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import type { ProviderId } from "@app/ai";
+import { plural } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { useDebounced } from "../../useDebounced.js";
 
@@ -110,7 +111,7 @@ export function ModelPicker({ provider, baseUrl, value, onChange, keyDraft }: Mo
         {models.isLoading
           ? "Loading your AI provider's models…"
           : models.data?.live
-            ? `${options.length} models from your AI provider. You can also type a model that isn't listed.`
+            ? `${plural(options.length, "model")} from your AI provider. You can also type a model that isn't listed.`
             : "Pick a suggested model, or type the name of another one."}
       </span>
     </div>

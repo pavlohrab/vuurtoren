@@ -211,7 +211,7 @@ const SHORTCUTS: [string, string][] = [
   ["B", "Bookmark this page or paragraph"],
   ["/", "Search this text"],
   ["?", "In a blank: a letter hint. Elsewhere: this list"],
-  ["⌘/Ctrl + −", "Text size"],
+  ["Ctrl + −", "Text size"],
   ["Ctrl K", "Command menu"],
 ];
 
@@ -228,7 +228,8 @@ export function ShortcutsDialog({
       <dl className="rkeys">
         {SHORTCUTS.map(([key, what]) => {
           // Only a Mac's keyboard has ⌘.
-          const k = key === "Ctrl K" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ K" : key;
+          const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+          const k = mac ? key.replace("Ctrl", "⌘") : key;
           return (
             <div key={k} className="rkeys-row">
               <dt>
