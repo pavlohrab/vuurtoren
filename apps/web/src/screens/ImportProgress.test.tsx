@@ -31,6 +31,7 @@ function slowImport() {
 afterEach(() => {
   for (const j of textImports.list()) textImports.remove(j.id);
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 async function addPasted(user: ReturnType<typeof userEvent.setup>) {
@@ -97,6 +98,7 @@ describe("a text being added", () => {
   });
 
   it("says in our words that the server could not finish it, with the way to tell us", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     const slow = slowImport();
     const user = setup("/import", { importText: slow.importText });
     await addPasted(user);

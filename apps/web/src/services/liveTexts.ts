@@ -130,6 +130,8 @@ interface Read {
   text: string;
   title?: string;
   outline?: OutlineEntry[];
+  /** The learner checked it. */
+  checked?: true;
 }
 
 /** Re-base chunk analyses into one token list for the whole text. */
@@ -654,6 +656,7 @@ export function createLiveTexts({
         text: c.text,
         ...(c.text === r.text && r.title ? { title: r.title } : {}),
         ...(outline ? { outline } : {}),
+        checked: true,
       };
     };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
@@ -768,10 +771,7 @@ export function createLiveTexts({
         (h: unknown) => h instanceof HealthLate || nlpOutage(h),
       );
     };
-    const readScan = async (scan: {
-      id: string;
-      pages: number;
-    }): Promise<Read & { checked?: true }> => {
+    const readScan = async (scan: { id: string; pages: number }): Promise<Read> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       let healthFailure: unknown;
@@ -862,7 +862,7 @@ export function createLiveTexts({
         ...changes,
       });
       if (checked === null) throw new ImportCancelledError();
-      return { ...fromCheck(r, checked), checked: true };
+      return fromCheck(r, checked);
     };
     let title: string;
     let content: string;
@@ -871,7 +871,15 @@ export function createLiveTexts({
     // when it sent them; a checked scan, photo or scanned PDF keeps the check screen's. A saved
     // scan finished with its kept text has none (the phone keeps only text and title).
     let outline: OutlineEntry[] | undefined;
-    if (input.kind === "paste") {
+    // The learner checked this text just now: kept, should adding it fail.
+    let wasChecked = false;
+    if ("checked" in input && input.checked) {
+      ({ text: content, outline, title } = input.checked);
+      if (input.kind === "scan") {
+        checked.text = content;
+        checked.title = title;
+      } else ref = input.file.name;
+    } else if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
       title = input.title?.trim() || titleFrom(content);
       ref = input.ref;
@@ -903,7 +911,9 @@ export function createLiveTexts({
         onProgress?.(
           "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
         );
-        ({ text: content, outline } = await recognise(input.file));
+        const scanned = await recognise(input.file);
+        ({ text: content, outline } = scanned);
+        wasChecked = scanned.checked === true;
       } else {
         content = pdf.text;
         outline = shiftOutline(pdf.text, pdf.outline);
@@ -916,6 +926,7 @@ export function createLiveTexts({
       title = input.title?.trim() || input.textTitle || titleFrom(content);
     } else if (input.kind === "scan") {
       const scanned = await readScan(input.scan);
+      wasChecked = scanned.checked === true;
       content = scanned.text;
       outline = scanned.outline;
       title = input.title?.trim() || scanned.title || titleFrom(content);
@@ -926,11 +937,14 @@ export function createLiveTexts({
     } else {
       onProgress?.("Recognizing text in the photo…");
       const photo = await readPhoto(input.file);
+      wasChecked = photo.checked === true;
       content = photo.text;
       outline = photo.outline;
       title = input.title?.trim() || photo.title || titleFrom(content);
       ref = input.file.name;
     }
+    if (wasChecked && content.trim())
+      opts.onChecked?.({ text: content, ...(outline ? { outline } : {}), title });
     // Normalise line endings so paragraph detection ("\n\n") works for Windows text too.
     content = content.replace(/\r\n?/g, "\n");
     if (!content.trim()) throw new Error("No text found to import.");
@@ -1122,7 +1136,7 @@ export function createLiveTexts({
     ): Promise<string> {
       // A scan's layout is read on the phone first, so it is kept even when no server answers.
       const layouts =
-        input.kind === "scan" && input.text === undefined
+        input.kind === "scan" && input.text === undefined && !input.checked
           ? await readLayouts(input.scan, onProgress, opts)
           : [];
       let through: { client: NlpClient; computer: boolean };

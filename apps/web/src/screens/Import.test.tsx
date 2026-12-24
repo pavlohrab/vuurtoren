@@ -665,6 +665,16 @@ describe("Scan pages on Android", () => {
     });
   }
 
+  it("says why Add text is off, with the scan only where pages can be scanned", async () => {
+    phone();
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(await screen.findByText("Choose a photo or scan pages first.")).toBeVisible();
+    cleanup();
+    fake.available.mockResolvedValue({ ok: false, reason: "play-services" });
+    phone();
+    expect(await screen.findByText("Choose a photo first.")).toBeVisible();
+  });
+
   it("offers Scan pages and Choose photo, and no Take photo", async () => {
     let ready: (v: { ok: true }) => void = () => {};
     fake.available.mockReturnValue(new Promise((r) => (ready = r)));
@@ -1745,7 +1755,7 @@ describe("when Add text is off", () => {
     );
     await why(null);
     await user.click(screen.getByRole("tab", { name: "Photo" }));
-    await why("Choose a photo or scan pages first.");
+    await why("Choose a photo first.");
   });
 
   it("the title typed on one tab is there on the next", async () => {

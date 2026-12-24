@@ -31,7 +31,7 @@ import {
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
-import { useDraft } from "./import/draft.js";
+import { dropDraft, dropStory, returnDraft, useDraft } from "./import/draft.js";
 import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
@@ -42,7 +42,7 @@ import { CAREFUL_DROPPED, CAREFUL_SKIPPED } from "../services/errors.js";
 import { useBrowserAppState } from "../platform/canAddTexts.js";
 import { useImportServer } from "../platform/importServer.js";
 import { refreshTexts } from "../shell/useResumeImports.js";
-import { StoryForm, useAIReady, type StoryPreset } from "./StoryForm.js";
+import { StoryForm, storyFields, useAIReady, type StoryPreset } from "./StoryForm.js";
 import { UpLink } from "../shell/UpLink.js";
 
 type Kind = "paste" | "url" | "pdf" | "image";
@@ -63,6 +63,18 @@ const PARAM_OF: Record<Tab, string> = {
   image: "photo",
   story: "story",
 };
+
+/**
+ * The corrections made on each check screen, and its whole text while that is edited. They wait
+ * with the text and go with it, once it is added or dropped.
+ */
+const checks = new WeakMap<OcrReviewDoc, { state: ReviewState; whole: string | null }>();
+function checkOf(doc: OcrReviewDoc) {
+  let check = checks.get(doc);
+  if (!check)
+    checks.set(doc, (check = { state: initReview(doc.text, doc.flags, doc), whole: null }));
+  return check;
+}
 
 /** The page photos of each check screen, loaded so far (null: it could not be loaded). */
 const loadedPhotos = new WeakMap<OcrReviewDoc, Map<number, ReviewImage | null | undefined>>();
@@ -196,12 +208,15 @@ export function ImportScreen() {
   const tab: Tab =
     (asked === "image" && !photoTab) || (asked === "story" && !aiReady) ? "paste" : asked;
   const kind: Kind = tab === "story" ? "paste" : tab;
-  const setTab = (t: Tab) =>
+  const setTab = (t: Tab) => {
+    // The address loses what the story was opened from; the draft keeps it.
+    if (tab === "story") set("story", story);
     void navigate({
       to: "/import",
       search: t === "paste" ? {} : { tab: PARAM_OF[t] },
       replace: true,
     });
+  };
   const storyPreset: StoryPreset = {
     ...(search.topic ? { topic: search.topic } : {}),
     ...(search.grammar ? { grammarTopic: search.grammar } : {}),
@@ -226,26 +241,50 @@ export function ImportScreen() {
   const [careful, setCareful] = useState(false);
   // The texts whose Try again went without careful mode: each says so under its status.
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
-  const { draft, set, drop } = useDraft();
+  const { draft, set, fill } = useDraft();
   const { title, content, url, pdfFile, imageFile } = draft;
+  // A link with another topic or unit starts a new story.
+  const samePreset =
+    Object.keys(storyPreset).length === 0 ||
+    JSON.stringify(draft.story?.preset) === JSON.stringify(storyPreset);
+  const story =
+    draft.story && samePreset
+      ? draft.story
+      : { preset: storyPreset, fields: storyFields(storyPreset) };
   const setImageFile = (f: File | null) => set("imageFile", f);
   // Shared from another app (Android): fill the link or the text in, for the learner to add.
   // Each share has its own id; it fills the fields once (state set while rendering, as React
   // recommends for state that follows a prop).
   if (search.shared && search.shared !== draft.sharedSeen) {
-    set("sharedSeen", search.shared);
     const shared = sharedFor(search.shared);
-    if (shared?.kind === "url") set("url", shared.url);
-    else if (shared?.kind === "paste") set("content", shared.text);
+    fill({
+      sharedSeen: search.shared,
+      ...(shared?.kind === "url" ? { url: shared.url } : {}),
+      ...(shared?.kind === "paste" ? { content: shared.text } : {}),
+    });
   }
   // A link given in ?url (the full article of a news text) fills the field once, the same way.
   if (search.url && search.url !== draft.urlSeen) {
-    set("urlSeen", search.url);
-    set("url", search.url);
+    fill({ urlSeen: search.url, url: search.url });
   }
+  // The field has it: out of the address, so a reload keeps what the person made of it.
+  useEffect(() => {
+    if (search.url || search.shared)
+      void navigate({
+        to: "/import",
+        search: (now) => {
+          const rest = { ...now };
+          delete rest.url;
+          delete rest.shared;
+          return rest;
+        },
+        replace: true,
+      });
+  }, [search.url, search.shared, navigate]);
   // The texts being added (also those started before this visit to the page), and their errors.
   const imports = useTextImports();
-  const busy = imports.some((j) => j.state === "preparing");
+  // A text that waits for its check runs nothing: another one can be added meanwhile.
+  const busy = imports.some((j) => j.state === "preparing" && !j.review);
   // The scans being added now: Saved scans leaves them out.
   const addingScans = new Set(
     imports.flatMap((j) => {
@@ -255,23 +294,26 @@ export function ImportScreen() {
   );
   // The OCR review step: the recognized text waits on its import (textImports) until the
   // learner checks it, also when they leave this page and come back.
-  const waiting = imports.find((j) => j.review);
-  const [checking, setChecking] = useState<{ id: string; state: ReviewState } | null>(null);
-  if (waiting?.review && checking?.id !== waiting.id)
-    setChecking({
-      id: waiting.id,
-      state: initReview(waiting.review.text, waiting.review.flags, waiting.review),
-    });
-  const review: { doc: OcrReviewDoc; state: ReviewState } | null =
-    waiting?.review && checking?.id === waiting.id
-      ? { doc: waiting.review, state: checking.state }
-      : null;
+  // The way back to Add text leaves the check open to come back to (Check this text).
+  const [steppedOut, setSteppedOut] = useState<ReadonlySet<string>>(new Set());
+  const waiting = imports.find((j) => j.review && !steppedOut.has(j.id));
+  const openCheck = (id: string) =>
+    setSteppedOut(new Set(imports.flatMap((j) => (j.review && j.id !== id ? [j.id] : []))));
+  const [, redrawCheck] = useReducer((x: number) => x + 1, 0);
+  const review = waiting?.review ? { doc: waiting.review, ...checkOf(waiting.review) } : null;
   const picture = usePagePictures(review?.doc);
-  const setReview = (next: { state: ReviewState }) =>
-    waiting && setChecking({ id: waiting.id, state: next.state });
+  // A text that is ready meanwhile does not take the person out of the check.
+  const checking = useRef(false);
+  useEffect(() => {
+    checking.current = review !== null;
+  });
+  const setReview = (next: { state?: ReviewState; whole?: string | null }) => {
+    if (!waiting?.review) return;
+    checks.set(waiting.review, { ...checkOf(waiting.review), ...next });
+    redrawCheck();
+  };
   const finishReview = (checked: CheckedText | null) => {
     if (waiting) textImports.answer(waiting.id, checked);
-    setChecking(null);
   };
 
   const input = (): ImportInput | null => {
@@ -299,6 +341,13 @@ export function ImportScreen() {
     (payload, { onProgress, ...opts }) =>
       services.importText(payload, onProgress, {
         ...opts,
+        review: async (doc) => {
+          // It waits for the person: the form is free for another text.
+          dropDraft(payload);
+          const checked = await opts.review(doc);
+          if (!checked) returnDraft(payload);
+          return checked;
+        },
         ...(carefulRun ? { careful: true } : {}),
       });
   /** Careful mode for `payload`: ticked, available, and a photo or a scan. */
@@ -308,14 +357,16 @@ export function ImportScreen() {
     (payload.kind === "image" || payload.kind === "scan");
 
   /** Open the new text once it is ready, if the learner is still here. */
-  const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
+  const follow = async (done: Promise<string>, sent: ImportInput) => {
+    const { kind } = sent;
     try {
       const id = await done;
-      drop();
+      dropDraft(sent);
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
-      if (mounted.current && router.latestLocation.pathname === "/import")
+      const here = mounted.current && router.latestLocation.pathname === "/import";
+      if (here && !checking.current)
         await navigate({ to: "/read/$textId", params: { textId: id } });
       else toast("Text added", "It is in Library.");
     } catch (e) {
@@ -343,22 +394,26 @@ export function ImportScreen() {
     const carefulRun = carefulFor(payload);
     const job = textImports.start(payload, runWith(carefulRun));
     if (carefulRun && carefulStatus) carefulJobs.set(job.id, carefulStatus.provider);
-    await follow(job.done, payload.kind);
+    await follow(job.done, payload);
   };
 
   /**
    * Retry a text. One started with careful mode stays careful only while careful mode is still
    * available with the provider the tick named; else the photos go nowhere.
    */
-  const retryJob = async (id: string, kind: ImportInput["kind"]) => {
-    const named = carefulJobs.get(id);
+  const retryJob = async (id: string) => {
+    // The learner checked its text already: nothing is read again, and no photo goes anywhere.
+    const input = textImports.input(id);
+    if (!input) return;
+    const read = "checked" in input && input.checked !== undefined;
+    const named = read ? undefined : carefulJobs.get(id);
     const now = named === undefined ? null : await services.carefulStatus().catch(() => null);
     const carefulRun = now?.available === true && now.provider === named;
     if (!carefulRun && named !== undefined) {
       carefulJobs.delete(id);
       setNotCareful((ids) => new Set(ids).add(id));
     }
-    await follow(textImports.retry(id, runWith(carefulRun)), kind);
+    await follow(textImports.retry(id, runWith(carefulRun)), input);
   };
 
   /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
@@ -528,7 +583,11 @@ export function ImportScreen() {
       <div className="page check-page" data-look="0.5">
         <PageHead
           back={
-            <button type="button" className="k-back" onClick={() => finishReview(null)}>
+            <button
+              type="button"
+              className="k-back"
+              onClick={() => waiting && setSteppedOut((ids) => new Set(ids).add(waiting.id))}
+            >
               <ArrowLeft size={16} aria-hidden /> Add text
             </button>
           }
@@ -542,7 +601,9 @@ export function ImportScreen() {
         ) : null}
         <OcrReview
           value={state}
-          onChange={(next) => setReview({ ...review, state: next })}
+          onChange={(next) => setReview({ state: next })}
+          whole={review.whole}
+          onWhole={(whole) => setReview({ whole })}
           image={picture}
           pages={doc.pages.map((p) => p.n)}
           label={blank ? <span>{blank} </span> : undefined}
@@ -553,7 +614,7 @@ export function ImportScreen() {
               ? [
                   {
                     label: "Accept all suggestions",
-                    onSelect: () => setReview({ ...review, state: acceptAllSuggestions(state) }),
+                    onSelect: () => setReview({ state: acceptAllSuggestions(state) }),
                   },
                 ]
               : []),
@@ -580,7 +641,7 @@ export function ImportScreen() {
                   size="sm"
                   variant="secondary"
                   className="check-main"
-                  onClick={() => setReview({ ...review, state: acceptAll(state) })}
+                  onClick={() => setReview({ state: acceptAll(state) })}
                 >
                   Accept all AI changes
                 </Button>
@@ -731,7 +792,7 @@ export function ImportScreen() {
     paste: "Paste or type a text first.",
     url: null,
     pdf: "Choose a PDF first.",
-    image: "Choose a photo or scan pages first.",
+    image: scansHere ? "Choose a photo or scan pages first." : "Choose a photo first.",
   };
   const noticed = noServer || needsServer;
   const why = busy || noticed || input() !== null ? null : missing[kind];
@@ -769,7 +830,14 @@ export function ImportScreen() {
           />
           {tab === "story" ? (
             <div className="import-story">
-              <StoryForm key={JSON.stringify(storyPreset)} preset={storyPreset} />
+              <StoryForm
+                preset={story.preset}
+                fields={story.fields}
+                onFields={(next) =>
+                  set("story", { preset: story.preset, fields: { ...story.fields, ...next } })
+                }
+                onWritten={dropStory}
+              />
             </div>
           ) : (
             <form
@@ -800,8 +868,9 @@ export function ImportScreen() {
                     job={job}
                     // Not while the server can't be reached: the text waits, as Add text does.
                     busy={busy || serverAway}
+                    onCheck={() => openCheck(job.id)}
                     onRetry={() => {
-                      if (!serverAway) void retryJob(job.id, job.kind);
+                      if (!serverAway) void retryJob(job.id);
                     }}
                   />
                   {notCareful.has(job.id) ? (

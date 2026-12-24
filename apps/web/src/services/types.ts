@@ -38,7 +38,7 @@ import type {
 import type { CardSchedule, InspectorEntry } from "@app/core";
 import type { EntryResult } from "@app/nlp-client";
 import type { CourseServices } from "./courseTypes.js";
-import type { OcrReviewHandler } from "./ocrReview.js";
+import type { CheckedRead, OcrReviewHandler } from "./ocrReview.js";
 import type { AIServices, AISentenceReport } from "./aiTypes.js";
 import type { AddOptions, ProfileServices } from "./profileTypes.js";
 import type { ActivityDay, ActivityWeek, KnownPoint } from "./activity.js";
@@ -289,6 +289,8 @@ export interface Settings {
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;
+  /** Called once the learner has checked the text, before it is analyzed and saved. */
+  onChecked?: (read: CheckedRead) => void;
   /** Called once the text is saved, before its analysis and cover are. */
   onSaved?: (textId: string) => void;
   /** Stops the import while the text is not saved yet (ImportCancelledError). */
@@ -315,7 +317,8 @@ export type ImportInput =
       ref?: string;
     }
   | { kind: "url"; url: string; title?: string }
-  | { kind: "pdf" | "image"; file: File; title?: string }
+  /** `checked`: the learner checked its text before, and only adding it is left (Try again). */
+  | { kind: "pdf" | "image"; file: File; title?: string; checked?: CheckedRead }
   /**
    * Pages scanned on the phone (Android); stored as an "image" text. `text`: the text checked
    * on the check screen of a saved scan, which then goes straight to the analysis, and
@@ -327,6 +330,7 @@ export type ImportInput =
       title?: string;
       text?: string;
       textTitle?: string;
+      checked?: CheckedRead;
     };
 export interface AnkiStatus {
   connected: boolean;

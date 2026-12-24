@@ -11,6 +11,9 @@ afterEach(() => {
   clearLesson();
   forgetRetries();
   sortLine.forget();
+  // What was typed on Add text is kept on the device too.
+  if (typeof window !== "undefined")
+    for (const store of [localStorage, sessionStorage]) store.removeItem("vuurtoren-add-text");
 });
 
 // The DOM shims apply to jsdom suites only (a few suites run in plain Node).
