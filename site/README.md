@@ -25,11 +25,11 @@ codes on servers and computers that have not updated keep working for now.
   Console and the direct APK with `apksigner verify --print-certs`. Keep all supported release
   fingerprints. The debug key should stay local.
 - Cloudflare Pages serves `connect.html` at `/connect`. When Android hands the link to a browser,
-  the document navigates directly to the fixed Google Play listing. On an iPhone or iPad it shows
-  the link to copy into Vuurtoren instead. Keep it free of third-party scripts, analytics and HTTP
+  the page shows how to install Vuurtoren. On an iPhone, an iPad and a computer it shows the link
+  to copy into Vuurtoren instead. Keep it free of third-party scripts, analytics and HTTP
   redirects that might inherit the pairing fragment.
 - After publishing, check `adb shell pm get-app-links app.vuurtoren` on Android 12 or later with
   the signed release installed. Expect `vuurtoren.app: verified`. Scan both a server and a computer
   code with Lens, then with the internal scanner. Check cold launch and an already open app.
-  On a phone without Vuurtoren, verify the store opens. Pairing requires another scan after install.
+  On a phone without Vuurtoren, verify that the page shows Google Play and the APK. Pairing requires another scan after install.
   During closed testing the Play account must be enrolled to install the app.
