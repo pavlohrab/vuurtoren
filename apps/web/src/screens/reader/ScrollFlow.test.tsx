@@ -355,6 +355,16 @@ describe("ScrollFlow", () => {
       expect(scroller.scrollTop).toBe(490);
     });
 
+    it("the words are read once, as a scroll, not first as moved lines", () => {
+      const { onAnchor, onReflow, scroller } = setup({ start: { char: 200 } });
+      lineH = 24; // a picture lands above while the reader scrolls back
+      reflow(scroller);
+      scrollTo(scroller, 120);
+      expect(onAnchor).toHaveBeenCalledTimes(1);
+      expect(onAnchor.mock.calls[0]![0]).toMatchObject({ i: 5 });
+      expect(onReflow).not.toHaveBeenCalled();
+    });
+
     it("at the end of the text, shorter lines and back put the text where it was", () => {
       maxTop = FADE_PX + WORDS * 20 - VIEW;
       const { scroller } = setup({ start: { char: 0 } });

@@ -333,6 +333,8 @@ export function ScrollFlow({ margins = "normal", lift, ...props }: Props) {
   const reflowed = useStableHandler(() => {
     window.clearTimeout(reflowTimer.current);
     reflowTimer.current = window.setTimeout(() => {
+      // The reader is scrolling: `settle` reads the words, as the place they went to.
+      if (settling.current) return;
       const seen = rootRef.current && wordsSeen(rootRef.current);
       if (seen) props.onReflow(seen);
     }, SETTLE_MS);
