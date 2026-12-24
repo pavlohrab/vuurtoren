@@ -117,7 +117,7 @@ module gets only what it needs:
 | `liveGrammar.ts`    | Grammar hits of a text, topic overview and examples.                                                                                                               |
 | `liveAI.ts`         | AI config and keys, stories, conversations, AI sentences, exam items.                                                                                              |
 | `liveExam.ts`       | Exam attempts.                                                                                                                                                     |
-| `liveToday.ts`      | Today: the day's plan and its lessons (`planLessons.ts`, the `today*.ts` modules), [algorithms 5.7](algorithms.md).                                                |
+| `liveToday.ts`      | Today: the day's plan and its lessons (the `today*.ts` modules), [algorithms 5.7](algorithms.md).                                                                  |
 | `liveRoute.ts`      | The route: its stops, goals and moving on.                                                                                                                         |
 | `liveNative.ts`     | Native mode: review queue, answers and undo, deck options, package import, the move from Anki, FSRS tuning.                                                        |
 | `liveSync.ts`       | Sync: the sync folder, its credentials and the key on this device; pairing; one sync at a time; syncs by itself ([algorithms 9.6](algorithms.md#96-when-it-runs)). |
@@ -441,7 +441,7 @@ from there.
 These are the checks to run before a change goes in.
 
 - `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm format:check`
-- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 61 specs: the smoke test, the reader and book
+- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 62 specs: the smoke test, the reader and book
   mode, layout, motion, the phone, the PWA, shelves, the tour and more), in demo and
   browser-storage mode, with the language server and AnkiConnect faked.
   CI builds the app once and runs these tests in four shards. The `e2e` job fails if any shard fails.
