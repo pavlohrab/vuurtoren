@@ -360,6 +360,22 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(screen.getByRole("heading", { level: 1, name: "Cards and new words" })).toHaveFocus();
   });
 
+  it("Move my words puts the focus on its question, and Cancel on the button again", async () => {
+    const { user } = setup(false);
+    await user.click(await screen.findByRole("button", { name: "Move my words" }));
+    expect(screen.getByRole("group", { name: "Move my words" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Move my words" })).toHaveFocus();
+  });
+
+  it("I don't use Anki names no place that is not there", async () => {
+    const { user } = setup(false);
+    await user.click(await screen.findByRole("button", { name: /^I don.t use Anki/ }));
+    expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
+    // Review has no place in the sidebar, and a phone has no sidebar.
+    expect(screen.queryByText(/sidebar/)).toBeNull();
+  });
+
   it("exports the decks to an .apkg file", async () => {
     const created = vi.fn(() => "blob:apkg");
     vi.stubGlobal(

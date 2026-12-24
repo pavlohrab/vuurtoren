@@ -6,13 +6,14 @@ import { Button, SectionHead, Spinner, useToast } from "@app/ui";
 import { ArrowRight } from "lucide-react";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
+import { useQuestion } from "../useQuestion.js";
 import { AFFECTED, summaryText } from "./imported.js";
 
 export function MoveFromAnki() {
   const services = useServices();
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
+  const { asking, setAsking, button, question } = useQuestion();
   const toast = useToast();
   // Without Anki: Vuurtoren holds the cards from now on; nothing is imported.
   const fresh = useMutation({
@@ -23,7 +24,7 @@ export function MoveFromAnki() {
       await services.saveLanguageProfile({ ...base, mode: "native" });
     },
     onSuccess: async () => {
-      toast("Vuurtoren keeps your cards now", "Review is in the sidebar.");
+      toast("Vuurtoren keeps your cards now");
       for (const k of [...AFFECTED, "languageProfile", "review"])
         await qc.invalidateQueries({ queryKey: [k] });
     },
@@ -44,8 +45,15 @@ export function MoveFromAnki() {
         <p role="status" style={{ margin: 0 }}>
           {summaryText(move.data)} Your reviews now happen in Vuurtoren.
         </p>
-      ) : confirm ? (
-        <div className="stack" style={{ gap: 8 }}>
+      ) : asking ? (
+        <div
+          ref={question}
+          tabIndex={-1}
+          className="stack"
+          style={{ gap: 8 }}
+          role="group"
+          aria-label="Move my words"
+        >
           <p style={{ margin: 0 }}>
             Import the decks Vuurtoren reads from Anki and review in Vuurtoren from now on? Keep
             Anki open while it runs.
@@ -55,7 +63,7 @@ export function MoveFromAnki() {
               {move.isPending ? <Spinner label="Importing" /> : null}
               Move to Vuurtoren
             </Button>
-            <Button variant="ghost" disabled={move.isPending} onClick={() => setConfirm(false)}>
+            <Button variant="ghost" disabled={move.isPending} onClick={() => setAsking(false)}>
               Cancel
             </Button>
           </div>
@@ -76,7 +84,9 @@ export function MoveFromAnki() {
             Your words are in Anki. Move them to Vuurtoren to get daily lessons and the words goal.
           </p>
           <div>
-            <Button onClick={() => setConfirm(true)}>Move my words</Button>
+            <Button ref={button} onClick={() => setAsking(true)}>
+              Move my words
+            </Button>
           </div>
           <p className="k-hint">
             Your decks and their review history are copied once. Anki stays as it is.
