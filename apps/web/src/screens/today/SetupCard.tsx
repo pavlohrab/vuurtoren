@@ -11,7 +11,9 @@ export const SetupCard: (p: { view: TodayView | null }) => ReactNode = () => (
     <Plate as="div">
       <Link to="/welcome" className="td-setup">
         <span className="td-title">Finish setting up</span>
-        <span className="td-line">Two questions, and your first story is ready at your level.</span>
+        <span className="td-line">
+          A few questions, and your first story is ready at your level.
+        </span>
         <ArrowRight size={16} aria-hidden />
       </Link>
     </Plate>
