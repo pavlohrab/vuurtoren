@@ -670,11 +670,24 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return JSON.stringify(now.map(facts)) !== JSON.stringify(after.map(facts));
   }
 
+  /** For the other devices: an Undo leaves a card alone that one of them changed meanwhile. */
+  const wasOf = ({ cardId, schedule, suspended, position }: WrittenCard) => ({
+    cardId,
+    schedule,
+    suspended,
+    position,
+  });
+
   async function removeWord(noteId: number, after?: WrittenCard[]): Promise<boolean> {
     const l = await lang();
     if (after && (await changedSince(l, after))) return false;
     const merged = (await repo.nativeMerged(l)).notes.get(noteId) ?? [];
-    await removeNativeWord(record, { lang: l, noteId, merged });
+    await removeNativeWord(record, {
+      lang: l,
+      noteId,
+      merged,
+      ...(after ? { was: after.map(wasOf) } : {}),
+    });
     learner.changed();
     return true;
   }
@@ -1059,11 +1072,15 @@ export function createLiveWords(deps: LiveWordsDeps) {
         lang: l,
         // "undo" would take away an "I know it" that another device gave meanwhile.
         reason: "first",
-        changes: undo.cards.map(({ cardId, position, suspended }) => ({
-          cardId,
-          position,
-          ...(suspended ? { suspended } : {}),
-        })),
+        changes: undo.cards.map(({ cardId, position, suspended }) => {
+          const was = undo.after.find((c) => c.cardId === cardId);
+          return {
+            cardId,
+            position,
+            ...(suspended ? { suspended } : {}),
+            ...(was ? { was: wasOf(was) } : {}),
+          };
+        }),
       });
       learner.changed();
       return true;
@@ -1123,8 +1140,16 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     async undoKnown(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean> {
       const l = await lang();
-      if (opts?.unlessChanged && undo.after && (await changedSince(l, undo.after))) return false;
-      if ("noteId" in undo) await removeNativeWord(record, { lang: l, noteId: undo.noteId });
+      const changed = !!undo.after && (await changedSince(l, undo.after));
+      if (opts?.unlessChanged && changed) return false;
+      // Pressed on a word card after a change on this device, it puts back everything.
+      const was = changed ? undefined : undo.after?.map(wasOf);
+      if ("noteId" in undo)
+        await removeNativeWord(record, {
+          lang: l,
+          noteId: undo.noteId,
+          ...(was ? { was } : {}),
+        });
       else
         await record({
           type: "NativeCardsChanged",
@@ -1135,6 +1160,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
             schedule: c.schedule,
             suspended: c.suspended,
             ...mergedField(c.merged),
+            ...(was ? { was: was.find((w) => w.cardId === c.cardId)! } : {}),
           })),
         });
       learner.changed();

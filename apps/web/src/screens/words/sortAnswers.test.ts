@@ -211,6 +211,156 @@ describe("Undo of answers", () => {
     }
   });
 
+  it.each([
+    ["known", "nieuw", "review"],
+    ["known", "nieuw", "known"],
+    ["learn", "nieuw", "review"],
+    ["known", "wachtend", "known"],
+    ["learn", "wachtend", "known"],
+    ["learn", "bare", "review"],
+    ["learn", "bare", "known"],
+    ["known", "bare", "review"],
+  ] as const)(
+    "what another device did after the answer stays, heard of after the Undo (%s, %s, %s)",
+    async (answer, kind, later) => {
+      const a = await setup();
+      const b = await device("two");
+      const key = kind === "bare" ? a.bare : kind;
+      const pass = async (from: Device, to: Device) =>
+        to.repo.importEvents(await from.repo.exportEvents());
+      const nap = () => new Promise((r) => setTimeout(r, 5));
+      const saved = await saveAnswer(
+        a.services,
+        await a.services.inspectWord(key),
+        answer,
+        undefined,
+      );
+      await pass(a, b);
+      await nap();
+      const there = await b.services.inspectWord(key);
+      if (later === "known") await b.services.markKnown(there);
+      else await b.services.answerReview(there.anki.cardIds[0]!, 3, 1000, Date.now());
+      const mine = (r: Awaited<ReturnType<typeof rows>>) => ({
+        card: r.cards
+          .filter((c) => c["id"] === there.anki.cardIds[0])
+          .map((c) => [c["schedule"], c["suspended"]]),
+        reviews: r.reviews.length,
+        marked: r.marks.some((m) => m["key"] === key),
+      });
+      const decided = mine(await rows(b));
+      await nap();
+      await takeBack(a.services, saved);
+      await pass(a, b);
+      await pass(b, a);
+      for (const d of [a, b]) expect(mine(await rows(d))).toEqual(decided);
+      expect(await rows(a)).toEqual(await rows(b));
+      const before = await rows(a);
+      await a.repo.rebuild();
+      expect(await rows(a)).toEqual(before);
+    },
+  );
+
+  const NAP = () => new Promise((r) => setTimeout(r, 5));
+  const pass = async (from: Device, to: Device) =>
+    to.repo.importEvents(await from.repo.exportEvents());
+  /** What the days plan and Progress read of the marks of `key`, oldest first. */
+  const marksOf = async (d: Device, key: string, cardId: number) =>
+    (await d.repo.practiceHistory("nl", { cards: [cardId], keys: [key], since: 0 })).marks.map(
+      (m) => m.known,
+    );
+
+  it("a review and then I know it there, before the answer here, both stay after the Undo", async () => {
+    const a = await setup();
+    const b = await device("two");
+    await pass(a, b);
+    await b.services.answerReview(10, 3, 1000, Date.now());
+    await NAP();
+    await b.services.markKnown(await b.services.inspectWord("nieuw"));
+    const there = await rows(b);
+    const marks = await marksOf(b, "nieuw", 10);
+    await NAP();
+    const saved = await saveAnswer(
+      a.services,
+      await a.services.inspectWord("nieuw"),
+      "known",
+      undefined,
+    );
+    await NAP();
+    expect(await takeBack(a.services, saved)).toBe(true);
+    await pass(a, b);
+    // In two parts, the later one first.
+    const theirs = (await b.repo.exportEvents()).filter((e) => e.deviceId === "two");
+    await a.repo.importEvents(theirs.slice(1));
+    await a.repo.importEvents(theirs.slice(0, 1));
+    const card = (r: Awaited<ReturnType<typeof rows>>) => {
+      const s = JSON.parse(String(r.cards.find((c) => c["id"] === 10)!["schedule"]));
+      return [s.lastReview, s.reps, s.stability > 20];
+    };
+    for (const d of [a, b]) {
+      const now = await rows(d);
+      expect(card(now)).toEqual(card(there));
+      expect(now.marks).toEqual(there.marks);
+      expect(now.reviews).toHaveLength(1);
+      expect((await marksOf(d, "nieuw", 10)).at(-1)).toBe(marks.at(-1));
+    }
+    expect(await rows(a)).toEqual(await rows(b));
+  });
+
+  it("a word on hold that was kept for learning there is not on hold after the Undo", async () => {
+    const a = await setup();
+    const b = await device("two");
+    await pass(a, b);
+    await b.services.learnNext(await b.services.inspectWord("wachtend"));
+    await NAP();
+    const saved = await saveAnswer(
+      a.services,
+      await a.services.inspectWord("wachtend"),
+      "known",
+      undefined,
+    );
+    await NAP();
+    await takeBack(a.services, saved);
+    await pass(b, a);
+    const { card } = (await a.repo.nativeCard("nl", 20))!;
+    expect([card.suspended ?? false, card.schedule]).toEqual([false, undefined]);
+  });
+
+  it("Today and Progress keep the mark that an Undo left, and drop one it took", async () => {
+    const a = await setup();
+    const b = await device("two");
+    const saved = await saveAnswer(
+      a.services,
+      await a.services.inspectWord("nieuw"),
+      "known",
+      undefined,
+    );
+    await pass(a, b);
+    await NAP();
+    await b.services.markKnown(await b.services.inspectWord("nieuw"));
+    await NAP();
+    await takeBack(a.services, saved);
+    expect((await marksOf(a, "nieuw", 10)).at(-1)).toBe(false);
+    await pass(a, b);
+    await pass(b, a);
+    for (const d of [a, b]) {
+      expect(await marksOf(d, "nieuw", 10)).toEqual([true, true, true]);
+      await d.repo.rebuild();
+      expect(await marksOf(d, "nieuw", 10)).toEqual([true, true, true]);
+    }
+    expect([...(await a.repo.wordsMoved("nl", 0, Date.now() + DAY))]).toEqual([
+      ...(await b.repo.wordsMoved("nl", 0, Date.now() + DAY)),
+    ]);
+  });
+
+  it("the Undo of a word card on this device puts the card back whatever happened here since", async () => {
+    const d = await setup();
+    const { undo } = await d.services.markKnown(await d.services.inspectWord("nieuw"));
+    await NAP();
+    await d.services.answerReview(10, 3, 1000, Date.now());
+    await d.services.undoKnown!(undo!);
+    expect((await d.repo.nativeCard("nl", 10))!.card.schedule).toBeUndefined();
+  });
+
   it("a word that could not go to the front is not left in your words", async () => {
     const d = await setup();
     const before = await rows(d);

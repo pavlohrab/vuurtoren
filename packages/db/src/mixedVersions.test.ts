@@ -443,4 +443,25 @@ describe("Undo in Sort new words on a 0.4.9 device", () => {
       schedule: held,
     });
   });
+
+  it("reads an Undo that carries the card as its answer left it, and does not mind it", async () => {
+    let t = NOON;
+    const now = () => t++;
+    const old = await openRepository049(now);
+    const current = await createRepository(await createNodeDriver(), { deviceId: "new", now });
+    const known: CardSchedule = { ...held, lastReview: NOON, due: NOON + 27 * 86_400_000, reps: 9 };
+    const was = { cardId: 101, schedule: known, suspended: false, position: 0 };
+    const changed = (reason: "known" | "undo", changes: object[]) =>
+      ({ type: "NativeCardsChanged", lang: "nl", reason, changes }) as AppEvent;
+    await current.appendAll([
+      notes,
+      changed("known", [{ cardId: 101, schedule: known, suspended: false }]),
+      changed("undo", [{ cardId: 101, schedule: held, suspended: false, was }]),
+    ]);
+    const log = await current.exportEvents();
+    expect(log.filter((e) => !old.canApply(e.event.type, e.v))).toEqual([]);
+    await expect(old.repo.importEvents(log)).resolves.toMatchObject({ added: 3, failed: [] });
+    for (const repo of [old.repo, current])
+      expect((await repo.nativeCard("nl", 101))!.card.schedule).toEqual(held);
+  });
 });

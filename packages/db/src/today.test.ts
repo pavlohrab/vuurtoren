@@ -1129,10 +1129,13 @@ describe("the upgrade from 0.4.8", () => {
       const migrated24 = list.indexOf("PRAGMA user_version = 24");
       const migrated25 = list.indexOf("PRAGMA user_version = 25");
       const migrated26 = list.indexOf("PRAGMA user_version = 26");
+      const migrated27 = list.indexOf("PRAGMA user_version = 27");
       const last = list.indexOf(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const firstDelete = list.findIndex((q) => q.startsWith("DELETE FROM texts"));
       expect(
-        [migration, migrated24, migrated25, migrated26, last, firstDelete].every((n) => n > 0),
+        [migration, migrated24, migrated25, migrated26, migrated27, last, firstDelete].every(
+          (n) => n > 0,
+        ),
       ).toBe(true);
       // Every statement of the migrations, then every 3rd up to the last one of the rebuild.
       const stops = Array.from({ length: list.length }, (_, n) => n).filter(
@@ -1152,9 +1155,11 @@ describe("the upgrade from 0.4.8", () => {
               ? 24
               : stop <= migrated26 + 1
                 ? 25
-                : stop <= last + 1
+                : stop <= migrated27 + 1
                   ? 26
-                  : 27,
+                  : stop <= last + 1
+                    ? 27
+                    : 28,
         );
         const driver = await createNodeDriver(path);
         await (await start(driver)).repo.close();

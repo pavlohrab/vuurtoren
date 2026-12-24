@@ -158,6 +158,8 @@ export interface NativeWordRemovedEvent {
   lang: string;
   noteIds: number[];
   merged?: number[];
+  /** An Undo: the cards as its answer left them. */
+  was?: { cardId: number; schedule: CardSchedule | null; suspended: boolean; position: number }[];
 }
 
 /**
@@ -166,7 +168,12 @@ export interface NativeWordRemovedEvent {
  */
 export async function removeNativeWord(
   record: RecordEvent<NativeWordRemovedEvent>,
-  req: { lang: string; noteId: number; merged?: readonly number[] },
+  req: {
+    lang: string;
+    noteId: number;
+    merged?: readonly number[];
+    was?: NativeWordRemovedEvent["was"];
+  },
 ): Promise<void> {
   const merged = req.merged ?? [];
   await record({
@@ -174,6 +181,7 @@ export async function removeNativeWord(
     lang: req.lang,
     noteIds: [req.noteId, ...merged],
     ...(merged.length ? { merged: [...merged] } : {}),
+    ...(req.was ? { was: req.was } : {}),
   });
 }
 
