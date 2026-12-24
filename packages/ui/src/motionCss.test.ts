@@ -928,3 +928,37 @@ describe("the select's list in forced colors", () => {
     expect(forced).toMatch(/outline-offset:\s*-2px/);
   });
 });
+
+describe("the shared parts are even", () => {
+  const all = (f: string) => cssRules(read(`src/${f}`));
+  const z = (f: string, selector: string) =>
+    /z-index:\s*(\d+)/.exec(all(f).find((r) => r.selector === selector)!.body)?.[1];
+  it("dialogs and sheets are on one level, so the last one opened dims what is under it", () => {
+    const level = z("sheet.css", ".k-sheet");
+    expect(z("sheet.css", ".k-sheet-scrim")).toBe(level);
+    expect(z("styles.css", ".k-overlay")).toBe(level);
+    expect(z("styles.css", ".k-dialog")).toBe(level);
+  });
+  it("folds and small quiet buttons are pressed on 44 px", () => {
+    const press = all("styles.css").find((r) => /\.k-press.*::before/.test(r.selector))!;
+    expect(press.selector).toContain(".k-disclosure > summary");
+    expect(press.body).toMatch(/height:\s*44px/);
+  });
+  it("Literata has its real italic, from the package, and nothing else brings the file", () => {
+    const faces = CSS_FILES.flatMap((f) => read(f).match(/@font-face \{[^}]*\}/g) ?? []);
+    const italic = faces.filter((f) => f.includes("literata-latin-wght-italic.woff2"));
+    expect(italic).toHaveLength(1);
+    expect(italic[0]).toContain('font-family: "Literata Variable"');
+    expect(italic[0]).toMatch(/font-style: italic/);
+    expect(italic[0]).toMatch(/unicode-range/);
+  });
+  it("small heads have more space between their words, said once", () => {
+    const heads = all("look050.css").filter((r) => /word-spacing:\s*0\.1em/.test(r.body));
+    expect(heads).toHaveLength(1);
+    for (const c of [".k-section-title", ".k-dialog-title"])
+      expect(heads[0]!.selector).toContain(c);
+    expect(all("sheet.css").find((r) => r.selector === ".k-sheet-title")!.body).toMatch(
+      /word-spacing:\s*0\.1em/,
+    );
+  });
+});

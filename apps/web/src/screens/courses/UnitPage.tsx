@@ -199,7 +199,7 @@ function GrammarTab({ unit, topics }: { unit: UnitView; topics: UnitGrammarTopic
       )}
       {unit.grammar.length > 0 ? (
         <details className="cs-booknotes" open={unit.unit.kind === "grammar"}>
-          <summary>Grammar notes from your book</summary>
+          <summary className="k-press">Grammar notes from your book</summary>
           {unit.grammar.map((g) => (
             <section key={g.title}>
               <h3>{g.title}</h3>

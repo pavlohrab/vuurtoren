@@ -410,6 +410,21 @@ kbd {
   font-weight: 500;
   border-radius: var(--radius-control);
 }
+/* The 44 px a finger needs, centered on what is drawn smaller: a fold's line, a quiet button that
+   stands alone. */
+:is(.k-press, .k-disclosure > summary) {
+  position: relative;
+}
+:is(.k-press, .k-disclosure > summary)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 .k-disclosure > summary::-webkit-details-marker {
   display: none;
 }

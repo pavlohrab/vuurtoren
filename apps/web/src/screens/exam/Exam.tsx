@@ -148,7 +148,7 @@ export function Exam() {
           ))}
         </ul>
         <p>
-          <a href={A2_EXAM.practiceUrl} target="_blank" rel="noreferrer">
+          <a className="k-press" href={A2_EXAM.practiceUrl} target="_blank" rel="noreferrer">
             Official practice exams <ExternalLink size={12} aria-hidden />
           </a>
         </p>
