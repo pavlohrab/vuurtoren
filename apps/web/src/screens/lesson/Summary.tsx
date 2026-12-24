@@ -58,7 +58,7 @@ function DoneRing({ correct, total }: { correct: number; total: number }) {
  * Where a lesson goes back to, from where it started: a passage (`text:<id>`), the text's word list
  * (`words:<id>`), a finished text's end screen (`done:<id>`), Today (`today`) or Library (`library`).
  */
-type BackTo =
+export type BackTo =
   | { to: "/"; label: string }
   | { to: "/library"; label: string }
   | { to: "/words"; label: string }
