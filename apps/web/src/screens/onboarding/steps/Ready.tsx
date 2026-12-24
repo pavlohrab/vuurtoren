@@ -38,11 +38,9 @@ export function Ready({
         }
       />
       <NotSaved error={error} />
-      <div className="ob-acts">
-        <Button variant="primary" size="lg" disabled={busy} onClick={onToday}>
-          Open Today
-        </Button>
-      </div>
+      <Button variant="primary" size="lg" disabled={busy} onClick={onToday}>
+        Open Today
+      </Button>
       <div className="ob-links">
         {canAdd ? (
           <button type="button" className="k-link k-link--sm" disabled={busy} onClick={onAddText}>

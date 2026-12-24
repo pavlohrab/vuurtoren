@@ -3,7 +3,7 @@
  * computer's due box, the tour ends, and the next start lands on Read with no tour.
  */
 import { expect, test } from "@playwright/test";
-import { checkLevel, passIntro } from "./onboarding.js";
+import { answerQuestions, passIntro } from "./onboarding.js";
 import { fakeNlp } from "./fakeNlp.js";
 
 test("a computer finishes the tour once and a reload lands on Read", async ({ page }) => {
@@ -11,14 +11,7 @@ test("a computer finishes the tour once and a reload lands on Read", async ({ pa
   await fakeNlp(page);
   await page.goto("/");
   await passIntro(page);
-  await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
-  const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
-  const notNow = page.getByRole("button", { name: "Not now" });
-  await starter.or(notNow).first().waitFor();
-  if (await notNow.isVisible()) await notNow.click();
-  await starter.waitFor();
-  await page.getByRole("button", { name: "Next" }).click();
-  await checkLevel(page);
+  await answerQuestions(page);
 
   const card = page.locator(".tour-card");
   const seen: string[] = [];
@@ -70,14 +63,7 @@ test("a learner who skips the tour mid-way is not pulled back by a reload or a n
   await fakeNlp(page);
   await page.goto("/");
   await passIntro(page);
-  await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
-  const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
-  const notNow = page.getByRole("button", { name: "Not now" });
-  await starter.or(notNow).first().waitFor();
-  if (await notNow.isVisible()) await notNow.click();
-  await starter.waitFor();
-  await page.getByRole("button", { name: "Next" }).click();
-  await checkLevel(page);
+  await answerQuestions(page);
 
   const card = page.locator(".tour-card");
   await expect(card).toContainText("1 of 10", { timeout: 15_000 });

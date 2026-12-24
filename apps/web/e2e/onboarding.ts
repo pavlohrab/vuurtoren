@@ -7,32 +7,29 @@ export async function passIntro(page: Page): Promise<void> {
 }
 
 /**
- * Skip the intro and answer onboarding the shortest way, as a learner would (it can't be skipped): no Anki, no
- * server on a phone, the 500 most common words (always added without Anki), skip Practice, say
- * Not yet to every word of Check your level, then Start reading and skip the tour. Ends in the
- * reader of the suggested story, or on Read.
+ * Skip the intro and answer the questions the shortest way, as a learner would (they can't be
+ * skipped): no Anki, no server on a phone, A1, 20 minutes, the most common words, Open Today. The
+ * tour starts there and opens the first story by itself; it is skipped. Ends in that story.
  */
 export async function finishOnboarding(page: Page): Promise<void> {
   await passIntro(page);
-  await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
-  // A phone asks about syncing next; a computer goes straight to the starter words.
-  const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
-  const notNow = page.getByRole("button", { name: "Not now" });
-  await starter.or(notNow).first().waitFor();
-  if (await notNow.isVisible()) await notNow.click();
-  await starter.waitFor();
-  await page.getByRole("button", { name: "Next" }).click();
-  await checkLevel(page);
+  await answerQuestions(page);
+  // The tour's first step points at a word of the story it opened.
+  await page.locator(".k-reader .k-tok").first().waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Skip the tour" }).click();
 }
 
-/**
- * From the 500 words' screen on: the first story comes first; from there Check your level, Not yet
- * to every word, Start reading.
- */
-export async function checkLevel(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Check your level" }).click({ timeout: 40_000 });
-  const notYet = page.getByRole("button", { name: "Not yet" });
-  for (let i = 0; i < 20; i++) await notYet.click();
-  await page.getByRole("button", { name: "Start reading" }).click();
+/** From "Do you use Anki?" to Open Today, which starts the tour. */
+export async function answerQuestions(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "No", exact: true }).click({ timeout: 40_000 });
+  // A phone asks about syncing next; a computer goes straight to the level.
+  const level = page.getByRole("button", { name: /^I am starting/ });
+  const notNow = page.getByRole("button", { name: "Not now" });
+  await level.or(notNow).first().waitFor();
+  if (await notNow.isVisible()) await notNow.click();
+  await level.click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Yes" }).click();
+  // The words go in first (about 5,000, a few seconds on a slow phone).
+  await page.getByRole("button", { name: "Open Today" }).click({ timeout: 60_000 });
 }

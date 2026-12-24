@@ -76,6 +76,10 @@
   padding-bottom: 0;
   border-bottom: 0;
 }
+/* The title starts at the same place with one line and with three. */
+.ob-step .k-pagehead-row {
+  min-height: 0;
+}
 .ob-step .k-pagehead-line {
   font-size: 16px;
 }
@@ -93,7 +97,7 @@
   flex: 1 1 9rem;
 }
 .ob-step .ob-under {
-  margin: 12px 0 0;
+  margin: 16px 0 0;
   max-width: 68ch;
   color: var(--ink-muted);
   font-size: 13px;
@@ -162,11 +166,19 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.ob-form .mins {
+  margin-top: 28px;
+}
+.ob-step > .k-btn {
+  align-self: flex-start;
+}
 .ob-form .mins-value {
+  flex: 0 1 auto;
+  min-width: 0;
   font: 800 34px/1.1 var(--font-title);
   letter-spacing: -0.02em;
 }
-.ob-form .mins-line {
+:root .ob-form .k-hint.mins-line {
   color: var(--ink);
   font-size: 16px;
 }
@@ -486,6 +498,7 @@
 }
 .ob-result {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .ob-result-bars {
@@ -518,5 +531,6 @@
 }
 .ob-result-list {
   margin: 0;
+  list-style: disc;
   padding-left: 20px;
 }

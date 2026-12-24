@@ -55,10 +55,11 @@ export function Join({
       <PageHead
         key="pair"
         title="Connect with a pairing code"
+        // Without a camera the form says it itself.
         line={
           status.scan
             ? "Scan the QR code on your computer (Settings → Your devices → Connect a phone) or on your server's page (open its address in a browser)."
-            : "Open your server's address in a browser, press Show the QR code and Copy the link, then paste it under Link or server address."
+            : undefined
         }
       />
       {invitation.prompt}

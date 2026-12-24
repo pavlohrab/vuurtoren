@@ -263,19 +263,37 @@ for (const size of SIZES) {
       await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible({
         timeout: 40_000,
       });
-      await page.getByRole("button", { name: "No" }).click();
+      const fits = async (name: string) => {
+        expect(await overflowing(page, ".ob-card *:not(.k-sr)")).toEqual([]);
+        await shot(page, SHOTS, `welcome-${name}-${size.width}`);
+      };
+      await fits("uses");
+      await page.getByRole("button", { name: "No", exact: true }).click();
       await expect(
-        page.getByRole("heading", { name: "You start with the 500 most common words" }),
+        page.getByRole("heading", { name: "How much Dutch do you know?" }),
       ).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-words-${size.width}`);
-      await page.getByRole("button", { name: "Next" }).click();
-      // The first story comes first; a lesson and Check your level from there.
-      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible({
+      await fits("level");
+      await page.getByRole("button", { name: "Check my level with 20 words" }).click();
+      await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Not yet" })).toBeVisible();
+      await fits("check");
+      for (let i = 0; i < 20; i++)
+        await page.getByRole("button", { name: i % 3 === 0 ? "Not yet" : "I know it" }).click();
+      await expect(page.getByRole("heading", { name: /^You know about/ })).toBeVisible();
+      await fits("result");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(page.getByRole("slider")).toBeVisible();
+      await fits("minutes");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(
+        page.getByRole("heading", { name: /^Start with the most common/ }),
+      ).toBeVisible();
+      await fits("words");
+      await page.getByRole("button", { name: "Yes" }).click();
+      await expect(page.getByRole("heading", { name: "You are ready" })).toBeVisible({
         timeout: 60_000,
       });
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-first-${size.width}`);
+      await fits("ready");
       await page.getByRole("button", { name: "Try a lesson" }).click();
       await expect(page.getByRole("heading", { name: "Try a lesson" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
@@ -285,22 +303,10 @@ for (const size of SIZES) {
         .evaluate((el) =>
           Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
         );
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-practice-${size.width}`);
-      await page.getByRole("button", { name: "Back to your story" }).click();
-      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible();
-      await page.getByRole("button", { name: "Check your level" }).click();
-      await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-level-${size.width}`);
-      for (let i = 0; i < 20; i++)
-        await page.getByRole("button", { name: i % 3 === 0 ? "Not yet" : "I know it" }).click();
-      await expect(page.getByRole("heading", { name: /^You know about/ })).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-ready-${size.width}`);
-      await page.getByRole("button", { name: "Start reading" }).click();
-      // The words go in first (about 5,000, a few seconds on a slow phone), then the story
-      // opens and the walkthrough starts in it: its first word, the help, then Read.
+      await fits("practice");
+      await page.getByRole("button", { name: "Back" }).click();
+      await page.getByRole("button", { name: "Open Today" }).click();
+      // The tour opens the story and starts in it: its first word, the help, then Read.
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible({
         timeout: 60_000,
       });
