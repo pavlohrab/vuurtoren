@@ -58,7 +58,7 @@ describe("AppShell: the word panel", () => {
 describe("AppShell: the sidebar's theme and Support", () => {
   it("names its state and steps device, light, dark", async () => {
     localStorage.removeItem("vuurtoren-theme");
-    layout("desktop");
+    layout("computer");
     const history = createMemoryHistory({ initialEntries: ["/settings"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     const item = (name: string) => screen.getByRole("button", { name: `${name}. Switch theme` });
@@ -72,7 +72,7 @@ describe("AppShell: the sidebar's theme and Support", () => {
   });
 
   it("Support Vuurtoren opens the website", async () => {
-    layout("desktop");
+    layout("computer");
     const history = createMemoryHistory({ initialEntries: ["/library"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
     const nav = await screen.findByRole("navigation", { name: "Main" });

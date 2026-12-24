@@ -33,6 +33,19 @@ describe("the feedback button's report", () => {
     ).toBe("Firefox on Windows");
   });
 
+  it("has no errors when they are left out", () => {
+    recordError("Secret sentence.");
+    const r = newReport({
+      text: "x",
+      screen: "Reader",
+      kind: "android",
+      userAgent: PIXEL,
+      error: "Secret sentence.",
+      withErrors: false,
+    });
+    expect(r.errors).toEqual([]);
+  });
+
   it("carries the error the tester was looking at, and the last ones seen", () => {
     recordError("The dictionary is still downloading.");
     const r = newReport({

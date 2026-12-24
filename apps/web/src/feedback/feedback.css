@@ -47,7 +47,7 @@
   height: 4px;
   border-radius: 4px;
   background: var(--line-strong);
-  justify-self: center;
+  align-self: center;
 }
 .fb-title {
   margin: 0;
@@ -120,8 +120,7 @@
 .fb-shot-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-inline-start: -10px;
+  column-gap: 16px;
 }
 
 /* The conversation stands under the form. */
@@ -179,7 +178,8 @@
   gap: 3px;
 }
 
-.fb-text {
+.fb-sheet .fb-text,
+.fb-pane .fb-text {
   min-height: 108px;
   max-height: 220px;
   resize: none;
