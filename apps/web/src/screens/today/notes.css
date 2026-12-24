@@ -48,10 +48,12 @@
 .td-page header .td-bar {
   animation: td-show 0s linear 150ms both;
 }
+/* The sweep is drawn inside the border, so there is none. */
+:root .td-page .td-act-wait {
+  border: 0;
+}
 .td-page .td-act-wait {
-  animation:
-    td-show 0s linear 150ms both,
-    k-shimmer 1.2s var(--ease-in-out) infinite;
+  animation: td-show 0s linear 150ms both;
 }
 @keyframes td-show {
   from {
