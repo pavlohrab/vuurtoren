@@ -1,3 +1,4 @@
+import { NONE_KEY } from "../today/useHadNoList.js";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -194,5 +195,24 @@ describe("Progress", () => {
     await userEvent.setup().click(within(notice).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.queryByText("The history could not be loaded.")).toBeNull());
     expect(await screen.findByRole("table", { name: ADDED })).toBeInTheDocument();
+  });
+
+  it("keeps the room of Words and the added cards while the mode is read", async () => {
+    const added = vi.fn(never);
+    open(demo(), { reviewOverview: never, addedOverTime: added });
+    await screen.findByRole("heading", { level: 3, name: "Reading per week" });
+    expect(document.querySelector(".progress-room")).not.toBeNull();
+    // Nothing is drawn in it: with words in Anki neither section comes.
+    expect(titles()).not.toContain("Words");
+    expect(added).not.toHaveBeenCalled();
+  });
+
+  it("keeps no room for them when the last visit found the words in Anki", async () => {
+    localStorage.setItem(NONE_KEY, "1");
+    open(demo(), { reviewOverview: never });
+    await screen.findByRole("heading", { level: 3, name: "Reading per week" });
+    expect(titles()).not.toContain("Words");
+    expect(document.querySelector(".progress-room")).toBeNull();
+    localStorage.removeItem(NONE_KEY);
   });
 });

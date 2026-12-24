@@ -5,6 +5,7 @@ import { PageHead, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
+import { useHadNoList } from "../today/useHadNoList.js";
 import { AddedChart, WeekCharts } from "./Charts.js";
 import { CountedDays } from "./CountedDays.js";
 import { GrammarBoard } from "./GrammarBoard.js";
@@ -36,6 +37,8 @@ export function Progress() {
   const native = useNativeMode();
   const nativeKnown = useNativeModeKnown();
   const { firstDay, learner, weeksPending } = useFirstDay();
+  // Until the mode is known their room is kept, unless the last visit found the words in Anki.
+  const hadNone = useHadNoList();
   return (
     <div className="page progress" data-look="0.5">
       <PageHead
@@ -52,8 +55,12 @@ export function Progress() {
       <div className="progress-cols">
         <div className="progress-col">
           <ProgressPlate />
-          {/* With words in Anki there is neither (197); before the profile is read, nothing. */}
-          {nativeKnown && native ? (
+          {/* With words in Anki there is neither (197). */}
+          {!nativeKnown ? (
+            hadNone ? null : (
+              <div className="progress-room" aria-hidden="true" />
+            )
+          ) : native ? (
             <>
               <WordSkills />
               <div className="progress-added">

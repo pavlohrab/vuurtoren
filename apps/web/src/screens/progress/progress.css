@@ -9,6 +9,10 @@
 .progress-added {
   margin-top: 22px;
 }
+/* Words and the added cards, while it is not known whether they come. */
+.progress-room {
+  height: 435px;
+}
 .progress-added:empty {
   display: none;
 }
