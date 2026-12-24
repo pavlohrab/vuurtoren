@@ -1,6 +1,6 @@
 /** What a person typed or corrected on Add text and Check the text is not lost on the way. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -144,5 +144,37 @@ describe("Try again after the check", () => {
     });
     expect(opts).not.toMatchObject({ careful: true });
     expect(screen.queryByText(CAREFUL_DROPPED)).toBeNull();
+  });
+});
+
+/** An import of a text that the test finishes by hand. */
+function slowImport() {
+  let finish!: (id: string) => void;
+  const importText = vi.fn<AppServices["importText"]>(() => new Promise((r) => (finish = r)));
+  return { importText, finish: (id: string) => act(async () => finish(id)) };
+}
+
+describe("what is typed for a second text while the first is prepared", () => {
+  it("is still there after the first one opened", async () => {
+    const slow = slowImport();
+    const { user, history } = setup("/import", { importText: slow.importText });
+    const box = await screen.findByLabelText("Dutch text");
+    await user.type(box, "Eerste tekst.");
+    await user.type(screen.getByLabelText("Title (optional)"), "Eerste");
+    await user.click(screen.getByRole("button", { name: "Add text" }));
+    await user.clear(box);
+    await user.type(box, "Tweede tekst.");
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    await user.type(await screen.findByLabelText("Web address"), "https://a.nl");
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    await slow.finish("t1");
+    await waitFor(() => expect(history.location.pathname).toMatch(/read/));
+    await waitFor(() => expect(screen.queryByLabelText("Dutch text")).toBeNull());
+    act(() => history.back());
+    expect(await screen.findByLabelText("Dutch text")).toHaveValue("Tweede tekst.");
+    // The first text's own title went with it.
+    expect(screen.getByLabelText("Title (optional)")).toHaveValue("");
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    expect(await screen.findByLabelText("Web address")).toHaveValue("https://a.nl");
   });
 });

@@ -31,7 +31,7 @@ import {
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
-import { useDraft } from "./import/draft.js";
+import { dropDraft, useDraft } from "./import/draft.js";
 import "./import/addText.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
@@ -238,7 +238,7 @@ export function ImportScreen() {
   const [careful, setCareful] = useState(false);
   // The texts whose Try again went without careful mode: each says so under its status.
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
-  const { draft, set, drop } = useDraft();
+  const { draft, set } = useDraft();
   const { title, content, url, pdfFile, imageFile } = draft;
   const setImageFile = (f: File | null) => set("imageFile", f);
   // Shared from another app (Android): fill the link or the text in, for the learner to add.
@@ -319,10 +319,11 @@ export function ImportScreen() {
     (payload.kind === "image" || payload.kind === "scan");
 
   /** Open the new text once it is ready, if the learner is still here. */
-  const follow = async (done: Promise<string>, kind: ImportInput["kind"]) => {
+  const follow = async (done: Promise<string>, sent: ImportInput) => {
+    const { kind } = sent;
     try {
       const id = await done;
-      drop();
+      dropDraft(sent);
       if (kind === "scan") void qc.invalidateQueries({ queryKey: SAVED_SCANS_KEY });
       await refreshTexts(qc);
       // Still on Add text (a lazily loaded screen keeps this one mounted while it loads).
@@ -354,17 +355,18 @@ export function ImportScreen() {
     const carefulRun = carefulFor(payload);
     const job = textImports.start(payload, runWith(carefulRun));
     if (carefulRun && carefulStatus) carefulJobs.set(job.id, carefulStatus.provider);
-    await follow(job.done, payload.kind);
+    await follow(job.done, payload);
   };
 
   /**
    * Retry a text. One started with careful mode stays careful only while careful mode is still
    * available with the provider the tick named; else the photos go nowhere.
    */
-  const retryJob = async (id: string, kind: ImportInput["kind"]) => {
+  const retryJob = async (id: string) => {
     // The learner checked its text already: nothing is read again, and no photo goes anywhere.
     const input = textImports.input(id);
-    const read = input !== undefined && "checked" in input && input.checked !== undefined;
+    if (!input) return;
+    const read = "checked" in input && input.checked !== undefined;
     const named = read ? undefined : carefulJobs.get(id);
     const now = named === undefined ? null : await services.carefulStatus().catch(() => null);
     const carefulRun = now?.available === true && now.provider === named;
@@ -372,7 +374,7 @@ export function ImportScreen() {
       carefulJobs.delete(id);
       setNotCareful((ids) => new Set(ids).add(id));
     }
-    await follow(textImports.retry(id, runWith(carefulRun)), kind);
+    await follow(textImports.retry(id, runWith(carefulRun)), input);
   };
 
   /** Whether a text other than `except` (No text found's scan, being canceled) is prepared. */
@@ -822,7 +824,7 @@ export function ImportScreen() {
                     busy={busy || serverAway}
                     onCheck={() => openCheck(job.id)}
                     onRetry={() => {
-                      if (!serverAway) void retryJob(job.id, job.kind);
+                      if (!serverAway) void retryJob(job.id);
                     }}
                   />
                   {notCareful.has(job.id) ? (
