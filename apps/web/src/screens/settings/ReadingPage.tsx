@@ -1,5 +1,6 @@
 /** Settings → Reading: help while you read, the voice and the downloads. */
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Button, SectionHead, Select, SettingRow, Skeleton, Slider } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { startTour } from "../../shell/Tour.js";
@@ -11,6 +12,7 @@ import { RecordingsPack, VoiceTest } from "./RecordingsPack.js";
 import { SavedNote } from "./SavedNote.js";
 import { Segment } from "./Segment.js";
 import { SwitchRow, useOwnSaves } from "./ownSaves.js";
+import { useAutosave } from "./useAutosave.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -41,6 +43,12 @@ export function ReadingPage() {
   const services = useServices();
   const { form, set, save } = useOwnSaves();
   const aiReady = useAIReady();
+  // One save when the slider rests: each step of a drag would be an event in the data.
+  const [help, setHelp] = useState<number | null>(null);
+  useAutosave(help, async (value) => {
+    await set({ help: value });
+    setHelp((h) => (h === value ? null : h));
+  });
   // Per device, shared with the reader's Aa menu.
   const [prefs, setPrefs] = useReaderPrefs();
   const profile = useQuery({
@@ -60,8 +68,8 @@ export function ReadingPage() {
               <div className="settings-dial">
                 <Slider
                   aria-label="Help while reading"
-                  value={Math.round(form.help * 100)}
-                  onValueChange={(v) => void set({ help: v / 100 })}
+                  value={Math.round((help ?? form.help) * 100)}
+                  onValueChange={(v) => setHelp(v / 100)}
                 />
               </div>
             }

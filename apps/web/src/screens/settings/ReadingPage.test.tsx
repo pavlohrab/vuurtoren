@@ -1,8 +1,8 @@
 /** Settings → Reading, and the two card switches that left it (F2, R1 to R13). */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -22,6 +22,19 @@ const mock = (native = true) => createMockServices({ latencyMs: 0, native, synce
 const CARD_SWITCHES = [/^Say the word when a card shows/, /^Then say its sentence/];
 
 describe("Reading", { timeout: 20_000 }, () => {
+  it("Help while reading saves once, when the slider rests", async () => {
+    const services = mock();
+    const save = vi.spyOn(services, "saveSettings");
+    const user = open("reading", services);
+    const dial = await screen.findByRole("slider", { name: "Help while reading" });
+    act(() => dial.focus());
+    const at = Number(dial.getAttribute("aria-valuenow"));
+    await user.keyboard("{ArrowRight>20/}");
+    expect(dial).toHaveAttribute("aria-valuenow", String(at + 20));
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 });
+    expect(save.mock.calls).toEqual([[{ help: (at + 20) / 100 }]]);
+  });
+
   it("the two card switches stand here and not in Reading", async () => {
     open("words", mock());
     for (const name of CARD_SWITCHES)
