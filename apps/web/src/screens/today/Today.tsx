@@ -28,6 +28,7 @@ import { useFirstWeek } from "./useMoreToday.js";
 import { NONE_KEY, useHadNoList } from "./useHadNoList.js";
 import { useWeekPostcard } from "./usePostcard.js";
 import { useRoute } from "./useRoute.js";
+import { useStartAhead } from "./useStartAhead.js";
 import { hasLesson, useTodayView } from "./useTodayView.js";
 import { useWeatherToday } from "./useWeather.js";
 import { WeatherNote } from "./WeatherNote.js";
@@ -98,6 +99,7 @@ export function Today() {
   const stop = route.data?.state.place ?? view?.plan.stop;
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
+  useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
   const under = sections[1];
