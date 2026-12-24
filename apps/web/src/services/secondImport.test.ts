@@ -410,6 +410,16 @@ describe("what a second import says (texts 22 to 25)", () => {
     expect(summaryText(await s.live.moveFromAnki())).toBe(`${ALL} ${back}`);
   });
 
+  it("a change of the date by hand in Anki is no review", async () => {
+    const later = await file((notes) => {
+      notes[0]!.since = [
+        { at: NOW + DAY, ease: 0 },
+        { at: NOW + 2 * DAY, ease: 3 },
+      ];
+    });
+    expect((await twice(await file(), later)).said).toBe(`${ALL} They got 1 new review from Anki.`);
+  });
+
   it("two together: new reviews and a card on hold", async () => {
     const later = await file((notes) => {
       answeredInAnki(1)(notes);
