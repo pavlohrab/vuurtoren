@@ -7,6 +7,7 @@ import {
   backTransition,
   followHistory,
   forwardTransition,
+  pageBefore,
   routerViewTransition,
   useFollowHistory,
   viewTransitionTypes,
@@ -49,6 +50,22 @@ describe("view transition types", () => {
     expect(vt.types({ fromLocation: at(3), toLocation: at(4) })).toBe(false);
     tell({ action: { type: "PUSH" } });
     expect(vt.types({ fromLocation: at(3), toLocation: at(4) })).toEqual(["forward"]);
+    stop();
+  });
+  it("knows the page shown before this one, however it was left", () => {
+    type Told = Parameters<Parameters<Parameters<typeof followHistory>[0]["subscribe"]>[0]>[0];
+    let tell!: (e: Told) => void;
+    const entry = (href: string, i: number) => ({ href, state: { __TSR_index: i } });
+    const stop = followHistory({
+      location: entry("/library", 0),
+      subscribe: (cb) => ((tell = cb), () => {}),
+    });
+    expect(pageBefore()).toBeUndefined();
+    tell({ location: entry("/read/a", 1), action: { type: "PUSH" } });
+    tell({ location: entry("/read/a?page=2", 1), action: { type: "REPLACE" } });
+    expect(pageBefore()).toBe("/library");
+    tell({ location: entry("/library", 0), action: { type: "BACK" } });
+    expect(pageBefore()).toBe("/read/a");
     stop();
   });
   it("backTransition is off where the browser has no types", () => {
