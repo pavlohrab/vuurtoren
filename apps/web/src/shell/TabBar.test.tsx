@@ -246,6 +246,8 @@ describe("the sidebar", () => {
     expect(palette).toBeVisible();
     // Only the key: ⌘ means nothing beside Ctrl.
     expect(palette.querySelector("svg.lucide-command")).toBeNull();
+    // The words Ctrl K are not drawn in the column of signs: the sign says what the button is.
+    expect(palette.querySelector("svg.lucide-search")).not.toBeNull();
     expect(within(nav).getByRole("button", { name: /Switch theme/ })).toBeVisible();
   });
 
