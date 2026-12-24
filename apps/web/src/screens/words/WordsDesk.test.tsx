@@ -184,3 +184,84 @@ describe("Words on a computer: a studied word's pane", () => {
     await waitFor(() => expect(pane).toHaveTextContent("Learning for 9 days."));
   });
 });
+
+describe("Words on a computer: the keys and the pane, before they change", () => {
+  /** The pane once its word is there. */
+  const decided = async () => {
+    const pane = await screen.findByRole("complementary", { name: "The chosen word" });
+    await within(pane).findByRole("button", { name: /^I know it/ });
+    const list = await screen.findByRole("list", { name: "Met while reading" });
+    const keys = within(list)
+      .getAllByRole("button", { name: /^Open / })
+      .map((b) => b.getAttribute("aria-label")!.replace("Open ", ""));
+    const first = within(list).getAllByRole("button", { name: /^Open / })[0]!;
+    return { pane, list, keys, first };
+  };
+
+  it("W30: / goes to the search, and is a letter in it", async () => {
+    const { user } = setup("/words/all?layout=list&state=decide");
+    const { first } = await decided();
+    first.focus();
+    await user.keyboard("/");
+    const field = screen.getByRole("searchbox", { name: "Search" });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("");
+    await user.keyboard("/");
+    expect(field).toHaveValue("/");
+  });
+
+  it("W61: the arrows move the chosen word", async () => {
+    const { user, history } = setup("/words/all?layout=list&state=decide");
+    const { first, keys } = await decided();
+    first.focus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(String(history.location.search)).toContain(`word=${keys[1]}`));
+    await user.keyboard("{ArrowUp}");
+    await waitFor(() => expect(String(history.location.search)).toContain(`word=${keys[0]}`));
+  });
+
+  it("W62: A adds and K is I know it, not in the search", async () => {
+    const { user, services, markKnown } = setup("/words/all?layout=list&state=decide");
+    const add = vi.spyOn(services, "addToAnki");
+    const { first, keys } = await decided();
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "ak{Backspace}{Backspace}");
+    expect(add).not.toHaveBeenCalled();
+    expect(markKnown).not.toHaveBeenCalled();
+    first.focus();
+    await user.keyboard("a");
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    expect(add.mock.calls[0]![0].key).toBe(keys[0]);
+  });
+
+  it("W62: K marks the chosen word known", async () => {
+    const { user, markKnown } = setup("/words/all?layout=list&state=decide");
+    const { first, keys } = await decided();
+    first.focus();
+    await user.keyboard("k");
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
+    expect(markKnown.mock.calls[0]![0].key).toBe(keys[0]);
+  });
+
+  it("W65: I know them has one Undo for all of them", async () => {
+    const { user, markKnown, services } = setup("/words/all?layout=list&state=decide");
+    markKnown.mockImplementation(async (e) => ({ undo: { cards: [], word: e.key } }) as never);
+    services.undoKnown = vi.fn(async () => {});
+    const { list } = await decided();
+    const boxes = within(list).getAllByRole("checkbox");
+    await user.click(boxes[0]!);
+    await user.click(boxes[1]!);
+    await user.click(screen.getByRole("button", { name: "I know them" }));
+    expect(await screen.findByText("2 words known")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(services.undoKnown).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Not marked as known anymore")).toBeInTheDocument();
+  });
+
+  it("W66: Back leads from the full card to the pane", async () => {
+    const { user } = setup("/words/all?layout=list&state=decide");
+    const { pane } = await decided();
+    await user.click(within(pane).getByRole("button", { name: "Open word details" }));
+    await user.click(await within(pane).findByRole("button", { name: "Back" }));
+    expect(await within(pane).findByRole("button", { name: "Open word details" })).toBeVisible();
+  });
+});
