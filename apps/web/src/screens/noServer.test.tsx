@@ -199,9 +199,7 @@ describe("the browser app without a server", () => {
 
   it("with a server address set, Courses offers the course book", async () => {
     setup("/courses", "https://my.server/nlp");
-    expect(
-      await screen.findByRole("heading", { name: "Nederlands voor beginners" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Nederlands voor beginners" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Add a course" })).toBeVisible();
     expect(screen.queryByText(COURSE)).toBeNull();
   });

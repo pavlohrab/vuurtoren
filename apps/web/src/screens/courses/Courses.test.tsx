@@ -29,10 +29,7 @@ describe("Courses", () => {
     expect(await screen.findByText(/^Unit 1 of 4,/)).toBeInTheDocument();
     const go = screen.getByRole("link", { name: "Continue with Thema 1 Kennismaken" });
     expect(go).toHaveClass("k-btn--primary");
-    expect(go).toHaveAttribute(
-      "href",
-      "/courses/demo-course/1",
-    );
+    expect(go).toHaveAttribute("href", "/courses/demo-course/1");
   });
 
   it("says Beta beside Courses in the sidebar and on the page (still in the works)", async () => {
@@ -144,9 +141,7 @@ describe("Courses", () => {
     await user.click(await screen.findByRole("button", { name: "Add this unit's new words" }));
     const dialog = await screen.findByRole("dialog", { name: "Add this unit's words to Anki" });
     expect(await within(dialog).findByText("Anne woont in een kleine stad.")).toBeVisible();
-    expect(
-      within(dialog).getByText(/^1 new word, \d+ already in Anki, \d+ known$/),
-    ).toBeVisible();
+    expect(within(dialog).getByText(/^1 new word, \d+ already in Anki, \d+ known$/)).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: /^Add 1 to/ }));
     expect(addUnitWords).toHaveBeenCalledWith("demo-course", 1, { keys: ["stad"] });
     expect(await screen.findByText(/1 word added to/)).toBeInTheDocument();
@@ -332,7 +327,7 @@ describe("Courses", () => {
   it.each([true, false])("has the unit's links to Talk and a story, AI %s", async (configured) => {
     const base = createMockServices({ latencyMs: 0 });
     const aiStatus = async () => ({ ...(await base.aiStatus()), configured });
-    const { user } = setup("/courses/demo-course/1", { aiStatus });
+    setup("/courses/demo-course/1", { aiStatus });
     expect(await screen.findByRole("link", { name: "Talk about this unit" })).toBeVisible();
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Write a story" }) !== null).toBe(configured),

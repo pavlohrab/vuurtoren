@@ -26,9 +26,7 @@ function UnitLine({ courseId, row }: { courseId: string; row: UnitRow }) {
   return (
     <li>
       <RowLink
-        link={
-          <Link to="/courses/$courseId/$unit" params={{ courseId, unit: String(unit.n) }} />
-        }
+        link={<Link to="/courses/$courseId/$unit" params={{ courseId, unit: String(unit.n) }} />}
         label={<span dir="auto">{unit.title}</span>}
         line={[known, done].filter(Boolean).join(", ") || "No word list"}
       />
@@ -70,7 +68,10 @@ export function CourseRoute({ courseId }: { courseId: string }) {
   if (course.isError || !course.data) {
     return (
       <div className="page page--list courses" data-look="0.5">
-        <PageHead title="Course not found" back={<UpLink to="/courses">Back to your courses</UpLink>} />
+        <PageHead
+          title="Course not found"
+          back={<UpLink to="/courses">Back to your courses</UpLink>}
+        />
       </div>
     );
   }
