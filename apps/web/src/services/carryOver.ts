@@ -1,5 +1,5 @@
 /**
- * What 0.4.x kept in another shape, carried over once on each device (spec 5.6): the lesson size
+ * What 0.4.x kept in another shape, carried over once on each device: the lesson size
  * this device had in Practice, and new words a day as minutes a day. A value that is in the data
  * already stays, and every other setting keeps its own.
  */

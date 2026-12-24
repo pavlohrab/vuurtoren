@@ -150,7 +150,7 @@ function atTop(target: EventTarget | null, body: HTMLElement): boolean {
 }
 
 /**
- * The sheet that follows the finger (elements 7 and 8, `proto.js` `Card`). At rest CSS lays it
+ * The sheet that follows the finger. At rest CSS lays it
  * out at its peek or at full; while it moves it is laid out in full and only its transform
  * changes. It opens and lets go on the sheet spring, and a close by a tap or a key takes 200 ms.
  */

@@ -1,5 +1,5 @@
 /**
- * Today for someone with years of answers (spec 5.7): 20,000 answers over 400 days and more than
+ * Today for someone with years of answers: 20,000 answers over 400 days and more than
  * 3,000 cards. What the first look of a day reads has a limit on every computer. The time, on a
  * processor slowed down 4 times (the stand-in for a phone), says something on a quiet one only, so
  * it has its own command: `pnpm --filter @app/web speed`.

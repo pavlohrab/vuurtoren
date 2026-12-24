@@ -93,7 +93,7 @@ const SHAPE = (
 );
 
 /**
- * The word card (element 8): the head, the tabs Word, Sentence and Your card, and the foot. At the
+ * The word card: the head, the tabs Word, Sentence and Your card, and the foot. At the
  * peek it is the top of the Word tab with the foot; the rest is not on the page until the card
  * is still and the browser idle, or it first moves up.
  */

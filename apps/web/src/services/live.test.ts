@@ -4150,7 +4150,7 @@ describe("the start day on the first open (S29b)", () => {
   });
 });
 
-describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
+describe("0.4.x's settings, carried over at the first open", () => {
   const open = async (
     stored: Record<string, string> = {},
     mode: "native" | "connected" = "native",
@@ -4185,7 +4185,7 @@ describe("0.4.x's settings, carried over at the first open (spec 5.6)", () => {
     expect(await repo.setting("settings")).toEqual({ newWordsPerDay: 20 });
   });
 
-  // Decision 197: with words in Anki there are no minutes, and no row the note could point to.
+  // With words in Anki there are no minutes, and no row the note could point to.
   it("has no note about the minutes with words in Anki", async () => {
     const { repo, services } = await open({}, "connected");
     await services.autoSync!("start");

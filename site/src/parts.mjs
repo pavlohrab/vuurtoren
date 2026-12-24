@@ -127,10 +127,10 @@ export const pane = (
 ) =>
   `<div class="v-pane ${cls}" role="img" aria-label="${label}" style="--pw:${w};--ph:${hh}"><div class="v-pane-s">${inert(desk(at, h, { badge: String(TODAY.left), w, h: hh, icons, bare }))}</div></div>`;
 
-// Google Play answers 404 to everyone who is not a tester, so its button leads to the steps on Beta (decision 229). When the
+// Google Play answers 404 to everyone who is not a tester, so its button leads to the steps on Beta. When the
 // app is public there, this becomes the address in Google Play.
 export const PLAY = "#play-h";
-// The story of the day and its first news text, as the app publishes them (decision 226): the cover, the kind, the level and
+// The story of the day and its first news text, as the app publishes them: the cover, the kind, the level and
 // the words. The site doesn't know how much a visitor knows, so it doesn't say it. How the site gets them: site-mock-plan.md.
 const DAILY = [
   ["Today's story", STORY],
@@ -220,8 +220,8 @@ export const compare = (id, here) => {
 <div class="v-notes"><p>* For texts prepared on your computer and synced (the iPhone in Safari can't pair with a computer).</p><p>In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you can't add your own texts. For that, use Vuurtoren on a computer, or on Android with your computer or your own server.</p></div></div></section>`;
 };
 
-/* "Where it is going" stands on About (decision 214). The route: the app's strip, drawn wide.
-   Next is the check at each level, which decision 115 puts in 0.5.1. */
+/* "Where it is going" stands on About. The route: the app's strip, drawn wide.
+   Next is the check at each level, planned for 0.5.1. */
 const coast = (() => {
   let wv = "";
   for (let r = 0; r < 4; r++) {

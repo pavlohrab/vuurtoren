@@ -37,7 +37,7 @@ const ex = (key: string, kind: ExerciseKind = "meaning-choice", o: Partial<Exerc
 const movedUp = async (kit: TodayKit, e: Exercise, correct = true) =>
   (await answer(kit, e, correct)).movedUp;
 
-describe("a word that moves up (Task 39)", () => {
+describe("a word that moves up", () => {
   it("the second day right at Understand opens Build, and says so once in full", async () => {
     const storage = memoryStorage();
     const kit = await setup({ storage });

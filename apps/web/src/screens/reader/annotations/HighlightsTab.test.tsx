@@ -350,7 +350,7 @@ describe("Highlights in the reader", () => {
     expect(within(panel()).getByText("Many people")).toBeInTheDocument();
     calls.length = 0;
     await userEvent.click(within(panel()).getByRole("button", { name: /Veel mensen/ }));
-    // The highlight goes 30% down the view (Pavlo's ruling, 21 Dec: as the mock).
+    // The highlight goes 30% down the view, as in the mock.
     const veel = flowWord("Veel");
     expect(flowScroller().scrollTop).toBe(Number(veel.dataset["i"]) * LINE - WORD_JUMP_DOWN);
     expect(veel.closest("p")).toHaveClass("reader-flash");

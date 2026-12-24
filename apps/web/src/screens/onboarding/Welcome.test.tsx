@@ -1378,7 +1378,7 @@ describe("a phone that joins in its first visit, with the real sync and profile 
   });
 });
 
-describe("the steps of Task 15", () => {
+describe("the steps of the first visit", () => {
   const moved = {
     notes: 10,
     cards: 20,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A section's title, with a quiet link or a "…" at the right (element 1). */
+/** A section's title, with a quiet link or a "…" at the right. */
 export function SectionHead({
   title,
   id,

@@ -1,7 +1,7 @@
 import type { Minutes } from "./minutes.js";
 
 /**
- * The day plan of Today (spec 5.5). Built in packages/core/src/today, stored by packages/db
+ * The day plan of Today. Built in packages/core/src/today, stored by packages/db
  * (TodayPlanned), shown by apps/web.
  */
 

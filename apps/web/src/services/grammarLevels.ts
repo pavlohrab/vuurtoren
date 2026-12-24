@@ -73,7 +73,7 @@ export const GRAMMAR_LEVELS: Readonly<Record<string, CefrLevel>> = {
 
 /**
  * Topics too frequent to point out or to say anything about a text's level: their detector finds
- * them in at least 10% of the 97,108 Tatoeba sentences of 5 to 14 words (Task 1.1 of 0.4.8).
+ * them in at least 10% of the 97,108 Tatoeba sentences of 5 to 14 words.
  * Shares: personal-pronouns 47%, prepositions 32%, present-tense 32%, adverbs 13%; the next is
  * indefinite-pronouns at 5%. They never get a margin mark (FOCUS_ONLY in grammarMarks.ts).
  */

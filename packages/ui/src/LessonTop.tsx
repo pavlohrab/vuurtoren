@@ -73,7 +73,7 @@ export function LessonLine(p: LessonLineProps) {
 }
 
 /**
- * The top of a lesson and of Review (decision 205): ×, the bar, and one row of counts under
+ * The top of a lesson and of Review: ×, the bar, and one row of counts under
  * them. A count of 0 is hidden and keeps its place.
  */
 export function LessonTop(p: LessonTopProps) {

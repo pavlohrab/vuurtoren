@@ -1,4 +1,4 @@
-/** Which of the plans stored for a study day holds (TodayPlanned, spec 5.1). */
+/** Which of the plans stored for a study day holds (TodayPlanned). */
 import {
   type DayPlan,
   type ItemRef,

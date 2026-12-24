@@ -88,7 +88,7 @@ describe("TextCover, today's look", () => {
   });
 });
 
-describe("TextCover, mounted (element 20)", () => {
+describe("TextCover, mounted", () => {
   const line = (el: HTMLElement) => cover(el).querySelector<HTMLElement>(".k-cover-line > span");
   const band = (el: HTMLElement) => cover(el).querySelector<HTMLElement>(".k-cover-band");
 

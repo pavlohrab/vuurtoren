@@ -1,4 +1,4 @@
-/** The stops of the route and how far the learner is with them (spec 3.10). */
+/** The stops of the route and how far the learner is with them. */
 import type { GoalPart } from "../today/goal.js";
 import type { StopLevel } from "../today/types.js";
 
