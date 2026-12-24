@@ -139,6 +139,8 @@ export interface SkillCounts {
   write: number;
   /** Words with a right Use answer; null without an AI. */
   use: number | null;
+  /** All the words that have a rung or are known: what a skill's bar is a part of. */
+  total: number;
   week: { understand: number; build: number; write: number };
 }
 
@@ -203,6 +205,7 @@ export function createProgressData(
         build,
         write,
         use: deps.aiReady() ? use : null,
+        total: byWord(rows).length,
         week: await gained(rows),
       };
     },

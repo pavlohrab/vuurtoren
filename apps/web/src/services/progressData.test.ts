@@ -288,6 +288,7 @@ describe("wordSkills", () => {
       build: 1,
       write: 0,
       use: null,
+      total: 1,
       week: { understand: 0, build: 1, write: 0 },
     });
   });
@@ -405,12 +406,19 @@ describe("wordSkills", () => {
     expect((await (await setup(events)).wordSkills())!.use).toBeNull();
   });
 
+  it("the step on the word card is counted here", async () => {
+    const { kit, wordSkills } = await setup(built("w1", SUN1, MON2));
+    expect(await kit.services.creditRung("w1")).toBe(2);
+    expect(await wordSkills()).toMatchObject({ understand: 1, build: 1, write: 0, total: 1 });
+  });
+
   it("zeros before the first answer", async () => {
     expect(await (await setup([])).wordSkills()).toEqual({
       understand: 0,
       build: 0,
       write: 0,
       use: null,
+      total: 0,
       week: { understand: 0, build: 0, write: 0 },
     });
   });
@@ -455,6 +463,7 @@ describe("the services of Progress", () => {
       build: 0,
       write: 0,
       use: null,
+      total: 3,
       week: { understand: 1, build: 0, write: 0 },
     });
   });
@@ -474,8 +483,9 @@ describe("the services of Progress", () => {
   it("the demo counts the same words, and none with words in Anki", async () => {
     const demo = createMockServices({ latencyMs: 0, native: true });
     const s = (await demo.wordSkills())!;
-    expect([s.understand, s.build, s.write, s.use]).toEqual(rungCounts(await demo.wordRungs()));
-    expect(s.week.understand).toBeLessThanOrEqual(s.understand);
+    // The mock's numbers, which stand under the plate's.
+    expect([s.understand, s.build, s.write, s.use, s.total]).toEqual([2104, 904, 236, 0, 2435]);
+    expect(s.week).toEqual({ understand: 14, build: 9, write: 3 });
     expect(await demo.activityWeeks()).toHaveLength(12);
     expect((await demo.addedOverTime())[0]!.known).toBe(0);
     expect(await createMockServices({ latencyMs: 0 }).wordSkills()).toBeNull();

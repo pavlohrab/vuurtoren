@@ -13,7 +13,7 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { rungCounts, textDifficulty, updateStaircase, withReadPrefix, wordsHere } from "@app/core";
+import { textDifficulty, updateStaircase, withReadPrefix, wordsHere } from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -1336,9 +1336,10 @@ export function createMockServices(
       await wait();
       return [...lexicon.values()]
         .filter((e) => e.state === "known")
-        .map((e) => ({
+        .map((e, i) => ({
           key: e.key,
-          rank: null,
+          // The plate's A1 words to build: the demo practices them from here.
+          rank: i + 1,
           credit: 1 as const,
           use: false,
           pKnown: e.pKnown,
@@ -1555,13 +1556,25 @@ export function createMockServices(
 
     async wordSkills() {
       if (!wordsHere(await profile.current())) return null;
-      const [understand, build, write, use] = rungCounts(await services.wordRungs());
+      // The mock's numbers, as the plate has them: the small demo lexicon can't count them.
+      const first = day === "first" || day === "firstdone";
+      const use = (await services.aiStatus()).configured ? 0 : null;
+      if (first)
+        return {
+          understand: 0,
+          build: 0,
+          write: 0,
+          use,
+          total: 0,
+          week: { understand: 0, build: 0, write: 0 },
+        };
       return {
-        understand,
-        build,
-        write,
-        use: (await services.aiStatus()).configured ? use : null,
-        week: { understand: Math.min(14, understand), build: 0, write: 0 },
+        understand: 2104,
+        build: 904,
+        write: 236,
+        use,
+        total: 2435,
+        week: { understand: 14, build: 9, write: 3 },
       };
     },
 

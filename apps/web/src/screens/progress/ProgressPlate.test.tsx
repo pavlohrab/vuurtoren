@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { wordsToBuild } from "../../services/progressData.js";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { WordRungRow } from "@app/core";
+import { demo, renderApp } from "../today/testKit.js";
+import { ProgressPlate } from "./ProgressPlate.js";
+import { renderSection } from "./testRender.js";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const meter = (name: string) => screen.findByRole("meter", { name });
+const MOVE =
+  "Your words are in Anki. Move them to Vuurtoren to get daily lessons and the words goal.";
+
+describe("the plate of Progress", () => {
+  it("the plate and Today say the same numbers", async () => {
+    const services = demo({ day: "normal" });
+    renderApp("/", services);
+    const coast = () => document.querySelector("a.co-row");
+    await waitFor(() => expect(coast()).not.toBeNull(), { timeout: 5000 });
+    const today = coast()!.textContent!;
+    cleanup();
+    renderSection(<ProgressPlate />, services);
+    expect(await screen.findByRole("heading", { name: "On your way to A2" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Your route/ })).toBeVisible();
+    for (const [name, said] of [
+      ["Words for A2", "1,202 of 1,600"],
+      ["Grammar", "9 of 17 topics"],
+      ["Reading", "2,350 of 5,000 words"],
+    ] as const) {
+      expect(await meter(name)).toHaveAttribute("aria-valuetext", said);
+      expect(today).toContain(`${name} ${said}`);
+    }
+    expect(screen.getByText(/398 to go: 250 A1 words to build/)).toBeVisible();
+  });
+
+  it("with Anki two goals and one button", async () => {
+    renderSection(<ProgressPlate />, demo({ mode: "connected" }));
+    expect(await screen.findByText(MOVE)).toBeVisible();
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Move my words" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Practice building/ })).toBeNull();
+  });
+
+  it("the link practices words that wait for Build", async () => {
+    const rows = Array.from({ length: 14 }, (_, i): WordRungRow => ({
+      key: `w${i}`,
+      rank: i + 1,
+      credit: i < 12 ? 1 : 2,
+      pKnown: 0,
+      use: false,
+    }));
+    renderSection(<ProgressPlate />, {
+      ...demo({ day: "normal" }),
+      wordRungs: async () => rows,
+    });
+    const link = await screen.findByRole("link", { name: "Practice building A1 words" });
+    const url = new URL(link.getAttribute("href")!, "http://x");
+    expect(url.pathname).toBe("/practice");
+    expect(url.searchParams.get("words")).toBe(wordsToBuild(rows, "A1", 10).join(","));
+    expect(url.searchParams.get("words")!.split(",")).toHaveLength(10);
+  });
+
+  it("says nothing when the route fails", async () => {
+    const services = demo({ day: "normal" });
+    const { container } = renderSection(<ProgressPlate />, {
+      ...services,
+      route: async () => Promise.reject(new Error("no")),
+    });
+    await waitFor(() => expect(container.querySelector(".pl-none")).not.toBeNull());
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a bar fills only the first time it is seen full", async () => {
+    const services = demo({ day: "normal" });
+    const route = await services.route();
+    const full = {
+      ...route,
+      current: { ...route.current, grammar: { have: 17, need: 17 } },
+    };
+    const open = () => renderSection(<ProgressPlate />, { ...services, route: async () => full });
+    // What the device saw last: nothing full.
+    localStorage.setItem("vuurtoren.progress.seen", "[]");
+    open();
+    expect(await meter("Grammar")).toHaveAttribute("data-fill");
+    await waitFor(() =>
+      expect(localStorage.getItem("vuurtoren.progress.seen")).toContain("A2:Grammar"),
+    );
+    cleanup();
+    open();
+    expect(await meter("Grammar")).not.toHaveAttribute("data-fill");
+  });
+});
