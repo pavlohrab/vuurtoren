@@ -155,15 +155,14 @@ describe("empty states", () => {
     expect(screen.queryByText("Your weeks show here after your first lesson.")).toBeNull();
   });
 
-  it("Practice links to Progress with its origin; the More sheet does too", async () => {
+  it("Practice links to Progress with its origin; the More sheet does not", async () => {
     layout("phone");
     const user = setup("/practice");
     const link = await screen.findByRole("link", { name: /^Progress/ });
     expect(link.getAttribute("href")).toContain("from=practice");
     await user.click(await screen.findByRole("button", { name: "More" }));
     const sheet = await screen.findByRole("dialog", { name: "More" });
-    const item = within(sheet).getByRole("link", { name: "Progress" });
-    expect(item.getAttribute("href")).toContain("from=more");
+    expect(within(sheet).queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
   it("Progress on day one: the numbers and one line, no charts", async () => {

@@ -899,29 +899,12 @@ export function FeedbackNavItem() {
   );
 }
 
-/** The phone's More sheet: Feedback, with a dot for a new answer. */
-export function FeedbackMoreItem({ onSelect }: { onSelect: () => void }) {
-  const { open, on, unread } = useFeedback();
-  if (!on) return null;
-  return (
-    <li>
-      <RowLink
-        icon={<MessageSquareWarning size={18} />}
-        label="Feedback"
-        end={unread ? <span className="fb-pip" aria-label="New answer" /> : null}
-        onOpen={() => {
-          onSelect();
-          open();
-        }}
-      />
-    </li>
-  );
-}
-
-/** A dot on the phone's More button when Pavlo answered. */
+/** A dot on the phone's More button when Pavlo answered; its name has the number. */
 export function FeedbackDot() {
   const { on, unread } = useFeedback();
-  return on && unread ? <span className="fb-pip fb-pip--more" aria-label="New answer" /> : null;
+  return on && unread ? (
+    <span className="fb-pip fb-pip--more" role="img" aria-label={`${unread} new`} />
+  ) : null;
 }
 
 /** "Tell Pavlo" under an error message: the sheet opens with the error in it. */

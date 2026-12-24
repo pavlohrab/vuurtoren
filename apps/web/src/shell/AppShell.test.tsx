@@ -1,8 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { configure, render, screen, waitFor } from "@testing-library/react";
+import { configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { memo } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { SUPPORT_URL } from "../support.js";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 import { layout } from "./testLayout.js";
@@ -54,20 +55,30 @@ describe("AppShell: the word panel", () => {
   });
 });
 
-describe("AppShell: the More sheet theme item", () => {
+describe("AppShell: the sidebar's theme and Support", () => {
   it("names its state and steps device, light, dark", async () => {
     localStorage.removeItem("vuurtoren-theme");
-    layout("phone");
+    layout("desktop");
     const history = createMemoryHistory({ initialEntries: ["/settings"] });
     render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
-    await userEvent.click(await screen.findByRole("button", { name: "More" }));
-    const item = (name: string) => screen.getByRole("button", { name });
-    await userEvent.click(item("Theme: device"));
+    const item = (name: string) => screen.getByRole("button", { name: `${name}. Switch theme` });
+    await screen.findByRole("navigation", { name: "Main" });
+    await userEvent.click(item("Theme: system"));
     await userEvent.click(item("Theme: light"));
     expect(item("Theme: dark")).toBeInTheDocument();
     await userEvent.click(item("Theme: dark"));
-    expect(item("Theme: device")).toBeInTheDocument();
+    expect(item("Theme: system")).toBeInTheDocument();
     localStorage.removeItem("vuurtoren-theme");
+  });
+
+  it("Support Vuurtoren opens the website", async () => {
+    layout("desktop");
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    const link = within(nav).getByRole("link", { name: "Support" });
+    expect(link).toHaveAttribute("href", SUPPORT_URL);
+    expect(link).toHaveAttribute("target", "_blank");
   });
 });
 

@@ -1196,9 +1196,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .more .beta-tag {
   margin-left: 4px;
 }
-.more .fb-pip {
-  display: block;
-}
 /* What the top bar holds on other pages: the sync line, in words, and Limited features. */
 .more .topbar-sync {
   padding: 12px 0 0;
