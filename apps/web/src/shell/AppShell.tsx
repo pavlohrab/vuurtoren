@@ -545,7 +545,7 @@ export function AppShell() {
                       size="sm"
                       icon
                       className="topbar-sidebar-toggle"
-                      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                      aria-label={sidebarCollapsed ? "Expand the sidebar" : "Collapse the sidebar"}
                       onClick={toggleSidebar}
                     >
                       <PanelLeft size={16} />

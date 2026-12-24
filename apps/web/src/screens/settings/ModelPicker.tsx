@@ -108,9 +108,9 @@ export function ModelPicker({ provider, baseUrl, value, onChange, keyDraft }: Mo
       ) : null}
       <span className="k-hint">
         {models.isLoading
-          ? "Loading your provider's models…"
+          ? "Loading your AI provider's models…"
           : models.data?.live
-            ? `${options.length} models from your provider. You can also type a model that isn't listed.`
+            ? `${options.length} models from your AI provider. You can also type a model that isn't listed.`
             : "Pick a suggested model, or type the name of another one."}
       </span>
     </div>

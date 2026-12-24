@@ -36,7 +36,7 @@ export function SidebarButton() {
       size="sm"
       icon
       className="rbar-sidebar"
-      aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      aria-label={sidebarCollapsed ? "Expand the sidebar" : "Collapse the sidebar"}
       onClick={toggleSidebar}
     >
       <PanelLeft size={16} aria-hidden />

@@ -140,7 +140,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
             </UpLink>
           ) : fromPractice ? (
             <UpLink to={fromPractice.to} search={fromPractice.search as never}>
-              <ArrowLeft size={16} aria-hidden /> Back to practice
+              <ArrowLeft size={16} aria-hidden /> Back to Practice
             </UpLink>
           ) : (
             <UpLink to="/grammar">

@@ -106,7 +106,7 @@ describe("the reader's own bar", () => {
   it("has the sidebar button first, then everything in the order on the screen", async () => {
     await open();
     expect(namesIn(document.querySelector(".rbar")!)).toEqual([
-      "Collapse sidebar",
+      "Collapse the sidebar",
       // One for a computer, and one beside the mode for a phone: the stylesheet shows one.
       "Contents",
       "Back to Library",
@@ -127,9 +127,9 @@ describe("the reader's own bar", () => {
   it("collapses the sidebar and expands it", async () => {
     await open();
     const bar = within(document.querySelector<HTMLElement>(".rbar")!);
-    fireEvent.click(bar.getByRole("button", { name: "Collapse sidebar" }));
+    fireEvent.click(bar.getByRole("button", { name: "Collapse the sidebar" }));
     expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "collapsed");
-    fireEvent.click(bar.getByRole("button", { name: "Expand sidebar" }));
+    fireEvent.click(bar.getByRole("button", { name: "Expand the sidebar" }));
     expect(document.querySelector(".shell")).toHaveAttribute("data-sidebar", "expanded");
   });
 
@@ -168,7 +168,7 @@ describe("the reader's own bar", () => {
     expect(document.querySelector(".topbar")).toBeNull();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(namesIn(document.querySelector(".rbar")!)).toEqual([
-      "Collapse sidebar",
+      "Collapse the sidebar",
       "Library",
       "Een dag in Utrecht",
     ]);

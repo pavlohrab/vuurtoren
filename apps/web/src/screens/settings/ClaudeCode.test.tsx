@@ -98,7 +98,7 @@ describe("ModelPicker", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["gpt-5-miniRecommended", "gpt-5", "o4-mini"]);
-    expect(await screen.findByText(/3 models from your provider/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 models from your AI provider/)).toBeInTheDocument();
     await user.type(box, "o4");
     expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
     await user.keyboard("{Enter}");
