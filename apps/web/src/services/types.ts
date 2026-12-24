@@ -83,6 +83,8 @@ export interface TextWordItem {
   sentence: string;
   /** [start, end) character range of the word inside `sentence`. */
   sentenceHighlight: [number, number];
+  /** The same for the other part of a separable verb ("mee" in "Ze neemt een boek mee"). */
+  sentenceParticle?: [number, number];
   tokenIndex: number;
   /** Why it stands out: highlighted to learn, looked up while reading, or only translated. */
   source: "introduce" | "lookup" | "gloss";

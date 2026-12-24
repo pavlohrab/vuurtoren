@@ -9,7 +9,7 @@ import {
   MessagesSquare,
   MoreHorizontal,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AddToAnki,
   AnkiStatusChip,
@@ -33,9 +33,9 @@ import {
   type RowResult,
   LEARN_NEXT_HINT,
   type WordAction,
+  actionFor,
   actionOptions,
   applyActions,
-  defaultAction,
   summarize,
 } from "./textWordsActions.js";
 
@@ -72,6 +72,16 @@ function writeSaved(key: string, value: unknown): void {
   }
 }
 
+/** Keep the choices of the words that were not applied yet. */
+function keepChoices(
+  textId: string,
+  choices: ReadonlyMap<string, WordAction>,
+  results: ReadonlyMap<string, RowResult>,
+): void {
+  const open = [...choices].filter(([key]) => results.get(key)?.ok !== true);
+  writeSaved(`${CHOICES}${textId}`, open.length ? open : null);
+}
+
 /** Route component: reads the text id from the URL. */
 export function TextWordsRoute() {
   const { textId } = useParams({ from: "/read/$textId/words" });
@@ -96,10 +106,8 @@ export function TextWords({ textId }: { textId: string }) {
       new Map<string, WordAction>(),
     ),
   );
-  useEffect(() => {
-    writeSaved(`${CHOICES}${textId}`, choices.size ? [...choices] : null);
-  }, [choices, textId]);
   const [results, setResults] = useState<ReadonlyMap<string, RowResult>>(new Map());
+  useEffect(() => keepChoices(textId, choices, results), [choices, results, textId]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -168,14 +176,13 @@ export function TextWords({ textId }: { textId: string }) {
   });
 
   const deckChoice = useDeckChoice(text?.sourceKind === "ai" ? "ai" : "reading");
-  const actionOf = (w: TextWordItem): WordAction =>
-    choices.get(w.key) ?? defaultAction(w.entry.anki.status, w.source);
+  const actionOf = (w: TextWordItem): WordAction => actionFor(w, choices.get(w.key));
   const isDone = (w: TextWordItem) => results.get(w.key)?.ok === true;
 
   const jobs: Job[] = useMemo(
     () =>
       (words.data ?? []).flatMap((item) => {
-        const action = choices.get(item.key) ?? defaultAction(item.entry.anki.status, item.source);
+        const action = actionFor(item, choices.get(item.key));
         const locked =
           results.get(item.key)?.ok === true || item.entry.anki.status === "unavailable";
         return action === "skip" || locked ? [] : [{ item, action }];
@@ -205,8 +212,8 @@ export function TextWords({ textId }: { textId: string }) {
         },
       });
       setSummary(summarize(batch.values()));
-      // Applied: nothing left to keep for later.
-      writeSaved(`${CHOICES}${textId}`, null);
+      // Also when the page was left meanwhile, and its effects run no more.
+      keepChoices(textId, choices, new Map([...results, ...batch]));
     } finally {
       setRunning(false);
       setProgress(null);
@@ -402,8 +409,10 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
   const { anki } = item.entry;
   const unavailable = anki.status === "unavailable";
   const state = STATE[anki.status];
-  const [from, to] = item.sentenceHighlight;
   const s = item.sentence;
+  // The word's own place, and the other part of a separable verb, in the order of the sentence.
+  const marks = [item.sentenceHighlight, ...(item.sentenceParticle ? [item.sentenceParticle] : [])];
+  marks.sort((a, b) => a[0] - b[0]);
   const withArticle = item.article && item.pos === "NOUN";
   return (
     <li className="tw-row" data-key={item.key}>
@@ -417,9 +426,13 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
       </div>
       <p className="tw-meaning">{item.glosses[0] ?? "No meaning yet"}</p>
       <p className="tw-sentence" lang="nl" dir="auto">
-        {s.slice(0, from)}
-        <mark>{s.slice(from, to)}</mark>
-        {s.slice(to)}
+        {marks.map(([from, to], n) => (
+          <Fragment key={from}>
+            {s.slice(marks[n - 1]?.[1] ?? 0, from)}
+            <mark>{s.slice(from, to)}</mark>
+          </Fragment>
+        ))}
+        {s.slice(marks.at(-1)![1])}
       </p>
       {item.entry.sentenceTranslation ? (
         <p className="tw-translation" lang="en">

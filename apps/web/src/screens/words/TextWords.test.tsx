@@ -112,6 +112,12 @@ describe("TextWords page", () => {
     const reis = screen.getByText("reis", { selector: ".tw-word" });
     expect(reis.textContent).toBe("de reis");
     expect(screen.getByText("reis", { selector: "mark" })).toBeVisible();
+    // a separable verb: both its parts
+    const taken = screen.getByText("meenemen", { selector: ".tw-word" }).closest("li")!;
+    expect([...taken.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["neemt", "mee"]);
+    expect(taken.querySelector(".tw-sentence")).toHaveTextContent(
+      "Ze neemt een boek mee, want de reis duurt lang.",
+    );
     // known, learning and nonwords are not listed; the count is on the button
     expect(screen.queryByText("zus")).toBeNull();
     expect(screen.queryByText("trein", { selector: ".tw-word" })).toBeNull();
@@ -199,6 +205,54 @@ describe("TextWords page", () => {
     await history.push(URL);
     await screen.findByText("vertrekken");
     expect(row("vertrekken")).toHaveTextContent("Skip");
+    sessionStorage.clear();
+  });
+
+  it("a choice made before is not done again once the word was added elsewhere", async () => {
+    sessionStorage.setItem(
+      "vuurtoren.textWords.choices.t-utrecht",
+      JSON.stringify([["meenemen", "add"]]),
+    );
+    const added: string[] = [];
+    setup(URL, (s) => ({
+      ...s,
+      addToAnki: async (e, opts) => {
+        added.push(e.key);
+        return s.addToAnki(e, opts);
+      },
+    }));
+    await screen.findByText("vertrekken");
+    expect(row("meenemen")).toHaveTextContent("Learn next in Anki");
+    await userEvent.click(screen.getByRole("button", { name: "Apply 3 actions" }));
+    await screen.findByText(/1 added to/);
+    expect(added).toEqual(["vertrekken"]);
+    sessionStorage.clear();
+  });
+
+  it("after Apply the choice of a failed word is kept, and of an applied one not", async () => {
+    sessionStorage.clear();
+    const { history } = setup(URL, (s) => ({
+      ...s,
+      markKnown: async (e, opts) => {
+        if (e.key === "vertrekken") throw new Error("Deck is locked");
+        return s.markKnown(e, opts);
+      },
+    }));
+    await screen.findByText("vertrekken");
+    for (const lemma of ["vertrekken", "gracht"]) {
+      await userEvent.click(row(lemma));
+      await userEvent.click(await screen.findByRole("option", { name: "I know it" }));
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Apply 4 actions" }));
+    await screen.findByText(/1 word could not be updated/);
+    expect(sessionStorage.getItem("vuurtoren.textWords.choices.t-utrecht")).toBe(
+      JSON.stringify([["vertrekken", "known"]]),
+    );
+    await history.push("/practice");
+    await screen.findByRole("heading", { level: 1, name: /Practice|Lesson/ });
+    await history.push(URL);
+    await screen.findByText("vertrekken");
+    expect(row("vertrekken")).toHaveTextContent("I know it");
     sessionStorage.clear();
   });
 

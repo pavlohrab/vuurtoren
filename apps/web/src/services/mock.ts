@@ -24,7 +24,7 @@ import type {
 } from "@app/db";
 import { groupActivity, knownByWeek, localDate } from "./activity.js";
 import { suggestionEntry } from "./suggestions.js";
-import { pickTextWords } from "./textWordSet.js";
+import { particlePlace, pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
 import { applySampleMorph } from "./mockMorph.js";
 import { createMockAI } from "./mockAI.js";
@@ -1260,6 +1260,7 @@ export function createMockServices(
             glosses: entry.glosses,
             sentence: entry.sentence,
             sentenceHighlight: entry.sentenceHighlight,
+            ...particlePlace(tokens, tokenIndex, entry.sentenceHighlight),
             tokenIndex: entry.tokenIndex,
             source,
             entry,

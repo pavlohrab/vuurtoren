@@ -14,6 +14,22 @@ export interface PickedTextWord {
 }
 
 /**
+ * Where the detached particle of the verb at `tokenIndex` stands in its sentence. `highlight` is
+ * the verb's own place there.
+ */
+export function particlePlace(
+  tokens: readonly AnalyzedToken[],
+  tokenIndex: number,
+  highlight: readonly [number, number],
+): { sentenceParticle?: [number, number] } {
+  const particle = tokens.find((t) => t.particle_of === tokenIndex);
+  const verb = tokens[tokenIndex];
+  if (!particle || !verb || particle.sent !== verb.sent) return {};
+  const from = verb.start - highlight[0];
+  return { sentenceParticle: [particle.start - from, particle.end - from] };
+}
+
+/**
  * Pick the text's new words. `source` says why a word stands out: highlighted to learn on a
  * page ("introduce"), else looked up while reading ("lookup"), else only translated ("gloss").
  */

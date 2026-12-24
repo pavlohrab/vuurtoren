@@ -61,7 +61,7 @@ import { suggestionEntry } from "./suggestions.js";
 import { sentenceSpans } from "../sentence.js";
 import { newsRefOf } from "./news.js";
 import { storySlugOf } from "./stories.js";
-import { pickTextWords } from "./textWordSet.js";
+import { particlePlace, pickTextWords } from "./textWordSet.js";
 import type {
   AppServices,
   InspectorEntry,
@@ -912,6 +912,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
           glosses: entry.glosses,
           sentence: entry.sentence,
           sentenceHighlight: entry.sentenceHighlight,
+          ...particlePlace(v.tokens, c.tokenIndex, entry.sentenceHighlight),
           tokenIndex: entry.tokenIndex,
           source: c.source,
           entry,

@@ -70,6 +70,20 @@ export function actionOptions(
   }));
 }
 
+/**
+ * What a row does: the learner's choice while the word's state still offers it (a word added
+ * elsewhere since is not added again), else the state's own action.
+ */
+export function actionFor(
+  { entry, source }: TextWordItem,
+  choice: WordAction | undefined,
+): WordAction {
+  const { status } = entry.anki;
+  return choice && actionOptions(status, source).some((o) => o.value === choice)
+    ? choice
+    : defaultAction(status, source);
+}
+
 export interface Job {
   item: TextWordItem;
   action: Exclude<WordAction, "skip">;

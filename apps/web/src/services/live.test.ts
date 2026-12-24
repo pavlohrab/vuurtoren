@@ -463,6 +463,35 @@ describe("live textWords", () => {
     expect(backend.glossRequests[0]).toEqual(["gracht", "schuur", "brug", "tuin", "zijn"]);
   });
 
+  it("gives the place of a separable verb's other part", async () => {
+    const { repo, services } = await setup(fakeBackend({}));
+    repoToClose = repo;
+    const content = "Ik zie het huis. Ik geef het op.";
+    await repo.append({
+      type: "TextImported",
+      textId: "g",
+      title: "Opgeven",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    const tokens = tokenize(content);
+    const verb = tokens.find((t) => t.text === "geef")!;
+    Object.assign(verb, { lemma: "opgeven", pos: "VERB" });
+    Object.assign(tokens.find((t) => t.text === "op")!, { pos: "ADP", particle_of: verb.i });
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "g",
+      contentHash: contentHash(content),
+      tokens,
+    });
+    const rows = await services.textWords("g");
+    const row = rows.find((r) => r.key === "opgeven")!;
+    expect(row.sentence.slice(...row.sentenceHighlight)).toBe("geef");
+    expect(row.sentence.slice(...row.sentenceParticle!)).toBe("op");
+    for (const r of rows) if (r !== row) expect(r.sentenceParticle).toBeUndefined();
+  });
+
   it("lists the text's new words once; looked-up ones are marked, studied ones left out", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services, textId } = await setup(backend, KNOWN, ANKI_WORDS);
