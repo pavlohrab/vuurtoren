@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouteView } from "../../services/types.js";
-import { levelUsedUp } from "./NextLevel.js";
+import { goesOnFrom } from "../../shell/routeGoals.js";
 import { demo, renderApp } from "./testKit.js";
 
 afterEach(() => localStorage.clear());
@@ -12,6 +12,14 @@ const usedUp = async (): Promise<RouteView> => ({
   ...(await demo({ day: "normal" }).route()),
   listUsedUp: true,
 });
+/** The goals of A2 are done, and words of its list are left. */
+const done = async (): Promise<RouteView> => {
+  const view = await demo({ day: "normal" }).route();
+  const stops = view.state.stops.map((s) =>
+    s.stop === "A2" ? { ...s, reachedAt: 1, goals: { ...s.goals, done: true } } : s,
+  );
+  return { ...view, state: { ...view.state, stops }, current: stops[1]!.goals };
+};
 const link = () => screen.findByRole("button", { name: "Go on to B1" });
 const ask = () => screen.findByRole("alertdialog", { name: "Go on to B1?" });
 const yes = async () => within(await ask()).getByRole("button", { name: "Go on to B1" });
@@ -19,8 +27,8 @@ const yes = async () => within(await ask()).getByRole("button", { name: "Go on t
 describe("the way to the next level", () => {
   it("is the place when its list is used up, else nothing", async () => {
     const view = await usedUp();
-    expect(levelUsedUp(view)).toBe("A2");
-    expect(levelUsedUp({ ...view, listUsedUp: false })).toBeNull();
+    expect(goesOnFrom(view)).toBe("A2");
+    expect(goesOnFrom({ ...view, listUsedUp: false })).toBeNull();
   });
 
   it.each(["normal", "done", "none"] as const)(
@@ -78,6 +86,23 @@ describe("the way to the next level", () => {
     expect(await within(await ask()).findByRole("alert")).toHaveTextContent(
       "No room left on this phone",
     );
+  });
+
+  it("is offered when the goals are done with new words left, without the line about them", async () => {
+    const view = await done();
+    const moveOn = vi.fn(async () => {});
+    renderApp("/", { ...demo({ day: "normal" }), route: async () => view, moveOn });
+    await userEvent.click(await link());
+    expect(screen.queryByText(/You have started every/)).toBeNull();
+    await userEvent.click(await yes());
+    expect(moveOn).toHaveBeenCalledExactlyOnceWith("A2");
+  });
+
+  it("has nowhere to go from B2", async () => {
+    const view = await done();
+    expect(goesOnFrom(view)).toBe("A2");
+    const stops = view.state.stops.map((s) => ({ ...s, reachedAt: 1 }));
+    expect(goesOnFrom({ ...view, state: { ...view.state, place: "B2", stops } })).toBeNull();
   });
 
   it("stands after the Anki line without the line about words", async () => {

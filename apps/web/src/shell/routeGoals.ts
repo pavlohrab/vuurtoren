@@ -1,5 +1,5 @@
 /** The route's stops and goals as Today and Progress draw them. */
-import { type RouteState, STOPS, type StopGoals } from "@app/core";
+import { type RouteState, STOPS, type StopGoals, type StopLevel } from "@app/core";
 import type { StopLook } from "@app/ui";
 import type { RouteView } from "../services/types.js";
 
@@ -43,3 +43,12 @@ export function atOf({ state, current }: RouteView): number {
 /** The route is at its end: B2 is reached. */
 export const routeReached = (state: RouteState): boolean =>
   state.place === "B2" && state.stops.at(-1)!.reachedAt !== null;
+
+/**
+ * The place when the way on to the next level is offered there, else null: its word list is used
+ * up, or its goals are done, now or when it was reached.
+ */
+export function goesOnFrom({ state, listUsedUp }: RouteView): StopLevel | null {
+  const { stop, reachedAt, goals } = state.stops[STOPS.indexOf(state.place)]!;
+  return stop !== STOPS.at(-1) && (listUsedUp || goals.done || reachedAt !== null) ? stop : null;
+}

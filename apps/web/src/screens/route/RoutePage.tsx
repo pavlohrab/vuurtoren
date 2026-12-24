@@ -7,7 +7,7 @@ import "@app/ui/coast-map.css";
 import { useFeel } from "../../practice/feel.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
-import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
+import { atOf, goalsOf, goesOnFrom, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useRoute } from "../today/useRoute.js";
 import { GoOn } from "./GoOn.js";
@@ -62,7 +62,7 @@ function Stops({ route }: { route: RouteView }) {
             line={line}
             here={here && !reached}
             action={
-              next && (asking === stop || (here && !reached && (done || route.listUsedUp))) ? (
+              next && (asking === stop || goesOnFrom(route) === stop) ? (
                 <GoOn
                   from={stop}
                   to={next}
