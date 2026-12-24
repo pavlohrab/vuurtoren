@@ -992,3 +992,18 @@ describe("the shared parts are even", () => {
     );
   });
 });
+
+describe("the word card's sheet moves on layers of its own", () => {
+  const HELD = ".k-sheet:is([data-held], [data-moving])";
+  const layer = (file: string, selector: string) =>
+    cssRules(read(file)).find((r) => r.selector.replace(/\s+/g, " ").trim() === selector)?.body;
+  it("the sheet, and the parts that keep their own place in it", () => {
+    expect(layer("src/sheet.css", HELD)).toMatch(/will-change: transform/);
+    expect(layer("src/wordCard.css", `${HELD} :is(.k-wc-in, .k-wc-foot)`)).toMatch(
+      /will-change: transform/,
+    );
+    expect(layer("src/wordCard.css", `${HELD} :is(.k-wc-tabs, button.k-card-details)`)).toMatch(
+      /will-change: opacity/,
+    );
+  });
+});
