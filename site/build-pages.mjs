@@ -48,7 +48,7 @@ export function head(page) {
 ${PRELOAD.map((f) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${to}fonts/${f}.woff2">`).join("")}
 <link rel="stylesheet" href="${to}site.css">
 ${["site.js", ...(page.scripts ?? [])].map((f) => `<script defer src="${to}${f}"></script>`).join("")}
-<noscript><style>[data-theme-btn]{display:none!important}</style></noscript>`;
+<noscript><style>[data-theme-btn],.v-ttabs{display:none!important}.v-tbl .off{display:table-cell!important}.v-tblw{position:relative}</style></noscript>`;
 }
 
 // The covers and the paper are pictures of the style sheet, so that a page in any folder finds them.

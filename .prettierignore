@@ -22,6 +22,9 @@ site/docs/
 site/site.css
 site/index.html
 site/how.html
+site/phone.html
+site/desktop.html
+site/about.html
 # the pictures of the app on the site, frozen as they were on 24 December 2026
 site/src/app/
 packages/core/src/nl/frames.fixture.json
