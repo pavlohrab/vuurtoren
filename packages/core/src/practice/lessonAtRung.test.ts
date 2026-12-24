@@ -1,0 +1,117 @@
+/** A lesson of named words that is asked at one rung, and the lessons that are not. */
+import { describe, expect, it } from "vitest";
+import { STEP_OF, stageOf } from "./choose.js";
+import type { EloAnswer } from "./elo.js";
+import { type LessonInput, UNGRADED, buildLesson } from "./lesson.js";
+import { createRng } from "./rng.js";
+import type { WordSignals } from "./select.js";
+import { itemState, nounPool, sentence, word } from "./testutil.js";
+import type { ExerciseKind } from "./types.js";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NOW = new Date(2026, 5, 18, 12).getTime();
+const NAMES = ["kat", "hond", "fiets", "tafel"];
+
+const sig = (key: string, over: Partial<WordSignals> = {}): WordSignals => ({
+  key,
+  state: "learning",
+  pKnown: 0.5,
+  hasCard: false,
+  taps: 0,
+  recentTaps: 0,
+  netClozes: 0,
+  reviewedToday: false,
+  practiceSafe: false,
+  onPage: false,
+  onNextPages: false,
+  zipf: 5,
+  dismissed: false,
+  ...over,
+});
+const right = (key: string, kind: ExerciseKind, days: number): EloAnswer => ({
+  key,
+  kind,
+  result: 1,
+  at: NOW - days * DAY,
+});
+/** Right at Understand on two days. */
+const understood = NAMES.flatMap((k) => [
+  right(k, "meaning-choice", 9),
+  right(k, "word-choice", 7),
+]);
+const learning = NAMES.map((k) =>
+  word(k, {
+    state: "learning",
+    pKnown: 0.5,
+    article: "de",
+    sentences: [
+      sentence(`De ${k} staat bij de deur.`, k, { translation: `The ${k} is by the door.` }),
+    ],
+  }),
+);
+const base: LessonInput = {
+  words: [...learning, ...nounPool()],
+  signals: NAMES.map((k) => sig(k)),
+  states: [],
+  answers: understood,
+  now: NOW,
+  startDay: NOW - 30 * DAY,
+};
+const only = new Set(NAMES);
+const graded = (input: LessonInput, seed = 1) =>
+  buildLesson(input, createRng(seed)).filter((e) => !UNGRADED.has(e.kind));
+/** What three lessons ask: the same words and kinds whatever the seed. */
+const asked = (input: LessonInput) => {
+  const [first, ...others] = [1, 2, 3].map((seed) =>
+    graded(input, seed).map((e) => `${e.key} ${e.kind}`),
+  );
+  for (const other of others) expect(other).toEqual(first);
+  return first!.join(", ");
+};
+const due = [
+  itemState("kat", "recognition", { due: NOW - HOUR }),
+  itemState("hond", "recall", { due: NOW - 2 * HOUR }),
+];
+
+// Written down from the lessons before a rung could be asked for.
+describe("a lesson that names no rung asks what it asked before", () => {
+  const { startDay: _, ...noPlan } = base;
+  const built = [...understood, ...NAMES.map((k) => right(k, "scramble", 3))];
+  const gaps = "fiets cloze-choice, hond cloze-choice, kat cloze-choice, tafel cloze-choice";
+  it.each<[string, LessonInput, string]>([
+    ["named", { ...base, only }, gaps],
+    ["named, on a day without a plan", { ...noPlan, only }, gaps],
+    [
+      "named, with due items",
+      { ...base, only, states: due },
+      "kat cloze-choice, hond cloze-choice, fiets cloze-choice, tafel cloze-choice",
+    ],
+    [
+      "named, with cards",
+      { ...base, only, signals: NAMES.map((k) => sig(k, { hasCard: true })) },
+      gaps,
+    ],
+    ["named, built before", { ...base, only, answers: built }, gaps],
+    [
+      "named, with a check",
+      { ...base, only, knownChecks: new Set(["fiets"]) },
+      "fiets word-choice, hond cloze-choice, kat cloze-choice, tafel cloze-choice",
+    ],
+    [
+      "named, a skill off",
+      { ...base, only, avoid: new Set(["recognition"] as const) },
+      "fiets gender, hond gender, kat gender, tafel gender",
+    ],
+    ["due only", { ...base, states: due, dueOnly: true }, "kat cloze-choice"],
+    ["any words", base, gaps],
+    ["the plan", { ...base, only, scheduled: due }, "kat scramble, hond scramble"],
+    [
+      "the plan, at Build",
+      { ...base, only, answers: [], scheduled: due, startAtBuild: only },
+      "kat scramble, hond scramble",
+    ],
+  ])("%s", (_name, input, before) => {
+    expect(asked(input)).toBe(before);
+  });
+});
