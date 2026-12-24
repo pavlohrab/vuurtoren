@@ -415,7 +415,8 @@
 .cards-table tbody th {
   font-weight: 500;
   max-width: 260px;
-  overflow-wrap: anywhere;
+  /* A word of a name stays whole; with large text the table scrolls sideways before that. */
+  overflow-wrap: break-word;
 }
 /* Target recall wraps with large text, so nothing of it is cut. */
 .cards-table .k-select-trigger {
