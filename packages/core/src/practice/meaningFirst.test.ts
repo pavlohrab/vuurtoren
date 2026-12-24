@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { meaningAmongAll } from "./generate.js";
 import { buildLesson, type LessonInput } from "./lesson.js";
 import { createRng } from "./rng.js";
 import { nounPool, word } from "./testutil.js";
@@ -65,5 +66,22 @@ describe("the meaning before a typed exercise", () => {
   it("a word without English has no meaning to choose", () => {
     const made = kinds({ meaningFirst: true, words: [{ ...en, glosses: [] }, ...nounPool()] });
     expect([...made]).toEqual(["dictation"]);
+  });
+});
+
+describe("wrong choices of another sort", () => {
+  const slecht = word("slecht", { pos: "ADJ", glosses: ["bad"] });
+  const choices = (w: Parameters<typeof meaningAmongAll>[0], pool: (typeof slecht)[]) =>
+    [1, 2, 3, 4, 5].map((seed) => meaningAmongAll(w, pool, createRng(seed))!.choices!);
+
+  it("are not right by a second meaning of either word", () => {
+    const erg = word("erg", { pos: "ADV", glosses: ["very"], alsoMeans: ["bad, awful"] });
+    for (const made of choices(erg, [slecht, ...nounPool(3)])) expect(made).not.toContain("bad");
+    for (const made of choices(slecht, [erg, ...nounPool(3)])) expect(made).not.toContain("very");
+  });
+
+  it("leave a place for a word of the same sort, however rare it is", () => {
+    const own = word("goed", { pos: "ADJ", glosses: ["good"], zipf: 1, state: "unknown" });
+    for (const made of choices(slecht, [...nounPool(), own])) expect(made).toContain("good");
   });
 });

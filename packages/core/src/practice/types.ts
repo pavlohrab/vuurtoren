@@ -156,6 +156,8 @@ export interface WordData {
   sentences: ExampleSentence[];
   /** Other Dutch words that the first English meaning is right for too (`sameAnswers`). */
   sameAnswers?: readonly SameWord[];
+  /** Meanings the starter list has for it, for wrong choices of another sort: `glosses` can lack them. */
+  alsoMeans?: readonly string[];
 }
 
 /** Another word with the same English, a noun with its article. */

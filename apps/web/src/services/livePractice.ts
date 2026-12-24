@@ -1989,7 +1989,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
         ...(await moreChoices(lang, limit, focus, words, along, infos, model, now, texts)),
       );
     }
-    await markSameAnswers(words, infos);
+    await markFromList(words, infos);
     const input = { words, signals, states, answers, now, speaking, writing, beginner, ...rules };
     if (ahead) Object.assign(ahead, { words: own, input });
     else lastLesson = input;
@@ -2066,18 +2066,21 @@ export function createLivePractice(deps: LivePracticeDeps) {
     return known < BEGINNER_KNOWN;
   }
 
-  /** The starter words and the learner's own that a word's first meaning is right for too. */
-  async function markSameAnswers(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
+  /**
+   * The starter words and the learner's own that a word's first meaning is right for too, and what
+   * the starter list says that it means.
+   */
+  async function markFromList(words: WordData[], infos: readonly WordInfo[]): Promise<void> {
     const starters = ((await deps.starter?.words()) ?? []).map((w) => ({
       word: w.article && !w.article.includes("/") ? `${w.article} ${w.word}` : w.word,
       ...(UPOS[w.pos] ? { pos: UPOS[w.pos] } : {}),
       glosses: [w.gloss, ...(w.second ? [w.second.gloss] : [])],
     }));
-    const sorts = new Map(
-      starters.map((s) => [normalizeKey(s.word.replace(/^(de|het) /, "")), s.pos]),
-    );
+    const nameIn = (word: string) => normalizeKey(word.replace(/^(de|het) /, ""));
+    const sorts = new Map(starters.map((s) => [nameIn(s.word), s.pos]));
     const sortIn = (lemma: string, known?: string) =>
       known && known !== "X" ? known : sorts.get(normalizeKey(lemma));
+    const meansIn = new Map(starters.map((s) => [nameIn(s.word), s.glosses]));
     const own = infos.flatMap((w) => {
       if (!w.gloss) return [];
       const { lemma } = splitMeaningKey(w.key);
@@ -2096,7 +2099,13 @@ export function createLivePractice(deps: LivePracticeDeps) {
       const same = w.glosses[0]
         ? others({ word: w.lemma, pos: sortIn(w.lemma, w.pos) }, w.glosses[0])
         : [];
-      if (same.length > 0) words[i] = { ...w, sameAnswers: same };
+      const alsoMeans = meansIn.get(normalizeKey(w.lemma));
+      if (same.length > 0 || alsoMeans)
+        words[i] = {
+          ...w,
+          ...(same.length > 0 ? { sameAnswers: same } : {}),
+          ...(alsoMeans ? { alsoMeans } : {}),
+        };
     });
   }
 
@@ -2608,7 +2617,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       markVariety(deps.storage, lang, built.words);
       markSentences(built.words, model, practised);
       if (kinds.some((k) => k === "write" || k === "cloze-typed"))
-        await markSameAnswers(built.words, order);
+        await markFromList(built.words, order);
       words.push(...built.words);
       for (let i = 0; i < built.words.length && exercises.length < size; i += TRANSLATE_WORDS) {
         const next = built.words.slice(i, i + TRANSLATE_WORDS);

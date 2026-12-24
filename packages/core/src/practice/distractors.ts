@@ -120,7 +120,8 @@ export function distractors(
 
 /**
  * The wrong options of `distractors`, each with the word it is from. `anySort`: words of another
- * part of speech too.
+ * part of speech too, after all those of its own. Then no word that shares a meaning of
+ * `alsoMeans` is taken.
  */
 export function wrongChoices(
   word: WordData,
@@ -134,6 +135,7 @@ export function wrongChoices(
     typeof by === "function" ? by(w) : by === "gloss" ? firstGloss(w) : w.lemma;
 
   // Eligible candidates with their output string, deduplicated by that string.
+  const meanings = (w: WordData) => (anySort ? [...w.glosses, ...(w.alsoMeans ?? [])] : w.glosses);
   const seen = new Set<string>([lc(output(word) ?? word.lemma), lc(word.lemma)]);
   const eligible: { w: WordData; out: string }[] = [];
   for (const w of shuffle(pool, rng)) {
@@ -141,7 +143,7 @@ export function wrongChoices(
     if (out === undefined || out === "" || w.key === word.key) continue;
     if (!anySort && w.pos !== word.pos) continue;
     if (lc(w.lemma) === lc(word.lemma)) continue;
-    if (sharesMeaning(word.glosses, w.glosses)) continue; // synonym: two correct answers
+    if (sharesMeaning(meanings(word), meanings(w))) continue; // synonym: two correct answers
     if (seen.has(lc(out))) continue;
     seen.add(lc(out));
     eligible.push({ w, out });
@@ -152,7 +154,10 @@ export function wrongChoices(
   const inRange = eligible.filter((c) => inBand(c.w, word, band));
   const familiar = inRange.filter((c) => isFamiliar(c.w));
   const others = inRange.filter((c) => !isFamiliar(c.w));
-  return [...familiar, ...others].slice(0, n);
+  const picked = [...familiar, ...others];
+  if (!anySort) return picked.slice(0, n);
+  const own = eligible.filter((c) => c.w.pos === word.pos);
+  return [...own, ...picked.filter((c) => !own.includes(c))].slice(0, n);
 }
 
 function inBand(candidate: WordData, word: WordData, band: number): boolean {

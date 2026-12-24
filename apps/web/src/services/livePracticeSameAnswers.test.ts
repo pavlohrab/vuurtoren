@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import type { StarterWord } from "@app/anki";
 import { checkAnswer } from "@app/core";
 import { answered, AT_9, bare, cards, closeAll, DAY, todaySetup, usedApp } from "./todayTestKit.js";
 
@@ -93,4 +94,52 @@ it("a blank takes the other word, also in a lesson of one kind", async () => {
     correct: true,
     note: "Also right. The word here was elk.",
   });
+});
+
+// At A1 "erg" is asked for its meaning among words of other sorts; the starter list says that it
+// can be "bad" too. At A2 it is typed.
+const VERY = [
+  { rank: 1, word: "erg", pos: "adverb", gloss: "very", second: { gloss: "bad, awful" } },
+  { rank: 2, word: "slecht", pos: "adjective", gloss: "bad" },
+  { rank: 3, word: "huis", pos: "noun", gloss: "house" },
+  { rank: 4, word: "hond", pos: "noun", gloss: "dog" },
+  { rank: 5, word: "water", pos: "noun", gloss: "water" },
+] as unknown as StarterWord[];
+const POS: Record<string, string> = { erg: "adv", slecht: "adj" };
+
+it.each([
+  ["A1", "meaning-choice"],
+  ["A2", "word typed"],
+] as const)("at %s a word alone of its sort is asked as %s", async (level, kind) => {
+  const kit = await todaySetup({
+    starter: VERY,
+    events: [...usedApp(), ...VERY.map((w, i) => answered(w.word, AT_9 - 3 * DAY + i))],
+    practice: {
+      dictionary: async (lemmas) =>
+        Object.fromEntries(
+          lemmas.map((l) => [
+            l,
+            [
+              {
+                pos: POS[l] ?? "noun",
+                glosses: [VERY.find((w) => w.word === l)?.gloss ?? l],
+                article: null,
+              },
+            ],
+          ]),
+        ),
+      starter: { words: async () => VERY, stop: async () => level },
+    },
+  });
+  const erg = (
+    await kit.services.startPractice({
+      keys: ["erg", "slecht", "huis", "hond", "water"],
+      atRung: 1,
+    })
+  ).find((e) => e.key === "erg" && e.kind !== "pairs" && e.kind !== "meet")!;
+  if (kind === "meaning-choice") {
+    expect(erg.kind).toBe(kind);
+    expect(erg.choices).toContain("very");
+    expect(erg.choices).not.toContain("bad");
+  } else expect(erg.choices).toBeUndefined();
 });
