@@ -71,6 +71,12 @@ export function useWordActions(
   const deckChoice = useDeckChoice(source);
   const deckOpts = deckChoice.chosen ? { deck: deckChoice.chosen } : undefined;
 
+  /** Undo shows in the lists before it is saved. Returns what a failure calls. */
+  const takeBack = async (key: string) => {
+    await forgetOldReads(qc);
+    return tellUndone(qc, key);
+  };
+
   const done = async (act: CardAct, key: string, change?: WordChange) => {
     card.onDone?.(key, act);
     // Only this word's copies, and what still loads: another word's copy is true, and its
@@ -95,7 +101,6 @@ export function useWordActions(
     // A read that began before the save would come back after it as a new copy.
     await Promise.all([qc.cancelQueries({ predicate: old }), forgetOldReads(qc)]);
     if (change) tell(key, change);
-    else if (act === "undo") tellUndone(qc, key);
     // Only the word card's pane keeps its buttons off on an old copy, so elsewhere none is left.
     qc.removeQueries({ type: "inactive", predicate: (q) => old(q) && q.queryKey[1] !== "card" });
     await Promise.all([refresh?.(key, change), qc.invalidateQueries({ predicate: old })]);
@@ -184,22 +189,32 @@ export function useWordActions(
   const undo = useMutation({
     mutationKey: WORD_UNDO,
     mutationFn: (added: { key: string; noteId: number }) => services.removeWord!(added.noteId),
+    onMutate: (added) => takeBack(added.key),
     onSuccess: async (_r, added) => {
       setJustAdded((cur) => (cur?.noteId === added.noteId ? null : cur));
       say(added.key, "Taken out of your words");
       await done("undo", added.key);
     },
-    onError: (e) => toast("Could not undo", errorText(e)),
+    onError: (e, _undo, again) => {
+      toast("Could not undo", errorText(e));
+      again?.();
+      void qc.invalidateQueries({ queryKey: ["words"] });
+    },
   });
   const undoKnown = useMutation({
     mutationKey: WORD_UNDO,
     mutationFn: (k: { key: string; undo: KnownUndo }) => services.undoKnown!(k.undo),
+    onMutate: (k) => takeBack(k.key),
     onSuccess: async (_r, k) => {
       setJustKnown((cur) => (cur?.undo === k.undo ? null : cur));
       say(k.key, "Not marked as known anymore");
       await done("undo", k.key);
     },
-    onError: (e) => toast("Could not undo", errorText(e)),
+    onError: (e, _undo, again) => {
+      toast("Could not undo", errorText(e));
+      again?.();
+      void qc.invalidateQueries({ queryKey: ["words"] });
+    },
   });
   const relearn = useMutation({
     mutationKey: WORD_ACT,

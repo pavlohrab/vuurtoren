@@ -28,6 +28,15 @@ const rowOf = (qc: QueryClient, key: string) =>
     .getQueriesData<WordRow[]>({ queryKey: ROWS })
     .flatMap(([, rows]) => rows?.find((r) => r.key === key) ?? [])[0];
 
+const toldOf = ({ state, hasCard, appLearning, pKnown }: WordRow): Told => ({
+  state,
+  hasCard,
+  appLearning,
+  pKnown,
+});
+const isCredited = (qc: QueryClient, key: string) =>
+  !!qc.getQueryData<Levels>(LEVELS)?.credited.has(key);
+
 function tell(qc: QueryClient, key: string, told: Told, credited: boolean | undefined) {
   qc.setQueriesData<WordRow[]>({ queryKey: ROWS }, (rows) =>
     rows?.some((r) => r.key === key)
@@ -59,10 +68,8 @@ export async function forgetOldReads(qc: QueryClient) {
 export function tellLists(qc: QueryClient, key: string, change: "known" | "learning" | "ignored") {
   const row = rowOf(qc, key);
   if (!row) return;
-  const credited = !!qc.getQueryData<Levels>(LEVELS)?.credited.has(key);
-  const { state, hasCard, appLearning, pKnown } = row;
   const of = before.get(qc) ?? new Map<string, Before>();
-  before.set(qc, of.set(key, { told: { state, hasCard, appLearning, pKnown }, credited }));
+  before.set(qc, of.set(key, { told: toldOf(row), credited: isCredited(qc, key) }));
   tell(
     qc,
     key,
@@ -71,11 +78,15 @@ export function tellLists(qc: QueryClient, key: string, change: "known" | "learn
   );
 }
 
-/** Undo of the last action. */
-export function tellUndone(qc: QueryClient, key: string) {
+/** Undo of the last action. Returns what tells the lists that it failed. */
+export function tellUndone(qc: QueryClient, key: string): (() => void) | undefined {
   const was = before.get(qc)?.get(key);
-  before.get(qc)?.delete(key);
-  if (was) tell(qc, key, was.told, was.credited);
+  const row = rowOf(qc, key);
+  if (!was || !row) return undefined;
+  const now = toldOf(row);
+  const credited = isCredited(qc, key);
+  tell(qc, key, was.told, was.credited);
+  return () => tell(qc, key, now, credited);
 }
 
 /** The state the word turned out to have, for an action that does not name it. */

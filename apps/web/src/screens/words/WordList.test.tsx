@@ -576,6 +576,21 @@ describe("the list of the new page", () => {
     expect(await rowOf(/^gracht .*New$/)).toBeVisible();
   });
 
+  it("I5: Undo shows at once, and when it fails the row says Known again", async () => {
+    const { patch } = await live([...NEW]);
+    let fail = () => {};
+    patch.undoKnown = () => new Promise((_, no) => (fail = () => no(new Error("no"))));
+    const { user } = setup(PAGE, patch);
+    await user.click(await rowOf(/^gracht .*New$/));
+    await press(user, /^I know it$/);
+    expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
+    await press(user, /^Undo$/);
+    expect(await rowOf(/^gracht .*New$/)).toBeVisible();
+    await act(async () => fail());
+    expect(await screen.findByText("Could not undo")).toBeVisible();
+    expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
+  });
+
   it("a reread that fails keeps the list and says so", async () => {
     let down = false;
     const ok = having(many(3));
