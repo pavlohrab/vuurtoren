@@ -16,6 +16,7 @@ import { saveFile } from "../../../saveFile.js";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import { AFFECTED, summaryText } from "./imported.js";
+import { useStopOnLeave } from "../useStopOnLeave.js";
 
 /** A row of "Where your cards live" that opens in place. What runs in it goes on when it closes. */
 export function PartRow({
@@ -78,9 +79,10 @@ export function ExportPackage({ decks }: { decks: string[] }) {
   // Only top-level choices: a deck brings its subdecks.
   const tops = [...new Set(decks.map((d) => d.split("::")[0]!))];
   const [deck, setDeck] = useState("");
+  const stop = useStopOnLeave();
   const [progress, setProgress] = useState<string | null>(null);
   const run = useMutation({
-    mutationFn: () => services.exportPackage(deck ? [deck] : [], setProgress),
+    mutationFn: () => services.exportPackage(deck ? [deck] : [], setProgress, stop()),
     onSettled: () => setProgress(null),
     onSuccess: (r) => saveFile(r.bytes, r.fileName, "application/octet-stream"),
   });

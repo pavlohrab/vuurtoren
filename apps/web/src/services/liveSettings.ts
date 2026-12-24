@@ -254,6 +254,9 @@ function withFallback(
   }) as typeof globalThis.fetch;
 }
 
+/** How long an export waits for one recording. */
+const EXPORT_CLIP_MS = 10_000;
+
 export function createLiveSettings({
   repo,
   platform,
@@ -616,7 +619,7 @@ export function createLiveSettings({
    * Where one export gets its recordings: this device when it has them, else the server. A clip that
    * can't be had is left out, and a server that fails three times in a row is not asked again.
    */
-  const exportClips = async (): Promise<(id: string) => Promise<Blob | null>> => {
+  const exportClips = async (stop?: AbortSignal): Promise<(id: string) => Promise<Blob | null>> => {
     if (serverLanguageServer || (await clipsInstalled?.().catch(() => false)) || (await alone()))
       return clipHere;
     const { voice = DEFAULT_SETTINGS.voice } = await settings();
@@ -625,7 +628,9 @@ export function createLiveSettings({
     return async (id) => {
       if (failed === 3) return null;
       try {
-        const clip = await server.audioClip(voice, id);
+        const limit = AbortSignal.timeout(EXPORT_CLIP_MS);
+        const signal = stop ? AbortSignal.any([limit, stop]) : limit;
+        const clip = await server.audioClip(voice, id, { signal });
         failed = 0;
         return clip;
       } catch {

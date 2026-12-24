@@ -1163,6 +1163,33 @@ describe("the recordings an export takes along", () => {
     expect(d.asked).toHaveLength(3);
   });
 
+  it("are waited for 10 s each, and no longer when the export stops", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    const stop = new AbortController();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetch = ((_: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Promise((_, no) =>
+        init?.signal?.addEventListener("abort", () => no(new Error("stopped"))),
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" ? { nlpUrl: "https://srv.example/nlp" } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+    });
+    const clip = (await config.exportClips(stop.signal))("huis");
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(limits).toHaveBeenLastCalledWith(10_000);
+    stop.abort();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await clip).toBeNull();
+    limits.mockRestore();
+  });
+
   it("are those of the phone's pack, and no server is asked for the others", async () => {
     const d = clips({ pack: true });
     expect(await d.clip("huis")).toBe("pack");

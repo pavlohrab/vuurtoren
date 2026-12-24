@@ -129,7 +129,7 @@ export interface LiveNativeDeps {
   /** A recording on this device (Settings' voice), for exports; absent: no clips. */
   audioClip?: (id: string) => Promise<Blob | null>;
   /** Where an export that a person asks for gets them, a server too; absent: `audioClip`. */
-  exportClips?: () => Promise<(id: string) => Promise<Blob | null>>;
+  exportClips?: (stop?: AbortSignal) => Promise<(id: string) => Promise<Blob | null>>;
   /** Saves a file with every card, before the learner's words are first merged; absent: no file. */
   saveBackup?: (bytes: Uint8Array, fileName: string) => void;
   /** How much of the usual load each weekday takes, Monday first (Settings). */
@@ -379,6 +379,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
     decks: string[],
     clip: ((id: string) => Promise<Blob | null>) | undefined,
     onProgress?: (m: string) => void,
+    stop?: AbortSignal,
   ) {
     const count = countOf(onProgress);
     let done = 0;
@@ -392,6 +393,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const spoken = await withClipSounds(
         col.notes,
         async (id) => {
+          stop?.throwIfAborted();
           const blob = await clip?.(id).catch(() => null);
           return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
         },
@@ -428,6 +430,7 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const day = new Date(at).toISOString().slice(0, 10);
       const label = decks.length === 1 ? decks[0]!.replace(/::/g, "-") : "Vuurtoren";
       const fileName = `${label.replace(/[^\p{L}\p{N}._-]+/gu, "_")}-${day}.apkg`;
+      stop?.throwIfAborted();
       return { bytes, fileName, summary };
     } finally {
       sqlite.dispose();
@@ -1074,8 +1077,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
         return bringIn(lang, imp, wordsHere(profile), onProgress);
       }),
 
-    exportPackage: async (decks, onProgress) =>
-      packageOf(decks, (await deps.exportClips?.()) ?? deps.audioClip, onProgress),
+    exportPackage: async (decks, onProgress, stop) =>
+      packageOf(decks, (await deps.exportClips?.(stop)) ?? deps.audioClip, onProgress, stop),
 
     async moveToAnki(withHistory, onProgress) {
       const profile = await deps.profile();

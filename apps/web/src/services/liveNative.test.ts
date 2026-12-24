@@ -1097,6 +1097,19 @@ describe("starter words", () => {
     }
   });
 
+  it("an export that is stopped asks for no more recordings and gives no file", async () => {
+    const stop = new AbortController();
+    const pack = vi.fn(async () => {
+      stop.abort();
+      return null;
+    });
+    const { live } = await setup(native(), undefined, [], pack);
+    await live.addStarterLevels({ levels: [1] });
+    pack.mockClear();
+    await expect(live.exportPackage([], undefined, stop.signal)).rejects.toThrow(/abort/i);
+    expect(pack).toHaveBeenCalledOnce();
+  });
+
   it("exports the audio pack's clips as Anki sounds when they exist", async () => {
     // A fake pack with the clip of "de" (rank 1) only.
     const pack = vi.fn(async (id: string) =>

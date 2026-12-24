@@ -669,13 +669,18 @@ export class NlpClient {
   /**
    * A spoken starter word or sentence from the audio pack (`/audio/<voice>/<id>.mp3`); null when
    * the server has no such clip (no audio pack, or a word without one).
+   * `signal` stops the request, in place of the client's own limit.
    */
-  async audioClip(voice: "female" | "male", id: string): Promise<Blob | null> {
+  async audioClip(
+    voice: "female" | "male",
+    id: string,
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<Blob | null> {
     const path = `/audio/${voice}/${encodeURIComponent(id)}.mp3`;
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.url}${path}`, {
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: opts.signal ?? AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
       throw new NlpError(`NLP service unreachable at ${this.url} (${String(e)})`, null);

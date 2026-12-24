@@ -1,6 +1,6 @@
 import { starterDeck } from "@app/anki";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
@@ -544,7 +544,7 @@ describe("a result while its row is closed", { timeout: 20_000 }, () => {
     await open(user, "Export to a deck file");
     await user.click(await screen.findByRole("button", { name: "Export to .apkg" }));
     const row = screen.getByRole("heading", { name: "Export to a deck file" }).closest("details")!;
-    return { user, row, done: () => done(), fail: (e: Error) => fail(e) };
+    return { user, services, row, done: () => done(), fail: (e: Error) => fail(e) };
   };
 
   it("is said once from outside the row, which stays closed", async () => {
@@ -557,6 +557,15 @@ describe("a result while its row is closed", { timeout: 20_000 }, () => {
     // Opened, it stands in the row alone.
     await open(user, "Export to a deck file");
     await waitFor(() => expect(told()).toEqual([]));
+  });
+
+  it("goes on while the row is closed, and stops when the page is left", async () => {
+    const { user, services } = await start();
+    const signal = vi.mocked(services.exportPackage).mock.calls.at(-1)![2]!;
+    await open(user, "Export to a deck file");
+    expect(signal.aborted).toBe(false);
+    cleanup();
+    expect(signal.aborted).toBe(true);
   });
 
   it("a failure is said too", async () => {
