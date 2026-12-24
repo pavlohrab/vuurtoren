@@ -61,6 +61,21 @@ async function emptyMiddle(page: Page): Promise<{ x: number; y: number }> {
   return spot!;
 }
 
+/** The foot has two facts and nothing else: the place at the left end, the time left at the right. */
+async function expectFoot(page: Page, place: RegExp): Promise<void> {
+  const foot = page.locator(".book-left");
+  const facts = foot.locator("> *");
+  await expect(facts).toHaveText([place, /^\d+ min left$/]);
+  const [line, first, last] = (await Promise.all([
+    foot.boundingBox(),
+    facts.first().boundingBox(),
+    facts.last().boundingBox(),
+  ])) as [Box, Box, Box];
+  expect(Math.abs(first.x - line.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(last.x + last.width - line.x - line.width)).toBeLessThanOrEqual(1);
+}
+type Box = { x: number; width: number };
+
 test.describe("phone 412px", () => {
   test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
 
@@ -154,8 +169,9 @@ test.describe("phone 412px", () => {
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
     await openDemoStory(page);
-    // One flow: one quiet line says where the reader is ("2 of 11"), no other counters.
-    await expect(page.locator(".book-left")).toHaveText(/^(Page )?\d+ of \d+ · \d+ min left$/);
+    // One flow: one quiet line says where the reader is ("2 of 11") and the time left, each at its
+    // own end, and there are no other counters.
+    await expectFoot(page, /^(Page )?\d+ of \d+$/);
     await expect(page.locator(".reader-pager-count")).toHaveCount(0);
     // The page part alone: the minutes left can change while the page stays the same.
     const where = page.locator(".book-left > span").first();
@@ -262,7 +278,7 @@ test.describe("phone 412px", () => {
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-book-bare", "");
     await expect(page.locator(".rbar")).toHaveCSS("opacity", "0");
-    await expect(page.locator(".book-left")).toHaveText(/^(Page )?1 of \d+ · \d+ min left$/);
+    await expectFoot(page, /^(Page )?1 of \d+$/);
     await shot(page, "book-phone-bare");
     // Showing the controls never changes what is on the page.
     const onScreen = () =>
