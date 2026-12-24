@@ -25,7 +25,7 @@ On the computer, open **Settings → Your devices → Connect a phone** and pres
 Scan it with the phone. There's no passphrase to make up. Keep the recovery key the computer shows
 you once. [On your phone](../phones.md#connect-it-to-your-computer) has every step.
 
-The rest of this page is about the other three ways.
+The next sections, from the passphrase to the synced folder, are about the other three ways.
 
 ## Your passphrase and recovery key
 

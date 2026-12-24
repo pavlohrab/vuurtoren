@@ -32,8 +32,9 @@ exercises get harder in four stages.
    key (see [Add your AI](../ai.md)), because the AI checks your sentence. If it could not check a
    sentence, press **Continue**. The sentence then doesn't count as right or wrong.
 
-The next stage opens when you answered a word right on 2 different days. **Progress** shows how many
-of your words reached each stage, and **Your card** on a word's card shows the stage of that word.
+The next stage opens when you have answered a word right on 2 different days. **Progress** shows how
+many of your words reached each stage, and **Your card** on a word's card shows the stage of that
+word.
 
 ## When you get it wrong
 

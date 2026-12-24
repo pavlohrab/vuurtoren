@@ -32,8 +32,9 @@ grammar. **Your card** has your reviews of the word and when the next one is.
 ## Turning pages
 
 On a phone you turn pages like a book: swipe, or tap the left or right side of the page. On a
-computer you see two pages side by side. Tap the middle of the page to show or hide the bars around
-it. On a phone they are hidden when you open a text, and they go away again after a few seconds.
+computer you see two pages side by side. The app calls this **Book**. Tap the middle of the page to
+show or hide the bars around it. On a phone they are hidden when you open a text, and they go away
+again after a few seconds.
 
 If you prefer to scroll, choose **Scroll** under **Aa → Pages**. You can then turn on **Fade the
 other paragraphs** in the same place, to see only the paragraph you are reading clearly.
@@ -144,7 +145,7 @@ to C1. On a phone, Grammar is under **More**.
 ## Sound
 
 You can listen to the common words, their sentences and the stories. You can choose a female or a
-male voice in **Settings → Reading → Voice**, at **Recordings**. Other words are read by your
+male voice in **Settings → Reading → Voice**, next to **Recordings**. Other words are read by your
 computer's or phone's own Dutch voice. Linux computers often don't have one, so there Vuurtoren uses
 its own.
 

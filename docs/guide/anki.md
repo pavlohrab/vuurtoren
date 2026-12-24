@@ -7,9 +7,10 @@ Anki.
 
 On a computer, install the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code
 `2055492159`) and keep Anki open. At the first start, answer **Yes** to "Do you use Anki?" and choose
-**Move them into Vuurtoren**. To do it later, open **Settings → Cards and new words** and press
-**Move my words**. Your decks come in with their review history, and from then on you review in
-Vuurtoren. Nothing changes in Anki itself.
+**Move them into Vuurtoren**. If you kept using Anki and want to move later, open **Settings → Cards
+and new words**, press **Move my words** and then **Move to Vuurtoren**. If you answered **No** at the
+first start, use a deck file, as described below. Your decks come in with their review history, and
+from then on you review in Vuurtoren. Nothing changes in Anki itself.
 
 The Dutch words in your decks become Vuurtoren words. If a word is there twice, you get one card with
 the reviews of both. Your own meanings, sentences and pictures are saved with it, but Vuurtoren
