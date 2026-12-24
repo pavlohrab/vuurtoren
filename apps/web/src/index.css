@@ -3334,32 +3334,39 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 
 /* The story form's length: the chosen stop in full, a slider, the stops' names under it. */
-.story-length {
-  display: grid;
-  gap: 6px;
+.story-form {
+  max-width: 680px;
 }
-.story-length-now {
-  font-size: 18px;
-}
-.story-length input {
-  width: 100%;
-  min-height: 32px;
+.story-choice {
+  min-width: 0;
   margin: 0;
-  accent-color: var(--accent);
+  padding: 0;
+  border: 0;
 }
-.story-length-stops {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: var(--ink-muted);
+.story-choice > legend {
+  margin-bottom: 6px;
+  padding: 0;
 }
-.story-length-stops [data-on] {
-  color: var(--ink);
-  font-weight: 600;
+.story-choice p {
+  margin: 6px 0 0;
 }
 .story-options,
 .story-usage {
   width: 100%;
+  border-bottom: 1px solid var(--hairline);
+}
+.story-options > summary,
+.story-usage > summary {
+  display: flex;
+  min-height: 48px;
+}
+.story-usage .k-hint {
+  margin: 0 0 var(--s-3);
+}
+.story-write {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
 }
 
 /* Remove key stands apart at the bottom of AI settings. */
