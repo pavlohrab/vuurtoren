@@ -35,7 +35,12 @@ async function submit(values, answer) {
     },
     toggleAttribute: (_, on) => (state.bad = on),
   };
+  const timers = [];
   vm.runInNewContext(code, {
+    AbortController,
+    // No test waits: a server that never answers gets its time limit at once.
+    setTimeout: (f, ms) => timers.push([f, ms]),
+    clearTimeout: (id) => delete timers[id - 1],
     document: { querySelector: () => form, querySelectorAll: () => [], getElementById: () => note },
     FormData: class {
       *[Symbol.iterator]() {
@@ -44,11 +49,11 @@ async function submit(values, answer) {
     },
     fetch: async (url, init) => {
       sent.push({ url, ...init, disabled: button.disabled });
-      return answer();
+      return answer(init.signal, timers);
     },
   });
   await listener({ preventDefault() {} });
-  return { sent, notes, button, ...state };
+  return { sent, notes, button, timers: timers.filter(Boolean), ...state };
 }
 
 const reply = (ok, body) => () => ({ ok, json: async () => body });
@@ -83,14 +88,24 @@ test("when it fails, the reason shows and the words stay", async () => {
   const lost = () => {
     throw new Error("Failed to fetch");
   };
+  // A server that never answers, until the page ends it.
+  const slow = (signal, [[end, ms]]) => {
+    assert.equal(ms, 20000);
+    return new Promise((_, no) => {
+      signal.addEventListener("abort", () => no(new Error("The user aborted a request.")));
+      end();
+    });
+  };
   for (const [answer, note] of [
     [reply(false, { error: "Too many messages." }), "Too many messages. You can also email me."],
     [reply(false, {}), "It didn't go through. You can also email me."],
-    [lost, "Failed to fetch. You can also email me."],
+    [lost, "It didn't go through. You can also email me."],
+    [slow, "It didn't go through. You can also email me."],
   ]) {
     const got = await submit(FILLED, answer);
     assert.equal(got.notes.at(-1), note);
     assert.equal(got.reset, false);
+    assert.deepEqual(got.timers, []);
     assert.equal(got.button.disabled, false);
   }
 });

@@ -29,24 +29,34 @@
       return say("Write your email address, so I can answer.", "error", form.elements.email);
     if (String(data.message || "").trim().length < 2)
       return say("Write a message first.", "error", form.elements.message);
+    const was = document.activeElement;
     button.disabled = true;
     say("Sending…");
+    // No network and no answer within 20 seconds both end here, without the browser's own words.
+    let why = "It didn't go through.";
+    const stop = new AbortController();
+    const limit = setTimeout(() => stop.abort(), 20000);
     try {
       const res = await fetch("https://issue.vuurtoren.app/v1/contact", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(data),
+        signal: stop.signal,
       });
       const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(out.error || "It didn't go through.");
+      if (res.ok) why = "";
+      else if (out.error) why = out.error;
+    } catch {
+      // The words stay in the form, and the page says what to do.
+    }
+    clearTimeout(limit);
+    if (why) say(why + " You can also email me.", "error");
+    else {
       form.reset();
       say("Sent. Thank you, I'll answer by email.", "sent");
-    } catch (err) {
-      // The browser's own messages, such as "Failed to fetch", have no period.
-      const why = err?.message ? err.message.replace(/[^.!?]$/, "$&.") + " " : "";
-      say(why + "You can also email me.", "error");
-    } finally {
-      button.disabled = false;
     }
+    button.disabled = false;
+    // A button that is off loses the focus.
+    if (document.activeElement === document.body) was?.focus({ preventScroll: true });
   });
 })();

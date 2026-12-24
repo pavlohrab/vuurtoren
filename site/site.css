@@ -160,6 +160,7 @@
 .rung i:nth-child(4){height: 14px;}
 .rung i[data-on]{background: var(--accent);}
 .keyline{display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; color: var(--ink-muted); font-size: 13px;}
+.stop{display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; min-height: 60px; border-bottom: 1px solid var(--hairline);}
 .set{padding: 14px 0; border-bottom: 1px solid var(--hairline); display: grid; gap: 6px;}
 .set-r{display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px;}
 .set-r b{font-weight: 500;}
@@ -250,7 +251,6 @@
 .field--val{color: var(--ink);}
 .k-btn[aria-disabled="true"]{opacity: 0.45; cursor: not-allowed;}
 .inl{color: var(--accent) !important; text-decoration: underline !important; text-underline-offset: 3px;}
-.err{padding: 14px 16px; border: 1px solid var(--line-strong); box-shadow: inset 0 2px 0 var(--danger); display: grid; gap: 14px; justify-items: start;}
 .dlg-scrim{position: absolute; inset: 0; z-index: 40; background: var(--scrim);}
 .sheet{position: absolute; z-index: 41; inset: auto 0 0 0; padding: 10px 16px 20px; background: var(--sheet); border-radius: 16px 16px 0 0; border-top: 1px solid var(--line-strong); box-shadow: var(--shadow-sheet); max-height: 78%; overflow: auto;}
 .sheet .rows{border-top: 0;}
