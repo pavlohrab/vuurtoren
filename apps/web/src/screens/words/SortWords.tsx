@@ -2,7 +2,7 @@
  * Sort new words (`/words/sort?pile=`): the head of the page around the cards of WordStack.
  */
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import { Button, PageHead } from "@app/ui";
 import type { Pile } from "./wordPiles.js";
 import { WordStack } from "./WordStack.js";
@@ -26,7 +26,7 @@ export function SortWords({
         line="Say which words you know already, so they are not taught again. Swipe right for “I know it”, left for “Keep learning”."
         back={
           <Link to="/words" search={{ next: "1" }}>
-            <ChevronLeft size={16} aria-hidden /> Words
+            <ArrowLeft size={16} aria-hidden /> Words
           </Link>
         }
         action={
