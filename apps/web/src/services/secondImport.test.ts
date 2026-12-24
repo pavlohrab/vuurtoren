@@ -438,10 +438,10 @@ describe("what a second import says (texts 22 to 25)", () => {
     s.failAfter(0);
     await expect(importFile(s, later)).rejects.toThrow();
     s.failAfter(Infinity);
-    // The run that goes on counts the file's cards as its own, so no line says they were here.
+    // Nothing of the stopped run was stored, so the cards that were here are named as such.
     const done = await importFile(s, later);
     expect(done).toMatchObject({ newReviews: 1, onHold: 0, back: 0 });
-    expect(summaryText(done)).not.toContain("already");
+    expect(summaryText(done)).toBe(`${ALL} They got 1 new review from Anki.`);
     expect(summaryText(await importFile(s, later))).toBe(ALL);
   });
 });

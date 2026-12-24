@@ -387,8 +387,9 @@ export function createLiveNative(deps: LiveNativeDeps) {
       media: imp.media,
       skippedMedia: imp.skippedMedia,
       ...backup,
-      // The cards of a run that stopped belong to this one.
-      alreadyHad: again ? 0 : Math.max(0, imp.cards - added),
+      // The cards of a run that stopped belong to this one. An import is stored whole or not at all,
+      // so when this run stored something, that run had not.
+      alreadyHad: again && !answers && added === 0 ? 0 : Math.max(0, imp.cards - added),
       ...brought,
       merged,
       changed: !here || answers || added > 0 || done > 0 || merged > 0,
