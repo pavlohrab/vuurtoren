@@ -24,9 +24,7 @@ export function BlockedScreen({
   const [error, setError] = useState<string | null>(null);
   return (
     <Page title="Your data needs a newer Vuurtoren">
-      <p role="alert">
-        {message}
-      </p>
+      <p role="alert">{message}</p>
       <p className="lone-quiet">
         Nothing was changed or deleted. Update Vuurtoren (pull the newest version and rebuild or
         redeploy it), then reload this page. You can save a copy of your data first.
@@ -71,7 +69,8 @@ export function StartFailedScreen({
         <>
           <p role="alert">{reason}</p>
           <p className="lone-quiet">
-            Nothing was changed or deleted. Close other programs that may use the file and try again.
+            Nothing was changed or deleted. Close other programs that may use the file and try
+            again.
           </p>
         </>
       )}
@@ -97,9 +96,7 @@ export function BusyTabScreen({ onUseHere }: { onUseHere: () => Promise<void> })
   const [state, setState] = useState<"idle" | "waiting" | "failed">("idle");
   return (
     <Page title="Vuurtoren is open in another tab">
-      <p>
-        The browser lets only one tab use your data at a time, so this tab is paused.
-      </p>
+      <p>The browser lets only one tab use your data at a time, so this tab is paused.</p>
       <div className="lone-act">
         <Button
           variant="primary"

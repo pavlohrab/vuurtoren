@@ -90,9 +90,7 @@ describe("a screen that stopped working", () => {
   it("Send the details opens the sheet with the error", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "k");
     // Nothing leaves the test: the report is read where it would be sent.
-    const fetched = vi.fn((_url: string, _init?: RequestInit) =>
-      Promise.resolve(new Response("{}", { status: 200 })),
-    );
+    const fetched = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}", { status: 200 })));
     vi.stubGlobal("fetch", fetched);
     renderBrokenScreen();
     expect(await screen.findByRole("button", { name: "Reload" })).toBeVisible();
@@ -101,7 +99,9 @@ describe("a screen that stopped working", () => {
     const sheet = await screen.findByRole("dialog");
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Write to Pavlo" }), "Hi");
     await userEvent.click(within(sheet).getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(fetched.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true));
+    await waitFor(() =>
+      expect(fetched.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true),
+    );
     const sent = fetched.mock.calls.find(([, i]) => i?.method === "POST")![1]!.body as FormData;
     expect(String(sent.get("report"))).toContain("l is not a function");
   });
@@ -119,7 +119,9 @@ describe("a start that failed", () => {
     "Check your internet connection, then press Try again. If this page comes back, close your browser or the Vuurtoren app completely and open it again. Your words and answers were not changed or deleted.";
 
   it("the text of a start that failed: in a browser, with the last paragraph", () => {
-    render(<StartFailedScreen reason="Vuurtoren could not open your data on this device." browser />);
+    render(
+      <StartFailedScreen reason="Vuurtoren could not open your data on this device." browser />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(approved);
     expect(screen.queryByText("Vuurtoren could not open your data on this device.")).toBeNull();
     expect(screen.getByText(/^If nothing helps, you can start again/)).toBeInTheDocument();
@@ -140,7 +142,10 @@ describe("a start that failed", () => {
 
 describe("the screens draw without services", () => {
   it.each([
-    ["newer data", <BlockedScreen message="m" download={() => Promise.resolve(new Uint8Array())} />],
+    [
+      "newer data",
+      <BlockedScreen message="m" download={() => Promise.resolve(new Uint8Array())} />,
+    ],
     ["failed start", <StartFailedScreen reason="r" />],
     ["another tab", <BusyTabScreen onUseHere={() => Promise.resolve()} />],
     ["moved", <ElsewhereScreen />],
