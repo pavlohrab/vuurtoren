@@ -432,4 +432,25 @@ describe("Edit outline", () => {
     expect(titles()).toEqual(["Kennismaken", "Familie", "Wonen"]);
     expect(screen.queryByText(line)).toBeNull();
   });
+
+  it("the outline can't be changed while it is being saved, and Save keeps the focus", async () => {
+    let fail: (e: Error) => void = () => undefined;
+    const editOutline = () => new Promise<void>((_, no) => (fail = no));
+    const { user } = outline({ editOutline });
+    await screen.findByRole("region", { name: "Pages of the book" });
+    const editor = () => [
+      screen.getByLabelText("Title of unit 1"),
+      screen.getByRole("button", { name: "Menu of unit 2" }),
+      screen.getByRole("button", { name: "Add a unit" }),
+      screen.getByRole("region", { name: "Pages of the book" }),
+    ];
+    const save = screen.getByRole("button", { name: "Save the outline" });
+    await user.click(save);
+    for (const e of editor()) expect(e.closest("[inert]")).not.toBeNull();
+    expect(save.closest("[inert]")).toBeNull();
+    expect(save).toHaveFocus();
+    await act(async () => fail(new Error("Disk is full")));
+    for (const e of editor()) expect(e.closest("[inert]")).toBeNull();
+    expect(save).toHaveFocus();
+  });
 });

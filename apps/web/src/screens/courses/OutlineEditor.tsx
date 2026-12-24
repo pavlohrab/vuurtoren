@@ -57,6 +57,7 @@ export function OutlineEditor({
   pages,
   problem,
   actions,
+  locked,
 }: {
   rows: EditRow[];
   onChange: (rows: EditRow[]) => void;
@@ -64,6 +65,8 @@ export function OutlineEditor({
   problem: OutlineProblem | null;
   /** The button that saves, beside Add a unit. */
   actions: React.ReactNode;
+  /** While it is being saved: nothing but the actions takes a key or a tap. */
+  locked: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLOListElement>(null);
@@ -106,7 +109,7 @@ export function OutlineEditor({
     <div className="cs-ol" ref={root}>
       <div className="cs-ol-grid">
         <div>
-          <ol className="cs-ol-units" aria-label="Units">
+          <ol className="cs-ol-units" aria-label="Units" inert={locked}>
             {rows.map((r, i) => {
               const above = rows[i - 1];
               const joins = above ? `Its pages join Unit ${i}, ${above.title}.` : "";
@@ -205,14 +208,14 @@ export function OutlineEditor({
             {said}
           </p>
           <div className="cs-actions cs-ol-actions">
-            <Button onClick={add} data-add="">
+            <Button onClick={add} data-add="" inert={locked}>
               <Plus size={16} aria-hidden /> Add a unit
             </Button>
             {actions}
           </div>
         </div>
         {pages && pages.length > 0 ? (
-          <section className="cs-ol-book" aria-labelledby="outline-pages">
+          <section className="cs-ol-book" aria-labelledby="outline-pages" inert={locked}>
             <h2 id="outline-pages" className="k-section-title">
               Pages of the book
             </h2>

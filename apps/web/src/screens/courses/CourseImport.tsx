@@ -297,7 +297,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       {step === "outline" ? (
         <>
           {existing ? null : <p className="page-lede">{lede}</p>}
-          <div className="cs-restored">
+          <div className="cs-restored" inert={saving}>
             {/* There before its line, so that the line is read when it comes. */}
             <p className="cs-note" role="status">
               {restored ? "These are the changes you have not saved yet." : null}
@@ -313,6 +313,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
             onChange={editRows}
             pages={pages}
             problem={problem}
+            locked={saving}
             actions={
               <Button
                 variant="primary"
