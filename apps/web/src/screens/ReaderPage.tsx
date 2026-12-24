@@ -29,7 +29,7 @@ import { useReaderKeys, useReaderStep } from "./reader/useReaderKeys.js";
 import { useReaderLayers } from "./reader/useReaderLayers.js";
 import { FocusExits, ReaderBar, ReaderFloats } from "./reader/ReaderBar.js";
 import { ReaderCard } from "./reader/ReaderCard.js";
-import { ReaderFinish } from "./reader/ReaderEnd.js";
+import { ReaderFinish, useCountedAtOpen } from "./reader/ReaderEnd.js";
 import { ReaderFoot } from "./reader/ReaderFoot.js";
 import { MarkPop } from "./reader/ReaderGrammar.js";
 import { ReaderBottom } from "./reader/ReaderBottom.js";
@@ -261,6 +261,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     onPass,
   });
   const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
+  const countedAtOpen = useCountedAtOpen();
   const colors = useWordColors(plan, setFrozen, session.replan);
   const resetSegmentState = useCallback(() => {
     setOpenMark(null);
@@ -591,6 +592,9 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         textId={textId}
         text={data.text}
         book={book}
+        coverage={difficulty.coverage}
+        pageTaps={session.pageTaps}
+        countedAtOpen={countedAtOpen}
         onReadAgain={() => {
           setComplete(false);
           // From the first word: not where this visit opened, nor where it ended.

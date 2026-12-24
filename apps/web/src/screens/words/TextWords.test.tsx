@@ -300,15 +300,15 @@ describe("routing to the review", () => {
     // Reading: the next story (an unread one near the learner's level), and Back to library
     // always.
     expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
-    expect(within(done).getByRole("link", { name: "Back to library" })).toHaveAttribute(
+    expect(within(done).getByRole("link", { name: "Back to Library" })).toHaveAttribute(
       "href",
       "/library",
     );
-    const practice = within(done).getByRole("navigation", { name: "Practice" });
+    const practice = within(done).getByRole("region", { name: "Practice" });
     expect(
       within(practice).getByRole("link", { name: /Practice these \d+ words?/ }),
     ).toHaveAttribute("href", expect.stringMatching(/^\/practice\?words=/));
-    expect(within(practice).getByRole("link", { name: /Talk about this text/ })).toHaveAttribute(
+    expect(within(done).getByRole("link", { name: /Talk about this text/ })).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/talk\?.*topic=/),
     );

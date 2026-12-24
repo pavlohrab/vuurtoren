@@ -44,14 +44,11 @@ function SidebarButton() {
   );
 }
 
-/** The bar of the end screen: the title is the page's h1, and the way back is on the page. */
-export function ReaderEndBar({ title, lang }: { title: string; lang: string }) {
+/** The end screen's bar has the sidebar's button only: the title and the way back are on the page. */
+export function ReaderEndBar() {
   return (
-    <header className="rbar" data-look="0.5">
+    <header className="rbar rbar--end" data-look="0.5">
       <SidebarButton />
-      <h1 className="rbar-title" lang={lang} dir="auto">
-        {title}
-      </h1>
     </header>
   );
 }

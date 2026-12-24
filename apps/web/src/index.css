@@ -2215,34 +2215,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   }
 }
 
-/* ---------- The end of a text or a session: flat, numbers between hairlines, one primary,
-   then the next steps as a hairline list (TextComplete, Practice summary) ---------- */
-.text-done {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: var(--s-6) 0 0;
-  animation: k-fade-in var(--dur-slow) var(--ease);
-}
-.text-done .k-overline {
-  margin: 8px 0 0;
-}
-.text-done-title {
-  margin: 0;
-  font-family: var(--font-reading);
-  font-size: 30px;
-  font-weight: 500;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-.text-done-lede {
-  margin: 0;
-  color: var(--ink-muted);
-}
-.text-done-stats,
+/* ---------- The end of a session: flat, numbers between hairlines (Practice summary) ---------- */
 .done-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2253,12 +2226,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   padding: 16px 0;
   border-block: 1px solid var(--hairline);
 }
-.text-done-stats dt,
 .done-stats dt {
   font-size: 13px;
   color: var(--ink-muted);
 }
-.text-done-stats dd,
 .done-stats dd {
   margin: 2px 0 0;
   font-family: var(--font-display);
@@ -2268,99 +2239,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 }
 .done-stats-learn {
   color: var(--learn-ink);
-}
-.text-done-known {
-  color: var(--known-ink);
-}
-.text-done-learn {
-  color: var(--learn-ink);
-}
-/* The number opens the text's words, so it reads as a link and has a finger-sized target. The
-   negative margin keeps the 44 px box from moving the row. */
-.text-done-learn a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: -12px -14px;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
-}
-.text-done-learn a:focus-visible {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .text-done-learn a:hover {
-    color: var(--ink);
-  }
-}
-.text-done-home {
-  align-self: stretch;
-}
-.text-done-nextcard {
-  display: flex;
-  gap: var(--s-4);
-  width: 100%;
-  padding: var(--s-4);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
-}
-.text-done-cover {
-  flex: none;
-  width: 64px;
-}
-.text-done-cover > * {
-  width: 100%;
-}
-/* The title stands beside it: the cover alone, as on Read's Today card. */
-.text-done-cover .k-cover-title,
-.text-done-cover .k-cover-top {
-  display: none;
-}
-.text-done-nextmain {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  align-content: start;
-}
-.text-done-nextmain .k-overline {
-  margin: 0;
-}
-.text-done-nexttitle {
-  font-family: var(--font-reading);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.25;
-}
-.text-done-nextmeta {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.text-done-nextgo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-}
-.text-done-part {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  margin-top: var(--s-3);
-}
-.text-done-part > .k-overline {
-  margin: 0 0 4px;
-}
-.text-done-part > .practice-next-link:first-of-type {
-  border-top: 1px solid var(--hairline);
-}
-@media (max-width: 699px) {
-  .text-done-title {
-    font-size: 24px;
-  }
 }
 .import-page > form {
   max-width: var(--w-read);
@@ -3047,43 +2925,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   gap: 10px;
 }
 
-/* The end of a text: a checkmark that draws itself. */
-.text-done-check {
-  width: 72px;
-  height: 72px;
-}
-.text-done-check circle {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 4;
-}
-.text-done-check path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .text-done-check circle {
-    stroke-dasharray: 252;
-    animation: done-draw 0.6s ease-out both;
-  }
-  .text-done-check path {
-    stroke-dasharray: 60;
-    animation: done-draw-tick 0.35s 0.5s ease-out both;
-  }
-}
-@keyframes done-draw {
-  from {
-    stroke-dashoffset: 252;
-  }
-}
-@keyframes done-draw-tick {
-  from {
-    stroke-dashoffset: 60;
-  }
-}
 /* What you can do with your words: four stages, lighter to darker. */
 .stages-block,
 .stages-line {

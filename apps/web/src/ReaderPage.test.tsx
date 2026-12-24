@@ -773,11 +773,9 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     scroller().scrollTop = 10_000;
     fireEvent.scroll(scroller());
     await passTime(300);
-    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read it again" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
-    expect(
-      await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Read it again" })).toBeInTheDocument();
     expect(finish.mock.calls.map((c) => c[1])).toEqual([0, 1]);
   });
 
@@ -801,7 +799,7 @@ describe("ReaderPage: Scroll is the book's flow, scrolling", () => {
     expect(credit()).toHaveLength(0);
     act(() => document.body.focus());
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
     await waitFor(() => expect(credit()).toHaveLength(1));
   });
 
@@ -1338,7 +1336,7 @@ describe("ReaderPage: what counts as read", () => {
   };
   const finish = async () => {
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
   };
 
   it("a screen read for 2 s is recorded when the reader moves on; one passed in less is not", async () => {
@@ -1545,7 +1543,7 @@ describe("ReaderPage: what counts as read", () => {
     // Turning past the last screen finishes, as Finish does.
     scrub.blur();
     await userEvent.keyboard("{ArrowRight}");
-    await screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+    await screen.findByRole("button", { name: "Read it again" });
     expect((await services.activity(1)).at(-1)).toMatchObject({ pages: 0 });
     expect((await services.getReading("t-utrecht"))!.staircase).toEqual(before);
   });
@@ -2025,7 +2023,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     return { gate, release: () => act(async () => release()) };
   };
   const finishButton = () => screen.getByRole("button", { name: "Finish" });
-  const done = () => screen.findByRole("heading", { name: "Een dag in Utrecht", level: 2 });
+  const done = () => screen.findByRole("button", { name: "Read it again" });
 
   for (const pages of ["turn", "scroll"]) {
     it(`a tap on the second page counts for the second page (${pages})`, async () => {
@@ -2057,7 +2055,7 @@ describe("ReaderPage: each page is recorded once, with its own taps", () => {
     await userEvent.click(finishButton());
     await passTime(50);
     expect(calls.map((c) => c[1])).toEqual([0]);
-    expect(screen.queryByRole("heading", { name: "Een dag in Utrecht", level: 2 })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read it again" })).toBeNull();
     await release();
     await done();
     expect(calls.map((c) => c[1])).toEqual([0, 1]);

@@ -1,0 +1,161 @@
+/* The end of a text (RD-57): the mark, one line, the day, the words, what is next and the rows. */
+.text-done {
+  display: flex;
+  flex-direction: column;
+  max-width: 40rem;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+.text-done-check {
+  align-self: center;
+  width: 46px;
+  height: 46px;
+  margin: var(--s-6) 0 var(--s-3);
+  fill: none;
+  stroke: var(--known);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.text-done-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  text-align: center;
+}
+.text-done-block p {
+  margin: 0;
+}
+.text-done-said {
+  max-width: 28ch;
+  font: 600 17px/1.35 var(--font-display);
+  text-wrap: balance;
+}
+.text-done-day {
+  max-width: 34ch;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.text-done-level {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.text-done-practice {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-top: var(--s-3);
+}
+.text-done-practice .page-end-chips {
+  justify-content: center;
+  max-width: 320px;
+}
+.text-done-nextcard {
+  display: flex;
+  gap: var(--s-4);
+  width: 100%;
+  margin-top: var(--s-4);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--hairline);
+  text-align: start;
+}
+.text-done-cover {
+  flex: none;
+  width: 64px;
+}
+.text-done-cover > * {
+  width: 100%;
+}
+/* The title stands beside it: the cover alone. */
+.text-done-cover .k-cover-title,
+.text-done-cover .k-cover-top {
+  display: none;
+}
+.text-done-nextmain {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+.text-done-nexttitle {
+  font-family: var(--font-reading);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.text-done-nextmeta {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.text-done-nextgo {
+  margin-top: var(--s-2);
+}
+.text-done-rows {
+  width: 100%;
+  border-top: 1px solid var(--hairline);
+  text-align: start;
+}
+/* The number opens the text's words: it reads as a link and has a finger's target. The negative
+   margin keeps the 44 px box from moving the row. */
+.text-done-learn a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -12px -14px;
+  color: var(--learn-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.text-done .reader-story-credit {
+  align-self: stretch;
+  text-align: start;
+}
+
+/* F12: the circle draws in 600 ms, the tick starts 150 ms before it closes and draws in 300.
+   F13: the block under the mark fades in as the tick ends. */
+.text-done-check circle {
+  stroke-dasharray: 100;
+  animation: text-done-draw 0.2s ease-out both;
+}
+.text-done-check path {
+  stroke-dasharray: 30;
+  animation: text-done-tick 0.2s ease-out both;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .text-done-check circle {
+    animation-duration: 0.6s;
+  }
+  .text-done-check path {
+    animation-duration: 0.3s;
+    animation-delay: 0.45s;
+  }
+  .text-done-block {
+    animation: text-done-fade 0.3s 0.45s ease-out both;
+  }
+}
+@keyframes text-done-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes text-done-tick {
+  from {
+    stroke-dashoffset: 30;
+  }
+}
+@keyframes text-done-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A phone has no sidebar button to keep, so no empty bar over the page. */
+@media not all and (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .rbar.rbar--end {
+    display: none;
+  }
+}
