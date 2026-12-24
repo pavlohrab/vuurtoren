@@ -3,7 +3,7 @@ import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
 import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
-import { buzz, play as playSound, useSoundUnlock } from "../../practice/feel.js";
+import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
@@ -74,11 +74,14 @@ function Item({
   props: { courseId, unitN, exercise, onChanged },
   index,
   register,
+  here,
 }: {
   props: Props;
   index: number;
   /** Hands the exercise this item's check (answers only when something was entered). */
   register: (index: number, check: () => Promise<boolean | null>) => void;
+  /** False once the page is left: a check that comes in then is silent. */
+  here: { readonly current: boolean };
 }) {
   const services = useServices();
   const item = exercise.items[index]!;
@@ -235,7 +238,8 @@ function Item({
                 spellCheck={false}
                 onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void check().then((right) => soundOf([right]));
+                  if (e.key !== "Enter" || e.repeat) return;
+                  void check().then((right) => here.current && soundOf([right]));
                 }}
               />
             ) : null}
@@ -316,6 +320,7 @@ export function BookExercise(props: Props) {
   const { courseId, unitN, exercise, generated: made = false } = props;
   const services = useServices();
   useSoundUnlock();
+  const here = useHere();
   const [notes, setNotes] = useNotes(`vuurtoren.course.${courseId}.${unitN}.${exercise.number}`);
   const [generated, setGenerated] = useState<Exercise[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
@@ -333,7 +338,8 @@ export function BookExercise(props: Props) {
     if (checking) return;
     setChecking(true);
     try {
-      soundOf(await Promise.all([...checks.current.values()].map((fn) => fn())));
+      const verdicts = await Promise.all([...checks.current.values()].map((fn) => fn()));
+      if (here.current) soundOf(verdicts);
       props.onChanged();
     } finally {
       setChecking(false);
@@ -385,7 +391,7 @@ export function BookExercise(props: Props) {
       {interactive ? (
         <ol style={{ padding: 0, margin: 0 }}>
           {exercise.items.map((_, i) => (
-            <Item key={i} props={props} index={i} register={register} />
+            <Item key={i} props={props} index={i} register={register} here={here} />
           ))}
         </ol>
       ) : exercise.type === "open-task" || exercise.type === "listening" ? (
@@ -403,7 +409,15 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" busy={checking} onClick={() => void checkAll()}>
+            <Button
+              size="sm"
+              busy={checking}
+              onClick={() => void checkAll()}
+              // A held Enter would check again with each repeat.
+              onKeyDown={(e) => {
+                if (e.repeat && e.key === "Enter") e.preventDefault();
+              }}
+            >
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}

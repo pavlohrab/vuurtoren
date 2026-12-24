@@ -341,6 +341,12 @@
   transform: translate(-50%, -50%);
 }
 
+/* A small link that ends a result panel: its 44 px reach 6 px under it, which the panel would
+   count as more text to scroll to. */
+:root [data-look="0.5"] .k-result-text > p:last-child:has(> .k-link--sm) {
+  padding-bottom: 6px;
+}
+
 /* ---------- Rows ---------- */
 :root [data-look="0.5"] .k-row {
   min-height: 60px;

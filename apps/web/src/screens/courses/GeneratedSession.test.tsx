@@ -79,4 +79,31 @@ describe("GeneratedSession", () => {
     expect(await screen.findByText("Practice done")).toBeInTheDocument();
     expect(sounds()).toEqual([sound, "done"]);
   });
+
+  it("makes no sound for an answer that is saved after the page was left", async () => {
+    vi.mocked(play).mockClear();
+    let saved!: (r: { correct: boolean }) => void;
+    const answerExercise = vi.fn(() => new Promise<{ correct: boolean }>((r) => (saved = r)));
+    const services = { ...createMockServices({ latencyMs: 0 }), answerExercise };
+    const client = new QueryClient();
+    client.setQueryData(RUNGS, []);
+    const page = render(
+      <QueryClientProvider client={client}>
+        <ServicesProvider services={services as never}>
+          <GeneratedSession
+            label="Exercise 1"
+            exercises={[{ id: "e1" } as Exercise]}
+            onDone={() => {}}
+          />
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    screen.getByRole("button", { name: "Answer" }).focus();
+    await userEvent.setup().keyboard("{Enter}");
+    page.unmount();
+    saved({ correct: true });
+    // The save still counts.
+    await waitFor(() => expect(client.getQueryState(RUNGS)?.isInvalidated).toBe(true));
+    expect(play).not.toHaveBeenCalled();
+  });
 });

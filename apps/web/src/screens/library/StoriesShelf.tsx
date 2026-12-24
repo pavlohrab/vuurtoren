@@ -121,6 +121,9 @@ export function StoriesShelf({
   if (shelf.isError) return null;
   // For a new learner at A1 the story to start with stands first, and says so until one is opened.
   const start = level === "A1" ? firstStoryFor("A1", row!.covers) : null;
+  // The level with the most stories. A shorter one keeps its height on a computer, so nothing
+  // below moves when another is chosen.
+  const most = Math.max(0, ...rows.map((r) => r.covers.length));
   const covers = start
     ? [...row!.covers].sort((a, b) => Number(b.slug === start) - Number(a.slug === start))
     : (row?.covers ?? []);
@@ -159,21 +162,36 @@ export function StoriesShelf({
         </ul>
       ) : null}
       {level ? (
-        <section key={level} aria-label={level}>
-          <Covers first={first && picked === null}>
-            {covers.map((c) => (
-              <Story
-                key={c.slug}
-                story={c}
-                text={texts.data?.find((t) => t.id === c.textId)}
-                startHere={isNew === true && c.slug === start}
-                pending={open.isPending}
-                onOpen={() => openOnce(c.slug)}
-                moves={moves}
-              />
-            ))}
-          </Covers>
-        </section>
+        <div className="stories-stack">
+          <section key={level} aria-label={level}>
+            <Covers first={first && picked === null}>
+              {covers.map((c) => (
+                <Story
+                  key={c.slug}
+                  story={c}
+                  text={texts.data?.find((t) => t.id === c.textId)}
+                  startHere={isNew === true && c.slug === start}
+                  pending={open.isPending}
+                  onOpen={() => openOnce(c.slug)}
+                  moves={moves}
+                />
+              ))}
+            </Covers>
+          </section>
+          {covers.length < most ? (
+            // Not seen: as many empty covers as that level has, laid out under this one.
+            <ul className="stories-room" aria-hidden>
+              {Array.from({ length: most }, (_, i) => (
+                <li key={i} className="lib-item">
+                  <div className="stories-skeleton" />
+                  <div className="lib-item-meta">
+                    <span>&nbsp;</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

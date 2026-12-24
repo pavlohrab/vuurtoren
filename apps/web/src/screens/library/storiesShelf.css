@@ -6,6 +6,8 @@
 }
 .stories-head {
   display: flex;
+  /* With large text the level buttons stand together under the heading. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -30,6 +32,29 @@
   min-height: calc(
     2 * (var(--lib-cover-w) * 1.25 + 4px + 1.3 * var(--fs-13)) + var(--lib-cover-gap) + 2px
   );
+}
+.stories-room {
+  display: none;
+}
+/* The same from one level to the next: the room lies under the stories in one cell. */
+:where(.shell:not([data-frame="phone"])) .lib-stories {
+  .stories-stack {
+    display: grid;
+  }
+  .stories-stack > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .stories-room {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: var(--lib-cover-gap);
+    margin: 0;
+    padding: 0 0 2px;
+    list-style: none;
+    visibility: hidden;
+  }
 }
 .lib-stories .lib-item-meta b {
   font-weight: 600;
