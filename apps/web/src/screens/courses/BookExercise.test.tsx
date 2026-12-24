@@ -55,4 +55,22 @@ describe("BookExercise", () => {
     expect(play).not.toHaveBeenCalled();
     expect(buzz).not.toHaveBeenCalled();
   });
+
+  it("counts only the first press of a held Enter in a field", async () => {
+    const { field, checkBookItem, checked } = open();
+    fireEvent.keyDown(field, { key: "Enter" });
+    await checked();
+    fireEvent.keyDown(field, { key: "Enter", repeat: true });
+    await checked();
+    expect(checkBookItem).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a held Enter press Check answers only once", () => {
+    open();
+    const button = screen.getByRole("button", { name: "Check answers" });
+    // fireEvent says false when the press was stopped, so it becomes no click.
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+  });
 });

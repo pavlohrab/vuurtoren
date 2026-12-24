@@ -238,7 +238,7 @@ function Item({
                 spellCheck={false}
                 onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
                 onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
+                  if (e.key !== "Enter" || e.repeat) return;
                   void check().then((right) => here.current && soundOf([right]));
                 }}
               />
@@ -409,7 +409,15 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" busy={checking} onClick={() => void checkAll()}>
+            <Button
+              size="sm"
+              busy={checking}
+              onClick={() => void checkAll()}
+              // A held Enter would check again with each repeat.
+              onKeyDown={(e) => {
+                if (e.repeat && e.key === "Enter") e.preventDefault();
+              }}
+            >
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}
