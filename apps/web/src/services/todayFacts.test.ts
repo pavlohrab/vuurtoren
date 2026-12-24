@@ -347,6 +347,16 @@ describe("the common words again", () => {
     expect(await again({ starter: [], profile: { mode: "connected" } })).toBe(false);
   });
 
+  it("also on a day whose list has no words", async () => {
+    const grammar: DayPlan["steps"] = [
+      { kind: "grammar", topic: "numbers", items: [ref.grammar("numbers", 0)] },
+    ];
+    const events = [...usedApp(), plannedOn(DAY0, grammar)];
+    const kit = await setup({ starter: [], events, topicCounts: { numbers: 9 } });
+    expect((await kit.services.today())!.plan.steps).toEqual(grammar);
+    expect(await kit.services.commonWordsAgain()).toBe(true);
+  });
+
   it("not on a day whose list is done", async () => {
     const kit = await setup({ starter: [], events: [...usedApp(), dueCards(1)] });
     for (const r of itemsOf((await kit.services.today())!.plan)) await answerRef(kit, r);
