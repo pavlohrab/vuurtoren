@@ -48,6 +48,28 @@ describe("Settings → AI settings: the API key field", () => {
     await waitFor(() => expect(services.saveAIKey).toHaveBeenCalledWith("sk-own", undefined));
   });
 
+  it("has the focus after Save key and Remove, and Remove takes the message of the saved key away", async () => {
+    const { user } = await setup("openai");
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    expect(await screen.findByText("Key saved on this device.")).toBeVisible();
+    expect(screen.getByLabelText("API key")).toHaveFocus();
+    await user.click(await screen.findByRole("button", { name: "Remove the key from this device" }));
+    await waitFor(() => expect(screen.queryByText("Key saved on this device.")).toBeNull());
+    expect(screen.getByLabelText("API key")).toHaveFocus();
+  });
+
+  it("a key that is refused says so, and a new key takes that away", async () => {
+    const { services, user } = await setup("openai");
+    vi.mocked(services.testAI).mockRejectedValueOnce(new Error("The key was refused."));
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.type(screen.getByLabelText("API key"), "sk-own");
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    expect(await screen.findByText("Key saved on this device.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("can lock the first key saved for Other with a passphrase", async () => {
     const { services, user } = await setup("custom");
     await user.click(screen.getByText("Advanced"));

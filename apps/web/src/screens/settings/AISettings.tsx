@@ -1,6 +1,6 @@
 import { CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
 import { Button, Input, Select, Spinner } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -48,8 +48,17 @@ export function AISettings() {
     await services.saveAISettings(d);
     await refresh();
   });
-  const saveKey = useMutation({ mutationFn: persist });
+  /** The field of the key takes the focus from Save key and Remove, which go when they are done. */
+  const keyField = useRef<HTMLDivElement>(null);
+  const toKeyField = () => keyField.current?.querySelector("input")?.focus();
+  const saveKey = useMutation({
+    mutationFn: persist,
+    // What the last test said was about another key.
+    onMutate: () => test.reset(),
+    onSuccess: toKeyField,
+  });
   const test = useMutation({
+    onMutate: () => saveKey.reset(),
     mutationFn: async () => {
       await persist();
       return services.testAI();
@@ -60,6 +69,11 @@ export function AISettings() {
     mutationFn: async () => {
       await services.clearAIKey();
       await refresh();
+    },
+    onSuccess: () => {
+      saveKey.reset();
+      test.reset();
+      toKeyField();
     },
   });
   const unlock = useMutation({
@@ -99,15 +113,17 @@ export function AISettings() {
       </div>
       {noteAtKey ? null : <p className="k-setting-line">{preset.note}</p>}
       {takesKey ? (
-        <Input
-          label="API key"
-          type="password"
-          autoComplete="off"
-          value={key}
-          placeholder={st?.keySaved ? "A key is saved on this device" : ""}
-          hint={`The key stays on this device.${noteAtKey ? ` ${preset.note}` : ""}`}
-          onChange={(e) => setKey(e.target.value)}
-        />
+        <div ref={keyField}>
+          <Input
+            label="API key"
+            type="password"
+            autoComplete="off"
+            value={key}
+            placeholder={st?.keySaved ? "A key is saved on this device" : ""}
+            hint={`The key stays on this device.${noteAtKey ? ` ${preset.note}` : ""}`}
+            onChange={(e) => setKey(e.target.value)}
+          />
+        </div>
       ) : null}
       {st?.locked ? (
         <div className="row">
