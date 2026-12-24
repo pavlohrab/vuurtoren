@@ -653,7 +653,7 @@ describe("Practice session", () => {
     const next = screen.getByRole("navigation", { name: "Next steps" });
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(
       "href",
-      "/words/all?source=practice-again",
+      "/words?source=practice-again",
     );
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveTextContent(
       /^See these words in Words ?\d+ to look at again$/,

@@ -160,8 +160,8 @@ const STEPS: Step[] = [
     enter: { mode: "read", closeCard: true },
   },
   {
-    // The phone's due box, or the computer's (Words there is the list with Today beside it).
-    target: ".due-today, .wd-today",
+    // Review and Sort new words. Words in Anki have neither, and the head says where they are.
+    target: ".wp-rows:not([aria-hidden]) || .wp .k-pagehead",
     route: "/words",
     title: "Words",
     text: "Here you can find word flashcards to study, and your approximate level below them.",

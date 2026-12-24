@@ -40,7 +40,8 @@ async function versionProblem(path: string): Promise<string | null> {
 
 export interface LocalData {
   /** The tools' view of the data: reads read-only, writes through a brief writable repository. */
-  repo: ToolRepo & Pick<VuurtorenRepository, "languageProfile">;
+  repo: ToolRepo &
+    Pick<VuurtorenRepository, "languageProfile" | "word" | "nativeNoteStatus" | "nativeCard">;
   close(): Promise<void>;
 }
 
@@ -86,6 +87,9 @@ export async function openLocalData(path: string): Promise<LocalData> {
     words: (...a) => reader.words(...a),
     wordsByKeys: (...a) => reader.wordsByKeys(...a),
     languageProfile: (...a) => reader.languageProfile(...a),
+    word: (...a) => reader.word(...a),
+    nativeNoteStatus: (...a) => reader.nativeNoteStatus(...a),
+    nativeCard: (...a) => reader.nativeCard(...a),
     append: (...a) => write((w) => w.append(...a)),
     saveTextAnalysis: (...a) => write((w) => w.saveTextAnalysis(...a)),
   };

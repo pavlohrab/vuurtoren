@@ -11,6 +11,7 @@ import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
 import { Root } from "./shell/Root.js";
 import { RouteError } from "./shell/CrashScreens.js";
+import { OLD_WORDS } from "./shell/pages.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
@@ -142,23 +143,37 @@ const importRoute = searchScreen("/import", () => import("./screens/Import.js"),
   "course",
   "unit",
 ]);
-/** /words: the Words home (Due today, then the word lists, Practice and the level check). */
-const wordsHomeRoute = searchScreen(
+const WORDS_SEARCH = ["state", "source", "level", "group", "q", "word"] as const;
+/** /words?state=&source=text:<id>|unit:<course>/<n>|practice-again&level=1…10|other&group=level&q=&word=<key> */
+const wordsRoute = searchScreen(
   "/words",
-  () => import("./screens/words/WordsHome.js"),
-  "WordsHome",
-  ["next", "state", "source", "level", "group", "q", "word"],
+  () => import("./screens/words/WordsPage.js"),
+  "WordsPage",
+  [...WORDS_SEARCH],
 );
-/** /words/all?layout=cards|list&state=&source=text:<id>|unit:<course>/<n>|practice-again&level=1…10|other&group=level&q=&word=<key> */
-const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Words.js"), "Words", [
-  "state",
-  "source",
-  "level",
-  "group",
-  "q",
-  "word",
-  "layout",
-]);
+/** The old address of the list, with the same search. &layout=cards was Sort new words. */
+const oldWordsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: OLD_WORDS,
+  validateSearch: stringParams<(typeof WORDS_SEARCH)[number] | "layout">(...WORDS_SEARCH, "layout"),
+  beforeLoad: async ({ search: { layout, ...search } }) => {
+    if (layout !== "cards") throw redirect({ to: "/words", search, replace: true });
+    const { pileOfView } = await import("./screens/words/wordPiles.js");
+    const pile = pileOfView(search);
+    throw redirect({
+      to: "/words/sort",
+      search: { ...(pile ? { pile } : {}), ...(search.word ? { word: search.word } : {}) },
+      replace: true,
+    });
+  },
+});
+/** /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words. */
+const sortRoute = searchScreen(
+  "/words/sort",
+  () => import("./screens/words/SortWords.js"),
+  "SortWords",
+  ["pile", "word"],
+);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &from=text:<id>|today|library (where the lesson began: its end leads back there)
@@ -257,8 +272,9 @@ const routeTree = rootRoute.addChildren([
   readRoute,
   wordsOfTextRoute,
   importRoute,
-  wordsHomeRoute,
   wordsRoute,
+  oldWordsRoute,
+  sortRoute,
   practiceRoute,
   talkRoute,
   converseAlias,

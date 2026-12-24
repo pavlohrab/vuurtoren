@@ -1,7 +1,7 @@
 /**
- * The Words room: everything about vocabulary. Its home (WordsHome) shows what is due today;
- * its sub-pages (the lists, Practice, Progress) share one strip on top with the way back and
- * where the learner stands (the current starter level). Shared level helpers live here.
+ * The Words room: everything about vocabulary. The strip on top of
+ * Progress has the way back and where the learner stands (the current starter level). Shared level
+ * helpers live here.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -24,6 +24,7 @@ import {
   starterIndex,
 } from "./levels.js";
 import "./wordsRoom.css";
+import { OPENED } from "../../shell/pages.js";
 import { UpLink } from "../../shell/UpLink.js";
 
 /** With a level filter or grouping, every word is read and then narrowed. */
@@ -157,15 +158,12 @@ export function useRarerWords() {
 }
 
 /** "Level 2 · 312 of 500 known": the level the learner is working on, or null while loading. */
-export function useCurrentLevel(): LevelProgress | null {
+function useCurrentLevel(): LevelProgress | null {
   const q = useLevelProgress();
   return q.data ? currentLevel(q.data) : null;
 }
 
-/**
- * The strip on top of the Words sub-pages (the lists, Practice, Progress): the way back to the
- * Words home, and where the learner stands.
- */
+/** The strip on top of Progress: the way back, and where the learner stands. */
 export function WordsRoom({
   origin,
 }: {
@@ -195,7 +193,7 @@ export function WordsRoom({
       )}
       <p className="words-room-summary" aria-label="Where you are">
         {level ? (
-          <Link to="/words/all" search={{ group: "level" }} className="words-room-level">
+          <Link to="/words" search={{ group: "level" }} state={OPENED} className="words-room-level">
             {starterBand(level.level)}
             {/* The learning part too: a word is "known" only three weeks on, like in Anki, so
                 early on "0 of 500 known" alone looked like nothing was happening. */}

@@ -9,11 +9,16 @@ import { type FunctionComponent, type ReactNode, useId, useState } from "react";
 import { RowLink } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { type LevelProgress, bandName, currentLevel, parseLevel } from "./levels.js";
+import { OWN_LEVEL } from "./wordPiles.js";
 import type { WordsPageProps } from "./WordsPage.js";
 import { loadStarterIndex, useLevelProgress, useRarerWords } from "./WordsRoom.js";
 import "./wordLevels.css";
 
-type Shape = WordsPageProps & { as: "folds" | "column" };
+type Shape = WordsPageProps & {
+  as: "folds" | "column";
+  /** The fold has the link to Check your level in it, where the page has no row for it. */
+  check?: boolean;
+};
 
 const num = new Intl.NumberFormat("en");
 /** At most this many texts stand under From texts. */
@@ -72,14 +77,17 @@ function Part({
   );
 }
 
-/** The level that the learner is working on, as the cards are asked for it. */
-function useCardsSearch(): Record<string, string> {
+/**
+ * The level that the learner is working on, as the cards are asked for it. Before the levels are
+ * read the cards find it themselves.
+ */
+export function useCardsSearch(): Record<string, string> {
   const progress = useLevelProgress().data;
   const current = progress ? currentLevel(progress) : null;
-  return current ? { layout: "cards", level: String(current.level) } : { layout: "cards" };
+  return { pile: current ? `level:${current.level}` : OWN_LEVEL };
 }
 
-export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
+export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, check }) => {
   const index = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
@@ -94,6 +102,11 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
   const anki = read.some((p) => p.fromAnki);
   const known = read.reduce((sum, p) => sum + p.known, 0);
   const most = Math.max(1, ...(rarer ?? []).map((g) => g.count));
+  const link = (
+    <Link to="/words/sort" search={cards} className="k-link k-link--sm">
+      Check your level <ArrowRight size={14} aria-hidden />
+    </Link>
+  );
   return (
     <Part
       as={as}
@@ -102,12 +115,9 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) 
       line={read.length ? `${num.format(known)} known in ${read.length} bands` : ""}
       // A filter from the address has its band in sight.
       startOpen={typeof on === "number"}
-      act={
-        <Link to="/words/all" search={cards} className="k-link k-link--sm">
-          Check your level <ArrowRight size={14} aria-hidden />
-        </Link>
-      }
+      act={link}
     >
+      {check ? link : null}
       <ul className="lv-list">
         {read.map((p) => (
           <li key={p.level}>
@@ -230,7 +240,7 @@ export const CheckLevel: FunctionComponent<WordsPageProps> = () => {
         <RowLink
           label="Check your level"
           line="Mark the words you know already, many at once."
-          link={<Link to="/words/all" search={cards} />}
+          link={<Link to="/words/sort" search={cards} />}
         />
       </li>
     </ul>

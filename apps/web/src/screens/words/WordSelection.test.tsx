@@ -1,4 +1,4 @@
-/** Selecting words and the bar of the chosen ones: the old list first, then /words?next=1. */
+/** Selecting words, and the bar of the chosen ones. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -81,28 +81,15 @@ const phone = () =>
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
-/** The three parts of the toast; the old list joins the last two with a dot (204). */
+/** The three parts of the toast. */
 const toastSays = async (join: string) => {
   expect(await screen.findAllByText("Added 2 words", {}, slow)).not.toHaveLength(0);
   const parts = ["Reading", "1 already in your words", "1 could not be added"].join(join);
   expect(screen.getAllByText(parts, { exact: false })).not.toHaveLength(0);
 };
 
-describe("the old list's bulk add, before it goes", () => {
-  it("W52: one toast says added, had a card and failed", async () => {
-    phone();
-    const { user } = setup("/words/all?layout=search");
-    await screen.findByRole("rowgroup", { name: "Words" }, slow);
-    await user.click(screen.getByRole("button", { name: "List options" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select words" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select all words shown" }));
-    await user.click(screen.getByRole("button", { name: "Add to my words" }));
-    await toastSays(" \u00b7 ");
-  });
-});
-
-describe("selecting on the new page", () => {
-  const PAGE = "/words?next=1";
+describe("selecting on Words", () => {
+  const PAGE = "/words";
   const bar = () => screen.findByRole("region", { name: "Selection" }, slow);
   const row = (key: string) => screen.findByRole("checkbox", { name: new RegExp(key) }, slow);
   const start = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -129,9 +116,22 @@ describe("selecting on the new page", () => {
     await user.click(await row("huis"));
     await user.click(await row("tuin"));
     expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+    await user.type(screen.getByRole("searchbox"), "zzzz");
+    await screen.findByText(/^No word matches/, {}, slow);
+    expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+  });
+
+  it("another view clears the choice, and going back does not bring it back", async () => {
+    phone();
+    const { user } = setup(PAGE);
+    await start(user);
+    await user.click(await row("huis"));
     await user.click(screen.getByRole("button", { name: "Known" }));
     await screen.findByText("You have no known words.");
-    expect(within(await bar()).getByRole("status")).toHaveTextContent("2 words to add");
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(await screen.findByRole("button", { name: "Select words" }, slow)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Selection" })).toBeNull();
   });
 
   it("a word that is gone after a sync is not counted", async () => {
@@ -184,13 +184,13 @@ describe("selecting on the new page", () => {
     expect(buttons.map((b) => b.textContent)).toEqual(["Cancel", "Add to my words"]);
   });
 
-  it("Practice these words takes the chosen words, also in a view without any", async () => {
+  it("Practice these words takes the chosen words, also when no row shows them", async () => {
     phone();
     const { user, history } = setup(PAGE);
     await start(user);
     await user.click(await row("tuin"));
-    await user.click(screen.getByRole("button", { name: "Known" }));
-    await screen.findByText("You have no known words.");
+    await user.type(screen.getByRole("searchbox"), "zzzz");
+    await screen.findByText(/^No word matches/, {}, slow);
     const m = await menu(user, "Menu of the word list");
     await user.click(within(m).getByRole("menuitem", { name: "Practice these words" }));
     await waitFor(() => expect(history.location.pathname).toBe("/practice"));

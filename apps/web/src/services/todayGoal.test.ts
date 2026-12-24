@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { LEVEL_BAND_LABELS } from "../screens/words/WordsHome.js";
+import { starterBand } from "@app/anki";
 import * as kit from "./todayTestKit.js";
 
 afterEach(kit.closeAll);
@@ -48,7 +48,7 @@ describe("the words goal", () => {
   it("the goal and Words' level bands never share a label", async () => {
     const { services } = await setup();
     expect((await services.wordsGoal())!.label).toBe("Words for A2");
-    expect(LEVEL_BAND_LABELS).not.toContain("Words for A2");
+    expect(Array.from({ length: 10 }, (_, i) => starterBand(i + 1))).not.toContain("Words for A2");
   });
 
   it("counts a word marked I know it from then on, and not after Undo", async () => {

@@ -5,7 +5,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type StarterWord, starterBand, starterKey, starterLevelOfRank } from "@app/anki";
 import { type StopLevel, isMeaningKey, splitMeaningKey } from "@app/core";
-import { useNativeMode } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
@@ -27,6 +26,22 @@ export interface StackCard {
   /** A meaning met while reading: the sentence it was met in. */
   sentence?: string | undefined;
   sentenceHighlight?: [number, number] | undefined;
+}
+
+const PILE = /^(reading|learning|new|level:([1-9]|10)|stop:(A1|A2|B1|B2))$/;
+
+/** The pile of an address (`/words/sort?pile=`), or undefined for none or one that is not known. */
+export const parsePile = (raw: string | undefined): Pile | undefined =>
+  raw && PILE.test(raw) ? (raw as Pile) : undefined;
+
+/** In the address in place of a pile: the band that the learner is working on (Check your level). */
+export const OWN_LEVEL = "level";
+
+/** The set of cards for a view of the list: its level, else its words. */
+export function pileOfView({ state, level }: { state?: string; level?: string }): Pile | undefined {
+  if (level && /^\d+$/.test(level)) return `level:${Number(level)}`;
+  if (state === "decide") return "reading";
+  return state === "learning" || state === "new" ? state : undefined;
 }
 
 interface Page {
@@ -134,31 +149,5 @@ export function useToSort(): { pile: Pile; count: number } | null | undefined {
   return useQuery({ queryKey: ["words", "to-sort"], queryFn: () => toSort(services) }).data;
 }
 
+/** How many words each view holds. */
 export type WordCounts = Record<WordsView, number>;
-
-/** How many words each view holds: undefined until they are counted. */
-export function useWordCounts(): WordCounts | undefined {
-  const services = useServices();
-  const native = useNativeMode();
-  return useQuery({
-    queryKey: ["words", "desk-counts", native],
-    queryFn: async (): Promise<WordCounts> => {
-      const [all, decide, due] = await Promise.all([
-        services.words({ limit: ALL_WORDS }),
-        services.wordsToDecide({ limit: ALL_WORDS, countOnly: true }),
-        native ? services.dueWords({ limit: ALL_WORDS }) : Promise.resolve([]),
-      ]);
-      const by = (s: string) => all.filter((w) => w.state === s).length;
-      return {
-        decide: decide.length,
-        due: due.length,
-        new: by("unknown") + by("seen"),
-        learning: by("learning"),
-        known: by("known"),
-        ignored: by("ignored"),
-        all: all.length,
-      };
-    },
-    staleTime: 15_000,
-  }).data;
-}

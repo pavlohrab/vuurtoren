@@ -52,17 +52,14 @@ function column(patch: Partial<AppServices> = {}) {
   );
 }
 
-const computer = () =>
+/** The phone's page: a computer has no chip for the level and no row Check your level. */
+const phone = () =>
   vi.stubGlobal("matchMedia", (q: string) => ({
-    matches: q.includes("min-width"),
+    matches: q.includes("max-width"),
     media: q,
     addEventListener: () => {},
     removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    onchange: null,
   }));
-
 /** With `anki`, every known word of the demo came from Anki. */
 const sources = (anki = false, rarer: { key: string; zipf: number }[] = []) => ({
   wordSources: async () => ({
@@ -81,32 +78,7 @@ const text = (n: number, newTypes: number) => ({
 const eight = async () =>
   [0, 3, 1, 2, 4, 5, 6, 7].map((n) => text(n, n)) as Awaited<ReturnType<AppServices["listTexts"]>>;
 
-describe("the old page, before it goes", () => {
-  it("W19: rarer words are counted per group", async () => {
-    computer();
-    app("/words/all?layout=list&group=level", sources(false, [{ key: "zeldzaam", zipf: 2 }]));
-    const head = await screen.findByRole("heading", { name: "Rarer words" });
-    expect(head.parentElement).toHaveTextContent(/rarer\s*1/);
-  });
-
-  it("W20: the legend stands there only with words from Anki", async () => {
-    computer();
-    app("/words/all?layout=list&group=level", sources(true));
-    expect(await screen.findByText("from Anki")).toBeInTheDocument();
-    expect(screen.getByText("learned in Vuurtoren")).toBeInTheDocument();
-  });
-
-  it("W23: at most six texts, none without new words", async () => {
-    computer();
-    app("/words/all?layout=list", { listTexts: eight });
-    const head = await screen.findByRole("heading", { name: "From texts" });
-    const rows = within(head.parentElement!).getAllByRole("button");
-    expect(rows).toHaveLength(6);
-    expect(rows.map((r) => r.textContent)).not.toContain("Text 00");
-  });
-});
-
-const PAGE = "/words?next=1";
+const PAGE = "/words";
 const fold = () => screen.findByRole("button", { name: /^Levels/ });
 const band = (name: RegExp) => screen.findByRole("button", { name });
 const FIRST = /^A1 1 to 500/;
@@ -138,6 +110,7 @@ describe("Words: the levels", () => {
   });
 
   it("a second tap clears the band", async () => {
+    phone();
     const { user, history } = app(PAGE);
     await user.click(await fold());
     const first = await band(FIRST);
@@ -165,7 +138,7 @@ describe("Words: the levels", () => {
       noteIds,
     });
     const all = [word("de", "known", [1, 2]), word("het", "learning"), word("het~it", "known")];
-    app("/words?next=1&level=1", {
+    app("/words?level=1", {
       words: async (o = {}) => all.filter((w) => !o.keys || o.keys.includes(w.key.split("~")[0]!)),
       wordRungs: async () => [rung("de", 1), rung("het~it", 3), rung("een", 2), rung("zijn~be", 4)],
       wordsToDecide: async () => [],
@@ -198,11 +171,12 @@ describe("Words: the levels", () => {
 
 describe("Words: Check your level and From texts", () => {
   it("Check your level opens the cards at the learner's level, also with Anki", async () => {
+    phone();
     app(PAGE, {}, false);
     const row = await screen.findByRole("link", { name: /^Check your level/ });
     expect(row).toHaveTextContent("Mark the words you know already, many at once.");
-    await waitFor(() => expect(row.getAttribute("href")).toMatch(/layout=cards&level=%22\d+%22/));
-    expect(row.getAttribute("href")).toContain("/words/all?");
+    await waitFor(() => expect(row.getAttribute("href")).toMatch(/pile=level%3A\d+/));
+    expect(row.getAttribute("href")).toContain("/words/sort?");
   });
 
   it("in a column the bands and the texts are open lists", async () => {

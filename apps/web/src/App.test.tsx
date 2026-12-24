@@ -68,15 +68,15 @@ describe("App with mock services", () => {
     renderApp("/read/t-utrecht");
     const word = await screen.findByText("zus");
     await userEvent.click(word);
-    expect(await screen.findByText("In review · due in 41 days")).toBeInTheDocument();
+    const state = await screen.findByText("Known", { selector: ".k-card-word" });
+    expect(state.parentElement).toHaveTextContent("Known, due in 41 days");
     expect(screen.getByText("sister")).toBeInTheDocument();
   });
 
-  it("shows Due today on the Words home, and Start opens the review alone", async () => {
+  it("Review on Words opens the review alone, and its close comes back", async () => {
     const history = createMemoryHistory({ initialEntries: ["/words"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { name: /^Today · / })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("link", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("link", { name: /^Review \d+ cards?/ }));
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-focus"));
     await userEvent.click(await screen.findByRole("button", { name: "Close Review" }));
@@ -84,8 +84,8 @@ describe("App with mock services", () => {
     expect(document.documentElement).not.toHaveAttribute("data-focus");
   });
 
-  it("shows the words table", async () => {
+  it("shows the list of words", async () => {
     renderApp("/words/all?layout=search");
-    await waitFor(() => expect(screen.getByText("gracht")).toBeInTheDocument());
+    expect(await screen.findByRole("list", { name: "All words" })).toBeVisible();
   });
 });

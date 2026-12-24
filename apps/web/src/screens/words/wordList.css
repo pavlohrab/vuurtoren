@@ -138,8 +138,14 @@
     background: color-mix(in srgb, var(--ink) 4%, transparent);
   }
 }
-.wl-open:focus-visible {
+/* The whole row has the frame of the focus, in place of the frame of the chosen row. */
+.wl-row:has(.wl-open:focus-visible) {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
+  box-shadow: none;
+}
+.wl-open:focus-visible {
+  outline: none;
 }
 
 /* The first five rows, once in a run of the app. The others come with the fifth. */

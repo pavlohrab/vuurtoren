@@ -13,6 +13,13 @@ export interface DeckOption {
   hint?: string;
 }
 
+/** Destination deck of Add to Anki with the picker's options. */
+export interface AddDeckChoice {
+  deck: string;
+  options: readonly DeckOption[];
+  onDeckChange: (deck: string) => void;
+}
+
 export interface AddToAnkiProps {
   /** Where the word goes now. */
   deck: string;

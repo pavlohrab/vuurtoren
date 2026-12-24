@@ -115,7 +115,7 @@ describe("the word card on a real database", () => {
       );
       await pressLearn();
       expect(await cards("gracht")).toBe(1);
-      await says("New card");
+      await says("Learning, new card");
     },
     20_000,
   );
@@ -193,7 +193,7 @@ describe("the word card on a real database", () => {
     expect(again).toHaveFocus();
     await tick(520);
     await user.click(again);
-    await says("New card");
+    await says("Learning, new card");
     expect((await live.inspectWord("gracht")).anki.status).toBe("new");
   }, 20_000);
 
@@ -207,10 +207,10 @@ describe("the word card on a real database", () => {
     expect((await repo.nativeWordsNow("nl")).size).toBe(1);
     const user = open(services);
     await user.click(word(other));
-    await says("New card");
+    await says("Learning, new card");
     await user.click(word(acts));
     await region(acts);
-    await says("New card");
+    await says("Learning, new card");
     await later();
     await user.click(await button("I know it"));
     await says("Known, marked just now");
@@ -221,10 +221,10 @@ describe("the word card on a real database", () => {
     await region(acts);
     await later();
     await user.click(await button("Undo"));
-    await says("New card");
+    await says("Learning, new card");
     await user.click(word(other));
     await region(other);
-    await says("New card");
+    await says("Learning, new card");
   });
 });
 

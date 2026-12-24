@@ -240,12 +240,7 @@
 :root .k-tok[data-selected="true"][data-partner]:focus {
   border-radius: 0;
 }
-/* The word sheet: the headword is Dutch, so Literata; the play button a small ruled square. */
-:root h2.k-inspector-surface {
-  font-family: var(--font-reading);
-  font-weight: 600;
-  letter-spacing: 0;
-}
+/* The play button on the panel is a small ruled square. */
 :root .inspector-panel .play-btn,
 :root .inspector .play-btn {
   border: 1px solid var(--line-strong);

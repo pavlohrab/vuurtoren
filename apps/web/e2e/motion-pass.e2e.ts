@@ -707,13 +707,13 @@ test("I13 E6: with Movement off a finished text fades and no cover is lifted (14
 test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=all&demo");
-  await expect(page.locator(".words-row").first()).toBeVisible({ timeout: 20000 });
+  await page.goto("/words?group=none&demo");
+  await expect(page.locator(".wl-row").first()).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   await page.getByRole("searchbox").fill("huis");
-  await expect(page.locator(".words-table tbody")).not.toHaveAttribute("data-first");
-  await expect(page.locator(".words-row").first()).toBeVisible();
-  expect(await animationsOn(page, ".words-row")).toBe(0);
+  await expect(page.locator(".wl-rows")).not.toHaveAttribute("data-first");
+  await expect(page.locator(".wl-row").first()).toBeVisible();
+  expect(await animationsOn(page, ".wl-row")).toBe(0);
 });
 
 /**
@@ -839,15 +839,15 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=learning&demo");
-  const rows = page.locator(".words-row");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
+  const rows = page.locator(".wl-row");
   await expect(rows.nth(1)).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   const row = rows.first();
-  const key = await row.getAttribute("data-leave-key");
-  await row.click();
-  const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
-  await holdNext(page, ".words-table", 60, () =>
+  const key = await row.getAttribute("data-key");
+  await row.locator(".wl-open").click();
+  const leaving = page.locator(`.wl-row[data-key="${key}"]`);
+  await holdNext(page, ".wl-rows", 60, () =>
     page.getByRole("button", { name: "I know it" }).click(),
   );
   expect(await fadingOn(leaving)).toBeGreaterThan(0);
@@ -857,9 +857,9 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   await expect(leaving).toHaveCount(0);
   // A filter: the list changes, nothing animates.
   await finishAll(page);
-  await page.goto("/words/all?group=none&state=learning&demo");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
   await expect(rows.first()).toBeVisible();
-  await page.getByRole("button", { name: /Remove filter Showing: Learning/ }).click();
+  await page.getByRole("button", { name: /^All / }).click();
   await expect(page).not.toHaveURL(/state=learning/);
   await expect(rows.first()).toBeVisible();
   expect(
@@ -870,7 +870,7 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
           .filter(
             (a) =>
               a.playState === "running" &&
-              !!(a.effect as KeyframeEffect).target?.closest(".words-table"),
+              !!(a.effect as KeyframeEffect).target?.closest(".wl-rows"),
           ).length,
     ),
   ).toBe(0);
@@ -879,8 +879,8 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 test("H12: the words-left count rolls when a word goes (412)", async ({ page }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&level=1&demo");
-  const line = page.getByText(/^\d+ words? left in /);
+  await page.goto("/words/sort?pile=level:1&demo");
+  const line = page.getByText(/^[\d,]+ words? to go$/);
   await expect(line).toHaveCount(1, { timeout: 20000 });
   const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
   await finishAll(page);
@@ -891,7 +891,7 @@ test("H12: the words-left count rolls when a word goes (412)", async ({ page }, 
   await still(page, info, "h12-left-412");
   await finishAll(page);
   await expect(
-    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? left in `)),
+    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? to go$`)),
   ).toHaveCount(1);
 });
 
@@ -935,7 +935,7 @@ for (const w of WIDTHS) {
 /** The word stack in the demo, its top card's details loaded and its rise ended. */
 async function demoStack(page: Page): Promise<Locator> {
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&demo");
+  await page.goto("/words/sort?pile=reading&demo");
   const card = page.locator(".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)");
   await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));

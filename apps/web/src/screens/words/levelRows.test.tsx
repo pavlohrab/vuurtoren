@@ -6,6 +6,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createLiveServices } from "../../services/live.js";
+import { loadRows } from "./wordsList.js";
 import { cards, joinWords } from "../../services/todayTestKit.js";
 
 const DAY = 86_400_000;
@@ -49,7 +50,7 @@ describe("a level and its rows", () => {
     );
     await joinWords(repo, "zijn huis", "huis");
     const history = createMemoryHistory({
-      initialEntries: ["/words?next=1&state=known&level=1"],
+      initialEntries: ["/words?state=known&level=1"],
     });
     // A person who is past the welcome pages.
     const services = createLiveServices(repo);
@@ -64,4 +65,27 @@ describe("a level and its rows", () => {
       );
     await waitFor(() => expect(rows().sort()).toEqual(["water", "zijn huis"]), slow);
   }, 60_000);
+});
+
+it("a search finds a word by its meaning too", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
+  await repo.append(cards(["broer", "zus"].map((key, i) => ({ key, id: 7000 + i }))));
+  const found = async (query: string) =>
+    (await loadRows(createLiveServices(repo), null, { view: "all", query, limit: 1000 })).map(
+      (r) => r.key,
+    );
+  expect(await found("english broer")).toEqual(["broer"]);
+  expect(await found("Zus")).toEqual(["zus"]);
+});
+
+it("a card that is not a word is in no row, so in no count", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
+  await repo.append(
+    cards([
+      { key: null, id: 7100 },
+      { key: "broer", id: 7101 },
+    ]),
+  );
+  const rows = await loadRows(createLiveServices(repo), null, { view: "all", limit: 1000 });
+  expect(rows.map((r) => r.key)).toEqual(["broer"]);
 });

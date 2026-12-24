@@ -26,6 +26,7 @@ import { contentHash } from "./hash.js";
 import { compareHlc, parseHlc } from "./ids.js";
 import { StudyFacts, writeStudyTables } from "./studyTables.js";
 import { applyTextMeta, metaPatchFields } from "./library.js";
+import { noteChanges, undoBesideOthers } from "./undo.js";
 import type {
   AnkiWordEntry,
   AppEvent,
@@ -399,6 +400,16 @@ async function applyNativeMarks(driver: SqlDriver, at: number, e: AppEvent): Pro
                          WHERE lang = ? AND id NOT IN ${gone} AND key IS NOT NULL)`,
       [e.lang, ids, e.lang, ids],
     );
+    // The Undo of a word added as known, beside a note of another device that is only being learned.
+    if (e.was?.some((c) => c.schedule))
+      await driver.exec(
+        `DELETE FROM known_marks WHERE lang = ?
+          AND key IN (SELECT key FROM native_notes WHERE id IN ${gone} AND key IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM native_notes n JOIN native_cards c ON c.note_id = n.id
+                           WHERE n.lang = known_marks.lang AND n.key = known_marks.key
+                             AND n.id NOT IN ${gone} AND c.schedule IS NOT NULL)`,
+        [e.lang, ids, ids],
+      );
   }
 }
 
@@ -939,8 +950,13 @@ export async function applyOne(
     case "NativeCardsChanged":
     case "FsrsParamsSet": {
       if (CHANGES_WORDS.has(e.type)) await facts.wordsBefore(driver, e.lang);
-      await applyNativeMarks(driver, ctx.createdAt, e);
-      const review = await applyNativeEvent(driver, ctx, e);
+      if (e.type === "NativeCardsChanged") await noteChanges(driver, e, ctx.id);
+      const { event, left, knownAt } = await undoBesideOthers(driver, e, ctx);
+      await applyNativeMarks(driver, ctx.createdAt, event);
+      if (knownAt !== undefined && event.type === "NativeCardsChanged")
+        await applyNativeMarks(driver, knownAt, { ...event, reason: "known" });
+      if (left) await driver.exec("INSERT OR IGNORE INTO undos_left (id) VALUES (?)", [ctx.id]);
+      const review = await applyNativeEvent(driver, ctx, event);
       if (e.type === "CardReviewed") facts.push({ lang: e.lang, at: e.at });
       if (review) facts.push(review);
       if (e.type === "NativeCardsMerged") await moveMarks(driver, e.lang);

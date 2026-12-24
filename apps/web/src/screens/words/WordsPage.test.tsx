@@ -1,4 +1,4 @@
-/** The new page Words, at /words?next=1. */
+/** The page Words. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -35,40 +35,14 @@ function setup(url: string, patch: Partial<AppServices> = {}, native = true) {
   return { services, history, user: userEvent.setup() };
 }
 
-describe("the old page, before it goes", () => {
-  it("W14: the ring says how many words are left to the next band", async () => {
-    setup("/words");
-    expect(await screen.findByRole("link", { name: /^Your level/ })).toHaveTextContent(
-      /[\d,]+ to (A2|B1|B2)/,
-    );
-  });
-});
-
-describe("the old desk, before it goes", () => {
-  it("W22: From your texts says how many new words there are to sort, with Sort", async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({
-      matches: q.includes("min-width"),
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      onchange: null,
-    }));
-    setup("/words/all?layout=list&group=level");
-    expect(await screen.findByText(/new words? to sort$/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Sort →" })).toBeVisible();
-  });
-});
-
-const PAGE = "/words?next=1";
+const PAGE = "/words";
 const goal = { stop: "A2" as const, label: "Words for A2", have: 1202, need: 1600, parts: [] };
 const overview = (due: number, fresh: number) => async () => ({ native: true, due, fresh });
 const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ total: 1, name: `${i}` }));
 /** A row of the page by the name a screen reader says. */
 const row = (name: RegExp) => screen.findByRole("link", { name });
 
-describe("Words, the new page", () => {
+describe("Words, the page", () => {
   it("has the goal, Review and Sort in their order", async () => {
     setup(PAGE, {
       wordsGoal: async () => goal,

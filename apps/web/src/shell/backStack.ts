@@ -210,6 +210,11 @@ export function useSystemBack(): void {
         if (!closeTopmost()) router.history.back();
         return;
       }
+      // Words is a tab's start, but a link on another page opened it: back to that page.
+      if (loc.pathname === "/words" && loc.state.opened && router.history.canGoBack()) {
+        if (!closeTopmost()) router.history.back();
+        return;
+      }
       systemBack(
         { pathname: loc.pathname, search: loc.search as Record<string, unknown> },
         routerBackNav(router, () => void back.exit().catch(() => {})),

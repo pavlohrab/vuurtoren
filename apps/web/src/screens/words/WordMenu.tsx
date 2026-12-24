@@ -8,19 +8,13 @@ import { MoreHorizontal, X } from "lucide-react";
 import { Button, DropdownMenu, type DropdownMenuEntry } from "@app/ui";
 import { readPracticeAgain } from "../../lastPractice.js";
 import { useServices } from "../../services/context.js";
-import { useIsComputer } from "../../shell/isComputer.js";
-import { writeLocalJSON } from "../../storage/local.js";
-import { bandName, parseLevel } from "./levels.js";
-import { loadStarterIndex } from "./WordsRoom.js";
-import {
-  COLUMNS_KEY,
-  type WordColumns,
-  type WordRow,
-  parseSource,
-  parseView,
-} from "./wordsList.js";
+import { bandName } from "./levels.js";
+import { useListName } from "./useListName.js";
+import { columnItems } from "./WordFilters.js";
+import { type WordColumns, type WordRow, parseView } from "./wordsList.js";
 import type { WordsPageProps } from "./WordsPage.js";
 import { WordSuggestions } from "./WordSuggestions.js";
+import { pileOfView } from "./wordPiles.js";
 
 const num = new Intl.NumberFormat("en");
 /** Practice takes at most this many of the list's words. */
@@ -30,6 +24,7 @@ export function WordMenu({
   params,
   setSearch,
   native,
+  desk,
   rows,
   columns,
   onColumns,
@@ -37,6 +32,7 @@ export function WordMenu({
   onSelect,
   onSelectAll,
 }: WordsPageProps & {
+  desk: boolean;
   rows: WordRow[];
   columns: WordColumns;
   onColumns: (columns: WordColumns) => void;
@@ -47,54 +43,18 @@ export function WordMenu({
 }) {
   const services = useServices();
   const navigate = useNavigate();
-  const computer = useIsComputer(false);
   const selecting = chosenItems !== null;
-  const source = parseSource(params.source);
-  const index = useQuery({
-    queryKey: ["starter-index"],
-    queryFn: loadStarterIndex,
-    staleTime: Infinity,
-  }).data;
+  const { index, texts, level, levelName, source, sourceName, name } = useListName(params);
   const starter = useQuery({
     queryKey: ["starter-levels"],
     queryFn: () => services.starterLevels(),
     enabled: native,
   }).data;
-  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() }).data;
-  const unit = useQuery({
-    queryKey: [
-      "unit",
-      source?.kind === "unit" ? source.courseId : null,
-      source?.kind === "unit" ? source.unit : null,
-    ],
-    queryFn: () => (source?.kind === "unit" ? services.unit(source.courseId, source.unit) : null),
-    enabled: source?.kind === "unit",
-  }).data;
-
-  const level = parseLevel(params.level, index);
   const hasStarter = native && (starter?.held.length ?? 0) > 0;
   const grouped = params.group === undefined ? hasStarter : params.group === "level";
-  const levelName =
-    level === null ? null : level === "other" ? "Other words" : bandName(index, level);
-  const sourceName =
-    source?.kind === "text"
-      ? (texts?.find((t) => t.id === source.textId)?.title ?? "a text")
-      : source?.kind === "unit"
-        ? unit
-          ? `${unit.course.title}, ${unit.unit.title}`
-          : `Unit ${source.unit}`
-        : source?.kind === "practice-again"
-          ? "Last practice session"
-          : null;
-
-  const column = (key: keyof WordColumns, on: boolean) => {
-    const next = { ...columns, [key]: on };
-    writeLocalJSON(COLUMNS_KEY, next);
-    onColumns(next);
-  };
 
   const items: DropdownMenuEntry[] = [
-    { label: "Select all", onSelect: onSelectAll },
+    { label: "Select all", disabled: !rows.length, onSelect: onSelectAll },
     {
       label: "Group by level",
       checked: grouped,
@@ -126,11 +86,12 @@ export function WordMenu({
       ],
       onPick: (v) => setSearch({ source: v === "all" ? undefined : v }),
     },
-    { label: "Recall", checked: columns.recall, onChange: (on) => column("recall", on) },
-    { label: "Decks", checked: columns.decks, onChange: (on) => column("decks", on) },
+    // On a computer they have a button of their own.
+    ...(desk ? [] : columnItems(columns, onColumns)),
     ...(chosenItems ?? [
       {
         label: "Practice these words",
+        disabled: !rows.length,
         onSelect: () =>
           void navigate({
             to: "/practice",
@@ -146,16 +107,8 @@ export function WordMenu({
     {
       label: "Show as cards",
       onSelect: () => {
-        const { state, source: from, level: at } = params;
-        void navigate({
-          to: "/words/all",
-          search: {
-            layout: "cards",
-            ...(state ? { state } : {}),
-            ...(from ? { source: from } : {}),
-            ...(at ? { level: at } : {}),
-          },
-        });
+        const pile = pileOfView(params);
+        void navigate({ to: "/words/sort", search: pile ? { pile } : {} });
       },
     },
   ];
@@ -177,7 +130,8 @@ export function WordMenu({
 
   return (
     <div className="wm" data-choosing={selecting ? "" : undefined}>
-      {sourceName || levelName ? (
+      {/* On a computer the title says it, and All takes it off. */}
+      {!desk && (sourceName || levelName) ? (
         <ul className="wm-on" aria-label="Active filters">
           {sourceName ? chip(`From: ${sourceName}`, () => setSearch({ source: undefined })) : null}
           {levelName ? chip(`Level: ${levelName}`, () => setSearch({ level: undefined })) : null}
@@ -206,13 +160,22 @@ export function WordMenu({
           leave it.
         </p>
       ) : null}
-      {rows.length || selecting ? (
+      {desk || rows.length || selecting ? (
         <div className="wm-head">
+          {desk ? (
+            <h2 id="wp-list-h" className="k-section-title">
+              {name}
+            </h2>
+          ) : null}
           <span className="wm-count" role="status">
-            {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
+            {desk && !rows.length ? null : (
+              <>
+                {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
+              </>
+            )}
           </span>
           <span className="wm-acts">
-            {selecting || computer ? null : (
+            {selecting || desk ? null : (
               <button type="button" className="k-link k-link--sm" onClick={onSelect}>
                 Select words
               </button>

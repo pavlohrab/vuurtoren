@@ -1,4 +1,4 @@
-/** The search, the filters and the menu: of the old list before it goes, and of /words?next=1. */
+/** The search, the filters and the menu of Words. */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,66 +16,29 @@ function setup(url: string, patch: Partial<AppServices> = {}, native = true) {
 }
 const slow = { timeout: 8000 };
 const searchOf = (h: ReturnType<typeof setup>["history"]) => new URLSearchParams(h.location.search);
-const practiceWords = (a: HTMLElement) =>
-  new URL(a.getAttribute("href")!, "http://x").searchParams.get("words")!.split(",");
 
 afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
 
-describe("the old list's tools, before it goes", () => {
-  const opened = async () =>
-    within(await screen.findByRole("rowgroup", { name: "Words" }, slow)).getAllByRole("button");
-  /** The phone: no query for a wide window matches. */
-  const phone = async () => {
-    vi.stubGlobal("matchMedia", (q: string) => ({
-      matches: q.includes("max-width"),
-      media: q,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  };
-  const options = async (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(screen.getByRole("button", { name: "List options" }));
+/** The phone: no query for a wide window matches. */
+const phone = async () => {
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    matches: q.includes("max-width"),
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+};
 
-  it("W7, W37: Practice these words takes the words due, and at most 30", async () => {
+describe("the filters of Words", () => {
+  const PAGE = "/words";
+  // A computer has these in other places (WordsColumns.test.tsx).
+  beforeEach(async () => {
+    localStorage.clear();
     await phone();
-    setup("/words/all?state=due");
-    const rows = await opened();
-    const link = await screen.findByRole("link", { name: /^Practice these \d+ words?$/ });
-    expect(practiceWords(link).length).toBe(Math.min(30, rows.length));
   });
-
-  it("W33: the number on Filters counts the source and the level", async () => {
-    await phone();
-    setup("/words/all?layout=search&level=1&source=practice-again");
-    expect(await screen.findByRole("button", { name: "Filters \u00b7 2" }, slow)).toBeVisible();
-  });
-
-  it("W49: the box in the table's head selects every word shown", async () => {
-    await phone();
-    const { user } = setup("/words/all?layout=search");
-    const rows = await opened();
-    await options(user);
-    await user.click(screen.getByRole("checkbox", { name: "Select words" }));
-    await user.click(screen.getByRole("checkbox", { name: "Select all words shown" }));
-    expect(screen.getByText(`${rows.length} selected`)).toBeVisible();
-  });
-
-  it("W38: the columns are remembered", async () => {
-    await phone();
-    const { user } = setup("/words/all?layout=search");
-    await opened();
-    await options(user);
-    await user.click(screen.getByRole("checkbox", { name: "Recall column" }));
-    expect(JSON.parse(localStorage.getItem(COLUMNS_KEY)!)).toMatchObject({ recall: true });
-  });
-});
-
-describe("the filters of the new page", () => {
-  const PAGE = "/words?next=1";
-  beforeEach(() => localStorage.clear());
   const list = () => screen.findByRole("list", { name: /./ }, slow);
   const chips = () => screen.findByRole("group", { name: "Show" }, slow);
   const count = () => screen.findByText(/^[\d,]+ words?$/, {}, slow);
@@ -108,18 +71,18 @@ describe("the filters of the new page", () => {
   });
 
   it("the search is kept in the address and loses no letter", async () => {
-    const { user, history } = setup(`${PAGE}&state=learning`);
+    const { user, history } = setup(`${PAGE}?state=learning`);
     const field = await screen.findByRole("searchbox", { name: "Search your words" }, slow);
     await user.type(field, "huis");
     expect(field).toHaveValue("huis");
     await waitFor(() => expect(searchOf(history).get("q")).toContain("huis"));
     expect(searchOf(history).get("state")).toContain("learning");
-    history.push("/words?next=1&q=brug");
+    history.push("/words?q=brug");
     await waitFor(() => expect(field).toHaveValue("brug"));
   });
 
   it("an address of 0.4 opens the same words", async () => {
-    const { history } = setup(`${PAGE}&state=unknown&level=1`);
+    const { history } = setup(`${PAGE}?state=unknown&level=1`);
     const c = await chips();
     expect(within(c).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
     expect(
@@ -162,21 +125,52 @@ describe("the filters of the new page", () => {
   });
 
   it("W58: Show as cards opens Sort new words with this view", async () => {
-    const { user, history } = setup(`${PAGE}&state=known`);
+    const { user, history } = setup(`${PAGE}?state=learning`);
     const m = await menu(user);
     await user.click(within(m).getByRole("menuitem", { name: "Show as cards" }));
-    await waitFor(() => expect(history.location.pathname).toBe("/words/all"));
-    expect(searchOf(history).get("layout")).toBe("cards");
-    expect(searchOf(history).get("state")).toBe("known");
+    await waitFor(() => expect(history.location.pathname).toBe("/words/sort"));
+    expect(searchOf(history).get("pile")).toBe("learning");
   });
 
   it("W70: Met while reading has its line over the list", async () => {
-    setup(`${PAGE}&state=decide`);
+    setup(`${PAGE}?state=decide`);
     await list();
     expect(
       await screen.findByText(
         "New words from your reading wait here. Open one to add it to your words, mark it known or leave it.",
       ),
     ).toBeVisible();
+  });
+
+  it("W31: the words of a text have its title as a chip", async () => {
+    setup(`${PAGE}?source=text:t-utrecht&q=gracht`);
+    expect(
+      await screen.findByRole("button", { name: "Remove filter From: Een dag in Utrecht" }, slow),
+    ).toBeVisible();
+    expect(await count()).toHaveTextContent(/^1 word$/);
+  });
+
+  it("W36: by level without the starter decks, the way to Settings", async () => {
+    setup(`${PAGE}?group=level`);
+    expect(
+      await screen.findByRole("link", { name: /Add the common-word levels/ }, slow),
+    ).toHaveAttribute("href", "/settings?section=words");
+  });
+
+  it("W39: Claude's suggestions: add one to Anki, dismiss another", async () => {
+    const { services, user } = setup(PAGE, {}, false);
+    await user.click(await screen.findByRole("button", { name: /2 words to add/ }, slow));
+    const suggested = screen.getByRole("list", { name: "Suggested words" });
+    expect(within(suggested).getByText(/journey/)).toBeInTheDocument();
+    // Why it is suggested stands on its own line, not against the meaning (204).
+    expect(within(suggested).getByText("from the weather story").tagName).toBe("P");
+    await user.click(within(suggested).getByRole("button", { name: "Dismiss de wind" }));
+    await waitFor(() => expect(within(suggested).queryByText("de wind")).toBeNull());
+    await user.click(
+      await within(suggested).findByRole("button", { name: "Add to Anki: de reis" }),
+    );
+    await waitFor(async () => expect(await services.suggestedWords()).toEqual([]));
+    expect((await services.inspectWord("reis")).inAnki).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /words? to add/ })).toBeNull());
   });
 });

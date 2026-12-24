@@ -10,28 +10,6 @@ import type { WordInfo } from "@app/db";
 import { readPracticeAgain } from "../../lastPractice.js";
 import type { AppServices } from "../../services/types.js";
 import { readLocalJSON } from "../../storage/local.js";
-import { type LevelFilter, type StarterIndex, groupByLevel, inLevel } from "./levels.js";
-import { ALL_WORDS } from "./WordsRoom.js";
-
-export const PAGE_SIZE = 50;
-
-/**
- * Rows narrowed to a starter level and/or ordered by level (`loadRows` reads them all first, so
- * a level is complete), then cut to `limit`.
- */
-export async function loadLevelRows(
-  services: AppServices,
-  source: WordSource | null,
-  filters: { view: WordsView; query?: string | undefined; limit: number },
-  index: StarterIndex,
-  level: { only: LevelFilter | null; grouped: boolean },
-): Promise<WordRow[]> {
-  if (level.only === null && !level.grouped) return loadRows(services, source, filters);
-  let rows = await loadRows(services, source, { ...filters, limit: ALL_WORDS });
-  if (level.only !== null) rows = inLevel(rows, index, level.only);
-  if (level.grouped) rows = groupByLevel(rows, index).flatMap((g) => g.rows);
-  return rows.slice(0, filters.limit);
-}
 
 /** The views of the list: words to decide on, then by state. */
 export type WordsView = "decide" | "due" | "new" | "learning" | "known" | "ignored" | "all";
@@ -68,9 +46,14 @@ export function inView(
   return r.state === view;
 }
 
-/** A word whose state became `state` no longer belongs in `view`: its row leaves (E15). */
-export function leavesView(view: WordsView, state: WordState): boolean {
-  return !inView(view, { state });
+/** What the address of Words says: the view, the filters, the search and the open word. */
+export interface WordsSearch {
+  state?: string;
+  source?: string;
+  level?: string;
+  group?: string;
+  q?: string;
+  word?: string;
 }
 
 /** Optional table columns, off by default; the choice is remembered on this device. */
@@ -162,6 +145,35 @@ export function groupMeanings(rows: WordRow[]): WordRow[] {
   return out;
 }
 
+/**
+ * The best matches first: the word itself, then words that begin with what was typed, then the
+ * rest. Each keeps the order it had.
+ */
+export function bestFirst(rows: readonly WordRow[], query: string): WordRow[] {
+  const q = query.toLowerCase();
+  const tiers: WordRow[][] = [[], [], []];
+  for (const r of rows) {
+    const word = r.lemma.toLowerCase();
+    tiers[word === q ? 0 : word.startsWith(q) ? 1 : 2]!.push(r);
+  }
+  return tiers.flat();
+}
+
+/** The rows that have the search in the word or its meaning, best first. */
+export function searchRows(rows: readonly WordRow[], query: string): WordRow[] {
+  const q = query.toLowerCase();
+  const found = rows
+    .filter((r) => r.key.toLowerCase().includes(q) || (r.gloss ?? "").toLowerCase().includes(q))
+    // The meanings are put under their words again: one of the two may not be found.
+    .map((r) => {
+      const plain = { ...r };
+      delete plain.meaning;
+      delete plain.hasMeanings;
+      return plain;
+    });
+  return groupMeanings(bestFirst(found, q));
+}
+
 const DAY_MS = 86_400_000;
 /** "today", "tomorrow", "in 3 days" for a next review (overdue counts as today). */
 export function nextIn(due: number, now = Date.now()): string {
@@ -207,18 +219,16 @@ export async function loadRows(
   source: WordSource | null,
   filters: { view: WordsView; query?: string | undefined; limit: number },
 ): Promise<WordRow[]> {
-  return groupMeanings(await loadRowsAsListed(services, source, filters));
+  const rows = await loadRowsAsListed(services, source, filters);
+  return filters.query ? searchRows(rows, filters.query) : groupMeanings(rows);
 }
 
 async function loadRowsAsListed(
   services: AppServices,
   source: WordSource | null,
-  filters: { view: WordsView; query?: string | undefined; limit: number },
+  filters: { view: WordsView; limit: number },
 ): Promise<WordRow[]> {
-  const { view, query, limit } = filters;
-  const q = query?.toLowerCase();
-  const matches = (r: WordRow) =>
-    !q || r.key.toLowerCase().includes(q) || (r.gloss ?? "").toLowerCase().includes(q);
+  const { view, limit } = filters;
   // Due view: the words due now, narrowed to the chosen source.
   const dueAt =
     view === "due"
@@ -226,11 +236,9 @@ async function loadRowsAsListed(
       : null;
   const withDue = (r: WordRow): WordRow =>
     dueAt?.has(r.key) ? { ...r, due: dueAt.get(r.key)! } : r;
-  const keep = (r: WordRow) => (dueAt ? dueAt.has(r.key) : inView(view, r)) && matches(r);
+  const keep = (r: WordRow) => (dueAt ? dueAt.has(r.key) : inView(view, r));
   if (view === "due" && !source) {
-    return (await services.dueWords({ limit }))
-      .map((w) => ({ ...rowOf(w), due: w.due }))
-      .filter(matches);
+    return (await services.dueWords({ limit })).map((w) => ({ ...rowOf(w), due: w.due }));
   }
   if (source?.kind === "text") {
     const items = await services.textWords(source.textId);
@@ -276,9 +284,9 @@ async function loadRowsAsListed(
       .sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
   }
   if (view === "decide" && !keys) {
-    return (await services.wordsToDecide({ limit })).map(metRowOf).filter(matches);
+    return (await services.wordsToDecide({ limit })).map(metRowOf);
   }
-  const base = { limit, ...(keys ? { keys } : {}), ...(query ? { query } : {}) };
+  const base = { limit, ...(keys ? { keys } : {}) };
   if (view === "new") {
     const [fresh, seen] = await Promise.all([
       services.words({ ...base, state: "unknown" }),

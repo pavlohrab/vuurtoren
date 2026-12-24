@@ -22,6 +22,7 @@ import { useIsComputer } from "../../shell/isComputer.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
 import { useTold } from "./toldState.js";
+import { LIST_KEYS, useCardBeside } from "./useCardBeside.js";
 import { useShownRows } from "./useShownRows.js";
 import { useWordRows } from "./useWordRows.js";
 import { useWordWindow } from "./useWordWindow.js";
@@ -43,6 +44,8 @@ interface WordListProps extends WordsPageProps {
   onSelect: (key: string, on: boolean) => void;
   onOpen: (key: string) => void;
   onRows: (rows: WordRow[]) => void;
+  /** On a computer: the page has the title, and a column for the card or none. */
+  desk?: { card: boolean; slot: HTMLElement | null; name: string } | undefined;
 }
 
 /** A word, or the head of the level that its words are of. */
@@ -92,16 +95,37 @@ export function WordList(p: WordListProps) {
     return at === undefined ? undefined : `Next review ${nextIn(at)}`;
   };
 
+  const section = useRef<HTMLElement>(null);
+  const beside = useCardBeside({
+    on: !!p.desk?.card,
+    slot: p.desk?.slot ?? null,
+    list: section,
+    rows,
+    asked: show.asked,
+    stale: data.stale,
+    name: p.desk?.name ?? "",
+    leaves: view !== "all",
+    word: params.word,
+    setSearch,
+    onActed: (key) => {
+      show.act(key);
+      // It is done: the bar does not count it anymore.
+      if (selected?.has(key)) p.onSelect(key, false);
+    },
+  });
+  const chosen = p.desk?.card ? beside.chosen : params.word;
+
   // The row with the focus, and the word on the card, stay drawn.
   const [focused, setFocused] = useState<string | null>(null);
   // The row that takes the focus when the row it was in has left: null is the empty list's button.
   const [heir, setHeir] = useState<{ key: string | null } | null>(null);
   const kept = useMemo(
     () =>
-      [focused, params.word, heir?.key]
+      // Often the same row, which is drawn once.
+      [...new Set([focused, chosen, heir?.key])]
         .flatMap((k) => (k ? [keys.indexOf(k)] : []))
         .filter((i) => i >= 0),
-    [focused, params.word, heir, keys],
+    [focused, chosen, heir, keys],
   );
   const { list, margin } = useWordWindow({
     box,
@@ -128,7 +152,6 @@ export function WordList(p: WordListProps) {
   }, [some, came]);
 
   const open = useOpenWord(p, rows, show.act, setHeir);
-  const section = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!heir) return;
     const at = [...(section.current?.querySelectorAll<HTMLElement>(".wl-row") ?? [])].find(
@@ -177,6 +200,7 @@ export function WordList(p: WordListProps) {
         role="list"
         aria-label={view === "all" ? "All words" : name}
         className="wl-rows"
+        aria-keyshortcuts={p.desk?.card ? LIST_KEYS : undefined}
         style={{ height: list.getTotalSize() }}
         data-first={first && !came ? "" : undefined}
         onPointerDown={show.press}
@@ -204,7 +228,8 @@ export function WordList(p: WordListProps) {
                 ? {
                     "aria-setsize": rows.length,
                     "aria-posinset": line.at + 1,
-                    "data-on": line.key === params.word ? "" : undefined,
+                    "data-on": line.key === chosen ? "" : undefined,
+                    "aria-current": p.desk?.card && line.key === chosen ? "true" : undefined,
                     // A meaning under its word.
                     "data-meaning": line.row.meaning && isUnder(rows, line.at) ? "" : undefined,
                   }
@@ -220,7 +245,7 @@ export function WordList(p: WordListProps) {
                   chosen={selected || computer ? !!selected?.has(line.key) : undefined}
                   choosing={selected !== null}
                   onSelect={p.onSelect}
-                  onOpen={open.word}
+                  onOpen={p.desk?.card ? beside.pick : open.word}
                 />
               ) : (
                 <LevelHead index={index!} level={line.level} progress={data.progress} />
@@ -233,16 +258,19 @@ export function WordList(p: WordListProps) {
 
   return (
     <section ref={section} aria-labelledby="wp-list-h" className="wl">
-      <h2 id="wp-list-h" className="k-sr">
-        {view === "all" ? "All words" : name}
-      </h2>
+      {p.desk ? null : (
+        <h2 id="wp-list-h" className="k-sr">
+          {view === "all" ? "All words" : name}
+        </h2>
+      )}
       {data.old && !data.error ? (
         <NoticeLine tone="problem" action={{ label: "Try again", onAct: data.retry }}>
           Your words could not be loaded.
         </NoticeLine>
       ) : null}
       {body}
-      {open.card}
+      {open.sheet}
+      {open.own(beside.card)}
     </section>
   );
 }
@@ -256,19 +284,21 @@ function isUnder(rows: readonly WordRow[], at: number): boolean {
 
 /** The card of the word in the address. */
 function useOpenWord(
-  { params, setSearch, onOpen }: WordListProps,
+  { params, setSearch, onOpen, desk }: WordListProps,
   rows: readonly WordRow[],
   onActed: (key: string) => void,
   onLeft: (heir: { key: string | null }) => void,
 ) {
   const services = useServices();
-  const computer = useIsComputer(false);
+  // With a column for the card there is no sheet.
+  const beside = !!desk?.card;
   const { word } = params;
   const inspector = useWordInspector(
     "reading",
     useCallback((_act: unknown, key: string) => onActed(key), [onActed]),
+    { sheet: true },
   );
-  const { openKey, current } = inspector;
+  const { openKey, close, current } = inspector;
 
   const from = useRef<Element | null>(null);
   const open = useCallback(
@@ -279,9 +309,10 @@ function useOpenWord(
     [onOpen],
   );
   useEffect(() => {
-    if (word) openKey(word, from.current);
+    if (beside) close();
+    else if (word) openKey(word, from.current);
     from.current = null;
-  }, [word, openKey]);
+  }, [word, beside, openKey, close]);
   // The card was closed: the address has no word then.
   const was = useRef(false);
   const latest = useRef(setSearch);
@@ -289,27 +320,26 @@ function useOpenWord(
     latest.current = setSearch;
   });
   useEffect(() => {
-    if (was.current && current === null) latest.current({ word: undefined });
+    if (was.current && current === null && !beside) latest.current({ word: undefined });
     was.current = current !== null;
-  }, [current]);
+  }, [current, beside]);
 
   // The row of the word can leave while its card is open, or just after. The focus then goes to the
   // row that took its place, unless the person has moved it.
   const stood = useRef<{ key: string; at: number } | null>(null);
   useEffect(() => {
     const key = word ?? stood.current?.key;
-    if (!key) return;
+    if (!key || beside) return;
     const at = rows.findIndex((r) => r.key === key);
     if (at >= 0) stood.current = { key, at };
     const left = stood.current;
     if (at >= 0 || word || current !== null || left?.key !== key) return;
     stood.current = null;
     const has = document.activeElement;
-    // On a phone the sheet has given the focus to the nearest row that it found.
-    const free = computer ? "aside" : ".k-sheet, .wl";
-    if (has && has !== document.body && !has.closest(free)) return;
+    // The sheet has given the focus to the nearest row that it found.
+    if (has && has !== document.body && !has.closest(".k-sheet, .wl")) return;
     onLeft({ key: rows[Math.min(left.at, rows.length - 1)]?.key ?? null });
-  }, [rows, word, current, computer, onLeft]);
+  }, [rows, word, current, beside, onLeft]);
 
   // A meaning met while reading opens as itself, with the sentence it was met in. The row goes when
   // the word gets a state, and the card still shows it.
@@ -332,7 +362,9 @@ function useOpenWord(
   );
   return {
     word: open,
-    card: <ServicesProvider services={own}>{inspector.portal}</ServicesProvider>,
+    /** The card with these services. */
+    own: (card: ReactNode) => <ServicesProvider services={own}>{card}</ServicesProvider>,
+    sheet: beside ? null : <ServicesProvider services={own}>{inspector.portal}</ServicesProvider>,
   };
 }
 

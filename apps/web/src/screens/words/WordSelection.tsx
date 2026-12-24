@@ -15,8 +15,10 @@ import {
 } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
+import type { KnownUndo } from "../../services/types.js";
 import { useBackClose } from "../../shell/backStack.js";
 import { plural } from "../../format.js";
+import { RUNGS } from "../../shell/todayBadge.js";
 import { useDeckChoice } from "../useDeckChoice.js";
 import { ALL_WORDS } from "./WordsRoom.js";
 import type { WordRow } from "./wordsList.js";
@@ -117,19 +119,40 @@ export function useChoosing(rows: WordRow[], selected: ReadonlySet<string> | nul
 export function WordSelection({
   chosen,
   deck,
+  desk,
   onDone,
 }: {
   chosen: WordRow[];
   /** The deck picked in the menu. */
   deck: string | undefined;
-  onDone: () => void;
+  /** A computer has I know them beside Add. */
+  desk: boolean;
+  /** These words are done, or Cancel without any. What was chosen meanwhile stays chosen. */
+  onDone: (done?: string[]) => void;
 }) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
   const native = useNativeMode();
-  useBackClose(true, onDone);
-  useEsc(onDone);
+  useBackClose(true, () => onDone());
+  useEsc(() => onDone());
+
+  // The bar goes with its buttons: the focus goes to what stands over the list.
+  useEffect(
+    () => () =>
+      void requestAnimationFrame(() => {
+        if (document.activeElement === document.body)
+          document.querySelector<HTMLElement>(".wm-acts button")?.focus({ preventScroll: true });
+      }),
+    [],
+  );
+
+  const refresh = () => {
+    for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords", "review"])
+      void qc.invalidateQueries({ queryKey: [k] });
+    // The rungs say which words count as known: the list, the levels and the counts go by them.
+    void qc.invalidateQueries({ queryKey: RUNGS });
+  };
 
   // Words that have a card already are counted and left as they are.
   const add = useMutation({
@@ -154,7 +177,7 @@ export function WordSelection({
       }
       return { added, skipped, failed, into };
     },
-    onSuccess: ({ added, skipped, failed, into }) => {
+    onSuccess: ({ added, skipped, failed, into }, picked) => {
       const notes = [
         added ? deckName(into) : "",
         skipped ? `${skipped} already ${native ? "in your words" : "in Anki"}` : "",
@@ -164,12 +187,52 @@ export function WordSelection({
         added ? `Added ${plural(added, "word")}${native ? "" : " to Anki"}` : "Nothing to add",
         notes.join(", ") || undefined,
       );
-      onDone();
-      for (const k of ["words", "inspect-word", "texts", "learner", "home", "textWords"])
-        void qc.invalidateQueries({ queryKey: [k] });
+      onDone(picked.map((r) => r.key));
+      refresh();
     },
     onError: (e) => toast("Could not add the words", errorText(e)),
   });
+
+  const know = useMutation({
+    mutationFn: async (picked: WordRow[]) => {
+      const undos: (KnownUndo | undefined)[] = [];
+      const left: string[] = [];
+      let error: unknown;
+      for (const r of picked) {
+        try {
+          const e = r.entry ?? (await services.inspectWord(r.key));
+          undos.push((await services.markKnown(e, deck ? { deck } : undefined)).undo);
+        } catch (e) {
+          left.push(r.key);
+          error = e;
+        }
+      }
+      return { undos, left, error };
+    },
+    onSuccess: ({ undos, left, error }, picked) => {
+      // Undo where it really undoes: your own cards. Anki's cards change in Anki.
+      const back = undos.filter((u) => u !== undefined);
+      const canUndo = back.length > 0 && back.length === undos.length && !!services.undoKnown;
+      if (undos.length)
+        toast(
+          undos.length === 1 ? "Marked as known" : `${plural(undos.length, "word")} known`,
+          undefined,
+          canUndo ? { label: "Undo", onAct: () => unknow.mutate(back) } : undefined,
+        );
+      if (left.length) toast("Could not change the words", errorText(error));
+      onDone(picked.map((r) => r.key).filter((key) => !left.includes(key)));
+      refresh();
+    },
+  });
+  const unknow = useMutation({
+    mutationFn: async (undos: KnownUndo[]) => {
+      for (const u of undos) await services.undoKnown!(u);
+    },
+    onSuccess: () => void toast("Not marked as known anymore"),
+    onError: (e) => toast("Could not undo", errorText(e)),
+    onSettled: () => refresh(),
+  });
+  const busy = add.isPending || know.isPending;
 
   return (
     <SelectBar
@@ -181,11 +244,20 @@ export function WordSelection({
           to add
         </>
       }
-      onCancel={onDone}
+      onCancel={() => onDone()}
     >
+      {desk ? (
+        <Button
+          variant="secondary"
+          disabled={!chosen.length || busy}
+          onClick={() => know.mutate(chosen)}
+        >
+          I know them
+        </Button>
+      ) : null}
       <Button
         variant="primary"
-        disabled={!chosen.length || add.isPending}
+        disabled={!chosen.length || busy}
         onClick={() => add.mutate(chosen)}
       >
         {add.isPending ? "Adding…" : native ? "Add to my words" : "Add to Anki"}
