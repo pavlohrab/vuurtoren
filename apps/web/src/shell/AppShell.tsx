@@ -288,7 +288,16 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [holdMenusOff, holdTopBarOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [
+      holdMenusOff,
+      holdTopBarOff,
+      showMenus,
+      mode,
+      toolbarEl,
+      inspectorEl,
+      inspectorOpen,
+      inspectorWide,
+    ],
   );
 
   const title =
