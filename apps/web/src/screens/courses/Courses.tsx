@@ -50,7 +50,7 @@ export function Courses() {
           <EmptyState
             icon={<GraduationCap size={20} />}
             title="No courses yet"
-            description="You have no course yet. Press Add a course to add your course book or a course pack from your teacher."
+            description="You have no course yet. Press Add a course to add your textbook or a course pack from your teacher."
             action={
               <Link to="/courses/import" search={search} className="k-btn k-btn--primary">
                 Add a course

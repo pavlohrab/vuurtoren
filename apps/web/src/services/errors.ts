@@ -190,9 +190,8 @@ export const OLD_COMPUTER =
 /** The computer answered, without saying why its language server did not. */
 export const COMPUTER_NO_LANGUAGE_SERVER =
   "The language server on your computer did not answer. Try again in a moment.";
-/** The same for a course book. */
-export const ADD_COURSE_ELSEWHERE =
-  "Adding a course book needs the desktop app or your own server.";
+/** The same for a textbook. */
+export const ADD_COURSE_ELSEWHERE = "Adding a textbook needs the desktop app or your own server.";
 /** Said when the server has no `/ocr/text` yet (404 or 405): the scan stays on the phone. */
 export const OLD_SERVER_SCAN =
   "Your server is too old to read scanned pages. Update it, then try again.";

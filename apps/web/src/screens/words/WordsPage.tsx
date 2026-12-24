@@ -37,7 +37,7 @@ const EMPTY =
   "You have no words yet. A word appears here when you tap it in a text or practice it in a lesson.";
 const IN_ANKI = "You study your cards in Anki. Words you add go to your Anki deck.";
 const ON_THE_COMPUTER =
-  "Your words are in Anki on your computer. The words you saved on this phone are kept, and you see them again if you move your Anki words to Vuurtoren. On your computer, open Settings → Your words and press Move from Anki to Vuurtoren.";
+  "Your words are in Anki on your computer. The words you saved on this phone are kept, and you see them again if you move your Anki words to Vuurtoren. On your computer, open Settings → Cards and new words and press Move my words.";
 
 const num = new Intl.NumberFormat("en");
 const counted = (n: number, one: string, many: string) =>

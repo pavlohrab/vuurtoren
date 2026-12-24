@@ -34,7 +34,7 @@ export interface Chosen {
   title: string;
 }
 
-/** Said where a course book can't be read. */
+/** Said where a textbook can't be read. */
 export function Elsewhere() {
   return (
     <p className="cs-form" role="note">

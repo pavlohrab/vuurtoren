@@ -170,7 +170,7 @@ describe("Add a course", () => {
       syncStatus: async () => ({ ...(await base.syncStatus()), place: null }),
     });
     expect(
-      await screen.findByText("Adding a course book needs the desktop app or your own server."),
+      await screen.findByText("Adding a textbook needs the desktop app or your own server."),
     ).toBeVisible();
     expect(screen.queryByLabelText("Book file")).toBeNull();
     expect(screen.queryByRole("button", { name: "Start reading the book" })).toBeNull();

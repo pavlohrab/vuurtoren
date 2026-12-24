@@ -194,7 +194,7 @@ describe("Words, the page", () => {
       false,
     );
     expect(await screen.findByText(/^Your words are in Anki on your computer\./)).toHaveTextContent(
-      "Your words are in Anki on your computer. The words you saved on this phone are kept, and you see them again if you move your Anki words to Vuurtoren. On your computer, open Settings → Your words and press Move from Anki to Vuurtoren.",
+      "Your words are in Anki on your computer. The words you saved on this phone are kept, and you see them again if you move your Anki words to Vuurtoren. On your computer, open Settings → Cards and new words and press Move my words.",
     );
     expect(screen.queryByText(/You study your cards in Anki/)).toBeNull();
   });

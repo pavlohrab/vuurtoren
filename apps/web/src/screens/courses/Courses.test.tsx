@@ -494,7 +494,7 @@ describe("Courses", () => {
     const { user, history } = setup("/courses", { courseList: async () => [] });
     expect(
       await screen.findByText(
-        "You have no course yet. Press Add a course to add your course book or a course pack from your teacher.",
+        "You have no course yet. Press Add a course to add your textbook or a course pack from your teacher.",
       ),
     ).toBeVisible();
     await user.click(screen.getByRole("link", { name: "Add a course" }));
@@ -511,7 +511,7 @@ describe("Courses", () => {
     );
   });
 
-  it("a phone without a server says on Courses where a course book can be added", async () => {
+  it("a phone without a server says on Courses where a textbook can be added", async () => {
     Object.defineProperty(window, "__VUURTOREN_DESKTOP__", {
       value: { home: true, os: "android" },
       configurable: true,
@@ -523,7 +523,7 @@ describe("Courses", () => {
         syncStatus: async () => ({ ...(await base.syncStatus()), place: null }),
       });
       expect(
-        await screen.findByText("Adding a course book needs the desktop app or your own server."),
+        await screen.findByText("Adding a textbook needs the desktop app or your own server."),
       ).toBeVisible();
       expect(screen.getByRole("link", { name: "Add a course" })).toHaveAttribute(
         "href",

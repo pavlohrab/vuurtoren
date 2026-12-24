@@ -78,7 +78,7 @@ export function useAddTextOffered(): boolean {
 }
 
 /**
- * Whether a course book or web pages can be read here: the browser app and a phone need a server
+ * Whether a textbook or web pages can be read here: the browser app and a phone need a server
  * for it. "unknown" while that is being read.
  */
 export function useCanAddCourse(): "yes" | "no" | "unknown" {

@@ -20,7 +20,7 @@ vi.mock("../platform/demoSite.js", async (load) => {
 });
 
 const ADD_TEXTS = "To add your own texts, use the desktop app or your own server.";
-const COURSE = "Adding a course book needs the desktop app or your own server.";
+const COURSE = "Adding a textbook needs the desktop app or your own server.";
 
 /** The browser app as the site serves it: no address of its own, so the default one. */
 function setup(path: string, nlpUrl = "/nlp", patch: Partial<AppServices> = {}) {
@@ -63,7 +63,7 @@ describe("the browser app without a server", () => {
     expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
   });
 
-  it("Courses says a course book needs the desktop app or a server", async () => {
+  it("Courses says a textbook needs the desktop app or a server", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
     // A course pack is the one way to add a course here.
@@ -71,7 +71,7 @@ describe("the browser app without a server", () => {
       "href",
       "/courses/import?tab=pack",
     );
-    expect(screen.getByText(/Adding a course book needs the desktop app/)).toBeVisible();
+    expect(screen.getByText(/Adding a textbook needs the desktop app/)).toBeVisible();
   });
 
   it("Edit outline shows the line of Add a course, not the editor", async () => {
@@ -211,7 +211,7 @@ describe("the browser app without a server", () => {
     expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
   });
 
-  it("with a server address set, Courses offers the course book", async () => {
+  it("with a server address set, Courses offers the textbook", async () => {
     setup("/courses", "https://my.server/nlp");
     expect(await screen.findByRole("heading", { name: "Nederlands voor beginners" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Add a course" })).toBeVisible();

@@ -151,7 +151,7 @@ function Pick({
 /** What the reading-help half of the popover offers in the current mode. */
 export interface ModeSettings {
   mode: "read" | "cloze" | "gloss" | "side";
-  /** Gloss: the translations dial (0–100) and its current label. */
+  /** Gloss: the Help while reading dial (0–100) and its current label. */
   help?: {
     value: number;
     label: string;
@@ -215,13 +215,13 @@ export function ReadingSettings({
         <>
           {settings.help ? (
             <div className="aa-line">
-              <span className="aa-label">Translations</span>
+              <span className="aa-label">Help while reading</span>
               <span className="aa-slide">
                 <span className="aa-end" aria-hidden>
                   Fewer
                 </span>
                 <Slider
-                  aria-label="Translations"
+                  aria-label="Help while reading"
                   value={settings.help.value}
                   onValueChange={settings.help.onChange}
                   onValueCommit={settings.help.onCommit}
@@ -250,7 +250,7 @@ export function ReadingSettings({
           ) : null}
           {settings.mode === "cloze" ? (
             <Toggle
-              label="Meaning above blanks"
+              label="English above a blank"
               hint="Press ? in a blank to see its first letter."
               on={prefs.clozeMeaning}
               onToggle={() => onChange({ clozeMeaning: !prefs.clozeMeaning })}

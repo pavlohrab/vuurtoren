@@ -73,7 +73,7 @@ afterEach(() => {
 /** Run the app's timers of the next `ms`. */
 const passTime = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-describe("ReaderPage: the Translations slider", () => {
+describe("ReaderPage: the Help while reading slider", () => {
   beforeEach(() => {
     localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
   });
@@ -91,7 +91,7 @@ describe("ReaderPage: the Translations slider", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Gloss" }));
     await userEvent.click(await screen.findByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const slider = within(pop).getByRole("slider", { name: "Translations" });
+    const slider = within(pop).getByRole("slider", { name: "Help while reading" });
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
     const before = asked.length;
     slider.focus();
@@ -423,7 +423,7 @@ describe("the reader bar and word panel", () => {
     let pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Read mode" })).toBeInTheDocument();
     expect(within(pop).getByText("New words to learn per 150 words")).toBeInTheDocument();
-    expect(within(pop).queryByRole("slider", { name: "Translations" })).toBeNull();
+    expect(within(pop).queryByRole("slider", { name: "Help while reading" })).toBeNull();
     await userEvent.click(within(pop).getByRole("switch", { name: "Grammar marks" }));
     expect(save).toHaveBeenCalledWith({ grammarMarks: false });
     await userEvent.keyboard("{Escape}");
@@ -432,7 +432,7 @@ describe("the reader bar and word panel", () => {
     await userEvent.click(aa);
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
     expect(within(pop).getByRole("region", { name: "Gloss mode" })).toBeInTheDocument();
-    expect(within(pop).getByRole("slider", { name: "Translations" })).toBeInTheDocument();
+    expect(within(pop).getByRole("slider", { name: "Help while reading" })).toBeInTheDocument();
     await userEvent.click(within(pop).getByRole("switch", { name: "Blanks" }));
     expect(save).toHaveBeenCalledWith({ glossClozes: true });
     await userEvent.keyboard("{Escape}");
@@ -440,7 +440,7 @@ describe("the reader bar and word panel", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Cloze" }));
     await userEvent.click(aa);
     pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const meaning = within(pop).getByRole("switch", { name: "Meaning above blanks" });
+    const meaning = within(pop).getByRole("switch", { name: "English above a blank" });
     expect(meaning).toBeChecked();
     await userEvent.click(meaning);
     expect(meaning).not.toBeChecked();

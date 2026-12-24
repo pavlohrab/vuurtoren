@@ -62,7 +62,7 @@ describe("ReadingSettings", () => {
   it("Cloze offers the meaning above blanks, with the hint about ?", async () => {
     const { pop, onChange } = await open(settingsFor("cloze"));
     expect(within(pop).getByText("Press ? in a blank to see its first letter.")).toBeTruthy();
-    await userEvent.click(within(pop).getByRole("switch", { name: "Meaning above blanks" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "English above a blank" }));
     expect(onChange).toHaveBeenCalledWith({ clozeMeaning: false });
   });
 
@@ -115,7 +115,7 @@ describe("ReadingSettings", () => {
       margins: /^Margins$/,
       font: /^Font$/,
       theme: /^Theme$/,
-      clozeMeaning: /^Meaning above blanks$/,
+      clozeMeaning: /^English above a blank$/,
       english: /^English$/,
       pages: /^Pages$/,
       spread: /^Two pages side by side$/,

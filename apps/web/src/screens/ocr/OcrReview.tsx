@@ -486,7 +486,7 @@ export function OcrReview({
   const prevPage = pages.filter((n) => n < shown).at(-1);
   const nextPage = pages.find((n) => n > shown);
   const firstPage = pages[0] ?? 1;
-  // Pages 1..N read "Page 2 of 5"; other pages (a course book's 12 and 13) give the book's page and
+  // Pages 1..N read "Page 2 of 5"; other pages (a textbook's 12 and 13) give the book's page and
   // the count of pages in this check: "Page 12, 1 of 2".
   const oneToN = pages.every((n, k) => n === k + 1);
   const pagerLabel = oneToN

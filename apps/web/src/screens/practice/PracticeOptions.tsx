@@ -141,7 +141,7 @@ export function PracticeOptions({
             onChange={setAIFill}
           />
           <fieldset className="po-size">
-            <legend>Session length</legend>
+            <legend>Lesson size</legend>
             <div className="po-sizes">
               {LESSON_SIZES.map((n) => (
                 <label key={n} className="po-choice">

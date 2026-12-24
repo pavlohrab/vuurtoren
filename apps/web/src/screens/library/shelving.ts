@@ -58,7 +58,7 @@ export interface ShelfRow {
 /** The All texts view's Source filter: where texts came from. */
 export const SOURCES = [
   { id: "all", name: "All sources", kinds: [] },
-  { id: "course", name: "Course books", kinds: ["course"] },
+  { id: "course", name: "Textbooks", kinds: ["course"] },
   { id: "ai", name: "AI stories", kinds: ["ai"] },
   { id: "web", name: "Web", kinds: ["url"] },
   { id: "scans", name: "Photos & PDFs", kinds: ["image", "pdf"] },

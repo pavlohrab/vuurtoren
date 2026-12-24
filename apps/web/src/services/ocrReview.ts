@@ -122,7 +122,7 @@ export const checkedText = (state: ReviewState): CheckedText => ({
 /** Shows the review and resolves with the checked text, or null when the learner backs out. */
 export type OcrReviewHandler = (doc: OcrReviewDoc) => Promise<CheckedText | null>;
 
-/** One flagged page of a course book. `image` loads its picture (null: there is none). */
+/** One flagged page of a textbook. `image` loads its picture (null: there is none). */
 export interface CourseReviewPage {
   n: number;
   text: string;
