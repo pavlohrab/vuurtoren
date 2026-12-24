@@ -22,8 +22,9 @@ import {
   splitMeaningKey,
   stripHtml,
 } from "@app/core";
-import { cleanField } from "./clean.js";
-import { VUURTOREN_NOTETYPE } from "./native.js";
+import { cleanField, fieldLines } from "./clean.js";
+import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "./native.js";
+import { NOTE_FIELDS, TAG_MOVED } from "./note.js";
 import {
   type StarterWord,
   starterDeck,
@@ -87,17 +88,47 @@ export function fieldsWithMore(note: NativeNote, type: NativeNotetype): string[]
     joinLines(...texts.map((t) => escapeHtml(t ?? "")));
   const texts = place("Source", spare);
   const { before, after } = furtherSentences(note);
-  add(place(sentence, texts), html(before.map((s) => s.text)), html(after.map((s) => s.text)));
-  add(
-    place(sentenceTranslation, texts),
-    html(before.map((s) => s.translation)),
-    html(after.map((s) => s.translation)),
-  );
+  const dutch = place(sentence, texts);
+  const english = place(sentenceTranslation, texts);
+  if (sentence && type.fields[dutch] === sentence && type.fields[english] === sentenceTranslation) {
+    // The English stands on the line of its sentence, so it is found again when the file comes in.
+    const row = (s: { text: string; translation?: string }) => [s.text, s.translation ?? ""];
+    const own = [fields[dutch]!, fields[english]!];
+    const rows = [
+      ...before.map((s) => row(s).map(escapeHtml)),
+      ...(own.some(Boolean) ? [own] : []),
+      ...after.map((s) => row(s).map(escapeHtml)),
+    ];
+    fields[dutch] = joinLines(...rows.map((r) => r[0]));
+    fields[english] = rows
+      .map((r) => r[1])
+      .join("<br>")
+      .replace(/(?:<br>)+$/, "");
+  } else {
+    add(dutch, html(before.map((s) => s.text)), html(after.map((s) => s.text)));
+    const said = (list: typeof before) => html(list.map((s) => s.translation));
+    add(english, said(before), said(after));
+  }
   add(texts, "", html([...(more.glosses ?? []), ...(more.fields ?? [])]));
   // Clip ids are ours, and only `[sound:…]` tags name a file of the learner's.
   const media = [...(more.pictures ?? []), ...(more.audio ?? []).filter((a) => a.startsWith("["))];
   add(place("Picture", spare), "", media.join(" "), (...p) => p.filter(Boolean).join(" "));
   return fields;
+}
+
+/** Is it a note of Vuurtoren's own that comes back from Anki, from a file or after Move to Anki? */
+const fromVuurtoren = (n: NativeNote) =>
+  n.notetypeId === `anki:${VUURTOREN_NOTETYPE_ANKI_ID}` || n.tags.includes(TAG_MOVED);
+
+/** The sentences of a note that Vuurtoren wrote (`fieldsWithMore`): a line each, with its English. */
+function writtenSentences(n: NativeNote): NonNullable<MoreContent["sentences"]> {
+  const at = (name: (typeof NOTE_FIELDS)[number]) =>
+    (n.fields[NOTE_FIELDS.indexOf(name)] ?? "").split(/<br\s*\/?>/i).map(cleanField);
+  const english = at("SentenceTranslation");
+  const dutch = at("Sentence");
+  // Changed in Anki since: which English belongs to which sentence is not known.
+  if (dutch.length < english.length || !dutch.every(Boolean)) return contentOf(n).sentences;
+  return dutch.map((text, i) => (english[i] ? { text, translation: english[i] } : { text }));
 }
 
 /** What `others` have that `keep` (filled in already) says differently or does not have. */
@@ -109,6 +140,12 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
       // Vuurtoren's own word type has no other fields than the ones of `contentOf` and the source.
       if (n.notetypeId === VUURTOREN_NOTETYPE.id)
         return { ...contentOf(n), fields: n.more?.fields ?? [] };
+      const content = contentOf(n);
+      if (fromVuurtoren(n)) content.sentences = writtenSentences(n);
+      const lines = n.fields.map(fieldLines);
+      // A meaning of several lines is as many meanings.
+      const meanings = lines.find((l) => l.length > 1 && l.join(" ") === n.gloss);
+      if (meanings) content.glosses = [...meanings, ...(n.more?.glosses ?? [])];
       const word = splitMeaningKey(n.key ?? "").lemma;
       // "het bank" beside "de bank" is something the learner wrote, so it stays as text.
       const article = keep.article === n.article ? n.article : undefined;
@@ -119,21 +156,14 @@ export function furtherContent(keep: NativeNote, others: readonly NativeNote[]):
         n.gloss,
         n.sentence,
         n.sentenceTranslation,
+        ...content.glosses,
+        ...content.sentences.flatMap((s) => [s.text, s.translation]),
       ];
-      // By line, so that a line which is kept already (the card's sentence) is not kept twice.
       const said = new Set(known.map((k) => sameText(k ?? "")));
-      const rest = n.fields.map((f) =>
-        said.has(sameText(cleanField(f)))
-          ? ""
-          : f
-              .split(/<br\s*\/?>/i)
-              .map(cleanField)
-              .filter((line) => !said.has(sameText(line)))
-              .join(" ")
-              .trim(),
-      );
+      // By line, so that a line which is kept already (the card's sentence) is not kept twice.
+      const rest = lines.flatMap((l) => (said.has(sameText(l.join(" "))) ? [] : l));
       const texts = notYet(known, rest, sameText);
-      return { ...contentOf(n), fields: [...(n.more?.fields ?? []), ...texts] };
+      return { ...content, fields: [...(n.more?.fields ?? []), ...texts] };
     }),
   );
 }

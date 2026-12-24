@@ -7,6 +7,8 @@ import { AnkiConnectError, type AnkiConnectClient } from "./client.js";
 
 export const NOTE_TYPE = "Vuurtoren Word";
 export const NOTE_FIELDS = ["Word", "Gloss", "Sentence", "SentenceTranslation", "Source"] as const;
+/** Tag on every note that Move to Anki adds. */
+export const TAG_MOVED = "vuurtoren::moved";
 
 export const NOTE_CSS = `.card { font-family: "Literata", Georgia, serif; font-size: 22px; line-height: 1.5;
   color: #1F1B16; background: #F8F5EF; text-align: center; padding: 24px; }

@@ -10,8 +10,9 @@ import {
 import { AnkiConnectClient } from "./client.js";
 import { fakeAnkiWrite, fakeCollection } from "./fake-anki-write.test-util.js";
 import { VUURTOREN_NOTETYPE } from "./native.js";
-import { NOTE_TYPE } from "./note.js";
-import { TAG_MOVED, moveToAnki, wordFields } from "./toAnki.js";
+import { furtherContent } from "./convert.js";
+import { NOTE_FIELDS, NOTE_TYPE, TAG_MOVED } from "./note.js";
+import { moveToAnki, wordFields } from "./toAnki.js";
 
 const DAY = 86_400_000;
 const NOW = new Date(2026, 10, 19, 12).getTime();
@@ -152,6 +153,28 @@ describe("moveToAnki", () => {
       SentenceTranslation: "Our shed.",
       Source: "small shed<br>van oma",
     });
+  });
+
+  it("what a moved note keeps beside its word can come back as it was", async () => {
+    const c = collection();
+    const { col, client } = anki();
+    const more = {
+      sentences: [{ text: "Ons huis." }, { text: "Mijn huis.", translation: "My house." }],
+      fields: ["home", "van oma"],
+    };
+    c.notes[1] = { ...c.notes[1]!, more };
+    await moveToAnki(client, { ...c, withHistory: false });
+    const [id, moved] = [...col.notes].find(([, n]) => n.fields["Word"] === "huis")!;
+    const back: NativeNote = {
+      id,
+      notetypeId: "anki:9",
+      fields: NOTE_FIELDS.map((f) => moved.fields[f]!),
+      tags: [...col.tags.get(id)!],
+      key: "huis",
+      gloss: "house",
+      sentence: "Ons huis.",
+    };
+    expect(furtherContent({ ...c.notes[1]!, gloss: "house", more: {} }, [back])).toEqual(more);
   });
 
   it("with history: exact intervals and the answers Anki does not have yet", async () => {

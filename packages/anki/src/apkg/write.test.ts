@@ -11,10 +11,11 @@ import {
   type NativeNote,
   answerCard,
 } from "@app/core";
-import { VUURTOREN_NOTETYPE } from "../native.js";
+import { convertWordNote } from "../convert.js";
+import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
 import { buildNativeImport } from "./convert.js";
 import { type OpenSqlite, readAnkiPackage } from "./read.js";
-import { type CreateSqlite, VUURTOREN_NOTETYPE_ANKI_ID, writeAnkiPackage } from "./write.js";
+import { type CreateSqlite, writeAnkiPackage } from "./write.js";
 
 const create: CreateSqlite = async () => {
   const db = new DatabaseSync(":memory:");
@@ -173,6 +174,48 @@ describe("writeAnkiPackage", () => {
       "home<br>van oma",
       '<img src="huis.png"> [sound:huis.mp3]',
     ]);
+  });
+
+  it("further sentences come back as sentences, each with its own English, and texts as texts", async () => {
+    const starter = { rank: 100, word: "huis", pos: "noun", article: "het", gloss: "house" };
+    const more = {
+      sentences: [
+        { text: "Mijn huis." },
+        { text: "Ons huis. Het is oud.", translation: "Our house. It is old." },
+        { text: "Een ander huis.", translation: "Another house." },
+      ],
+      fields: ["home", "van oma", "kapot"],
+    };
+    let kept: NativeNote = {
+      ...input().notes[1]!,
+      fields: ["het huis", "house", "Het huis is groot.", "The house is big.", "", ""],
+      sentence: "Het huis is groot.",
+      sentenceTranslation: "The house is big.",
+      sentenceAudio: "sentence-huis",
+      more,
+    };
+    for (let round = 0; round < 4; round++) {
+      const inp = input();
+      inp.notes[1] = kept;
+      const { bytes } = await writeAnkiPackage(inp, create);
+      const col = await readAnkiPackage(bytes, open);
+      const { events } = await buildNativeImport(
+        col,
+        col.decks.map((d) => d.name),
+        { lang: "nl", origin: "apkg" },
+      );
+      const back = events.flatMap((e) => e.notes).find((n) => n.id === 102)!;
+      const { note } = (await convertWordNote(back, starter, undefined))!;
+      expect(note.more).toEqual({
+        ...more,
+        sentences: [
+          ...more.sentences,
+          { text: "Het huis is groot.", translation: "The house is big." },
+        ],
+      });
+      // The starter's own sentence is ours again.
+      kept = { ...kept, more: { ...note.more!, sentences: note.more!.sentences!.slice(0, 3) } };
+    }
   });
 
   it("puts the learner's own sentence of a card first, also when ours is the further one", async () => {

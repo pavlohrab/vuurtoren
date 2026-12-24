@@ -206,6 +206,31 @@ describe("Anki words to Vuurtoren words", () => {
     });
   });
 
+  it("keeps each line of a field and of the meaning as its own text", async () => {
+    const own: NativeNote = {
+      ...note(13, ["fiets", "bike<br>cycle", "van oma<br>kapot", "<div>één</div><div>twee</div>"]),
+      key: "fiets",
+      gloss: "bike cycle",
+    };
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more).toEqual({
+      glosses: ["bike", "cycle"],
+      fields: ["van oma", "kapot", "één", "twee"],
+    });
+  });
+
+  it("a line whose markup goes on in the next one stays whole", async () => {
+    const own = note(
+      14,
+      ["fiets", "bike", "<style>a {<br>}</style>Van {{c1::oma<br>Bep}}"],
+      "fiets",
+    );
+    const starter = { rank: 1083, word: "fiets", pos: "noun", article: "de", gloss: "bicycle" };
+    const { note: made } = (await convertWordNote(own, starter, undefined))!;
+    expect(made.more!.fields).toEqual(["bike", "Van oma Bep"]);
+  });
+
   it("makes the starter's second meaning its own note, a level later", async () => {
     const c = await convertWordNote(note(80, ["bank", "bank"], "bank"), bank, undefined, {
       key: SECOND,

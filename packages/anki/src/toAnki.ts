@@ -21,12 +21,10 @@ import { revlogRows } from "./apkg/write.js";
 import type { AnkiConnectClient } from "./client.js";
 import { fieldsWithMore } from "./convert.js";
 import { VUURTOREN_NOTETYPE } from "./native.js";
-import { NOTE_FIELDS, NOTE_TYPE, ensureNoteType } from "./note.js";
+import { NOTE_FIELDS, NOTE_TYPE, TAG_MOVED, ensureNoteType } from "./note.js";
 
 const DAY_MS = 86_400_000;
 const BATCH = 100;
-/** Tag on every note the move adds. */
-export const TAG_MOVED = "vuurtoren::moved";
 
 export interface ToAnkiInput {
   notetypes: NativeNotetype[];

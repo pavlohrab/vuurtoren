@@ -21,6 +21,7 @@ import {
   studyDayStart,
 } from "@app/core";
 import { fieldsWithMore } from "../convert.js";
+import { VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
 import { mediaRefs } from "./convert.js";
 
 /** A new, empty SQLite database that can be written and then serialised. */
@@ -55,8 +56,6 @@ export interface PackageSummary {
 }
 
 const DAY_MS = 86_400_000;
-/** Anki's id of Vuurtoren's own note type ("vuurtoren-word"), the same in every export. */
-export const VUURTOREN_NOTETYPE_ANKI_ID = 1_761_000_000_000;
 const FIRST_DECK_ID = 1_761_000_000_001;
 
 const SCHEMA_11 = [
