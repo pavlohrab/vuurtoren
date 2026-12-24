@@ -93,3 +93,8 @@ export function routerViewTransition(): false | { types: Types } {
 export function backTransition(): false | { types: ["back"] } {
   return typesSupported() ? { types: ["back"] } : false;
 }
+
+/** For a replace that goes on to the next page, which would change at once by itself. */
+export function forwardTransition(): false | { types: ["forward"] } {
+  return typesSupported() ? { types: ["forward"] } : false;
+}
