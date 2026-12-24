@@ -3,7 +3,14 @@
  * tablet and a phone, each closes one thing, and Back leaves the text only when nothing is open.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { barsUp, firstWordOnScreen, openContents, openStory, wordsOnScreen } from "./reader.js";
+import {
+  barsUp,
+  boxOf,
+  firstWordOnScreen,
+  openContents,
+  openStory,
+  wordsOnScreen,
+} from "./reader.js";
 
 const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false };
 const TABLET = { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true };
@@ -39,8 +46,18 @@ const bar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
 const note = (page: Page) => page.getByRole("textbox", { name: "Note" });
 const grammar = (page: Page) => page.getByRole("group", { name: "Show grammar" });
 
-async function select(page: Page): Promise<void> {
-  const [w] = await wordsOnScreen(page);
+/** Where word `i` of a short text is, else a word in the middle of the screen. */
+async function spot(page: Page, i?: number): Promise<{ x: number; y: number }> {
+  if (i === undefined) return (await wordsOnScreen(page, 1))[0]!;
+  const box = await boxOf(
+    page,
+    `:is(.book > .book-inner, .scroll-flow) .reader-turn .k-tok[data-i="${i}"]`,
+  );
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function select(page: Page, i?: number): Promise<void> {
+  const w = await spot(page, i);
   await page.evaluate(
     async ({ x, y }) => {
       const el = document.elementFromPoint(x, y)!;
@@ -60,13 +77,13 @@ async function select(page: Page): Promise<void> {
       await new Promise((r) => setTimeout(r, 700));
       send("pointerup");
     },
-    { x: w!.x, y: w!.y },
+    { x: w.x, y: w.y },
   );
   await expect(bar(page)).toBeVisible();
   await page.waitForTimeout(500);
 }
-const tapWord = async (page: Page) => {
-  const w = (await wordsOnScreen(page)).at(-1)!;
+const tapWord = async (page: Page, i?: number) => {
+  const w = await spot(page, i);
   await page.mouse.click(w.x, w.y);
   await expect(card(page)).toHaveCount(1);
   await page.waitForTimeout(500);
@@ -83,16 +100,24 @@ for (const pages of ["turn", "scroll"] as const)
       }) => {
         if (key === "Back") await withBack(page);
         await openStory(page, { pages, turn: "none" });
+        // A text with grammar in it.
+        await page.goto("/read/t-utrecht");
+        await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+        await page.waitForTimeout(800);
         await page.getByRole("button", { name: "More reading options" }).click();
         await page.getByRole("menuitem", { name: /^Show grammar/ }).click();
         await page.getByRole("option").first().click();
         await expect(grammar(page)).toBeVisible();
         await openContents(page);
-        await tapWord(page);
-        await select(page);
+        await tapWord(page, 1);
+        await select(page, 3);
         await bar(page).getByRole("button", { name: "Note" }).click();
         await note(page).fill("Een woord");
-        const at = await firstWordOnScreen(page);
+        const place = () =>
+          pages === "turn"
+            ? firstWordOnScreen(page)
+            : page.evaluate(() => document.querySelector(".scroll-flow")!.scrollTop);
+        const at = await place();
 
         await press(page);
         await expect(note(page)).toHaveCount(0);
@@ -111,7 +136,7 @@ for (const pages of ["turn", "scroll"] as const)
         await expect(grammar(page)).toHaveCount(0);
         expect(page.url()).toContain("/read/");
         await page.waitForTimeout(400);
-        expect(await firstWordOnScreen(page)).toBe(at);
+        expect(await place()).toBe(at);
 
         await page.keyboard.press("f");
         await expect(page.locator("html")).toHaveAttribute("data-reading-focus", "");
