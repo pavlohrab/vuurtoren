@@ -25,6 +25,25 @@ describe("ReaderFoot", () => {
     expect(container.querySelector(".book-left")).toHaveTextContent(/^0% read, 3 min left$/);
   });
 
+  it("at the very bottom Scroll says that all is read", () => {
+    const scroller = document.body.appendChild(document.createElement("div"));
+    scroller.className = "scroll-flow";
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 400 },
+    });
+    const { container } = foot({ book: false, flowChar: 0 });
+    const line = container.querySelector(".book-left")!;
+    scroller.scrollTop = 600;
+    fireEvent.scroll(scroller);
+    expect(line).toHaveTextContent(/^100% read, 0 min left$/);
+    // Up again: the place says it, as before.
+    scroller.scrollTop = 500;
+    fireEvent.scroll(scroller);
+    expect(line).toHaveTextContent(/^0% read, 3 min left$/);
+    scroller.remove();
+  });
+
   it("Book's line has the page and the time apart, with no dot", () => {
     const { container } = foot({});
     const parts = [...container.querySelectorAll(".book-left > span")].map((s) => s.textContent);

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SegmentPlan } from "@app/core";
 import type { ReadingView } from "../../services/types.js";
 import { isWord } from "../readingSession.js";
@@ -6,6 +6,24 @@ import { BookScrub } from "./BookScrub.js";
 
 /** Scroll's line: how far through the text the place is, and the minutes of it not read yet. */
 const throughLine = (pct: number, minutes: number) => `${pct}% read, ${minutes} min left`;
+
+/** Whether Scroll's text is at its very bottom. A text that fits without scrolling is not. */
+function useAtBottom(book: boolean, place: number | undefined) {
+  const [atBottom, setAtBottom] = useState(false);
+  useEffect(() => {
+    if (book) return;
+    const read = (el: Element | null) => {
+      if (!el?.classList.contains("scroll-flow")) return;
+      setAtBottom(el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1);
+    };
+    const onScroll = (e: Event) => read(e.target as Element);
+    read(document.querySelector(".scroll-flow"));
+    // Scroll events do not bubble: caught on the way down.
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, [book, place]);
+  return atBottom;
+}
 
 /** Under the text: Book's scrub bar and its line, or Scroll's line. */
 export function ReaderFoot({
@@ -39,10 +57,13 @@ export function ReaderFoot({
       left: `${minutes} min left`,
     };
   }, [book, minutes, bookAt.screen, bookAt.screens]);
+  const atBottom = useAtBottom(book, flowChar);
   // Scroll mode's one line: the share of the words before the first word on screen (the place,
-  // not what was read), and the minutes left.
+  // not what was read), and the minutes left. At the very bottom it says that all is read: a line only,
+  // nothing is stored or counted by it.
   const scrollLeft = useMemo(() => {
     if (book || flowChar === undefined || minutes === null) return null;
+    if (atBottom) return throughLine(100, 0);
     let words = 0;
     let before = 0;
     for (const p of flowPlans)
@@ -53,7 +74,7 @@ export function ReaderFoot({
       }
     const pct = words > 0 ? Math.round((before / words) * 100) : 0;
     return throughLine(pct, minutes);
-  }, [book, data, flowPlans, flowChar, minutes]);
+  }, [book, data, flowPlans, flowChar, minutes, atBottom]);
   return book ? (
     <div className="book-chrome">
       {/* One flow: the scrub bar runs over the whole text's screens; one quiet line. */}
