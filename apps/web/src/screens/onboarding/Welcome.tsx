@@ -180,7 +180,8 @@ export function Welcome() {
       // A phone that began the sync itself keeps its profile too when it comes back here (S67).
       if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
         return;
-      const own = opts.native ?? native;
+      // Once the decks have moved in, the words stay here, also after Back to an earlier step.
+      const own = opts.native ?? (native || draft.moved === true);
       // Native from the start, or connected until the move has imported the decks.
       const profile: LanguageProfile = {
         ...draft.profile,
@@ -207,7 +208,8 @@ export function Welcome() {
   const move = useMutation({
     mutationFn: () => services.moveFromAnki(setMoveMsg),
     onSuccess: async () => {
-      for (const k of ["languageProfile", "learner", "review", "words", "texts"]) {
+      setDraft({ moved: true });
+      for (const k of ["languageProfile", "learner", "review", "words", "texts", "today"]) {
         await qc.invalidateQueries({ queryKey: [k] });
       }
     },
@@ -238,9 +240,7 @@ export function Welcome() {
       if (place) await syncFirst(services);
       const profile = await services.languageProfile();
       return services.addStarterLevels(
-      // Looked at once more, now that the other devices' changes are here: words in Anki get none.
         {
-      if (profile && profileMode(profile) === "connected") return null;
           levels: Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1),
           // The level's own, or what the reviews from Anki say.
           from: profile?.starterFrom ?? 1,

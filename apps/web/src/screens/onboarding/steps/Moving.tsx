@@ -9,18 +9,21 @@ export function Moving({
   pending,
   progress,
   done,
+  moved,
   error,
   onPress,
 }: {
   pending: boolean;
   progress: string | null;
   done: ImportSummary | undefined;
+  /** They moved in before the app was closed: what came in is not known any more. */
+  moved: boolean;
   error: Error | null;
   onPress: () => void;
 }) {
   return (
     <StepForm
-      label={done ? "Continue" : error ? "Try again" : "Import"}
+      label={done || moved ? "Continue" : error ? "Try again" : "Import"}
       disabled={pending}
       onSubmit={onPress}
     >
@@ -50,7 +53,7 @@ export function Moving({
         <p role="alert" className="error-text">
           The import did not finish. {error.message || "Try again."}
         </p>
-      ) : (
+      ) : moved ? null : (
         <p>This can take a minute.</p>
       )}
     </StepForm>

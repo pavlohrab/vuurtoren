@@ -44,8 +44,8 @@ export interface Draft {
   check?: "words" | "result" | undefined;
   estimate?: LevelEstimate | undefined;
   minutes?: Minutes;
-  /** The common words were added. */
-  words?: boolean;
+  /** The Anki decks have moved in: from then on the words live in Vuurtoren. */
+  moved?: boolean;
 }
 
 /** What a step of its own file gets. */

@@ -1326,6 +1326,47 @@ describe("the steps of Task 15", () => {
     expect(convertAnkiWords).not.toHaveBeenCalled();
   });
 
+  const few: Partial<AppServices> = { words: async () => [] };
+  it("after the move, Back to Where new words go and Save keeps the words in Vuurtoren", async () => {
+    let saved: LanguageProfile = defaultProfile("nl", [{ deck: "Core" }], "connected");
+    const moveFromAnki = vi.fn(async () => {
+      saved = defaultProfile("nl");
+      return moved;
+    });
+    const patch: Partial<AppServices> = {
+      languageProfile: async () => saved,
+      saveLanguageProfile: async (p) => void (saved = p),
+      ankiConversion: async () => ({ words: 0, levels: 0, rarer: 0, stay: 0 }),
+      moveFromAnki,
+      ...few,
+    };
+    at({
+      step: "moving",
+      usesAnki: true,
+      move: true,
+      decksInit: true,
+      sources: [{ deck: "Core" }],
+    });
+    const { user } = setup(patch);
+    await user.click(await screen.findByRole("button", { name: "Import" }));
+    await screen.findByText(/Imported 20 cards/);
+    const backAndSave = async (by: User) => {
+      await by.click(screen.getByRole("button", { name: "Back" }));
+      await by.click(await screen.findByRole("button", { name: "Save and continue" }));
+      await screen.findByRole("heading", { name: "Importing your decks" });
+      expect(saved).toMatchObject({ mode: "native", sources: [] });
+    };
+    await backAndSave(user);
+    // The same after the app was closed there: nothing is imported a second time.
+    cleanup();
+    const again = setup(patch);
+    await screen.findByRole("heading", { name: "Importing your decks" });
+    await backAndSave(again.user);
+    await again.user.click(cont());
+    expect(await screen.findByRole("heading", { name: HOW_MUCH })).toBeVisible();
+    expect(moveFromAnki).toHaveBeenCalledTimes(1);
+  });
+
   it("words in Anki by the time of Yes: no common words, and the last page", async () => {
     const addStarterLevels = vi.fn(async () => ({ added: 4900, skipped: 0 }));
     at({ step: "starter", usesAnki: false, level: "A1" });
