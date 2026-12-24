@@ -51,8 +51,8 @@ export function SentenceTab({
   from?: { title: string; textId: string } | undefined;
   reader?: ReaderSentence | undefined;
 }) {
+  // The card's own sentences come under the one that Explain is about.
   const { before, after, said } = onceEach(entry.anki?.further, sentence, english);
-  // In the reader the sentence is the text's, and the card's come under it.
   if (reader)
     return (
       <div className="wc-sentence">
@@ -69,7 +69,6 @@ export function SentenceTab({
   const [start, end] = sentence === entry.sentence ? entry.sentenceHighlight : [0, 0];
   return (
     <div className="wc-sentence">
-      <Further sentences={before} />
       <SentencePanel
         sentence={sentence}
         text={
@@ -91,10 +90,10 @@ export function SentenceTab({
                 {from.title}
               </p>
             ) : null}
-            <Further sentences={after} />
           </>
         }
       />
+      <Further sentences={[...before, ...after]} />
     </div>
   );
 }
