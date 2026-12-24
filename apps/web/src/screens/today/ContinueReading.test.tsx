@@ -48,6 +48,10 @@ describe("Today helpers", () => {
     const onPage1 = text({ id: "p", place: { segment: 0, char: 420 } });
     expect(readingState(onPage1).kind).toBe("reading");
     expect(pickContinue([c, onPage1], "p")).toEqual({ text: onPage1, started: true });
+    // Left on its first page with some of it read, and nothing else kept.
+    const partRead = text({ id: "s", seenShare: 0.6, rangesRecorded: true });
+    expect(pickContinue([a, partRead], "s")).toEqual({ text: partRead, started: true });
+    expect(readingState(text({ seenShare: 0, rangesRecorded: true })).kind).toBe("new");
     expect(pickContinue([a, b, c], "a")).toEqual({ text: a, started: false });
     expect(pickContinue([a, b, c], "done")).toEqual({ text: c, started: true });
     expect(pickContinue([a, b, done], "done")).toEqual({ text: b, started: false });

@@ -70,9 +70,10 @@ export function readingState(
   t: PageFields,
 ): { kind: "new" } | { kind: "reading"; page: number; pages: number } | { kind: "done" } {
   const { page, pages } = pagesOf(t);
-  // A place saved on the first page is reading too: a book is one flow, its first page long.
+  // A place saved on the first page, or some of it read, is reading too: a book is one flow, its
+  // first page long.
   if (isFinished(t)) return { kind: "done" };
-  if (t.lastSegment <= 0 && !t.place) return { kind: "new" };
+  if (t.lastSegment <= 0 && !t.place && !t.seenShare) return { kind: "new" };
   return { kind: "reading", page, pages };
 }
 
