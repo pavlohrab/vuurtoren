@@ -86,7 +86,8 @@ function useCloseInOrder(layers: readonly ReaderLayer[]): void {
       if (t instanceof HTMLInputElement && t.type === "search" && t.value) return;
       e.preventDefault();
       e.stopPropagation();
-      closeFirst();
+      // A key held down is one press.
+      if (!e.repeat) closeFirst();
     };
     window.addEventListener("keydown", onEsc, true);
     return () => {

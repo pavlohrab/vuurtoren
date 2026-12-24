@@ -66,6 +66,19 @@ describe("useReaderKeys: the list of layers", () => {
     expect(closed).toEqual(ORDER);
   });
 
+  it("Esc held down closes one layer, and nothing else hears the rest", () => {
+    render(<Reader open={ORDER} />);
+    esc();
+    const heard = vi.fn();
+    document.addEventListener("keydown", heard);
+    for (let n = 0; n < 3; n++) fireEvent.keyDown(document.body, { key: "Escape", repeat: true });
+    document.removeEventListener("keydown", heard);
+    expect(closed).toEqual(ORDER.slice(0, 1));
+    expect(heard).not.toHaveBeenCalled();
+    esc();
+    expect(closed).toEqual(ORDER.slice(0, 2));
+  });
+
   it("with nothing open Back is not taken, and Esc is left alone", () => {
     render(<Reader open={[]} />);
     expect(closeTopmost()).toBe(false);
