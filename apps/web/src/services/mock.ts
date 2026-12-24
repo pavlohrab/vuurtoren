@@ -149,7 +149,7 @@ const SPECS: Spec[] = [
   ["woont", "wonen", "VERB", "to live", "known", 0.92],
   ["mooie", "mooi", "ADJ", "beautiful", "known", 0.9, "cloze"],
   ["stad", "stad", "NOUN", "city", "known", 0.92, undefined, "de"],
-  ["grachten", "gracht", "NOUN", "canals", "unknown", 0, "gloss", "de"],
+  ["grachten", "gracht", "NOUN", "canal", "unknown", 0, "gloss", "de"],
   ["staat", "opstaan", "VERB", "to get up", "known", 0.9],
   ["vroeg", "vroeg", "ADJ", "early", "known", 0.9, "cloze"],
   ["trein", "trein", "NOUN", "train", "learning", 0.6, "learning", "de"],
