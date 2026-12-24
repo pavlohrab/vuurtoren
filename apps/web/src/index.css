@@ -3336,6 +3336,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 /* The story form's length: the chosen stop in full, a slider, the stops' names under it. */
 .story-form {
   max-width: 680px;
+  padding-top: var(--s-4);
 }
 .story-choice {
   min-width: 0;

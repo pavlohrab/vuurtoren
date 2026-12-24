@@ -543,7 +543,6 @@ export function Converse() {
         </button>
       </div>
       {waitLine}
-      <div ref={endRef} />
       {inspector.portal}
       <form
         className="cv-compose"
@@ -583,6 +582,9 @@ export function Converse() {
           </p>
         ) : null}
       </form>
+      {/* After the field, which lies over the foot of the window: scrolled to here, the newest
+          message stands above it. */}
+      <div ref={endRef} />
     </div>
   );
 }
