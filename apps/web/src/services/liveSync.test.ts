@@ -2489,3 +2489,35 @@ describe("what Your devices says about a sync that fails", () => {
     expect(phone.storage.m.has("vuurtoren.sync")).toBe(false);
   });
 });
+
+describe("only a place connected with a pairing code says so", () => {
+  // The code's own case: "the link from the camera pairs the phone" above.
+  const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+
+  it("not a sync token that was typed", async () => {
+    const fetch = fakeServer(new Map(), "ksync_t");
+    const a = await device("aaaaaaaaaaaa", fetch, { t: Date.UTC(2026, 11, 14, 9) });
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const status = await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(status.error).toBeNull();
+    expect(status.place).toMatchObject({ kind: "server" });
+    expect(status.place?.code).toBeUndefined();
+    expect((await a.reopen().services.syncStatus()).place?.code).toBeUndefined();
+  });
+
+  it("not WebDAV, whose password is in the key store too", async () => {
+    const desktop = davBridge(fakeDav(new Map(), new Set()));
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const a = await device("aaaaaaaaaaaa", never, clock, { desktop, tokens: memTokens() });
+    const place: SyncPlace = {
+      kind: "webdav",
+      url: "https://dav.example/files/anna",
+      user: "anna",
+      password: "pw",
+    };
+    const status = await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(status.error).toBeNull();
+    expect(status.place).toMatchObject({ kind: "webdav" });
+    expect(status.place?.code).toBeUndefined();
+  });
+});
