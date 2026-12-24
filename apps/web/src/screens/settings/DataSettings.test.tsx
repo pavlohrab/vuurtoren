@@ -12,7 +12,12 @@ import { DataSettings } from "./DataSettings.js";
 
 type Mode = DataControls["mode"];
 
-function setup(mode: Mode, more: Partial<DataControls> = {}, place: SyncStatus["place"] = null, began = false) {
+function setup(
+  mode: Mode,
+  more: Partial<DataControls> = {},
+  place: SyncStatus["place"] = null,
+  began = false,
+) {
   const admin = {
     info: vi.fn(async () => ({ sizeBytes: 2_500_000, eventCount: 1234, deviceId: "d1" })),
     exportBackup: vi.fn(async () => new Uint8Array()),
@@ -112,9 +117,10 @@ describe("Settings → Data: backups", () => {
     [{ kind: "server", label: "x" }, false, "it syncs back to this phone"],
     [{ kind: "server", label: "x", code: true }, false, "until you connect it again"],
     [{ kind: "server", label: "x", syncToken: true }, false, "until you connect it again"],
-    // A server lets the device that started the sync go on. A computer does not.
-    [{ kind: "server", label: "x", code: true }, true, "it syncs back to this phone"],
-    [{ kind: "server", label: "x", syncToken: true }, true, "it syncs back to this phone"],
+    // A server lets the device that started the sync go on for a while. A computer does not.
+    [{ kind: "server", label: "x", code: true }, true, "may stop syncing after a while"],
+    [{ kind: "server", label: "x", syncToken: true }, true, "may stop syncing after a while"],
+    [{ kind: "server", label: "x" }, true, "it syncs back to this phone"],
     [
       { kind: "server", label: "x", code: true, computer: true },
       true,
