@@ -13,9 +13,9 @@ Vuurtoren. Nothing changes in Anki itself.
 
 The Dutch words in your decks become Vuurtoren words. If a word is there twice, you get one card with
 the reviews of both. Your own meanings, sentences and pictures are saved with it, but Vuurtoren
-doesn't show all of them yet. Sentence and cloze cards stay as they are. Rarer words need the
-language server to become Vuurtoren words. Without it you review them as they were in Anki, and they
-change at a later start of the app.
+doesn't show all of them yet. Sentence and cloze cards stay as they are. On a phone that is not
+connected to your computer or your own server, some rarer words also stay as they were in Anki. They
+become Vuurtoren words at a later start of the app, once the phone is connected.
 
 You can also use a deck file, on the computer and on the phone. Export the deck from Anki as `.apkg`
 (or the whole collection as `.colpkg`), then open **Settings → Cards and new words → Import a deck
@@ -26,13 +26,13 @@ Vuurtoren.
 ## Keep using Anki
 
 Keep Anki open with the AnkiConnect add-on. Vuurtoren then reads your decks to know which words you
-know, and **Add to Anki** on a word sends it to your Anki deck. Every note it adds is tagged, so you
-can find it in Anki. This works on a computer only for now. Working with AnkiDroid on a phone is
-planned.
+know, and the **Learn** button on a word sends it to your Anki deck. Every note it adds is tagged,
+so you can find it in Anki. This works on a computer only for now. Working with AnkiDroid on a phone
+is planned.
 
 With your words in Anki, Vuurtoren has no daily lessons, no **Minutes a day, at most**, no
-**Review** and no words goal. You can still read, look up words, use **Practice**, **Grammar** and
-**Talk**, and prepare for the exam.
+**Review** and no goal for your words in **Progress**. You can still read, look up words, use
+**Practice**, **Grammar** and **Talk**, and prepare for the exam.
 
 ## Back to Anki
 
