@@ -1,6 +1,6 @@
 import { CircleCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PRESETS, presetFor, type ProviderId } from "@app/ai";
 import { Button, Input, Select, Spinner } from "@app/ui";
 import { useServices } from "../../services/context.js";
@@ -71,18 +71,34 @@ export function AISettings() {
       await refresh();
     },
     onSuccess: () => {
-      saveKey.reset();
-      test.reset();
+      forget();
       toKeyField();
     },
   });
+  const unlockField = useRef<HTMLDivElement>(null);
   const unlock = useMutation({
     mutationFn: async () => {
       await services.unlockAI(unlockPass);
       setUnlockPass("");
       await refresh();
     },
+    onMutate: (): void => forget(),
+    onSuccess: toKeyField,
+    onError: () => unlockField.current?.querySelector("input")?.focus(),
   });
+  /** What was said was about the key, the lock or the provider from before. */
+  const forget = (): void => {
+    saveKey.reset();
+    test.reset();
+  };
+  // The button is off while it tests, and loses the focus by that.
+  const testButton = useRef<HTMLButtonElement>(null);
+  const tested = useRef(false);
+  useEffect(() => {
+    if (tested.current && !test.isPending && document.activeElement === document.body)
+      testButton.current?.focus();
+    tested.current = test.isPending;
+  }, [test.isPending]);
 
   if (!form) return null;
   const preset = presetFor(form.provider);
@@ -95,6 +111,7 @@ export function AISettings() {
   const set = (patch: Partial<AISettingsData>) => setDraft({ ...form, ...patch });
   const pickProvider = (id: string) => {
     const p = presetFor(id as ProviderId);
+    forget();
     set({ provider: p.id, baseUrl: p.baseUrl, model: p.defaultModel });
   };
 
@@ -129,17 +146,25 @@ export function AISettings() {
         </div>
       ) : null}
       {st?.locked ? (
-        <div className="row">
-          <Input
-            label="Unlock saved key"
-            type="password"
-            value={unlockPass}
-            onChange={(e) => setUnlockPass(e.target.value)}
-          />
-          <Button onClick={() => unlock.mutate()} disabled={unlock.isPending || !unlockPass}>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (unlockPass && !unlock.isPending) unlock.mutate();
+          }}
+        >
+          <div ref={unlockField}>
+            <Input
+              label="Unlock saved key"
+              type="password"
+              value={unlockPass}
+              onChange={(e) => setUnlockPass(e.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={unlock.isPending || !unlockPass}>
             Unlock
           </Button>
-        </div>
+        </form>
       ) : null}
       {unlock.isError ? (
         <span role="alert" className="error-text">
@@ -160,6 +185,7 @@ export function AISettings() {
           </Button>
         ) : null}
         <Button
+          ref={testButton}
           onClick={() => {
             setTestedFor(`${form.provider}|${form.model}`);
             test.mutate();

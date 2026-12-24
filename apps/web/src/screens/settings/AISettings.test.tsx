@@ -111,6 +111,59 @@ describe("Settings → AI settings: a passphrase beside a saved key", () => {
   });
 });
 
+describe("Settings → AI settings: a locked key", () => {
+  const LOCKED = "Your API key is locked.";
+  async function locked() {
+    const made = await setup("openai");
+    const { services, user } = made;
+    let open = false;
+    services.aiStatus = async () => ({
+      configured: open,
+      locked: !open,
+      keySaved: true,
+      encrypted: true,
+      needsKey: true,
+      label: "OpenAI",
+    });
+    services.unlockAI = async (p) => {
+      if (p !== "geheim") throw new Error("Wrong passphrase.");
+      open = true;
+    };
+    vi.mocked(services.testAI).mockRejectedValueOnce(new Error(LOCKED));
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByText(LOCKED)).toBeVisible();
+    return { ...made, field: await screen.findByLabelText("Unlock saved key") };
+  }
+
+  it("Enter unlocks it, takes the old message away and leaves the focus on the key", async () => {
+    const { user, field } = await locked();
+    await user.type(field, "geheim{Enter}");
+    await waitFor(() => expect(screen.queryByLabelText("Unlock saved key")).toBeNull());
+    expect(screen.queryByText(LOCKED)).toBeNull();
+    expect(screen.getByLabelText("API key")).toHaveFocus();
+  });
+
+  it("a wrong passphrase leaves the focus in its field, with that message alone", async () => {
+    const { user, field } = await locked();
+    await user.type(field, "fout");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Wrong passphrase.");
+    expect(field).toHaveFocus();
+  });
+});
+
+describe("Settings → AI settings: what a test said", () => {
+  it("goes when another provider is chosen", async () => {
+    const { services, user } = await setup("openai");
+    vi.mocked(services.testAI).mockRejectedValueOnce(new Error("Add your API key first."));
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Provider" }));
+    await user.click(await screen.findByRole("option", { name: "Ollama (local)" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("Settings → AI settings: the model list and the month", () => {
   it("is walked with the arrows, Enter picks and Escape closes", async () => {
     const { user } = await setup("openai");
