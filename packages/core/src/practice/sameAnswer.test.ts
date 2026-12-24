@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAnswer } from "./check.js";
+import { checkAnswer, meansTheSame } from "./check.js";
 import { sameAnswers } from "./distractors.js";
 import { generate } from "./generate.js";
 import { buildLesson, type LessonInput } from "./lesson.js";
@@ -146,34 +146,49 @@ describe("Fill in the missing word", () => {
       [],
       createRng(1),
     )!;
-  const right = (ex: ReturnType<typeof blank>, given: string) => checkAnswer(ex, given).correct;
+  /** What an answer is at the first try: right, wrong, or a word to try again after. */
+  const first = (ex: ReturnType<typeof blank>, given: string) =>
+    meansTheSame(ex, given) ? "again" : checkAnswer(ex, given).correct ? "right" : "wrong";
 
-  it("takes another word of the same sort with the same meaning", () => {
-    const elk = { pos: "DET", glosses: ["each"], sameAnswers: [{ word: "ieder", pos: "DET" }] };
-    const ex = blank(elk, "Hij kan elk moment aankomen.", "elk");
-    expect(right(ex, "ieder")).toBe(true);
-    expect(right(ex, "elk")).toBe(true);
-    expect(right(ex, "alle")).toBe(false);
-    expect(ex.key).toBe("elk");
-  });
-
-  it("takes a noun only with the same article", () => {
-    const huis = {
-      article: "het" as const,
-      glosses: ["house"],
+  it("another word of the same sort with the same English is neither right nor wrong", () => {
+    const lente = {
+      article: "de" as const,
+      glosses: ["spring"],
       sameAnswers: [
-        { word: "de woning", pos: "NOUN" },
-        { word: "het pand", pos: "NOUN" },
-        { word: "optrekje", pos: "NOUN" },
+        { word: "de veer", pos: "NOUN" },
+        { word: "het voorjaar", pos: "NOUN" },
       ],
     };
-    const ex = blank(huis, "Ik zie het huis.", "huis");
-    expect(right(ex, "pand")).toBe(true);
-    expect(right(ex, "woning")).toBe(false);
-    expect(right(ex, "optrekje")).toBe(false);
+    const ex = blank(lente, "De lente komt eraan!", "lente");
+    expect(first(ex, "lente")).toBe("right");
+    expect(first(ex, "veer")).toBe("again");
+    expect(first(ex, " Voorjaar. ")).toBe("again");
+    expect(first(ex, "zomer")).toBe("wrong");
+    expect(first(ex, "")).toBe("wrong");
+    expect(ex.key).toBe("lente");
   });
 
-  it("takes no other word when the blank has another form, or for another sort", () => {
+  it("counts as wrong when it is judged", () => {
+    const elk = { pos: "DET", glosses: ["each"], sameAnswers: [{ word: "ieder", pos: "DET" }] };
+    const ex = blank(elk, "Hij kan elk moment aankomen.", "elk");
+    expect(meansTheSame(ex, "Ieder")).toBe("ieder");
+    expect(checkAnswer(ex, "ieder")).toEqual({ correct: false });
+  });
+
+  it("also a verb that splits, and a word whose English says more", () => {
+    const verliezen = {
+      pos: "VERB",
+      glosses: ["to lose"],
+      sameAnswers: sameAnswers([{ word: "kwijtraken", pos: "VERB", glosses: ["to lose, mislay"] }])(
+        { word: "verliezen", pos: "VERB" },
+        "to lose",
+      ),
+    };
+    const ex = blank(verliezen, "Er is niets te verliezen.", "verliezen");
+    expect(first(ex, "kwijtraken")).toBe("again");
+  });
+
+  it("not when the blank has another form, nor a word of another sort", () => {
     const einde = {
       article: "het" as const,
       glosses: ["end"],
@@ -183,68 +198,27 @@ describe("Fill in the missing word", () => {
         { word: "gedaan" },
       ],
     };
-    expect(right(blank(einde, "Alle eindes zijn goed.", "eindes", "einde"), "slot")).toBe(false);
+    expect(first(blank(einde, "Alle eindes zijn goed.", "eindes", "einde"), "slot")).toBe("wrong");
     const base = blank(einde, "Ik blijf tot het einde.", "einde");
-    expect(right(base, "slot")).toBe(true);
-    expect(right(base, "eindigen")).toBe(false);
-    expect(right(base, "gedaan")).toBe(false);
+    expect(first(base, "slot")).toBe("again");
+    expect(first(base, "eindigen")).toBe("wrong");
+    expect(first(base, "gedaan")).toBe("wrong");
   });
 
-  it("not a small word that the sentence itself rules out", () => {
+  it("the other article is wrong at once", () => {
     const de = { pos: "DET", glosses: ["the"], sameAnswers: [{ word: "het", pos: "DET" }] };
-    expect(right(blank(de, "Daar komt de bus.", "de"), "het")).toBe(false);
-    const omdat = {
-      pos: "SCONJ",
-      glosses: ["because"],
-      sameAnswers: [
-        { word: "want", pos: "CCONJ" },
-        { word: "doordat", pos: "CCONJ" },
-      ],
-    };
-    const ex = blank(omdat, "Ik blijf thuis omdat ik ziek ben.", "omdat");
-    expect(right(ex, "doordat")).toBe(true);
-    expect(right(ex, "want")).toBe(false);
+    expect(first(blank(de, "Daar komt de bus.", "de"), "het")).toBe("wrong");
   });
 
-  it("not a word whose English says more, nor one that only shares its English", () => {
-    const gaan = {
-      pos: "VERB",
-      glosses: ["to go"],
-      sameAnswers: sameAnswers([
-        { word: "verlopen", pos: "VERB", glosses: ["to go, proceed", "to expire"] },
-        { word: "lopen", pos: "VERB", glosses: ["to walk", "to go"] },
-      ])({ word: "gaan", pos: "VERB" }, "to go"),
-    };
-    const ex = blank(gaan, "Laten we naar huis gaan!", "gaan");
-    expect(right(ex, "lopen")).toBe(true);
-    expect(right(ex, "verlopen")).toBe(false);
-    const orde = {
-      article: "de" as const,
-      glosses: ["order"],
-      sameAnswers: [{ word: "de bestelling", pos: "NOUN" }],
-    };
-    expect(right(blank(orde, "Nu is alles in orde.", "orde"), "bestelling")).toBe(false);
+  it("small words that two sources sort differently count for each other", () => {
+    const elk = { pos: "DET", glosses: ["each"], sameAnswers: [{ word: "ieder", pos: "PRON" }] };
+    expect(first(blank(elk, "Hij kan elk moment aankomen.", "elk"), "ieder")).toBe("again");
   });
 
-  it("not a verb that splits where the asked one stays whole", () => {
-    const bellen = {
-      pos: "VERB",
-      glosses: ["to call"],
-      sameAnswers: [
-        { word: "opbellen", pos: "VERB" },
-        { word: "telefoneren", pos: "VERB" },
-      ],
-    };
-    const ex = blank(bellen, "Wij bellen morgen.", "bellen");
-    expect(right(ex, "telefoneren")).toBe(true);
-    expect(right(ex, "opbellen")).toBe(false);
-    const verliezen = {
-      pos: "VERB",
-      glosses: ["to lose"],
-      sameAnswers: [{ word: "kwijtraken", pos: "VERB" }],
-    };
-    const lose = blank(verliezen, "Er is niets te verliezen.", "verliezen");
-    expect(right(lose, "kwijtraken")).toBe(false);
+  it("the asked word without its accents is still the asked word", () => {
+    const een = { pos: "NUM", glosses: ["one"], sameAnswers: [{ word: "een", pos: "NUM" }] };
+    const ex = blank(een, "Ik heb één kat.", "één");
+    expect(first(ex, "een")).toBe("right");
   });
 });
 
@@ -252,7 +226,6 @@ describe("the note after another right word", () => {
   const huis = word("huis", {
     article: "het",
     glosses: ["house"],
-    sentences: [sentence("Ik zie het huis.", "huis")],
     sameAnswers: [{ word: "het pand", pos: "NOUN" }],
   });
   const de = word("de", {
@@ -261,26 +234,12 @@ describe("the note after another right word", () => {
     sameAnswers: [{ word: "het", pos: "DET" }],
   });
 
-  it("shows the word that was asked, in Write and in the blank", () => {
+  it("shows the word that was asked", () => {
     const write = generate("write", de, [], createRng(1))!;
     expect(checkAnswer(write, "het").note).toBe("Also right. The word here was de.");
     expect(checkAnswer(write, "de").note).toBeUndefined();
     const noun = generate("write", huis, [], createRng(1))!;
     expect(checkAnswer(noun, "pand").note).toBe("Also right. The word here was het huis.");
-    const blank = generate("cloze-typed", huis, [], createRng(1))!;
-    expect(checkAnswer(blank, "pand").note).toBe("Also right. The word here was het huis.");
-    expect(checkAnswer(blank, "huis").note).toBeUndefined();
-  });
-
-  it("shows it without the capital of the sentence", () => {
-    const elk = word("elk", {
-      pos: "DET",
-      glosses: ["each"],
-      sentences: [sentence("Elk kind leest.", "Elk")],
-      sameAnswers: [{ word: "ieder", pos: "DET" }],
-    });
-    const blank = generate("cloze-typed", elk, [], createRng(1))!;
-    expect(checkAnswer(blank, "Ieder").note).toBe("Also right. The word here was elk.");
   });
 
   it("the two ways of the perfect tense get no such note", () => {

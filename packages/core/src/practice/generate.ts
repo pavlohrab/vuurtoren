@@ -4,7 +4,7 @@
  */
 import { distractors, wrongChoices } from "./distractors.js";
 import { slotsOf } from "./forms.js";
-import { fitsBlank } from "./inBlank.js";
+import { triesAgain } from "./inBlank.js";
 import { pick, shuffle, type Rng } from "./rng.js";
 import { occurrences, rankSentences, targetSurface, wordCount } from "./sentences.js";
 import {
@@ -205,8 +205,8 @@ const clozeChoice: Generator = (word, pool, rng) => {
 };
 
 /**
- * cloze-typed: type the surface form; the English gloss is the hint. In its basic form another word
- * with the same meaning counts too, when it fits there.
+ * cloze-typed: type the surface form; the English gloss is the hint. In its basic form `accept` has
+ * the other words with that English, which get another try (`meansTheSame`).
  */
 const clozeTyped: Generator = (word, _pool, rng) => {
   const s = clozeSentence(word);
@@ -216,7 +216,7 @@ const clozeTyped: Generator = (word, _pool, rng) => {
   const answer = targetSurface(s);
   const others =
     answer.toLowerCase() === word.lemma.toLowerCase()
-      ? (word.sameAnswers ?? []).filter((x) => fitsBlank(word, x))
+      ? (word.sameAnswers ?? []).filter((x) => triesAgain(word, x))
       : [];
   return base("cloze-typed", word, rng, {
     instruction: "Fill in the missing word",

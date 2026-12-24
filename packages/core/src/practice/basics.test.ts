@@ -47,7 +47,7 @@ describe("checkAnswer", () => {
   });
 
   it("accepts listed alternatives", () => {
-    expect(checkAnswer(ex({ answer: "heb", accept: ["ben"] }), "Ben").correct).toBe(true);
+    expect(checkAnswer(ex({ kind: "perfect", answer: "heb", accept: ["ben"] }), "Ben").correct).toBe(true);
   });
 
   it("accepts missing accents with a note", () => {

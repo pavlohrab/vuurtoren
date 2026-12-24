@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Exercise } from "@app/core";
+import { type Exercise, meansTheSame } from "@app/core";
 import type { MicPlace } from "./microphone.js";
 import { SayIt } from "./SayIt.js";
 import { cn } from "./cn.js";
@@ -127,6 +127,9 @@ export interface ExerciseCardProps {
    */
   onFoot?: (foot: ReactNode, result?: boolean) => void;
 }
+
+/** After another word with the shown English, which is neither right nor wrong. */
+const TRY_ANOTHER = "That word can mean the same. Try another one.";
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
 const ENGLISH_PROMPT = new Set(["word-choice", "scramble", "write"]);
@@ -303,8 +306,17 @@ export function ExerciseCard({
     setHints,
     onWord,
   });
+  // The other words with the shown English that were typed: each gets one more try, unsent.
+  const [tried, setTried] = useState<readonly string[]>([]);
   const submit = (answer: string) => {
     if (answered) return;
+    const other = meansTheSame(e, answer);
+    if (other !== undefined && !tried.includes(other)) {
+      setTried([...tried, other]);
+      inputRef.current?.focus();
+      inputRef.current?.select();
+      return;
+    }
     onSubmit({ answer, hintsUsed: hints });
   };
   // Letters can be revealed up to one short of the whole word; the last step gives up
@@ -608,6 +620,19 @@ export function ExerciseCard({
           blocksShown={blocksShown}
           inSentence={inSentence}
         />
+      ) : null}
+      {e.kind === "cloze-typed" && !answered ? (
+        <>
+          {tried.length ? (
+            <p className="ex-note" aria-hidden>
+              {TRY_ANOTHER}
+            </p>
+          ) : null}
+          {/* There from the start, so a screen reader hears each line that comes in it. */}
+          <span className="k-sr" role="status">
+            {tried.length ? <span key={tried.length}>{TRY_ANOTHER}</span> : null}
+          </span>
+        </>
       ) : null}
       {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
         <>
