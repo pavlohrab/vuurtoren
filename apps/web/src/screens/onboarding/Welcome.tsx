@@ -13,7 +13,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { LogoMark } from "@app/ui";
@@ -93,20 +93,14 @@ export function Welcome() {
   const navigate = useNavigate();
   const [draft, setDraftState] = useState<Draft>(readDraft);
   const [phone] = useState(() => currentDevice().kind === "android");
-  const visitor = { phone, otherDevice: draft.otherDevice === true };
-  const visitorNow = useRef(visitor);
-  useEffect(() => {
-    visitorNow.current = visitor;
-  });
+  const otherDevice = draft.otherDevice === true;
   // Every step gets these: after a join they keep what joined (joined.ts).
   const services = useMemo(
     () =>
-      visitServices(
-        app,
-        () => visitorNow.current,
-        () => qc.invalidateQueries({ queryKey: ["sync", "status"] }),
+      visitServices(app, { phone, otherDevice }, () =>
+        qc.invalidateQueries({ queryKey: ["sync", "status"] }),
       ),
-    [app, qc],
+    [app, qc, phone, otherDevice],
   );
   const setDraft = (patch: Partial<Draft>) =>
     setDraftState((d) => {
@@ -126,7 +120,7 @@ export function Welcome() {
   const bringNoDecks =
     !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const place = sync.data?.place ?? null;
-  const joinedData = joinedHere(sync.data, visitor);
+  const joinedData = joinedHere(sync.data, { phone, otherDevice });
   const account = useQuery({
     queryKey: ["languageProfile", "joined", sync.data?.last?.at ?? null],
     queryFn: () => services.languageProfile(),
@@ -158,7 +152,7 @@ export function Welcome() {
     joinedData &&
     !steps.includes(draft.step) &&
     !ASIDE.includes(draft.step) &&
-    (draft.step !== "apkg" || !account.isPending)
+    !account.isPending
   )
     setDraft({ step: nextStep(draft.step, facts) });
 

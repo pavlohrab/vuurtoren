@@ -307,3 +307,15 @@ describe("a computer that synced before this visit", () => {
     expect(saveLanguageProfile).not.toHaveBeenCalled();
   });
 });
+
+it("a phone that joined and was closed at its deck file's words opens there again", async () => {
+  vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+  await visit({ step: "convert", usesAnki: true, converts: true }, SYNCS, {
+    languageProfile: async () => defaultProfile("nl"),
+    ankiConversion: async () => ({ words: 3, levels: 3, rarer: 0, stay: 0 }),
+  });
+  await title("Make your Anki words Vuurtoren words?");
+  // Also once the sync and the profile are read.
+  await screen.findByText(/3 of your notes/);
+  await title("Make your Anki words Vuurtoren words?");
+});

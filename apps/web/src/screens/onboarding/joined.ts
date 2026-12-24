@@ -49,11 +49,10 @@ export const syncFirst = (services: AppServices): Promise<unknown> =>
  */
 export function visitServices(
   services: AppServices,
-  visitor: () => Visitor,
+  who: Visitor,
   onJoined: () => Promise<unknown>,
 ): AppServices {
   const joined = async () => {
-    const who = visitor();
     let status = await services.syncStatus();
     // Left with Back while the passphrase was opening the data: that join still goes on.
     if (!status.place && (who.phone || who.otherDevice)) {
