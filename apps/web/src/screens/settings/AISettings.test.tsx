@@ -54,7 +54,9 @@ describe("Settings → AI settings: the API key field", () => {
     await user.click(screen.getByRole("button", { name: "Save key" }));
     expect(await screen.findByText("Key saved on this device.")).toBeVisible();
     expect(screen.getByLabelText("API key")).toHaveFocus();
-    await user.click(await screen.findByRole("button", { name: "Remove the key from this device" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Remove the key from this device" }),
+    );
     await waitFor(() => expect(screen.queryByText("Key saved on this device.")).toBeNull());
     expect(screen.getByLabelText("API key")).toHaveFocus();
   });
