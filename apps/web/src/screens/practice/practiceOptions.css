@@ -91,46 +91,9 @@
   border-bottom: 1px solid var(--hairline);
   min-width: 0;
 }
-.po-size legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 8px;
-  padding: 0;
+.po-size > p {
+  margin: 0 0 8px;
   font-weight: 500;
-}
-.po-sizes {
-  clear: both;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.po-choice {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  cursor: pointer;
-}
-/* The radio takes the whole chip and is not seen. */
-.po-choice input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.po-choice:has(:checked) {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.po-choice:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
   .po-chevron,
