@@ -918,6 +918,13 @@ describe("a device the server logged out", { timeout: 20_000 }, () => {
     expect(screen.getByText("Your data stays here, and you can set up sync again.")).toBeVisible();
   });
 
+  it("a stop without a reason never says null", async () => {
+    setup({ syncStatus: async () => ({ ...OUT, error: null, stopped: "otherData" as const }) });
+    expect(await screen.findByText("Sync is stopped")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(/\. Your changes stay on this device\.$/);
+    expect(screen.getByRole("alert")).not.toHaveTextContent("null");
+  });
+
   it("a phone its computer refused gets the button to scan again, without a line about syncing at home", async () => {
     const LINE = /If this phone doesn't sync at home/;
     const phone: SyncStatus = {

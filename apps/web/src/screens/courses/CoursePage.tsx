@@ -61,7 +61,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
   if (course.isPending) {
     return (
       <div className="page page--list courses" data-look="0.5">
-        <Skeleton style={{ height: 120, borderRadius: 10 }} />
+        <Skeleton style={{ height: 120 }} />
       </div>
     );
   }
