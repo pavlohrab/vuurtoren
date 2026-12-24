@@ -69,7 +69,7 @@
 .k-sheet-scrim {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 51;
   background: var(--scrim);
   touch-action: none;
 }
@@ -91,7 +91,7 @@
   z-index: 28;
 }
 
-/* The word card is over the page and its lesson, and under a dialog that opens from it (50). */
+/* The word card is over the page and its lesson, and under a dialog that opens from it (51). */
 .k-sheet[data-live="page"] {
   /* A page beside a sidebar says where it begins (WordsColumns.tsx in the app). */
   left: var(--sheet-left, 0);

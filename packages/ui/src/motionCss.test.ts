@@ -615,6 +615,10 @@ describe("the page head (R8)", () => {
     expect(line).toMatch(/max-width:\s*62ch/);
     expect(rule(".k-pagehead-title[data-focus-from-open]:focus")).toMatch(/outline:\s*none/);
   });
+  it("a … in the head ends at the page's edge with its dots", () =>
+    expect(rule(".k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn)")).toMatch(
+      /margin:\s*0 -10px -6px 0/,
+    ));
   it("no other stylesheet targets the head", () => {
     const web = files("../../apps/web/src", [".css"]);
     expect(web.length).toBeGreaterThan(5);

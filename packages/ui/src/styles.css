@@ -793,7 +793,8 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 50;
+  /* One level with the dialogs and the sheets: the one opened last lies over the others. */
+  z-index: 51;
   animation: k-fade-in var(--dur) var(--ease);
 }
 .k-dialog {

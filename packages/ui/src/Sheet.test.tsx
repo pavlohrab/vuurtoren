@@ -173,6 +173,14 @@ describe("focus and what stays live", () => {
     await userEvent.click(button("Close"));
     expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
+  it.each(["menu", "drag"] as const)("a %s whose content has a Close has no second one", (kind) => {
+    render(
+      <Sheet kind={kind} ownClose open onOpenChange={() => undefined} label="Goals">
+        <button type="button">Close</button>
+      </Sheet>,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
   it("the page is inert while a sheet is open, and live again after close and after unmount", async () => {
     const { unmount } = render(<Page start />);
     const page = document.querySelector("main")!;
