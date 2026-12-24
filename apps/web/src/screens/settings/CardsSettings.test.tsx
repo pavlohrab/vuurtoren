@@ -378,6 +378,17 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The move did not finish.");
   });
 
+  it("a save sends only what was changed since the last one", async () => {
+    const { user, services } = setup(false);
+    const save = vi.spyOn(services, "saveSettings");
+    await user.click(await screen.findByText("Advanced", { selector: "summary *, summary" }));
+    await user.type(await screen.findByLabelText("AnkiConnect key"), "k");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await user.type(screen.getByLabelText("AnkiConnect address"), "1");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(save.mock.calls[1]![0]).not.toHaveProperty("ankiKey");
+  });
+
   it("without Anki the cards are kept here, and the decks and the course decks stay", async () => {
     const { user, services } = setup(false);
     const before = await services.languageProfile();
