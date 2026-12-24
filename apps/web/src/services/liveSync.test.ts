@@ -1075,6 +1075,8 @@ describe("connecting to a server with a pairing code", () => {
     );
     expect(joined).toMatchObject({ error: null, paired: null, last: { received: 1 } });
     expect((await phone.repo.word("nl", "fiets"))?.state).toBe("known");
+    // Settings → Data asks differently before a restore on a device connected with a code.
+    expect(joined.place).toMatchObject({ code: true });
     expect([...phone.storage.m.values()].join()).not.toContain("ksync_phone");
 
     // Opened again: the token comes from the key store.

@@ -237,7 +237,7 @@ async function withBackup(page: Page): Promise<string> {
   await withOneText(page);
   await page.goto("/settings?section=data");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  await page.getByRole("button", { name: /^Make a backup/ }).click();
   const file = await (await download).path();
   await addText(page, LATER);
   await expect(theText(page, LATER)).toBeVisible();
@@ -247,7 +247,7 @@ async function withBackup(page: Page): Promise<string> {
 /** On Settings → Data: restore `file`. */
 async function restoreBackup(page: Page, file: string): Promise<void> {
   await page.getByLabel("Backup file").setInputFiles(file);
-  await page.getByRole("button", { name: "Replace my data" }).click();
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
 }
 
 /**

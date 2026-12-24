@@ -64,6 +64,8 @@ export interface SyncStatus {
     computer?: boolean;
     /** That computer's certificate SHA-256 (hex): only its own code moves the phone. */
     pinned?: string;
+    /** This device was connected with a pairing code. */
+    code?: boolean;
   } | null;
   /** This device's name, shown on the others. */
   deviceName: string;

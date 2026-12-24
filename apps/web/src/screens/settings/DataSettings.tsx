@@ -1,18 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { backupFilename } from "@app/db";
-import { Button, Dialog, Skeleton, useToast } from "@app/ui";
-import { formatBytes } from "../../format.js";
+import { Button, Dialog, RowLink, useToast } from "@app/ui";
 import { saveFile } from "../../saveFile.js";
 import { DesktopDataFile } from "../../desktop/DesktopData.js";
+import { useServices } from "../../services/context.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
+import { restoreText, type RestoreSync } from "./restoreText.js";
 
 /** Save a backup file. */
 export function downloadBytes(bytes: Uint8Array, filename: string): void {
   saveFile(bytes, filename, "application/vnd.sqlite3");
 }
 
-/** Settings → Data: where the data lives, its size, backup and restore. */
+/** The day a backup was made: its name says it (`backupFilename`), else the file's date. */
+function madeOn(file: File): Date {
+  const [, y, m, d] = /(\d{4})-(\d{2})-(\d{2})/.exec(file.name) ?? [];
+  return y ? new Date(Number(y), Number(m) - 1, Number(d)) : new Date(file.lastModified);
+}
+
+/** Settings → Data: where the data lives, backup and restore. */
 export function DataSettings() {
   const { data } = useAppInfo();
   const toast = useToast();
@@ -21,11 +28,8 @@ export function DataSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const info = useQuery({
-    queryKey: ["data-info"],
-    queryFn: () => (data ? data.admin.info() : Promise.reject(new Error("no data"))),
-    enabled: Boolean(data),
-  });
+  const services = useServices();
+  const status = useQuery({ queryKey: ["sync-status"], queryFn: () => services.syncStatus() });
 
   if (!data) {
     return (
@@ -61,31 +65,21 @@ export function DataSettings() {
     setPending(null);
   };
 
-  const where =
-    data.mode === "desktop"
-      ? "Stored on this computer"
-      : data.mode === "phone"
-        ? "Stored on this phone"
-        : "Stored in this browser";
-  const place =
-    data.mode === "desktop"
-      ? "in your data file"
-      : data.mode === "phone"
-        ? "in this app"
-        : "in this browser";
+  const device =
+    data.mode === "desktop" ? "computer" : data.mode === "phone" ? "phone" : "browser";
+  const place = status.data?.place;
+  const sync: RestoreSync = !place ? "none" : place.code ? "code" : "keeps";
   return (
     <section className="stack" aria-label="Your data">
       <p style={{ margin: 0 }}>
-        <strong>{where}.</strong>{" "}
         {data.mode === "desktop"
-          ? "One file you can see, copy and back up like any other document."
+          ? "Your words, texts and progress are stored in one file on this computer. Only this app sees them."
           : data.mode === "phone"
-            ? "Only this app on this phone sees it. Sync it with your other devices, or download a backup now and then."
-            : "Only this browser on this device sees it. Sync it with your other devices, or download a backup now and then."}
+            ? "Your words, texts and progress are stored on this phone. Only this app sees them."
+            : "Your words, texts and progress are stored in this browser. Only this browser on this device sees them."}
       </p>
-      {data.file ? <DesktopDataFile file={data.file} /> : null}
       {data.mode === "browser" ? (
-        <p style={{ margin: 0, color: "var(--ink-muted)" }} role="status">
+        <p className="k-setting-line" role="status">
           {!data.persistent
             ? "Not saved: this browser cannot store data here, so it disappears when the tab closes."
             : data.persisted === true
@@ -96,23 +90,30 @@ export function DataSettings() {
         </p>
       ) : null}
       {!data.secure ? (
-        <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+        <p className="k-setting-line">
           This page is not a secure context (plain http), so some browser features are limited.
         </p>
       ) : null}
-      {info.data ? (
-        <p style={{ margin: 0, color: "var(--ink-muted)" }}>
-          {formatBytes(info.data.sizeBytes)}, {info.data.eventCount.toLocaleString("en")} events
-          {info.data.deviceId ? `, device ${info.data.deviceId}` : ""}.
-        </p>
-      ) : info.isLoading ? (
-        <Skeleton style={{ height: 18, width: 260 }} />
-      ) : null}
-      <div className="row">
-        <Button onClick={() => void download()}>Download backup (.sqlite)</Button>
-        <Button onClick={() => fileInput.current?.click()} disabled={busy}>
-          Restore from backup…
-        </Button>
+      <div>
+        <ul className="k-list">
+          <li>
+            <RowLink
+              label="Make a backup"
+              line="It saves your words, texts and progress in one file."
+              end={null}
+              onOpen={() => void download()}
+            />
+          </li>
+          <li>
+            <RowLink
+              label="Restore a backup"
+              line={`This replaces what is ${device === "browser" ? "in" : "on"} this ${device}.`}
+              end={null}
+              disabled={busy}
+              onOpen={() => fileInput.current?.click()}
+            />
+          </li>
+        </ul>
         <input
           ref={fileInput}
           type="file"
@@ -126,6 +127,7 @@ export function DataSettings() {
           }}
         />
       </div>
+      {data.file ? <DesktopDataFile file={data.file} /> : null}
       {error ? (
         <p className="error-text" role="alert">
           {error}
@@ -138,14 +140,19 @@ export function DataSettings() {
         }}
         alert
         title="Replace your data with this backup?"
-        description={`This replaces everything stored ${place} with the contents of ${pending?.name ?? "the file"}. To keep a copy of your current data, press Cancel and then Download backup (.sqlite).`}
+        description={
+          pending && status.data
+            ? restoreText({ made: madeOn(pending), device, sync })
+            : ""
+        }
+        look="0.5"
       >
         <div className="row">
-          <Button variant="danger" onClick={() => void restore()} disabled={busy}>
-            Replace my data
-          </Button>
           <Button data-dialog-cancel="" onClick={() => setPending(null)}>
             Cancel
+          </Button>
+          <Button variant="danger" onClick={() => void restore()} disabled={busy || !status.data}>
+            Replace
           </Button>
         </div>
       </Dialog>

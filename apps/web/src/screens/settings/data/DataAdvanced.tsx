@@ -1,7 +1,10 @@
 /** Settings → Data → Advanced: new versions, installing the app and the speed report. */
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, useToast } from "@app/ui";
+import { Button, Skeleton, useToast } from "@app/ui";
+import { formatBytes } from "../../../format.js";
 import { speedReport } from "../../../perf/speed.js";
+import { useAppInfo } from "../../../shell/AppInfo.js";
 import { InstallApp } from "../../../pwa/PwaControls.js";
 import { UpdateSetting } from "../../library/UpdateCard.js";
 import { Fold } from "../Fold.js";
@@ -42,6 +45,26 @@ function SpeedReport() {
   );
 }
 
+/** How large the data is, and this device's id in the sync. */
+function DataSize() {
+  const { data } = useAppInfo();
+  const info = useQuery({
+    queryKey: ["data-info"],
+    queryFn: () => (data ? data.admin.info() : Promise.reject(new Error("no data"))),
+    enabled: Boolean(data),
+  });
+  if (info.isLoading) return <Skeleton style={{ height: 18, width: 260 }} />;
+  if (!info.data) return null;
+  const events = info.data.eventCount;
+  return (
+    <p className="k-setting-line">
+      {formatBytes(info.data.sizeBytes)}, {events.toLocaleString("en")}{" "}
+      {events === 1 ? "event" : "events"}
+      {info.data.deviceId ? `, device ${info.data.deviceId}` : ""}.
+    </p>
+  );
+}
+
 export function DataAdvanced() {
   return (
     <Fold id="advanced" label="Advanced" hint="Updates, install the app, speed report">
@@ -49,6 +72,7 @@ export function DataAdvanced() {
         <UpdateSetting />
         <InstallApp />
         <SpeedReport />
+        <DataSize />
       </div>
     </Fold>
   );
