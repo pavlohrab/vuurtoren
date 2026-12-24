@@ -556,6 +556,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         deviceName: saved.deviceName,
         grammarVersion: GRAMMAR_VERSION,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
+        // Connected again, the database still knows that it read the names within the hour, but
+        // Stop syncing took them.
+        ...(saved.last ? {} : { withDevices: true }),
         ...(deps.newerBundle ? { newerBundle: deps.newerBundle } : {}),
         now,
         ...(onProgress ? { onProgress } : {}),
