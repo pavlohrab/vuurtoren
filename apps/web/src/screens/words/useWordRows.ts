@@ -79,7 +79,10 @@ export interface WordRows {
   pending: boolean;
   /** Part of the data is being read again, so the rest may not fit it. */
   reading: boolean;
+  /** Nothing can be shown. */
   error: unknown;
+  /** The last read failed, and what was read before it is shown. */
+  old: boolean;
   retry(): void;
 }
 
@@ -158,7 +161,12 @@ export function useWordRows(params: WordsSearch): WordRows {
       (native && starter.isPending) ||
       ((wanted || !!params.level) && !index),
     reading: read.isFetching || credited.isFetching,
-    error: read.isError ? read.error : null,
-    retry: () => void read.refetch(),
+    // Without the rungs the states of the words are not known.
+    error: read.isError && !read.data ? read.error : credited.data ? null : credited.error,
+    old: read.isError || credited.isError,
+    retry: () => {
+      if (read.isError) void read.refetch();
+      if (credited.isError) void credited.refetch();
+    },
   };
 }

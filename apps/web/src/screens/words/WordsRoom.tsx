@@ -34,7 +34,7 @@ export function loadStarterIndex(): Promise<StarterIndex> {
   return starterIndexCache;
 }
 
-interface Levels {
+export interface Levels {
   levels: LevelProgress[];
   /** Every word that counts as known, also outside the starter list. */
   known: ReadonlySet<string>;

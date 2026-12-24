@@ -404,6 +404,218 @@ describe("the list of the new page", () => {
     }
   });
 
+  /** Words whose card can be acted on, and a read of them that can be made to wait. */
+  async function live(words: Word[], rungs: string[] = []) {
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const boek = await base.inspectWord("boek");
+    const read = { wait: null as Promise<void> | null };
+    const set = (key: string, state: Word["state"], known: boolean) => {
+      const at = words.findIndex((w) => w.key === key);
+      words[at] = { ...words[at]!, state: state! };
+      rungs = known ? [...rungs, key] : rungs.filter((k) => k !== key);
+    };
+    const patch: Partial<AppServices> = {
+      ...having([]),
+      autoSync: async () => true,
+      words: (async (o: { limit?: number }) => {
+        // What the database held when the read began.
+        const got = await having([...words]).words!(o as never);
+        if (o.limit! > 1) await read.wait;
+        return got;
+      }) as AppServices["words"],
+      wordRungs: async () => {
+        const got = await having([], [...rungs]).wordRungs!();
+        await read.wait;
+        return got;
+      },
+      creditRung: (async (key: string) => (rungs.includes(key) ? 1 : 0)) as never,
+      inspectWord: async (key) => {
+        const w = words.find((x) => x.key === key)!;
+        const status = w.state === "known" ? "review" : w.noteIds?.length === 0 ? "absent" : "new";
+        return {
+          ...boek,
+          key,
+          lemma: key,
+          state: w.state!,
+          glosses: ["meaning"],
+          anki: {
+            ...boek.anki,
+            status,
+            noteIds: w.noteIds ?? [1],
+            cardIds: [],
+            knownByYou: w.state === "known",
+          },
+        };
+      },
+      markKnown: async (e) => {
+        set(e.key, "known", true);
+        return { undo: { cards: [] } } as never;
+      },
+      undoKnown: async () => set("gracht", "unknown", false),
+      addToAnki: async (e) => {
+        set(e.key, "learning", false);
+        return { deck: "Words", noteId: 5 };
+      },
+      relearnWord: async (e) => set(e.key, "learning", false),
+      resetWordState: async (key) => set(key, "learning", false),
+    };
+    return { patch, read };
+  }
+  const press = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) => {
+    // The buttons are off until the word is read, and for 0.3 s after a press.
+    const button = () => screen.getByRole("button", { name });
+    await waitFor(() => expect(button()).toBeEnabled());
+    await new Promise((r) => setTimeout(r, 320));
+    await user.click(button());
+  };
+  const NEW: Word[] = ["brug", "gracht", "huis"].map((key) => ({
+    key,
+    state: "unknown",
+  }));
+
+  describe.each([
+    ["a phone", phone],
+    ["a computer", () => {}],
+  ])("I4: the focus when the row has left, on %s", (_name, frame) => {
+    it.each([
+      ["gracht", "keyboard", /^huis /],
+      ["gracht", "mouse", /^huis /],
+      // It was the last row.
+      ["huis", "keyboard", /^gracht /],
+    ])("%s, by %s", async (key, by, next) => {
+      frame();
+      const { patch } = await live([...NEW]);
+      const { user } = setup(`${PAGE}&state=new`, patch);
+      const row = await rowOf(new RegExp(`^${key} `));
+      if (by === "mouse") await user.click(row);
+      else {
+        act(() => row.focus());
+        await user.keyboard("{Enter}");
+      }
+      await press(user, /^I know it$/);
+      await waitFor(() => expect(row).not.toBeInTheDocument());
+      if (by === "mouse") await user.click(screen.getAllByRole("button", { name: /^Close/ })[0]!);
+      else await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.getByRole("button", { name: next })).toHaveFocus());
+    });
+
+    it("the only row: to the button of the empty list", async () => {
+      frame();
+      const { patch } = await live([NEW[0]!]);
+      const { user } = setup(`${PAGE}&state=new`, patch);
+      await user.click(await rowOf(/^brug /));
+      await press(user, /^I know it$/);
+      await screen.findByText("You have no new words.");
+      await user.keyboard("{Escape}");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Show all words" })).toHaveFocus(),
+      );
+    });
+  });
+
+  it("I5: the row says the new state before the words are read again, and Undo takes it back", async () => {
+    const { patch, read } = await live([...NEW]);
+    const { user } = setup(PAGE, patch);
+    await user.click(await rowOf(/^gracht .*New$/));
+    let come = () => {};
+    read.wait = new Promise((r) => (come = r));
+    await press(user, /^I know it$/);
+    expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
+    await press(user, /^Undo$/);
+    expect(await rowOf(/^gracht .*New$/)).toBeVisible();
+    // The read after it confirms the state.
+    read.wait = null;
+    await act(async () => come());
+    expect(await rowOf(/^gracht .*New$/)).toBeVisible();
+  });
+
+  it.each([
+    ["Learn", { state: "unknown" as const, noteIds: [] }, /^Learn /, /Learning$/],
+    ["Learn it again", { state: "known" as const }, /^Learn it again$/, /Learning$/],
+    ["Stop ignoring", { state: "ignored" as const }, /^Stop ignoring$/, /Learning$/],
+  ])("I5: %s shows in the row before the words are read again", async (_n, word, button, then) => {
+    const known = word.state === "known" ? ["gracht"] : [];
+    const { patch, read } = await live([{ key: "gracht", ...word }], known);
+    const { user } = setup(PAGE, patch);
+    await user.click(await rowOf(/^gracht /));
+    read.wait = new Promise(() => {});
+    await press(user, button);
+    await waitFor(() =>
+      expect(document.querySelector('[data-key="gracht"] .wl-open')!.textContent).toMatch(then),
+    );
+  });
+
+  it("I5: a read that began before the save does not bring the old state back", async () => {
+    const { patch, read } = await live([...NEW]);
+    const { user } = setup(PAGE, patch);
+    await user.click(await rowOf(/^gracht .*New$/));
+    let come = () => {};
+    read.wait = new Promise((r) => (come = r));
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    await press(user, /^I know it$/);
+    expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
+    // The old read comes back, and the new one has not.
+    read.wait = new Promise(() => {});
+    await act(async () => {
+      come();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(await rowOf(/^gracht .*Known$/)).toBeVisible();
+  });
+
+  it("I5: a save that fails leaves the true state", async () => {
+    const { patch } = await live([...NEW]);
+    patch.markKnown = async () => Promise.reject(new Error("no"));
+    const { user } = setup(PAGE, patch);
+    await user.click(await rowOf(/^gracht .*New$/));
+    await press(user, /^I know it$/);
+    expect(await screen.findByText("Could not mark the word as known")).toBeVisible();
+    expect(await rowOf(/^gracht .*New$/)).toBeVisible();
+  });
+
+  it("a reread that fails keeps the list and says so", async () => {
+    let down = false;
+    const ok = having(many(3));
+    const { user } = setup(PAGE, {
+      ...ok,
+      autoSync: async () => true,
+      words: async (o) => {
+        if (down && o?.limit !== 1) throw new Error("no");
+        return ok.words!(o);
+      },
+    });
+    await rowOf(/^woord0 /);
+    down = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByText("Your words could not be loaded.")).toBeVisible();
+    expect(await rowOf(/^woord0 /)).toBeVisible();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("Your words could not be loaded.")).toBeNull());
+    expect(await rowOf(/^woord0 /)).toBeVisible();
+  });
+
+  it("when the rungs cannot be read the list says so, and shows no stored state", async () => {
+    let down = true;
+    const ok = having([{ key: "gracht", state: "known" }]);
+    const { user } = setup(PAGE, {
+      ...ok,
+      wordRungs: async () => {
+        if (down) throw new Error("no");
+        return ok.wordRungs!();
+      },
+    });
+    expect(await screen.findByText("Your words could not be loaded.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^gracht / })).toBeNull();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    // It has a known card and no right answers yet.
+    expect(await rowOf(/^gracht .*Learning$/)).toBeVisible();
+  });
+
   it("nothing moves under a finger that is pressing", async () => {
     const words: Word[] = many(3);
     /** How many reads of the words came back without "woord0". */

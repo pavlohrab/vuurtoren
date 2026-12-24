@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { metMeaningEntry } from "@app/core";
-import { EmptyState, Skeleton, useNativeMode } from "@app/ui";
+import { EmptyState, NoticeLine, Skeleton, useNativeMode } from "@app/ui";
 import { starterBand } from "@app/anki";
 import { ServicesProvider, useServices } from "../../services/context.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -21,6 +21,7 @@ import { useFirstVisit } from "../../shell/firstVisit.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
+import { useTold } from "./toldState.js";
 import { useShownRows } from "./useShownRows.js";
 import { useWordRows } from "./useWordRows.js";
 import { useWordWindow } from "./useWordWindow.js";
@@ -67,6 +68,7 @@ export function WordList(p: WordListProps) {
     ready: !data.reading && !data.pending,
     // What was read before shows at once, and what is read now takes its place.
     start: !data.pending,
+    told: useTold(),
   });
   const { rows } = show;
   useEffect(() => onRows(rows), [onRows, rows]);
@@ -92,9 +94,14 @@ export function WordList(p: WordListProps) {
 
   // The row with the focus, and the word on the card, stay drawn.
   const [focused, setFocused] = useState<string | null>(null);
+  // The row that takes the focus when the row it was in has left: null is the empty list's button.
+  const [heir, setHeir] = useState<{ key: string | null } | null>(null);
   const kept = useMemo(
-    () => [focused, params.word].flatMap((k) => (k ? [keys.indexOf(k)] : [])).filter((i) => i >= 0),
-    [focused, params.word, keys],
+    () =>
+      [focused, params.word, heir?.key]
+        .flatMap((k) => (k ? [keys.indexOf(k)] : []))
+        .filter((i) => i >= 0),
+    [focused, params.word, heir, keys],
   );
   const { list, margin } = useWordWindow({
     box,
@@ -120,7 +127,17 @@ export function WordList(p: WordListProps) {
     return () => clearTimeout(t);
   }, [some, came]);
 
-  const open = useOpenWord(p, rows, show.act);
+  const open = useOpenWord(p, rows, show.act, setHeir);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!heir) return;
+    const at = [...(section.current?.querySelectorAll<HTMLElement>(".wl-row") ?? [])].find(
+      (el) => el.dataset["key"] === heir.key,
+    );
+    const button =
+      at?.querySelector(".wl-open") ?? section.current?.querySelector(".wl-none button");
+    if (button instanceof HTMLElement) button.focus({ preventScroll: true });
+  }, [heir]);
 
   const name = VIEWS.find((v) => v.id === view)?.label ?? "";
   const all = () =>
@@ -215,10 +232,15 @@ export function WordList(p: WordListProps) {
     );
 
   return (
-    <section aria-labelledby="wp-list-h" className="wl">
+    <section ref={section} aria-labelledby="wp-list-h" className="wl">
       <h2 id="wp-list-h" className="k-sr">
         {view === "all" ? "All words" : name}
       </h2>
+      {data.old && !data.error ? (
+        <NoticeLine tone="problem" action={{ label: "Try again", onAct: data.retry }}>
+          Your words could not be loaded.
+        </NoticeLine>
+      ) : null}
       {body}
       {open.card}
     </section>
@@ -237,8 +259,10 @@ function useOpenWord(
   { params, setSearch, onOpen }: WordListProps,
   rows: readonly WordRow[],
   onActed: (key: string) => void,
+  onLeft: (heir: { key: string | null }) => void,
 ) {
   const services = useServices();
+  const computer = useIsComputer(false);
   const { word } = params;
   const inspector = useWordInspector(
     "reading",
@@ -268,6 +292,24 @@ function useOpenWord(
     if (was.current && current === null) latest.current({ word: undefined });
     was.current = current !== null;
   }, [current]);
+
+  // The row of the word can leave while its card is open, or just after. The focus then goes to the
+  // row that took its place, unless the person has moved it.
+  const stood = useRef<{ key: string; at: number } | null>(null);
+  useEffect(() => {
+    const key = word ?? stood.current?.key;
+    if (!key) return;
+    const at = rows.findIndex((r) => r.key === key);
+    if (at >= 0) stood.current = { key, at };
+    const left = stood.current;
+    if (at >= 0 || word || current !== null || left?.key !== key) return;
+    stood.current = null;
+    const has = document.activeElement;
+    // On a phone the sheet has given the focus to the nearest row that it found.
+    const free = computer ? "aside" : ".k-sheet, .wl";
+    if (has && has !== document.body && !has.closest(free)) return;
+    onLeft({ key: rows[Math.min(left.at, rows.length - 1)]?.key ?? null });
+  }, [rows, word, current, computer, onLeft]);
 
   // A meaning met while reading opens as itself, with the sentence it was met in. The row goes when
   // the word gets a state, and the card still shows it.

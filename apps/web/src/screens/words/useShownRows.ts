@@ -15,9 +15,24 @@ const drawn = (box: HTMLElement | null) => [
 
 export function useShownRows(
   box: RefObject<HTMLElement | null>,
-  { rows, asked, ready, start }: { rows: WordRow[]; asked: string; ready: boolean; start: boolean },
+  {
+    rows,
+    asked,
+    ready,
+    start,
+    told,
+  }: {
+    rows: WordRow[];
+    asked: string;
+    /** Nothing is being read, so the rows fit together. */
+    ready: boolean;
+    /** There is something to show. */
+    start: boolean;
+    /** Another number says that an action changed the rows, which shows before the next read. */
+    told: number;
+  },
 ) {
-  const [shown, setShown] = useState({ rows, asked });
+  const [shown, setShown] = useState({ rows, asked, told });
   /** False until there is something to show. */
   const [began, setBegan] = useState(start);
   if (start && !began) setBegan(true);
@@ -26,18 +41,22 @@ export function useShownRows(
   const [acted, setActed] = useState<string | null>(null);
 
   /** A row fades: what is shown after it. New data that comes meanwhile waits. */
-  const [leaving, setLeaving] = useState<{ rows: WordRow[]; faded: boolean } | null>(null);
+  const [leaving, setLeaving] = useState<{
+    rows: WordRow[];
+    told: number;
+    faded: boolean;
+  } | null>(null);
 
   const other = shown.asked !== asked;
   if (other) {
-    setShown({ rows, asked });
+    setShown({ rows, asked, told });
     setActed(null);
     setLeaving(null);
-  } else if (shown.rows !== rows && ready && !pressed && !leaving) {
+  } else if (shown.rows !== rows && (ready || told !== shown.told) && !pressed && !leaving) {
     const here = new Set(rows.map((r) => r.key));
     if (acted && shown.rows.some((r) => lemmaOf(r.key) === acted && !here.has(r.key)))
-      setLeaving({ rows, faded: false });
-    else setShown({ rows, asked });
+      setLeaving({ rows, told, faded: false });
+    else setShown({ rows, asked, told });
   }
 
   useEffect(() => {
@@ -59,7 +78,7 @@ export function useShownRows(
       );
     let live = true;
     void Promise.all(fades.map((a) => a.finished.catch(() => {}))).then(() => {
-      if (live) setLeaving({ rows: leaving.rows, faded: true });
+      if (live) setLeaving({ ...leaving, faded: true });
     });
     return () => void (live = false);
   }, [leaving, box]);
@@ -72,7 +91,7 @@ export function useShownRows(
       before.current = new Map(
         drawn(box.current).map((el) => [el.dataset["key"]!, el.getBoundingClientRect()]),
       );
-      setShown({ rows: leaving.rows, asked });
+      setShown({ rows: leaving.rows, asked, told: leaving.told });
       setLeaving(null);
       setActed(null);
     });

@@ -11,6 +11,7 @@ import { errorText } from "../services/errors.js";
 import type { AddSource } from "../services/profileTypes.js";
 import type { InspectorEntry, KnownUndo } from "../services/types.js";
 import { useDeckChoice } from "./useDeckChoice.js";
+import { forgetOldReads, tellLists, tellRead, tellUndone } from "./words/toldState.js";
 
 type ActionProps = Pick<
   WordInspectorProps,
@@ -64,6 +65,7 @@ export function useWordActions(
       d && d.key === key ? { ...d, state: change } : d;
     qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect"] }, patch);
     qc.setQueriesData<InspectorEntry | null>({ queryKey: ["inspect-word"] }, patch);
+    tellLists(qc, key, change);
     changed?.(key, change);
   };
   const deckChoice = useDeckChoice(source);
@@ -91,11 +93,20 @@ export function useWordActions(
       return !d || named(d) || notesOf(d).some((id) => notes.has(id));
     };
     // A read that began before the save would come back after it as a new copy.
-    await qc.cancelQueries({ predicate: old });
+    await Promise.all([qc.cancelQueries({ predicate: old }), forgetOldReads(qc)]);
     if (change) tell(key, change);
+    else if (act === "undo") tellUndone(qc, key);
     // Only the word card's pane keeps its buttons off on an old copy, so elsewhere none is left.
     qc.removeQueries({ type: "inactive", predicate: (q) => old(q) && q.queryKey[1] !== "card" });
     await Promise.all([refresh?.(key, change), qc.invalidateQueries({ predicate: old })]);
+    if (!change && act !== "undo") {
+      const read = qc
+        .getQueryCache()
+        .findAll({ predicate: isCard })
+        .map(entryOf)
+        .find((d) => d?.key === key);
+      await tellRead(qc, read, services.creditRung);
+    }
     // The reader's own `refresh` has just refetched its page: not a second time.
     for (const k of WORD_VIEWS) {
       if (refresh && k === "reading") continue;
