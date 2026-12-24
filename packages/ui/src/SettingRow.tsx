@@ -11,7 +11,7 @@ export function SettingRow({
   control,
   htmlFor,
 }: {
-  label: string;
+  label: ReactNode;
   line?: string;
   control: ReactNode;
   htmlFor?: string;

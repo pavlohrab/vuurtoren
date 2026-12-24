@@ -1,6 +1,8 @@
 /* The page head (PageHead.tsx, element 3): a back link, the title and its one action, one line,
    and a rule under it all. */
 .k-pagehead {
+  /* Its rule goes across the page, also in a column. */
+  align-self: stretch;
   margin-bottom: 20px;
   padding-bottom: 14px;
   border-bottom: 2px solid var(--tower);
@@ -59,13 +61,12 @@
 .k-pagehead-title[data-focus-from-open]:focus {
   outline: none;
 }
-@media (min-width: 700px) {
-  .k-pagehead {
-    margin-bottom: 28px;
-  }
-  .k-pagehead .k-pagehead-title {
-    font-size: 44px;
-  }
+/* The app's frame says what a computer is, so a tablet keeps these when its keyboard opens. */
+:where(.shell[data-frame="computer"]) .k-pagehead {
+  margin-bottom: 28px;
+}
+:where(.shell[data-frame="computer"]) .k-pagehead .k-pagehead-title {
+  font-size: 44px;
 }
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,

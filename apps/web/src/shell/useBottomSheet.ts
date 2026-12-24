@@ -73,7 +73,9 @@ export function forgetLastPeek(): void {
   lastPeek = null;
 }
 
-function isSheet(): boolean {
+/** With the new word card in it the panel is a column at every width: on a phone that is a sheet of its own. */
+function isSheet(el: HTMLElement | null): boolean {
+  if (el?.querySelector(".k-wc")) return false;
   return typeof window !== "undefined" && !!window.matchMedia?.(SHEET_QUERY).matches;
 }
 
@@ -155,7 +157,7 @@ function moveSheet(
     return;
   }
   if (now === to) return;
-  const m = el && isSheet() ? beginMorph(el, to) : null;
+  const m = el && isSheet(el) ? beginMorph(el, to) : null;
   if (!el || !m) {
     landed(to);
     return;
@@ -207,7 +209,7 @@ export function useBottomSheet(
       }, LOADING_HOLD);
     };
     const measure = () => {
-      if (!isSheet()) {
+      if (!isSheet(el)) {
         el.style.removeProperty("--sheet-peek");
         return;
       }
@@ -289,7 +291,7 @@ export function useBottomSheet(
       const target = e.target as Element | null;
       // Where the tap was when it happened: a word tapped in the card re-renders it at once
       // (doen → its card), so the target may already be gone from the sheet by now.
-      if (!el || !target || !isSheet() || e.composedPath().includes(el)) return;
+      if (!el || !target || !isSheet(el) || e.composedPath().includes(el)) return;
       if (target.closest(KEEP_OPEN)) return;
       close();
     };
@@ -354,7 +356,7 @@ export function useBottomSheet(
       };
     };
     const onDown = (e: PointerEvent) => {
-      if (!isSheet() || e.button !== 0) return;
+      if (!isSheet(el) || e.button !== 0) return;
       if (start) {
         // A second finger during a drag: the first keeps the card. The same pointer down again,
         // or a first finger the card no longer holds: that drag's let-go never came.
@@ -504,7 +506,7 @@ export function useBottomSheet(
       touchY = e.touches.length === 1 ? (e.touches[0]?.clientY ?? null) : null;
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (touchY === null || !isSheet() || !e.cancelable) return;
+      if (touchY === null || !isSheet(el) || !e.cancelable) return;
       const y = e.touches[0]?.clientY ?? touchY;
       const body = el.querySelector(".inspector-scroll");
       const atTop = !body || body.scrollTop <= 0;

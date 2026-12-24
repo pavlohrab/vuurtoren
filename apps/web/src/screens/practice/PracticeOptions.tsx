@@ -1,172 +1,171 @@
-import { Check, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import type { Skill } from "@app/core";
-import { readLocalJSON } from "../../storage/local.js";
-import { PracticeFeelSettings } from "../settings/PracticeFeelSettings.js";
+/** The options of Practice: folded, last on the page. */
+import { Link } from "@tanstack/react-router";
+import { moving, useFeel } from "../../practice/feel.js";
+import { ChevronRight } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { LESSON_SIZES, type Skill } from "@app/core";
+import type { Settings } from "../../services/types.js";
+import { SettingRow, Switch } from "@app/ui";
+import { SavedNote } from "../settings/SavedNote.js";
+import "./practiceOptions.css";
 
-export const SKILLS: { skill: Skill; label: string; long: string }[] = [
-  { skill: "recognition", label: "Recognition", long: "Recognize a word" },
-  { skill: "recall", label: "Recall", long: "Recall a word" },
-  { skill: "form", label: "Forms", long: "Verb and word forms" },
-  { skill: "gender", label: "Gender", long: "de or het" },
-  { skill: "listening", label: "Listening", long: "Listening" },
+const DUTCH = (word: string) => <span lang="nl">{word}</span>;
+
+const KINDS: { skill: Skill; label: ReactNode; line?: string }[] = [
+  {
+    skill: "recognition",
+    label: "Choose the meaning",
+    line: "You see the Dutch word and choose its meaning.",
+  },
+  {
+    skill: "recall",
+    label: "Write the Dutch word",
+    line: "You see the meaning and write the Dutch word.",
+  },
+  { skill: "form", label: "Verb and word forms" },
+  {
+    skill: "gender",
+    label: (
+      <>
+        {DUTCH("de")} or {DUTCH("het")}
+      </>
+    ),
+  },
+  { skill: "listening", label: "Listening" },
 ];
-/** Words in a lesson: Short, Normal, Long (algorithms.md 5.7.8). */
-const SIZES = [5, 10, 15];
 
-/** A toggle chip: selected is filled with a check, disabled is muted and announced as such. */
-function OptionChip({
-  pressed,
-  disabled = false,
-  title,
-  onClick,
-  children,
+/** A row with its switch. One that is `off` stays in the tab order, with its reason. */
+function SwitchRow({
+  label,
+  line,
+  checked,
+  off,
+  onChange,
 }: {
-  pressed: boolean;
-  disabled?: boolean;
-  title?: string | undefined;
-  onClick: () => void;
-  children: ReactNode;
+  label: ReactNode;
+  line?: string | undefined;
+  checked: boolean;
+  off: boolean;
+  onChange: (on: boolean) => void;
 }) {
+  const id = useId();
   return (
-    <button
-      type="button"
-      className="k-toggle"
-      aria-pressed={pressed}
-      aria-disabled={disabled || undefined}
-      title={title}
-      onClick={disabled ? undefined : onClick}
-    >
-      {pressed ? <Check size={14} aria-hidden /> : null}
-      {children}
-    </button>
+    <SettingRow
+      label={label}
+      htmlFor={id}
+      {...(line ? { line } : {})}
+      control={
+        <Switch
+          id={id}
+          checked={checked}
+          disabled={off}
+          onCheckedChange={onChange}
+          {...(line ? { "aria-describedby": `${id}-line` } : {})}
+        />
+      }
+    />
   );
 }
 
-export const OPTIONS_KEY = "vuurtoren.practice.options";
-
-export interface StartOptions {
-  skills: Skill[];
-  size: number;
-  ai: boolean;
-}
-
-/** The options last used on this device (all skills, 20 exercises, AI sentences on). */
-export function readStartOptions(): StartOptions {
-  const fallback: StartOptions = { skills: SKILLS.map((s) => s.skill), size: 10, ai: true };
-  const raw = readLocalJSON(OPTIONS_KEY);
-  if (!raw || typeof raw !== "object") return fallback;
-  const r = raw as Partial<Record<keyof StartOptions, unknown>>;
-  const known = new Set<string>(SKILLS.map((s) => s.skill));
-  const skills = Array.isArray(r.skills)
-    ? r.skills.filter((x): x is Skill => typeof x === "string" && known.has(x))
-    : [];
-  return {
-    skills: skills.length ? skills : fallback.skills,
-    size: typeof r.size === "number" && SIZES.includes(r.size) ? r.size : fallback.size,
-    ai: typeof r.ai === "boolean" ? r.ai : fallback.ai,
-  };
-}
-
-/** One line on the chosen options, shown next to the closed "Options". */
-function optionsSummary(skills: Skill[], size: number, ai: boolean): string {
-  const names =
-    skills.length === SKILLS.length
-      ? "All skills"
-      : SKILLS.filter((s) => skills.includes(s.skill))
-          .map((s) => s.label)
-          .join(", ");
-  return [names, `${size} words`, ...(ai ? ["AI sentences"] : [])].join(" · ");
-}
-
 interface PracticeOptionsProps {
-  wide: boolean;
-  effective: Skill[];
-  size: number;
-  aiReady: boolean;
-  aiFill: boolean;
-  skills: Skill[];
+  /** The skills a lesson asks now. */
+  on: Skill[];
   noVoice: boolean;
   toggle: (s: Skill) => void;
-  setSize: (n: number) => void;
+  size: number;
+  setSize: (n: NonNullable<Settings["lessonSize"]>) => void;
+  sizeError: Error | null;
+  /** Undefined while it is not known. */
+  aiReady: boolean | undefined;
+  aiFill: boolean;
   setAIFill: (on: boolean) => void;
 }
 
 export function PracticeOptions({
-  wide,
-  effective,
-  size,
-  aiReady,
-  aiFill,
-  skills,
+  on,
   noVoice,
   toggle,
+  size,
   setSize,
+  sizeError,
+  aiReady,
+  aiFill,
   setAIFill,
 }: PracticeOptionsProps) {
+  const [open, setOpen] = useState(false);
+  const motion = moving(useFeel());
+  const name = useId();
   return (
-    <details className="k-disclosure practice-more" open={wide || undefined}>
-      <summary>
-        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+    <section className="po" data-motion={motion ? "on" : "off"}>
+      <button
+        type="button"
+        className="po-fold"
+        aria-expanded={open}
+        aria-controls={`${name}-body`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <ChevronRight size={16} className="po-chevron" aria-hidden />
         Practice options
-        <span className="k-disclosure-hint">
-          {optionsSummary(effective, size, aiReady && aiFill)}
-        </span>
-      </summary>
-      <div className="k-disclosure-body practice-form">
-        <fieldset className="practice-group">
-          <legend className="k-label">Exercises</legend>
-          <div className="practice-options">
-            {SKILLS.map(({ skill, long }) => {
-              const blocked = skill === "listening" && noVoice;
-              return (
-                <OptionChip
-                  key={skill}
-                  pressed={!blocked && skills.includes(skill)}
-                  disabled={blocked}
-                  title={blocked ? "No Dutch voice is available in this browser" : undefined}
-                  onClick={() => toggle(skill)}
-                >
-                  {long}
-                </OptionChip>
-              );
-            })}
-          </div>
-          {/* Why Listening is off, right beside it. */}
-          {noVoice ? (
-            <p className="k-hint practice-note" role="note">
-              Listening needs a Dutch voice. Add one in your system&rsquo;s settings.
-            </p>
-          ) : null}
-        </fieldset>
-
-        <fieldset className="practice-group">
-          <legend className="k-label">Session length</legend>
-          <div className="practice-options">
-            {SIZES.map((n) => (
-              <OptionChip key={n} pressed={size === n} onClick={() => setSize(n)}>
-                {n} words
-              </OptionChip>
-            ))}
-          </div>
-        </fieldset>
-
-        {aiReady ? (
-          <fieldset className="practice-group">
-            <legend className="k-label">Extra sentences</legend>
-            <label className="row" style={{ gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={aiFill}
-                onChange={(e) => setAIFill(e.target.checked)}
+        <span className="po-meta">These are the exercises a lesson uses.</span>
+      </button>
+      <div id={`${name}-body`} className="po-body" hidden={!open}>
+        <div>
+          {KINDS.map(({ skill, label, line }) => {
+            const blocked = skill === "listening" && noVoice;
+            const checked = on.includes(skill);
+            return (
+              <SwitchRow
+                key={skill}
+                label={label}
+                line={
+                  blocked
+                    ? "Listening needs a Dutch voice. Add one in your system\u2019s settings."
+                    : line
+                }
+                checked={checked}
+                // The last one that is on can't go off.
+                off={blocked || (checked && on.length === 1)}
+                onChange={() => toggle(skill)}
               />
-              Use AI for extra practice sentences
-            </label>
+            );
+          })}
+          <SwitchRow
+            label="Use AI for extra practice sentences"
+            line={
+              aiReady === false
+                ? "This needs your AI key. Add it in Settings → AI settings."
+                : undefined
+            }
+            checked={aiReady === true && aiFill}
+            off={aiReady !== true}
+            onChange={setAIFill}
+          />
+          <fieldset className="po-size">
+            <legend>Session length</legend>
+            <div className="po-sizes">
+              {LESSON_SIZES.map((n) => (
+                <label key={n} className="po-choice">
+                  <input
+                    type="radio"
+                    name={name}
+                    checked={size === n}
+                    onChange={() => setSize(n)}
+                  />
+                  {n} words
+                </label>
+              ))}
+            </div>
+            {sizeError ? <SavedNote status="error" error={sizeError} /> : null}
           </fieldset>
-        ) : null}
-        {/* How Practice reacts: the same switches as Settings → Cards and new words → Practice. */}
-        <PracticeFeelSettings title="Sound and animation" />
+          <p className="po-meta po-line">
+            Sound and movement are in{" "}
+            <Link to="/settings" search={{ section: "words" }} className="po-link">
+              Settings → Cards and new words
+            </Link>
+            .
+          </p>
+        </div>
       </div>
-    </details>
+    </section>
   );
 }

@@ -378,3 +378,55 @@ kbd.k-key {
     min-height: 0;
   }
 }
+
+/* ---------- A low window ---------- */
+/* Under 560 px high an answer and the keyboard push the top of a lesson out of sight. The line with
+   × and the counts stays; where there is no height for both, the line with × alone. Review's card
+   stays in the middle and needs neither, and the computer's layout keeps its own. */
+@media (min-height: 440px) and (max-height: 559px) and (max-width: 699px),
+  (min-height: 440px) and (max-height: 559px) and (pointer: coarse) {
+  .k-lesson:not([data-place="center"]) {
+    .k-lesson-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      min-height: 0;
+      margin-top: calc(-8px - var(--safe-top));
+      padding-block: calc(8px + var(--safe-top)) 8px;
+      background: var(--bg);
+    }
+    /* A field or a word reached by key is scrolled to under it. */
+    .k-lesson-scroll {
+      scroll-padding-top: calc(96px + var(--safe-top));
+    }
+  }
+}
+/* From 700 px wide on touch, × stands beside the column and stays on its own. */
+@media (max-height: 439px) and (max-width: 699px) {
+  .k-lesson:not([data-place="center"]) {
+    .k-lesson-head {
+      display: contents;
+    }
+    .k-lesson-line {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      margin-top: calc(-1 * var(--safe-top));
+      padding-top: var(--safe-top);
+      background: var(--bg);
+    }
+    .k-lesson-counts {
+      margin-bottom: 24px;
+    }
+    .k-lesson-scroll {
+      scroll-padding-top: calc(52px + var(--safe-top));
+    }
+  }
+}
+/* A panel with a reason to read (a sentence the AI could not check): over a phone's keyboard it is
+   read whole, and the exercise scrolls instead. */
+@media (max-width: 559px), (min-height: 560px) {
+  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
+    flex: none;
+  }
+}

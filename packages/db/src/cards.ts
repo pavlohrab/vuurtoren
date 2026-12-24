@@ -16,6 +16,7 @@ import {
   type NativeNotetype,
   type WordKnowledge,
   answerCard,
+  studyDaysBetween,
   cardNotBefore,
   retryDue,
   classifyCard,
@@ -500,6 +501,8 @@ export async function applyNativeEvent(
           ],
         );
       const cards = new Map(e.cards.map((c) => [c.id, c]));
+      // The + here and above keeps SQLite off the indexes that start with `lang`. With one of them
+      // it reads the whole JSON list again for each row of the language, not each row by its id.
       if (cards.size)
         await driver.exec(
           `UPDATE native_cards SET deck = c.deck, position = c.position
@@ -866,7 +869,7 @@ async function views(
 }
 
 function dueText(due: number, now: number): string {
-  const days = Math.ceil((due - now) / DAY_MS);
+  const days = studyDaysBetween(now, due);
   if (days <= 0) return "due today";
   return days === 1 ? "due tomorrow" : `due in ${days} days`;
 }
@@ -1038,6 +1041,7 @@ async function extraIds(
   dayStart: number,
   extra: QueueExtra,
 ): Promise<number[]> {
+  if (extra.kind === "due") return [...(extra.ids ?? [])];
   const rows =
     extra.kind === "new"
       ? await driver.exec(
@@ -1064,6 +1068,17 @@ async function nextDue(driver: SqlDriver, lang: string, now: number): Promise<nu
       WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due > ?
         AND (json_extract(schedule, '$.state') != 2 OR due >= ?)`,
     [lang, now, nextStudyDayStart(now)],
+  );
+  const due = r?.["due"];
+  return due === null || due === undefined ? null : Number(due);
+}
+
+/** When a plan of a later day has a card again, or null without a card that was ever answered. */
+async function nextPlanned(driver: SqlDriver, lang: string, now: number): Promise<number | null> {
+  const [r] = await driver.exec(
+    `SELECT min(max(due, ?)) AS due FROM native_cards
+      WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL`,
+    [nextStudyDayStart(now), lang],
   );
   const due = r?.["due"];
   return due === null || due === undefined ? null : Number(due);
@@ -1289,7 +1304,8 @@ export function nativeQueries(driver: SqlDriver) {
       }
       const planned = plan.ids.flatMap((id) => available.get(id) ?? []);
       const plannedIds = new Set(plan.ids);
-      const optional = more
+      // A card whose answer was taken back is asked again, also when no list has it.
+      const optional = [...new Set([...retries, ...more])]
         .filter((id) => !plannedIds.has(id))
         .flatMap((id) => available.get(id) ?? []);
       const ready = repeat
@@ -1307,7 +1323,13 @@ export function nativeQueries(driver: SqlDriver) {
         due: planned.length - fresh,
         fresh,
         waiting: repeat.length - ready.length,
-        nextDue: nextRepeat > now && Number.isFinite(nextRepeat) ? nextRepeat : null,
+        // With nothing left here, the next card comes with a later study day at the earliest.
+        nextDue:
+          nextRepeat > now && Number.isFinite(nextRepeat)
+            ? nextRepeat
+            : cards.length
+              ? null
+              : await nextPlanned(driver, lang, now),
       };
     },
 
@@ -1324,6 +1346,17 @@ export function nativeQueries(driver: SqlDriver) {
         if (d >= 0 && d < out.length) out[d] = Number(r["n"]);
       }
       return out;
+    },
+
+    async nativeDueTomorrow(lang: string, now: number): Promise<number> {
+      // A study day has 23 or 25 hours when the clock changes: its ends, not blocks of 24 hours.
+      const from = nextStudyDayStart(now);
+      const [r] = await driver.exec(
+        `SELECT count(*) AS n FROM native_cards
+          WHERE lang = ? AND suspended = 0 AND schedule IS NOT NULL AND due >= ? AND due < ?`,
+        [lang, from, nextStudyDayStart(from)],
+      );
+      return Number(r?.["n"] ?? 0);
     },
 
     async nativeDueKeys(

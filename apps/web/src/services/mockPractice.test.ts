@@ -18,6 +18,24 @@ describe("demo practice", () => {
     expect(MOCK_EXERCISES.map((e) => e.kind)).not.toContain("topic-cloze");
   });
 
+  it("the first right answer moves its word up, for the look of it", async () => {
+    const practice = createMockPractice(async () => {});
+    const say = async (kind: string, right = true) => {
+      const ex = MOCK_EXERCISES.find((e) => e.kind === kind)!;
+      const answer = right ? ex.answer : "fout";
+      const got = await practice.answerExercise(ex, {
+        exerciseId: ex.id,
+        answer,
+        hintsUsed: 0,
+        ms: 1,
+      });
+      return got.movedUp;
+    };
+    expect(await say("meaning-choice", false)).toBeUndefined();
+    expect(await say("meaning-choice")).toEqual({ rung: 2, first: true });
+    expect(await say("gender")).toBeUndefined();
+  });
+
   it("a topic answer schedules nothing, as in the app", async () => {
     const practice = createMockPractice(async () => {});
     const before = await practice.practiceOverview();
@@ -45,5 +63,22 @@ describe("demo practice", () => {
     const ex = { ...brug, topic: "de-het", fromTopic: true as const };
     expect(await practice.comeBack(ex)).toEqual({ ...ex, id: `${ex.id}-again`, repeat: true });
     expect(await practice.anotherExample(ex)).toBeNull();
+  });
+});
+
+describe("a demo lesson of chosen kinds", () => {
+  const practice = createMockPractice(async () => undefined);
+  it.each(["gender", "scramble", "cloze-typed", "dictation", "say"] as const)(
+    "has only %s, each word once",
+    async (kind) => {
+      const ex = await practice.startPractice({ kinds: [kind], size: 10 });
+      expect(new Set(ex.map((e) => e.kind))).toEqual(new Set([kind]));
+      expect(new Set(ex.map((e) => e.key)).size).toBe(ex.length);
+    },
+  );
+  it("has cards of five pairs", async () => {
+    const ex = await practice.startPractice({ kinds: ["pairs"], size: 10 });
+    expect(ex.map((e) => e.pairs!.length)).toEqual([5, 5]);
+    expect(await practice.startPractice({ kinds: ["pairs"], size: 5 })).toHaveLength(1);
   });
 });

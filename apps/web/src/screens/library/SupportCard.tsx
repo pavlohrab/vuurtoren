@@ -7,7 +7,7 @@ import { Heart } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@app/ui";
 import { SUPPORT_URL, readSupport, shouldAsk, writeSupport } from "../../support.js";
-import "./today.css";
+import "./libraryNotes.css";
 
 export function SupportCard() {
   const [show, setShow] = useState(() => shouldAsk(readSupport()));

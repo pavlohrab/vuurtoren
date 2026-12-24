@@ -10,10 +10,8 @@
   background: var(--sheet);
   box-shadow: var(--chart-rule);
 }
-@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
-  .k-plate {
-    padding: 26px 28px 16px;
-  }
+:where(.shell[data-frame="computer"]) .k-plate {
+  padding: 26px 28px 16px;
 }
 
 /* ---------- Slips ---------- */
@@ -51,11 +49,11 @@
   hyphens: manual;
   cursor: pointer;
 }
-.k-slip:active:not([aria-disabled="true"]) {
+.k-slip:is(a, button):active:not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-slip:hover:not([aria-disabled="true"]) {
+  .k-slip:is(a, button):hover:not([aria-disabled="true"]) {
     border-color: var(--tower);
   }
 }
@@ -84,6 +82,13 @@
 }
 .k-slip .k-share {
   margin-top: 2px;
+}
+/* Held: read again, so it is no button for now. The box stays, and old content is not seen. */
+.k-slip-cell[data-held] > .k-slip {
+  cursor: default;
+}
+.k-slip-cell[data-held="hidden"] > .k-slip > * {
+  visibility: hidden;
 }
 /* Busy: the spinner lies over the faded words, so the slip keeps its size. */
 .k-slip[aria-busy="true"] {

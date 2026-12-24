@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Button } from "@app/ui";
 import { availableUpdate, checksForUpdates, readUpdates, writeUpdates } from "../../updates.js";
 import { APP_VERSION } from "../../version.js";
-import "./today.css";
+import "./libraryNotes.css";
 
 export function UpdateCard() {
   const [hidden, setHidden] = useState(false);

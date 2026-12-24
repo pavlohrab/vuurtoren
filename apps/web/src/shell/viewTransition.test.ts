@@ -49,7 +49,18 @@ describe("view transition types", () => {
     vi.stubGlobal("CSS", { supports: () => false });
     expect(backTransition()).toBe(false);
     vi.stubGlobal("CSS", { supports: () => true });
-    expect(backTransition()).toEqual({ types: ["back"] });
+    const back = backTransition();
+    if (!back) throw new Error("no transition");
+    expect(back.types({ toLocation: { ...at(3), pathname: "/words" } })).toEqual(["back"]);
+  });
+  it("no slide when the page that comes is Today: it takes every press at once", () => {
+    vi.stubGlobal("CSS", { supports: () => true });
+    const info = { fromLocation: at(4), toLocation: { ...at(3), pathname: "/" } };
+    const vt = routerViewTransition();
+    const back = backTransition();
+    if (!vt || !back) throw new Error("no transition");
+    expect(vt.types(info)).toBe(false);
+    expect(back.types(info)).toBe(false);
   });
 });
 

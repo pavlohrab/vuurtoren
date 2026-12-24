@@ -22,6 +22,8 @@ export interface ShelfStory {
   summary: string;
   kind: string;
   credit?: string;
+  /** Its first sentence. */
+  line: string;
   /** The story's words that count for coverage and level (no numbers or particles). */
   shapes: WordShape[];
   /** The grammar topics it has, once per hit (for its grammar level). */
@@ -54,6 +56,11 @@ interface Packed {
     ...unknown[],
   ][];
   grammar?: [string, number[], string?][];
+}
+
+export function firstLine(content: string): string {
+  const [first] = new Intl.Segmenter("nl", { granularity: "sentence" }).segment(content);
+  return first?.segment.split("\n")[0]!.trim() ?? "";
 }
 
 export function buildShelf(bundle: { stories: Packed[] }): ShelfStory[] {
@@ -90,6 +97,7 @@ export function buildShelf(bundle: { stories: Packed[] }): ShelfStory[] {
       summary: p.summary,
       kind: p.kind,
       ...(p.credit ? { credit: p.credit } : {}),
+      line: firstLine(p.content),
       shapes: [...shapes.values()],
       topics: (p.grammar ?? []).map((g) => g[0]),
     };

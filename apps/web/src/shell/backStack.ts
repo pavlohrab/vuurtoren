@@ -13,7 +13,7 @@
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { readerReturnFor } from "../screens/reader/readerReturn.js";
-import { practiceReturnFor } from "../screens/practiceReturn.js";
+import { isRightAfterLesson, practiceReturnFor } from "../screens/practiceReturn.js";
 import { desktopBridge } from "../desktop/bridge.js";
 import { backTransition } from "./viewTransition.js";
 
@@ -142,7 +142,8 @@ export function levelUp(
     const from = typeof search.from === "string" ? search.from : "";
     const root = fromRoot(from);
     if (root) return { to: root };
-    const [kind, id] = from.split(":");
+    const [kind, ...rest] = from.split(":");
+    const id = rest.join(":");
     if (id && kind === "text") return { to: `/read/${id}` };
     if (id && kind === "words") return { to: `/read/${id}/words` };
     if (id && kind === "done") return { to: `/read/${id}`, search: { done: "1" } };
@@ -200,6 +201,11 @@ export function useSystemBack(): void {
     if (!back) return;
     return back.listen(() => {
       const loc = router.state.location;
+      // From the page a lesson's link opened, to the lesson's own entry: there it goes on.
+      if (isRightAfterLesson(loc.state)) {
+        if (!closeTopmost()) router.history.back();
+        return;
+      }
       systemBack(
         { pathname: loc.pathname, search: loc.search as Record<string, unknown> },
         routerBackNav(router, () => void back.exit().catch(() => {})),

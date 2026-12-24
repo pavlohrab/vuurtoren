@@ -3,6 +3,7 @@
  * moves. Each test stands alone.
  */
 import { expect, test } from "@playwright/test";
+import { takesTaps } from "./motionStills.js";
 
 test("desktop reader: the word panel snaps open, the book keeps its page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -59,14 +60,17 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
   );
   await page.goto("/?demo");
   await page.goto("/practice?demo");
-  await page.getByRole("button", { name: /^Start/ }).click();
-  await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
+  const place = page.getByRole("progressbar", { name: "This lesson" });
+  await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await expect(page.locator(".practice-move")).toHaveCount(1);
   // The first card is just there; only a card after Continue slides in.
   const card = page.locator(".practice-card .ex-card");
   expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   // The demo's first exercise is "de gracht": choose the meaning, and "canal" is right.
-  await page.getByRole("button", { name: "1 canal" }).click();
+  const choice = page.getByRole("button", { name: "1 the canal" });
+  await takesTaps(page, choice);
+  await choice.click();
   const right = page.locator(".ex-strip--right");
   const cont = page.locator(".ex-continue");
   await expect(right).toBeVisible();
@@ -81,8 +85,10 @@ test("practice: nothing loops, the tick doesn't start from nothing", async ({ pa
     return null;
   });
   expect(first).toBe("scale(0.6)");
+  // The panel takes no press in its first 400 ms.
+  await page.waitForTimeout(450);
   await cont.click();
-  await expect(page.getByText(/^2 of \d+$/)).toBeVisible();
+  await expect(place).toHaveAttribute("aria-valuetext", /^2 of \d+$/);
   await expect(card).toHaveCount(1);
   expect(await card.evaluate((el) => getComputedStyle(el).animationName)).toBe("practice-in");
 });

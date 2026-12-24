@@ -1,0 +1,322 @@
+/** A finished day: more words that are due, then new words, then what comes tomorrow. */
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
+import type { AppServices } from "../../services/types.js";
+import { OPTIONS_KEY } from "../practiceOptions.js";
+import { clearLesson } from "../practiceReturn.js";
+import { demo, renderApp } from "./testKit.js";
+
+beforeEach(() => {
+  clearLesson();
+  writeFeel({ ...DEFAULT_FEEL, movement: false, sounds: false, sayDutch: false });
+});
+afterEach(() => {
+  cleanup();
+  clearLesson();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+const DUE_10 = "Practice 10 more words that are due";
+const NEW_10 = "Learn 10 more new words";
+const TOMORROW = "Tomorrow: 31 words come back.";
+const link = (name: string) => screen.findByRole("link", { name });
+const card = () => document.querySelector<HTMLElement>(".td-plate")!;
+/** A promise that the test settles. */
+function later<T>() {
+  let give!: (value: T) => void;
+  const promise = new Promise<T>((done) => (give = done));
+  return { promise, give: (value: T) => act(async () => give(value)) };
+}
+
+/** Answers `n` exercises of the demo's lesson right: the right choice moves by one each time. */
+async function answer(n: number, from = 0) {
+  for (let i = from; i < from + n; i++) {
+    await screen.findByRole("region", { name: "Exercise" });
+    const before = document.querySelector(".practice-card")!.textContent;
+    await userEvent.keyboard(String((i % 4) + 1));
+    await screen.findByRole("button", { name: /^(Continue|Finish)/ });
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(document.querySelector(".practice-card")?.textContent).not.toBe(before),
+    );
+  }
+}
+const backToToday = async () => {
+  const back = await link("Back to Today");
+  // The end of a lesson takes no tap in its first moment.
+  await act(() => new Promise((done) => setTimeout(done, 450)));
+  await userEvent.click(back);
+};
+
+describe("the card of a finished day", () => {
+  it("due words first, with the real number and what it is good for", async () => {
+    renderApp("/", demo({ day: "done" }));
+    const more = await link(DUE_10);
+    expect(more).toHaveClass("k-btn--secondary");
+    expect(screen.getByText("Done for today")).toBeVisible();
+    expect(screen.getByText("4 lessons, 20 minutes")).toBeVisible();
+    expect(screen.getByText("You then have fewer words in the next days.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
+    expect(screen.queryByText(/Tomorrow:/)).toBeNull();
+  });
+
+  it("one word left is one word", async () => {
+    const services = demo({ day: "done" });
+    const { refs } = (await services.moreDue())!;
+    const moreDue = async () => ({ refs: refs.slice(0, 1), left: 4 });
+    renderApp("/", { ...services, moreDue });
+    expect(await link("Practice 1 more word that is due")).toBeVisible();
+  });
+
+  it("with nothing due left: new words, with their real number", async () => {
+    const services = demo({ day: "clear" });
+    const slips = vi.fn(services.slips);
+    renderApp("/", { ...services, slips });
+    expect(await link(NEW_10)).toBeVisible();
+    expect(screen.getByText("They come back in the next days.")).toBeVisible();
+    // No speech in this browser.
+    expect(slips).toHaveBeenCalledWith("today", { noVoice: true });
+    cleanup();
+    const few = async () => {
+      const all = await services.slips("today");
+      return { ...all, more: { ...all.more!, keys: ["wind"] } };
+    };
+    renderApp("/", { ...services, slips: few });
+    expect(await link("Learn 1 more new word")).toBeVisible();
+  });
+
+  it("new words begun today, or none left: what comes back tomorrow", async () => {
+    renderApp("/", demo({ day: "added" }));
+    expect(await screen.findByText(TOMORROW)).toBeVisible();
+    expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
+    cleanup();
+    const services = demo({ day: "clear" });
+    const slips = async () => ({ ...(await services.slips("today")), more: null });
+    const tomorrowDue = async () => ({ items: 1, newStory: true });
+    renderApp("/", { ...services, slips, tomorrowDue });
+    expect(await screen.findByText("Tomorrow: 1 word comes back.")).toBeVisible();
+  });
+
+  it("in the first week the line for tomorrow stands under the card, with the story", async () => {
+    renderApp("/", demo({ day: "firstdone" }));
+    const line = await screen.findByText("Tomorrow: 8 words come back, and a new story.");
+    expect(card()).not.toContainElement(line);
+    expect(await link(NEW_10)).toBeVisible();
+    cleanup();
+    const services = demo({ day: "firstdone" });
+    renderApp("/", { ...services, tomorrowDue: async () => ({ items: 8, newStory: false }) });
+    expect(await screen.findByText("Tomorrow: 8 words come back.")).toBeVisible();
+  });
+
+  it("the last look says that it is the first week, until it is read again", async () => {
+    renderApp("/", demo({ day: "firstdone" }));
+    await screen.findByText(/^Tomorrow: 8 words/);
+    cleanup();
+    const firstWeek = () => new Promise<never>(() => {});
+    renderApp("/", { ...demo({ day: "firstdone" }), firstWeek });
+    expect(await screen.findByText("Tomorrow: 8 words come back, and a new story.")).toBeVisible();
+  });
+
+  it("in the first week the line is there once, also after the new words", async () => {
+    const services = demo({ day: "firstdone" });
+    const slips = async () => ({ ...(await services.slips("today")), more: null });
+    renderApp("/", { ...services, slips });
+    expect(await screen.findAllByText(/^Tomorrow: 8 words come back/)).toHaveLength(1);
+  });
+
+  it.each(["normal", "half", "done", "clear", "added", "first", "firstdone", "back"] as const)(
+    "has one filled button at most on the day %s",
+    async (day) => {
+      const services = demo({ day });
+      // The note about the lighthouse covers the page until it is read.
+      await services.weatherNoteSeen();
+      renderApp("/", services);
+      await screen.findByRole("button", { name: /to practice today|done$/ });
+      await screen.findByRole("link", { name: /^(Continue|Start reading)/ });
+      expect(document.querySelectorAll("#content .k-btn--primary")).toHaveLength(1);
+    },
+  );
+});
+
+describe("a slow or a failing service", () => {
+  it("the card shows at once, keeps the room, and nothing else is offered meanwhile", async () => {
+    const services = demo({ day: "done" });
+    const due = later<Awaited<ReturnType<AppServices["moreDue"]>>>();
+    renderApp("/", { ...services, moreDue: () => due.promise });
+    expect(await screen.findByText("Done for today")).toBeVisible();
+    expect(screen.getByRole("button", { name: "40 of 40 done" })).toBeVisible();
+    const room = card().querySelector(".td-more")!;
+    expect(room).toBeTruthy();
+    expect(within(card()).queryByRole("link")).toBeNull();
+    await due.give(await services.moreDue());
+    expect(room).toContainElement(await link(DUE_10));
+  });
+
+  it("due words that can't be read: tomorrow, and no new words", async () => {
+    renderApp("/", { ...demo({ day: "done" }), moreDue: () => Promise.reject(new Error("no")) });
+    expect(await screen.findByText(TOMORROW)).toBeVisible();
+    expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
+  });
+
+  it.each([
+    ["done", DUE_10],
+    ["clear", NEW_10],
+  ] as const)("open over 4:00 (%s): a press reads the new day first", async (day, name) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const services = demo({ day });
+      const today = vi.fn(services.today);
+      const { history } = renderApp("/", { ...services, today });
+      const offer = await link(name);
+      vi.setSystemTime(Date.now() + 86_400_000);
+      const reads = today.mock.calls.length;
+      await userEvent.click(offer);
+      await waitFor(() => expect(today.mock.calls.length).toBeGreaterThan(reads));
+      expect(history.location.pathname).toBe("/");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("no new words to read: tomorrow, and without tomorrow still the finished day", async () => {
+    const no = () => Promise.reject(new Error("no"));
+    renderApp("/", { ...demo({ day: "clear" }), slips: no });
+    expect(await screen.findByText(TOMORROW)).toBeVisible();
+    cleanup();
+    renderApp("/", { ...demo({ day: "clear" }), slips: no, tomorrowDue: no });
+    expect(await screen.findByText("Done for today")).toBeVisible();
+    await waitFor(() => expect(card().querySelector(".k-skeleton")).toBeNull());
+    expect(screen.queryByText(/Tomorrow:/)).toBeNull();
+  });
+});
+
+describe("the way through a finished day", () => {
+  it("23 due words: 10, 10 and 3, then new words, then tomorrow", async () => {
+    renderApp("/", demo({ day: "due23" }));
+    for (const [n, words] of [
+      [10, "10 more words that are due"],
+      [10, "10 more words that are due"],
+      [3, "3 more words that are due"],
+    ] as const) {
+      await userEvent.click(await link(`Practice ${words}`));
+      await answer(n);
+      await backToToday();
+      expect(await screen.findByRole("button", { name: "40 of 40 done" })).toBeVisible();
+      expect(screen.getByText("4 lessons, 20 minutes")).toBeVisible();
+    }
+    await userEvent.click(await link(NEW_10));
+    await answer(10);
+    await backToToday();
+    expect(await screen.findByText(TOMORROW)).toBeVisible();
+    expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
+    expect(screen.getByRole("button", { name: "40 of 40 done" })).toBeVisible();
+  }, 60_000);
+
+  it("the end of a due lesson has the next ones, until none is left", async () => {
+    renderApp("/lesson?due=1&from=today", demo({ day: "done" }));
+    await answer(10);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Practice 3 more words that are due" }),
+    );
+    await answer(3);
+    expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeVisible();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(screen.queryByRole("button", { name: /that (is|are) due/ })).toBeNull();
+  }, 30_000);
+
+  it("the end of a due lesson asks only after the last answer is saved", async () => {
+    const services = demo({ day: "done" });
+    let saved = 0;
+    const answerExercise: typeof services.answerExercise = async (...args) => {
+      await new Promise((done) => setTimeout(done, 500));
+      const result = await services.answerExercise(...args);
+      saved++;
+      return result;
+    };
+    const askedWith: number[] = [];
+    const moreDue = () => {
+      askedWith.push(saved);
+      return services.moreDue();
+    };
+    renderApp("/lesson?due=1&from=today", { ...services, answerExercise, moreDue });
+    await answer(10);
+    await waitFor(() => expect(askedWith).not.toHaveLength(0), { timeout: 10_000 });
+    expect(askedWith[0]).toBe(10);
+  }, 30_000);
+
+  it("left halfway: the answers stay, and the button has the words that are left", async () => {
+    const { history } = renderApp("/", demo({ day: "done" }));
+    await userEvent.click(await link(DUE_10));
+    await answer(4);
+    await userEvent.click(screen.getByRole("button", { name: "Close the lesson" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
+    // 13 were due and 4 are answered.
+    await userEvent.click(await link("Practice 9 more words that are due"));
+    await screen.findByRole("region", { name: "Exercise" });
+    const bar = screen.getByRole("progressbar", { name: "This lesson" });
+    expect(bar).toHaveAttribute("aria-valuetext", "1 of 9");
+  }, 30_000);
+
+  it("asks all three again when someone comes back to Today, and after a hide", async () => {
+    const services = demo({ day: "added" });
+    const asked = {
+      moreDue: vi.fn(services.moreDue),
+      slips: vi.fn(services.slips),
+      tomorrowDue: vi.fn(services.tomorrowDue),
+    };
+    const { history, hideAndShow } = renderApp("/", { ...services, ...asked });
+    await screen.findByText(TOMORROW);
+    for (const comeBack of [
+      async () => {
+        act(() => history.push("/library"));
+        await screen.findByRole("heading", { level: 1, name: "Library" });
+        act(() => history.push("/"));
+      },
+      hideAndShow,
+    ]) {
+      const before = Object.values(asked).map((f) => f.mock.calls.length);
+      await comeBack();
+      await waitFor(() =>
+        Object.values(asked).forEach((f, i) =>
+          expect(f.mock.calls.length).toBeGreaterThan(before[i]!),
+        ),
+      );
+      // What stood there stays while it is asked again.
+      expect(screen.getByText(TOMORROW)).toBeVisible();
+    }
+  });
+});
+
+describe("the lessons by choice", () => {
+  it.each([
+    ["due", "startMoreDue"],
+    ["more", "startMoreWords"],
+  ] as const)("?%s=1 asks with the voice, without what is switched off", async (param, name) => {
+    const skills = ["recognition", "recall", "listening"];
+    localStorage.setItem(OPTIONS_KEY, JSON.stringify({ skills, size: 10, ai: false }));
+    const services = demo({ day: "done" });
+    const start = vi.fn(services[name]);
+    const startToday = vi.fn(services.startToday);
+    renderApp(`/lesson?${param}=1&from=today`, { ...services, [name]: start, startToday });
+    await screen.findByRole("region", { name: "Exercise" });
+    expect(start).toHaveBeenCalledExactlyOnceWith({ noVoice: true, off: ["form", "gender"] });
+    expect(startToday).not.toHaveBeenCalled();
+  });
+
+  it("with nothing to ask it goes to Today", async () => {
+    const { history } = renderApp("/lesson?due=1&from=today", demo({ day: "clear" }));
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
+  });
+
+  it("a lesson that could not be made says so, and can be tried again", async () => {
+    const services = demo({ day: "done" });
+    const startMoreDue = vi.fn(services.startMoreDue).mockRejectedValueOnce(new Error("no"));
+    renderApp("/lesson?due=1&from=today", { ...services, startMoreDue });
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
+  });
+});

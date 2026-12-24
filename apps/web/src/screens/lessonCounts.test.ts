@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Exercise, ExerciseKind, ItemState } from "@app/core";
 import type { AnswerResult } from "../services/types.js";
-import { lessonCounts, rightFirst } from "./lessonCounts.js";
-import { type SessionState, initSession, practiceSession } from "./practiceSession.js";
+import { isPlanned, lessonCounts, rightFirst } from "./lessonCounts.js";
+import {
+  type SessionEvent,
+  type SessionState,
+  initSession,
+  isAgain,
+  practiceSession,
+} from "./practiceSession.js";
 
 function ex(id: string, kind: ExerciseKind = "cloze-typed", key = id): Exercise {
   return {
@@ -30,7 +36,11 @@ const result = (correct: boolean): AnswerResult => ({
 });
 
 /** Answers the exercise on the screen; a miss brings its second go. */
-function reply(s: SessionState, correct: boolean): SessionState {
+function reply(
+  s: SessionState,
+  correct: boolean,
+  again: Exercise | null = { ...s.exercises[s.index]!, id: `${s.exercises[s.index]!.id}-again` },
+): SessionState {
   const exercise = s.exercises[s.index]!;
   const sent = practiceSession(s, { type: "answer-sent" });
   return practiceSession(sent, {
@@ -39,7 +49,7 @@ function reply(s: SessionState, correct: boolean): SessionState {
     exercise,
     answer: "x",
     result: result(correct),
-    again: correct ? null : { ...exercise, id: `${exercise.id}-again` },
+    again: correct ? null : again,
   });
 }
 const onward = (s: SessionState) => practiceSession(s, { type: "continue", moving: false });
@@ -113,11 +123,28 @@ describe("the counts of a lesson", () => {
     expect(rightFirst(answerAll(s, {}))).toBe(9);
   });
 
+  it("an exercise passed over leaves the total, and the bar ends full", () => {
+    const say = practiceSession(initSession([ex("s", "say"), ...words(2)]), {
+      type: "skip-speaking",
+    });
+    expect(lessonCounts(say)).toMatchObject({ answered: 0, toGo: 2, total: 2 });
+    expect(lessonCounts(answerAll(say, {}))).toMatchObject({ answered: 2, total: 2, share: 1 });
+    const failed = practiceSession(
+      { ...initSession([ex("u", "use"), ...words(2)]), checkFailed: {} },
+      { type: "skip-unchecked", moving: false },
+    );
+    expect(lessonCounts(answerNext(failed, true))).toMatchObject({
+      answered: 1,
+      toGo: 1,
+      total: 2,
+    });
+  });
+
   it("an exercise passed over is not to go", () => {
     const s = practiceSession(initSession([ex("d", "dictation"), ...words(2)]), {
       type: "skip-unheard",
     });
-    expect(lessonCounts(s)).toMatchObject({ answered: 0, toGo: 2, total: 3 });
+    expect(lessonCounts(s)).toMatchObject({ answered: 0, toGo: 2, total: 2 });
     const last = practiceSession(initSession([ex("d", "dictation")]), { type: "skip-unheard" });
     expect(lessonCounts(last).toGo).toBe(0);
   });
@@ -144,5 +171,149 @@ describe("the counts of a lesson", () => {
     const back = initSession(exercises, { index, answered, skipped, missed, before });
     expect(rightFirst(back)).toBe(1);
     expect(lessonCounts(back)).toEqual(lessonCounts(s));
+  });
+});
+
+/** Numbers from 0 to 1 that are the same at each run. */
+function dice(seed: number) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+const does = (s: SessionState, ...events: SessionEvent[]) => events.reduce(practiceSession, s);
+const isHeard = (x: Exercise) => x.kind === "dictation" || x.kind === "listen-build";
+
+/** What still comes when the rest is answered right and nothing is left out. An open Try again is
+ * missed, as a right one takes its second go away. */
+function rest(from: SessionState) {
+  let s = from.feedback || from.marked ? onward(from) : from;
+  const asked: Exercise[] = [];
+  while (!s.ended) {
+    const x = s.exercises[s.index]!;
+    // Answered before, and open for Try again: no new exercise.
+    const retry = s.answered.some((a) => a.exercise.id === x.id);
+    if (!retry) asked.push(x);
+    s = answerNext(s, !retry);
+  }
+  return { end: s, asked };
+}
+
+function agrees(s: SessionState, tale: string[]) {
+  const said = lessonCounts(s);
+  const { asked, end } = rest(s);
+  const why = tale.join(", ");
+  expect(said.toGo, why).toBe(asked.filter(isPlanned).length);
+  expect(said.toRetry, why).toBe(asked.filter(isAgain).length);
+  const after = lessonCounts(end);
+  expect(after, why).toMatchObject({
+    answered: said.answered + said.toGo,
+    toRetry: 0,
+    toGo: 0,
+    share: said.total ? 1 : 0,
+  });
+  if (!s.feedback) return;
+  // The panel says that the word comes back only when it does.
+  const own = `${s.exercises[s.index]!.id}-again`;
+  expect(s.comesBack, why).toBe(!s.feedback.correct && asked.some((x) => x.id === own));
+}
+
+const KINDS: ExerciseKind[] = ["cloze-typed", "say", "dictation", "use", "gender", "say"];
+
+/** One lesson of `n` with chance deciding each answer. */
+function wholeLesson(seed: number, n: number) {
+  const roll = dice(seed);
+  const pick = <T>(of: readonly T[]) => of[Math.floor(roll() * of.length)]!;
+  // Fewer words than exercises: a word is asked more than once.
+  const own = Array.from({ length: n }, (_, i) => ex(`e${i}`, pick(KINDS), `w${i % 4}`));
+  const meets = ["w0", "w2"].filter(() => roll() < 0.4).map(meetCard);
+  let s = initSession([...(roll() < 0.3 ? [pairsCard()] : []), ...meets, ...own], undefined, {
+    done: pick([0, 0, 3]),
+    right: 0,
+  });
+  let hears = true;
+  const tale = [`seed ${seed}`];
+  const note = (what: string) => {
+    tale.push(what);
+    agrees(s, tale);
+  };
+  note("start");
+  while (!s.ended) {
+    const x = s.exercises[s.index]!;
+    if (hears && roll() < 0.05) {
+      hears = false;
+      s = does(s, { type: "no-voice" });
+      note("no voice");
+    }
+    if (!hears && isHeard(x)) {
+      s = does(s, { type: "skip-unheard" });
+      note(`${x.id} unheard`);
+      continue;
+    }
+    if (x.kind === "meet" && roll() < 0.4) {
+      s = does(s, { type: "known", step: s.step, key: x.key, undo: null });
+      note(`${x.id} known`);
+      s = onward(s);
+      continue;
+    }
+    const chance = roll();
+    if (x.kind === "say" && chance < 0.2) {
+      s = does(s, { type: chance < 0.05 ? "skip-speaking" : "skip-one" });
+      note(`${x.id} left out`);
+      continue;
+    }
+    if (x.kind === "use" && chance < 0.3) {
+      s = does({ ...s, checkFailed: {} }, { type: "skip-unchecked", moving: false });
+      note(`${x.id} not checked`);
+      continue;
+    }
+    const right = roll() < 0.5;
+    s = isAgain(x) || roll() < 0.9 ? reply(s, right) : reply(s, right, null);
+    note(`${x.id} ${right ? "right" : "wrong"}`);
+    if (x.kind === "say" && !right && roll() < 0.6) {
+      if (roll() < 0.4) {
+        const sent = does(s, { type: "answer-sent", saidRight: true });
+        s = does(sent, { type: "said-right", step: s.step, exercise: x, result: result(true) });
+        note(`${x.id} said right`);
+      } else {
+        s = does(s, { type: "try-again" });
+        note(`${x.id} try again`);
+        if (roll() < 0.4) s = resumed(s);
+        note("left and back");
+        const better = roll() < 0.5;
+        s = reply(s, better);
+        note(`${x.id} again ${better ? "right" : "wrong"}`);
+      }
+    }
+    if (right && !/-(again|more)$/.test(x.id) && roll() < 0.15) {
+      const more = { ...x, id: `${x.id}-more` };
+      s = does(s, { type: "another-asked" }, { type: "another-found", step: s.step, more });
+      note(`${x.id} another`);
+      continue;
+    }
+    s = onward(s);
+    note("on");
+  }
+}
+
+/** The lesson left and opened again, as it was kept. */
+const resumed = (s: SessionState) => initSession(s.exercises, s);
+
+describe("a whole lesson", () => {
+  it.each([1, 2, 5, 10, 20])(
+    "of %i: what it says is still to come does come, and it ends then",
+    (n) => {
+      for (let seed = 1; seed <= 300; seed++) wholeLesson(seed * 100 + n, n);
+    },
+  );
+
+  it("a device without a Dutch voice: what it can't play is not to go", () => {
+    const all = [ex("a"), ex("d1", "dictation"), ex("b"), ex("d2", "listen-build")];
+    const s = does(initSession(all), { type: "no-voice" });
+    expect(lessonCounts(s)).toMatchObject({ toGo: 2, total: 2 });
+    expect(rest(s).end.ended).toMatchObject({ skipped: 2 });
   });
 });

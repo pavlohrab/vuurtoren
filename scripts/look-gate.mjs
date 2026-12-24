@@ -36,8 +36,11 @@ const SCREENS = "apps/web/e2e/look";
 const CONFIG = "apps/web/playwright.config.ts";
 /** One list of allowed shots for each task. */
 const ALLOW = "apps/web/e2e/look-allow";
-/** Both builds carry the same commit id, so it cannot show as a difference. */
-const BUILD_ENV = { VUURTOREN_COMMIT: "look" };
+/**
+ * Both builds carry the same commit id, so it cannot show as a difference, and both are the build
+ * of the browser tests, whose demo has a day of Today for `?day=`.
+ */
+const BUILD_ENV = { VUURTOREN_COMMIT: "look", VITE_ELEMENTS: "1" };
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const repo = git("rev-parse", "--show-toplevel");

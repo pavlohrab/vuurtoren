@@ -24,9 +24,13 @@
 @import "./stepSlider.css";
 @import "./pageHead.css";
 @import "./lessonFrame.css";
+@import "./exercise/exercise.css";
+@import "./exercise/result.css";
+@import "./sayIt.css";
 @import "./pageParts.css";
 @import "./look050.css";
 @import "./logo.css";
+@import "./wordCard.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
@@ -1557,32 +1561,44 @@ button.k-word-chip {
   background-color: transparent;
   text-decoration: none;
 }
-/* Words to learn: amber tint plus a 2px line that draws in once when the page appears. */
-.k-tok[data-label="introduce"] {
-  position: relative;
-  background-color: var(--state-new-bg);
+/* Words to learn: amber tint plus a 2px line that draws in once when the page appears. The line is
+   a layer of the word's own background: a box placed on the word (an ::after) once stood a text
+   line too high on a phone. The grammar dots and the hold line keep it as one of their layers. */
+@property --learn-w {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
 }
-.k-tok[data-label="introduce"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
+@keyframes k-learn-line {
+  from {
+    --learn-w: 0%;
+  }
+}
+.k-tok[data-label="introduce"] {
+  --learn-color: var(--state-new-line);
+  --learn-line: linear-gradient(var(--learn-color), var(--learn-color));
   /* At the text's bottom edge, above the grammar dots when the word has them. */
-  bottom: calc(var(--gpad, 0px) - 1px);
-  height: 2px;
-  border-radius: 1px;
-  background: var(--state-new-line);
-  transform-origin: left;
-  animation: k-fill-x var(--dur-slow) var(--ease-out) both;
-  pointer-events: none;
+  --learn-at: left calc(100% - var(--gpad, 1px) + 1px);
+  --learn-size: var(--learn-w, 100%) 2px;
+  /* 1px under the word for the line, given back so nothing moves (--under: for the English). */
+  --under: 1px;
+  padding-bottom: 1px;
+  margin-bottom: -1px;
+  border-end-start-radius: 1px;
+  border-end-end-radius: 1px;
+  background-color: var(--state-new-bg);
+  background-image: var(--learn-line);
+  background-repeat: no-repeat;
+  background-position: var(--learn-at);
+  background-size: var(--learn-size);
+  transition-property: background-color;
+  animation: k-learn-line var(--dur-slow) var(--ease-out) both;
 }
 /* The same word to learn again on this page: no tint, a thin line that does not draw in. */
 .k-tok[data-label="introduce"][data-repeat] {
+  --learn-color: color-mix(in srgb, var(--state-new-line) 60%, transparent);
+  --learn-size: 100% 1px;
   background-color: transparent;
-}
-.k-tok[data-label="introduce"][data-repeat]::after {
-  height: 1px;
-  opacity: 0.6;
   animation: none;
 }
 /* Inside one of the learner's highlights the highlight is the word's ground (a layer under the
@@ -1609,15 +1625,29 @@ button.k-word-chip {
 .k-tok.k-tok--spot {
   --gpad: 0.26em;
   --gdot: color-mix(in srgb, var(--state-grammar-line) 80%, transparent);
+  --gdots: radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
   padding-bottom: var(--gpad);
-  background-image: radial-gradient(circle at 50% 50%, var(--gdot) 0.85px, transparent 1.15px);
+  background-image: var(--gdots);
   background-size: 4px 3px;
   background-repeat: repeat-x;
   background-position: 1px 100%;
 }
 .k-tok.k-tok--spot-current {
   --gdot: var(--state-grammar-line);
-  background-image: radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
+  --gdots: radial-gradient(circle at 50% 50%, var(--gdot) 1.1px, transparent 1.4px);
+}
+.k-tok.k-tok--spot[data-label="introduce"] {
+  --under: 0px;
+  margin-bottom: 0;
+  border-radius: 3px;
+  background-image: var(--learn-line), var(--gdots);
+  background-repeat: no-repeat, repeat-x;
+  background-position:
+    var(--learn-at),
+    1px 100%;
+  background-size:
+    var(--learn-size),
+    4px 3px;
 }
 /* Margin mark: a short hairline beside the first line of a sentence worth noticing. The
    button is a 24px target; only the 2px line inside it is visible. */
@@ -2044,9 +2074,6 @@ svg.lucide {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
 }
-.ex-instruction {
-  margin: 0;
-}
 /* Practice lessons: the question as a heading, the English under
    it, the speaker, the Check button and the result strip at the bottom. */
 .ex-ask {
@@ -2083,10 +2110,6 @@ svg.lucide {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.ex-say--big {
-  width: 60px;
-  height: 60px;
 }
 .ex-say--slow {
   width: 40px;
@@ -2159,44 +2182,6 @@ svg.lucide {
   opacity: 0.5;
   cursor: default;
 }
-.ex-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 4px -24px -28px;
-  padding: 16px 24px 20px;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-}
-.ex-strip p {
-  margin: 0;
-}
-.ex-strip--right {
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
-}
-.ex-strip--wrong {
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-}
-.ex-strip .ex-verdict {
-  font: 600 17px var(--font-display);
-}
-.ex-strip--right .ex-verdict {
-  color: var(--success);
-}
-.ex-strip--wrong .ex-verdict {
-  color: var(--danger);
-}
-.ex-strip-dutch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-}
-.ex-tag {
-  font: 600 12px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--accent);
-}
 .ex-meet {
   display: grid;
   gap: 8px;
@@ -2255,64 +2240,10 @@ svg.lucide {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-.ex-say-it {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-}
-.ex-mic {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: none;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.ex-mic.on {
-  background: var(--danger);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 20%, transparent);
-}
-.ex-mic:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.6;
-}
-.ex-mic[aria-disabled="true"] {
-  cursor: default;
-}
 .ex-diff {
   text-decoration-color: var(--danger);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-}
-.ex-topic {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--accent);
-  cursor: pointer;
-}
-.ex-metin {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.ex-strip .ex-continue {
-  margin-top: 8px;
-  min-height: 46px;
-  font-size: 15px;
-}
-.ex-strip--right .ex-continue {
-  background: var(--success);
-  border-color: var(--success);
-}
-.ex-strip--wrong .ex-continue {
-  background: var(--danger);
-  border-color: var(--danger);
 }
 .ex-dutch {
   font-family: var(--font-reading);
@@ -2432,11 +2363,6 @@ svg.lucide {
 .ex-pieces {
   justify-content: center;
 }
-.ex-placeholder {
-  color: var(--ink-muted);
-  font-family: var(--font-ui);
-  font-size: 14px;
-}
 .ex-piece {
   font: inherit;
   font-size: 18px;
@@ -2542,74 +2468,10 @@ svg.lucide {
   gap: 8px;
   align-items: center;
 }
-.ex-listen {
-  display: flex;
-}
-.ex-feedback {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  border-radius: var(--radius-control);
-}
-.ex-feedback p {
-  margin: 0;
-}
-.ex-feedback--right {
-  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
-}
-.ex-feedback--wrong {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
-}
-.ex-verdict {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.ex-feedback--right .ex-verdict {
-  color: var(--success);
-}
-.ex-feedback--wrong .ex-verdict {
-  color: var(--danger);
-}
-.ex-explanation,
-.ex-translation {
-  color: var(--ink-muted);
-}
-/* On the tinted strip after an answer the muted ink falls under 4.5:1: a little darker there. */
-.ex-strip .ex-explanation,
-.ex-strip .ex-translation {
-  color: color-mix(in srgb, var(--ink) 30%, var(--ink-muted));
-}
-.ex-sentence {
-  font-size: 17px;
-}
-.ex-feedback .ex-actions {
-  margin-top: 8px;
-}
-.ex-progress {
-  height: 4px;
-  background: var(--surface-2);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.ex-progress-bar {
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(var(--p, 0));
-  transform-origin: left;
-  transition: transform var(--dur) var(--ease-out);
-}
+
 @media (max-width: 480px) {
   .ex-card {
     padding: 20px 16px;
-  }
-  .ex-strip {
-    margin: 4px -16px -20px;
-    padding: 14px 16px 18px;
   }
   .ex-prompt {
     font-size: 20px;
@@ -3352,9 +3214,9 @@ svg.lucide {
   background: var(--accent);
 }
 
-/* A right answer: the tick pops and draws itself, the answer bounces and sparks rise from
-   Continue; Continue itself stays still. Only with movement on (.practice-move) and when the
-   system doesn't ask for less. */
+/* A right answer: the tick beside the title grows and draws itself. Only with movement on
+   ([data-motion="on"]) and when the system doesn't ask for less. What the chosen answer does is in
+   exercise/exercise.css. */
 .ex-tick {
   width: 28px;
   height: 28px;
@@ -3365,51 +3227,19 @@ svg.lucide {
 }
 .ex-tick path {
   fill: none;
-  stroke: #fff;
+  stroke: var(--sheet);
   stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ex-strip--right .ex-verdict {
-  align-items: center;
-  font-size: 19px;
-}
-.ex-strip {
-  position: relative;
-}
-.ex-sparks {
-  position: absolute;
-  left: 50%;
-  bottom: 44px;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.ex-sparks i {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  opacity: 0;
-  background: var(--accent);
-}
-.ex-sparks i:nth-child(odd) {
-  background: var(--success);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-tick circle {
+  .k-result[data-motion="on"] .ex-tick circle {
     transform-origin: 20px 20px;
     animation: ex-tick-grow 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
   }
-  .practice-move .ex-tick path {
+  .k-result[data-motion="on"] .ex-tick path {
     stroke-dasharray: 30;
     animation: ex-tick-draw 0.25s 0.2s ease-out both;
-  }
-  .practice-move .ex-choice--right {
-    animation: ex-bounce 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
-  }
-  .practice-move .ex-sparks i {
-    animation: ex-spark 0.9s var(--d) ease-out forwards;
   }
 }
 /* The tick grows from 0.6; Continue stays still. */
@@ -3429,41 +3259,9 @@ svg.lucide {
     transform: scale(1.05);
   }
 }
-@keyframes ex-spark {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--x), var(--y)) rotate(260deg);
-  }
-}
-
-/* After a miss: the right answer rings green where it is, the others
-   fade, a soft × wobbles in, typed answers show their letters, tiles in the wrong place flash
-   and then glide into the right order. A matched pair is joined by a line. Movement only under
-   .practice-move, never with reduced motion. */
-.ex-x {
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
-.ex-x circle {
-  fill: color-mix(in srgb, var(--danger) 18%, transparent);
-  stroke: var(--danger);
-  stroke-width: 2.5;
-}
-.ex-x path {
-  fill: none;
-  stroke: var(--danger);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-.ex-strip--wrong .ex-verdict {
-  align-items: center;
-  font-size: 19px;
-}
+/* After a miss: the right answer turns green where it is, the others fade, typed answers
+   show their letters, tiles in the wrong place flash and then glide into the right order. A matched
+   pair is joined by a line. Movement only under .practice-move, never with reduced motion. */
 .ex-card--missed .ex-choice--idle {
   opacity: 0.4;
   transition: opacity 0.35s 0.3s;
@@ -3484,15 +3282,6 @@ svg.lucide {
 .ex-back {
   font-size: 13px;
   color: var(--ink-muted);
-}
-/* "Another example": a quiet link, left like the lines above it, not a second big button. */
-.ex-another.k-btn {
-  align-self: flex-start;
-  min-height: 0;
-  padding: 2px 0;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .ex-piece--wrong-place {
   border-color: var(--danger);
@@ -3527,18 +3316,12 @@ svg.lucide {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-card--missed .ex-choice--right {
-    animation: ex-ring 0.9s 0.45s ease-out both;
-  }
-  .practice-move .ex-x {
-    animation: ex-wobble 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
-  }
-  .practice-move .ex-diff span {
+  .k-result[data-motion="on"] .ex-diff span {
     display: inline-block;
     animation: ex-letter 0.25s both;
   }
   .practice-move .ex-piece--wrong-place {
-    animation: practice-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
   .practice-move .ex-pair-link line {
     stroke-dasharray: 400;
@@ -3546,22 +3329,6 @@ svg.lucide {
   }
   .practice-move .ex-pair--match {
     animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
-  }
-}
-@keyframes ex-ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px transparent;
-  }
-}
-@keyframes ex-wobble {
-  0% {
-    transform: scale(0.4) rotate(-20deg);
-  }
-  60% {
-    transform: scale(1.1) rotate(8deg);
   }
 }
 @keyframes ex-letter {
@@ -3585,12 +3352,14 @@ svg.lucide {
 .ex-foot-keys {
   display: none;
 }
-.ex-foot .ex-hint-btn {
-  flex: none;
-}
 /* A key cap inside a button sits on the label's middle, not its baseline. */
 .k-btn .ex-key {
   align-self: center;
+}
+/* A key's name never breaks. */
+.k-btn kbd {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* The phone's peek: "Word details ⌄", quiet and left-aligned under the example, 44 px tall.

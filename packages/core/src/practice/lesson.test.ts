@@ -5,8 +5,10 @@ import {
   anotherExample,
   askAt,
   buildLesson,
+  canAsk,
   comeBack,
   extraTile,
+  pairsCard,
   topicOfKind,
   weakPoints,
   type LessonInput,
@@ -19,7 +21,14 @@ import { rankSentences } from "./sentences.js";
 import { createRng } from "./rng.js";
 import type { WordSignals } from "./select.js";
 import { itemState, nounPool, sentence, word } from "./testutil.js";
-import type { ExerciseKind, WordData } from "./types.js";
+import {
+  ALL_SKILLS,
+  SKILL_OF,
+  type Exercise,
+  type ExerciseKind,
+  type Skill,
+  type WordData,
+} from "./types.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -395,6 +404,31 @@ describe("a lesson (5.7)", () => {
     const pairs = lesson.find((e) => e.kind === "pairs")!;
     expect(pairs.pairs).toHaveLength(3);
     expect(pairs.pairs![0]).toMatchObject({ nl: expect.stringMatching(/^de /) });
+  });
+
+  it("has no two words on the warm-up that one English is right for", () => {
+    const made = (glosses: string[]) =>
+      pairsCard(
+        glosses.map((g, i) => word(`w${i}`, { glosses: [g] })),
+        createRng(1),
+      )?.pairs!.map((p) => p.en);
+    expect(made(["big", "big, large", "house", "to walk", "walk"])).toEqual([
+      "big",
+      "house",
+      "to walk",
+    ]);
+    expect(made(["big", "big, large", "house"])).toBeUndefined();
+  });
+
+  it("compares the English on the warm-up with every meaning of both words", () => {
+    const made = (...glosses: string[][]) =>
+      pairsCard(
+        glosses.map((g, i) => word(`w${i}`, { glosses: g })),
+        createRng(1),
+      )?.pairs!.map((p) => p.en);
+    const [two, one] = [["bench", "bank"], ["bank"]];
+    expect(made(two, one, ["house"], ["tree"])).toEqual(["bench", "house", "tree"]);
+    expect(made(one, two, ["house"], ["tree"])).toEqual(["bank", "house", "tree"]);
   });
 
   it("uses your own sentence first, and keeps gap sentences within your reading level", () => {
@@ -1110,12 +1144,241 @@ describe("a lesson from a plan (S8, S20, S22, S63)", () => {
     // Without a plan day the lesson is as it was: the sentence is under "Where you met it".
     const [old] = graded({ ...input, startDay: undefined });
     expect(old!.prompt.sentence).toBeUndefined();
-    expect(old!.metIn?.text).toBe(long);
+    expect(old!.metIn).toEqual({ text: long });
+  });
+
+  it("the sentence where the word was met has the title of its text", () => {
+    const met = sentence("De kat van de buren staat bij onze deur.", "kat", { title: "De buren" });
+    const kat = word("kat", { state: "learning", sentences: [met] });
+    const words = [kat, ...pool.map((w) => ({ ...w, lemma: "hond" }))];
+    const [ex] = graded({ ...lessonBase, words, startDay: undefined });
+    expect(ex!.metIn).toEqual({ text: met.text, title: "De buren" });
   });
 
   it("old answers find their topic by kind", () => {
     expect(
       (["separable", "gender", "verb-form", "meaning-choice"] as const).map(topicOfKind),
     ).toEqual(["separable-verbs", "de-het", undefined, undefined]);
+  });
+});
+
+describe("kinds that are switched off (`avoid`)", () => {
+  const input = { words, signals, states: [], answers: [], now: NOW, startDay: 0, size: 1 };
+  const huisItem = (skill: Skill) => ({ ...input, scheduled: [{ key: "huis", skill }] });
+  const kinds = (made: Exercise[]) => made.filter((e) => !UNGRADED.has(e.kind)).map((e) => e.kind);
+
+  it("a skill that is off gives way to another kind of the rung, then to an easier one", () => {
+    const made = buildLesson(
+      { ...huisItem("recall"), avoid: new Set<Skill>(["recall"]) },
+      createRng(1),
+    );
+    expect(made).toHaveLength(1);
+    expect(SKILL_OF[made[0]!.kind]).not.toBe("recall");
+    // The item keeps its skill, and the card is graded by the rung that was asked.
+    expect(made[0]).toMatchObject({ skill: "recall", askedRung: 1 });
+  });
+
+  it("goes down from the open rung before it goes up", () => {
+    // Right at Build on two days, so Write is open.
+    const answers = [9, 7].map((d) => ({
+      key: "huis",
+      kind: "scramble" as const,
+      result: 1,
+      at: NOW - d * 86_400_000,
+    }));
+    const open = { ...huisItem("recall"), answers, startDay: NOW - 20 * 86_400_000 };
+    const rung = (avoid: Skill[]) => {
+      const [made] = buildLesson({ ...open, avoid: new Set(avoid) }, createRng(1));
+      return made!.askedRung;
+    };
+    expect(rung([])).toBe(3);
+    expect(rung(["recall", "listening"])).toBe(2);
+    expect(rung(["recall", "listening", "form"])).toBe(1);
+  });
+
+  it("all off for a word keeps its own exercise", () => {
+    const with0 = buildLesson(huisItem("recall"), createRng(1));
+    const with5 = buildLesson({ ...huisItem("recall"), avoid: new Set(ALL_SKILLS) }, createRng(1));
+    expect(kinds(with5)).toEqual(kinds(with0));
+  });
+
+  it("what the device cannot do stays out, also with every switch off", () => {
+    const cannot = () => new Set(["dictation", "listen-build"] as const);
+    const made = buildLesson(
+      { ...huisItem("listening"), avoid: new Set(ALL_SKILLS), cannot },
+      createRng(1),
+    );
+    expect(made).toHaveLength(1);
+    expect(made.every((e) => e.kind !== "dictation" && e.kind !== "listen-build")).toBe(true);
+    // Every kind that is on is one the device cannot do.
+    const rest = ALL_SKILLS.filter((s) => s !== "listening");
+    expect(
+      buildLesson({ ...huisItem("listening"), avoid: new Set(rest), cannot }, createRng(1)),
+    ).toHaveLength(1);
+  });
+
+  it("a missed one comes back in a kind that is on, and in any when there is none", () => {
+    const missed = generate("cloze-typed", huis, words, createRng(1))!;
+    const back = (avoid: readonly Skill[]) =>
+      comeBack(missed, { ...input, avoid: new Set(avoid) }, createRng(1));
+    expect(SKILL_OF[back(["recognition"])!.kind]).not.toBe("recognition");
+    expect(back(ALL_SKILLS)).not.toBeNull();
+    // Whatever it would be with every switch on gives way once its skill is off.
+    const first = SKILL_OF[back([])!.kind];
+    expect(SKILL_OF[back([first])!.kind]).not.toBe(first);
+  });
+
+  it("another example is of a kind that is on, and of any when there is none", () => {
+    const two = {
+      ...huis,
+      sentences: [
+        ...huis.sentences,
+        sentence("Wij zien het huis niet.", "huis", { translation: "We do not see the house." }),
+      ],
+    };
+    const more = (avoid: readonly Skill[]) =>
+      anotherExample(
+        shown,
+        // The kind that was shown cannot be asked again, so another one is looked for.
+        {
+          ...input,
+          words: [two, ...pool],
+          speaking: true,
+          cannot: () => new Set([shown.kind]),
+          avoid: new Set(avoid),
+        },
+        createRng(1),
+      );
+    const shown = generate("cloze-typed", two, words, createRng(1))!;
+    const first = SKILL_OF[more([])!.kind];
+    expect(SKILL_OF[more([first])!.kind]).not.toBe(first);
+    expect(more(ALL_SKILLS)).not.toBeNull();
+  });
+});
+
+describe("which words can be asked", () => {
+  const bare = word("markt", { glosses: [], sentences: [] });
+  const deaf = { cannot: () => new Set(["dictation", "listen-build"] as const) };
+  const easy = sentence("De markt is vandaag open.", "markt", { unknown: 0 });
+
+  it.each<[string, WordData, Parameters<typeof canAsk>[2], boolean]>([
+    ["with English: it can be written", { ...bare, glosses: ["market"] }, deaf, true],
+    ["a noun with its article", { ...bare, article: "de" }, deaf, true],
+    ["with a voice: it can be heard", bare, {}, true],
+    ["with nothing", bare, deaf, false],
+    ["with nothing, and an AI", bare, { ...deaf, writing: true }, false],
+    ["with a sentence that fits", { ...bare, sentences: [easy] }, deaf, true],
+    ["with a hard sentence only", { ...bare, sentences: [{ ...easy, unknown: 2 }] }, deaf, false],
+    [
+      "with a long sentence only",
+      {
+        ...bare,
+        sentences: [
+          sentence(
+            "Toen wij daar nog woonden zagen wij elke dag de markt bij de oude haven.",
+            "markt",
+          ),
+        ],
+      },
+      deaf,
+      false,
+    ],
+  ])("%s", (_name, w, input, can) => {
+    expect(canAsk(w, [], input)).toBe(can);
+  });
+
+  it("a word that has only a sentence of your own to write cannot", () => {
+    const but = (...kinds: ExerciseKind[]) => ({
+      writing: true,
+      cannot: () =>
+        new Set((Object.keys(STEP_OF) as ExerciseKind[]).filter((k) => !kinds.includes(k))),
+    });
+    expect(canAsk(huis, [], but("use"))).toBe(false);
+    expect(canAsk(huis, [], but("use", "write"))).toBe(true);
+  });
+
+  it("a beginner's verb with past and present forms is asked in the present, on every try", () => {
+    const lopen = {
+      ...bare,
+      pos: "VERB",
+      forms: { past: ["liep", "liepen"], present: { ik: "loop" } },
+    };
+    expect(canAsk(lopen as WordData, [], { ...deaf, beginner: true })).toBe(true);
+    for (let seed = 1; seed < 20; seed++) {
+      const [made] = buildLesson(
+        {
+          words: [lopen as WordData],
+          signals: [sig("markt")],
+          states: [],
+          answers: [],
+          now: NOW,
+          startDay: 0,
+          beginner: true,
+          only: new Set(["markt"]),
+          ...deaf,
+        },
+        createRng(seed),
+      );
+      expect(made).toMatchObject({ kind: "verb-form", answer: "loop" });
+    }
+  });
+});
+
+describe("a lesson of named words", () => {
+  const input = { words, signals, states: [], answers: [], now: NOW };
+  const graded = (made: Exercise[]) => made.filter((e) => !UNGRADED.has(e.kind));
+
+  it("has each word once before one of them a second time", () => {
+    const states = (["gender", "recall", "form"] as const).map((skill, i) =>
+      itemState("huis", skill, { due: NOW - 10 + i }),
+    );
+    const only = new Set(["huis", "fiets"]);
+    const keys = (size: number) =>
+      graded(buildLesson({ ...input, states, only, size }, createRng(1)))
+        .map((e) => e.key)
+        .sort();
+    expect(keys(2)).toEqual(["fiets", "huis"]);
+    expect(keys(3)).toEqual(["fiets", "huis", "huis"]);
+  });
+
+  it.each(["named", "ordinary"])("looks past the words that cannot be asked: %s", (kind) => {
+    const empty = Array.from({ length: 9 }, (_, i) =>
+      word(`leeg${i}`, { glosses: [], state: "learning" }),
+    );
+    const made = buildLesson(
+      {
+        ...input,
+        words: [...words, ...empty],
+        signals: [...empty.map((w) => sig(w.key, { taps: 5 })), sig("huis", { pKnown: 0.99 })],
+        ...(kind === "named" ? { only: new Set([...empty.map((w) => w.key), "huis"]) } : {}),
+        size: 2,
+        cannot: () => new Set(["dictation", "listen-build"] as const),
+      },
+      createRng(1),
+    );
+    expect(graded(made).map((e) => e.key)).toEqual(["huis"]);
+  });
+
+  it("asks a word whose kinds are all switched off", () => {
+    const [made] = graded(
+      buildLesson({ ...input, only: new Set(["huis"]), avoid: new Set(ALL_SKILLS) }, createRng(1)),
+    );
+    expect(made!.key).toBe("huis");
+  });
+
+  it("a check that has no kind at Understand gets the easiest one above it", () => {
+    const en = word("en", { pos: "CCONJ", glosses: ["and"], state: "known" });
+    const made = buildLesson(
+      {
+        ...input,
+        words: [en],
+        signals: [sig("en", { state: "known" })],
+        knownChecks: new Set(["en"]),
+        cannot: () => new Set(["dictation", "listen-build"] as const),
+        startDay: 0,
+      },
+      createRng(1),
+    );
+    expect(made).toMatchObject([{ key: "en", kind: "write", knownCheck: true }]);
   });
 });

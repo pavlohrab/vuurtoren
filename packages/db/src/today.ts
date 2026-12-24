@@ -61,7 +61,7 @@ async function movedOf(driver: SqlDriver, lang: string): Promise<Moved> {
 
 /**
  * A ref of a plan from before a merge, as the card or word that stayed. Two refs of a plan can
- * become the same one; both stay, so the day keeps its size, and one answer does both.
+ * become the same one; both stay, so each lesson keeps its place, and they count as one item.
  */
 function followed(r: ItemRef, { cards, words }: Moved): ItemRef {
   if (!isItemRef(r)) return r;
@@ -240,7 +240,11 @@ export async function planAt(
       WHERE rowid > (SELECT max(rowid) FROM events WHERE hlc = ?) AND created_at < ?`,
     [held.hlc, held.plan.day],
   );
-  return { plan: held.plan, late: late?.["seq"] == null ? null : Number(late["seq"]) };
+  return {
+    plan: held.plan,
+    id: held.hlc,
+    late: late?.["seq"] == null ? null : Number(late["seq"]),
+  };
 }
 
 /** The study days with an answer before `before`, newest first, at most `n`. */
@@ -308,6 +312,33 @@ async function markChanges(
     at: Number(r["at"]),
     known: Number(r["known"]) === 1,
   }));
+}
+
+/** See `Repository.wordsMoved`. */
+export async function wordsMoved(
+  driver: SqlDriver,
+  lang: string,
+  since: number,
+  until: number,
+): Promise<Set<string>> {
+  const words = await wordsNow(driver, lang);
+  const rows = await driver.exec(
+    `SELECT json_extract(payload, '$.key') AS key FROM events
+      WHERE type IN ('WordStateSet', 'WordStateCleared', 'MarkedKnownInAnki')
+        AND created_at >= ?2 AND created_at < ?3 AND json_extract(payload, '$.lang') = ?1
+     UNION
+     SELECT n.key FROM events e
+       CROSS JOIN json_each(e.payload, '$.changes') c
+       LEFT JOIN native_card_moves m
+         ON m.lang = ?1 AND m.card = json_extract(c.value, '$.cardId')
+       JOIN native_cards k ON k.id = coalesce(m.to_card, json_extract(c.value, '$.cardId'))
+       JOIN native_notes n ON n.id = k.note_id
+      WHERE e.type = 'NativeCardsChanged' AND e.created_at >= ?2 AND e.created_at < ?3
+        AND json_extract(e.payload, '$.lang') = ?1 AND n.key IS NOT NULL
+        AND (json_type(c.value, '$.schedule') IS NOT NULL OR json_type(c.value, '$.due') IS NOT NULL)`,
+    [lang, since, until],
+  );
+  return new Set(rows.map((r) => words.get(String(r["key"])) ?? String(r["key"])));
 }
 
 /** See `Repository.practiceHistory`. */

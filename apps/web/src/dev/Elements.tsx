@@ -58,14 +58,18 @@ import {
   Sheet,
   StepSlider,
   Switch,
+  WordCardFooter,
+  wordCardState,
   Tabs,
   Textarea,
   useMotion,
   useSwipeCard,
   useToast,
 } from "@app/ui";
+import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { WordCards } from "./WordCards.js";
 
 const LONG = "verzekeringsmaatschappij";
 const WORDS = ["wonen", LONG, "de buurman", "afspreken"];
@@ -1244,6 +1248,109 @@ function PlateAndSlips() {
   );
 }
 
+/** A word for the card's footer: no card yet. */
+const FOOTER_WORD: InspectorEntry = {
+  textId: "gallery",
+  tokenIndex: 1,
+  surface: "woont",
+  lemma: "wonen",
+  key: "wonen",
+  label: "new",
+  state: "unknown",
+  pKnown: 0.1,
+  pos: "VERB",
+  glosses: ["to live"],
+  decks: [],
+  inAnki: false,
+  anki: {
+    status: "absent",
+    noteIds: [],
+    cardIds: [],
+    prioritized: false,
+    markedKnown: false,
+    overridden: false,
+  },
+  sentence: "Ze woont in Utrecht.",
+  sentenceHighlight: [3, 8],
+};
+const footerCard = (
+  status: InspectorEntry["anki"]["status"],
+  more: Partial<InspectorEntry["anki"]> = {},
+  state: InspectorEntry["state"] = "learning",
+): InspectorEntry => ({
+  ...FOOTER_WORD,
+  state,
+  anki: { ...FOOTER_WORD.anki, status, noteIds: [1], cardIds: [1], ...more },
+});
+
+type FooterCase = Partial<Parameters<typeof wordCardState>[0]>;
+const FOOTERS: [string, FooterCase][] = [
+  ["No card", { meaning: "to live", deck: "Core 2k" }],
+  ["No meaning", {}],
+  ["Anki, no card", { native: false, deck: "Core 2k" }],
+  ["Just added", { canUndo: "added" }],
+  ["Just marked known", { canUndo: "known" }],
+  ["New card", { entry: footerCard("new", {}, "unknown") }],
+  ["Suspended", { entry: footerCard("suspended", {}, "unknown") }],
+  ["Learning", { entry: footerCard("review", { detail: "In review · due in 6 days" }) }],
+  ["Known by you", { entry: footerCard("review", { markedKnown: true }, "known") }],
+  [
+    "Studied by its meanings",
+    {
+      entry: {
+        ...FOOTER_WORD,
+        studiedMeanings: [
+          { gloss: "to live", key: "wonen~live", state: "learning" },
+          { gloss: "to stay", key: "wonen~stay", state: "learning" },
+        ],
+      },
+    },
+  ],
+  ["Met", { entry: { ...FOOTER_WORD, state: "seen" }, deck: "Core 2k" }],
+  ["Ignored", { entry: { ...FOOTER_WORD, state: "ignored" } }],
+  [
+    "Set by hand, Anki",
+    { native: false, entry: footerCard("review", { overridden: true }, "known") },
+  ],
+  ["Card not available", { entry: footerCard("unavailable") }],
+  ["Busy", { busy: true, meaning: "to live", deck: "Core 2k" }],
+  ["Loading", { entry: null }],
+  ["Failed", { entry: null, error: new Error("database is locked") }],
+  ["Failed, no connection", { entry: null, error: new Error("Failed to fetch") }],
+];
+const footerState = (p: FooterCase) =>
+  wordCardState({
+    entry: FOOTER_WORD,
+    error: null,
+    native: true,
+    busy: false,
+    canUndo: null,
+    ...p,
+  });
+
+/** The foot of the word card: every state, and one that changes as you press. */
+function CardFooters() {
+  const [added, setAdded] = useState(false);
+  return (
+    <Part name="Word card footer">
+      <p className="k-hint">Press the button to see the state change.</p>
+      <div data-footer="Changes">
+        <WordCardFooter
+          state={footerState({ meaning: "to live", canUndo: added ? "added" : null })}
+          stateKey="wonen"
+          onAct={() => setAdded((v) => !v)}
+        />
+      </div>
+      {FOOTERS.map(([name, p]) => (
+        <div key={name} data-footer={name}>
+          <p className="k-hint">{name}</p>
+          <WordCardFooter state={footerState(p)} stateKey={name} onAct={() => {}} />
+        </div>
+      ))}
+    </Part>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
@@ -1274,6 +1381,8 @@ export function Elements() {
         <Minutes />
         <DeleteDialog />
         <Notices />
+        <CardFooters />
+        <WordCards />
         <Input label="A field at the end of the page" />
       </div>
     </div>

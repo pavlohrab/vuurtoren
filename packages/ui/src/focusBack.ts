@@ -37,7 +37,7 @@ function turnedAway(el: Element): boolean {
 }
 
 /** The browser refuses what is gone, hidden, inert or disabled. */
-function take(el: Element | undefined): boolean {
+export function take(el: Element | undefined): boolean {
   if (!(el instanceof HTMLElement) || !el.isConnected || turnedAway(el)) return false;
   el.focus({ preventScroll: true });
   return document.activeElement === el;

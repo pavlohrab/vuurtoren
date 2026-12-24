@@ -85,7 +85,7 @@ test.describe("Practice with a long card on a phone 360x780", () => {
   test("no card text runs under the answer bar, and no help line", async ({ page }) => {
     await page.goto("/?demo");
     await expect(page.getByText("Demo data")).toBeVisible();
-    await page.goto("/review");
+    await page.goto("/review?day=normal");
     await expect(page.locator(".review-card")).toBeVisible();
     await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
     await page.getByRole("button", { name: /Show answer/ }).click();
@@ -114,7 +114,7 @@ const COMPUTERS = [
 async function longReview(page: Page, side: "front" | "back"): Promise<void> {
   await page.goto("/?demo");
   await expect(page.getByText("Demo data")).toBeVisible();
-  await page.goto("/review");
+  await page.goto("/review?day=normal");
   await expect(page.locator(".review-sentence")).toBeVisible();
   if (side === "back") {
     await page.getByRole("button", { name: /Show answer/ }).click();

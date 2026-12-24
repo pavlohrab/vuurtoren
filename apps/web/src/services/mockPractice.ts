@@ -2,7 +2,15 @@
  * Practice for the mock services: a believable fixed set of Dutch exercises that covers every
  * exercise kind, graded by the same engine adapter as the live app. State lives in memory.
  */
-import { type Exercise, type ExerciseKind, type ItemState, type Skill, SKILL_OF } from "@app/core";
+import {
+  type Exercise,
+  type ExerciseKind,
+  type ItemState,
+  type Skill,
+  SKILL_OF,
+  UNGRADED,
+  pairCardsIn,
+} from "@app/core";
 import { checkAnswer, gradeAttempt, practiceStats, review } from "../practice/engine.js";
 import type { AnswerResult, AttemptInput, PracticeOptions, PracticeOverview } from "./types.js";
 
@@ -18,12 +26,25 @@ function ex(
   return { id: `mock-${key}-${kind}`, kind, skill: SKILL_OF[kind], key, instruction, ...rest };
 }
 
+/** The words of the demo's meaning choices. */
+export const MOCK_MEANINGS = {
+  canal: { nl: "de gracht", en: "canal" },
+  garden: { nl: "de tuin", en: "garden" },
+  bridge: { nl: "de brug", en: "bridge" },
+  shed: { nl: "de schuur", en: "shed" },
+};
+
 /** One of every kind first, then more of the common ones. */
 export const MOCK_EXERCISES: Exercise[] = [
   ex("meaning-choice", "gracht", "Choose the meaning", {
     prompt: { text: "de gracht" },
     choices: ["canal", "garden", "bridge", "shed"],
     answer: "canal",
+    pairOf: MOCK_MEANINGS,
+    metIn: {
+      text: "Ze woont in Utrecht, een mooie stad met veel grachten.",
+      title: "Een dag in Utrecht",
+    },
   }),
   ex("cloze-typed", "brug", "Type the missing word", {
     prompt: {
@@ -91,7 +112,7 @@ export const MOCK_EXERCISES: Exercise[] = [
     answer: "De fiets is rood.",
     accept: ["De fiets is rood"],
   }),
-  ex("dictation", "huis", "Listen and type what you hear", {
+  ex("dictation", "huis", "Write what you hear", {
     prompt: { text: "", speak: "het huis" },
     answer: "het huis",
   }),
@@ -105,8 +126,55 @@ export const MOCK_EXERCISES: Exercise[] = [
     prompt: { text: "nemen" },
     choices: ["to take", "to name", "to give", "to need"],
     answer: "to take",
+    pairOf: {
+      "to take": { nl: "nemen", en: "to take" },
+      "to name": { nl: "noemen", en: "to name" },
+      "to give": { nl: "geven", en: "to give" },
+      "to need": { nl: "nodig hebben", en: "to need" },
+    },
   }),
 ];
+
+/** The kinds that only a lesson of chosen kinds has in the demo. */
+const MOCK_OF_KINDS: Exercise[] = [
+  ...MOCK_EXERCISES,
+  ex("say", "trein", "Say this sentence", {
+    prompt: {
+      text: "De trein komt zo.",
+      sentence: "De trein komt zo.",
+      speak: "De trein komt zo.",
+      translation: "The train is coming soon.",
+    },
+    answer: "De trein komt zo.",
+  }),
+];
+
+const MOCK_PAIRS = [
+  { nl: "de gracht", en: "canal" },
+  { nl: "de brug", en: "bridge" },
+  { nl: "de schuur", en: "shed" },
+  { nl: "de tuin", en: "garden" },
+  { nl: "de reis", en: "journey" },
+  { nl: "de fiets", en: "bike" },
+  { nl: "het huis", en: "house" },
+  { nl: "het boek", en: "book" },
+  { nl: "de trein", en: "train" },
+  { nl: "de markt", en: "market" },
+];
+
+/** A lesson of chosen kinds, each word once. */
+function mockOfKinds(kinds: readonly ExerciseKind[], size: number): Exercise[] {
+  if (kinds.length > 0 && kinds.every((k) => k === "pairs"))
+    return [0, 5].slice(0, pairCardsIn(size)).map((from) =>
+      ex("pairs", MOCK_PAIRS[from]!.nl.split(" ")[1]!, "Tap the pairs", {
+        prompt: { text: "" },
+        pairs: MOCK_PAIRS.slice(from, from + 5),
+        answer: "",
+      }),
+    );
+  const fit = MOCK_OF_KINDS.filter((e) => kinds.includes(e.kind));
+  return [...new Map(fit.map((e) => [e.key, e])).values()].slice(0, size);
+}
 
 /** A few practised items so the overview is not empty on first load. */
 function seedStates(now: number): ItemState[] {
@@ -136,6 +204,7 @@ export function createMockPractice(wait: () => Promise<void>) {
   const items = new Map<string, ItemState>();
   for (const s of seedStates(Date.now())) items.set(`${s.key}|${s.skill}`, s);
   let lastAnswer: number | null = null;
+  let movedUp = false;
 
   return {
     async practiceOverview(): Promise<PracticeOverview> {
@@ -149,6 +218,7 @@ export function createMockPractice(wait: () => Promise<void>) {
 
     async startPractice(opts: PracticeOptions = {}): Promise<Exercise[]> {
       await wait();
+      if (opts.kinds) return mockOfKinds(opts.kinds, opts.size ?? 10);
       // Demo: pretend three words got validated AI sentences (one was rejected).
       if (opts.aiSentences)
         opts.onAISentences?.({ requested: 3, accepted: 7, rejected: 1, reused: 0 });
@@ -208,11 +278,15 @@ export function createMockPractice(wait: () => Promise<void>) {
       const id = `${exercise.key}|${exercise.skill}`;
       const next = review(items.get(id), exercise.key, exercise.skill, grade, Date.now());
       items.set(id, next);
+      // The first right answer to a word shows how a word moves up.
+      const moves = checked.correct && !movedUp && !UNGRADED.has(exercise.kind);
+      if (moves) movedUp = true;
       return {
         grade,
         correct: checked.correct,
         ...(checked.note ? { note: checked.note } : {}),
         next,
+        ...(moves ? { movedUp: { rung: 2 as const, first: true } } : {}),
       };
     },
   };

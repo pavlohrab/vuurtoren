@@ -92,6 +92,23 @@ async function fetchedShown(reviewQueue: { mock: { results: { value: unknown }[]
 }
 
 describe("Review", () => {
+  it("the word is underlined in the card's own sentence, before the answer too", async () => {
+    const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+    setup("/review", {
+      reviewQueue: async (...args) => {
+        const queue = await base.reviewQueue(...args);
+        const [first, ...rest] = queue.cards;
+        return { ...queue, cards: [{ ...first!, sentenceHighlight: [13, 18] }, ...rest] };
+      },
+    });
+    const sentence = await waitFor(() => {
+      const el = document.querySelector(".review-sentence");
+      expect(el).toHaveTextContent("Ik ga met de fiets naar mijn werk.");
+      return el!;
+    });
+    expect(sentence.querySelector("mark")).toHaveTextContent(/^fiets$/);
+  });
+
   it("keeps the last answer in the review flow while learning retries are loaded", async () => {
     const full = await createMockServices({
       latencyMs: 0,
@@ -173,7 +190,7 @@ describe("Review", () => {
       return full;
     });
     setup("/review", { reviewQueue });
-    expect(await screen.findByRole("heading", { name: "Nothing due" })).toBeVisible();
+    expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
     expect(await screen.findByText("de fiets", {}, { timeout: 4000 })).toBeVisible();
     // Back in the foreground: the queue is asked again, the card on screen stays.
     const before = reviewQueue.mock.calls.length;
@@ -185,13 +202,54 @@ describe("Review", () => {
   it("after the day's cards, goes on with new words or learning words on request", async () => {
     const reviewQueue = vi.fn(async () => ({ cards: [], due: 0, fresh: 0, nextDue: null }));
     const { user } = setup("/review", { reviewQueue });
-    expect(await screen.findByRole("heading", { name: "Nothing due" })).toBeVisible();
-    await user.click(screen.getByRole("link", { name: "Continue with new words" }));
+    expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
+    await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 10 }));
     await user.click(screen.getByRole("link", { name: "Continue with learning words" }));
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "learning", count: 20 }),
     );
+  });
+
+  it("an undo in a round of new words gives its place back, and the next answer takes it", async () => {
+    const full = await createMockServices({
+      latencyMs: 0,
+      native: true,
+      synced: true,
+    }).reviewQueue();
+    const fresh = full.cards.slice(0, 3).map((c) => ({ ...c, isNew: true }));
+    const done: number[] = [];
+    const reviewQueue = vi.fn(async (extra?: { count: number }) => {
+      const cards = fresh.filter((c) => !done.includes(c.cardId));
+      return { ...full, cards, remaining: extra?.count ?? 0, waiting: 0, nextDue: null };
+    });
+    const { user } = setup("/review?more=new", {
+      reviewQueue: reviewQueue as AppServices["reviewQueue"],
+      answerReview: async (cardId) => {
+        done.push(cardId);
+        return { reviewId: `r${cardId}` };
+      },
+      undoReview: async () => {
+        done.pop();
+      },
+    });
+    const goodOn = async () => {
+      await screen.findByRole("button", { name: /Show answer/ });
+      await user.keyboard(" ");
+      await user.keyboard("3");
+    };
+    expect(await screen.findByText("10 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Undo/ })).not.toHaveAttribute("aria-disabled"),
+    );
+    await user.keyboard("z");
+    expect(await screen.findByText("1 answered, 9 cards to go")).toBeVisible();
+    await goodOn();
+    expect(await screen.findByText("2 answered, 8 cards to go")).toBeVisible();
   });
 
   it("the first card of Continue with new words is just there, as the first of a visit", async () => {
@@ -986,15 +1044,10 @@ describe("Review", () => {
     expect(await screen.findByText(/We walk to school/)).toBeVisible();
   });
 
-  it("counts its cards on Today and in the Today line on Words, with no badge on Words", async () => {
+  it("counts its cards in the Today line on Words, with no badge on Words", async () => {
     setup("/");
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = await within(nav).findByRole("link", { name: "Words" });
-    // From Today, so the review goes back to Today.
-    expect(await screen.findByRole("link", { name: "4 cards today" })).toHaveAttribute(
-      "href",
-      "/review?from=today",
-    );
     await userEvent.click(words);
     const today = await screen.findByRole("region", { name: /^Today · 4 cards/ });
     expect(await within(today).findByText("4 cards")).toBeVisible();

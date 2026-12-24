@@ -233,3 +233,125 @@ test.describe("a touch tablet", () => {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+for (const [name, use] of [
+  ["1024 x 768 with a mouse", { viewport: { width: 1024, height: 768 } }],
+  ["768 x 1024 with a finger", { viewport: { width: 768, height: 1024 }, hasTouch: true }],
+] as const)
+  test.describe(`the sidebar over the page, ${name}`, () => {
+    test.use(use);
+
+    test("opens with its labels, and closes with Esc, a tap beside it or a choice", async ({
+      page,
+    }) => {
+      await page.goto("/?demo");
+      const title = page.getByRole("heading", { level: 1, name: "Today" });
+      await expect(title).toBeVisible();
+      const nav = page.getByRole("navigation", { name: "Main" });
+      const button = nav.getByRole("button", { name: /^(Expand|Collapse) the sidebar$/ });
+      const shell = page.locator(".shell");
+      const main = page.locator(".main");
+      const before = await main.boundingBox();
+      expect((await nav.boundingBox())!.width).toBe(56);
+
+      const open = async () => {
+        await button.click();
+        await expect(shell).toHaveAttribute("data-over", "open");
+        await expect(button).toHaveAttribute("aria-expanded", "true");
+        await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeFocused();
+      };
+      const closed = async () => {
+        await expect(shell).not.toHaveAttribute("data-over");
+        await expect(button).toHaveAttribute("aria-expanded", "false");
+        await expect(button).toBeFocused();
+        expect((await nav.boundingBox())!.width).toBe(56);
+      };
+
+      await open();
+      expect(await nav.boundingBox()).toMatchObject({ x: 0, y: 0, width: 232 });
+      const label = nav.locator(".nav-label", { hasText: "Practice" });
+      await expect(label).toHaveCSS("opacity", "1");
+      expect((await label.boundingBox())!.width).toBeGreaterThan(40);
+      // The page does not move and takes no focus.
+      expect(await main.boundingBox()).toEqual(before);
+      await expect(main).toHaveAttribute("inert");
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press("Tab");
+        expect(await main.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+      }
+      await page.keyboard.press("Escape");
+      await closed();
+
+      await open();
+      await page.mouse.click(600, 400);
+      await closed();
+      await expect(page).toHaveURL(/\/(\?demo)?$/);
+
+      await open();
+      await nav.getByRole("link", { name: "Practice" }).click();
+      await expect(page).toHaveURL(/\/practice/);
+      await closed();
+      // What was chosen for a wide window is as it was.
+      await expect(shell).toHaveAttribute("data-sidebar", "expanded");
+    });
+
+    test("Esc halfway turns the fade back from where it is", async ({ page }) => {
+      await page.goto("/?demo");
+      await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+      // All in the page, so that a slow machine cannot let the fade end between two steps.
+      const seen = await page.evaluate(async () => {
+        const shell = document.querySelector(".shell")!;
+        const paper = () =>
+          Number(getComputedStyle(document.querySelector(".sidebar")!, "::before").opacity);
+        const becomes = (state: string) =>
+          new Promise<void>((done) => {
+            const look = new MutationObserver(() => {
+              if (shell.getAttribute("data-over") !== state) return;
+              look.disconnect();
+              done();
+            });
+            look.observe(shell, { attributes: true });
+          });
+        const open = becomes("open");
+        document.querySelector<HTMLElement>(".side-collapse")!.click();
+        await open;
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 30;
+        }
+        const half = paper();
+        const closing = becomes("closing");
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await closing;
+        return {
+          half,
+          after: paper(),
+          scrim: getComputedStyle(document.querySelector(".side-scrim")!).pointerEvents,
+          inert: document.querySelector(".main")!.hasAttribute("inert"),
+        };
+      });
+      expect(seen.half).toBeGreaterThan(0.05);
+      expect(seen.half).toBeLessThan(0.95);
+      // It goes on from where it was, and the page takes clicks at once.
+      expect(seen.after).toBeLessThanOrEqual(seen.half + 0.01);
+      expect(seen.after).toBeGreaterThan(0);
+      expect(seen).toMatchObject({ scrim: "none", inert: false });
+      await expect(page.locator(".shell")).not.toHaveAttribute("data-over");
+    });
+  });
+
+test("a sidebar that was collapsed on a wide window stays so after it was over the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?demo");
+  await page.getByRole("button", { name: "Collapse the sidebar" }).click();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole("button", { name: "Expand the sidebar" }).click();
+  const label = page.locator(".sidebar .nav-label", { hasText: "Practice" });
+  expect((await label.boundingBox())!.width).toBeGreaterThan(40);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator(".shell")).toHaveAttribute("data-sidebar", "collapsed");
+  await expect(page.locator(".shell")).not.toHaveAttribute("data-over");
+  expect((await page.locator(".sidebar").boundingBox())!.width).toBe(56);
+});

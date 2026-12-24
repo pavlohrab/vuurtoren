@@ -1,9 +1,13 @@
-import type { RefObject } from "react";
+import { RotateCcw } from "lucide-react";
+import { type ReactNode, type RefObject, useContext, useState } from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps, ExerciseFeedback } from "../ExerciseCard.js";
+import { ResultSheet } from "../ResultSheet.js";
+import { SayResult } from "../sayResult.js";
 import { WordText } from "../WordText.js";
+import { isChoice, resultOf, typedMiss, wordOf } from "./resultOf.js";
 import { fold, type Mode, SpeakButton } from "./shared.js";
 
 interface ResultProps {
@@ -11,128 +15,187 @@ interface ResultProps {
   feedback: ExerciseFeedback;
   mode: Mode;
   streak: number;
-  missed: boolean;
   submitted: ExerciseCardProps["submitted"];
-  betterSentence: boolean;
   writingFeedback: RefObject<HTMLDivElement | null>;
   onSpeak: ExerciseCardProps["onSpeak"];
   say: (text: string, rate?: number) => void;
-  resultSpeech: string;
   spoken: { text: string; sentence: boolean };
   resultDutch: string;
   onWord: ExerciseCardProps["onWord"];
   comesBack: boolean;
   topic: ExerciseCardProps["topic"];
+  topicBack: ExerciseCardProps["topicBack"];
+  toWrite: ExerciseCardProps["toWrite"];
+  saveError: ExerciseCardProps["saveError"];
   onTryAgain: ExerciseCardProps["onTryAgain"];
   onSaidRight: ExerciseCardProps["onSaidRight"];
   onAnother: ExerciseCardProps["onAnother"];
   onContinue: () => void;
   continueLabel: string;
+  motion: boolean;
+  keys: boolean;
 }
 
-/** What the card says after answering. */
+/** The names of the rungs a word can move up to (STAGE_NAMES of @app/core). */
+const RUNGS = { 2: "Build", 3: "Write" } as const;
+
+/**
+ * The panel after an answer: at the bottom of a lesson's frame, or at the foot of the card where
+ * there is no frame (a course, the first steps).
+ */
 export function Result({
   e,
   feedback,
   mode,
   streak,
-  missed,
   submitted,
-  betterSentence,
   writingFeedback,
   onSpeak,
   say,
-  resultSpeech,
   spoken,
   resultDutch,
   onWord,
   comesBack,
   topic,
+  topicBack,
+  toWrite,
+  saveError,
   onTryAgain,
   onSaidRight,
   onAnother,
   onContinue,
   continueLabel,
+  motion,
+  keys,
 }: ResultProps) {
-  /** The word for a right answer, a different one now and then. */
-  const praise =
-    streak >= 5
-      ? `${streak} right in a row`
-      : PRAISE[(e.id.length + e.id.charCodeAt(e.id.length - 1)) % PRAISE.length]!;
-  // A typed answer a letter or two off is "Almost".
-  const typedMiss =
-    missed && (mode === "typed" || mode === "dictation") && !!submitted && e.kind !== "use";
-  const off = typedMiss ? editDistance(norm(submitted), norm(e.answer)) : 99;
-  const almost = typedMiss && off > 0 && off <= 2;
+  const [arrivedAt] = useState(() => performance.now());
+  // The frame's own live region says the result. Without a frame the panel is read itself.
+  const inFrame = useContext(SayResult) !== null;
+  const right = feedback.correct;
+  const given = submitted ?? "";
+  const { title, line, back, moved } = resultOf(e, given, {
+    ...feedback,
+    streak,
+    comesBack,
+    topicBack,
+    toWrite,
+  });
+  const typed = typedMiss(e, given, feedback);
+  const better = e.kind === "use" && !!feedback.better;
+  /** The Dutch with its speaker, after a miss. The correcting line has the word already. */
+  const showDutch = better || (!right && (!line || !!e.prompt.sentence));
+  const inTitle = !right && isChoice(e);
+  const words = (text: string, sentence: string): ReactNode =>
+    onWord ? <WordText text={text} onWord={(form, el) => onWord(form, sentence, el)} /> : text;
   return (
-    <div
-      className={cn("ex-strip", feedback.correct ? "ex-strip--right" : "ex-strip--wrong")}
+    <ResultSheet
+      className={cn("ex-strip", right ? "ex-strip--right" : "ex-strip--wrong")}
+      data-look="0.5"
+      data-testid="result"
       data-writing-feedback={e.kind === "use" ? "" : undefined}
-      role="status"
-      aria-live="polite"
+      {...(inFrame ? {} : { role: "status", "aria-live": "polite" as const })}
       ref={e.kind === "use" ? writingFeedback : undefined}
+      tone={right ? "right" : "wrong"}
+      title={title}
+      say={inTitle || !showDutch ? title : `${title}. ${resultDutch}`}
+      heading={
+        <>
+          {right ? (
+            // A tick that pops and draws itself.
+            <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
+              <circle cx="20" cy="20" r="20" />
+              <path d="M12 21 l6 6 l11 -13" />
+            </svg>
+          ) : null}
+          <span>
+            {inTitle && e.kind !== "meaning-choice" ? (
+              <WithDutch text={title} dutch={e.answer.replace(/\.$/, "")} />
+            ) : (
+              title
+            )}
+          </span>
+        </>
+      }
+      arrivedAt={arrivedAt}
+      motion={motion}
+      actions={
+        <>
+          {e.kind === "say" && !right && (onTryAgain || onSaidRight) ? (
+            <div className="ex-actions">
+              {onTryAgain ? (
+                <Button variant="secondary" onClick={onTryAgain}>
+                  Try again
+                </Button>
+              ) : null}
+              {onSaidRight ? (
+                <Button variant="ghost" onClick={onSaidRight}>
+                  I said it right
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          <Button
+            variant="primary"
+            size="lg"
+            className="k-btn--block ex-continue"
+            onClick={onContinue}
+          >
+            {continueLabel}{" "}
+            {keys ? (
+              <kbd className="ex-key" aria-hidden>
+                Enter
+              </kbd>
+            ) : null}
+          </Button>
+        </>
+      }
     >
-      <p className="ex-verdict">
-        {feedback.correct ? (
-          // A tick that pops and draws itself.
-          <svg className="ex-tick" viewBox="0 0 40 40" aria-hidden>
-            <circle cx="20" cy="20" r="20" />
-            <path d="M12 21 l6 6 l11 -13" />
-          </svg>
-        ) : (
-          // A soft × that wobbles in, never a buzzer.
-          <svg className="ex-x" viewBox="0 0 28 28" aria-hidden>
-            <circle cx="14" cy="14" r="12.5" />
-            <path d="M10 10 l8 8 M18 10 l-8 8" />
-          </svg>
-        )}
-        {feedback.correct && !betterSentence
-          ? praise
-          : almost || (feedback.correct && betterSentence)
-            ? "Almost"
-            : "Not quite"}
-      </p>
-      <p className="ex-strip-dutch ex-dutch" lang="nl">
-        {onSpeak ? (
-          <SpeakButton
-            onClick={() => say(resultSpeech)}
-            {...(spoken.sentence ? { label: "Play the sentence" } : { word: resultSpeech })}
-          />
-        ) : null}
-        <span>
-          {typedMiss && resultDutch === e.answer ? (
-            // The answer is the whole line: show it once, letter by letter.
-            <LetterDiff answer={e.answer} given={submitted ?? ""} />
-          ) : submitted &&
-            ((!feedback.correct &&
-              (mode === "scramble" || mode === "dictation" || mode === "say")) ||
-              betterSentence) ? (
-            <MarkedSentence answer={resultDutch} given={submitted} />
-          ) : onWord ? (
-            <WordText
-              text={resultDutch}
-              onWord={(form, el) => onWord(form, e.prompt.sentence ?? resultDutch, el)}
-            />
-          ) : (
-            resultDutch
-          )}
-        </span>
-        {onSpeak ? (
-          <kbd className="ex-key ex-space-key" aria-hidden>
-            Space
-          </kbd>
-        ) : null}
-      </p>
-      {typedMiss && resultDutch !== e.answer ? (
-        <p className="ex-dutch" lang="nl">
-          <LetterDiff answer={e.answer} given={submitted ?? ""} />
+      {saveError ? (
+        <p className="ex-line error-text" role="alert">
+          {saveError}
         </p>
-      ) : !typedMiss &&
-        resultDutch !== e.answer &&
-        !feedback.correct &&
-        e.kind !== "use" &&
-        // "het jaar" above has the answer.
-        e.kind !== "gender" ? (
+      ) : null}
+      {line ? (
+        <p className="ex-line">
+          <CorrectingLine
+            text={line}
+            right={e.pairOf?.[e.answer]?.nl}
+            wrong={e.pairOf?.[given]?.nl}
+            words={(nl) => words(nl, nl)}
+          />
+        </p>
+      ) : null}
+      {showDutch ? (
+        <p className="ex-strip-dutch ex-dutch" lang="nl">
+          {onSpeak ? (
+            <SpeakButton
+              onClick={() => say(spoken.text)}
+              {...(spoken.sentence ? { label: "Play the sentence" } : { word: spoken.text })}
+            />
+          ) : null}
+          <span>
+            {typed && resultDutch === e.answer ? (
+              // The answer is the whole line: show it once, letter by letter.
+              <LetterDiff answer={e.answer} given={given} />
+            ) : given &&
+              (mode === "scramble" || mode === "dictation" || mode === "say" || better) ? (
+              <MarkedSentence answer={resultDutch} given={given} />
+            ) : (
+              words(resultDutch, e.prompt.sentence ?? resultDutch)
+            )}
+          </span>
+          {onSpeak && keys ? (
+            <kbd className="ex-key ex-space-key" aria-hidden>
+              Space
+            </kbd>
+          ) : null}
+        </p>
+      ) : null}
+      {typed && resultDutch !== e.answer ? (
+        <p className="ex-dutch" lang="nl">
+          <LetterDiff answer={e.answer} given={given} />
+        </p>
+      ) : !right && !inTitle && !typed && resultDutch !== e.answer && e.kind !== "use" ? (
         <p>
           Answer:{" "}
           <strong className="ex-dutch" lang="nl">
@@ -140,76 +203,111 @@ export function Result({
           </strong>
         </p>
       ) : null}
-      {missed && comesBack ? (
-        <p className="ex-back">↻ It comes back at the end of the lesson</p>
+      {back ? (
+        <p className="ex-comes">
+          <RotateCcw size={13} aria-hidden />
+          {back}
+        </p>
+      ) : null}
+      {right && feedback.movedUp ? (
+        <p className="ex-moved">
+          <span className="ex-rung" aria-hidden>
+            {[1, 2, 3].map((n) => (
+              <i key={n} data-on={n <= feedback.movedUp!.rung ? "" : undefined} />
+            ))}
+          </span>
+          <span>
+            {moved ? <WithDutch text={moved} dutch={wordOf(e)} /> : RUNGS[feedback.movedUp.rung]}
+          </span>
+        </p>
       ) : null}
       {e.prompt.translation ? <p className="ex-translation">{e.prompt.translation}</p> : null}
-      {feedback.note ? <p>{feedback.note}</p> : null}
+      {feedback.note ? <p className="ex-note">{feedback.note}</p> : null}
       {e.explanation ? (
         <p className="ex-explanation">
-          {e.explanation}
-          {topic && !feedback.correct ? (
+          <QuotedDutch text={e.explanation} />
+        </p>
+      ) : null}
+      {topic && !right ? (
+        <p>
+          <button type="button" className="k-link k-link--sm" onClick={topic.onOpen}>
+            More about {topic.title}
+          </button>
+        </p>
+      ) : null}
+      {e.metIn && !e.fromTopic ? (
+        <p className="ex-metin">
+          Where you met it: <i lang="nl">{words(e.metIn.text, e.metIn.text)}</i>
+          {e.metIn.title ? (
             <>
               {" "}
-              <button type="button" className="ex-topic" onClick={topic.onOpen}>
-                More about {topic.title}
-              </button>
+              <span className="ex-metin-title" lang="nl">
+                {e.metIn.title}
+              </span>
             </>
           ) : null}
         </p>
       ) : null}
-      {e.metIn ? (
-        <p className="ex-metin">
-          Where you met it:{" "}
-          <span className="ex-dutch" lang="nl">
-            {e.metIn.text}
-          </span>
+      {onAnother ? (
+        <p>
+          <button type="button" className="k-link k-link--sm" onClick={onAnother}>
+            Another example
+          </button>
         </p>
       ) : null}
-      {e.kind === "say" && !feedback.correct && (onTryAgain || onSaidRight) ? (
-        <div className="ex-actions">
-          {onTryAgain ? (
-            <Button variant="secondary" onClick={onTryAgain}>
-              Try again
-            </Button>
-          ) : null}
-          {onSaidRight ? (
-            <Button variant="ghost" onClick={onSaidRight}>
-              I said it right
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {feedback.correct ? (
-        <span className="ex-sparks" aria-hidden>
-          {Array.from({ length: 10 }, (_, i) => (
-            <i
-              key={i}
-              style={
-                {
-                  "--x": `${Math.round(Math.cos((i / 9) * Math.PI + Math.PI) * 110)}px`,
-                  "--y": `${-50 - ((i * 37) % 80)}px`,
-                  "--d": `${0.12 + ((i * 7) % 5) * 0.04}s`,
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </span>
-      ) : null}
-      {onAnother ? (
-        <Button variant="ghost" className="ex-another" onClick={onAnother}>
-          Another example
-        </Button>
-      ) : null}
-      <Button variant="primary" className="ex-continue" onClick={onContinue}>
-        {missed && continueLabel === "Continue" ? "Got it" : continueLabel}{" "}
-        <kbd className="ex-key" aria-hidden>
-          Enter
-        </kbd>
-      </Button>
-    </div>
+    </ResultSheet>
   );
 }
+
+/** An English line with its Dutch word in the reading letters, and read as Dutch. */
+function WithDutch({ text, dutch }: { text: string; dutch: string }) {
+  const at = text.lastIndexOf(dutch);
+  return (
+    <>
+      {text.slice(0, at)}
+      <Dutch>{dutch}</Dutch>
+      {text.slice(at + dutch.length)}
+    </>
+  );
+}
+
+/** "de gracht is the canal. The garden is de tuin.": it starts and ends with the Dutch words. */
+function CorrectingLine({
+  text,
+  right = "",
+  wrong = "",
+  words,
+}: {
+  text: string;
+  right: string | undefined;
+  wrong: string | undefined;
+  words: (nl: string) => ReactNode;
+}) {
+  const from = right && text.startsWith(right) ? right.length : 0;
+  const to = wrong && text.endsWith(`${wrong}.`) ? text.length - wrong.length - 1 : text.length;
+  return (
+    <>
+      {from ? <Dutch>{words(right)}</Dutch> : null}
+      {text.slice(from, to)}
+      {to < text.length ? (
+        <>
+          <Dutch>{words(wrong)}</Dutch>.
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** A note with its Dutch between « and ». */
+function QuotedDutch({ text }: { text: string }) {
+  return text.split(/(«[^»]*»)/).map((part, i) => (i % 2 ? <Dutch key={i}>{part}</Dutch> : part));
+}
+
+const Dutch = ({ children }: { children: ReactNode }) => (
+  <span className="ex-dutch" lang="nl">
+    {children}
+  </span>
+);
 
 /** The right sentence with the words that differ from the learner's underlined, place by place. */
 function MarkedSentence({ answer, given }: { answer: string; given: string }) {
@@ -250,23 +348,3 @@ function LetterDiff({ answer, given }: { answer: string; given: string }) {
     </span>
   );
 }
-
-/** Lower case, no spaces at the ends: for "how far off" a typed answer is. */
-const norm = (x: string | null | undefined) => (x ?? "").trim().toLowerCase();
-
-/** Letters to add, drop, change or swap to get from `a` to `b` (a swap counts once). */
-function editDistance(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0]![j] = j;
-  for (let i = 1; i <= a.length; i++)
-    for (let j = 1; j <= b.length; j++) {
-      const c = a[i - 1] === b[j - 1] ? 0 : 1;
-      let v = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + c);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
-        v = Math.min(v, d[i - 2]![j - 2]! + 1);
-      d[i]![j] = v;
-    }
-  return d[a.length]![b.length]!;
-}
-
-const PRAISE = ["Nice", "Good", "Well done", "Yes", "Right"] as const;

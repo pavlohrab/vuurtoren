@@ -121,6 +121,7 @@ describe("the Optional shelf", () => {
       await setup({ stop: "A2", storyKnown: 0.96, newsKnown: 0.93 })
     ).services.todayShelf();
     expect(story).toEqual({
+      coverArtwork: expect.any(Number),
       kind: "story",
       date: DATE,
       slug: "verhaal",

@@ -2,7 +2,7 @@
  * Helpers for the motion pass: stills at the two widths we check, frozen mid-animation, and
  * the view transitions the app starts.
  */
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import { type Locator, type Page, type TestInfo, expect } from "@playwright/test";
 
 /** A phone and a computer. */
 export const WIDTHS = [412, 1440] as const;
@@ -162,12 +162,19 @@ export async function holdTransition(
 }
 export const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
 
-/** Starts the demo lesson; its first exercise is "de gracht", and "1 canal" is right. */
+/** Starts the demo lesson; its first exercise is "de gracht", and "1 the canal" is right. */
 export async function demoLesson(page: Page): Promise<Locator> {
   await page.goto("/?demo");
-  await page.goto("/practice?demo");
-  await page.getByRole("button", { name: /^Start/ }).click();
-  return page.getByRole("button", { name: "1 canal" });
+  await page.goto("/practice?start=1&demo");
+  const choice = page.getByRole("button", { name: "1 the canal" });
+  await takesTaps(page, choice);
+  return choice;
+}
+
+/** A lesson's question takes no tap in the first 300 ms after it came. */
+export async function takesTaps(page: Page, choice: Locator): Promise<void> {
+  await expect(choice).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(300);
 }
 
 /**

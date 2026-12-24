@@ -1,0 +1,64 @@
+/* Optional on Today (the mock's today-optional): the covers, the slips and one row. */
+.opt {
+  max-width: 704px;
+  margin-top: 32px;
+}
+/* One row of covers. Where three do not fit they get narrower, so that none is cut off. */
+.opt-shelf {
+  display: flex;
+  gap: 12px;
+}
+.opt-shelf + .k-slips {
+  margin-top: 16px;
+}
+.opt-book {
+  display: grid;
+  flex: 0 1 112px;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.opt-book:disabled {
+  cursor: progress;
+}
+.opt-book > .opt-cover {
+  width: 100%;
+}
+.opt-book .k-cover-title {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.opt-kind {
+  font-size: 13px;
+  font-weight: 500;
+}
+.opt-meta {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.opt-meta > b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.opt-last {
+  margin-top: 16px;
+}
+/* The second column of a computer starts with it, and keeps two slips, so that it ends near the
+   lesson card's (V21). */
+@container td (min-width: 1080px) {
+  .opt {
+    margin-top: 0;
+  }
+  .opt .k-slip-cell:nth-child(n + 3) {
+    display: none;
+  }
+}

@@ -11,33 +11,142 @@ import {
   type LanguageProfile,
   MINUTES_DEFAULT,
   type PlanStep,
+  awayStage,
   isDone,
   lessonHolds,
   lessonSlots,
   minutesFor,
   nextLesson,
   nextStudyDayStart,
+  parseRef,
   planProgress,
   ref,
   studyDayStart,
   wordsHere,
 } from "@app/core";
 import { grammarTopic } from "@app/content";
-import type { Slips, TodayDataServices } from "./todayTypes.js";
+import { MOCK_MEANINGS } from "./mockPractice.js";
+import type { Slips, TodayDataServices, Weather } from "./todayTypes.js";
 import type { AppServices, TodayServices } from "./types.js";
 
-const DAYS = ["normal", "half", "done", "first", "none", "back"] as const;
-export type MockDay = (typeof DAYS)[number];
+const DAYS = ["normal", "half", "done", "first", "none", "back", "kinds"] as const;
+/**
+ * The other ends of a finished day: 23 due words left, none left, the ten new words begun too, and
+ * the first day when it is done.
+ */
+const ENDS = {
+  due23: { day: "done", due: 23, moreUsed: false },
+  clear: { day: "done", due: 0, moreUsed: false },
+  added: { day: "done", due: 0, moreUsed: true },
+  firstdone: { day: "first", due: 0, moreUsed: false },
+  // Days with nothing to do: the common words are offered again, and no new words are left.
+  common: { day: "none", due: 0, moreUsed: false },
+  spent: { day: "none", due: 0, moreUsed: true },
+  // Shorter times away than "back", and the finished day on which the lighthouse is lit again.
+  back1: { day: "back", due: 0, moreUsed: false },
+  back2: { day: "back", due: 0, moreUsed: false },
+  lit: { day: "done", due: 0, moreUsed: false },
+  // Lessons of one exercise, for a short way to the end of a lesson: from the first lesson or
+  // the last one, on a normal day and after 16 days away.
+  walk: { day: "normal", due: 0, moreUsed: false, walk: true },
+  walkend: { day: "normal", due: 0, moreUsed: false, walk: true },
+  walkback: { day: "back", due: 0, moreUsed: false, walk: true },
+  // The days after a week with six days that counted, with a page read in it and without one.
+  monday: { day: "normal", due: 0, moreUsed: false },
+  mondayplain: { day: "normal", due: 0, moreUsed: false },
+  walklit: { day: "back", due: 0, moreUsed: false, walk: true },
+} as const;
+type End = keyof typeof ENDS;
+export type MockDay = (typeof DAYS)[number] | End;
+const isEnd = (day: string): day is End => Object.hasOwn(ENDS, day);
 
 /** The day `?day=` asks for; the normal day without one. */
 export function dayFromAddress(): MockDay {
   const asked = new URLSearchParams(globalThis.location?.search).get("day");
+  if (asked && isEnd(asked)) return asked;
   return DAYS.find((d) => d === asked) ?? "normal";
 }
+
+const kind = (
+  kind: Exercise["kind"],
+  key: string,
+  instruction: string,
+  rest: Pick<Exercise, "prompt" | "answer"> & Partial<Exercise>,
+): Exercise => ({ id: `kinds-${kind}`, kind, skill: "recognition", key, instruction, ...rest });
+
+/** `?day=kinds`: a lesson with one exercise of each kind, for the browser tests and the shots. */
+export const KINDS: readonly Exercise[] = [
+  kind("meet", "gracht", "A new word", {
+    prompt: {
+      text: "de gracht",
+      sentence: "Wij wonen aan een gracht.",
+      translation: "We live on a canal.",
+      hint: "canal",
+    },
+    answer: "canal",
+  }),
+  kind("meaning-choice", "brug", "Choose the meaning", {
+    prompt: { text: "de brug" },
+    choices: ["canal", "garden", "bridge", "shed"],
+    answer: "bridge",
+    pairOf: MOCK_MEANINGS,
+  }),
+  kind("gender", "schuur", "de or het?", {
+    prompt: { text: "schuur" },
+    choices: ["de", "het"],
+    answer: "de",
+  }),
+  kind("pairs", "huis", "Tap the pairs", {
+    prompt: { text: "" },
+    pairs: [
+      { nl: "het huis", en: "house" },
+      { nl: "de tuin", en: "garden" },
+      { nl: "de trein", en: "train" },
+    ],
+    answer: "",
+  }),
+  kind("scramble", "fiets", "Put the words in order", {
+    prompt: { text: "The bike is red.", sentence: "De fiets is rood." },
+    pieces: ["rood", "is", "De", "fiets"],
+    answer: "De fiets is rood.",
+  }),
+  kind("cloze-typed", "brug", "Type the missing word", {
+    prompt: {
+      text: "Wij lopen over de ____ naar het station.",
+      sentence: "Wij lopen over de brug naar het station.",
+      translation: "We walk across the bridge to the station.",
+      hint: "bridge",
+    },
+    answer: "brug",
+  }),
+  kind("dictation", "huis", "Write what you hear", {
+    prompt: { text: "", speak: "het huis" },
+    answer: "het huis",
+  }),
+  kind("listen-build", "trein", "Put what you hear in order", {
+    prompt: { text: "", speak: "De trein komt zo." },
+    pieces: ["komt", "De", "zo.", "trein"],
+    answer: "De trein komt zo.",
+  }),
+  kind("use", "reis", "Write your own sentence", {
+    prompt: { text: "de reis", starter: "Mijn reis was", blocks: ["lang", "mooi"] },
+    answer: "reis",
+  }),
+  kind("say", "trein", "Say this sentence", {
+    prompt: {
+      text: "De trein komt zo.",
+      sentence: "De trein komt zo.",
+      speak: "De trein komt zo.",
+      translation: "The train is coming soon.",
+    },
+    answer: "De trein komt zo.",
+  }),
+];
 
 /** Seconds an item, so that 40 items are 20 minutes. */
 const PACE = 30;
 const AWAY_DAYS = 16;
+const AWAY: Partial<Record<MockDay, number>> = { back1: 6, back2: 9 };
 
 const list = <T>(n: number, item: (i: number) => T) => Array.from({ length: n }, (_, i) => item(i));
 
@@ -62,7 +171,7 @@ const facts = (cards: number, fresh: number, grammarDone: boolean) => ({
   planRefs: new Set(grammarDone ? grammar.items : []),
   marked: new Set<string>(),
 });
-const DONE: Partial<Record<MockDay, ReturnType<typeof facts>>> = {
+const DONE: Partial<Record<string, ReturnType<typeof facts>>> = {
   half: facts(14, 0, true),
   done: facts(22, 10, true),
 };
@@ -98,10 +207,60 @@ const MORE: Word[] = [
   ["lucht", "de lucht", "sky, air"],
   ["vers", "vers", "fresh"],
 ];
+/** The words that are due and did not fit in the finished day, for two lessons. */
+const DUE = [...MET, ...MISTAKES];
+/** Ten more of them, for the day with three lessons. */
+const DUE_TOO: Word[] = [
+  ["fiets", "de fiets", "bicycle"],
+  ["huis", "het huis", "house"],
+  ["brug", "de brug", "bridge"],
+  ["school", "de school", "school"],
+  ["tuin", "de tuin", "garden"],
+  ["raam", "het raam", "window"],
+  ["stoel", "de stoel", "chair"],
+  ["water", "het water", "water"],
+  ["straat", "de straat", "street"],
+  ["winkel", "de winkel", "shop"],
+];
+/** One exercise for each of these words. */
+const lessonOf = (of: readonly Word[], name: string): Exercise[] =>
+  of.map(([key, shown, gloss], i) => {
+    // The word's own meaning among three of the others, not always in the same place.
+    const others = of.length > 3 ? of : DUE;
+    const at = others.findIndex(([k]) => k === key);
+    const choices = [1, 2, 3].map((n) => others[(at + n) % others.length]![2]);
+    choices.splice(i % 4, 0, gloss);
+    return {
+      id: `${name}-${key}`,
+      kind: "meaning-choice",
+      skill: "recognition",
+      key,
+      instruction: "Choose the meaning",
+      prompt: { text: shown },
+      choices,
+      answer: gloss,
+    };
+  });
 const slip = (of: readonly Word[]) => ({
   keys: of.map(([key]) => key),
   words: of.slice(0, 3).map(([, shown]) => shown),
 });
+
+/** As many of the demo's exercises as the card says, some of them twice when it has fewer. */
+const fill = (of: readonly Exercise[], n: number): Exercise[] =>
+  list(n, (i) => {
+    const e = of[i % of.length]!;
+    return i < of.length ? e : { ...e, id: `${e.id}-${Math.floor(i / of.length) + 1}` };
+  });
+/** The demo's exercises that a grammar lesson is made of. */
+const GRAMMAR_KINDS = new Set<Exercise["kind"]>([
+  "separable",
+  "perfect",
+  "verb-form",
+  "adjective-e",
+]);
+/** Exercises that need the Dutch voice. */
+const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
 const TOPICS = [
   ["adjective-inflection", 55],
@@ -116,27 +275,45 @@ export function createMockToday(
     lesson: (kind: "words" | "grammar") => Promise<Exercise[]>;
     answer: AppServices["answerExercise"];
     shelf: () => Awaited<ReturnType<TodayDataServices["todayShelf"]>>;
+    daysInARow: () => boolean;
     day?: MockDay;
     now?: () => number;
   },
 ): TodayServices & TodayDataServices & Pick<AppServices, "answerExercise"> {
-  const day = deps.day ?? "normal";
+  const asked = deps.day ?? "normal";
+  const end = isEnd(asked) ? ENDS[asked] : null;
+  const day = isEnd(asked) ? ENDS[asked].day : asked;
+  const awayDays = AWAY[asked] ?? AWAY_DAYS;
   const clock = deps.now ?? Date.now;
   const here = () => wordsHere(deps.profile());
-  const stop = day === "first" ? "A1" : "A2";
-  const done = DONE[day] ?? facts(0, 0, false);
-  let moreUsed = false;
+  const stop = day === "first" || asked === "common" ? "A1" : "A2";
+  const afterWeek = asked === "monday" || asked === "mondayplain";
+  const walk = end !== null && "walk" in end;
+  const done = asked === "firstdone" ? facts(0, 10, false) : (DONE[day] ?? facts(0, 0, false));
+  let moreUsed: boolean = end?.moreUsed ?? false;
+  const due = [...DUE, ...DUE_TOO].slice(0, end?.due ?? DUE.length);
+  /** The due words that were answered after the list. */
+  const dueDone = new Set<string>();
+  const dueNow = () =>
+    here() && (day === "done" || (doneHere() && day !== "first"))
+      ? due.filter(([key]) => !dueDone.has(key))
+      : [];
+  /** Lessons that were finished in this page. A reload starts the demo again. */
+  let finished = 0;
+  /** The lesson that was done here was the last one. */
+  const doneHere = () => finished > 0 && progressOf(plan()).finished;
   let noteSeen = false;
 
   const plan = (): DayPlan => {
     const now = clock();
-    const steps: Record<MockDay, PlanStep[]> = {
+    const steps: Record<typeof day, PlanStep[]> = {
       normal: [words(22, 10), grammar],
       half: [words(22, 10), grammar],
       done: [words(22, 10), grammar],
       first: [words(0, 10)],
       none: [],
       back: [words(28, 4), grammar],
+      kinds: [words(22, 10), grammar],
     };
     return {
       day: studyDayStart(now),
@@ -148,7 +325,7 @@ export function createMockToday(
       steps: steps[day],
       spread: 0,
       grammarSaved: 0,
-      ...(day === "back" ? { away: { days: AWAY_DAYS } } : {}),
+      ...(day === "back" ? { away: { days: awayDays } } : {}),
     };
   };
   const stepName = (step: PlanStep) =>
@@ -158,16 +335,32 @@ export function createMockToday(
     const slots = lessonSlots(p, LESSON_SIZE);
     const next = nextLesson(p, done, LESSON_SIZE);
     const words = slots.flatMap((s) => s.refs).map((r) => r.slice(2));
+    const had = next ? slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length : 0;
     return {
       holds: slots.map((s) => lessonHolds(s.refs, { stop, levelWords: new Set(words) })),
       next: next && {
         index: next.index,
         of: next.of,
         left: next.refs.length,
-        done: slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length,
+        done: had,
+        ...(had > 0 && { cards: lessonHolds(next.refs).cards }),
       },
     };
   }
+
+  /** The next lesson is done. */
+  function finishLesson() {
+    const refs = nextLesson(plan(), done, LESSON_SIZE)?.refs;
+    if (!refs) return;
+    finished += 1;
+    for (const r of refs) {
+      const p = parseRef(r);
+      if (p.type === "c") done.cards.add(p.cardId);
+      else if (p.type === "n") done.keys.add(p.key);
+      else done.planRefs.add(r);
+    }
+  }
+  if (asked === "walkend" || asked === "walklit") for (let i = 0; i < 3; i++) finishLesson();
 
   /** The days that counted, by how many study days ago each was. */
   function history() {
@@ -179,29 +372,51 @@ export function createMockToday(
       marks[date.getTime()] = m;
     };
     if (day === "back") {
-      for (let ago = 1; ago <= AWAY_DAYS; ago++) mark(ago, "missed");
-      for (let ago = AWAY_DAYS + 1; ago <= AWAY_DAYS + 6; ago++) mark(ago, "counted");
+      for (let ago = 1; ago <= awayDays; ago++) mark(ago, "missed");
+      for (let ago = awayDays + 1; ago <= awayDays + 6; ago++) mark(ago, "counted");
+      if (finished > 0) mark(0, "counted");
     } else if (day !== "first") {
-      for (let ago = 1; ago <= 13; ago++) mark(ago, ago === 5 ? "free" : "counted");
-      if (DONE[day]) mark(0, "counted");
+      // The postcard's week has its free day on Saturday, as the mock draws it.
+      const isFree = (ago: number) => {
+        const date = new Date(today);
+        date.setDate(date.getDate() - ago);
+        return afterWeek ? date.getDay() === 6 : ago === 5;
+      };
+      for (let ago = 1; ago <= 13; ago++) mark(ago, isFree(ago) ? "free" : "counted");
+      if (DONE[day] || finished > 0) mark(0, "counted");
+    } else if (end || finished > 0) {
+      mark(0, "counted");
     }
     const counted = Object.entries(marks).filter(([, m]) => m === "counted");
     const month = new Date(today).getMonth();
     const thisMonth = counted.filter(([at]) => new Date(Number(at)).getMonth() === month).length;
-    const current = day === "back" || day === "first" ? 0 : counted.length;
+    // A run that was broken, or not begun, starts with the lesson done here.
+    const fresh = day === "back" || day === "first";
+    const current = !fresh ? counted.length : Math.min(finished, 1);
+    // Switched off, there is no run and no free day.
+    const on = deps.daysInARow();
+    if (!on)
+      for (const at of Object.keys(marks))
+        if (marks[Number(at)] === "free") marks[Number(at)] = "missed";
     return {
-      current,
-      best: day === "back" ? counted.length : current,
+      ...(on && { current, best: day === "back" ? counted.length : current }),
       marks,
       display:
-        current > 1
+        on && current > 1
           ? { kind: "run" as const, days: current }
           : { kind: "month" as const, days: thisMonth, month },
     };
   }
 
   const slips = (): Slips => {
-    if (day === "first") return { met: null, mistakes: null, more: null, topics: [] };
+    if (day === "first")
+      // The first day has new words to go on with, and nothing yet to look back on.
+      return {
+        met: null,
+        mistakes: null,
+        more: (end || doneHere()) && here() ? { ...slip(MORE), usedToday: moreUsed } : null,
+        topics: [],
+      };
     return {
       met: { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: slip(MISTAKES),
@@ -236,16 +451,27 @@ export function createMockToday(
       };
     },
     todayCounted: () => wait(),
-    async startToday() {
+    async startToday(opts) {
       await wait();
       if (!here()) return null;
       const p = plan();
       const lesson = nextLesson(p, done, LESSON_SIZE);
       if (!lesson) return null;
+      const pool = day === "kinds" || walk ? [] : await deps.lesson(lesson.step);
+      const ofStep =
+        lesson.step === "grammar" ? pool.filter((e) => GRAMMAR_KINDS.has(e.kind)) : pool;
       return {
         lesson,
         stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
-        exercises: await deps.lesson(lesson.step),
+        // The lesson of kinds is as long as its list; the others as their card says.
+        exercises: walk
+          ? lessonOf(MET.slice(0, 1), "walk")
+          : day === "kinds"
+            ? KINDS.filter((e) => !opts?.noVoice || !isListening(e))
+            : fill(
+                ofStep.filter((e) => !opts?.noVoice || !isListening(e)),
+                lesson.refs.length,
+              ),
         before: {
           done: lessonsOf(p).next!.done,
           right: lessonsOf(p).next!.done,
@@ -254,7 +480,12 @@ export function createMockToday(
     },
     async answerExercise(exercise, attempt) {
       if (exercise.id.startsWith("more-")) moreUsed = true;
+      if (exercise.id.startsWith("due-")) dueDone.add(exercise.key);
       return deps.answer(exercise, attempt);
+    },
+    finishDayLesson(index) {
+      // Once for each lesson, also when its end is reported again.
+      if (nextLesson(plan(), done, LESSON_SIZE)?.index === index) finishLesson();
     },
     textsRead: () => answer([]),
     finishedTexts: () => answer([]),
@@ -263,8 +494,23 @@ export function createMockToday(
       const answers = progressOf(plan()).done;
       return answer({ counts: answers >= LESSON_SIZE, answers, size: LESSON_SIZE });
     },
-    weekPostcard: () => answer(null),
-    tomorrowDue: () => answer(here() ? { items: 31, newStory: true } : null),
+    weekPostcard: (weekStart) => {
+      if (!afterWeek) return answer(null);
+      const to = new Date(weekStart);
+      to.setDate(to.getDate() + 6);
+      const read = asked === "monday";
+      return answer({
+        from: weekStart,
+        to: to.getTime(),
+        days: 6,
+        words: 212,
+        finished: read ? 1 : 0,
+        sentence: read
+          ? { text: "In het dorp is maar één bakker.", title: "De laatste bakker" }
+          : null,
+      });
+    },
+    tomorrowDue: () => answer(here() ? { items: day === "first" ? 8 : 31, newStory: true } : null),
     wordsGoal: () => {
       if (!here()) return answer(null);
       const parts: GoalPart[] =
@@ -280,14 +526,26 @@ export function createMockToday(
         label: `Words for ${stop}`,
         have: sum("have"),
         need: sum("need"),
+        // The first day's ten words are new: started, and none counts yet.
+        ...(asked === "firstdone" && { started: 10 }),
         parts,
       });
     },
     todayShelf: () => answer(deps.shelf()),
-    weather: () =>
-      answer(
-        day === "back" ? { stage: 3 as const, lit: false, days: AWAY_DAYS, note: !noteSeen } : null,
-      ),
+    weather: () => {
+      const lit = asked === "lit";
+      if (day !== "back" && !lit) return answer(null);
+      if (walk || finished > 0) {
+        const { lessons, lessonsLeft, finished } = progressOf(plan());
+        const stage = Math.max(
+          0,
+          awayStage(awayDays) - (lessons - lessonsLeft),
+        ) as Weather["stage"];
+        return answer({ stage, lit: finished, days: awayDays, note: false });
+      }
+      const stage = lit ? 0 : awayStage(awayDays);
+      return answer({ stage, lit, days: awayDays, note: !lit && !noteSeen });
+    },
     async weatherNoteSeen() {
       await wait();
       noteSeen = true;
@@ -297,7 +555,7 @@ export function createMockToday(
     todayFirst: () => answer("lesson"),
     savedWaiting: () => answer(null),
     lastPart: () => answer({ kind: "exam", part: "Lezen" }),
-    commonWordsAgain: () => answer(false),
+    commonWordsAgain: () => answer(asked === "common"),
     firstWeek: () => answer(day === "first"),
     storyEnd: () => answer({ knows90: false, levelLine: false }),
     storyEndSeen: () => wait(),
@@ -305,21 +563,18 @@ export function createMockToday(
     async startMoreWords() {
       await wait();
       if (!here()) return [];
-      return MORE.map(([key, shown, gloss], i): Exercise => {
-        // The word's own meaning among three of the others, not always in the same place.
-        const choices = [1, 2, 3].map((n) => MORE[(i + n) % MORE.length]![2]);
-        choices.splice(i % 4, 0, gloss);
-        return {
-          id: `more-${key}`,
-          kind: "meaning-choice",
-          skill: "recognition",
-          key,
-          instruction: "Choose the meaning",
-          prompt: { text: shown },
-          choices,
-          answer: gloss,
-        };
-      });
+      return lessonOf(MORE, "more");
+    },
+    moreDue: () => {
+      const left = dueNow();
+      const refs = left.slice(0, 10).map(([key]) => ref.item(key, "recognition"));
+      return answer(left.length > 0 ? { refs, left: left.length } : null);
+    },
+    // The demo's due words are its due cards, which Review has by itself.
+    moreDueCards: () => answer([]),
+    async startMoreDue() {
+      await wait();
+      return lessonOf(dueNow().slice(0, 10), "due");
     },
   };
 }

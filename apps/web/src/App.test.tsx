@@ -35,7 +35,8 @@ describe("App with mock services", () => {
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Vuurtoren, Today" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeInTheDocument();
+    // None of the demo's texts is begun. "Continue reading" is only the title of the loading card.
+    expect(await screen.findByRole("region", { name: "Next to read" })).toBeInTheDocument();
   });
 
   it("one Words entry, opening the Words home with either kind of cards", async () => {

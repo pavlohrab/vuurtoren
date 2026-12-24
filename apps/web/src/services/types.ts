@@ -113,8 +113,9 @@ export interface TodayView {
   plan: DayPlan;
   progress: PlanProgress;
   /**
-   * A grammar lesson of the list is still being made, so the numbers of the day (`progress` and the
-   * minutes) are not known yet and are not to be shown. After `todayCounted()` a new look has them.
+   * A grammar lesson of the list is still being made, or the server is still asked what a word means
+   * or how many sentences the topics have. The numbers of the day (`progress` and the minutes) are not
+   * known yet and are not to be shown. After `todayCounted()` a new look has them.
    */
   counting: boolean;
   /** The lesson size the lessons are cut by. */
@@ -134,10 +135,20 @@ export interface TodayView {
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
    * many are done. When only cards are left that no lesson can ask, `review` is their number: they
-   * wait on Review, and the day is done after them. Null when there is nothing to do.
+   * wait on Review, and the day is done after them. Null when there is nothing to do. The day is then
+   * finished, unless the server is still asked about words that are left (`progress.finished`).
    */
   next:
-    { index: number; of: number; left: number | null; done: number } | { review: number } | null;
+    | {
+        index: number;
+        of: number;
+        left: number | null;
+        done: number;
+        /** Cards still to ask in a lesson that was begun. */
+        cards?: number;
+      }
+    | { review: number }
+    | null;
 }
 
 /**
@@ -147,6 +158,8 @@ export interface TodayView {
  */
 export interface TodayLesson {
   lesson: NextLesson;
+  /** The study day of the list this lesson is of. */
+  day?: number;
   stepName: string;
   exercises: Exercise[];
   before: Before;
@@ -155,15 +168,26 @@ export interface TodayLesson {
 export interface TodayServices {
   /**
    * The day's plan, made at the first look of the day and the same on every device. Null when the
-   * words are in Anki, before setup is done, and on a device that waits for its first sync.
+   * words are in Anki, before setup is done, and on a device that waits for its first sync. What a
+   * lesson holds is what Start then asks. `noVoice` is the same as for Start: the screen found no
+   * Dutch voice.
    */
-  today(): Promise<TodayView | null>;
+  today(opts?: Pick<TodayOptions, "noVoice">): Promise<TodayView | null>;
   /**
    * The next lesson of the plan that has something to ask on this device; null when there is no plan,
-   * when everything is done, and when only cards for Review are left.
+   * when everything is done, and when only cards for Review are left. It asks what the last `today()`
+   * said, without what can't be asked any more.
    */
   startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
-  /** Waits until the grammar lessons of the day are made, when `today()` says `counting`. */
+  /**
+   * The day's lesson `index` went to its end. The demo counts it by this; the app with people's own
+   * data counts the answers and has none.
+   */
+  finishDayLesson?(index: number): void;
+  /**
+   * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
+   * them for about 10 seconds, and then for a minute not again.
+   */
   todayCounted(): Promise<void>;
 }
 
@@ -323,10 +347,18 @@ export interface LearnerSummary {
 
 /** What the Practice start screen and the sidebar badge show. */
 export interface PracticeOverview {
-  /** (word, skill) items whose review is due now. */
+  /**
+   * Exercises in the lesson of due words that `startPractice({ ...ask, dueOnly: true })` gives
+   * now: one for each due (word, skill) that an exercise can be made for, at most `ask.size`.
+   */
   due: number;
   dueBySkill?: Partial<Record<Skill, number>>;
+  /** More is due than this lesson holds. */
+  more?: boolean;
+  /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
+  waitingBySkill?: Partial<Record<Skill, number>>;
   laterToday?: number;
+  /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
@@ -341,6 +373,20 @@ export interface PracticeOverview {
   lastSession: number | null;
   /** The language server was unreachable on the last request (fewer exercise types). */
   degraded?: boolean;
+}
+/** The counts while the lessons are made: a number that isn't known yet is left out. */
+export type CountedOverview = Omit<PracticeOverview, "due"> & {
+  due?: number;
+  counting?: boolean;
+};
+/** How the lessons are made while they are counted, in the background. */
+export interface CountWatch {
+  /** What is known so far, called before each wait for a lesson. */
+  onPart?: (part: CountedOverview) => void;
+  /** The first lesson waits for this (the screen is drawn). Start never does. */
+  when?: () => Promise<void>;
+  /** No next lesson is made after this. */
+  signal?: AbortSignal;
 }
 /** Your words by Practice stage: Understand, Build, Write, Use (core `STAGE_NAMES`). */
 export interface PracticeLadder {
@@ -370,6 +416,8 @@ export interface AnswerResult {
   better?: string;
   /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
   next?: ItemState;
+  /** This answer opened the word's next rung; `first` the first time this device says so. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 /** Grammar hits over Your texts (the grammar index). */
@@ -421,12 +469,16 @@ export interface TopicPracticeOptions {
   onAISentences?: (report: AISentenceReport) => void;
 }
 
-/** Options of a vocabulary practice session. */
-export interface PracticeOptions {
+/** The length and the skills of a lesson (all skills and the normal length when left out). */
+export interface LessonAsk {
   size?: number;
   skills?: Skill[];
   /** The screen left Listening out of `skills` itself: the device has no Dutch voice. */
   noVoice?: boolean;
+}
+
+/** Options of a vocabulary practice session. */
+export interface PracticeOptions extends LessonAsk {
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
   aiSentences?: boolean;
@@ -437,6 +489,13 @@ export interface PracticeOptions {
    * Words from this text and the Practice summary. Scheduling still uses each item's own state.
    */
   keys?: string[];
+  /**
+   * A lesson of these kinds only, from the words you have started: due ones first, then the ones
+   * answered longest ago. It grades no card. "pairs" alone gives cards of five words, one for every
+   * five of `size`. Empty when the device or the words cannot do it. `skills`, `dueOnly` and `keys` are
+   * not read with it.
+   */
+  kinds?: ExerciseKind[];
 }
 
 /** What an "I know it" changed, to take it back: the note it added, or the cards' earlier state. */
@@ -576,9 +635,10 @@ export interface AppServices
   /**
    * The inspector entry of a word as it appears in a sentence outside Your texts (a Talk message, a
    * practice sentence): the sentence is analyzed to find the word's lemma, and is the
-   * entry's context. Without the language server the form itself is looked up.
+   * entry's context. Without the language server the word is `word`, else the one that the
+   * dictionary on the device names, else the form itself.
    */
-  inspectForm(form: string, sentence?: string): Promise<InspectorEntry>;
+  inspectForm(form: string, sentence?: string, word?: string): Promise<InspectorEntry>;
   /**
    * The words of a text: its new words (see `pickTextWords`), in text order, the same set that
    * `listTexts` counts as `newTypes`. Each item carries the live card state (one batched lookup;
@@ -738,7 +798,7 @@ export interface AppServices
   /** The words by skill and what they gained since Monday; null with words in Anki. */
   wordSkills(): Promise<SkillCounts | null>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
-  practiceOverview(): Promise<PracticeOverview>;
+  practiceOverview(ask?: LessonAsk, watch?: CountWatch): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
   /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */
@@ -755,7 +815,7 @@ export interface AppServices
    * last, mistakes of the last week, and the grammar point you miss most. `lastText` is the
    * text the reader opened last on this device.
    */
-  lessonSources?(lastText: string | null): Promise<LessonSources>;
+  lessonSources?(): Promise<LessonSources>;
   /**
    * Grade an answer, schedule the (word, skill) pair and record it. `left` aborts when the
    * learner leaves the lesson: an AI check then writes nothing.
@@ -846,10 +906,6 @@ interface DueWord extends WordInfo {
 
 /** What Practice offers to start from (services.lessonSources). */
 export interface LessonSources {
-  /** The text you read last and the words you tapped in it (newest last, at most 15). */
-  page: { textId: string; title: string; keys: string[] } | null;
-  /** Words you answered wrong in the last 7 days. */
-  mistakes: string[];
   /** The grammar point you missed most this week (two misses or more), as a grammar page id. */
   weak: { topic: string; misses: number } | null;
   /** Words whose practice comes back by tomorrow evening (and isn't due yet). */

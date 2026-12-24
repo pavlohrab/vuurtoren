@@ -14,7 +14,7 @@ export interface GoalCount {
 export interface StopGoals {
   stop: StopLevel;
   /** Null with words in Anki: then there is no words goal. */
-  words: (GoalCount & { parts: GoalPart[] }) | null;
+  words: (GoalCount & { parts: GoalPart[]; started?: number }) | null;
   /** Topics Mastered. */
   grammar: GoalCount;
   /** Words read. */

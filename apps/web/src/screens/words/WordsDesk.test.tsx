@@ -139,3 +139,31 @@ describe("Words on a computer while the mode is still loading", () => {
     expect(screen.queryByRole("link", { name: "Start" })).toBeNull();
   });
 });
+
+describe("Words on a computer: a studied word's pane", () => {
+  it("shows the reviews as squares, the next review and the days (W68)", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const history = createMemoryHistory({
+      initialEntries: ["/words/all?layout=list&state=learning"],
+    });
+    render(<App services={services} history={history} />);
+    const pane = await screen.findByRole("complementary", { name: "The chosen word" });
+    expect(await within(pane).findByLabelText("3 reviews")).toBeVisible();
+    expect(pane.querySelectorAll(".wd-squares [data-tone]")).toHaveLength(3);
+    await waitFor(() =>
+      expect(pane).toHaveTextContent(/Next review (today|tomorrow|in \d+ days)\./),
+    );
+    expect(pane).toHaveTextContent(/Learning for \d+ days?\./);
+  });
+
+  it("counts the days from the first answer, not from the latest", async () => {
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const history = createMemoryHistory({
+      initialEntries: ["/words/all?layout=list&state=learning"],
+    });
+    render(<App services={services} history={history} />);
+    const pane = await screen.findByRole("complementary", { name: "The chosen word" });
+    // The demo's answers are 2, 6 and 9 days old, newest first.
+    await waitFor(() => expect(pane).toHaveTextContent("Learning for 9 days."));
+  });
+});

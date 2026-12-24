@@ -53,8 +53,8 @@ describe("addresses", () => {
   });
 
   it("/lesson starts the day's lesson and stays at its own address", async () => {
-    const services = createMockServices({ latencyMs: 0 });
-    const start = vi.spyOn(services, "startPractice");
+    const services = createMockServices({ latencyMs: 0, native: true });
+    const start = vi.spyOn(services, "startToday");
     const { history } = renderApp("/lesson", services);
     expect(await screen.findByRole("button", { name: /^(Close|End)/ })).toBeVisible();
     expect(start).toHaveBeenCalledOnce();
@@ -62,8 +62,8 @@ describe("addresses", () => {
   });
 
   it.each([
-    ["/review?from=read", "Back to Library"],
-    ["/review?from=library", "Back to Library"],
+    ["/review?from=read", "Back to Words"],
+    ["/review?from=library", "Back to Words"],
     ["/review?from=today", "Back to Today"],
     ["/review", "Back to Words"],
   ])("%s says where it goes back to: %s", async (path, label) => {
@@ -112,11 +112,11 @@ describe("Library and Today", () => {
     renderApp("/library");
     expect(await screen.findByRole("button", { name: "Don't ask again" })).toBeVisible();
     expect(await screen.findByText("Vuurtoren 99.0.0 is out.")).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Continue reading" })).toBeNull();
     cleanup();
     renderApp("/");
     expect(await h1("Today")).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Continue reading" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Don't ask again" })).toBeNull();
     expect(screen.queryByText("Vuurtoren 99.0.0 is out.")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Your texts" })).toBeNull();

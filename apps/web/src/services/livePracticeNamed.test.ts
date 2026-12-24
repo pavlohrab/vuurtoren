@@ -3,7 +3,27 @@ import { type AppEvent, contentHash } from "@app/db";
 import { type NlpClient, type PracticeData, createPracticeData } from "@app/nlp-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLiveDictionary } from "./liveDictionary.js";
-import { AT_9, DAY, DAY0, answered, cards, closeAll, todaySetup, usedApp } from "./todayTestKit.js";
+import type { LivePracticeDeps } from "./livePractice.js";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  FOUR,
+  HOUR,
+  answered,
+  bare,
+  cards,
+  closeAll,
+  neverAsked,
+  stateSet,
+  storyText,
+  tappedFour,
+  todaySetup,
+  usedApp,
+  waited,
+} from "./todayTestKit.js";
+import { tapped, textOf } from "./todayEvents.js";
+import type { PracticeOptions } from "./types.js";
 
 afterEach(closeAll);
 
@@ -133,7 +153,7 @@ describe("a lesson of named words that have a card (review of Task 39)", () => {
     const named = SORTS[sort].slice(0, n);
     const kit = await missed(named);
     if (plan) await kit.services.today();
-    expect((await kit.services.lessonSources!(null)).mistakes.sort()).toEqual([...named].sort());
+    expect((await kit.services.slips("practice")).mistakes?.keys.sort()).toEqual([...named].sort());
     const lesson = await kit.services.startPractice({ keys: named });
     // All of them, and no neighbour: those only give wrong choices.
     expect(asked(lesson)).toEqual([...named].sort());
@@ -319,11 +339,12 @@ describe("a named word whose sort is rare among the learner's words", () => {
 
   it("is asked above Understand with one other adverb only", async () => {
     const kit = await learning(["bw", ...list("aa", 60), "bwx"]);
-    const [lesson, choicesOnly] = await lessons(kit, "bw");
-    const graded = lesson!.filter((e) => !UNGRADED.has(e.kind));
-    expect(graded.map((e) => e.key)).toEqual(["bw"]);
-    expect(STEP_OF[graded[0]!.kind]).toBeGreaterThanOrEqual(3);
-    expect(choicesOnly).toEqual([]);
+    // Also with only the choices switched on, as the word has none.
+    for (const lesson of await lessons(kit, "bw")) {
+      const graded = lesson.filter((e) => !UNGRADED.has(e.kind));
+      expect(graded.map((e) => e.key)).toEqual(["bw"]);
+      expect(STEP_OF[graded[0]!.kind]).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
@@ -384,19 +405,6 @@ describe("a named word and a language server that does not answer", () => {
   const LIMIT = 5000;
   const CHOICES: Skill[] = ["recognition"];
 
-  /** Runs `work` on fake time and says how long it waited for its timers. */
-  async function waited<T>(work: () => Promise<T>): Promise<{ ms: number; result: T }> {
-    const from = performance.now();
-    let end: { ms: number } | null = null;
-    const running = work().finally(() => (end = { ms: performance.now() - from }));
-    running.catch(() => undefined);
-    while (!end) {
-      // The database is not on fake time: let it finish before the time moves on.
-      for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
-      if (!end) await vi.advanceTimersToNextTimerAsync();
-    }
-    return { ms: (end as { ms: number }).ms, result: await running };
-  }
   const after = <T>(ms: number, answer: () => T) =>
     new Promise<T>((resolve, reject) =>
       setTimeout(() => {
@@ -551,5 +559,108 @@ describe("the count of words with a card", () => {
       events: [cards([{ key: "kaas", id: 10, due: DAY0 + 5 * DAY, lastReview: DAY0 - DAY }])],
     });
     expect(await kit.services.practiceOverview()).toMatchObject({ cardWords: 0 });
+  });
+});
+
+const HEARD = new Set(["dictation", "listen-build"]);
+
+describe("which named words can be asked", () => {
+  it("a word without English and without a sentence cannot be asked", async () => {
+    const kit = await todaySetup({
+      events: [
+        ...usedApp(),
+        ...textOf("t1", 400),
+        ...tapped("t1", ["gracht", "markt"], AT_9 - HOUR),
+      ],
+      practice: bare(["markt"]),
+    });
+    expect(await kit.practice.askableKeys(["gracht", "markt"], "t1")).toEqual(new Set(["gracht"]));
+    expect(await kit.practice.startPractice({ keys: ["markt"] })).toEqual([]);
+  });
+
+  it("with a Dutch voice the same word can be asked: you hear it and type it", async () => {
+    const kit = await todaySetup({
+      events: [...usedApp(), ...textOf("t1", 400), ...tapped("t1", ["markt"], AT_9 - HOUR)],
+      practice: { ...bare(["markt"]), canHear: async () => true },
+    });
+    expect(await kit.practice.askableKeys(["markt"], "t1")).toEqual(new Set(["markt"]));
+    expect((await kit.practice.startPractice({ keys: ["markt"] })).map((e) => e.kind)).toEqual([
+      "dictation",
+    ]);
+  });
+
+  /** "markt" tapped in t1, where the other words of its sentence are known. */
+  const inStory = [
+    ...usedApp(),
+    ...storyText("t1", "De markt is vandaag open."),
+    ...["de", "zijn", "vandaag", "open"].map((k) => stateSet(k, "known")),
+    ...tapped("t1", ["markt"], AT_9 - HOUR),
+  ];
+
+  it("a word without English that has a sentence in its text can be asked", async () => {
+    const kit = await todaySetup({ events: inStory, practice: bare(["markt"]) });
+    const can = await kit.practice.askableKeys(["markt"], "t1");
+    const lesson = await kit.practice.startPractice({ keys: ["markt"] });
+    expect([can.has("markt"), lesson.length > 0]).toEqual([true, true]);
+  });
+
+  it("its text counts in the lesson too when 15 newer texts came after it", async () => {
+    const newer = Array.from({ length: 16 }, (_, i) => storyText(`u${i}`, `Tekst nummer ${i}.`));
+    const kit = await todaySetup({
+      events: [...inStory, ...newer.flat()],
+      practice: bare(["markt"]),
+    });
+    expect(await kit.practice.askableKeys(["markt"])).toEqual(new Set());
+    expect(await kit.practice.askableKeys(["markt"], "t1")).toEqual(new Set(["markt"]));
+    expect(asked(await kit.practice.startPractice({ keys: ["markt"] }))).toEqual(["markt"]);
+  });
+
+  it.each<[string, PracticeOptions, Partial<LivePracticeDeps>]>([
+    ["all on", {}, {}],
+    ["only Listening on", { skills: ["listening"] as Skill[] }, {}],
+    [
+      "no Dutch voice",
+      { skills: ["recognition"] as Skill[], noVoice: true },
+      { canHear: async () => false },
+    ],
+    ["no Dutch voice, unknown to the screen", {}, { canHear: async () => false }],
+  ])(
+    "every word that can be asked has an exercise in its lesson: %s",
+    async (_name, opts, deps) => {
+      const kit = await todaySetup({ events: tappedFour(), practice: deps });
+      const keys = [...(await kit.practice.askableKeys(FOUR, "t1"))];
+      expect(keys).toHaveLength(4);
+      const lesson = await kit.services.startPractice({ keys, size: keys.length, ...opts });
+      expect(asked(lesson)).toEqual([...keys].sort());
+      if ("canHear" in deps) expect(lesson.every((e) => !HEARD.has(e.kind))).toBe(true);
+    },
+  );
+
+  it("no server, no translation, and no text for words with English", async () => {
+    const kit = await todaySetup({
+      events: tappedFour(),
+      practice: {
+        data: neverAsked(),
+        translate: () => Promise.reject(new Error("asked")),
+        canHear: async () => false,
+      },
+    });
+    const texts = vi.spyOn(kit.repo, "getTexts");
+    expect((await kit.practice.askableKeys(FOUR, "t1")).size).toBe(4);
+    expect(texts).not.toHaveBeenCalled();
+  });
+
+  it("a switch that is off is passed over while the word has another kind", async () => {
+    const kit = await todaySetup({ events: tappedFour() });
+    const skills: Skill[] = ["recognition"];
+    const lesson = await kit.services.startPractice({ keys: FOUR, size: 4, skills });
+    expect(asked(lesson)).toHaveLength(4);
+    expect(lesson.every((e) => e.skill === "recognition")).toBe(true);
+  });
+
+  it("asks every named word by default, also more than ten", async () => {
+    const words = list("woord", 14);
+    const kit = await learning(words);
+    expect(asked(await kit.services.startPractice({ keys: words }))).toHaveLength(14);
   });
 });

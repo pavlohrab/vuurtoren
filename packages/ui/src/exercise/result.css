@@ -1,0 +1,206 @@
+/* The panel after an answer (ResultSheet with an exercise's words). Its box, its colors and its
+   way in are in lessonFrame.css. `.k-result.ex-strip` makes these rules win over styles.css. */
+.k-result.ex-strip {
+  position: relative;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.k-result .k-result-title:has(.ex-tick) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The green of the tick, a little darker, so the words have 4.5:1 on the green panel. */
+.k-result.ex-strip--right .k-result-title {
+  color: color-mix(in srgb, var(--success) 80%, var(--ink));
+  font-size: 19px;
+}
+.k-result .k-result-title .ex-dutch {
+  font-weight: 500;
+}
+.k-result .ex-line {
+  margin-top: 4px;
+}
+/* The reading letters have a narrow space, which at this size reads as "degracht". */
+.k-result [lang="nl"] {
+  word-spacing: 0.08em;
+}
+.k-result .ex-strip-dutch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 18px;
+}
+.k-result .ex-strip-dutch + .ex-dutch {
+  margin-top: 4px;
+}
+:root .k-result .ex-say {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+}
+.k-result .ex-say > svg {
+  width: 18px;
+  height: 18px;
+}
+/* The words here are the small lines of the app: in the full ink, which has 4.5:1 on both panels. */
+.k-result .ex-comes,
+.k-result .ex-moved,
+.k-result .ex-translation,
+.k-result .ex-metin {
+  margin-top: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.k-result .ex-comes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.ex-comes > svg {
+  flex: none;
+}
+.k-result :is(.ex-note, .ex-explanation) {
+  max-width: 60ch;
+  margin-top: 6px;
+}
+/* On one line. A title longer than the panel is cut off. */
+.ex-metin-title {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.k-result .ex-metin i {
+  font: italic 400 14px/1.4 var(--font-reading);
+}
+.k-result .ex-moved {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ex-moved .ex-dutch {
+  font-size: 16px;
+  font-weight: 500;
+}
+.ex-rung {
+  display: flex;
+  flex: none;
+  align-items: end;
+  gap: 2px;
+  height: 14px;
+}
+.ex-rung i {
+  width: 4px;
+  height: 5px;
+  background: var(--line-strong);
+}
+.ex-rung i:nth-child(2) {
+  height: 8px;
+}
+.ex-rung i:nth-child(3) {
+  height: 11px;
+}
+.ex-rung i[data-on] {
+  background: var(--known);
+}
+/* The amber of a link has under 4.5:1 on the panel, so here a link is underlined ink. */
+.k-result .k-link,
+.k-result .ex-actions .k-btn--ghost {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.k-result .ex-actions {
+  gap: 10px;
+  padding-bottom: 10px;
+}
+.k-result .ex-key {
+  padding: 1px 6px;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 11px/1.5 var(--font-ui);
+}
+
+/* In a lesson the exercise keeps its room: the panel gives way first, and scrolls inside itself,
+   down to its title, two lines and Continue. Only then does the exercise scroll too, and Session
+   keeps the answer that was given and the right one in sight. */
+.k-lesson:has(> .ex-strip) > .k-lesson-scroll {
+  flex: 1 1 auto;
+}
+.k-lesson:has(> .ex-strip) .k-lesson-column {
+  padding-bottom: 14px;
+}
+.k-lesson [data-result] {
+  scroll-margin-block: 10px;
+}
+/* The frame of a pressed word is whole when the panel scrolls to it. */
+.k-lesson > .ex-strip [data-word] {
+  scroll-margin-block: 6px;
+}
+.k-lesson > .ex-strip {
+  flex: 0 1000 auto;
+  min-height: min(var(--whole, 8.5em), 12.5em, 45%);
+}
+/* A phone on its side: Continue stands beside the words, which scroll when they are long, so the
+   exercise keeps more than half of the height. */
+@media (min-width: 560px) and (max-height: 559px) and (pointer: coarse) {
+  .k-lesson > .k-result.ex-strip {
+    flex: none;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 20px;
+    min-height: 0;
+    max-height: 45%;
+    padding-block: 12px calc(12px + var(--safe-bottom));
+  }
+  .k-lesson > .ex-strip > .k-result-text {
+    flex: 1;
+    align-self: stretch;
+    align-content: safe center;
+  }
+  .k-lesson > .ex-strip > .k-result-actions {
+    width: 220px;
+    padding-top: 0;
+  }
+  /* The word card is open: the question stays in sight over the panel. */
+  body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson > .k-result.ex-strip {
+    max-height: 50%;
+    padding-block: 8px;
+  }
+}
+/* A window as low and too narrow for that: Continue waits until the word card is closed. */
+@media (max-width: 559px) and (max-height: 559px) and (pointer: coarse) {
+  body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson > .ex-strip .ex-continue {
+    display: none;
+  }
+}
+@media (min-width: 1100px) {
+  .k-lesson > .ex-strip .ex-space-key {
+    display: inline-block;
+  }
+}
+
+/* Outside a lesson (a course, the first steps) it is the foot of the card. */
+.ex-card > .k-result {
+  width: auto;
+  max-width: none;
+  max-height: none;
+  margin: 4px -24px -28px;
+  padding: 16px 24px 20px;
+  border-width: 1px 0 0;
+}
+@media (max-width: 480px) {
+  .ex-card > .k-result {
+    margin: 4px -16px -20px;
+    padding: 14px 16px 18px;
+  }
+}

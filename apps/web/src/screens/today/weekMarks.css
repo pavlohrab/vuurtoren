@@ -1,0 +1,71 @@
+/* The week at the right of Today's head (WeekMarks.tsx). Sizes are those of the mock (today-nat-0). */
+.td-week {
+  display: flex;
+  align-items: flex-end;
+  min-height: 44px;
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+/* Seven places, 20 px each, and wider where larger text needs it. The drawing grows with them. */
+.td-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(20px, 1fr));
+  width: max-content;
+  min-width: 140px;
+}
+.td-week-grid > svg {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.td-week-grid > i {
+  min-height: 1lh;
+  margin-top: 2px;
+  padding: 0 1px;
+  font: 400 12px/1.2 var(--font-ui);
+  text-align: center;
+}
+.td-week-grid > i:last-of-type {
+  color: var(--ink);
+  font-weight: 700;
+}
+.td-week-ground {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.td-week [data-mark="counted"] {
+  fill: var(--accent);
+}
+.td-week [data-mark="free"] {
+  fill: var(--tower);
+}
+.td-week [data-mark="missed"] {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.td-week [data-mark="today"] {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+/* Forced colors leave a drawing its own colors. A missed day is a broken line here, so that it
+   differs from today's open sun by more than a color. */
+@media (forced-colors: active) {
+  .td-week-ground,
+  .td-week [data-mark="missed"],
+  .td-week [data-mark="today"] {
+    stroke: CanvasText;
+  }
+  .td-week [data-mark="missed"] {
+    stroke-dasharray: 2.5 2;
+  }
+  .td-week [data-mark="today"] {
+    fill: Canvas;
+    stroke-width: 2;
+  }
+  .td-week [data-mark="counted"],
+  .td-week [data-mark="free"] {
+    fill: CanvasText;
+  }
+}

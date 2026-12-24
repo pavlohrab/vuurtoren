@@ -94,6 +94,7 @@ interface SimAnki {
   deck?: string;
   prioritized: boolean;
   markedKnown: boolean;
+  knownByYou?: boolean;
 }
 
 const FREQ_DECK = "A Frequency Dictionary of Dutch";
@@ -455,7 +456,7 @@ export function createMockServices(
     demoLibrary?: boolean;
     /** Start in native mode (Vuurtoren holds the cards); connected to Anki by default. */
     native?: boolean;
-    /** Which day Today shows; a development build reads `?day=` when none is given. */
+    /** Which day Today shows; a build with the element gallery reads `?day=` when none is given. */
     day?: MockDay;
   } = {},
 ): AppServices {
@@ -463,6 +464,13 @@ export function createMockServices(
   const wait = () => (latency > 0 ? delay(latency) : Promise.resolve());
 
   const lexicon = new Map<string, LexEntry>();
+  /** What a word was before "I know it", for its Undo. */
+  const undos = new Map<number, { key: string; before: LexEntry }>();
+  const rememberUndo = (key: string, before: LexEntry) => {
+    const noteId = undos.size + 1;
+    undos.set(noteId, { key, before });
+    return { noteId };
+  };
   // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
   const suggestions = new Map<string, SuggestedWord>(
     [
@@ -772,6 +780,7 @@ export function createMockServices(
         markedKnown: e.anki.markedKnown,
         overridden: e.overridden,
         ...(options.native ? { native: true } : {}),
+        ...(e.anki.knownByYou ? { knownByYou: true } : {}),
         // Demo: a short history for words being studied.
         ...(options.native && (e.anki.status === "learning" || e.anki.status === "review")
           ? {
@@ -858,6 +867,15 @@ export function createMockServices(
       title,
       level: "A2",
       minutes: 1,
+      ...coverArtworkFor(
+        {
+          id: newsTextId("nl", date, slug),
+          title,
+          sourceKind: "paste",
+          sourceRef: newsRef(date, slug),
+        },
+        [...stories, ...news].find((n) => n.title === title)!.content,
+      ),
       opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, slug)),
       ...rest,
     });
@@ -913,19 +931,26 @@ export function createMockServices(
     );
   };
 
-  const day = options.day ?? (import.meta.env.DEV ? dayFromAddress() : "normal");
+  const day =
+    options.day ??
+    (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
   const services: AppServices = {
     ...profile.services,
     ...native,
     ...practice,
     ...createMockToday(wait, {
       profile: profile.current,
-      lesson: () => practice.startPractice({}),
+      // From a practice store of its own: what was answered today leaves the next lesson whole.
+      lesson: () => createMockPractice(wait).startPractice({}),
       answer: practice.answerExercise,
       shelf: demoShelf,
+      daysInARow: () => settings.daysInARow,
       day,
     }),
-    ...createMockRoute(wait, { wordsGoal: () => services.wordsGoal(), first: day === "first" }),
+    ...createMockRoute(wait, {
+      wordsGoal: () => services.wordsGoal(),
+      first: day === "first" || day === "firstdone",
+    }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),
@@ -1272,14 +1297,16 @@ export function createMockServices(
       const e = lexicon.get(entry.key);
       if (!e) throw new Error("Unknown word");
       const added = e.anki.status === "absent";
+      const before = { ...e, decks: [...e.decks] };
       e.state = "known";
       e.pKnown = 0.95;
-      e.overridden = true;
+      // Your own cards get a schedule and no state by hand, as in the live service.
+      e.overridden = !options.native;
       e.ankiState = { state: "known", pKnown: 0.95 };
       e.anki = {
         ...e.anki,
         status: "review",
-        markedKnown: true,
+        ...(options.native ? { knownByYou: true } : { markedKnown: true }),
         detail: "In review · due in 28 days",
       };
       if (added) {
@@ -1287,7 +1314,21 @@ export function createMockServices(
         e.decks = [...new Set([...e.decks, deck])];
       }
       delete e.planLabel;
-      return added ? { addedToDeck: deck } : {};
+      return {
+        ...(added ? { addedToDeck: deck } : {}),
+        // Vuurtoren's own cards can take "I know it" back.
+        ...(options.native ? { undo: rememberUndo(entry.key, before) } : {}),
+      };
+    },
+
+    async undoKnown(undo) {
+      await wait();
+      if (!("noteId" in undo)) return;
+      const back = undos.get(undo.noteId);
+      const e = back && lexicon.get(back.key);
+      if (!e) return;
+      delete e.planLabel;
+      Object.assign(e, back.before);
     },
 
     // The demo has no answers and no starter ranks: a known word counts as Understand.
@@ -1316,7 +1357,7 @@ export function createMockServices(
       e.state = e.ankiState.state;
       e.pKnown = e.ankiState.pKnown;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async relearnWord(entry) {
@@ -1326,7 +1367,7 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async setWordState(key, state) {

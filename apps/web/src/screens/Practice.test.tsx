@@ -1,4 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
+import { rememberLessonEntry } from "./practiceReturn.js";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,11 +8,17 @@ import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
 import { play as playSound } from "../practice/feel.js";
-import { countLessonToday, readStartOptions } from "./Practice.js";
+import { readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
 import { AICheckError, AILockedError } from "../services/errors.js";
-import { storyToStart } from "../services/stories.js";
-import type { AppServices, AttemptInput, InspectorEntry } from "../services/types.js";
+import type {
+  AppServices,
+  AttemptInput,
+  CountWatch,
+  InspectorEntry,
+  LessonAsk,
+  PracticeOverview,
+} from "../services/types.js";
 
 vi.mock("../practice/feel.js", async (load) => {
   const real = await load<typeof import("../practice/feel.js")>();
@@ -20,7 +27,7 @@ vi.mock("../practice/feel.js", async (load) => {
 
 function setup(
   exercises: Exercise[] = MOCK_EXERCISES,
-  path = "/practice",
+  path = "/practice?start=1",
   {
     comesBack = false,
     another,
@@ -62,10 +69,45 @@ function setup(
 
 const START = /^Start/;
 
+/** The lesson's bar, which says where the lesson is: "2 of 5". */
+const bar = () => screen.getByRole("progressbar", { name: "This lesson" });
+const place = (text: string) =>
+  waitFor(() => expect(bar()).toHaveAttribute("aria-valuetext", text), { timeout: 4000 });
+const realNow = performance.now.bind(performance);
+let later = 0;
+/** The next question has come in, so it takes taps. */
+function arrived() {
+  later += 301;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+}
+
+/** This browser has no Dutch voice: a dictation is not in the lesson's number. */
+const PLAYABLE = MOCK_EXERCISES.filter((e) => e.kind !== "dictation").length;
+
+/** Presses a button on the panel after an answer, once it takes presses (400 ms). */
+async function onPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const button = await screen.findByRole("button", { name });
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+  await user.click(button);
+}
+
 async function begin(user: ReturnType<typeof userEvent.setup>) {
-  const start = await screen.findByRole("button", { name: START });
-  await waitFor(() => expect(start).toBeEnabled());
-  await user.click(start);
+  // The page has no Start of its own: a lesson of the options starts from its address (?start=1).
+  const there = await waitFor(
+    () =>
+      screen.queryByRole("region", { name: "Exercise" }) ??
+      screen.getByRole("button", { name: START }),
+  );
+  if (there.tagName !== "BUTTON") return;
+  await waitFor(() => expect(there).toBeEnabled());
+  await user.click(there);
+}
+/** Begins, and waits until the first question takes taps. */
+async function beginRested(user: ReturnType<typeof userEvent.setup>) {
+  await begin(user);
+  await screen.findByRole("region", { name: "Exercise" });
+  arrived();
 }
 const fed = (re: RegExp) => screen.findByText(re);
 
@@ -86,41 +128,47 @@ function stubSpeech(voices: { lang: string }[]) {
 
 afterEach(() => {
   localStorage.clear();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "speechSynthesis");
 });
+
+/** Leaves the lesson as its own grammar link does, and comes back with Back. */
+async function toGrammarAndBack(
+  history: ReturnType<typeof createMemoryHistory>,
+  there: () => unknown = () => {},
+) {
+  rememberLessonEntry(history.location.state);
+  act(() => history.push("/grammar"));
+  await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
+  await there();
+  act(() => history.back());
+}
 
 describe("Practice start view", () => {
   // Grammar is a chunk of its own. Its first load can take longer than one findBy waits.
   beforeAll(() => import("./grammar/Grammar.js"));
   it("shows the overview, keeps one skill selected and starts with the chosen options", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
-    const { services, user } = setup();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Listening" })).toBeEnabled());
-    expect(await screen.findByText(/^\d+ exercises?$/)).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Start" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Today’s exercises" })).toBeVisible();
+    const { services, user, history } = setup(MOCK_EXERCISES, "/practice");
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
     expect(document.body).not.toHaveTextContent(/review/i);
-    await user.click(screen.getByText("Practice options"));
-    const chips = [
-      "Recognize a word",
-      "Recall a word",
+    const sw = (name: string) => screen.getByRole("switch", { name });
+    const names = [
+      "Choose the meaning",
+      "Write the Dutch word",
       "Verb and word forms",
       "de or het",
       "Listening",
     ];
-    for (const c of chips)
-      expect(screen.getByRole("button", { name: c })).toHaveAttribute("aria-pressed", "true");
-    for (const c of chips.slice(1)) await user.click(screen.getByRole("button", { name: c }));
+    for (const n of names) expect(sw(n)).toBeChecked();
+    for (const n of names.slice(1)) await user.click(sw(n));
     // the last selected skill cannot be switched off
-    await user.click(screen.getByRole("button", { name: "Recognize a word" }));
-    expect(screen.getByRole("button", { name: "Recognize a word" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(screen.getByRole("button", { name: "de or het" }));
-    await user.click(screen.getByRole("button", { name: "5 words" }));
-    await begin(user);
+    await user.click(sw("Choose the meaning"));
+    expect(sw("Choose the meaning")).toBeChecked();
+    await user.click(sw("de or het"));
+    await user.click(screen.getByRole("radio", { name: "5 words" }));
+    act(() => history.push("/practice?start=1"));
     await waitFor(() =>
       expect(services.startPractice).toHaveBeenCalledWith({
         size: 5,
@@ -131,18 +179,62 @@ describe("Practice start view", () => {
     );
   });
 
-  it("promises no more exercises than a lesson holds", async () => {
+  const without = (o: PracticeOverview): Omit<PracticeOverview, "due"> => {
+    const rest: Partial<PracticeOverview> & Omit<PracticeOverview, "due"> = { ...o };
+    delete rest.due;
+    delete rest.dueBySkill;
+    return rest;
+  };
+  /** Services whose lesson takes as long to make as the test wants. */
+  async function slowCount(first: Partial<Awaited<ReturnType<AppServices["practiceOverview"]>>>) {
     stubSpeech([{ lang: "nl-NL" }]);
-    setup(MOCK_EXERCISES, "/practice", { due: 25 });
-    // The lesson is 10 words long (the default), so the main card says 10, not 25.
-    expect(await screen.findByText("10 exercises")).toBeInTheDocument();
+    const base = createMockServices({ latencyMs: 0 });
+    const known = { ...(await base.practiceOverview()), newAvailable: 3 };
+    let result = first;
+    let made = () => {};
+    const startPractice = vi.fn(async () => MOCK_EXERCISES.slice(0, 1));
+    const practiceOverview = vi.fn(async (_ask?: LessonAsk, watch?: CountWatch) => {
+      const rest = without(known);
+      const lesson = new Promise<void>((resolve) => (made = resolve));
+      watch?.onPart?.({ ...rest, waitingBySkill: { recognition: 25 }, counting: true });
+      await lesson;
+      const due = result.due ?? 0;
+      return { ...known, dueBySkill: { recognition: due }, ...result, due };
+    });
+    const services: AppServices = { ...base, startPractice, practiceOverview };
+    render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/practice?start=1"] })}
+      />,
+    );
+    return {
+      startPractice,
+      user: userEvent.setup(),
+      finishCount: (next = result) => {
+        result = next;
+        act(() => made());
+      },
+    };
+  }
+
+  it("ends a lesson by choice without Continue, with the way back at once", async () => {
+    const { user, finishCount } = await slowCount({ due: 10, more: true });
+    const e = MOCK_EXERCISES[0]!;
+    await screen.findByText(e.instruction);
+    arrived();
+    await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
+    await onPanel(user, "Finish");
+    expect(await screen.findByRole("button", { name: "Back to Practice" })).toBeEnabled();
+    finishCount();
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
   });
 
   it("?start=1 starts at once with the remembered options, then drops the flag", async () => {
     const { services, history } = setup(MOCK_EXERCISES, "/practice?start=1");
     await waitFor(() => expect(services.startPractice).toHaveBeenCalledTimes(1));
     expect(vi.mocked(services.startPractice).mock.calls[0]![0]).toMatchObject({
-      size: readStartOptions().size,
+      size: 10,
     });
     await waitFor(() => expect(history.location.search).not.toContain("start"));
   });
@@ -151,8 +243,8 @@ describe("Practice start view", () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false }));
     const { user } = setup();
     await begin(user);
-    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
-    expect(document.querySelector(".practice-count .k-count")).toHaveAttribute(
+    await place(`1 of ${PLAYABLE}`);
+    expect(document.querySelector(".k-lesson-counts .k-count")).toHaveAttribute(
       "data-motion",
       "off",
     );
@@ -162,66 +254,106 @@ describe("Practice start view", () => {
   it("a lesson left for a grammar page goes on where it was", async () => {
     const { user, history, services } = setup();
     await begin(user);
-    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
-    await history.push("/grammar");
-    await screen.findByRole("heading", { name: "Grammar", level: 1 }, { timeout: 4000 });
-    await history.push("/practice");
-    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
+    await place(`1 of ${PLAYABLE}`);
+    await toGrammarAndBack(history);
+    await place(`1 of ${PLAYABLE}`);
     expect(screen.queryByRole("button", { name: START })).toBeNull();
     expect(services.startPractice).toHaveBeenCalledTimes(1);
   });
 
   it("remembers the options for the next visit", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
-    const { user } = setup();
-    await user.click(await screen.findByText("Practice options"));
-    await user.click(screen.getByRole("button", { name: "15 words" }));
-    await user.click(screen.getByRole("button", { name: "Listening" }));
-    expect(readStartOptions()).toMatchObject({ size: 15 });
+    const { user } = setup(MOCK_EXERCISES, "/practice");
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
+    await user.click(screen.getByRole("switch", { name: "Listening" }));
     expect(readStartOptions().skills).not.toContain("listening");
   });
 
   it("fills gaps with AI sentences when a provider is set, without a line about it in the session", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
-    const { services, user } = setup();
-    const box = await screen.findByRole("checkbox", {
-      name: /Use AI for extra practice sentences/,
-    });
-    expect(box).toBeChecked();
-    await begin(user);
+    const { services, history } = setup(MOCK_EXERCISES, "/practice");
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const box = screen.getByRole("switch", { name: /Use AI for extra practice sentences/ });
+    await waitFor(() => expect(box).toBeChecked());
+    act(() => history.push("/practice?start=1"));
     await waitFor(() =>
       expect(services.startPractice).toHaveBeenCalledWith(
         expect.objectContaining({ aiSentences: true }),
       ),
     );
-    expect(await screen.findByText(`1 of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
+    await place(`1 of ${MOCK_EXERCISES.length}`);
     expect(screen.queryByText(/AI sentences? for/)).not.toBeInTheDocument();
   });
 
   it("starts without AI sentences when the option is off", async () => {
     stubSpeech([{ lang: "nl-NL" }]);
-    const { services, user } = setup();
-    await user.click(
-      await screen.findByRole("checkbox", { name: /Use AI for extra practice sentences/ }),
-    );
-    await begin(user);
+    const { services, user, history } = setup(MOCK_EXERCISES, "/practice");
+    await user.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const box = screen.getByRole("switch", { name: /Use AI for extra practice sentences/ });
+    await waitFor(() => expect(box).toBeChecked());
+    await user.click(box);
+    act(() => history.push("/practice?start=1"));
     await waitFor(() => expect(services.startPractice).toHaveBeenCalled());
     expect(vi.mocked(services.startPractice).mock.calls[0]![0]).not.toHaveProperty("aiSentences");
   });
 
+  it("waits for the voice check before a lesson, so the first number is not too high", async () => {
+    stubSpeech([{ lang: "en-US" }]);
+    const base = createMockServices({ latencyMs: 0 });
+    const heard = MOCK_EXERCISES.find((ex) => ex.kind === "dictation")!;
+    const read = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
+    const startPractice = vi.fn<AppServices["startPractice"]>(async () => [read, heard]);
+    const history = createMemoryHistory({ initialEntries: [`/practice?words=${read.key}`] });
+    render(<App services={{ ...base, startPractice }} history={history} />);
+    const seen: (string | null)[] = [];
+    const look = new MutationObserver(() => {
+      const at = document.querySelector('[aria-label="This lesson"]');
+      if (at) seen.push(at.getAttribute("aria-valuetext"));
+    });
+    look.observe(document.body, { subtree: true, childList: true, attributes: true });
+    // Pressed before the check is done, which takes a second here.
+    const start = await screen.findByRole("button", { name: "Start, 1 word" });
+    await userEvent.setup().click(start);
+    expect(start).toBeDisabled();
+    expect(start.querySelector(".k-spinner")).not.toBeNull();
+    await place("1 of 1");
+    look.disconnect();
+    expect(new Set(seen)).toEqual(new Set(["1 of 1"]));
+  });
+
   it("disables Listening without a Dutch voice and never asks for it", async () => {
     stubSpeech([{ lang: "en-US" }]);
-    const { services, user } = setup();
-    const chip = await screen.findByRole("button", { name: "Listening" });
+    const { services, history } = setup(MOCK_EXERCISES, "/practice");
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const chip = screen.getByRole("switch", { name: "Listening" });
     await waitFor(() => expect(chip).toHaveAttribute("aria-disabled", "true"));
-    expect(chip).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByRole("note")).toHaveTextContent(/Listening needs a Dutch voice/);
-    await begin(user);
+    expect(chip).not.toBeChecked();
+    expect(chip).toHaveAccessibleDescription(/Listening needs a Dutch voice/);
+    act(() => history.push("/practice?start=1"));
     await waitFor(() => expect(services.startPractice).toHaveBeenCalled());
     const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
     expect(call.skills).not.toContain("listening");
     expect(call.skills).toContain("recognition");
     expect(call.noVoice).toBe(true);
+  });
+
+  it("starts with Listening when the Dutch voice came after the app had looked", async () => {
+    const voices = [{ lang: "en-US" }];
+    const speak = stubSpeech(voices);
+    const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
+    const { services, history, user } = setup(list, "/practice");
+    await userEvent.click(await screen.findByRole("button", { name: /Practice options/ }));
+    const chip = screen.getByRole("switch", { name: "Listening" });
+    await waitFor(() => expect(chip).toHaveAttribute("aria-disabled", "true"));
+    act(() => history.push("/library"));
+    await waitFor(() => expect(chip).not.toBeInTheDocument());
+    voices.push({ lang: "nl-NL" });
+    act(() => history.push("/practice?start=1"));
+    await user.click(await screen.findByRole("button", { name: "Play the sentence" }));
+    expect(speak).toHaveBeenCalled();
+    const call = vi.mocked(services.startPractice).mock.calls[0]![0]!;
+    expect(call.skills).toContain("listening");
+    expect(call).not.toHaveProperty("noVoice");
   });
 
   it("says so when the language server is unreachable", async () => {
@@ -241,41 +373,18 @@ describe("Practice start view", () => {
   });
 
   it("says so when there is nothing to practise", async () => {
+    stubSpeech([{ lang: "nl-NL" }]);
     const { user } = setup([]);
-    await begin(user);
     expect(
       await screen.findByText(/The other due words have no exercise right now/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByRole("button", { name: START })).toBeInTheDocument();
+    expect(await screen.findByText("Tap the pairs")).toBeInTheDocument();
   });
 });
 
 describe("Practice session", () => {
-  it("after today's lesson, with nothing due: Done for today, new words optional under Also", async () => {
-    const base = createMockServices({ latencyMs: 0 });
-    countLessonToday();
-    const services: AppServices = {
-      ...base,
-      practiceOverview: async () => ({
-        ...(await base.practiceOverview()),
-        due: 0,
-        dueBySkill: {},
-        newAvailable: 19,
-        tomorrow: 21,
-      }),
-    };
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
-    // Said once, on the card: the note above does not repeat it.
-    expect(screen.getAllByText(/21 exercises tomorrow/)).toHaveLength(1);
-    expect(screen.getByText("21 exercises tomorrow.")).toBeVisible();
-    expect(screen.getByText(/19 words you haven’t practiced yet · optional/)).toBeVisible();
-  });
-
-  it("refreshes Today after a review and continues with the remaining review", async () => {
+  it("ends a review with the way back and a link to Today, not Continue", async () => {
     const base = createMockServices({ latencyMs: 0 });
     let due = 2;
     const e = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
@@ -296,25 +405,42 @@ describe("Practice session", () => {
       },
     };
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/practice?start=1"] })}
+      />,
     );
     const user = userEvent.setup();
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Finish" }));
-    expect(await screen.findByText(/3 exercises tomorrow/)).toBeVisible();
-    expect(screen.queryByText(/exercises? ready/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Continue/ })).toHaveClass("k-btn--primary");
-    expect(screen.getByRole("button", { name: /^Back to Practice/ })).not.toHaveClass(
+    await onPanel(user, "Finish");
+    expect(await screen.findByRole("button", { name: "Back to Practice" })).toHaveClass(
       "k-btn--primary",
     );
-    await user.click(
-      await screen.findByRole("button", { name: "Continue · 1 exercise left today" }),
-    );
-    expect(startPractice).toHaveBeenCalledTimes(2);
-    expect(startPractice.mock.lastCall).toEqual([
-      expect.objectContaining({ dueOnly: true, noVoice: true }),
-    ]);
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
+  });
+  it("a lesson left for a grammar page goes on without a Dutch voice, as it was counted", async () => {
+    const base = createMockServices({ latencyMs: 0 });
+    const e = MOCK_EXERCISES.find((ex) => ex.kind === "meaning-choice")!;
+    const startPractice = vi.fn<AppServices["startPractice"]>(async () => [e]);
+    const practiceOverview = vi.fn<AppServices["practiceOverview"]>(async () => ({
+      ...(await base.practiceOverview()),
+      due: 1,
+      dueBySkill: { recognition: 1 },
+    }));
+    const history = createMemoryHistory({ initialEntries: ["/practice?start=1"] });
+    render(<App services={{ ...base, startPractice, practiceOverview }} history={history} />);
+    const user = userEvent.setup();
+    await begin(user);
+    await place("1 of 1");
+    await toGrammarAndBack(history);
+    await place("1 of 1");
+    arrived();
+    await user.keyboard(String(e.choices!.indexOf(e.answer) + 1));
+    await onPanel(user, "Finish");
+    await screen.findByRole("heading", { level: 1, name: "Lesson done" });
+    expect(startPractice).toHaveBeenCalledTimes(1);
+    expect(practiceOverview.mock.lastCall![0]!.noVoice).toBe(true);
   });
   it("goes through every kind of exercise to the summary", async () => {
     localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: true }));
@@ -323,8 +449,9 @@ describe("Practice session", () => {
     await begin(user);
 
     for (const [i, e] of MOCK_EXERCISES.entries()) {
-      expect(await screen.findByText(`${i + 1} of ${MOCK_EXERCISES.length}`)).toBeInTheDocument();
-      expect(screen.getByText(e.instruction)).toBeInTheDocument();
+      await place(`${i + 1} of ${MOCK_EXERCISES.length}`);
+      arrived();
+      expect(screen.getByRole("heading", { name: e.instruction })).toBeInTheDocument();
       if (e.pieces) {
         // the pieces carry no final full stop in the mock ("rood"), the answer does
         for (const w of e.answer.replace(/\.$/, "").split(" ")) {
@@ -336,11 +463,13 @@ describe("Practice session", () => {
         await user.click(
           within(screen.getByRole("group", { name: "Answers" })).getByRole("button", {
             // The number key, then the word: its speaker is named "Play {word}".
-            name: new RegExp(`^\\d\\s*${e.answer.replace(".", "\\.")}$`),
+            name: new RegExp(
+              `^\\d\\s*${(e.answer === "canal" ? "the canal" : e.answer).replace(".", "\\.")}$`,
+            ),
           }),
         );
       } else {
-        await user.type(screen.getByLabelText("Your answer"), `${e.answer}{Enter}`);
+        await user.type(screen.getByRole("textbox"), `${e.answer}{Enter}`);
       }
       expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
       await user.keyboard("{Enter}");
@@ -354,121 +483,53 @@ describe("Practice session", () => {
     expect(document.querySelector(".done-ring")).toBeInTheDocument();
     expect(document.querySelectorAll(".done-ring i")).toHaveLength(0);
     expect(screen.queryByText(/Practice again/)).not.toBeInTheDocument();
+    // The end takes no press that came with the last Continue.
+    await new Promise((r) => setTimeout(r, 450));
     await user.click(screen.getByRole("button", { name: "Back to Practice" }));
-    // Everything was just practised: nothing is due or new, so there is no Start button.
-    expect(await screen.findByRole("heading", { name: "All caught up" })).toBeInTheDocument();
+    // Back on the page, which has no lesson of its own to start.
+    expect(await screen.findByText("Tap the pairs")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Find something to read" })).toBeInTheDocument();
   });
 
-  const emptyServices = (stories: boolean) => {
+  it("a lesson that can't be made gives the error and another try, and no empty lesson", async () => {
+    stubSpeech([{ lang: "nl-NL" }]);
     const base = createMockServices({ latencyMs: 0 });
+    let fails = true;
     const services: AppServices = {
       ...base,
-      storyShelf: async () => (stories ? base.storyShelf() : []),
-      practiceOverview: async () => ({
-        due: 0,
-        newAvailable: 0,
-        learned: 0,
-        bySkill: { recognition: 0, recall: 0, form: 0, gender: 0, listening: 0 },
-        lastSession: null,
+      // Without the day's list the number is not known: the count ends with an error.
+      practiceOverview: async (_ask, watch) => {
+        const o = await base.practiceOverview();
+        if (!fails) return o;
+        const part = { ...o, counting: true, waitingBySkill: { recognition: 5 } };
+        for (const k of ["due", "dueBySkill", "tomorrow"] as const)
+          delete (part as Partial<PracticeOverview>)[k];
+        watch?.onPart?.(part);
+        throw new Error("The day's list could not be made.");
+      },
+      startPractice: vi.fn(async () => {
+        if (fails) throw new Error("The day's list could not be made.");
+        return MOCK_EXERCISES;
       }),
     };
-    return { base, services };
-  };
-
-  it("an empty Practice points to the next story to read", async () => {
-    const { base, services } = emptyServices(true);
-    const story = storyToStart(await base.storyShelf())!;
+    delete services.lessonSources;
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/practice?start=1"] })}
+      />,
     );
-    expect(
-      await screen.findByRole("heading", { name: "Nothing to practice yet" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Exercises start with the words you study while you read."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: START })).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: `Read ${story.title}` })).toBeInTheDocument();
-  });
-
-  it.each([
-    [3, "All caught up", "You’re done with today’s exercises."],
-    [0, "Nothing to practice yet", "Exercises start with the words you study while you read."],
-  ])("with %i words on cards and no practice yet says %s", async (cardWords, title, text) => {
-    const { services } = emptyServices(false);
-    const overview = services.practiceOverview;
-    services.practiceOverview = async () => ({ ...(await overview()), cardWords });
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    const user = userEvent.setup();
+    expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    fails = false;
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() =>
+      expect(screen.queryByText("The lesson could not be prepared.")).not.toBeInTheDocument(),
     );
-    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
-    expect(screen.getByText(text)).toBeInTheDocument();
-  });
-
-  it("an empty Practice starts at the level the check found", async () => {
-    const { base, services } = emptyServices(true);
-    const shelf = await base.storyShelf();
-    const a2 = storyToStart(shelf, "A2")!;
-    expect(a2.level).toBe("A2");
-    expect(storyToStart(shelf)!.slug).not.toBe(a2.slug);
-    localStorage.setItem("vuurtoren.startLevel", "A2");
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
+    expect(services.startPractice).toHaveBeenLastCalledWith(
+      expect.objectContaining({ dueOnly: true }),
     );
-    expect(await screen.findByRole("button", { name: `Read ${a2.title}` })).toBeInTheDocument();
-  });
-
-  it("an empty Practice shows no button until the shelf has loaded", async () => {
-    const { base, services } = emptyServices(true);
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    services.storyShelf = async () => {
-      await gate;
-      return base.storyShelf();
-    };
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    await screen.findByRole("heading", { name: "Nothing to practice yet" });
-    expect(screen.queryByRole("link", { name: "Find something to read" })).toBeNull();
-    release();
-    expect(await screen.findByRole("button", { name: /^Read / })).toBeInTheDocument();
-  });
-
-  it("an empty Practice without a story to read offers Find something to read", async () => {
-    const { services } = emptyServices(false);
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    expect(
-      await screen.findByRole("heading", { name: "Nothing to practice yet" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Find something to read" })).toBeInTheDocument();
-  });
-
-  it("the lesson from the last text has no Optional practice label", async () => {
-    const base = createMockServices({ latencyMs: 0 });
-    const services: AppServices = {
-      ...base,
-      practiceOverview: async () => ({
-        ...(await base.practiceOverview()),
-        due: 0,
-        dueBySkill: {},
-      }),
-      lessonSources: async () => ({
-        page: { textId: "t-utrecht", title: "De koe op de toren", keys: ["toren"] },
-        mistakes: [],
-        weak: null,
-        tomorrow: [],
-      }),
-    };
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    expect(await screen.findByText("1 word you tapped")).toBeInTheDocument();
-    expect(screen.queryByText("Optional practice")).not.toBeInTheDocument();
+    expect(services.startPractice).toHaveBeenCalledTimes(2);
   });
 
   it("a lesson from a text ends with its book, what to practise again and Back to the text", async () => {
@@ -490,13 +551,31 @@ describe("Practice session", () => {
     expect(screen.queryByRole("navigation", { name: "Next steps" })).not.toBeInTheDocument();
   });
 
+  it.each(["/practice?start=1", "/practice?start=1&from=today"])(
+    "Practice in the menu leads from the end of a lesson (%s) to the page Practice",
+    async (path) => {
+      const ex = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+      const { user } = setup([ex], path);
+      await beginRested(user);
+      await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
+      await onPanel(user, "Finish");
+      await screen.findByRole("heading", { name: "Lesson done" });
+      const menu = screen.getByRole("navigation", { name: "Main" });
+      await user.click(within(menu).getByRole("link", { name: "Practice" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
+    },
+  );
+
   it("offers another example after a sentence exercise, and marks a missed word's second go", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const ex = list[0]!;
-    const { user } = setup(list, "/practice", { comesBack: true });
+    const { user } = setup(list, "/practice?start=1", { comesBack: true });
     await begin(user);
     await user.keyboard(String(ex.choices!.findIndex((c) => c !== ex.answer) + 1));
-    expect(await screen.findByText(/It comes back at the end/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("This word comes back at the end of the lesson."),
+    ).toBeInTheDocument();
     // Continue: the missed word's second go comes next, marked.
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/Missed earlier/)).toBeInTheDocument();
@@ -511,10 +590,10 @@ describe("Practice session", () => {
       id: `${ex.id}-more`,
       prompt: { ...ex.prompt, text: "Een andere zin met ____." },
     };
-    const { user } = setup(list, "/practice", { another: async () => more });
-    await begin(user);
+    const { user } = setup(list, "/practice?start=1", { another: async () => more });
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     // The last question: the extra one comes, the lesson doesn't end.
     expect(await screen.findByText(/Een andere zin met/)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
@@ -524,10 +603,10 @@ describe("Practice session", () => {
   it("Another example stays on the answer when the word has no other sentence", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const ex = list[0]!;
-    const { user } = setup(list, "/practice", { another: async () => null });
-    await begin(user);
+    const { user } = setup(list, "/practice?start=1", { another: async () => null });
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("No other example for this word yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
   });
@@ -549,28 +628,13 @@ describe("Practice session", () => {
     }
   });
 
-  it("a lesson ended early says what was left, not Every word right", async () => {
-    const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 2);
-    const { user } = setup(list);
-    await begin(user);
-    await user.keyboard(String(list[0]!.choices!.indexOf(list[0]!.answer) + 1));
-    await user.keyboard("{Enter}");
-    await screen.findByText(list[1]!.prompt.text);
-    await user.keyboard("{Escape}");
-    await user.keyboard("{Enter}");
-    expect(await screen.findByText("1 exercise left in this lesson")).toBeInTheDocument();
-    expect(screen.getByText("No mistakes")).toBeInTheDocument();
-    expect(screen.queryByText("Every word right")).toBeNull();
-  });
-
   it("uses 1-4 for choices, shows the right answer after a miss and lists words to look at again", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);
     await begin(user);
     const wrong = list[0]!.choices!.findIndex((c) => c !== list[0]!.answer) + 1;
     await user.keyboard(String(wrong));
-    expect(await fed(/^Not quite$/)).toBeInTheDocument();
-    expect(screen.getByText(/Answer:/)).toHaveTextContent("canal");
+    expect(await fed(/^Not quite\. The answer is the canal\.$/)).toBeInTheDocument();
     expect(answers[0]!.answer).toBe(list[0]!.choices![wrong - 1]);
     // choices are locked now
     await user.keyboard("1");
@@ -579,9 +643,12 @@ describe("Practice session", () => {
     expect(await screen.findByText("0 of 1 correct.")).toBeInTheDocument();
     expect(screen.getByText("Practice again")).toBeInTheDocument();
     // A word to look at again opens the inspector here, not another page.
+    // The end takes no press that came with the last Continue.
+    await new Promise((r) => setTimeout(r, 450));
     await user.click(screen.getByRole("button", { name: "gracht" }));
     const panel = await screen.findByRole("complementary", { name: "Inspector" });
     await waitFor(() => expect(panel).toHaveTextContent(/gracht/));
+    expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
     // Every next step leads somewhere: Words filtered to the misses, Talk seeded, a next text.
     const next = screen.getByRole("navigation", { name: "Next steps" });
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveAttribute(
@@ -589,7 +656,7 @@ describe("Practice session", () => {
       "/words/all?source=practice-again",
     );
     expect(within(next).getByRole("link", { name: /See these words in Words/ })).toHaveTextContent(
-      /^See these words in Words\d+ to look at again$/,
+      /^See these words in Words ?\d+ to look at again$/,
     );
     expect(within(next).getByRole("link", { name: /Talk about these words/ })).toHaveAttribute(
       "href",
@@ -643,7 +710,7 @@ describe("Practice session", () => {
     const scramble = MOCK_EXERCISES.find((e) => e.kind === "scramble")!;
     const { user } = setup([typed, scramble]);
     await begin(user);
-    const input = await screen.findByLabelText("Your answer");
+    const input = await screen.findByLabelText("The missing word");
     await user.type(input, "?");
     expect(input).toHaveValue("");
     expect(screen.getByText("b…")).toBeInTheDocument();
@@ -652,6 +719,7 @@ describe("Practice session", () => {
     await user.keyboard("{Enter}");
 
     const words = await screen.findByRole("group", { name: "Words" });
+    arrived();
     await user.click(within(words).getByRole("button", { name: "rood" }));
     await user.click(within(words).getByRole("button", { name: "is" }));
     await user.keyboard("{Backspace}");
@@ -671,7 +739,7 @@ describe("Practice session", () => {
       kind: "meet",
       skill: "recognition",
       key: "gracht",
-      instruction: "New word",
+      instruction: "A new word",
       prompt: { text: "de gracht", hint: "canal", sentence: "Ze fietst langs de gracht." },
       answer: "de gracht",
     } as Exercise;
@@ -690,10 +758,11 @@ describe("Practice session", () => {
       answer: "",
     } as Exercise;
     const { answers, user } = setup([meet, pairs, gender]);
-    await begin(user);
+    await beginRested(user);
     expect(await screen.findByText("canal")).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Got it/ }));
     const dutch = await screen.findByRole("group", { name: "Dutch" });
+    arrived();
     const meanings = screen.getByRole("group", { name: "Meanings" });
     for (const [nl, en] of [
       ["de brug", "bridge"],
@@ -731,7 +800,7 @@ describe("Practice session", () => {
         "Speaking needs the server that prepares texts. You can skip this one.",
       ),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start talking" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Hold to speak" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -760,8 +829,8 @@ describe("Practice session", () => {
       } as Exercise;
       const gender = MOCK_EXERCISES.find((e) => e.kind === "gender")!;
       const { answers, user } = setup([say, gender]);
-      await begin(user);
-      await user.click(await screen.findByRole("button", { name: "Start talking" }));
+      await beginRested(user);
+      await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
       expect(
         await screen.findByText(/Settings → Apps → Vuurtoren → Permissions → Microphone/),
       ).toBeVisible();
@@ -773,6 +842,26 @@ describe("Practice session", () => {
       delete window.VuurtorenListen;
       delete window.__vuurtorenListenDone;
     }
+  });
+
+  it("Skip under the mic leaves out that sentence only", async () => {
+    const say = (id: string, sentence: string) =>
+      ({
+        id,
+        kind: "say",
+        skill: "recall",
+        key: id,
+        instruction: "Say this sentence",
+        prompt: { text: sentence, sentence },
+        answer: sentence,
+      }) as Exercise;
+    const { user } = setup([say("say-1", "De deur is open."), say("say-2", "Het huis is oud.")]);
+    await beginRested(user);
+    await user.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("button", { name: "Play the sentence" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Exercise" })).toHaveTextContent("huis"),
+    );
   });
 
   it('"I said it right" marks its answer as a correction, and the exercise counts as right', async () => {
@@ -801,13 +890,13 @@ describe("Practice session", () => {
       render(
         <App
           services={services}
-          history={createMemoryHistory({ initialEntries: ["/practice"] })}
+          history={createMemoryHistory({ initialEntries: ["/practice?start=1"] })}
         />,
       );
       const user = userEvent.setup();
-      await begin(user);
-      await user.click(await screen.findByRole("button", { name: "Start talking" }));
-      await user.click(await screen.findByRole("button", { name: "I said it right" }));
+      await beginRested(user);
+      await user.click(await screen.findByRole("button", { name: "Hold to speak" }));
+      await onPanel(user, "I said it right");
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "I said it right" })).not.toBeInTheDocument(),
       );
@@ -824,122 +913,26 @@ describe("Practice session", () => {
     }
   });
 
-  it("asks before ending with Escape once something was answered", async () => {
-    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
-    const { user } = setup(list);
-    await begin(user);
-    await user.keyboard("{Escape}"); // nothing answered yet: ends straight away
-    expect(await screen.findByText("No exercises were answered.")).toBeInTheDocument();
-  });
-
-  it("confirms Escape after an answer, then ends with the answer in the summary", async () => {
-    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
-    const { user } = setup(list);
-    await begin(user);
-    await user.keyboard("d");
-    expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
-    expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
-    await user.keyboard("{Escape}"); // dismisses the question
-    expect(screen.queryByRole("group", { name: "End the session?" })).not.toBeInTheDocument();
-    await user.keyboard("{Escape}");
-    await user.click(
-      within(screen.getByRole("group", { name: "End the session?" })).getByRole("button", {
-        name: "End session",
-      }),
-    );
-    expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-  });
-
-  it("keeps asking while the answer saves after End session is clicked", async () => {
-    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
-    const base = createMockServices({ latencyMs: 0 });
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const services: AppServices = {
-      ...base,
-      startPractice: async () => list,
-      answerExercise: async (e, a) => {
-        await gate;
-        return base.answerExercise(e, a);
-      },
-    };
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    const user = userEvent.setup();
-    await begin(user);
-    await user.keyboard("d");
-    await user.keyboard("{Escape}");
-    await user.click(
-      within(screen.getByRole("group", { name: "End the session?" })).getByRole("button", {
-        name: "End session",
-      }),
-    );
-    // A slow (AI-checked) answer: the question stays until the summary.
-    expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
-    release();
-    expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-  });
-
-  it("waits for an answer that is still being saved before ending", async () => {
-    const list = MOCK_EXERCISES.filter((e) => e.kind === "gender");
-    const base = createMockServices({ latencyMs: 0 });
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const services: AppServices = {
-      ...base,
-      startPractice: async () => list,
-      answerExercise: async (e, a) => {
-        await gate;
-        return base.answerExercise(e, a);
-      },
-    };
-    render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/practice"] })} />,
-    );
-    const user = userEvent.setup();
-    await begin(user);
-    await user.keyboard("d");
-    await user.keyboard("{Escape}");
-    await user.click(
-      within(screen.getByRole("group", { name: "End the session?" })).getByRole("button", {
-        name: "End session",
-      }),
-    );
-    expect(screen.queryByText("Lesson done")).not.toBeInTheDocument();
-    release();
-    expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-    // The answer that was saving counts as done, not as left.
-    const left = list.length - 1;
-    if (left > 0)
-      expect(
-        screen.getByText(`${left} exercise${left === 1 ? "" : "s"} left in this lesson`),
-      ).toBeInTheDocument();
-    else expect(screen.queryByText(/left in this lesson/)).toBeNull();
-  });
-
   it("Another example says it's looking, and a late one after Continue is dropped", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "cloze-choice").slice(0, 1);
     const twice = [list[0]!, { ...list[0]!, id: `${list[0]!.id}-b` }];
     const ex = twice[0]!;
     let found!: (e: Exercise | null) => void;
-    const { user } = setup(twice, "/practice", {
+    const { user } = setup(twice, "/practice?start=1", {
       another: () => new Promise((r) => (found = r)),
     });
-    await begin(user);
+    await beginRested(user);
     await user.keyboard(String(ex.choices!.indexOf(ex.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Another example" }));
+    await onPanel(user, "Another example");
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
     // The slide on fake timers: no real timer races a timeout.
     vi.useFakeTimers();
     try {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
       act(() => void vi.advanceTimersByTime(119));
-      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
       act(() => void vi.advanceTimersByTime(2));
-      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuetext", "2 of 2");
     } finally {
       vi.useRealTimers();
     }
@@ -950,7 +943,7 @@ describe("Practice session", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(screen.queryByText(/Te laat/)).toBeNull();
-    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "2 of 2");
   });
 
   it("Continue moves on after 120 ms, once, however fast it's tapped", async () => {
@@ -958,7 +951,7 @@ describe("Practice session", () => {
     const list = [one, { ...one, id: `${one.id}-b` }];
     const { user } = setup(list);
     await begin(user);
-    await screen.findByText("1 of 2");
+    await place("1 of 2");
     await user.keyboard(String(one.choices!.indexOf(one.answer) + 1));
     const next = await screen.findByRole("button", { name: "Continue" });
     vi.useFakeTimers();
@@ -967,9 +960,9 @@ describe("Practice session", () => {
       act(() => void vi.advanceTimersByTime(50));
       fireEvent.click(next);
       act(() => void vi.advanceTimersByTime(69));
-      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
       act(() => void vi.advanceTimersByTime(2));
-      expect(screen.getByText("2 of 2")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuetext", "2 of 2");
     } finally {
       vi.useRealTimers();
     }
@@ -981,7 +974,7 @@ describe("Practice session", () => {
     const list = [one, { ...one, id: `${one.id}-b` }, { ...one, id: `${one.id}-c` }];
     const { user } = setup(list);
     await begin(user);
-    await screen.findByText("1 of 3");
+    await place("1 of 3");
     await user.keyboard(String(one.choices!.indexOf(one.answer) + 1));
     const next = await screen.findByRole("button", { name: "Continue" });
     // Both clicks in one act: the second runs before React renders the first move.
@@ -989,14 +982,14 @@ describe("Practice session", () => {
       next.click();
       next.click();
     });
-    expect(screen.getByText("2 of 3")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "2 of 3");
   });
 
   it("ignores shortcuts while a dialog is open or another input has focus", async () => {
     const list = MOCK_EXERCISES.filter((e) => e.kind === "meaning-choice").slice(0, 1);
     const { answers, user } = setup(list);
     await begin(user);
-    await screen.findByText("1 of 1");
+    await place("1 of 1");
     // a palette-like dialog with its own search input
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
@@ -1024,7 +1017,7 @@ describe("Practice session", () => {
     const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
     const { user } = setup([typed]);
     await begin(user);
-    const input = await screen.findByLabelText("Your answer");
+    const input = await screen.findByLabelText("The missing word");
     await user.type(input, "???");
     expect(screen.getByText("bru…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the answer" })).toBeInTheDocument();
@@ -1036,8 +1029,8 @@ describe("Practice session", () => {
     const speak = stubSpeech([{ lang: "en-US" }, { lang: "nl-BE" }]);
     const list = MOCK_EXERCISES.filter((e) => e.kind === "dictation");
     const { user } = setup(list);
-    await begin(user);
-    await user.click(await screen.findByRole("button", { name: "Play audio" }));
+    await beginRested(user);
+    await user.click(await screen.findByRole("button", { name: "Play the sentence" }));
     expect(speak).toHaveBeenCalled();
     expect(speak.mock.calls[0]![0]).toMatchObject({ text: "het huis" });
   });
@@ -1048,8 +1041,8 @@ describe("Practice session", () => {
 
     it("goes on after an answer picked with the mouse (focus is left on that answer)", async () => {
       const { user } = setup(choices);
-      await begin(user);
-      await screen.findByText("1 of 2");
+      await beginRested(user);
+      await place("1 of 2");
       const answers = screen.getByRole("group", { name: "Answers" });
       const picked = within(answers).getByRole("button", { name: /canal$/ });
       await user.click(picked);
@@ -1057,21 +1050,20 @@ describe("Practice session", () => {
       // Firefox and WebKit keep focus on the answer after it is disabled: the key goes there.
       expect(picked).toBeDisabled();
       fireEvent.keyDown(picked, { key: "Enter" });
-      expect(await screen.findByText("2 of 2")).toBeInTheDocument();
+      await place("2 of 2");
     });
 
-    it("the bar says the same number as the count beside it, before and after the answer", async () => {
+    it("the bar says the same number before and after the answer", async () => {
       const { user } = setup(choices);
       await begin(user);
-      await screen.findByText("1 of 2");
-      const bar = screen.getByRole("progressbar", { name: "Session progress" });
-      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      await place("1 of 2");
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
       await user.keyboard("1");
       expect(await fed(RIGHT)).toBeInTheDocument();
-      expect(bar).toHaveAttribute("aria-valuetext", "1 of 2");
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
       await user.keyboard("{Enter}");
-      await screen.findByText("2 of 2");
-      expect(bar).toHaveAttribute("aria-valuetext", "2 of 2");
+      await place("2 of 2");
+      expect(bar()).toHaveAttribute("aria-valuetext", "2 of 2");
     });
 
     // "Goes on after the speaker in the band was clicked" is in ExerciseCard.test.tsx, where the
@@ -1079,10 +1071,11 @@ describe("Practice session", () => {
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
-      const { user } = setup(choices);
+      // Without the correcting line, which stands in the place of the word and its speaker.
+      const { user } = setup(choices.map((e) => ({ ...e, pairOf: {} })));
       await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
+      await user.keyboard("2");
+      expect(await fed(/^Not quite\./)).toBeInTheDocument();
       await user.keyboard("{Tab}");
       // The speaker in the band; the prompt's speaker has the same name.
       const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
@@ -1090,16 +1083,16 @@ describe("Practice session", () => {
       speak.mockClear();
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());
-      expect(screen.getByText("1 of 2")).toBeInTheDocument();
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
     });
 
     it("checks a typed answer after Hint was clicked", async () => {
       const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!; // answer "brug"
       const { answers, user } = setup([typed]);
-      await begin(user);
-      await screen.findByLabelText("Your answer");
-      await user.click(screen.getByRole("button", { name: "Reveal a letter" }));
-      expect(screen.getByLabelText("Your answer")).toHaveFocus();
+      await beginRested(user);
+      await screen.findByLabelText("The missing word");
+      await user.click(screen.getByRole("button", { name: "Show a hint" }));
+      expect(screen.getByLabelText("The missing word")).toHaveFocus();
       await user.keyboard("brug{Enter}");
       await waitFor(() => expect(answers).toEqual([{ id: typed.id, answer: "brug" }]));
     });
@@ -1110,7 +1103,7 @@ describe("Practice session", () => {
         kind: "meet",
         skill: "recognition",
         key: "gracht",
-        instruction: "New word",
+        instruction: "A new word",
         prompt: { text: "de gracht", hint: "canal" },
         answer: "de gracht",
       } as Exercise;
@@ -1128,36 +1121,25 @@ describe("Practice session", () => {
         answer: "",
       } as Exercise;
       const { user } = setup([meet, pairs, choices[0]!]);
-      await begin(user);
+      await beginRested(user);
       await user.click(await screen.findByRole("button", { name: "Play de gracht" }));
       await user.keyboard("{Enter}");
       const dutch = await screen.findByRole("group", { name: "Dutch" });
+      arrived();
       const meanings = screen.getByRole("group", { name: "Meanings" });
       // Not before every pair is matched.
       await user.keyboard("{Enter}");
-      expect(screen.getByText("2 of 3")).toBeInTheDocument();
+      expect(dutch).toBeInTheDocument();
       await user.click(within(dutch).getByRole("button", { name: "de brug" }));
       await user.click(within(meanings).getByRole("button", { name: "bridge" }));
       await user.click(within(dutch).getByRole("button", { name: "de sleutel" }));
       await user.click(within(meanings).getByRole("button", { name: "key" }));
       await user.keyboard("{Enter}");
-      expect(await screen.findByText("3 of 3")).toBeInTheDocument();
+      expect(await screen.findByRole("group", { name: "Answers" })).toBeInTheDocument();
     });
 
     // "Moves on once when pressed twice" is a practiceSession test; on screen, "Continue moves
     // on after 120 ms, once" presses twice in the slide with fake timers.
-
-    it("ends the lesson when it asks whether to end, and does nothing to the exercise", async () => {
-      const { answers, user } = setup(choices);
-      await begin(user);
-      await user.keyboard("1");
-      expect(await fed(RIGHT)).toBeInTheDocument();
-      await user.keyboard("{Escape}");
-      expect(screen.getByRole("group", { name: "End the session?" })).toBeInTheDocument();
-      await user.keyboard("{Enter}");
-      expect(await screen.findByText("1 of 1 correct.")).toBeInTheDocument();
-      expect(answers).toHaveLength(1);
-    });
   });
 
   it("skips dictation without a Dutch voice and says so", async () => {
@@ -1168,7 +1150,7 @@ describe("Practice session", () => {
     const { answers, user } = setup(list);
     await begin(user);
     // the dictation is skipped asynchronously: wait for the gender exercise before typing
-    await screen.findByText("de or het?");
+    await screen.findByRole("heading", { name: "de or het?" });
     await user.keyboard("d");
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
     await user.keyboard("{Enter}");
@@ -1184,7 +1166,7 @@ describe("I know it on a new word", () => {
       kind,
       skill: "recognition",
       key,
-      instruction: kind === "meet" ? "New word" : "Choose the word",
+      instruction: kind === "meet" ? "A new word" : "Choose the word",
       prompt: { text: key, hint: `${key}-en` },
       ...(kind === "meet" ? {} : { choices: [key, "boom"] }),
       answer: key,
@@ -1213,7 +1195,7 @@ describe("I know it on a new word", () => {
     };
     const history = createMemoryHistory({ initialEntries: ["/practice?words=kat"] });
     const view = render(<App services={services} history={history} />);
-    await begin(userEvent.setup());
+    await beginRested(userEvent.setup());
     await screen.findByRole("button", { name: /Got it/ });
     return { services, history, ...view };
   }
@@ -1246,7 +1228,7 @@ describe("I know it on a new word", () => {
     expect(absent(/Got it/)).toBeNull();
     expect(button("Undo")).toBeEnabled();
     expect(button(/Continue/)).toHaveFocus();
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     expect(screen.queryByText("Marked as known")).toBeNull();
     expect(services.markKnown).toHaveBeenCalledTimes(1);
   });
@@ -1258,7 +1240,7 @@ describe("I know it on a new word", () => {
     expect(await known()).toHaveFocus();
     expect(button(/Got it/)).toBeEnabled();
     expect(line()).toBeUndefined();
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
     expect(screen.queryByText("Not marked as known anymore")).toBeNull();
     expect(services.undoKnown).toHaveBeenCalledWith(UNDO);
     await userEvent.click(await known());
@@ -1266,14 +1248,14 @@ describe("I know it on a new word", () => {
     expect(services.markKnown).toHaveBeenCalledTimes(2);
   });
 
-  it("Continue goes to the next card, and the word leaves the count then", async () => {
+  it("Continue goes to the next card, and the word is out of the count", async () => {
     await lessonOf([meet("kat"), meet("huis"), choice("kat"), choice("huis")]);
     await userEvent.click(await known());
-    expect(screen.getByText("1 of 4")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     pass(300);
     await userEvent.click(button(/Continue/));
     expect(await screen.findByText("huis-en")).toBeVisible();
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     expect(await known()).toBeEnabled();
     expect(button(/Got it/)).toBeEnabled();
     expect(line()).toBeUndefined();
@@ -1285,7 +1267,7 @@ describe("I know it on a new word", () => {
     pass(300);
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText("huis-en")).toBeVisible();
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
   });
 
   it("by keyboard: Tab to I know it, Enter marks, Enter continues", async () => {
@@ -1299,7 +1281,7 @@ describe("I know it on a new word", () => {
     pass(300);
     await user.keyboard("{Enter}");
     expect(await screen.findByText("huis-en")).toBeVisible();
-    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     expect(services.markKnown).toHaveBeenCalledTimes(1);
   });
 
@@ -1365,7 +1347,7 @@ describe("I know it on a new word", () => {
     await undo.done();
     expect(undo.run).toHaveBeenCalledTimes(1);
     expect(button(/Got it/)).toBeEnabled();
-    expect(screen.getByText("1 of 3")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
   });
 
   it("a mark that fails keeps the card", async () => {
@@ -1394,20 +1376,13 @@ describe("I know it on a new word", () => {
     expect(button(/Continue/)).toBeEnabled();
   });
 
-  /** Leaves for Words and comes back: the kept lesson. */
-  async function leaveAndReturn(history: ReturnType<typeof createMemoryHistory>) {
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    act(() => history.push("/practice?words=kat"));
-    await screen.findByRole("region", { name: "Exercise" });
-  }
-
   it("left after the mark, the lesson goes on without the word", async () => {
     const { services, history } = await lessonOf([meet("kat"), meet("huis"), choice("kat")]);
     await userEvent.click(await known());
-    await leaveAndReturn(history);
+    await toGrammarAndBack(history);
+    await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText("huis-en")).toBeVisible();
-    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
     expect(services.undoKnown).not.toHaveBeenCalled();
   });
 
@@ -1429,17 +1404,14 @@ describe("I know it on a new word", () => {
     });
     await userEvent.click(await known());
     await waitFor(() => expect(mark.run).toHaveBeenCalled());
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    await mark.done();
-    act(() => history.push("/practice?words=kat"));
+    await toGrammarAndBack(history, mark.done);
     await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText("huis-en")).toBeVisible();
-    expect(screen.getByText("1 of 1")).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
   });
 
   it.each([
-    ["saved", "kat-en", "1 of 3"],
+    ["saved", "kat-en", "1 of 1"],
     ["failed", "huis-en", "1 of 1"],
   ])("left while Undo is saved, and it %s: the lesson agrees", async (how, meaning, count) => {
     const undo = held<void>(undefined);
@@ -1448,13 +1420,10 @@ describe("I know it on a new word", () => {
     });
     await userEvent.click(await known());
     await userEvent.click(button("Undo"));
-    act(() => history.push("/words"));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
-    await (how === "saved" ? undo.done() : undo.fail());
-    act(() => history.push("/practice?words=kat"));
+    await toGrammarAndBack(history, how === "saved" ? undo.done : undo.fail);
     await screen.findByRole("region", { name: "Exercise" });
     expect(screen.getByText(meaning)).toBeVisible();
-    expect(screen.getByText(count)).toBeInTheDocument();
+    expect(bar()).toHaveAttribute("aria-valuetext", count);
   });
 
   it("no I know it with words in Anki", async () => {
@@ -1513,16 +1482,21 @@ describe("a sentence the AI can't check", () => {
       return graded(exercise, attempt);
     });
     app.services.answerExercise = check;
-    await begin(app.user);
+    await beginRested(app.user);
     return { ...app, check };
   }
   const field = () => screen.getByRole("textbox", { name: "Your answer" });
+  let phoneBack = () => {};
   async function write(user: ReturnType<typeof userEvent.setup>) {
     await user.type(
       await screen.findByRole("textbox", { name: "Your answer" }),
       "Ik fiets.{Enter}",
     );
-    return screen.findByRole("alert");
+    const alert = await screen.findByRole("alert");
+    // The panel takes presses 400 ms after it came.
+    later += 401;
+    vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+    return alert;
   }
 
   it("says so once, keeps the sentence, and Check sends it again", async () => {
@@ -1534,7 +1508,11 @@ describe("a sentence the AI can't check", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(field()).toHaveValue("Ik fiets.");
     expect(field()).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    // Reached with Tab between the field and Check.
+    const on = screen.getByRole("button", { name: "Continue" });
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(field().compareDocumentPosition(on)).toBe(after);
+    expect(on.compareDocumentPosition(screen.getByRole("button", { name: "Check" }))).toBe(after);
     // Nothing to fix in Settings for this cause.
     expect(screen.queryByRole("link", { name: "AI settings →" })).not.toBeInTheDocument();
     // While it checks again, the error and Continue are gone.
@@ -1549,8 +1527,9 @@ describe("a sentence the AI can't check", () => {
     const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
     const { user } = await failing([choice, sentence("fiets")]);
     await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
-    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await onPanel(user, "Continue");
     await write(user);
+    arrived();
     // The last one: the button says Finish, as the lesson's own does.
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeInTheDocument();
@@ -1571,11 +1550,20 @@ describe("a sentence the AI can't check", () => {
     expect(localStorage.getItem("vuurtoren.practice.today")).toBeNull();
   });
 
-  it("offers the AI settings for a refused key, and coming back finds the same exercise", async () => {
-    const { user, history } = await failing(
-      [sentence("fiets"), sentence("huis")],
+  it.each([
+    ["Back", (h: ReturnType<typeof createMemoryHistory>) => h.back()],
+    ["the phone's Back", () => phoneBack()],
+  ])("AI settings, then %s: the lesson goes on where it was", async (_way, goBack) => {
+    vi.stubGlobal("__VUURTOREN_DESKTOP__", {
+      back: { listen: (cb: () => void) => ((phoneBack = cb), () => {}), exit: async () => {} },
+    });
+    const choice = MOCK_EXERCISES.find((e) => e.kind === "meaning-choice")!;
+    const { user, history, check, services } = await failing(
+      [choice, sentence("fiets"), sentence("huis")],
       new AIError("401: bad key", "auth", 401),
     );
+    await user.keyboard(String(choice.choices!.indexOf(choice.answer) + 1));
+    await onPanel(user, "Continue");
     await write(user);
     await user.click(screen.getByRole("link", { name: "AI settings →" }));
     await waitFor(() => expect(history.location.pathname).toBe("/settings"));
@@ -1583,9 +1571,13 @@ describe("a sentence the AI can't check", () => {
     // The lesson is off the screen before we go back.
     expect(await screen.findByRole("button", { name: "Test connection" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Your answer" })).not.toBeInTheDocument();
-    history.back();
-    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
-    expect(field()).toHaveValue("");
+    act(() => goBack(history));
+    await place("2 of 3");
+    expect(field()).toBeVisible();
+    expect(screen.getByText("fiets")).toBeInTheDocument();
+    expect(services.startPractice).toHaveBeenCalledTimes(1);
+    // The question before it is not asked again.
+    expect(check.mock.calls.map(([x]) => x.id)).toEqual([choice.id, "fiets"]);
   });
 
   it("says a locked key is locked, with Continue and the AI settings", async () => {
@@ -1610,11 +1602,8 @@ describe("a sentence the AI can't check", () => {
       "Ik fiets.{Enter}",
     );
     expect(signal?.aborted).toBe(false);
-    void app.history.push("/settings?section=ai");
-    await screen.findByRole("button", { name: "Test connection" });
-    expect(signal?.aborted).toBe(true);
-    app.history.back();
-    expect(await screen.findByText("1 of 2")).toBeInTheDocument();
+    await toGrammarAndBack(app.history, () => expect(signal?.aborted).toBe(true));
+    await place("1 of 2");
     expect(screen.getByRole("textbox", { name: "Your answer" })).toBeInTheDocument();
   });
 

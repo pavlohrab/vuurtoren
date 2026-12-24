@@ -16,10 +16,18 @@ import {
   type ChooseInput,
   type GrammarPoint,
 } from "./choose.js";
+import { sharesMeaning } from "./distractors.js";
 import { studyDayStart } from "../native/text.js";
 import { pickWords, type WordSignals } from "./select.js";
-import type { Rng } from "./rng.js";
-import type { Exercise, ExerciseKind, ItemState, Skill, WordData } from "./types.js";
+import { createRng, type Rng } from "./rng.js";
+import {
+  SKILL_OF,
+  type Exercise,
+  type ExerciseKind,
+  type ItemState,
+  type Skill,
+  type WordData,
+} from "./types.js";
 
 const DAY_MS = 86_400_000;
 /** The lesson sizes to choose from. */
@@ -74,6 +82,13 @@ export interface LessonInput {
   startAtBuild?: ReadonlySet<string> | undefined;
   /** The kinds a word cannot be asked in now: no voice on the device, or the app skipped one. */
   cannot?: ((key: string) => ReadonlySet<ExerciseKind>) | undefined;
+  /**
+   * Skills the learner switched off, for the planned items and the words of `only`. The word gets another kind of its open
+   * rung, else one of the next rung down, else the easiest one that fits. A word that has no other
+   * kind is asked as if nothing were off. `cannot` holds over this. A known check and the meet card do
+   * not read it.
+   */
+  avoid?: ReadonlySet<Skill> | undefined;
 }
 
 /** A word in one skill, the unit that is scheduled. */
@@ -102,7 +117,7 @@ const GAP_MAX_UNKNOWN = 1;
 const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
 
 /** The word with only the sentences an exercise kind may use (the sentence guard rail). */
-function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData {
+export function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData {
   // A meaning choice shows the sentence the word was met in, however long.
   if (kind === "meaning-choice") return word;
   const build =
@@ -118,31 +133,59 @@ function forKind(word: WordData, kind: ExerciseKind, coverage = 0.95): WordData 
   return { ...word, sentences: word.sentences.filter(fits) };
 }
 
-/** Every exercise the generators can make for a word (one per kind). */
-function candidates(
+/** What of a lesson says which kinds a word can be asked in. */
+type Askable = Pick<
+  LessonInput,
+  "speaking" | "writing" | "beginner" | "coverage" | "startDay" | "cannot"
+>;
+
+/** The word without its past forms: a beginner is asked for the present. */
+function withoutPast(word: WordData): WordData {
+  if (!word.forms?.past) return word;
+  const forms = { ...word.forms };
+  delete forms.past;
+  return { ...word, forms };
+}
+
+/** Every exercise the generators can make for a word (one per kind), one after the other. */
+function* eachCandidate(
   word: WordData,
   pool: readonly WordData[],
   rng: Rng,
-  input: Pick<
-    LessonInput,
-    "speaking" | "writing" | "beginner" | "coverage" | "startDay" | "cannot"
-  >,
-): Exercise[] {
+  input: Askable,
+): Generator<Exercise> {
   const { speaking, writing, beginner, coverage } = input;
   const cannot = input.cannot?.(word.key);
-  const out: Exercise[] = [];
   for (const kind of KINDS) {
     if (cannot?.has(kind)) continue;
     if (kind === "say" && !speaking) continue;
     if (kind === "use" && !writing) continue;
     if (kind === "perfect" && beginner) continue;
-    const ex = generate(kind, forKind(word, kind, coverage), pool, rng);
+    const from = beginner && kind === "verb-form" ? withoutPast(word) : word;
+    const ex = generate(kind, forKind(from, kind, coverage), pool, rng);
     // Building needs the sentence's English on top (5.7.4); without it, no building.
-    if (ex && beginner && ex.kind === "verb-form" && /past tense/.test(ex.instruction)) continue;
     if (ex && !((ex.kind === "scramble" || ex.kind === "listen-build") && !ex.prompt.translation))
-      out.push(input.startDay === undefined ? withoutMetSentence(ex) : ex);
+      yield input.startDay === undefined ? withoutMetSentence(ex) : ex;
   }
-  return out;
+}
+
+const candidates = (...a: Parameters<typeof eachCandidate>): Exercise[] => [...eachCandidate(...a)];
+
+/**
+ * Whether a lesson has an exercise for this word: any kind besides `use`, which a word that has
+ * nothing else does not get.
+ */
+export function canAsk(word: WordData, pool: readonly WordData[], input: Askable): boolean {
+  for (const ex of eachCandidate(word, pool, createRng(1), input))
+    if (ex.kind !== "use") return true;
+  return false;
+}
+
+/** The exercises in skills that are not switched off, or all of them when there is none. */
+function switchedOn(from: Exercise[], avoid: ReadonlySet<Skill> | undefined): Exercise[] {
+  if (!avoid?.size) return from;
+  const on = from.filter((ex) => !avoid.has(SKILL_OF[ex.kind]));
+  return on.some((ex) => ex.kind !== "use") ? on : from;
 }
 
 /**
@@ -210,7 +253,11 @@ function withMetIn(ex: Exercise, word: WordData): Exercise {
   if (!first || usedSentence(ex) === first.text) return ex;
   return {
     ...ex,
-    metIn: { text: first.text, ...(first.translation ? { translation: first.translation } : {}) },
+    metIn: {
+      text: first.text,
+      ...(first.translation ? { translation: first.translation } : {}),
+      ...(first.title ? { title: first.title } : {}),
+    },
   };
 }
 
@@ -284,9 +331,14 @@ function askAbove(
   return rotate((avoid) => chooseExercise({ ...from, atRung: 3, avoid }), leaveOut, ask.hasCard);
 }
 
-/** The check of a word marked known: "pick it", or a step 2 kind for a card word. */
+/**
+ * The check of a word marked known: "pick it", or a step 2 kind for a card word. A word with nothing at
+ * Understand gets its lowest kind above it, else its check would wait for ever.
+ */
 const askCheck = (ask: ChooseInput): Exercise | null =>
-  (ask.hasCard ? null : chooseExercise({ ...ask, atRung: 1, cap: 1 })) ?? askAt(ask, 1);
+  (ask.hasCard ? null : chooseExercise({ ...ask, atRung: 1, cap: 1 })) ??
+  askAt(ask, 1) ??
+  askAbove(ask, "recognition", []);
 
 /** Not graded and not recorded: "meet" and "pairs" (5.7.7). */
 export const UNGRADED: ReadonlySet<ExerciseKind> = new Set(["meet", "pairs"]);
@@ -302,7 +354,7 @@ function meetCard(word: WordData): Exercise | null {
     kind: "meet",
     skill: "recognition",
     key: word.key,
-    instruction: "New word",
+    instruction: "A new word",
     prompt: {
       text: shown,
       speak: shown,
@@ -314,13 +366,24 @@ function meetCard(word: WordData): Exercise | null {
   };
 }
 
-/** Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). */
-function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
-  const pairs = words
-    .filter((w) => w.glosses[0])
-    .slice(0, 5)
-    .map((w) => ({ nl: w.article ? `${w.article} ${w.lemma}` : w.lemma, en: w.glosses[0]! }));
-  if (pairs.length < 3 || new Set(pairs.map((p) => p.en)).size < pairs.length) return null;
+/** The English one of two words has on a card of pairs is right for the other one too. */
+export const samePair = (a: WordData, b: WordData): boolean =>
+  sharesMeaning(a.glosses.slice(0, 1), b.glosses) ||
+  sharesMeaning(b.glosses.slice(0, 1), a.glosses);
+
+/**
+ * Match pairs for three to five words picked at step 1 (a warm-up, 5.7.7). A word whose English is
+ * right for an earlier one is left out.
+ */
+export function pairsCard(words: readonly WordData[], rng: Rng): Exercise | null {
+  const fit: WordData[] = [];
+  for (const w of words)
+    if (w.glosses[0] && fit.length < 5 && !fit.some((x) => samePair(x, w))) fit.push(w);
+  const pairs = fit.map((w) => ({
+    nl: w.article ? `${w.article} ${w.lemma}` : w.lemma,
+    en: w.glosses[0]!,
+  }));
+  if (pairs.length < 3) return null;
   return {
     id: `pairs-${Math.floor(rng() * 1e9)}`,
     kind: "pairs",
@@ -343,13 +406,17 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
   const due = input.states
     .filter((s) => s.due <= input.now && sig.has(s.key))
     .sort((a, b) => a.due - b.due);
-  const items: readonly Item[] = input.scheduled?.filter((x) => sig.has(x.key)) ?? due;
+  const all: readonly Item[] = input.scheduled?.filter((x) => sig.has(x.key)) ?? due;
+  // A named word is asked once before another one is asked in its second skill.
+  const named = input.only !== undefined && !input.dueOnly && !input.scheduled;
+  const items = named ? all.filter((x, i) => all.findIndex((y) => y.key === x.key) === i) : all;
+  const again = named ? all.filter((x) => !items.includes(x)) : [];
   const checkKeys = [...(input.knownChecks ?? [])].filter((k) => sig.has(k));
   const dueKeys = [...new Set(items.map((s) => s.key))];
-  // Pick more than needed: a word may have no exercise that fits.
+  // All of them in their order: a word may have no exercise that fits, and the lesson stops when full.
   // A plan says what it asks: another word in an empty place would not be in its number.
   const keys =
-    input.dueOnly || input.scheduled ? [] : pickWords(signals, dueKeys, size * 2, input.now);
+    input.dueOnly || input.scheduled ? [] : pickWords(signals, dueKeys, Infinity, input.now);
   const starts = new Map([...dueKeys, ...keys, ...checkKeys].map((k) => [k, startOf(sig.get(k))]));
   const elo = replay(input.answers, starts);
   const favour = weakPoints(input.answers, input.now);
@@ -359,7 +426,9 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const word = byKey.get(key)!;
     const s = sig.get(key);
     const planned = input.scheduled !== undefined && item !== undefined;
-    const available = candidates(word, input.words, rng, input);
+    const made = candidates(word, input.words, rng, input);
+    const available =
+      !check && (planned || input.only?.has(key)) ? switchedOn(made, input.avoid) : made;
     // A planned item takes any kind; a due one only those of its skill.
     const choices =
       item && !planned ? available.filter((ex) => ex.skill === item.skill) : available;
@@ -448,6 +517,11 @@ export function buildLesson(input: LessonInput, rng: Rng): Exercise[] {
     const ex = build(key);
     if (ex && (input.only || !tracked.has(`${key}\0${ex.skill}`))) extra.push(ex);
   }
+  for (const item of again) {
+    if (reviews.length + checks.length + extra.length >= size) break;
+    const ex = build(item.key, item);
+    if (ex) extra.push(ex);
+  }
   if (input.dueOnly) return spreadKinds([...reviews, ...checks]);
   const lesson = [...spreadKinds(reviews), ...spreadKinds(checks), ...spreadKinds(extra)];
   // Words never practised and without a card are shown first ("meet it"); three or more words
@@ -489,7 +563,7 @@ export function anotherExample(
   const same = made && input.startDay === undefined ? withoutMetSentence(made) : made;
   const ex = fresh(same)
     ? same
-    : candidates(rest, input.words, rng, input).find(
+    : switchedOn(candidates(rest, input.words, rng, input), input.avoid).find(
         (c) => fresh(c) && STEP_OF[c.kind] <= step && c.kind !== "use",
       );
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
@@ -505,18 +579,20 @@ export function comeBack(
   if (!word) return null;
   const s = input.signals.find((x) => x.key === missed.key);
   const start = startOf(s);
-  const ex = chooseExercise({
+  const all = candidates(word, input.words, rng, input);
+  const ask: ChooseInput = {
     key: missed.key,
     state: word.state,
     hasCard: s?.hasCard ?? false,
     start,
-    candidates: candidates(word, input.words, rng, input),
+    candidates: switchedOn(all, input.avoid),
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
     // Never speaking or listening: those are skipped without a microphone or a voice, and "it comes
     // back at the end" must hold.
     avoid: new Set([missed.kind, "say", "dictation", "listen-build"]),
-  });
+  };
+  const ex = chooseExercise(ask) ?? chooseExercise({ ...ask, candidates: all });
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }

@@ -22,7 +22,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -37,6 +37,7 @@ import {
   type ReaderMode,
 } from "@app/ui";
 import { useServices } from "../services/context.js";
+import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
@@ -53,9 +54,12 @@ import { PhoneAsking } from "./PhoneAsking.js";
 import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
+import { useSidebarOver } from "./useSidebarOver.js";
 import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
+import { useIsComputer, useNarrow } from "./isComputer.js";
+import { useKeepPlace } from "./keepPlace.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
@@ -102,19 +106,6 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
   dark: "Theme: dark",
 };
 
-/** The phone's layout, with the tab bar (the same width as the style sheet's). */
-const PHONE = "(max-width: 699px)";
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    useCallback((changed: () => void) => {
-      const query = matchMedia(PHONE);
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
-    }, []),
-    () => matchMedia(PHONE).matches,
-  );
-}
-
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
@@ -129,7 +120,9 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
-  const phone = usePhone();
+  const inReader = READER_PATH.test(pathname);
+  const phone = !useIsComputer(inReader);
+  const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
   const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
@@ -139,7 +132,18 @@ export function AppShell() {
   useAnkiAutoSync(services, qc, !demo);
   useResumeImports(services, qc);
   useSyncToast();
-  const left = useTodayLeft();
+  // Lessons that run on a page with menus (useNoMenus).
+  const [menuHolds, setMenuHolds] = useState(0);
+  const holdMenusOff = useCallback(() => {
+    setMenuHolds((n) => n + 1);
+    return () => setMenuHolds((n) => n - 1);
+  }, []);
+  const [menuShows, setMenuShows] = useState(0);
+  const showMenus = useCallback(() => {
+    setMenuShows((n) => n + 1);
+    return () => setMenuShows((n) => n - 1);
+  }, []);
+  const left = useTodayLeft(menuHolds === 0);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");
@@ -178,6 +182,7 @@ export function AppShell() {
   const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
+  useKeepPlace(contentEl, phone && !inReader);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
   // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -219,6 +224,7 @@ export function AppShell() {
     staleTime: 60_000,
   });
   const native = review.data?.native === true;
+  const ankiKnown = review.data?.native === false;
   useEffect(() => {
     let timer: number;
     const refreshAtDayStart = () => {
@@ -262,6 +268,8 @@ export function AppShell() {
   const shell = useMemo<ShellState>(
     () => ({
       setHeader,
+      holdMenusOff,
+      showMenus,
       mode,
       setMode,
       toolbarEl,
@@ -272,7 +280,7 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [holdMenusOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
   );
 
   const title =
@@ -348,10 +356,10 @@ export function AppShell() {
             : []),
           {
             id: "action:practice",
-            label: "Start practice",
+            label: "Start lesson",
             keywords: ["practise", "exercises"],
             icon: <Dumbbell size={16} />,
-            onSelect: () => void navigate({ to: "/practice", search: { start: "1" } }),
+            onSelect: () => void startNext(qc, navigate, ankiKnown),
           },
         ],
       },
@@ -392,12 +400,34 @@ export function AppShell() {
         })),
       },
     ].filter((g) => g.entries.length > 0);
-  }, [texts.data, goto, navigate, native, talk, wordQuery, paletteWords.data, canAdd]);
+  }, [
+    texts.data,
+    goto,
+    navigate,
+    native,
+    ankiKnown,
+    qc,
+    talk,
+    wordQuery,
+    paletteWords.data,
+    canAdd,
+  ]);
 
   // The page without a trailing slash, as the lists of pages have it.
   const path = pageOf(pathname);
-  const menus = !NO_MENUS.includes(path);
+  const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
   const bare = MOVED.includes(path);
+  // The column of signs, which opens over the page. The reader keeps its own frame.
+  const signs = menus && !phone && narrow && !inReader;
+  const sidebar = useRef<HTMLElement>(null);
+  const {
+    over,
+    close: closeOver,
+    toggle: toggleOver,
+  } = useSidebarOver(signs && !paletteOpen, sidebar);
+  const covered = over === "open";
+  // The browser's Back changes the page under the open sidebar: it closes.
+  useEffect(() => closeOver(), [pathname, closeOver]);
 
   return (
     <NativeModeContext.Provider value={native}>
@@ -407,8 +437,10 @@ export function AppShell() {
           <FeedbackProvider>
             <div
               className="shell"
+              data-frame={phone ? "phone" : "computer"}
               data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
               data-inspector={showInspector ? "open" : "closed"}
+              {...(over === "closed" ? {} : { "data-over": over })}
               {...(menus ? {} : { "data-menus": "off" })}
               {...(resizing ? { "data-resizing": "" } : {})}
               style={
@@ -421,7 +453,7 @@ export function AppShell() {
               }
             >
               {/* The first Tab stop: past the sidebar to the page. */}
-              <a className="skip-link" href="#content">
+              <a className="skip-link" href="#content" inert={covered}>
                 Skip to the page
               </a>
               {!menus ? null : phone ? (
@@ -455,6 +487,11 @@ export function AppShell() {
                   left={path === "/" ? null : left}
                   foot={bare}
                   onCollapse={toggleSidebar}
+                  signs={signs}
+                  over={covered}
+                  onOver={toggleOver}
+                  onChoice={closeOver}
+                  sidebar={sidebar}
                   onPalette={openPalette}
                   theme={theme}
                   themeIcon={THEME_ICON[theme]}
@@ -462,13 +499,13 @@ export function AppShell() {
                 />
               )}
 
-              <div className="main" {...(bare ? { "data-bare": "" } : {})}>
+              {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
+
+              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader ||
-                READER_PATH.test(pathname) ||
-                OWN_SYNC_LINE.includes(path) ? null : (
+                {header?.reader || inReader || OWN_SYNC_LINE.includes(path) ? null : (
                   <SyncStoppedLine />
                 )}
                 {notice || demo ? (
@@ -656,7 +693,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       { root: contentEl },
     );
     const attach = () => {
-      const h = contentEl.querySelector(".page-title");
+      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
       if (h === watched) return;
       if (watched) io.unobserve(watched);
       watched = h;

@@ -1,10 +1,10 @@
 import { Undo2 } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
-import { SpeakButton } from "./shared.js";
+import { SpeakButton, useFoot } from "./shared.js";
 
 interface MeetProps {
   e: Exercise;
@@ -14,10 +14,9 @@ interface MeetProps {
   onSpeak: ExerciseCardProps["onSpeak"];
   known: ExerciseCardProps["known"];
   checking: boolean;
-  /** The button that was pressed: the focus goes back to it when saving failed. */
-  pressed: RefObject<HTMLButtonElement | null>;
   onKnown: ExerciseCardProps["onKnown"];
   onContinue: () => void;
+  onFoot: ExerciseCardProps["onFoot"];
 }
 
 /** A new word's card. */
@@ -29,17 +28,21 @@ export function Meet({
   onSpeak,
   known,
   checking,
-  pressed,
   onKnown,
   onContinue,
+  onFoot,
 }: MeetProps) {
+  const foot = useFoot(
+    onFoot,
+    <MeetFoot known={known} checking={checking} onKnown={onKnown} onContinue={onContinue} />,
+  );
   return (
     <section
       className={cn("ex-card", saying && "ex-card--saying", missed && "ex-card--missed")}
       aria-label="Exercise"
       ref={cardRef}
     >
-      <h2 className="ex-ask ex-tag">{e.instruction}</h2>
+      <h2 className="ex-ask">{e.instruction}</h2>
       <div className="ex-meet">
         <p className="ex-prompt-row">
           {onSpeak ? (
@@ -57,47 +60,76 @@ export function Meet({
         ) : null}
         {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
       </div>
-      <div className={cn("ex-foot ex-foot--meet", known && "ex-foot--known")}>
-        {/* Always here, so a screen reader hears the line when it is filled. */}
-        <div className="ex-marked">
-          <p role="status">
-            {known ? (
-              <>
-                <span className="ex-marked-word">Known</span>, marked just now
-              </>
-            ) : null}
-          </p>
-          {known?.onUndo ? (
-            <button
-              type="button"
-              className="ex-undo"
-              disabled={checking}
-              onClick={(ev) => {
-                pressed.current = ev.currentTarget;
-                known.onUndo?.();
-              }}
-            >
-              <Undo2 size={14} aria-hidden />
-              Undo
-            </button>
+      {foot}
+    </section>
+  );
+}
+
+/** "I know it" and "Got it", or the line with Undo and Continue once the word is marked known. */
+function MeetFoot({
+  known,
+  checking,
+  onKnown,
+  onContinue,
+}: Pick<MeetProps, "known" | "checking" | "onKnown" | "onContinue">) {
+  const footRef = useRef<HTMLDivElement>(null);
+  // The focus follows "I know it" to Continue, and its Undo back.
+  const wasKnown = useRef(!!known);
+  useEffect(() => {
+    if (wasKnown.current === !!known) return;
+    wasKnown.current = !!known;
+    footRef.current?.querySelector<HTMLElement>(known ? ".ex-check" : ".ex-known")?.focus();
+  }, [!!known]);
+  // Not saved: the focus, which the button lost while it was off, goes back to it.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (checking) return;
+    const button = pressed.current;
+    pressed.current = null;
+    const at = document.activeElement;
+    if (button?.isConnected && (!at || at === document.body)) button.focus();
+  }, [checking]);
+  return (
+    <div className={cn("ex-foot ex-foot--meet", known && "ex-foot--known")} ref={footRef}>
+      {/* Always here, so a screen reader hears the line when it is filled. */}
+      <div className="ex-marked">
+        <p role="status">
+          {known ? (
+            <>
+              <span className="ex-marked-word">Known</span>, marked just now
+            </>
           ) : null}
-        </div>
-        {onKnown && !known ? (
-          <Button
-            className="ex-known"
+        </p>
+        {known?.onUndo ? (
+          <button
+            type="button"
+            className="ex-undo"
             disabled={checking}
             onClick={(ev) => {
               pressed.current = ev.currentTarget;
-              onKnown();
+              known.onUndo?.();
             }}
           >
-            I know it
-          </Button>
+            <Undo2 size={14} aria-hidden />
+            Undo
+          </button>
         ) : null}
-        <Button variant="primary" className="ex-check" disabled={checking} onClick={onContinue}>
-          {known ? "Continue" : "Got it"} <kbd className="ex-key">Enter</kbd>
-        </Button>
       </div>
-    </section>
+      {onKnown && !known ? (
+        <Button
+          className="ex-known"
+          disabled={checking}
+          onClick={(ev) => {
+            pressed.current = ev.currentTarget;
+            onKnown();
+          }}
+        >
+          I know it
+        </Button>
+      ) : null}
+      <Button variant="primary" className="ex-check" disabled={checking} onClick={onContinue}>
+        {known ? "Continue" : "Got it"} <kbd className="ex-key">Enter</kbd>
+      </Button>
+    </div>
   );
 }

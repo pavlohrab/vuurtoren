@@ -95,7 +95,8 @@ async function screens({ kit }: Device) {
   kit.practice.invalidate();
   // What is due today in Practice is left out: a list of the device, made at its first look.
   const { learned, bySkill, newAvailable, cardWords } = await kit.services.practiceOverview();
-  const { mistakes, weak } = await kit.services.lessonSources!(null);
+  const { weak } = await kit.services.lessonSources!();
+  const mistakes = (await kit.services.slips("practice")).mistakes?.keys ?? [];
   return {
     today: await kit.services.today(),
     open: (await kit.today.reviewPlan())?.open,
@@ -415,7 +416,8 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))(
     const moved = await phone.kit.repo.nativeWordsNow("nl");
     const carded = new Set((await phone.kit.repo.nativeCardFacts("nl")).map((c) => c.key));
     for (const { kit } of both) {
-      const { mistakes, tomorrow } = await kit.services.lessonSources!(null);
+      const { tomorrow } = await kit.services.lessonSources!();
+      const mistakes = (await kit.services.slips("practice")).mistakes?.keys ?? [];
       for (const key of [...mistakes, ...tomorrow]) expect(moved.has(key)).toBe(false);
       for (const key of tomorrow) expect(carded.has(key)).toBe(false);
       const due = await kit.services.startPractice({ dueOnly: true, size: 20 });

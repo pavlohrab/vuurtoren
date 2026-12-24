@@ -573,6 +573,66 @@ describe("words marked known", () => {
       { key: "boom", at: DAY + 4 },
     ]);
   });
+  it("wordsMoved lists the words whose mark or card was moved in a window, not those answered", async () => {
+    const moved = (cardId: number): AppEvent => ({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "reading",
+      changes: [
+        {
+          cardId,
+          due: { to: "now", at: DAY + 3, days: 0, dayEnd: DAY + 4, lastReview: DAY },
+        },
+      ],
+    });
+    const place: AppEvent = {
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "first",
+      changes: [{ cardId: 41, position: 1 }],
+    };
+    const events = [
+      at(1, words),
+      at(0, added([30, 40, 50].map((note) => ({ note, key: `w${note}`, known: true })))),
+      at(2, set("known", "vroeg")),
+      at(3, change("undo", [11])),
+      at(4, moved(31)),
+      at(5, set("known", "boom")),
+      at(6, set("learning", "boom")),
+      at(7, place),
+      at(8, reviewed(51, DAY + 8, false)),
+      at(9, set("known", "laat")),
+    ];
+    const read = async (r: VuurtorenRepository) => [
+      ...(await r.wordsMoved("nl", DAY + 3, DAY + 9)),
+    ];
+    const repo = await memRepo();
+    await repo.importEvents(events);
+    expect((await read(repo)).sort()).toEqual(["boom", "kat", "w30"]);
+  });
+  it("wordsMoved has marks taken back and marks from Anki, of one language, in the window", async () => {
+    const events = [
+      at(1, words),
+      at(3, { type: "WordStateCleared", lang: "nl", key: "weg" }),
+      at(4, { type: "MarkedKnownInAnki", lang: "nl", key: "anki" } as AppEvent),
+      at(5, { type: "WordStateSet", lang: "de", key: "hund", state: "known" }),
+      // At the end of the window: the next day's.
+      at(9, {
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason: "reading",
+        changes: [
+          {
+            cardId: 11,
+            due: { to: "now", at: DAY + 9, days: 0, dayEnd: DAY + 10, lastReview: DAY },
+          },
+        ],
+      }),
+    ];
+    const repo = await memRepo();
+    await repo.importEvents(events);
+    expect([...(await repo.wordsMoved("nl", DAY + 3, DAY + 9))].sort()).toEqual(["anki", "weg"]);
+  });
 });
 
 describe("the last activity", () => {

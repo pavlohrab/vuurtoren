@@ -33,7 +33,7 @@ it("rolls with the app's timing and goes up for counts that only rise", () => {
     value: 3,
     trend: 1,
     animated: true,
-    "aria-hidden": true,
+    "aria-hidden": "true",
     respectMotionPreference: true,
     locales: "en",
     transformTiming: { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },

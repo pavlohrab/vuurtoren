@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExerciseKind } from "@app/core";
 import { grammarTopic } from "@app/content";
 import { Button, Skeleton } from "@app/ui";
@@ -14,8 +14,11 @@ import { NotReadyText, type NotReadyWhy, notReadyWhy } from "../grammar/GrammarC
 import { readyQuery, topicReadyChanged } from "../grammar/topicReady.js";
 import { useWordInspector } from "../useWordInspector.js";
 import type { Phase } from "./prepare.js";
+import { useLeaveLesson } from "./leave.js";
 import { Session } from "./Session.js";
 import { Summary } from "./Summary.js";
+import { TopicSummary } from "./TopicSummary.js";
+import type { SessionState } from "../practiceSession.js";
 
 /** Route component for /grammar/$topic/practice. */
 export function TopicPracticeRoute() {
@@ -37,6 +40,8 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState(0);
+  // The session that was finished, for its two numbers.
+  const [ended, setEnded] = useState<SessionState | null>(null);
   // Why an empty session is empty: the server was not reached, or the AI could not fill it.
   const [emptyWhy, setEmptyWhy] = useState<NotReadyWhy>("read");
   const inspector = useWordInspector("reading");
@@ -44,8 +49,22 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   const aiStatus = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const aiKnown = aiStatus.isFetched || aiStatus.isError;
   const aiOn = aiStatus.data?.configured === true;
+  const leave = useLeaveLesson();
+  // The topic is marked once in a lesson, at its end or when it is left after an answer.
+  const practised = useRef(false);
+  const saved = (answers: number) => {
+    void client.invalidateQueries({ queryKey: ["practice"] });
+    if (answers === 0 || practised.current || !topic) return;
+    practised.current = true;
+    void services
+      .markTopicPractised(topic.id)
+      .then(() => client.invalidateQueries({ queryKey: ["grammar", "practised"] }))
+      .catch(() => undefined);
+  };
   const again = () => {
+    practised.current = false;
     setError(null);
+    setEnded(null);
     setPhase({ name: "loading" });
     setRun((n) => n + 1);
   };
@@ -134,7 +153,7 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         <>
           <PageHeader
             title={`Practice: ${topic.title}`}
-            lede={error ? "The session could not be prepared." : "Preparing…"}
+            lede={error ? "The lesson could not be prepared." : "Preparing…"}
           />
           {error ? (
             <>
@@ -151,30 +170,28 @@ export function TopicPractice({ topicId }: { topicId: string }) {
         <Session
           exercises={phase.exercises}
           listening={phase.listening}
-          onFinish={(answered, skipped, left) => {
-            void client.invalidateQueries({ queryKey: ["practice"] });
-            if (answered.length > 0) {
-              void services
-                .markTopicPractised(topic.id)
-                .then(() => client.invalidateQueries({ queryKey: ["grammar", "practised"] }))
-                .catch(() => undefined);
-            }
-            setPhase({ name: "summary", answered, skipped, empty: false, left: left ?? 0 });
+          title={`Practice: ${topic.title}`}
+          onLeft={(answered) => saved(answered.length)}
+          onLeave={leave}
+          onFinish={(answered, skipped, state) => {
+            saved(answered.length);
+            setEnded(state);
+            setPhase({ name: "summary", answered, skipped, empty: false });
           }}
           inspector={inspector}
         />
+      ) : ended ? (
+        <TopicSummary state={ended} topic={topic} onAgain={again} />
       ) : (
         <Summary
           inspector={inspector}
-          answered={phase.answered}
-          skipped={phase.skipped}
-          left={phase.left ?? 0}
-          empty={phase.empty}
+          answered={[]}
+          skipped={0}
+          empty
           onAgain={again}
           emptyTitle={`Practice: ${topic.title}`}
           emptyText={<NotReadyText why={emptyWhy} />}
-          topicTitle={topic.title}
-          actions={phase.empty ? backOnly : back}
+          actions={backOnly}
         />
       )}
       {inspector.portal}

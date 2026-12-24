@@ -4,10 +4,8 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useServices } from "../services/context.js";
 import type { TodayView } from "../services/types.js";
+import { TODAY_KEY, TODAY_KEYS, todayQuery } from "../todayQuery.js";
 import { NO_MENUS } from "./pages.js";
-
-/** The query of the day's plan and how much of it is done. */
-const TODAY_KEY = ["today"];
 
 /** Null with words in Anki (no plan), on a day without items and on a done day. */
 export function todayBadge(view: TodayView | null): { left: number } | null {
@@ -16,11 +14,11 @@ export function todayBadge(view: TodayView | null): { left: number } | null {
 }
 
 /**
- * At 4:00 and when the app comes back: the day's numbers are old. Nothing on screen changes; they
- * are read again at the next show (decision 22).
+ * At 4:00 and when the app comes back: all that Today shows is old. Nothing on screen changes; it
+ * is read again at the next show (decision 22).
  */
 export function refreshToday(qc: QueryClient): void {
-  void qc.invalidateQueries({ queryKey: TODAY_KEY, refetchType: "none" });
+  for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey, refetchType: "none" });
 }
 
 /**
@@ -31,17 +29,19 @@ export function refreshAfterAnswer(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: TODAY_KEY });
 }
 
-/** How many items are left today, or null. Read again as the learner moves from page to page. */
-export function useTodayLeft(): number | null {
+/**
+ * How many items are left today, or null. Read again as the learner moves from page to page.
+ * `menus` is false while a lesson runs on a page that has them.
+ */
+export function useTodayLeft(menus = true): number | null {
   const services = useServices();
   const qc = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const last = useRef(pathname);
   // A lesson and a review have no menus, so no badge: nothing is read for their cards.
   const view = useQuery({
-    queryKey: TODAY_KEY,
-    queryFn: () => services.today(),
-    enabled: !NO_MENUS.includes(pathname),
+    ...todayQuery(services, qc),
+    enabled: menus && !NO_MENUS.includes(pathname),
   });
   useEffect(() => {
     const from = last.current;
@@ -51,7 +51,8 @@ export function useTodayLeft(): number | null {
     if (NO_MENUS.includes(from) || from.endsWith("/practice"))
       // The query, on again, has begun its own read: that one will do.
       void qc.invalidateQueries({ queryKey: TODAY_KEY }, { cancelRefetch: false });
-    else void qc.refetchQueries({ queryKey: TODAY_KEY, stale: true });
+    // Today itself reads the day as it opens: the same read does for both.
+    else void qc.refetchQueries({ queryKey: TODAY_KEY, stale: true }, { cancelRefetch: false });
   }, [pathname, qc]);
   return todayBadge(view.data ?? null)?.left ?? null;
 }
