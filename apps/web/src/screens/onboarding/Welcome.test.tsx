@@ -6,6 +6,7 @@ import { type LanguageProfile, defaultProfile } from "@app/core";
 import { App } from "../../App.js";
 import { currentDevice } from "../../platform/index.js";
 import { createMockServices } from "../../services/mock.js";
+import { loadStarterIndex } from "../words/WordsRoom.js";
 import type { AppServices } from "../../services/types.js";
 import { PASS, PLACE, account, closeDevices } from "../../services/twoDevices.test-util.js";
 
@@ -298,11 +299,14 @@ describe("onboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start reading" }));
     await waitFor(() => expect(openStory).toHaveBeenCalledWith(`${band.toLowerCase()}-1`));
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
-    // Library still puts that level first as "Start here", though its first story is open now.
+    // Library still puts that level first, though its first story is open now.
     act(() => history.push("/library"));
-    expect(
-      await screen.findByRole("heading", { name: new RegExp(`^${band} . Start here$`) }),
-    ).toBeVisible();
+    const shelf = await screen.findByRole("region", { name: "Stories for you" });
+    const level = await within(shelf).findByRole("region", { name: band });
+    expect(level.closest("details")).toBeNull();
+    expect(within(level).getAllByRole("button")[0]).toHaveAccessibleName(
+      `${band} story 1, In your texts`,
+    );
   });
 
   it("the first story card is the story Start reading opens, with its level", async () => {
@@ -334,13 +338,29 @@ describe("onboarding", () => {
     expect(screen.getByText(/^about A2 ·/)).toBeVisible();
   });
 
+  it("the first story card has the story's drawing", async () => {
+    localStorage.setItem(
+      "vuurtoren.onboarding",
+      JSON.stringify({ step: "first", usesAnki: false }),
+    );
+    setup();
+    const card = (await screen.findByText(/Tap a word you don/)).closest(".ob-story")!;
+    expect(card.querySelector(".lib-cover-artwork")).not.toBeNull();
+    expect(card.querySelector("img")).toBeNull();
+  });
+
   it("the level from Anki reviews is the start level too", async () => {
     const words = vi.fn(async (q: { keys?: string[] }) =>
       (q.keys ?? []).map((key) => ({ key, state: "known" })),
     );
     // The saved wizard is at its last step, after the Anki import.
     localStorage.setItem("vuurtoren.onboarding", JSON.stringify({ step: "known", usesAnki: true }));
-    setup({ words: words as never });
+    // A word whose card is known counts at Understand.
+    const wordRungs = async () => {
+      const { rank } = await loadStarterIndex();
+      return [...rank].map(([key, r]) => ({ key, rank: r, credit: 1 as const, use: false }));
+    };
+    setup({ words: words as never, wordRungs });
     const around = await screen.findByText(/around (A\d|B\d)/);
     const band = /around (A\d|B\d)/.exec(around.textContent ?? "")![1]!;
     expect(band).not.toBe("A1");

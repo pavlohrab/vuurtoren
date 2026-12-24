@@ -18,6 +18,7 @@ import {
   contextGloss,
   expectedUnknown,
   type SegmentPlan,
+  splitMeaningKey,
   type TokenLabel,
   type WordChange,
 } from "@app/core";
@@ -92,9 +93,11 @@ export function withUsedPlans(
       for (const t of f.tokens) if (t.key === key && t.label !== "cloze") return t.label;
     return undefined;
   };
+  // A card for one meaning colors the word, whose key on the page can stay its own.
+  const words = new Set([...changes.keys()].flatMap((k) => [k, splitMeaningKey(k).lemma]));
   const plans = fresh.plans.map((f, i) => {
     const p = view.plans[i]!;
-    return touched(i, p) ? withWords(p, f, new Set(changes.keys()), labelOf) : f;
+    return touched(i, p) ? withWords(p, f, words, labelOf) : f;
   });
   return { ...fresh, plans };
 }
@@ -281,6 +284,12 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
+/** Whether the reader is on the page, for a write that ends after it closed. */
+function onPage() {
+  let here = true;
+  return { here: () => here, set: (now: boolean) => void (here = now) };
+}
+
 /**
  * The reading session: the answers and taps of each page, the pages recorded as read, Finish,
  * the end of the text and the reading speed.
@@ -314,6 +323,12 @@ export function useReadingSession(deps: SessionDeps) {
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
 
+  /** The reader is on the page. */
+  const [page] = useState(onPage);
+  useEffect(() => {
+    page.set(true);
+    return () => page.set(false);
+  }, [page]);
   /** Counts the ranges written, so the minutes left follow them. */
   const [seenWrites, wroteSeen] = useReducer((n: number) => n + 1, 0);
   /**
@@ -324,9 +339,16 @@ export function useReadingSession(deps: SessionDeps) {
     seenClock((start, end, at) => {
       wroteSeen();
       const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
+      // The last range is written as the reader closes: the page after it reads the lists again.
+      const written = () => {
+        const refetchType = page.here() ? "none" : "active";
+        for (const key of ["texts", "finishedTexts"])
+          void latest.current.qc.invalidateQueries({ queryKey: [key], refetchType });
+      };
       // Tried once more before it is given up; then its page does not count as read.
       return send()
         ?.catch(() => send())
+        .then(written)
         .catch((e: unknown) => {
           console.warn("Could not record what was read:", e);
           throw e;
@@ -423,9 +445,12 @@ export function useReadingSession(deps: SessionDeps) {
   /**
    * The word `key` got a new state (`change`, when the action says it): the text is planned
    * again, and the pages the reader has used keep their blanks, by the same rule as after a page
-   * is recorded.
+   * is recorded. Says whether it was: "later" when a newer change is planned in its place.
    */
-  const replan = async (key: string, change?: WordChange) => {
+  const replan = async (
+    key: string,
+    change?: WordChange,
+  ): Promise<"planned" | "later" | "failed"> => {
     const queryKey = ["reading", textId];
     const c = changed.current;
     c.keys.set(key, change);
@@ -434,7 +459,7 @@ export function useReadingSession(deps: SessionDeps) {
     await qc.cancelQueries({ queryKey });
     try {
       const fresh = await services.getReading(textId);
-      if (asked !== c.asked) return;
+      if (asked !== c.asked) return "later";
       const keys = new Map(c.keys);
       c.keys.clear();
       const { plan, current } = latest.current;
@@ -442,11 +467,19 @@ export function useReadingSession(deps: SessionDeps) {
         if (!d || !fresh) return fresh;
         // The current page is shown as it was frozen, so that is the plan it keeps.
         const plans = d.plans.map((p, i) => (i === current && plan ? plan : p));
-        return withUsedPlans({ ...d, plans }, fresh, keys, touched);
+        // The words tapped can be on another page, and this one is on screen.
+        return withUsedPlans(
+          { ...d, plans },
+          fresh,
+          keys,
+          (seg, p) => seg === current || touched(seg, p),
+        );
       });
+      return "planned";
     } catch {
       // The text on screen stays, and it loads again the next time it opens.
       void qc.invalidateQueries({ queryKey, refetchType: "none" });
+      return asked === c.asked ? "failed" : "later";
     }
   };
 
@@ -544,6 +577,7 @@ export function useReadingSession(deps: SessionDeps) {
       })
       .catch(() => {});
     void s.qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
+    void s.qc.invalidateQueries({ queryKey: ["finishedTexts"], refetchType: "none" });
   };
   /**
    * Record the pages from the current one up to page `n` (not included). False when one failed or

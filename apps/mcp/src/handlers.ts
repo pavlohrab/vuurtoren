@@ -2,12 +2,15 @@
  * `add_to_anki` writes a card through the learner's local AnkiConnect and records it in the
  * learner's data. The other tools live in @app/mcp-tools.
  */
-import { type AnkiConnectClient, addWord } from "@app/anki";
+import { type AnkiConnectClient, addWord, heldWords } from "@app/anki";
 import { defaultProfile, wordKey } from "@app/core";
 import type { VuurtorenRepository } from "@app/db";
 
 export interface AnkiToolDeps {
-  repo: Pick<VuurtorenRepository, "append" | "languageProfile">;
+  repo: Pick<
+    VuurtorenRepository,
+    "append" | "languageProfile" | "word" | "nativeNoteStatus" | "nativeCard"
+  >;
   /** AnkiConnect: new notes go through the shared add command. */
   anki: AnkiConnectClient;
   /**
@@ -31,6 +34,7 @@ export function createAnkiHandler(deps: AnkiToolDeps) {
       (e) => deps.repo.append(e),
       {
         profile,
+        held: heldWords(deps.repo),
         context: { source: "mcp", ...(deps.deck ? { deck: deps.deck } : {}) },
         word,
         gloss: args.gloss,

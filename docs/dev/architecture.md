@@ -62,8 +62,9 @@ src/
   screens/            one folder per area where it has several files:
     courses/ exam/ grammar/ library/ ocr/ onboarding/ reader/ review/ settings/ words/
     Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
-    words/WordsHome: the Words home (the day's cards, your level)
-    words/WordsRoom: the strip on the Words sub-pages (the way back, the level summary)
+    words/WordsPage: Words (the goal, Review, Sort new words, the list, the word's card)
+    words/SortWords: Sort new words, one card at a time
+    words/WordsRoom: the counts of the levels, and the strip on Progress
   services/           everything the screens call (AppServices), see below
   storage/            tab lock, local.ts (localStorage helpers)
   desktop/            the app's bridge, setup, data file and lock screens

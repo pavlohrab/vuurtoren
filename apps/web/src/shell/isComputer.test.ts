@@ -131,12 +131,11 @@ describe("the stylesheets", () => {
       expect([COMPUTER, PHONE, CLOSE_IN_THE_LINE]).toContain(q);
   });
   it("the frame's sizes hang on `data-frame`, and its pages' on the same", () => {
-    // What is left on the width alone is the reader's.
     const css = readFileSync("src/siteLook.css", "utf8");
     const left = [
       ...css.matchAll(/@media \((?:max-width: 699|min-width: 700)px\) \{\s*([^{]+)\{/g),
     ];
-    expect(left.map((m) => m[1]!.trim())).toEqual([":root:root[data-book] .topbar"]);
+    expect(left.map((m) => m[1]!.trim())).toEqual([]);
   });
 
   it("Library, Words and Review have the phone's rules by the frame, not by the width", () => {
@@ -147,7 +146,10 @@ describe("the stylesheets", () => {
         ].map((m) => m[1]!.trim()),
       ),
     );
-    // How much of a wide row one story takes is a matter of width.
-    expect(left).toEqual([".lib-story-row"]);
+    expect(left).toEqual([]);
+    // How much of a row one story takes: the covers' width, set by the frame.
+    expect(readFileSync("src/screens/library/storiesShelf.css", "utf8")).toMatch(
+      /:where\(\.shell\[data-frame="phone"\]\) \{\s*\.lib-stories \{\s*--lib-cover-w:/,
+    );
   });
 });

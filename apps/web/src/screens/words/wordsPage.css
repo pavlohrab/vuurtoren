@@ -1,0 +1,65 @@
+/* Words: the head, the goal, the rows and the page without words. The columns come with
+   WordsColumns. */
+.wp {
+  max-width: 672px;
+}
+:where(.shell[data-frame="computer"]) {
+  .wp {
+    padding: 36px 40px 48px;
+    max-width: 720px;
+  }
+}
+/* Without words there are no columns, and the head runs as far as the computer's page does. */
+:where(.shell[data-frame="computer"]) .wp.wp-none {
+  max-width: 1200px;
+}
+.wp .k-noteline {
+  margin-bottom: 20px;
+}
+.wp-goal {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 72px;
+  /* The rows' own line stands under it. */
+  padding-bottom: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.wp-goal-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.wp-goal-name {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.wp-goal-line b {
+  font: 800 20px/1 var(--font-title);
+}
+.wp-meta {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.wp-rows:empty,
+.wp-rows > li:empty {
+  min-height: 60px;
+}
+.wp-waiting {
+  margin: 12px 0 0;
+}
+.wp-h {
+  margin: 24px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.wp-lone {
+  max-width: 40ch;
+  margin: 0 0 16px;
+  font-size: 16px;
+  text-wrap: pretty;
+}

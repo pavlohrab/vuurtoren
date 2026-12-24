@@ -11,6 +11,7 @@ import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { GoalBar } from "./GoalBar.js";
 import { useRoll } from "./reads.js";
 import "./plate.css";
+import { OPENED } from "../../shell/pages.js";
 
 const n = (count: number) => count.toLocaleString("en-US");
 
@@ -27,7 +28,7 @@ export function WordSkills() {
         id={id}
         title="Words"
         action={
-          <Link to="/words" className="k-link k-link--sm">
+          <Link to="/words" state={OPENED} className="k-link k-link--sm">
             All your words <ArrowRight size={14} aria-hidden />
           </Link>
         }

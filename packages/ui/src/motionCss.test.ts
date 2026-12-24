@@ -180,14 +180,6 @@ describe("the command palette and the field shake (B8, D6)", () => {
   });
 });
 
-describe("inspector tabs (C7)", () => {
-  it("slide 16px in --dur", () => {
-    expect(css).toMatch(/animation:\s*k-tab-in var\(--dur\) var\(--ease-out\) both/);
-    expect(css).toMatch(/transform:\s*translateX\(var\(--tab-from, 16px\)\)/);
-    expect(css).toMatch(/--tab-from:\s*-16px/);
-  });
-});
-
 describe("toasts (D4, D5)", () => {
   it("enter by transition from below and swipe down", () => {
     const rules = cssRules(css);

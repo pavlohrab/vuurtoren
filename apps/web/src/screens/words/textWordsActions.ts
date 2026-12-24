@@ -63,8 +63,25 @@ export function actionOptions(
   const labels = native ? NATIVE_LABEL : LABEL;
   return order.map((value) => ({
     value,
-    label: value === "learn" && status === "suspended" ? "Unsuspend & learn next" : labels[value],
+    label:
+      value === "learn" && status === "suspended"
+        ? "Turn the card on and learn next"
+        : labels[value],
   }));
+}
+
+/**
+ * What a row does: the learner's choice while the word's state still offers it (a word added
+ * elsewhere since is not added again), else the state's own action.
+ */
+export function actionFor(
+  { entry, source }: TextWordItem,
+  choice: WordAction | undefined,
+): WordAction {
+  const { status } = entry.anki;
+  return choice && actionOptions(status, source).some((o) => o.value === choice)
+    ? choice
+    : defaultAction(status, source);
 }
 
 export interface Job {

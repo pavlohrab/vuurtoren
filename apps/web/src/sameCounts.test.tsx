@@ -3,14 +3,15 @@
  */
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import { levelKnown } from "@app/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { createMockServices } from "./services/mock.js";
 import type { AppServices, TextListItem } from "./services/types.js";
 import { minutesLeft } from "./textPages.js";
 import { minutesFor } from "./screens/reader/bookMath.js";
-import { loadStarterIndex } from "./screens/words/WordsRoom.js";
-import { levelLabel, levelProgress } from "./screens/words/levels.js";
+import { loadLevels, loadStarterIndex } from "./screens/words/WordsRoom.js";
+import { bandName } from "./screens/words/levels.js";
 
 function open(url: string, services: AppServices) {
   render(<App services={services} history={createMemoryHistory({ initialEntries: [url] })} />);
@@ -48,7 +49,7 @@ describe("today's cards", () => {
     } as AppServices;
   };
 
-  it("Words on a phone and the Words desk say the same number; Words has no badge", async () => {
+  it("Review on Words says the cards and the new words; Words has no badge", async () => {
     open("/", services());
     const nav = await screen.findByRole("navigation", { name: "Main" });
     const words = within(nav).getByRole("link", { name: /^Words/ });
@@ -57,24 +58,20 @@ describe("today's cards", () => {
     cleanup();
 
     open("/words", services());
-    expect(await screen.findByText("5 cards")).toBeVisible();
-    cleanup();
-
-    wide();
-    open("/words/all?layout=list", services());
-    const rail = await screen.findByRole("navigation", { name: "Your words" });
-    const today = await within(rail).findByRole("region", { name: "Due today" });
-    expect(await within(today).findByText("5")).toBeVisible();
+    expect(
+      await screen.findByRole("link", { name: /^Review 3 cards and 2 new words$/ }),
+    ).toBeVisible();
   });
 
-  it("the Due folder holds the words of the cards Due today counts", async () => {
+  it("the view Due holds the words of the cards that Review counts", async () => {
     wide();
     const s = createMockServices({ latencyMs: 0, synced: true, native: true });
     const { due, fresh, waiting = 0 } = await s.reviewOverview();
-    open("/words/all?layout=list", s);
-    const rail = await screen.findByRole("navigation", { name: "Your words" });
-    const folder = await within(rail).findByRole("button", { name: /^Due/ });
-    expect(await within(folder).findByText(String(due + fresh + waiting))).toBeVisible();
+    open("/words", s);
+    const total = due + fresh + waiting;
+    expect(
+      await screen.findByRole("button", { name: `Due ${total}` }, { timeout: 8000 }),
+    ).toBeVisible();
   });
 
   it("with Anki, Today has nothing that opens a review of other cards", async () => {
@@ -87,24 +84,28 @@ describe("today's cards", () => {
 
 describe("your level", () => {
   it("opening a word on the Words desk does not change how many words of a level you know", async () => {
-    // Every level number (ring, desk list, strip) is levelProgress over services.words.
+    // Every level number (ring, desk list, strip) is loadLevels.
     const s = createMockServices({ latencyMs: 0, synced: true });
-    const index = await loadStarterIndex();
-    const keys = [...index.rank.keys()];
-    const known = async () =>
-      levelProgress(index, await s.words({ keys, withMeanings: true, limit: 100_000 })).map(
-        (p) => p.known,
-      );
+    const known = async () => (await loadLevels(s)).levels.map((p) => p.known);
     const before = await known();
     for (const w of await s.words({ limit: 20 })) await s.inspectWord(w.key);
     expect(await known()).toEqual(before);
   });
 
+  it("the demo's words are as many on Check your level as by their rungs", async () => {
+    const s = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const rungs = await s.wordRungs();
+    const levels = (["A1", "A2", "B1", "B2"] as const).map((l) => levelKnown(rungs, l));
+    const known = (await loadLevels(s)).levels.reduce((n, p) => n + p.known, 0);
+    expect(known).toBeGreaterThan(0);
+    expect(levels.reduce((a, b) => a + b)).toBe(known);
+  });
+
   it("the phone's level chips name each level as the computer's level list does", async () => {
     const index = await loadStarterIndex();
     const last = index.levels.at(-1)!;
-    open("/words/all?layout=cards", createMockServices({ latencyMs: 0, synced: true }));
-    expect(await screen.findByRole("radio", { name: levelLabel(index, last.level) })).toBeVisible();
+    open("/words/sort", createMockServices({ latencyMs: 0, synced: true }));
+    expect(await screen.findByRole("radio", { name: bandName(index, last.level) })).toBeVisible();
   });
 });
 
@@ -138,7 +139,7 @@ describe("how far you are in a text", () => {
     open("/library", { ...s, listTexts: async () => [book] });
     const yours = await screen.findByRole("heading", { level: 2, name: "Your texts" });
     const shelf = yours.closest("section")!;
-    expect(await within(shelf as HTMLElement).findByText("17 min left")).toBeVisible();
+    expect(await within(shelf as HTMLElement).findByText("17 minutes left")).toBeVisible();
     expect(screen.queryByText(/Page \d+ of 18/)).toBeNull();
   });
 

@@ -55,6 +55,7 @@ const WRITERS: ReadonlySet<PropertyKey> = new Set<Writer>([
   "removeWord",
   "dismissSuggestion",
   "learnNext",
+  "undoLearnNext",
   "markKnown",
   "undoKnown",
   "resetWordState",

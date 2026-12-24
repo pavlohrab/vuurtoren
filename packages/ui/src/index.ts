@@ -31,7 +31,6 @@ export * from "./CommandPalette.js";
 export * from "./Reader.js";
 export * from "./SideBySide.js";
 export * from "./WordText.js";
-export * from "./WordInspector.js";
 export * from "./WordState.js";
 export * from "./types.js";
 export * from "./ExerciseCard.js";
@@ -61,3 +60,5 @@ export { WordCard, WordCardSentence, type CardTab, type WordCardProps } from "./
 export { WordCardSheet } from "./WordCardSheet.js";
 export { RouteStrip, type StopLook } from "./route/RouteStrip.js";
 export { CoastMap, type MapStop } from "./route/CoastMap.js";
+export * from "./ItemMenu.js";
+export * from "./SelectBar.js";

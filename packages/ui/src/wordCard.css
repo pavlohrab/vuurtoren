@@ -42,8 +42,11 @@
   font-weight: 600;
   transform-origin: left center;
 }
-.k-card-word:is([data-state="Added"], [data-state="Known"], [data-state="Learning"]) {
+.k-card-word[data-state="Known"] {
   color: var(--known-ink);
+}
+.k-card-word[data-state="Learning"] {
+  color: var(--learn-ink);
 }
 
 .k-card-acts {
@@ -243,7 +246,12 @@
   border: 0;
 }
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
-  hyphens: auto;
+  /* A name stays whole: with large text its tab takes room from the shorter ones. */
+  min-width: min-content;
+  overflow-wrap: normal;
+}
+:root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="inactive"] {
+  font-weight: 400;
 }
 /* One rule for the three tabs, which moves to the chosen one. */
 :root .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger[data-state="active"] {
@@ -343,6 +351,8 @@
 }
 .k-wc-head {
   display: flex;
+  /* Large text: the speaker goes under the word before the word is broken for it. */
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 12px;
 }
@@ -353,8 +363,8 @@
   flex: none;
 }
 .k-wc-word {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: min(100%, 4em);
   margin: 0;
   padding-top: 5px;
   color: var(--ink);

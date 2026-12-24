@@ -2,6 +2,12 @@
 import { useLayoutEffect } from "react";
 import { useShell } from "./ShellContext.js";
 
+/** A text in the reader, as `pageOf` has it. */
+export const READER = "/read/$textId";
+
+/** Words from this text, as `pageOf` has it. */
+const TEXT_WORDS = "/read/$textId/words";
+
 /** No tab bar, top bar or sidebar. */
 export const NO_MENUS: readonly string[] = ["/lesson", "/review"];
 
@@ -21,13 +27,38 @@ export function useMenus(on: boolean): void {
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
  */
-export const MOVED: readonly string[] = ["/"];
+export const MOVED: readonly string[] = [
+  "/",
+  "/library",
+  READER,
+  TEXT_WORDS,
+  "/words",
+  "/words/sort",
+  "/progress",
+  "/route",
+];
 
 /** Pages that say for themselves that sync stopped, so the shell's line stays off them. */
-export const OWN_SYNC_LINE: readonly string[] = ["/"];
+export const OWN_SYNC_LINE: readonly string[] = ["/", "/library", "/words"];
 
-/** A path as the lists above have it, without a trailing slash. */
-export const pageOf = (pathname: string): string => pathname.replace(/(.)\/$/, "$1");
+/** The old address of the list of words, which leads on to Words. */
+export const OLD_WORDS = "/words/all";
+
+/** A path as the lists above have it: no trailing slash, and one name for every text. */
+export function pageOf(pathname: string): string {
+  if (/^\/read\/[^/]+\/?$/.test(pathname)) return READER;
+  if (/^\/read\/[^/]+\/words\/?$/.test(pathname)) return TEXT_WORDS;
+  const path = pathname.replace(/(.)\/$/, "$1");
+  return path === OLD_WORDS ? "/words" : path;
+}
+
+/** The state of a link that opens Words from another page: Back on a phone leads there again. */
+export const OPENED = { opened: true } as const;
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    opened?: boolean;
+  }
+}
 
 export type Tab = "today" | "library" | "words" | "practice" | "more";
 

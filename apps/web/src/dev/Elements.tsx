@@ -39,6 +39,8 @@ import {
   DropdownMenu,
   EmptyState,
   Input,
+  ItemMenu,
+  type ItemMenuEntry,
   Meter,
   NoticeLine,
   Plate,
@@ -55,9 +57,11 @@ import {
   RateButtons,
   ResultSheet,
   Select,
+  SelectBar,
   Sheet,
   StepSlider,
   Switch,
+  TextCover,
   WordCardFooter,
   wordCardState,
   Tabs,
@@ -68,6 +72,7 @@ import {
 } from "@app/ui";
 import type { InspectorEntry } from "@app/core";
 import "../audio/audio.css";
+import { CoverArtwork } from "../screens/library/LibraryTextCover.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { Coasts } from "./Coasts.js";
 import { WordCards } from "./WordCards.js";
@@ -373,6 +378,52 @@ function TextMenu({ name }: { name: string }) {
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** A menu that is a sheet on a phone, with each kind of row, and the bar of a selection. */
+function ItemMenus() {
+  const [grouped, setGrouped] = useState(false);
+  const [source, setSource] = useState("all");
+  const [chosen, setChosen] = useState(2);
+  const items: ItemMenuEntry[] = [
+    { label: "Edit details", icon: <Pencil size={16} aria-hidden />, onSelect: () => {} },
+    { label: "Delete this text", icon: <Trash2 size={16} />, onSelect: () => {}, danger: true },
+    { label: "Share", icon: <Share2 size={16} />, onSelect: () => {}, disabled: true },
+    { label: "Group by level", checked: grouped, onChange: setGrouped },
+    {
+      label: "Source",
+      value: source,
+      options: [
+        { value: "all", label: "All" },
+        { value: "pdf", label: "PDF" },
+      ],
+      onPick: setSource,
+    },
+  ];
+  return (
+    <Part name="Menu as a sheet or a popover">
+      <div style={line}>
+        <ItemMenu
+          label="Menu of Unit 3: Wonen"
+          title={<span lang="nl">Unit 3: Wonen</span>}
+          items={items}
+          trigger={
+            <Button variant="ghost" icon aria-label="Menu of Unit 3: Wonen">
+              <MoreHorizontal size={18} />
+            </Button>
+          }
+        />
+        <Button variant="ghost" onClick={() => setChosen(2)}>
+          Select two texts
+        </Button>
+      </div>
+      {chosen ? (
+        <SelectBar count={`${chosen} texts`} onCancel={() => setChosen(0)}>
+          <Button variant="primary">Move to a shelf</Button>
+        </SelectBar>
+      ) : null}
+    </Part>
   );
 }
 
@@ -1352,6 +1403,43 @@ function CardFooters() {
   );
 }
 
+function Covers() {
+  const [unroll, setUnroll] = useState(0);
+  return (
+    <Part name="Covers">
+      <div style={line}>
+        <TextCover look="mounted" title="Een dag in Utrecht" kind="paste" progress={0.5} />
+        <TextCover look="mounted" title={LONG.repeat(3)} kind="pdf" />
+        <TextCover look="mounted" title="حكايات من هولندا" kind="url" progress={0.4} />
+        <TextCover look="mounted" title="Unit 4: Werk" kind="course" finished />
+        <TextCover
+          look="mounted"
+          title="Nieuwe brug in Rotterdam"
+          kind="story"
+          className="lib-illustrated-cover"
+          progress={0.7}
+        >
+          <CoverArtwork artwork={27} />
+        </TextCover>
+        <TextCover
+          key={unroll}
+          look="mounted"
+          title="De vuurtoren van Texel"
+          kind="story"
+          className="lib-illustrated-cover"
+          finished
+          band="unroll"
+        >
+          <CoverArtwork artwork={5} />
+        </TextCover>
+      </div>
+      <div style={line}>
+        <Button onClick={() => setUnroll((n) => n + 1)}>Unroll the band</Button>
+      </div>
+    </Part>
+  );
+}
+
 export function Elements() {
   return (
     <div className="page page--list" data-gallery="elements" data-look="0.5" id="elements">
@@ -1368,6 +1456,7 @@ export function Elements() {
         <Part name="Menu">
           <TextMenu name="Menu of the sample text" />
         </Part>
+        <ItemMenus />
         <Controls />
         <Heads />
         <Counts />
@@ -1385,6 +1474,7 @@ export function Elements() {
         <CardFooters />
         <WordCards />
         <Coasts />
+        <Covers />
         <Input label="A field at the end of the page" />
       </div>
     </div>

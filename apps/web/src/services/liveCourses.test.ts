@@ -222,12 +222,30 @@ describe("live courses", () => {
     expect(text?.kind).toBe("text");
     expect(text?.textId).toBeDefined();
     const list = await services.listTexts();
-    expect(list.map((t) => t.title)).toContain("Thema 1 Kennismaken · Oefening 1");
+    expect(list.map((t) => t.title)).toContain("Thema 1 Kennismaken: Oefening 1");
 
     const courses = await services.courseList();
     expect(courses).toHaveLength(1);
     expect(courses[0]).toMatchObject({ unitCount: 2, continueUnit: 1 });
     expect(courses[0]?.course.title).toBe("Mijn boek");
+  });
+
+  it("keeps the title a unit's text was stored with, and adds no second one", async () => {
+    const { services } = await setup();
+    const id = await services.importCourse({
+      kind: "text",
+      text: PAGES.join("\f"),
+      title: "Mijn boek",
+    });
+    await services.analyzeCourse(id);
+    const mine = (await services.listTexts())[0]!;
+    await services.updateTextMeta(mine.id, { title: "Thema 1 Kennismaken · Oefening 1" });
+    await services.analyzeCourse(id);
+    expect((await services.listTexts()).map((t) => t.title)).toEqual([
+      "Thema 1 Kennismaken · Oefening 1",
+    ]);
+    const unit = await services.unit(id, 1);
+    expect(unit?.texts[0]).toMatchObject({ label: "Oefening 1", textId: mine.id });
   });
 
   it("a course whose save failed halfway is one course when it is imported again", async () => {
@@ -451,7 +469,7 @@ describe("course packs", () => {
     expect(r).toMatchObject({ units: 2, words: 4, exercises: 1, texts: 1, textsFailed: 0 });
     expect(await snapshot(b.repo, b.services, r.courseId)).toEqual(before);
     expect((await b.services.listTexts()).map((t) => t.title)).toContain(
-      "Thema 1 Kennismaken · Oefening 1",
+      "Thema 1 Kennismaken: Oefening 1",
     );
     // The user's fixed answer travelled with the pack.
     expect((await b.services.unit(r.courseId, 1))?.exercises[0]?.items[0]).toMatchObject({

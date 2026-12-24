@@ -32,7 +32,7 @@ import type {
 import { groupActivity, groupStudyDays, knownByWeek, localDate } from "./activity.js";
 import { CHART_WEEKS, addedAndKnown, weeksFromMonday } from "./progressData.js";
 import { suggestionEntry } from "./suggestions.js";
-import { pickTextWords } from "./textWordSet.js";
+import { particlePlace, pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
 import { applySampleMorph } from "./mockMorph.js";
 import { createMockAI } from "./mockAI.js";
@@ -47,6 +47,8 @@ import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
 import { englishTokens } from "./livePairs.js";
+import { loadStarterWords } from "./starterWords.js";
+import { type StarterWord, starterKey } from "@app/anki";
 import {
   type BundledStory,
   loadStories,
@@ -479,6 +481,8 @@ export function createMockServices(
     native?: boolean;
     /** Which day Today shows; a build with the element gallery reads `?day=` when none is given. */
     day?: MockDay;
+    /** This many learning words more, for the length of a long list. */
+    moreWords?: number;
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
@@ -491,6 +495,14 @@ export function createMockServices(
     const noteId = undos.size + 1;
     undos.set(noteId, { key, before });
     return { noteId };
+  };
+  const putBack = (id: number): boolean => {
+    const back = undos.get(id);
+    const e = back && lexicon.get(back.key);
+    if (!e) return false;
+    delete e.planLabel;
+    Object.assign(e, back.before);
+    return true;
   };
   // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
   const suggestions = new Map<string, SuggestedWord>(
@@ -536,6 +548,24 @@ export function createMockServices(
     if (article) entry.article = article;
     lexicon.set(key, entry);
     bySurface.set(surface, key);
+  }
+  for (let i = 1; i <= (options.moreWords ?? 0); i++) {
+    const key = `woord${String(i).padStart(5, "0")}`;
+    // One in seven has a meaning of several lines on a phone.
+    const gloss = `word ${i}${i % 7 ? "" : ", with a meaning that is a good deal longer than one line of a phone"}`;
+    lexicon.set(key, {
+      key,
+      pos: "NOUN",
+      gloss,
+      state: "learning",
+      pKnown: 0.4,
+      decks: [DECK],
+      inAnki: true,
+      lookups: 0,
+      anki: { status: "review", prioritized: false, markedKnown: false },
+      ankiState: { state: "learning", pKnown: 0.4 },
+      overridden: false,
+    });
   }
 
   /** Find or lazily create the entry for a surface (function words are known). */
@@ -738,6 +768,43 @@ export function createMockServices(
       lastSync,
       sources: lastSync ? [DECK, "Dutch::Sentences"] : [],
     };
+  };
+
+  /** The starter words by key, each at its best rank. */
+  const starterRanks = async () => {
+    const ranks = new Map<string, StarterWord>();
+    for (const w of await loadStarterWords()) {
+      const key = starterKey(w);
+      if ((ranks.get(key)?.rank ?? Infinity) > w.rank) ranks.set(key, w);
+    }
+    return ranks;
+  };
+  /** Starter words looked at that the demo does not have: they come in with an answer. */
+  const looked = new Map<string, LexEntry>();
+  const starterWord = async (key: string): Promise<LexEntry | undefined> => {
+    const w = (await starterRanks()).get(key);
+    if (!w) return undefined;
+    const entry: LexEntry = {
+      key,
+      pos: w.pos,
+      gloss: w.gloss,
+      state: "unknown",
+      pKnown: 0,
+      decks: [],
+      inAnki: false,
+      lookups: 0,
+      anki: { status: "absent", prioritized: false, markedKnown: false },
+      ankiState: { state: "unknown", pKnown: 0 },
+      overridden: false,
+      ...(w.article ? { article: w.article } : {}),
+    };
+    looked.set(key, entry);
+    return entry;
+  };
+  const held = (key: string): LexEntry | undefined => {
+    const e = lexicon.get(key) ?? looked.get(key);
+    if (e) lexicon.set(key, e);
+    return e;
   };
 
   const infoOf = (e: LexEntry): WordInfo => ({
@@ -981,6 +1048,18 @@ export function createMockServices(
       daysInARow: () => settings.daysInARow,
       day,
     }),
+    // The texts read to their end here, as the live services tell them.
+    async finishedTexts() {
+      await wait();
+      return [...texts.values()]
+        .flatMap((t) => {
+          const at = readFields(t).finishedAt;
+          return at === undefined
+            ? []
+            : [{ textId: t.id, level: null, words: listItem(t).wordCount, at }];
+        })
+        .sort((a, b) => a.at - b.at);
+    },
     ...createMockRoute(wait, {
       wordsGoal: () => services.wordsGoal(),
       first: day === "first" || day === "firstdone",
@@ -1270,6 +1349,7 @@ export function createMockServices(
             glosses: entry.glosses,
             sentence: entry.sentence,
             sentenceHighlight: entry.sentenceHighlight,
+            ...particlePlace(tokens, tokenIndex, entry.sentenceHighlight),
             tokenIndex: entry.tokenIndex,
             source,
             entry,
@@ -1308,8 +1388,9 @@ export function createMockServices(
     async addToAnki(entry, opts) {
       await wait();
       sessionActivity.push({ kind: "added", at: Date.now() });
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       const noteId = nextNoteId++;
+      if (e) undos.set(noteId, { key: entry.key, before: { ...e, decks: [...e.decks] } });
       const deck = profile.deckFor("reading", opts?.deck);
       if (e) {
         e.inAnki = true;
@@ -1327,10 +1408,16 @@ export function createMockServices(
       return { noteId, deck };
     },
 
+    async removeWord(noteId) {
+      await wait();
+      return putBack(noteId);
+    },
+
     async learnNext(entry) {
       await wait();
       const e = lexicon.get(entry.key);
       if (!e) throw new Error("Unknown word");
+      const { noteId: cardId } = rememberUndo(entry.key, { ...e, decks: [...e.decks] });
       e.anki = {
         ...e.anki,
         status: "new",
@@ -1340,13 +1427,23 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.ankiState = { state: "learning", pKnown: 0.2 };
-      return { deck: e.anki.deck ?? "" };
+      return {
+        deck: e.anki.deck ?? "",
+        ...(options.native
+          ? { undo: { cards: [{ cardId, position: 0, suspended: false }], after: [] } }
+          : {}),
+      };
+    },
+
+    async undoLearnNext(undo) {
+      await wait();
+      return undo.cards.every((c) => putBack(c.cardId));
     },
 
     async markKnown(entry, opts) {
       await wait();
       const deck = profile.deckFor("reading", opts?.deck);
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       if (!e) throw new Error("Unknown word");
       const added = e.anki.status === "absent";
       const before = { ...e, decks: [...e.decks] };
@@ -1375,25 +1472,21 @@ export function createMockServices(
 
     async undoKnown(undo) {
       await wait();
-      if (!("noteId" in undo)) return;
-      const back = undos.get(undo.noteId);
-      const e = back && lexicon.get(back.key);
-      if (!e) return;
-      delete e.planLabel;
-      Object.assign(e, back.before);
+      return "noteId" in undo && putBack(undo.noteId);
     },
 
-    // The demo has no answers and no starter ranks: a known word counts as Understand.
+    // The demo has no answers: a known word counts as Understand.
     async wordRungs() {
       await wait();
+      const ranks = await starterRanks();
       return [...lexicon.values()]
         .filter((e) => e.state === "known")
-        .map((e, i) => ({
+        .map((e) => ({
           key: e.key,
-          // The plate's A1 words to build: the demo practices them from here.
-          rank: i + 1,
+          rank: ranks.get(e.key)?.rank ?? null,
           credit: 1 as const,
           use: false,
+          // Progress builds its words to practice from here.
           pKnown: e.pKnown,
         }));
     },
@@ -1425,7 +1518,7 @@ export function createMockServices(
 
     async setWordState(key, state) {
       await wait();
-      const e = lexicon.get(key);
+      const e = held(key);
       if (!e) return;
       e.state = state;
       e.overridden = true;
@@ -1648,7 +1741,7 @@ export function createMockServices(
 
     async inspectWord(key: string): Promise<InspectorEntry> {
       await wait();
-      const e = lexicon.get(key);
+      const e = lexicon.get(key) ?? (await starterWord(key));
       if (!e) throw new Error("Unknown word");
       for (const t of texts.values()) {
         const tokens = t.tokens ?? [];

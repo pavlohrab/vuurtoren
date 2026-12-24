@@ -5,7 +5,7 @@ the card over to see its meaning and an example sentence.
 
 ## The daily review
 
-Open **Words** and start your review. The cards that are due are ready to review today. Try to
+Open **Words** and press **Review**. The cards that are due are ready to review today. Try to
 remember what the Dutch word means, then show the answer and choose **Again**, **Hard**, **Good**
 or **Easy**. On a phone you can swipe
 instead: right if you knew it, left if you didn't, up if it was easy and down if it was hard. The
@@ -40,11 +40,13 @@ writing and speaking.
 
 ## All your words
 
-On a computer, the list of all your words is next to the review. You can search it and show only
-new words, words you are learning, or words you know. Tap a word to see its meaning, its sentences
-and how your reviews went. On a phone, tap your level (A1, A2…) in
-**Words** to go through your words one at a time. Swipe a word right if you know it and left to
-keep learning it, as the arrows on **I know it** and **Keep learning** show.
+**Words** has the list of all your words. You can search it and show only new words, words you are
+learning, or words you know. Tap a word to see its meaning, its sentences and how your reviews
+went. On a computer the word's card is next to the list.
+
+To go through your words one at a time, open **Sort new words** or **Check your level**. Swipe a
+word right if you know it and left to keep learning it, as the arrows on **I know it** and **Keep
+learning** show.
 
 If you already know a word, press **I know it**, here or while reading, and it leaves your review.
 A word never comes back sooner than it would have.

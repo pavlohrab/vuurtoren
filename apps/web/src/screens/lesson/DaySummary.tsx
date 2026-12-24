@@ -22,6 +22,7 @@ import { useFirstWeek } from "../today/useMoreToday.js";
 import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
+import { OPENED } from "../../shell/pages.js";
 
 // 0.4 counted the lessons of a day on the device. The day's plan says it now.
 writeLocalJSON("vuurtoren.practice.today", null);
@@ -277,8 +278,9 @@ export function DaySummary({
             label="See these words in Words"
             link={
               <Link
-                to="/words/all"
+                to="/words"
                 search={missed.length ? { source: "practice-again" } : { state: "learning" }}
+                state={OPENED}
                 replace
               />
             }

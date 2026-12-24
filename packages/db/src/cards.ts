@@ -368,7 +368,7 @@ async function schedulerFor(driver: SqlDriver, lang: string, cardId: number) {
 }
 
 /** The card after `answers`, given to it as it is in `schedule`. Each one keeps the card before it. */
-async function replayAnswers(
+export async function replayAnswers(
   driver: SqlDriver,
   lang: string,
   cardId: number,
@@ -1421,9 +1421,9 @@ export function nativeQueries(driver: SqlDriver) {
         cardId,
       ]);
       if (!rows[0]) return null;
-      return (
-        (await views(driver, lang, [toCard(rows[0])], await deckOptions(driver, lang)))[0] ?? null
-      );
+      const [view] = await views(driver, lang, [toCard(rows[0])], await deckOptions(driver, lang));
+      const again = rows[0]["again_at"];
+      return view ? { ...view, ...(again === null ? {} : { again: Number(again) }) } : null;
     },
 
     async nativeReviews(lang: string): Promise<CardReview[]> {

@@ -63,6 +63,11 @@ describe("Your texts logic", () => {
   });
 
   it("sorts by recent, title (Dutch, accent-blind) and coverage", () => {
+    expect(sortTexts([a, { ...b, readAt: 5 }, c], "opened").map((t) => t.id)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
     expect(sortTexts([a, b, c], "recent").map((t) => t.id)).toEqual(["a", "c", "b"]);
     expect(sortTexts([a, b, c], "title").map((t) => t.id)).toEqual(["b", "a", "c"]);
     expect(sortTexts([a, b, c], "coverage").map((t) => t.id)).toEqual(["c", "a", "b"]);
@@ -128,11 +133,11 @@ describe("Library screen", () => {
   );
   it("shows the Stories shelf by level and opens a story once", async () => {
     const { user, history, services } = setup();
-    const a1 = await screen.findByRole("region", { name: /A1 · Start here/ });
+    const a1 = await screen.findByRole("region", { name: /A1, Start here/ });
     expect(screen.getByRole("region", { name: /^B2/ })).toBeInTheDocument();
     const klaas = within(a1).getByRole("button", { name: /Klaas Vaak/ });
-    // A book cover with its level and new words under it.
-    expect(within(a1).getAllByText(/^about A1$/).length).toBeGreaterThan(0);
+    // A book cover with how long it takes under it; the row's head says the level.
+    expect(within(a1).getAllByText(/^\d+ minutes?$/).length).toBeGreaterThan(0);
     await user.click(klaas);
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
     const first = history.location.pathname;
@@ -150,7 +155,7 @@ describe("Library screen", () => {
   it("edits a text's details from the cover menu", async () => {
     const { user } = setup();
     await openMenu(user, "Het weer");
-    await user.click(await screen.findByRole("menuitem", { name: "Edit details…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
     const dialog = await screen.findByRole("dialog", { name: "Edit details" });
     const title = within(dialog).getByLabelText("Title");
     await user.clear(title);
@@ -165,7 +170,7 @@ describe("Library screen", () => {
     await user.type(screen.getByLabelText("Search"), "knmi");
     expect(await screen.findByText("1 text matches")).toBeInTheDocument();
     await openMenu(user, "Regen in april");
-    await user.click(await screen.findByRole("menuitem", { name: "Edit details…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Edit details" }));
     const again = await screen.findByRole("dialog", { name: "Edit details" });
     expect(within(again).getByText('Imported as "Het weer"')).toBeInTheDocument();
   });
@@ -181,7 +186,7 @@ describe("Library screen", () => {
     expect(cover.querySelector(".lib-cover-artwork")).toBeNull();
 
     await openMenu(user, "Het weer");
-    await user.click(await screen.findByRole("menuitem", { name: "Change cover…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change the cover" }));
     const dialog = await screen.findByRole("dialog", { name: "Cover" });
     expect(within(dialog).getByRole("button", { name: /Choose a photo/ })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Use default cover" }));
@@ -206,7 +211,7 @@ describe("Library screen", () => {
     expect(within(shelf).getByText(/Nothing here yet/)).toBeInTheDocument();
 
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     // Picking a shelf moves the text there and closes.
     await user.click(within(dialog).getByRole("button", { name: "Nieuws" }));
@@ -220,7 +225,7 @@ describe("Library screen", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Shelf Nieuws" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
     dialog = await screen.findByRole("dialog", { name: "Rename shelf" });
     const name = within(dialog).getByLabelText("Name");
     await user.clear(name);
@@ -229,7 +234,7 @@ describe("Library screen", () => {
     expect(await screen.findByRole("region", { name: "News" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Shelf News" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Delete shelf…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete shelf" }));
     await user.click(await screen.findByRole("button", { name: "Delete shelf" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "News" })).toBeNull());
     expect(screen.getAllByRole("link", { name: "Op de markt" }).length).toBeGreaterThan(0);
@@ -240,7 +245,7 @@ describe("Library screen", () => {
       "/library",
       createMockServices({ latencyMs: 0, demoLibrary: true }),
     );
-    await openMenu(user, "Unit 3 · Wonen");
+    await openMenu(user, "Unit 3: Wonen");
     await user.click(await screen.findByRole("menuitem", { name: "Open its course unit" }));
     await waitFor(() => expect(history.location.pathname).toBe("/courses/demo-course/3"));
   });
@@ -250,7 +255,7 @@ describe("Library screen", () => {
     await services.createShelf("Nieuws", ["t-markt"]);
     await services.createShelf("Later", []);
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     let dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     expect(within(dialog).getByRole("button", { name: /^Nieuws/ })).toHaveAttribute(
       "aria-current",
@@ -263,7 +268,7 @@ describe("Library screen", () => {
       expect(byName.Nieuws?.textIds).toEqual([]);
     });
     await openMenu(user, "Op de markt");
-    await user.click(await screen.findByRole("menuitem", { name: "Move to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to a shelf" }));
     dialog = await screen.findByRole("dialog", { name: "Move “Op de markt” to" });
     await user.click(within(dialog).getByRole("button", { name: "Take it off “Later”" }));
     await waitFor(async () =>
@@ -278,10 +283,10 @@ describe("Library screen", () => {
     const toRead = screen.getByRole("region", { name: "To read" });
     await user.click(within(toRead).getByRole("button", { name: "Het weer" }));
     await user.click(within(toRead).getByRole("button", { name: "Op de markt" }));
-    expect(screen.getByText("2 texts selected")).toBeInTheDocument();
+    expect(screen.getByText("2 texts")).toBeInTheDocument();
     const bar = screen.getByRole("region", { name: "Selection" });
     await user.click(within(bar).getByRole("button", { name: /Move to/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Move “2 texts” to" });
+    const dialog = await screen.findByRole("dialog", { name: "Move 2 texts to" });
     await user.type(within(dialog).getByLabelText("New shelf"), "Stories");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(async () =>
@@ -304,7 +309,7 @@ describe("Library screen", () => {
     expect(document.activeElement).toBe(covers[covers.length - 1]);
 
     await user.click(screen.getByRole("button", { name: "Search, sort and select" }));
-    await user.click(screen.getByRole("radio", { name: "All texts" }));
+    await user.click(screen.getByRole("tab", { name: "All texts" }));
     const grid = await screen.findByRole("list", { name: "All texts" });
     // Where a text came from is a filter here, not more shelves.
     expect(screen.queryByText("By source")).toBeNull();
@@ -370,9 +375,9 @@ describe("The earlier days of stories and news in Library", () => {
   const noDaily = () => screen.queryByRole("region", { name: "Earlier days" });
   const openEarlier = async (user: ReturnType<typeof userEvent.setup>) => {
     const earlier = within(await findDaily())
-      .getByText("Earlier days")
+      .getByText("Stories and news from earlier days")
       .closest("details")!;
-    await user.click(within(earlier).getByText("Earlier days"));
+    await user.click(within(earlier).getByText("Stories and news from earlier days"));
     return earlier;
   };
   afterEach(() => localStorage.removeItem("vuurtoren-reader-prefs"));
@@ -394,7 +399,7 @@ describe("The earlier days of stories and news in Library", () => {
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(shelf).toHaveResolved());
     expect(noDaily()).toBeNull();
-    expect(screen.queryByText("Earlier days")).toBeNull();
+    expect(screen.queryByText("Stories and news from earlier days")).toBeNull();
   });
 
   it("goes when Daily is switched off and comes back when it is on, without a reload", async () => {
@@ -422,9 +427,11 @@ describe("The earlier days of stories and news in Library", () => {
   it("lists the earlier days in a closed disclosure, newest first, each with its story and news", async () => {
     const { user, history } = setup("/library");
     const daily = await findDaily();
-    const earlier = within(daily).getByText("Earlier days").closest("details")!;
+    const earlier = within(daily)
+      .getByText("Stories and news from earlier days")
+      .closest("details")!;
     expect(earlier).not.toHaveAttribute("open");
-    await user.click(within(earlier).getByText("Earlier days"));
+    await user.click(within(earlier).getByText("Stories and news from earlier days"));
     const days = within(earlier).getAllByRole("heading", { level: 3 });
     expect(days.map((h) => h.textContent)).toEqual([dayMonth(localDate(Date.now() - 864e5))]);
     // The demo learner is at B1: yesterday's B1 story, and its news.
@@ -446,7 +453,7 @@ describe("The earlier days of stories and news in Library", () => {
     setup("/library", services);
     await screen.findByRole("heading", { name: "Stories for you" });
     await waitFor(() => expect(asked).toHaveResolved());
-    expect(screen.queryByText("Earlier days")).toBeNull();
+    expect(screen.queryByText("Stories and news from earlier days")).toBeNull();
   });
 
   it("marks the items the learner has opened: In your texts", async () => {

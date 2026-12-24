@@ -272,7 +272,7 @@ export function createToolHandlers(deps: ToolDeps) {
           .filter((b) => b.kind === "grammar" && b.label && inUnit(b.page))
           .map((b) => b.label!),
         texts: readingTexts(blocks, unit).map((t) => {
-          const textId = library.find((x) => x.title === t.title)?.id;
+          const textId = library.find((x) => x.title === t.title || x.title === t.oldTitle)?.id;
           return {
             title: t.title,
             words: countWords(t.text),

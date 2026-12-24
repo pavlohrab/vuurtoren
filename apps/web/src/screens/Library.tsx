@@ -1,70 +1,60 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  BookOpen,
-  FolderPlus,
-  GraduationCap,
-  ImageIcon,
-  Library as LibraryIcon,
-  ListChecks,
-  MinusCircle,
-  Pencil,
-  Plus,
-  SquareCheck,
-  Trash2,
-  Search,
-} from "lucide-react";
-import {
-  type DragEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { Button, Dialog, EmptyState, Input, Select, Skeleton, useToast } from "@app/ui";
+import { Plus, Search } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { motionAttr, NoticeLine, PageHead, useMotion, useToast } from "@app/ui";
+import { useFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
 import type { Shelf } from "../services/libraryTypes.js";
 import type { TextListItem } from "../services/types.js";
-import { PageHeader } from "../shell/PageHeader.js";
+import { SyncStoppedLine } from "../shell/DegradedIndicator.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
-import { DRAG_TYPE, FROM_SHELF_TYPE, LibraryItem, STORY_TYPE } from "./library/LibraryItem.js";
+import { Covers } from "./library/Covers.js";
+import { LibraryItem } from "./library/LibraryItem.js";
+import { ShelfMotion } from "./library/ShelfMotion.js";
 import { AddingShelf } from "./library/AddingShelf.js";
-import { useTextImports } from "../services/textImports.js";
-import { type MenuItem, MenuButton } from "./library/MenuButton.js";
+import { useLandedTexts, useTextImports } from "../services/textImports.js";
 import { moveTexts } from "./library/moveTexts.js";
 import { MoveToShelfDialog, ShelfNameDialog } from "./library/ShelfDialogs.js";
 import {
-  SORT_LABEL,
-  SOURCES,
   type ShelfRow,
   type SortKey,
   type SourceId,
   bySource,
-  courseUnitOf,
   searchTexts,
   shelfRows,
   sortTexts,
 } from "./library/shelving.js";
+import { useBackClose } from "../shell/backStack.js";
 import { useFirstVisit } from "../shell/firstVisit.js";
 import { leaveThen } from "../shell/listMotion.js";
 import { StoriesShelf } from "./library/StoriesShelf.js";
 import { TodaySection } from "./library/TodaySection.js";
-import { SupportCard } from "./library/SupportCard.js";
-import { UpdateCard } from "./library/UpdateCard.js";
+import { AnkiLine, LibraryNotes } from "./library/LibraryNotes.js";
+import type { DropHow } from "./library/shelfDrop.js";
+import { ShelfRowView } from "./library/ShelfRow.js";
+import { ShelfPicker } from "./library/ShelfPicker.js";
+import {
+  LibrarySelectionBar,
+  LibraryTools,
+  type LibraryView,
+  NoMatch,
+} from "./library/LibraryTools.js";
+import { DeleteDialogs } from "./library/DeleteDialogs.js";
+import { type TextMenuActions, shelfMenu, textMenu } from "./library/textMenu.js";
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
-import { useBrowserAppAlone, useAddTextOffered } from "../platform/canAddTexts.js";
+import { useAddTextOffered, useBrowserAppState } from "../platform/canAddTexts.js";
+import { useAway } from "./library/useAway.js";
+import { LibraryLoading } from "./library/LibraryLoading.js";
 
-type View = "shelves" | "all";
 const VIEW_KEY = "vuurtoren.library.view";
 const SORT_KEY = "vuurtoren.library.sort";
 const PICK_KEY = "vuurtoren.library.shelf";
-/** The shelf row's Stories chip: the story shelves alone. */
 
 function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -82,74 +72,28 @@ function writePref(key: string, value: string): void {
   }
 }
 
-/** Ids carried by a drag of covers in Your texts, or null for anything else. */
-function draggedIds(e: DragEvent): string[] | null {
-  try {
-    const ids = JSON.parse(e.dataTransfer.getData(DRAG_TYPE)) as unknown;
-    return Array.isArray(ids) && ids.every((x) => typeof x === "string") ? ids : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * How a cover was dropped on a shelf: from which shelf, or a story (its slug, no text yet).
- * A drop moves it.
- */
-interface DropHow {
-  from: string | null;
-  story?: string;
-}
-
-/** Drag-and-drop handlers for a shelf (its row, or its chip in the picker). */
-export function shelfDrop(
-  onDrop: (ids: string[], how: DropHow) => void,
-  setOver: (on: boolean) => void,
-) {
-  return {
-    onDragOver: (e: DragEvent) => {
-      const types = e.dataTransfer.types;
-      if (!types.includes(DRAG_TYPE) && !types.includes(STORY_TYPE)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      setOver(true);
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
-    },
-    onDrop: (e: DragEvent) => {
-      setOver(false);
-      const story = e.dataTransfer.getData(STORY_TYPE);
-      if (story) {
-        e.preventDefault();
-        onDrop([], { from: null, story });
-        return;
-      }
-      const ids = draggedIds(e);
-      if (!ids?.length) return;
-      e.preventDefault();
-      onDrop(ids, { from: e.dataTransfer.getData(FROM_SHELF_TYPE) || null });
-    },
-  };
-}
-
-/**
- * Library: what there is to read. The day's story and news on top (Add text and the update and
- * support notes with them), then Stories for you (the bundled stories, the learner's level first), then Your texts: a bookshelf
+ * Library: what there is to read. Under the head the notes, then Stories for you (the bundled
+ * stories, the learner's level first), then Your texts: a bookshelf
  * of rows of covers (Reading now, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
- * and shelf actions.
+ * and shelf actions. The day's story and
+ * news with the earlier days close the page.
  */
 export function Library() {
   // A phone without its server cannot prepare a text: its texts come from the computer.
-  const canAdd = useAddTextOffered();
-  const alone = useBrowserAppAlone();
+  const offered = useAddTextOffered();
+  const browser = useBrowserAppState();
+  const away = useAway();
+  const canAdd = offered && !away.away;
   const services = useServices();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
 
-  const [view, setView] = useState<View>(() => readPref(VIEW_KEY, ["shelves", "all"], "shelves"));
+  const [view, setView] = useState<LibraryView>(() =>
+    readPref(VIEW_KEY, ["shelves", "all"], "shelves"),
+  );
   const [shelfPick, setShelfPick] = useState<string>(() => {
     try {
       return localStorage.getItem(PICK_KEY) ?? "all";
@@ -162,7 +106,7 @@ export function Library() {
     writePref(PICK_KEY, id);
   };
   const [sort, setSort] = useState<SortKey>(() =>
-    readPref(SORT_KEY, ["recent", "title", "coverage"], "recent"),
+    readPref(SORT_KEY, ["opened", "recent", "title", "coverage"], "opened"),
   );
   const [query, setQuery] = useState("");
   // The tools of Your texts (view, search, sort, shelves, select) wait behind one control.
@@ -183,7 +127,8 @@ export function Library() {
   const [pendingDelete, setPendingDelete] = useState<TextListItem | null>(null);
   const [shelfToDelete, setShelfToDelete] = useState<Shelf | null>(null);
 
-  const adding = useTextImports().length > 0;
+  const importing = useTextImports().length;
+  const adding = useLandedTexts().length + importing > 0;
   const texts = useQuery({
     queryKey: ["texts"],
     queryFn: () => services.listTexts(),
@@ -219,7 +164,6 @@ export function Library() {
     },
     onError: (e) => toast("Could not delete the shelf", errorText(e)),
   });
-  /** A drop on a shelf: added there, and taken off the shelf it came from unless Ctrl was held. */
   /** The texts a drop carries: a story joins your texts first (once), then it's a text too. */
   const droppedIds = async (ids: string[], how: DropHow): Promise<string[]> =>
     how.story ? [await services.openStory(how.story)] : ids;
@@ -266,14 +210,23 @@ export function Library() {
   );
 
   const needsAnki = summary.data != null && summary.data.lastSync === null && !summary.data.native;
+  // Connect Anki stands under the head when that was known as the page was first drawn, and at the
+  // page's end when it comes later, so nothing is pushed down.
+  const [ankiLate, setAnkiLate] = useState<boolean>();
+  if (away.known && ankiLate === undefined) setAnkiLate(summary.isPending);
   const searching = query.trim() !== "";
+  // A sync may delete a selected text: it is not counted and not moved.
+  const chosen = all.filter((t) => selected.has(t.id)).map((t) => t.id);
   /** The covers of these texts on the page, or only inside `within` (one shelf). */
   const leaving = (ids: string[], within = ".library") =>
     ids.flatMap((id) => [
       ...document.querySelectorAll(`${within} [data-leave-key="${CSS.escape(id)}"]`),
     ]);
   // Covers cascade in on the first visit only, and never after a filter, a sort or a search.
-  const first = useFirstVisit("library", [view, shelfPick, sort, query, source].join("\n"));
+  const viewKey = [view, shelfPick, sort, query, source].join("\n");
+  const first = useFirstVisit("library", viewKey);
+  // Not when the system asks for less motion, and not with Movement off in Settings.
+  const moves = useMotion(useFeel().movement);
 
   const toggleSelected = (id: string) =>
     setSelected((s) => {
@@ -292,65 +245,37 @@ export function Library() {
     else void navigate({ to: "/read/$textId", params: { textId: t.id } });
   };
 
-  // A course text and its unit are one object: the text leads to its unit.
-  const courseItem = (t: TextListItem): MenuItem[] => {
-    const cu = courseUnitOf(t.sourceRef);
-    if (!cu) return [];
-    return [
-      {
-        label: "Open its course unit",
-        icon: <GraduationCap size={16} aria-hidden />,
-        onSelect: () =>
-          void navigate({
-            to: "/courses/$courseId/$unit",
-            params: { courseId: cu.courseId, unit: cu.unit },
-          }),
-      },
-    ];
+  const menuActions: TextMenuActions = {
+    open,
+    words: (t) => void navigate({ to: "/read/$textId/words", params: { textId: t.id } }),
+    unit: (cu) =>
+      void navigate({
+        to: "/courses/$courseId/$unit",
+        params: { courseId: cu.courseId, unit: cu.unit },
+      }),
+    details: setDetails,
+    cover: setCoverFor,
+    move: (t) => setShelving({ ids: [t.id], label: `“${t.title}”` }),
+    removeFromShelf: (t, row) => {
+      const shelf = `[data-shelf-id="${CSS.escape(row.id)}"]`;
+      void leaveThen(
+        leaving([t.id], shelf),
+        () => shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
+        moves,
+      ).then(
+        () => {
+          // The menu's button went with the cover: the focus stays on this shelf.
+          if (document.activeElement !== document.body) return;
+          const next = ['.lib-open[tabindex="0"]', ".lib-shelf-menu"]
+            .map((s) => document.querySelector<HTMLElement>(`${shelf} ${s}`))
+            .find(Boolean);
+          next?.focus({ preventScroll: true });
+        },
+        () => {},
+      );
+    },
+    remove: setPendingDelete,
   };
-
-  const menuFor = (t: TextListItem, row?: ShelfRow): MenuItem[] => [
-    { label: "Open", icon: <BookOpen size={16} aria-hidden />, onSelect: () => open(t) },
-    {
-      label: "Words from this text",
-      icon: <ListChecks size={16} aria-hidden />,
-      onSelect: () => void navigate({ to: "/read/$textId/words", params: { textId: t.id } }),
-    },
-    ...courseItem(t),
-    {
-      label: "Edit details…",
-      icon: <Pencil size={16} aria-hidden />,
-      onSelect: () => setDetails(t),
-    },
-    {
-      label: "Change cover…",
-      icon: <ImageIcon size={16} aria-hidden />,
-      onSelect: () => setCoverFor(t),
-    },
-    {
-      label: "Move to…",
-      icon: <FolderPlus size={16} aria-hidden />,
-      onSelect: () => setShelving({ ids: [t.id], label: t.title }),
-    },
-    ...(row?.own
-      ? [
-          {
-            label: `Remove from "${row.name}"`,
-            icon: <MinusCircle size={16} aria-hidden />,
-            onSelect: () =>
-              void leaveThen(leaving([t.id], `[data-shelf-id="${CSS.escape(row.id)}"]`), () =>
-                shelve.mutateAsync({ shelf: row, ids: [t.id], add: false }),
-              ).catch(() => {}),
-          },
-        ]
-      : []),
-    {
-      label: "Delete…",
-      icon: <Trash2 size={16} aria-hidden />,
-      danger: true,
-      onSelect: () => setPendingDelete(t),
-    },
-  ];
 
   const item = (
     t: TextListItem,
@@ -364,34 +289,33 @@ export function Library() {
       key={t.id}
       text={t}
       variant={variant}
-      menu={menuFor(t, row)}
+      moves={moves}
+      menu={textMenu(t, menuActions, row)}
       onToggle={() => toggleSelected(t.id)}
       selecting={selecting}
       selected={selected.has(t.id)}
-      dragIds={() => (selected.has(t.id) ? [...selected] : [t.id])}
+      dragIds={() => (selected.has(t.id) ? chosen : [t.id])}
       fromShelf={row?.own ? row.id : undefined}
-      onLongPress={selecting ? undefined : () => setShelving({ ids: [t.id], label: t.title })}
+      onLongPress={
+        selecting ? undefined : () => setShelving({ ids: [t.id], label: `“${t.title}”` })
+      }
       {...extra}
     />
   );
 
   const grid = (list: TextListItem[]) => (
-    <ul className="shelf lib-grid" aria-label="All texts" data-first={first ? "" : undefined}>
+    <Covers className="shelf lib-grid" aria-label="All texts" first={first}>
       {list.map((t) => item(t, "grid"))}
-    </ul>
+    </Covers>
   );
 
   // In the All texts grid the tools stay open: the switch back to the shelves is there.
   const toolsShown = toolsOpen || selecting || searching || view === "all";
+  // The picker on top: all shelves, or just one, so Library does not scroll so far.
+  const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
   let body: ReactNode;
   if (texts.isPending) {
-    body = (
-      <div className="shelf" aria-busy>
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} style={{ aspectRatio: "4 / 5", borderRadius: 12 }} />
-        ))}
-      </div>
-    );
+    body = <LibraryLoading />;
   } else if (texts.isError) {
     body = (
       <ErrorNotice
@@ -401,41 +325,46 @@ export function Library() {
       />
     );
   } else if (texts.data.length === 0) {
-    // A text being added stands in AddingShelf above.
-    body = adding ? null : (
-      <EmptyState
-        icon={<LibraryIcon size={20} />}
-        title="No texts of your own yet"
-        description={
-          canAdd
-            ? "Start with a story above, or paste an article, add a web page, a PDF or a photo."
-            : alone
-              ? "Start with a story above."
-              : "Start with a story above. Your own texts come from your computer, so add them there and they come to the phone when you sync. If you have your own server, you can add them on the phone too."
-        }
-        action={
-          canAdd ? (
-            <Link to="/import" className="k-btn k-btn--secondary">
+    // A text being added stands in AddingShelf above. The browser without a server has its line
+    // above, and until that is known nothing is said.
+    body =
+      adding || browser === "alone" || browser === "unknown" ? null : (
+        <div className="lib-lone">
+          <p>
+            You have no texts of your own yet.
+            {canAdd
+              ? " Add a web page, a PDF, a photo of a page or a pasted text."
+              : offered
+                ? null
+                : " On a phone you add them through your computer or a server."}
+          </p>
+          {canAdd ? (
+            <Link to="/import" className="k-btn k-btn--primary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
-          ) : alone ? undefined : (
+          ) : offered ? null : (
             <Link to="/settings" search={{ section: "devices" }} className="k-btn k-btn--secondary">
               Connect a server
             </Link>
-          )
-        }
-      />
-    );
+          )}
+        </div>
+      );
   } else if (searching) {
-    body = (
+    body = found.length ? (
       <>
         <p className="lib-count" role="status">
-          {found.length === 0
-            ? "No texts match."
-            : `${plural(found.length, "text matches", "texts match")}`}
+          {plural(found.length, "text matches", "texts match")}
         </p>
-        {found.length ? grid(found) : null}
+        {grid(found)}
       </>
+    ) : (
+      <NoMatch
+        query={query.trim()}
+        onClear={() => {
+          setQuery("");
+          document.getElementById("lib-search")?.focus();
+        }}
+      />
     );
   } else if (view === "all") {
     const shown = bySource(all, source);
@@ -447,47 +376,6 @@ export function Library() {
       </p>
     );
   } else {
-    // The picker on top: all shelves, or just one, so Library does not scroll so far.
-    const picked = rows.some((r) => r.id === shelfPick) ? shelfPick : "all";
-    // The shelf row: always there, + New shelf last. A chip shows only its shelf. The built-in
-    // stories have their own section above, not a chip.
-    const picker = (
-      <nav className="lib-picker" aria-label="Shelves">
-        <ShelfChip label="All shelves" active={picked === "all"} onPick={() => pickShelf("all")} />
-        {rows.map((row) => {
-          const shelf = ownShelves.find((s) => s.id === row.id);
-          return (
-            <ShelfChip
-              key={row.id}
-              label={row.name}
-              count={row.texts.length}
-              active={picked === row.id}
-              onPick={() => pickShelf(row.id)}
-              onDropTexts={shelf ? (ids, how) => moveTo.mutate({ shelf, ids, how }) : undefined}
-            />
-          );
-        })}
-        <NewShelfChip
-          onPick={() => setNaming({ open: true })}
-          onDropTexts={(ids, how) =>
-            void droppedIds(ids, how).then(
-              (textIds) => setNaming({ open: true, textIds }),
-              (e: unknown) => toast("Could not add the story", errorText(e)),
-            )
-          }
-        />
-        <button
-          type="button"
-          className="lib-chip lib-chip-search"
-          aria-label="Search, sort and select"
-          aria-expanded={toolsShown}
-          aria-controls="lib-tools"
-          onClick={() => setToolsOpen((o) => !o)}
-        >
-          <Search size={15} aria-hidden />
-        </button>
-      </nav>
-    );
     const shownRows = picked === "all" ? rows : rows.filter((r) => r.id === picked);
     const shelfViews = shownRows.map((row) => {
       const shelf = ownShelves.find((s) => s.id === row.id);
@@ -499,34 +387,77 @@ export function Library() {
           renderItem={(t, extra) => item(t, "shelf", row, extra)}
           shelfMenu={
             shelf
-              ? [
-                  {
-                    label: "Rename…",
-                    icon: <Pencil size={16} aria-hidden />,
-                    onSelect: () => setNaming({ open: true, shelf }),
-                  },
-                  {
-                    label: "Delete shelf…",
-                    icon: <Trash2 size={16} aria-hidden />,
-                    danger: true,
-                    onSelect: () => setShelfToDelete(shelf),
-                  },
-                ]
+              ? shelfMenu(shelf, {
+                  rename: (s) => setNaming({ open: true, shelf: s }),
+                  remove: setShelfToDelete,
+                })
               : null
           }
           onDropTexts={shelf ? (ids, how) => moveTo.mutate({ shelf, ids, how }) : undefined}
         />
       );
     });
-    body = [picker, ...shelfViews];
+    // A text being added stands under the chips, above the shelves it will join.
+    body = [<AddingShelf key="adding" />, ...shelfViews];
   }
 
+  // The shelf row: always there, + New shelf last. A chip shows only its shelf, and ends a search.
+  // The built-in stories have their own section above, not a chip.
+  const picker =
+    texts.data?.length && view !== "all" ? (
+      <ShelfPicker
+        rows={rows}
+        shelves={ownShelves}
+        picked={picked}
+        onPick={(id) => {
+          setQuery("");
+          pickShelf(id);
+        }}
+        onMove={(shelf, ids, how) => moveTo.mutate({ shelf, ids, how })}
+        onNewShelf={() => setNaming({ open: true })}
+        onNewShelfDrop={(ids, how) =>
+          void droppedIds(ids, how).then(
+            (textIds) => setNaming({ open: true, textIds }),
+            (e: unknown) => toast("Could not add the story", errorText(e)),
+          )
+        }
+      />
+    ) : null;
+
+  const closeTools = () => {
+    setToolsOpen(false);
+    setQuery("");
+    stopSelecting();
+  };
+
+  // Android's Back, as Esc: the selection first, then the search and its tools.
+  useBackClose(selecting || searching || (toolsOpen && view !== "all"), () =>
+    selecting ? stopSelecting() : closeTools(),
+  );
+
+  // In every other view of Your texts the row of a text being added stands first.
+  const onShelves = Boolean(texts.data?.length) && !searching && view !== "all";
+  const empty = texts.data?.length === 0 && !adding;
+  const awayName = away.away ?? away.atOpen;
+  const awayLine = awayName ? (
+    <NoticeLine>
+      Your {awayName} cannot be reached right now. What you read and practice is saved on this phone
+      and syncs when it is back. You can add texts again then.
+    </NoticeLine>
+  ) : null;
+
   return (
-    <div className="page library" data-selecting={selecting ? "" : undefined}>
-      <PageHeader
+    <div
+      className="page library"
+      data-look="0.5"
+      data-selecting={selecting ? "" : undefined}
+      {...motionAttr(moves)}
+    >
+      <PageHead
         title="Library"
-        actions={
-          canAdd ? (
+        // Not before the texts are read: an empty Library has its Add text below.
+        action={
+          canAdd && !texts.isPending && !empty ? (
             <Link to="/import" className="k-btn k-btn--secondary">
               <Plus size={16} aria-hidden /> Add text
             </Link>
@@ -534,148 +465,93 @@ export function Library() {
         }
       />
 
-      <UpdateCard />
-      <SupportCard />
+      {/* What stands under the head is drawn once it is known whether the server is away. */}
+      {away.known ? (
+        <>
+          <SyncStoppedLine />
+          {/* The server back: the line's room stays for this visit. */}
+          {away.atOpen ? (
+            <div style={away.away ? undefined : { visibility: "hidden" }}>{awayLine}</div>
+          ) : null}
 
-      {needsAnki ? (
-        <div className="banner" role="note">
-          <span>Connect Anki so Vuurtoren can adapt the text translations to your level.</span>
-          <Button
-            variant="secondary"
-            onClick={() => void navigate({ to: "/settings", search: { section: "words" } })}
-          >
-            Connect Anki
-          </Button>
-        </div>
-      ) : null}
+          <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
 
-      {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
-      <TodaySection />
-      {/* The built-in stories, under the story and the news of the day: one entry for them. */}
-      <StoriesShelf />
+          <ShelfMotion texts={texts.data} viewKey={viewKey} moves={moves} />
 
-      <section className="lib-own" aria-labelledby="lib-own-h">
-        <h2 id="lib-own-h" className="lib-stories-title lib-own-title">
-          Your texts
-        </h2>
-        {alone ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
-        {/* Texts still being prepared, or that failed, until they are ready or removed. */}
-        <AddingShelf />
-        {/* Search, sort and Select open from ⌕ at the end of the shelf row. */}
-        {texts.data && texts.data.length > 0 && toolsShown ? (
-          <div className="lib-tools" id="lib-tools">
-            <div className="lib-toolbar" role="group" aria-label="View of your texts">
-              <div className="lib-seg" role="radiogroup" aria-label="View">
-                {(["shelves", "all"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="radio"
-                    aria-checked={view === v}
-                    className="lib-seg-btn"
-                    onClick={() => {
-                      setView(v);
-                      writePref(VIEW_KEY, v);
-                    }}
-                  >
-                    {v === "shelves" ? "Shelves" : "All texts"}
-                  </button>
-                ))}
-              </div>
-              <div className="lib-toolbar-fields">
-                <div className="lib-search">
-                  <Input
-                    label="Search"
-                    type="search"
-                    value={query}
-                    placeholder="Title, author, note"
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </div>
-                <div className="lib-sort">
-                  <Select
-                    label="Sort"
-                    value={sort}
-                    onValueChange={(v) => {
-                      setSort(v as SortKey);
-                      writePref(SORT_KEY, v);
-                    }}
-                    options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({
-                      value: k,
-                      label: SORT_LABEL[k],
-                    }))}
-                  />
-                </div>
-                {view === "all" ? (
-                  <div className="lib-sort">
-                    <Select
-                      label="Source"
-                      value={source}
-                      onValueChange={(v) => setSource(v as SourceId)}
-                      options={SOURCES.map((s) => ({ value: s.id, label: s.name }))}
-                    />
-                  </div>
-                ) : null}
-                <div className="lib-toolbar-buttons">
-                  {/* On the shelves, + New shelf is in the shelf row. */}
-                  {view === "all" ? (
-                    <Button
-                      variant="ghost"
-                      aria-label="New shelf"
-                      onClick={() => setNaming({ open: true })}
-                    >
-                      <FolderPlus size={16} aria-hidden />{" "}
-                      <span className="lib-wide">New shelf</span>
-                    </Button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="k-toggle"
-                    aria-pressed={selecting}
-                    onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
-                  >
-                    <SquareCheck size={14} aria-hidden /> Select
-                  </button>
-                </div>
-              </div>
+          {/* The built-in stories: one entry for them. */}
+          <StoriesShelf first={first} moves={moves} />
+
+          <section className="lib-own" aria-labelledby="lib-own-h">
+            <div className="lib-own-head">
+              <h2 id="lib-own-h" className="k-section-title lib-own-title">
+                Your texts
+              </h2>
+              {/* In All texts the tools stay: the switch back to the shelves is in them. */}
+              {texts.data?.length && view !== "all" ? (
+                <button
+                  type="button"
+                  className="lib-find"
+                  aria-label="Search, sort and select"
+                  aria-expanded={toolsShown}
+                  aria-controls="lib-tools"
+                  onClick={() => (toolsShown ? closeTools() : setToolsOpen(true))}
+                >
+                  <Search size={18} aria-hidden />
+                </button>
+              ) : null}
             </div>
-          </div>
-        ) : null}
+            {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
+            {/* Texts still being prepared, or that failed, until they are ready or removed. */}
+            {onShelves ? null : <AddingShelf />}
+            {picker}
+            {/* Search, sort and select open from the button at the end of the title row. */}
+            {texts.data && texts.data.length > 0 && toolsShown ? (
+              <LibraryTools
+                view={view}
+                onView={(v) => {
+                  // The tools stay open under the finger that changed the view.
+                  setToolsOpen(true);
+                  setView(v);
+                  writePref(VIEW_KEY, v);
+                }}
+                query={query}
+                onQuery={setQuery}
+                sort={sort}
+                onSort={(v) => {
+                  setSort(v);
+                  writePref(SORT_KEY, v);
+                }}
+                source={source}
+                onSource={setSource}
+                onNewShelf={() => setNaming({ open: true })}
+                onClose={() => {
+                  closeTools();
+                  document.querySelector<HTMLElement>(".lib-find")?.focus();
+                }}
+                selecting={selecting}
+                onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
+              />
+            ) : null}
 
-        {body}
-      </section>
+            {body}
+          </section>
+
+          {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
+          <TodaySection />
+          {needsAnki && ankiLate ? <AnkiLine /> : null}
+          {away.atOpen ? null : awayLine}
+        </>
+      ) : null}
 
       {selecting ? (
-        <div
-          className="lib-bulk"
-          role="region"
-          aria-label="Selection"
-          onKeyDown={(e: KeyboardEvent) => {
-            if (e.key === "Escape") stopSelecting();
-          }}
-        >
-          <span className="lib-bulk-count" role="status">
-            {selected.size === 0
-              ? "Tap covers to select them"
-              : `${plural(selected.size, "text", "texts")} selected`}
-          </span>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={selected.size === 0}
-            onClick={() =>
-              setShelving({ ids: [...selected], label: plural(selected.size, "text", "texts") })
-            }
-          >
-            <FolderPlus size={16} aria-hidden /> Move to
-          </Button>
-          <Button variant="ghost" size="sm" onClick={stopSelecting}>
-            Done
-          </Button>
-        </div>
+        <LibrarySelectionBar
+          count={chosen.length}
+          onMove={() => setShelving({ ids: chosen, label: plural(chosen.length, "text", "texts") })}
+          onDone={stopSelecting}
+        />
       ) : null}
 
-      <TextDetailsDialog text={details} onClose={() => setDetails(null)} />
+      <TextDetailsDialog look="0.5" text={details} onClose={() => setDetails(null)} />
       <CoverDialog text={coverFor} onClose={() => setCoverFor(null)} />
       <MoveToShelfDialog
         textIds={shelving.ids}
@@ -690,213 +566,17 @@ export function Library() {
         onClose={() => setNaming({ open: false })}
       />
 
-      <Dialog
-        open={pendingDelete !== null}
-        onOpenChange={(o) => {
-          if (!o) setPendingDelete(null);
+      <DeleteDialogs
+        text={pendingDelete}
+        onCloseText={() => setPendingDelete(null)}
+        onDeleteText={(id) => {
+          // The cover fades and the rest close up; onError says when the delete fails.
+          void leaveThen(leaving([id]), () => remove.mutateAsync(id), moves).catch(() => {});
         }}
-        alert
-        title="Delete this text"
-        description={
-          pendingDelete ? `"${pendingDelete.title}" will be removed from Your texts.` : ""
-        }
-      >
-        <div className="k-dialog-actions">
-          <Button variant="ghost" data-dialog-cancel="" onClick={() => setPendingDelete(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              // The cover fades and the rest close up; onError says when the delete fails.
-              if (pendingDelete) {
-                const id = pendingDelete.id;
-                void leaveThen(leaving([id]), () => remove.mutateAsync(id)).catch(() => {});
-              }
-              setPendingDelete(null);
-            }}
-          >
-            Delete
-          </Button>
-        </div>
-      </Dialog>
-
-      <Dialog
-        open={shelfToDelete !== null}
-        onOpenChange={(o) => {
-          if (!o) setShelfToDelete(null);
-        }}
-        alert
-        title="Delete this shelf"
-        description={
-          shelfToDelete
-            ? `"${shelfToDelete.name}" will be removed. Its texts stay in Your texts.`
-            : ""
-        }
-      >
-        <div className="k-dialog-actions">
-          <Button variant="ghost" data-dialog-cancel="" onClick={() => setShelfToDelete(null)}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              if (shelfToDelete) dropShelf.mutate(shelfToDelete.id);
-              setShelfToDelete(null);
-            }}
-          >
-            Delete shelf
-          </Button>
-        </div>
-      </Dialog>
+        shelf={shelfToDelete}
+        onCloseShelf={() => setShelfToDelete(null)}
+        onDeleteShelf={(id) => dropShelf.mutate(id)}
+      />
     </div>
-  );
-}
-
-interface RovingProps {
-  tabIndex: number;
-  onFocus: () => void;
-  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
-}
-
-/**
- * One bookshelf row: a header (name, count, the shelf's menu) and covers that scroll sideways
- * with snap. Arrow keys move between covers (one tab stop per row). A learner shelf accepts
- * dropped covers.
- */
-function ShelfRowView({
-  row,
-  first,
-  renderItem,
-  shelfMenu,
-  onDropTexts,
-}: {
-  row: ShelfRow;
-  /** The first visit of this app run: the covers cascade in. */
-  first: boolean;
-  renderItem: (t: TextListItem, extra: RovingProps) => ReactNode;
-  shelfMenu: MenuItem[] | null;
-  onDropTexts?: ((ids: string[], how: DropHow) => void) | undefined;
-}) {
-  const [active, setActive] = useState(0);
-  const [over, setOver] = useState(false);
-  const headingId = `shelf-${row.id.replace(/[^\w-]/g, "-")}`;
-  const current = Math.min(active, Math.max(0, row.texts.length - 1));
-
-  const focusAt = (from: HTMLElement, i: number) => {
-    const covers = from.closest(".lib-row")?.querySelectorAll<HTMLElement>(".lib-open");
-    if (!covers?.length) return;
-    const j = Math.max(0, Math.min(covers.length - 1, i));
-    setActive(j);
-    covers[j]?.focus();
-    covers[j]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  };
-  const keyFor = (i: number) => (e: KeyboardEvent<HTMLElement>) => {
-    const moves: Record<string, number> = {
-      ArrowRight: i + 1,
-      ArrowLeft: i - 1,
-      Home: 0,
-      End: row.texts.length - 1,
-    };
-    const to = moves[e.key];
-    if (to === undefined) return;
-    e.preventDefault();
-    focusAt(e.currentTarget, to);
-  };
-
-  const dropProps = onDropTexts ? shelfDrop(onDropTexts, setOver) : {};
-
-  return (
-    <>
-      <section
-        className="lib-shelf"
-        aria-labelledby={headingId}
-        data-shelf-id={row.id}
-        data-own={row.own ? "" : undefined}
-        data-drop={over ? "" : undefined}
-        data-takes-drop={onDropTexts ? "" : undefined}
-        {...dropProps}
-      >
-        <header className="lib-shelf-head">
-          <h3 className="lib-shelf-title" id={headingId}>
-            {row.name}
-          </h3>
-          <span className="lib-shelf-count">{plural(row.texts.length, "text", "texts")}</span>
-          {over ? (
-            <span className="lib-drop-hint" role="status">
-              Drop to move it here
-            </span>
-          ) : null}
-          {shelfMenu ? (
-            <MenuButton className="lib-shelf-menu" label={`Shelf ${row.name}`} items={shelfMenu} />
-          ) : null}
-        </header>
-        {row.texts.length ? (
-          <ul className="lib-row" aria-labelledby={headingId} data-first={first ? "" : undefined}>
-            {row.texts.map((t, i) =>
-              renderItem(t, {
-                tabIndex: i === current ? 0 : -1,
-                onFocus: () => setActive(i),
-                onKeyDown: keyFor(i),
-              }),
-            )}
-          </ul>
-        ) : (
-          <p className="lib-shelf-empty">Nothing here yet. Drag covers here.</p>
-        )}
-      </section>
-    </>
-  );
-}
-
-/** One shelf in the picker: shows only that shelf; a cover dropped on it goes there. */
-/** + New shelf at the end of the row; a cover dropped on it gets a new shelf of its own. */
-function NewShelfChip({
-  onPick,
-  onDropTexts,
-}: {
-  onPick: () => void;
-  onDropTexts: (ids: string[], how: DropHow) => void;
-}) {
-  const [over, setOver] = useState(false);
-  return (
-    <button
-      type="button"
-      className="lib-chip lib-chip-new"
-      data-drop={over ? "" : undefined}
-      onClick={onPick}
-      {...shelfDrop(onDropTexts, setOver)}
-    >
-      + New shelf
-    </button>
-  );
-}
-
-function ShelfChip({
-  label,
-  count,
-  active,
-  onPick,
-  onDropTexts,
-}: {
-  label: string;
-  count?: number;
-  active: boolean;
-  onPick: () => void;
-  onDropTexts?: ((ids: string[], how: DropHow) => void) | undefined;
-}) {
-  const [over, setOver] = useState(false);
-  return (
-    <button
-      type="button"
-      className="lib-chip"
-      aria-pressed={active}
-      data-drop={over ? "" : undefined}
-      onClick={onPick}
-      {...(onDropTexts ? shelfDrop(onDropTexts, setOver) : {})}
-    >
-      {label}
-      {count !== undefined ? <span className="lib-chip-count">{count}</span> : null}
-    </button>
   );
 }

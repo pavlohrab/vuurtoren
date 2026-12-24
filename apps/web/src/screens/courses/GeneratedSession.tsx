@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Exercise } from "@app/core";
 import { Button, ExerciseCard, type ExerciseFeedback, type ExerciseSubmit } from "@app/ui";
 import { useServices } from "../../services/context.js";
+import { refreshAfterAnswer } from "../../shell/todayBadge.js";
 import "./courses.css";
 
 /**
@@ -17,6 +19,7 @@ export function GeneratedSession({
   onDone: (correct: number, total: number) => void;
 }) {
   const services = useServices();
+  const client = useQueryClient();
   const [index, setIndex] = useState(0);
   const [feedback, setFeedback] = useState<ExerciseFeedback | null>(null);
   const [submitted, setSubmitted] = useState<string | null>(null);
@@ -40,6 +43,7 @@ export function GeneratedSession({
         hintsUsed: s.hintsUsed,
         ms: Date.now() - shownAt.current,
       });
+      refreshAfterAnswer(client);
       setSubmitted(s.answer);
       setFeedback({ correct: result.correct, ...(result.note ? { note: result.note } : {}) });
       if (result.correct) setCorrect((c) => c + 1);

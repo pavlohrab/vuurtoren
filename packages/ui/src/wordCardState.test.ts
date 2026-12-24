@@ -278,3 +278,60 @@ describe("wordCardState", () => {
     expect(state({})).toBeUndefined();
   });
 });
+
+describe("wordCardState and the rung the word counts at (S61)", () => {
+  const due = { entry: word(card("review", { detail: "due in 3 days" }), { state: "learning" }) };
+
+  it("says Known for a word the list counts as known, and keeps the buttons", () => {
+    expect(said({ ...due, credited: true })).toEqual(["Known, due in 3 days", [KNOW]]);
+    expect(said({ ...due, credited: false })).toEqual(["Learning, due in 3 days", [KNOW]]);
+  });
+
+  it("holds the line until the rungs are read", () => {
+    expect(said({ ...due, credited: null })).toEqual(["\u00a0", [KNOW]]);
+  });
+});
+
+it("says Known for a word known from practice without a card, and keeps its buttons", () => {
+  expect(said({ meaning: "to live", credited: true })).toEqual([
+    "Known",
+    ["*add:Learn “to live”", KNOW],
+  ]);
+});
+
+describe("the row's state stands first on the card's line", () => {
+  const line = (p: Partial<Params>) => said(p)[0];
+  const at = (status: InspectorAnki["status"], state: InspectorEntry["state"], detail?: string) =>
+    word(card(status, detail ? { detail } : {}), { state });
+
+  it("a saved word without an answer", () => {
+    expect(line({ entry: at("new", "learning"), credited: false })).toBe("Learning, new card");
+    expect(
+      line({ entry: at("new", "learning", "New card · buried until tomorrow"), credited: false }),
+    ).toBe("Learning, new card, buried until tomorrow");
+    expect(line({ entry: at("new", "seen"), credited: false })).toBe("New card");
+  });
+
+  it("a card on hold", () => {
+    expect(line({ entry: at("suspended", "known"), credited: true })).toBe("Known, suspended");
+    expect(line({ entry: at("suspended", "learning"), credited: false })).toBe(
+      "Learning, suspended",
+    );
+  });
+
+  it("a word known through a meaning", () => {
+    const entry = word({}, { studiedMeanings: studied });
+    expect(line({ entry, credited: true })).toBe("Known, you study “to live” and “to stay”");
+    expect(line({ entry, credited: false })).toBe("Learning, you study “to live” and “to stay”");
+  });
+
+  it("with words in Anki the line stays", () => {
+    expect(line({ entry: at("suspended", "known"), native: false })).toBe("Suspended");
+  });
+
+  it("the buttons follow the stored state", () => {
+    expect(said({ entry: at("new", "learning"), credited: true })[1]).toEqual(
+      said({ entry: at("new", "learning") })[1],
+    );
+  });
+});

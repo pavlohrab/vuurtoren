@@ -1,0 +1,82 @@
+/* What floats over the foot of the page (ReaderBottom): the line for a hard text, the line of
+   Cloze (element 13's notice line) and under them Show grammar's chip. It takes no room, so no
+   line moves when one comes or goes. The word card and the sheets lie over it. */
+.reader-bottom {
+  position: relative;
+  z-index: 17;
+  flex: none;
+  height: 0;
+}
+/* Beside a note the text shows, and a tap there is on the text. */
+.reader-bottom-body {
+  pointer-events: none;
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reader-bottom-body > * {
+  pointer-events: auto;
+}
+.reader-notes {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+}
+.reader-notes .k-noteline {
+  margin: 0;
+}
+/* The look's own rule for a notice takes the sides off. */
+:root .reader-notes[data-look] .k-noteline {
+  padding-inline: 16px;
+}
+/* A toast stands above them, and above the word card. */
+:root:has(.reader-bottom) .k-toast-viewport {
+  bottom: max(
+    calc(16px + var(--safe-bottom, 0px)),
+    calc(16px + var(--reader-foot, 0px)),
+    calc(8px + var(--reader-bottom, 0px)),
+    calc(8px + var(--reader-card, 0px))
+  );
+}
+/* At the card's peek; pulled up, above its foot, or the toast would leave the screen. */
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"]) {
+  --reader-card: min(401px, 50dvh);
+}
+:root:has(.reader-bottom):has(.k-sheet[data-live="page"][data-state="open"][data-size="full"]) {
+  --reader-card: calc(180px + var(--safe-bottom, 0px));
+}
+/* The choices of a note sit a finger apart. */
+.reader-hard .k-noteline-body {
+  column-gap: 20px;
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* Above the phone's own bar. */
+  .reader-bottom-body {
+    bottom: var(--safe-bottom, 0px);
+    left: 8px;
+    right: 8px;
+  }
+}
+
+/* A state in place of the text: the page head, one sentence, the way on. */
+.reader-state-line {
+  max-width: 40ch;
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+.reader-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.reader-loading {
+  max-width: var(--measure);
+  margin: 0 auto;
+}

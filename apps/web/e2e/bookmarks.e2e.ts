@@ -62,8 +62,8 @@ for (const size of SIZES) {
           // Bars up.
           await expect(html).not.toHaveAttribute("data-book-bare", "");
           await page.waitForTimeout(500);
-          const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-          const barRibbon = await boxOf(page, ".topbar .ribbon");
+          const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+          const barRibbon = await boxOf(page, ".rbar .ribbon");
           if (opened && !phone) {
             expectSameBox(barMore, opened[0], "⋯ as opened");
             expectSameBox(barRibbon, opened[1], "ribbon as opened");
@@ -155,8 +155,8 @@ for (const viewport of [
           await page.emulateMedia({ colorScheme: theme, reducedMotion: "no-preference" });
           // The bar's boxes, with the bars up.
           await barsUp();
-          const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-          const barRibbon = await boxOf(page, ".topbar .ribbon");
+          const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+          const barRibbon = await boxOf(page, ".rbar .ribbon");
           await barsDown();
 
           const more = await boxOf(page, ".book-margin-more");
@@ -184,17 +184,24 @@ for (const viewport of [
           await shot(page, SHOTS, `${name}-${theme}-down`);
         }
 
-        // The band fades in, and not under reduced motion.
+        // The frame of ⋯ fades in, 150 ms, and not under reduced motion. The buttons do not fade.
         await page.emulateMedia({ reducedMotion: "reduce" });
         await barsUp();
         await barsDown();
-        const animation = () =>
-          page.locator(".book-margin").evaluate((el) => getComputedStyle(el).animationName);
-        expect(await animation()).toBe("none");
+        const fade = () =>
+          page.locator(".book-margin-more").evaluate((el) => {
+            const frame = getComputedStyle(el, "::before");
+            return [
+              frame.transitionProperty,
+              frame.transitionDuration,
+              getComputedStyle(el).opacity,
+            ];
+          });
+        expect((await fade())[0]).toBe("none");
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await barsUp();
         await barsDown();
-        expect(await animation()).toBe("k-fade-in");
+        expect(await fade()).toEqual(["opacity", "0.15s", "1"]);
       });
     });
   }
@@ -243,4 +250,71 @@ for (const width of [412, 360]) {
       });
     });
   }
+}
+
+for (const theme of ["app", "paper", "sepia", "night"] as const) {
+  test.describe(`phone 412px, the ${theme} theme`, () => {
+    test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+    test("the floating ribbon has 3:1 against the page, light and dark", async ({ page }) => {
+      await page.addInitScript(
+        (t) =>
+          localStorage.setItem(
+            "vuurtoren-reader-prefs",
+            JSON.stringify({ pages: "turn", theme: t }),
+          ),
+        theme,
+      );
+      await openStory(page);
+      await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
+      for (const scheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        for (const marked of [false, true]) {
+          const ribbon = page.locator(".book-margin-ribbon");
+          if ((await ribbon.getAttribute("aria-pressed")) !== String(marked)) await ribbon.click();
+          await page.waitForTimeout(500);
+          expect(await floatContrast(page), `${scheme}, marked ${marked}`).toBeGreaterThanOrEqual(
+            3,
+          );
+        }
+      }
+    });
+  });
+}
+
+/** The floating ribbon's drawn color (its line, or its fill) against what lies behind it. */
+function floatContrast(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>(".book-margin-ribbon")!;
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    const rgba = (css: string) => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = css;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data];
+    };
+    const box = button.getBoundingClientRect();
+    const behind = document
+      .elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      .filter((el) => !el.closest(".book-margin"))
+      .map((el) => rgba(getComputedStyle(el).backgroundColor))
+      .find((c) => c[3] === 255)!;
+    const marked = button.getAttribute("aria-pressed") === "true";
+    const part = button.querySelector(marked ? ".ribbon-fill" : ".ribbon-line")!;
+    const style = getComputedStyle(part);
+    let alpha = 1;
+    for (let el: Element | null = part; el; el = el.parentElement)
+      alpha *= Number(getComputedStyle(el).opacity);
+    const ink = rgba(marked ? style.fill : style.stroke);
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map((v) => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const seen = behind.slice(0, 3).map((v, k) => v + (ink[k]! - v) * alpha);
+    const [hi, lo] = [lum(seen), lum(behind)].sort((a, b) => b - a);
+    return (hi! + 0.05) / (lo! + 0.05);
+  });
 }

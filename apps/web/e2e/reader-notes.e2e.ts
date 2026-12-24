@@ -44,7 +44,7 @@ const selBar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
 const hlBar = (page: Page) => page.getByRole("dialog", { name: "Highlight" });
 const noteBox = (page: Page) => page.getByRole("textbox", { name: "Note" });
 const marks = (page: Page) => page.getByRole("button", { name: /^Open the note at / });
-/** The note as the highlight bar shows it, over its row. */
+/** The note as the highlight bar shows it, under its row. */
 const shownNote = (page: Page) => hlBar(page).locator(".sel-bar-note");
 
 /** After a finger lifts, the hold takes its click for 400 ms (CLICK_MS, useHoldSelect.ts). */
@@ -228,7 +228,10 @@ for (const size of SIZES)
         await expect(row.locator(".hl-note")).toHaveText("Derde notitie");
         await press(row, input);
         await expect.poll(() => boxesInView(page)).toBeGreaterThan(0);
-        if (at) expect(await bookPage(page)).toBe(at);
+        // On a computer Contents stays open beside the text and makes its pages narrower, so there
+        // are more of them; closed, the count is the one it was.
+        if (input === "mouse") await page.getByRole("button", { name: "Close Contents" }).click();
+        if (at) await expect.poll(() => bookPage(page)).toBe(at);
         await page.screenshot({
           path: test.info().outputPath(`${size.use.viewport.width}-${pages}-jumped.png`),
         });

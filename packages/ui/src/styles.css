@@ -32,6 +32,8 @@
 @import "./logo.css";
 @import "./wordCard.css";
 @import "./route/route.css";
+@import "./textCover.css";
+@import "./itemMenu.css";
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
@@ -1289,40 +1291,6 @@ button.k-word-chip {
   background: var(--learn-soft);
   border-color: color-mix(in srgb, var(--learn) 40%, var(--line));
 }
-/* State-change pop: each state has its own animation name, so switching state restarts it.
-   Only in the inspector, where the learner changes a word; lists stay still. */
-.k-inspector .k-state--known[data-changed] {
-  animation: k-pop-known var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--learning[data-changed] {
-  animation: k-pop-learning var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--toLearn[data-changed] {
-  animation: k-pop-tolearn var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--ignored[data-changed] {
-  animation: k-pop-ignored var(--spring-pop-d) var(--spring-pop);
-}
-@keyframes k-pop-known {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-learning {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-tolearn {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-ignored {
-  from {
-    transform: scale(0.88);
-  }
-}
 .k-state--ignored {
   border-style: dashed;
 }
@@ -1716,23 +1684,6 @@ button.k-word-chip {
 /* The word whose sheet is open. Also while it has the focus from the click: the global
    ":focus:not(:focus-visible)" reset would hide it otherwise (it did). The other half of a
    split verb ("doet … open") gets a lighter, dashed outline. */
-/* "← opendoen" above a word opened from another word's card. */
-.k-inspector-back {
-  align-self: flex-start;
-  margin: 0 0 6px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-back:hover {
-    text-decoration: underline;
-  }
-}
 .k-tok[data-selected="true"],
 .k-tok[data-selected="true"]:focus {
   outline: 1.5px solid var(--accent);
@@ -1879,127 +1830,8 @@ button.k-word-chip {
   }
 }
 
-/* ---------- Word inspector ---------- */
-.k-inspector {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  font-size: 14px;
-}
-.k-inspector-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.k-inspector-surface {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-  margin: 0;
-}
-.k-inspector-lemma {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-inspector-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-.k-inspector-glosses {
-  margin: 0;
-  padding-left: 18px;
-}
-/* Native mode: the word's latest answers, hairline rows. */
-.k-inspector-reviews {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 13px;
-}
-.k-inspector-reviews li {
-  display: grid;
-  grid-template-columns: 5.5em 1fr auto;
-  gap: var(--s-2);
-  padding: 4px 0;
-  border-top: 1px solid var(--hairline);
-  color: var(--ink-muted);
-}
-.k-inspector-reviews li:first-child {
-  border-top: 0;
-}
-.k-inspector-reviews [data-rating] {
-  color: var(--ink);
-}
-.k-inspector-reviews [data-rating="1"] {
-  color: var(--danger);
-}
-.k-inspector-review-ivl {
-  font-variant-numeric: tabular-nums;
-}
-.k-inspector-sentence {
-  font-family: var(--font-reading);
-  font-size: 16px;
-  line-height: 1.55;
-  margin: 0;
-  color: var(--ink);
-}
-.k-inspector-sentence mark {
-  background: var(--state-new-bg);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 2px;
-}
-.k-inspector-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-/* Tertiary actions (Ignore, Follow your Anki card) read as quieter rows of the same stack. */
-.k-inspector-actions .k-btn--ghost {
-  color: var(--ink-muted);
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-actions .k-btn--ghost:hover:not(:disabled) {
-    color: var(--ink);
-  }
-}
 .k-recall {
   font-variant-numeric: tabular-nums;
-}
-.k-inspector-pos {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-inspector-nomeaning {
-  margin: 0;
-  color: var(--ink-muted);
-}
-/* The peek (word, short meaning, the two main buttons) and the details. The side panel lays
-   them out as one column in its usual order: header, state, meanings, decks, context, card,
-   then the buttons. The bottom sheet (apps/web index.css) shows the peek alone at first. */
-.k-inspector-peek,
-.k-inspector-more {
-  display: contents;
-}
-.k-inspector-more > * {
-  order: 1;
-}
-.k-inspector-quick {
-  order: 2;
-}
-.k-inspector-more > .k-inspector-rest {
-  order: 3;
-}
-.k-inspector-short {
-  display: none;
-  margin: 0;
-}
-.k-inspector-short::before {
-  content: attr(data-short);
 }
 
 /* ---------- Text card ---------- */
@@ -2056,7 +1888,6 @@ svg.lucide {
 }
 
 /* Machine translation of the context sentence: quiet, secondary */
-.k-inspector-translation,
 .tw-translation {
   margin: 4px 0 0;
   font-family: var(--font-ui);
@@ -2716,28 +2547,6 @@ svg.lucide {
 * {
   scrollbar-width: thin;
 }
-/* Inspector actions: primary full width, then Mark known and Ignore as one even row. */
-.k-inspector-actions {
-  padding-top: 4px;
-}
-.k-inspector-actions > .k-btn,
-.k-inspector-actions .k-add-anki {
-  width: 100%;
-}
-.k-inspector-secondary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 8px;
-}
-.k-inspector-secondary .k-btn {
-  width: 100%;
-}
-.k-inspector-actions .k-add-anki {
-  display: flex;
-}
-.k-inspector-actions .k-add-anki-main {
-  flex: 1;
-}
 .k-toggle--sm {
   height: 28px;
   padding: 0 12px;
@@ -2754,9 +2563,8 @@ svg.lucide {
   container: k-sbs / inline-size;
   min-width: 0;
 }
-/* The pair colours, for side by side and the Sentence tab's marked words (.k-pairs). */
-.k-sbs,
-.k-pairs {
+/* The pair colours of side by side. */
+.k-sbs {
   /* Mixed here, not on :root, so a reading theme's page colour is used. */
   --pair-1: color-mix(in srgb, var(--pair-hue-1) 34%, var(--bg));
   --pair-2: color-mix(in srgb, var(--pair-hue-2) 26%, var(--bg));
@@ -3073,84 +2881,6 @@ svg.lucide {
   border-radius: var(--radius-chip);
 }
 
-/* The word in its sentence, with the translation, right under the word (peek and panel). */
-.k-inspector-context {
-  display: grid;
-  gap: 2px;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-}
-.k-inspector-context[data-opens] {
-  cursor: pointer;
-}
-.k-inspector-context[data-opens]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Word · Sentence: tabs with a thin accent under the chosen one, kept at the top while the card
-   scrolls. */
-.k-inspector-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--surface);
-}
-.k-inspector-tabs button {
-  flex: 1;
-  min-height: 40px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.k-inspector-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--ink);
-  font-weight: 600;
-}
-/* Switching tabs: the content slides in from the side it comes from; the tabs stay. */
-.k-inspector[data-enter] > :not(.k-inspector-tabs) {
-  animation: k-tab-in var(--dur) var(--ease-out) both;
-}
-.k-inspector[data-enter="left"] > :not(.k-inspector-tabs) {
-  --tab-from: -16px;
-}
-@keyframes k-tab-in {
-  from {
-    opacity: 0.4;
-    transform: translateX(var(--tab-from, 16px));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .k-inspector[data-enter] > :not(.k-inspector-tabs) {
-    animation: none;
-  }
-}
-.k-inspector-tabs button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-/* "✓ Added · Undo" for a few seconds after Add to my words. */
-.k-inspector-added {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  font-weight: 600;
-  color: var(--accent);
-}
-
 /* Books on a shelf. Deep: your texts, a solid cover with a light title.
    Soft: the stories, the same book in a lighter colour. The kind sits at the foot. */
 .k-cover[data-tone] {
@@ -3361,28 +3091,4 @@ svg.lucide {
 .k-btn kbd {
   flex: none;
   white-space: nowrap;
-}
-
-/* The phone's peek: "Word details ⌄", quiet and left-aligned under the example, 44 px tall.
-   Only the bottom sheet's peek shows it (the app's CSS); the side panel shows everything. */
-.k-inspector-expand {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.k-inspector-expand:focus-visible {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-expand:hover {
-    color: var(--ink);
-  }
 }

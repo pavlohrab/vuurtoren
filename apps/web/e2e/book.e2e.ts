@@ -8,7 +8,7 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { analyze, fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
-import { expectTextStill, openDemoStory, pullSheetUpAndDown } from "./reader.js";
+import { CARD, expectTextStill, openDemoStory, pullSheetUpAndDown } from "./reader.js";
 
 const SHOTS = process.env["BOOK_SHOTS"];
 
@@ -80,7 +80,7 @@ test.describe("phone 412px", () => {
     await expect.poll(calls).toContain(true);
     expect((await calls()).at(-1)).toBe(true);
     await page.getByRole("button", { name: "Reading controls" }).click();
-    await page.getByRole("link", { name: "Back to library" }).click();
+    await page.getByRole("link", { name: "Back to Library" }).click();
     await expect.poll(async () => (await calls()).at(-1)).toBe(false);
   });
 
@@ -88,12 +88,12 @@ test.describe("phone 412px", () => {
     await openDemoStory(page);
     const word = await lowestWord(page);
     await word.click();
-    const sheet = page.locator(".inspector-panel");
+    const sheet = page.locator(CARD);
     // The card has its word and stands still with its buttons on screen, and so does the text.
     await expect
       .poll(() =>
         sheet.evaluate((el) => {
-          const buttons = el.querySelector(".k-inspector-peek")?.getBoundingClientRect();
+          const buttons = el.querySelector(".k-card-acts button")?.getBoundingClientRect();
           const moving = [el, document.querySelector(".book-vp")!].some(
             (x) => x.getAnimations().length > 0,
           );
@@ -131,27 +131,25 @@ test.describe("phone 412px", () => {
       };
     });
     await word.click();
-    const sheet = page.locator(".inspector-panel");
+    const sheet = page.locator(CARD);
     await expect(sheet).toBeVisible();
     // The reader measures again for 450 ms after the tap. The word comes later than that.
     await page.waitForTimeout(700);
-    await expect(sheet.locator(".k-inspector-peek")).toHaveCount(0);
-    // The card now takes a minute to grow, so a lift that waits for its end never comes.
-    await page.evaluate(() => {
-      document.documentElement.style.setProperty("--dur-slow", "60s");
-      (window as unknown as { __answer: () => void }).__answer();
-    });
-    await expect(sheet.locator(".k-inspector-peek")).toBeVisible();
+    await expect(sheet.locator(".k-wc-sentence")).toHaveCount(0);
+    const card = await sheet.boundingBox();
+    await page.evaluate(() => (window as unknown as { __answer: () => void }).__answer());
+    await expect(sheet.locator(".k-wc-sentence")).toBeVisible();
     /** How far the word ends above the place where the card comes to rest. */
     const clear = async () => {
       const w = (await word.boundingBox())!;
       const rest = await sheet.evaluate(
-        (el) => window.innerHeight - parseFloat(el.style.getPropertyValue("--sheet-peek")),
+        () => window.innerHeight - Math.min(401, window.innerHeight / 2),
       );
       return rest - (w.y + w.height);
     };
     await expect.poll(clear).toBeGreaterThanOrEqual(0);
-    expect(await sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
+    // The peek is one height, so the word that comes moves nothing.
+    expect(await sheet.boundingBox()).toEqual(card);
   });
 
   test("a tap on the right side turns to the next screen of the text", async ({ page }) => {
@@ -263,7 +261,7 @@ test.describe("phone 412px", () => {
     await openDemoStory(page);
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-book-bare", "");
-    await expect(page.locator(".topbar")).toHaveCSS("opacity", "0");
+    await expect(page.locator(".rbar")).toHaveCSS("opacity", "0");
     await expect(page.locator(".book-left")).toHaveText(/^(Page )?1 of \d+ · \d+ min left$/);
     await shot(page, "book-phone-bare");
     // Showing the controls never changes what is on the page.
@@ -280,7 +278,7 @@ test.describe("phone 412px", () => {
     await expect(html).not.toHaveAttribute("data-book-bare", "");
     await page.waitForTimeout(400);
     expect(await onScreen()).toBe(before);
-    await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to Library" })).toBeVisible();
     // A tap in the middle, off a word, hides them again, and brings them back.
     const spot = await emptyMiddle(page);
     await page.mouse.click(spot.x, spot.y);
@@ -358,11 +356,13 @@ test.describe("phone 412px", () => {
 test.describe("computer 1440px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the reading tools fade while reading; Back to library stays", async ({ page }) => {
+  test("the way back is at the left and does not fade; the reading tools do", async ({ page }) => {
     await openDemoStory(page);
-    const tools = page.locator(".topbar .rbar-tools");
-    const home = page.getByRole("link", { name: "Back to library" });
+    const tools = page.locator(".rbar .rbar-tools");
+    const home = page.getByRole("link", { name: "Back to Library" });
     await expect(home).toBeVisible();
+    const title = (await page.locator(".rbar-title").boundingBox())!;
+    expect((await home.boundingBox())!.x).toBeLessThan(title.x);
     await page.mouse.move(700, 600);
     await expect(page.locator("html")).toHaveAttribute("data-reader-calm", "", { timeout: 10_000 });
     await expect(tools).toHaveCSS("opacity", "0.15");
@@ -373,6 +373,88 @@ test.describe("computer 1440px", () => {
     await expect(tools).toHaveCSS("opacity", "0.15");
     await page.mouse.move(700, 40);
     await expect(tools).toHaveCSS("opacity", "1");
+  });
+
+  test("a tap in the middle hides and shows the bars, and the text and the two buttons stay", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const html = page.locator("html");
+    const box = async (sel: string) => (await page.locator(sel).boundingBox())!;
+    const words = () =>
+      page
+        .locator(".book .k-tok")
+        .evaluateAll((els) => els.slice(0, 200).map((el) => el.getBoundingClientRect().toJSON()));
+    const before = await words();
+    const more = await box('.rbar [aria-label="More reading options"]');
+    const ribbon = await box(".rbar .ribbon");
+    const spot = await emptyMiddle(page);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await expect(page.locator(".rbar")).toHaveCSS("opacity", "0");
+    expect(await words()).toEqual(before);
+    expect(await box(".book-margin-more")).toEqual(more);
+    expect(await box(".book-margin-ribbon")).toEqual(ribbon);
+    // The title stands in the bar's row, also under a notice.
+    const title = await box(".book-margin-title");
+    expect(Math.abs(title.y + title.height / 2 - (more.y + more.height / 2))).toBeLessThanOrEqual(
+      1,
+    );
+    // A word still opens its card, with the bars down.
+    await page.locator(".book .k-tok[data-i]").nth(8).click();
+    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await page.keyboard.press("Escape");
+    // The keyboard's way back.
+    await page.locator(".book-margin-more").focus();
+    await page.keyboard.press("Enter");
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await expect(page.locator('.rbar [aria-label="More reading options"]')).toBeFocused();
+  });
+
+  test("focus mode: the whole screen, its two buttons clear of the page, and Enter leaves it", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    await page.locator(".rbar-focus").focus();
+    await page.keyboard.press("Enter");
+    const leave = page.getByRole("button", { name: "Leave focus mode" });
+    await expect(leave).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+    const row = (await page.locator(".reader-focus-exits").boundingBox())!;
+    expect(row.y + row.height).toBeLessThanOrEqual((await page.locator(".book").boundingBox())!.y);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).not.toHaveAttribute("data-reading-focus", "");
+    await expect(page.locator(".rbar-focus")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+  });
+
+  test("focus mode keeps the scrub line, after a click in the middle and after Esc", async ({
+    page,
+  }) => {
+    await openDemoStory(page);
+    const html = page.locator("html");
+    const scrub = page.locator(".book-chrome .book-scrub");
+    await page.locator(".rbar-focus").click();
+    await expect(html).toHaveAttribute("data-reading-focus", "");
+    // The page takes the whole screen first, then its middle is where it stays.
+    await page.waitForTimeout(600);
+    const spot = await emptyMiddle(page);
+    await page.mouse.click(spot.x, spot.y);
+    await page.waitForTimeout(600);
+    await expect(scrub).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(html).not.toHaveAttribute("data-reading-focus", "");
+    await expect(html).not.toHaveAttribute("data-book-bare", "");
+    await expect(scrub).toBeVisible();
+    // Entered with the bars down: the line shows there too.
+    await page.waitForTimeout(600);
+    const again = await emptyMiddle(page);
+    await page.mouse.click(again.x, again.y);
+    await expect(html).toHaveAttribute("data-book-bare", "");
+    await page.keyboard.press("f");
+    await expect(html).toHaveAttribute("data-reading-focus", "");
+    await expect(scrub).toBeVisible();
   });
 
   test("a page is a two-page spread, turned as one", async ({ page }) => {

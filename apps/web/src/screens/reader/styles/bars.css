@@ -1,0 +1,147 @@
+/* The reader's bars in Book and in Scroll, and what stands on the page while they are hidden. */
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .sidebar {
+    display: none;
+  }
+  :root[data-book] .main {
+    padding-bottom: 0;
+  }
+  :root[data-book] .book-chrome {
+    margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* Bars hidden (a tap in the middle): only that line stays, tiny, on the paper. */
+:root[data-book-bare] .book-chrome {
+  transform: none;
+  opacity: 1;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+/* The line keeps its height while hidden: the page's height never changes, so no line moves. It
+   goes down and fades with the bar (foot.css), and turns around from where it is. */
+.book-chrome .book-scrub {
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+:root[data-book-bare] .book-chrome .book-scrub {
+  transform: translateY(30%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur);
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-chrome .book-scrub,
+  :root[data-book-bare] .book-chrome .book-scrub {
+    transition: none;
+  }
+}
+/* Gloss in Book and in Scroll: the English sits under its word (interlinear), instead of after it
+   (inline it made a text about twice as long, so twice the turning). The word stays on the
+   line's baseline (it comes first); it is only wider where its English is wider. */
+:is(.book, .scroll-flow) .k-tok:has(> .k-gloss-mark) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: baseline;
+  line-height: 1.2;
+}
+/* Room under every line for the English, so lines keep one rhythm. From the mode, not from the
+   English being there: an answer landing must not change the lines. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] {
+  line-height: 2.45;
+}
+/* The English under a heading word hangs below the heading box: room before the next line. */
+:is(.book, .scroll-flow) .k-reader[data-mode="gloss"] p.k-head {
+  margin-bottom: 1.2em;
+}
+:is(.book, .scroll-flow) .k-gloss-mark {
+  /* Hidden: it only keeps the word as wide as its English. Its height is given back exactly
+     (0.45 + 1.2 = 1.65em), so the word's box ends at the word's foot: the amber line and tint
+     of a word to learn sit under the word, not through it. The word's underline would carry
+     onto it (a flex item) and cross it out, so the English shown is the word's ::before. */
+  margin: 0.45em 0 -1.65em;
+  font-size: 0.55em;
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: baseline;
+  visibility: hidden;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss] {
+  position: relative;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss]::before {
+  content: attr(data-gloss);
+  position: absolute;
+  left: 50%;
+  /* Just under the word's line (the to-learn line sits 1px into the gpad below the word). */
+  top: calc(100% + 0.35em - var(--under, 0px));
+  transform: translateX(-50%);
+  font: 0.55em/1.2 var(--font-ui);
+  color: var(--state-gloss-line);
+  white-space: nowrap;
+  pointer-events: none;
+}
+:is(.book, .scroll-flow) .k-tok[data-gloss]:has(> .k-gloss-mark--guess)::before {
+  font-style: italic;
+  opacity: 0.75;
+}
+
+/* Firefox redraws a blur behind the bar at the foot on every change under them, and lags over a
+   long story: there it gets a solid background instead. */
+@supports (-moz-appearance: none) {
+  .book-chrome {
+    backdrop-filter: none;
+    background: var(--bg);
+  }
+}
+
+:root[data-book-bare] .book-left-page {
+  display: none;
+}
+
+/* A thin progress line: 2 px, a 28 px touch area, the numbers apart from it in small gray
+   type. On a phone the bottom row is flat, like the top one. */
+@media (max-width: 699px), (max-height: 559px) {
+  :root[data-book] .book-chrome {
+    width: 100%;
+    margin: 0;
+    padding: 0 16px calc(6px + var(--safe-bottom, 0px));
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+/* On a computer the reading tools fade while you read; the way back stays as it is. */
+@media (min-width: 700px) {
+  .rbar .rbar-known,
+  .rbar .rbar-modes,
+  .rbar .rbar-mode,
+  .rbar .rbar-tools {
+    transition: opacity var(--dur-slow, 400ms) var(--ease);
+  }
+  :root[data-reader-calm] .rbar .rbar-known,
+  :root[data-reader-calm] .rbar .rbar-modes,
+  :root[data-reader-calm] .rbar .rbar-mode,
+  :root[data-reader-calm] .rbar .rbar-tools {
+    opacity: 0.15;
+  }
+  :root[data-reader-calm] .rbar .rbar-tools:focus-within,
+  :root[data-reader-calm] .rbar .rbar-modes:focus-within,
+  :root[data-reader-calm] .rbar .rbar-mode:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* A phone on its side reads like a phone: one page and no rail (the reader's own phone rules apply below 560 px tall too). */
+@media (max-height: 559px) and (min-width: 700px) {
+  :root[data-book] .shell,
+  :root[data-book] .shell[data-sidebar="collapsed"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

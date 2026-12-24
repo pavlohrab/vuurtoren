@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App.js";
 import { createMockServices } from "../services/mock.js";
 
-function setup(path = "/library") {
+/** A page with a top bar, which has the button. */
+function setup(path = "/grammar") {
   const services = createMockServices({ latencyMs: 0 });
   const history = createMemoryHistory({ initialEntries: [path] });
   render(<App services={services} history={history} />);
@@ -36,7 +37,7 @@ describe("command palette", () => {
   ] as const)("Start lesson on the %s day opens %s", async (day, path) => {
     const services = createMockServices({ latencyMs: 0, native: true, day });
     // A page that has not read the day.
-    const history = createMemoryHistory({ initialEntries: ["/words"] });
+    const history = createMemoryHistory({ initialEntries: ["/grammar"] });
     render(<App services={services} history={history} />);
     const user = userEvent.setup();
     const dialog = await openPalette(user);
@@ -55,7 +56,7 @@ describe("command palette", () => {
       name: new RegExp(`(^|\\s)${word!.key}( ·|$)`),
     });
     await user.click(option);
-    await waitFor(() => expect(history.location.pathname).toBe("/words/all"));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
     expect(history.location.search).toContain(`word=${word!.key}`);
   });
   it("focus goes to the search on open and back to the trigger on close", async () => {

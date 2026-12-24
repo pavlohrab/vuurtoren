@@ -17,7 +17,7 @@ vi.mock("@app/ui", async (importOriginal) => {
   return {
     ...ui,
     Count: (props: ComponentProps<typeof ui.Count>) => {
-      if (props.suffix?.includes(" left in ")) left.push(props.value);
+      if (props.suffix?.includes(" to go")) left.push(props.value);
       return ui.Count(props);
     },
   };
@@ -80,7 +80,7 @@ function press(button: HTMLElement) {
 }
 const sheet = () => document.querySelector(".shell")?.getAttribute("data-inspector");
 
-function setup(url = "/words/all") {
+function setup(url = "/words/sort") {
   const services: AppServices = createMockServices({ latencyMs: 0, native: true });
   const markKnown = vi.spyOn(services, "markKnown");
   const learnNext = vi.spyOn(services, "learnNext");
@@ -131,7 +131,8 @@ function drag(el: Element, dx: number, ms: number) {
 describe("the word stack", () => {
   it("opens Your words as cards; → is I know it, saved when the next answer comes", async () => {
     const { markKnown, user } = setup();
-    expect(await screen.findByRole("radio", { name: "Met while reading" })).toBeChecked();
+    // The set that Words counts: the learner's level.
+    expect(await screen.findByRole("radio", { name: /^(A1|A2|B1|B2)$/ })).toBeChecked();
     const first = await wordOf();
     await ready();
     await user.keyboard("{ArrowRight}");
@@ -213,7 +214,8 @@ describe("the word stack", () => {
     pointer(c, "pointerup", 112, 1060, 100, "touch");
     fireEvent.click(c);
     await waitFor(() => expect(sheet()).toBe("open"));
-    expect(screen.queryByRole("status")).toBeNull();
+    // No answer: the only status is the word card's own line.
+    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
   });
 
   it("the play button on the card plays and does not open the word", async () => {
@@ -236,7 +238,8 @@ describe("the word stack", () => {
     pointer(c, "pointermove", 120, 50, 100, "touch");
     pointer(c, "pointerup", 120, 60, 100, "touch");
     await waitFor(() => expect(sheet()).toBe("open"));
-    expect(screen.queryByRole("status")).toBeNull();
+    // No answer: the only status is the word card's own line.
+    expect(screen.queryByText(/^(Marked as known|Kept for learning)/)).toBeNull();
     // A browser that still sends the click sends it to the card: it opens nothing more.
     fireEvent.click(c);
     await wait(100);
@@ -498,6 +501,21 @@ describe("the word stack", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/Marked as known/);
   });
 
+  it("the arrows answer from the whole page, but not from a chip, and a held one once", async () => {
+    const { user } = setup();
+    await ready();
+    await card();
+    const first = await wordOf();
+    act(() => screen.getByRole("heading", { level: 1 }).focus());
+    await user.keyboard("{ArrowRight>3/}");
+    await waitFor(async () => expect(await wordOf()).not.toBe(first));
+    expect(screen.getByRole("status")).toHaveTextContent(`Marked as known: ${first}`);
+    const second = await wordOf();
+    act(() => screen.getByRole("radio", { name: "Learning" }).focus());
+    await user.keyboard("{ArrowLeft}");
+    expect(await wordOf()).toBe(second);
+  });
+
   it("the first card is just there; after a swipe or a button the next rises, after a key it is just there; a new set's first is there", async () => {
     const { user } = setup();
     await ready();
@@ -669,15 +687,14 @@ describe("the word stack", () => {
   it("the search icon opens the list with its search field ready", async () => {
     const { history, user } = setup();
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
-    // The phone has no list layout: Find a word opens the list as a search.
-    await waitFor(() => expect(history.location.search).toContain("layout=search"));
-    expect(await screen.findByLabelText("Search")).toHaveFocus();
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    expect(await screen.findByRole("searchbox")).toHaveFocus();
   });
 
   it("Find a word opens the whole list, without the stack's level filter", async () => {
     const { history, user } = setup("/words/all?layout=cards&level=3");
     await user.click(await screen.findByRole("button", { name: "Find a word" }));
-    await waitFor(() => expect(history.location.search).toContain("layout=search"));
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
     expect(history.location.search).not.toContain("level");
   });
 });
@@ -712,7 +729,7 @@ describe("a meaning met while reading, in the stack", () => {
     });
     const markKnown = vi.spyOn(services, "markKnown");
     const addToAnki = vi.spyOn(services, "addToAnki");
-    const history = createMemoryHistory({ initialEntries: ["/words/all"] });
+    const history = createMemoryHistory({ initialEntries: ["/words/sort?pile=reading"] });
     const view = render(<App services={services} history={history} />);
     await ready();
     return { markKnown, addToAnki, view, user: userEvent.setup() };
@@ -778,18 +795,17 @@ describe("the word stack's first set and order", () => {
     const services: AppServices = {
       ...createMockServices({ latencyMs: 0, native: true }),
       wordsToDecide: async () => [],
+      // With words in Anki there are no words to sort at a level.
+      wordsGoal: async () => null,
     };
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
+      />,
     );
-    const level = await screen.findByRole("radio", {
-      name: /^(A1|A2|B1|B2) · \d+–\d+$/,
-      checked: true,
-    });
+    await screen.findByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/, checked: true });
     expect(screen.getByRole("radio", { name: "Met while reading" })).not.toBeChecked();
-    const summary = await screen.findByLabelText("Where you are");
-    // The strip names the same band ("A1 · 0 of 500 known").
-    await waitFor(() => expect(summary).toHaveTextContent(level.textContent!.split(" · ")[0]!));
   });
 
   it("New is most common first (starter rank), not alphabetical", async () => {
@@ -811,26 +827,12 @@ describe("the word stack's first set and order", () => {
     render(
       <App
         services={{ ...base, words }}
-        history={createMemoryHistory({ initialEntries: ["/words/all"] })}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
       />,
     );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("radio", { name: "New" }));
     await waitFor(async () => expect(await wordOf()).toMatch(new RegExp(`${common}$`)));
-  });
-
-  it("the header follows a saved answer and says known once", async () => {
-    const { user } = setup();
-    const summary = await screen.findByLabelText("Where you are");
-    await waitFor(() => expect(summary).toHaveTextContent(/of [\d,]+ known/));
-    expect(summary.textContent!.match(/known/g)).toHaveLength(1);
-    const before = summary.textContent;
-    await ready();
-    await user.keyboard("{ArrowRight}");
-    await ready();
-    // The next answer saves the first at once; then the header is asked again.
-    await user.keyboard("{ArrowLeft}");
-    await waitFor(() => expect(summary.textContent).not.toBe(before));
   });
 });
 
@@ -851,11 +853,14 @@ describe("the word stack's words left", () => {
     };
     const markKnown = vi.spyOn(services, "markKnown");
     render(
-      <App services={services} history={createMemoryHistory({ initialEntries: ["/words/all"] })} />,
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/sort"] })}
+      />,
     );
     const user = userEvent.setup();
     left.length = 0;
-    await user.click(await screen.findByRole("radio", { name: "A1 · 1–500" }));
+    await user.click(await screen.findByRole("radio", { name: "A1 1 to 500" }));
     await waitFor(() => expect(left.length).toBeGreaterThan(0));
     const start = left.at(-1)!;
     await ready();
@@ -877,8 +882,76 @@ describe("the word stack's words left", () => {
     hold = null;
     release();
     await new Promise((r) => setTimeout(r, 200));
-    // One word fewer the whole time, never back up for a moment.
-    expect(left).not.toContain(start);
-    expect(left.at(-1)).toBe(start - 1);
+    // One word fewer for each answer, never back up for a moment.
+    for (const n of left) expect(n).toBeLessThanOrEqual(start - 2);
+    expect(left.at(-1) ?? start - 2).toBe(start - 2);
+  });
+
+  it("does not go down and up for a word that counts as known already", async () => {
+    // Its card is still learning, but it was right on two days.
+    const base = createMockServices({ latencyMs: 0, native: true });
+    const { rank } = await loadStarterIndex();
+    const [word] = (await base.words({ state: "learning", limit: 1000 })).filter(
+      (w) => (rank.get(w.key) ?? 9999) <= 500,
+    );
+    const services: AppServices = {
+      ...base,
+      words: async (opts = {}) =>
+        (await base.words(opts)).map((w) =>
+          // More cards than this one.
+          w.state === "known" ? { ...w, state: "learning" as const } : w,
+        ),
+      wordRungs: async () => [
+        ...(await base.wordRungs()).filter((r) => r.key !== word!.key),
+        { key: word!.key, rank: rank.get(word!.key)!, credit: 1, use: false },
+      ],
+    };
+    const markKnown = vi.spyOn(services, "markKnown");
+    left.length = 0;
+    const view = render(
+      <App
+        services={services}
+        history={createMemoryHistory({ initialEntries: ["/words/all?layout=cards&level=1"] })}
+      />,
+    );
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    const start = left.at(-1)!;
+    await ready();
+    const user = userEvent.setup();
+    // Keep learning goes on to its card and changes no number.
+    let gone = 0;
+    while ((await card()).querySelector("h2")!.textContent!.split(" ").at(-1) !== word!.key) {
+      await user.keyboard("{ArrowLeft}");
+      await ready();
+      if (++gone > 60) throw new Error("the word is not in the pile");
+    }
+    // One word fewer for each answer.
+    await waitFor(() => expect(left.at(-1)).toBe(start - gone));
+    left.length = 0;
+    await user.keyboard("{ArrowRight}");
+    await screen.findByText(/Marked as known/);
+    await wait(50);
+    view.unmount();
+    await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
+    expect(left.length).toBeGreaterThan(0);
+    for (const n of left) expect(n).toBeLessThanOrEqual(start - gone);
+    expect(left.at(-1)).toBe(start - gone - 1);
+  });
+
+  it("goes by the words of its own level only", async () => {
+    // The first word met while reading is not in this level.
+    const { user } = setup("/words/all?layout=cards&level=9");
+    left.length = 0;
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    const start = left.at(-1)!;
+    const level = screen.getByRole("radio", { checked: true }).textContent!;
+    await user.click(screen.getByRole("radio", { name: "Met while reading" }));
+    await ready();
+    await user.keyboard("{ArrowRight}");
+    await screen.findByText(/Marked as known/);
+    left.length = 0;
+    await user.click(screen.getByRole("radio", { name: level }));
+    await waitFor(() => expect(left.length).toBeGreaterThan(0));
+    expect(new Set(left)).toEqual(new Set([start]));
   });
 });

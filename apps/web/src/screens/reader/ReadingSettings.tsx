@@ -1,6 +1,5 @@
-import { Check } from "lucide-react";
-import type { ReactNode } from "react";
-import { Popover, Select, Slider } from "@app/ui";
+import { type ReactNode, useId, useState } from "react";
+import { Popover, Select, Sheet, Slider, Switch } from "@app/ui";
 import {
   ENGLISH_VISIBILITY,
   LEADINGS,
@@ -12,6 +11,7 @@ import {
   TURN_STYLES,
 } from "./readerPrefs.js";
 import { hasVolumeKeys } from "../../platform/volumeKeys.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 
 const FONT_LABEL: Record<ReaderPrefs["font"], string> = {
   literata: "Literata",
@@ -65,7 +65,7 @@ function Choice<T extends string>({
   swatch?: boolean;
 }) {
   return (
-    <div className="aa-row" role="radiogroup" aria-label={label}>
+    <div className="aa-line" role="radiogroup" aria-label={label}>
       <span className="aa-label">{label}</span>
       <div className="aa-seg">
         {options.map((o) => (
@@ -92,7 +92,7 @@ const NEW_WORD_OPTIONS = [
   ...[0, 1, 2, 3, 4, 5, 6, 8].map((n) => ({ value: String(n), label: String(n) })),
 ];
 
-/** An on/off setting: a label and a quiet toggle chip. */
+/** An on/off setting. The whole row turns it, and the hint describes it. */
 function Toggle({
   label,
   hint,
@@ -104,22 +104,46 @@ function Toggle({
   on: boolean;
   onToggle: () => void;
 }) {
+  const hintId = useId();
+  return (
+    <label className="aa-line">
+      <span className="aa-line-text">
+        <span className="aa-label k-control-label">{label}</span>
+        {hint ? (
+          // Out of the switch's name, and still its description.
+          <span id={hintId} className="aa-line-hint" aria-hidden>
+            {hint}
+          </span>
+        ) : null}
+      </span>
+      <Switch
+        checked={on}
+        onCheckedChange={onToggle}
+        {...(hint ? { "aria-describedby": hintId } : {})}
+      />
+    </label>
+  );
+}
+
+/** A choice from a longer list, named by its row. */
+function Pick({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (v: string) => void;
+}) {
+  const id = useId();
   return (
     <div className="aa-line">
-      <span className="aa-line-text">
-        <span className="aa-label">{label}</span>
-        {hint ? <span className="aa-line-hint">{hint}</span> : null}
+      <span id={id} className="aa-label">
+        {label}
       </span>
-      <button
-        type="button"
-        className="k-toggle k-toggle--sm"
-        aria-pressed={on}
-        aria-label={label}
-        onClick={onToggle}
-      >
-        {on ? <Check size={14} aria-hidden /> : null}
-        {on ? "On" : "Off"}
-      </button>
+      <Select aria-labelledby={id} value={value} onValueChange={onChange} options={options} />
     </div>
   );
 }
@@ -161,48 +185,54 @@ export function ReadingSettings({
   settings: ModeSettings;
 }) {
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+  const computer = useIsComputer(false);
+  const [open, setOpen] = useState(false);
   const section = (title: string, children: ReactNode) => (
     <section className="aa-section" aria-label={title}>
       <h2 className="aa-heading">{title}</h2>
       {children}
     </section>
   );
-  return (
-    <Popover
-      label="Reading settings"
-      className="aa-pop"
-      align="end"
-      trigger={
-        <button
-          type="button"
-          className="rbar-btn"
-          aria-label="Reading settings"
-          title="Reading settings"
-        >
-          <span className="aa-glyph" aria-hidden>
-            Aa
-          </span>
-        </button>
-      }
+  const trigger = (
+    <button
+      type="button"
+      className="rbar-btn"
+      aria-label="Reading settings"
+      title="Reading settings"
+      {...(computer
+        ? {}
+        : { "aria-haspopup": "dialog", "aria-expanded": open, onClick: () => setOpen(!open) })}
     >
+      <span className="aa-glyph" aria-hidden>
+        Aa
+      </span>
+    </button>
+  );
+  const body = (
+    <div className="aa-body" data-look="0.5">
       {section(
         MODE_TITLE[settings.mode],
         <>
           {settings.help ? (
-            <div className="aa-row">
-              <span className="aa-line">
-                <span className="aa-label">Translations</span>
-                <span className="aa-line-hint">{settings.help.label}</span>
-              </span>
-              <Slider
-                aria-label="Translations"
-                value={settings.help.value}
-                onValueChange={settings.help.onChange}
-                onValueCommit={settings.help.onCommit}
-              />
-              <span className="aa-ends" aria-hidden>
-                <span>Fewer</span>
-                <span>More</span>
+            <div className="aa-line">
+              <span className="aa-label">Translations</span>
+              <span className="aa-slide">
+                <span className="aa-end" aria-hidden>
+                  Fewer
+                </span>
+                <Slider
+                  aria-label="Translations"
+                  value={settings.help.value}
+                  onValueChange={settings.help.onChange}
+                  onValueCommit={settings.help.onCommit}
+                />
+                <span className="aa-end" aria-hidden>
+                  More
+                </span>
+                {/* The level's name, for a screen reader. */}
+                <span className="k-sr" role="status">
+                  {settings.help.label}
+                </span>
               </span>
             </div>
           ) : null}
@@ -226,26 +256,19 @@ export function ReadingSettings({
               onToggle={() => onChange({ clozeMeaning: !prefs.clozeMeaning })}
             />
           ) : null}
-          <div className="aa-select">
-            <Select
-              label="New words to learn per 150 words"
-              value={settings.newWords.value}
-              onValueChange={settings.newWords.onChange}
-              options={NEW_WORD_OPTIONS}
-            />
-          </div>
-          <Toggle
-            label="Grammar marks"
-
-            on={settings.marks.on}
-            onToggle={settings.marks.onToggle}
+          <Pick
+            label="New words to learn per 150 words"
+            value={settings.newWords.value}
+            onChange={settings.newWords.onChange}
+            options={NEW_WORD_OPTIONS}
           />
+          <Toggle label="Grammar marks" on={settings.marks.on} onToggle={settings.marks.onToggle} />
         </>,
       )}
       {section(
         "Text",
         <>
-          <div className="aa-row">
+          <div className="aa-line">
             <span className="aa-label">Text size</span>
             <div className="aa-size">
               <button
@@ -306,7 +329,7 @@ export function ReadingSettings({
             onChange={(theme) => onChange({ theme })}
             swatch
           />
-          <p className="aa-hint">{mod} + / − changes the size while reading.</p>
+          {computer ? <p className="aa-hint">{mod} + / − changes the size while reading.</p> : null}
         </>,
       )}
       {section(
@@ -321,14 +344,12 @@ export function ReadingSettings({
           />
           {prefs.pages === "turn" ? (
             <>
-              <div className="aa-select">
-                <Select
-                  label="Page turn"
-                  value={prefs.turn}
-                  onValueChange={(v) => onChange({ turn: v as ReaderPrefs["turn"] })}
-                  options={TURN_OPTIONS}
-                />
-              </div>
+              <Pick
+                label="Page turn"
+                value={prefs.turn}
+                onChange={(v) => onChange({ turn: v as ReaderPrefs["turn"] })}
+                options={TURN_OPTIONS}
+              />
               <Toggle
                 label="Two pages side by side"
                 hint="On a wide screen."
@@ -362,6 +383,31 @@ export function ReadingSettings({
           ) : null}
         </>,
       )}
+    </div>
+  );
+  return computer ? (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      label="Reading settings"
+      className="aa-pop"
+      align="end"
+      trigger={trigger}
+    >
+      {body}
     </Popover>
+  ) : (
+    <>
+      {trigger}
+      <Sheet
+        kind="drag"
+        open={open}
+        onOpenChange={setOpen}
+        label="Reading settings"
+        full="calc(100dvh - 56px)"
+      >
+        {body}
+      </Sheet>
+    </>
   );
 }

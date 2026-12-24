@@ -93,9 +93,12 @@
 
 /* The word card is over the page and its lesson, and under a dialog that opens from it (50). */
 .k-sheet[data-live="page"] {
+  /* A page beside a sidebar says where it begins (WordsColumns.tsx in the app). */
+  left: var(--sheet-left, 0);
   z-index: 49;
 }
 .k-sheet-scrim[data-live="page"] {
+  left: var(--sheet-left, 0);
   z-index: 48;
 }
 

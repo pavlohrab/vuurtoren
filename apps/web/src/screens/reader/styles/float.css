@@ -1,0 +1,163 @@
+/* Bars down (ReaderFloats in ReaderBar.tsx): ⋯ and the ribbon stand still where the bar has them,
+   and the title at the left, on a phone after "‹ Library". Only what the bar did not have fades in:
+   the frame of ⋯ and the words. With the bars up the row stays until the bar is back over it, so
+   the two buttons never blink. */
+.book-margin {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 52px 0 24px;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  visibility: hidden;
+  pointer-events: none;
+  transition: visibility 0s linear var(--dur);
+}
+:root[data-book-bare] .book-margin {
+  visibility: visible;
+  transition: none;
+}
+.book-margin:has(.book-margin-ribbon) {
+  padding-right: 92px;
+}
+/* It lies over the sidebar, the word card and the text: only its buttons take a tap. */
+:root[data-book-bare] .book-margin > :is(a, button) {
+  pointer-events: auto;
+}
+.book-margin-back,
+.book-margin-title {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 32px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+/* Full strength: the muted ink holds 4.5:1 on every page, and no more than that on the app's. */
+:root[data-book-bare] :is(.book-margin-back, .book-margin-title) {
+  opacity: 1;
+}
+/* Only a phone has the way back here: a computer's sidebar has Library. */
+.book-margin-back {
+  position: relative;
+  display: none;
+  flex: none;
+  text-decoration: none;
+}
+.book-margin-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.book-margin-more {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+/* Its frame: 34 x 32 in the middle of the button. */
+.book-margin-more::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 6px 5px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+:root[data-book-bare] .book-margin-more::before {
+  opacity: 1;
+}
+.book-margin-ribbon {
+  position: absolute;
+  right: 8px;
+}
+.book-margin:has(.book-margin-ribbon) .book-margin-more {
+  right: 48px;
+}
+.book-margin-back:focus-visible,
+.book-margin-more:focus-visible {
+  color: var(--ink);
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .book-margin-more:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 699px), (max-height: 559px) {
+  /* The camera's band, or 40 px without one: the row stands at its foot, just above the text and
+     away from the camera. */
+  .book-margin {
+    top: 0;
+    align-items: flex-end;
+    gap: 12px;
+    height: max(var(--safe-top, 0px), 40px);
+    padding: 0 52px 2px 16px;
+  }
+  .book-margin:has(.book-margin-ribbon) {
+    padding-right: 86px;
+  }
+  .book-margin-back {
+    display: block;
+  }
+  .book-margin-more,
+  .book-margin .book-margin-ribbon {
+    width: 34px;
+    height: 32px;
+  }
+  .book-margin-more::before {
+    inset: 0;
+  }
+  .book-margin:has(.book-margin-ribbon) .book-margin-more {
+    right: 42px;
+  }
+  /* A 44 px finger target around each, without moving anything. */
+  .book-margin-back::after,
+  .book-margin-more::after,
+  .book-margin-ribbon::after {
+    content: "";
+    position: absolute;
+    inset: -6px -5px;
+  }
+  .book-margin-back::after {
+    inset: -6px -10px;
+  }
+}
+/* Focus mode has its own two ways out: the row fades where it stands. */
+:root[data-reading-focus] .book-margin {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .book-margin,
+  .book-margin-back,
+  .book-margin-title,
+  .book-margin-more::before,
+  .ribbon-icon,
+  .ribbon-line,
+  .ribbon-fill,
+  .ribbon[aria-pressed="true"] .ribbon-fill {
+    transition: none;
+  }
+}

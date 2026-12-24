@@ -126,6 +126,15 @@ describe("the text planned again after a word changed", () => {
     expect(next.gloss).toEqual([]);
   });
 
+  it("a card for one meaning changes the word on a used page that keeps the word's own key", () => {
+    const old = view([page([["bank", "gloss"]])]);
+    const fresh = view([page([["bank", "learning"]])]);
+    const changes = new Map([["bank~bench", "learning" as const]]);
+    const next = withUsedPlans(old, fresh, changes, () => true).plans[0]!;
+    expect(labels(next)).toEqual(["learning"]);
+    expect(next.gloss).toEqual([]);
+  });
+
   it("the other pages, before and after, get the fresh plans as they are", () => {
     const old = view([plan(0, 3), plan(1, 3), plan(2, 3)]);
     const fresh = view([plan(0, 1), plan(1, 1), plan(2, 1)]);

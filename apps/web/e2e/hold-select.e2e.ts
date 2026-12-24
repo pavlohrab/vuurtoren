@@ -31,7 +31,7 @@ async function swipe(page: Page, from: number, to: number): Promise<void> {
 
 const bar = (page: Page) => page.getByRole("dialog", { name: "Selection" });
 const cardOpen = (page: Page) =>
-  page.evaluate(() => document.querySelector(".shell")?.getAttribute("data-inspector") === "open");
+  page.evaluate(() => document.querySelector(".k-wc[data-look]")?.closest("[inert]") === null);
 /** The page number in Book's page line ("Page 2 of 5"), now or in a line `at` read before. */
 async function pageNumber(page: Page, at?: string): Promise<number> {
   return Number(/(\d+) of/.exec(at ?? (await bookAt(page)))?.[1]);

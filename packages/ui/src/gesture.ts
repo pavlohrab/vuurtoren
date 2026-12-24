@@ -33,10 +33,8 @@ export const GESTURE = {
   stillATap: 24,
   /** A let-go sheet heads where 150 ms of its speed takes it. */
   sheetAhead: 150,
-  /** A sheet moving down faster than this… */
+  /** A sheet moving down faster than this closes once it is past its peek. */
   sheetCloseSpeed: 0.9,
-  /** …closes once it is past this share of the way from full to the peek. */
-  sheetFlickFrom: 0.6,
   /** A sheet heading past this share of the way from the peek to closed closes. */
   sheetCloseAt: 0.45,
   /** A pull past an end gives this share of the finger's travel… */
@@ -172,7 +170,8 @@ export function throwEnd(
 
 /**
  * Where a let-go sheet goes, as `proto.js` line 215, measured from full (spec R4). `y` in px,
- * down positive; `v` in px/ms, down positive. A sheet with no peek treats full as its peek and
+ * down positive; `v` in px/ms, down positive. One let go above its peek never closes, however
+ * fast, so a flick from full goes to the peek first. A sheet with no peek treats full as its peek and
  * reports "full" where one with a peek would report "peek".
  */
 export function sheetRelease(o: {
@@ -184,9 +183,11 @@ export function sheetRelease(o: {
   const peek = o.rests.peek ?? full;
   const at = Math.max(full, o.y);
   const ahead = at + GESTURE.sheetAhead * o.v;
+  const held = o.rests.peek !== undefined && at <= peek;
   if (
-    ahead > peek + (closed - peek) * GESTURE.sheetCloseAt ||
-    (o.v > GESTURE.sheetCloseSpeed && at > full + (peek - full) * GESTURE.sheetFlickFrom)
+    !held &&
+    (ahead > peek + (closed - peek) * GESTURE.sheetCloseAt ||
+      (o.v > GESTURE.sheetCloseSpeed && at > peek))
   )
     return "closed";
   if (ahead < (full + peek) / 2 || o.rests.peek === undefined) return "full";

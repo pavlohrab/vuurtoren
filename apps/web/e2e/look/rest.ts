@@ -27,22 +27,21 @@ export const SCREENS: Screen[] = [
     id: "words",
     open: async (page, phone) => {
       await nav(page, phone, "Words");
-      // A phone shows the Words home; a computer shows it beside the list of all words.
-      await h1(page, phone ? "Words" : "All words");
+      await h1(page, "Words");
     },
   },
   {
     id: "words-all",
     open: async (page) => {
+      // An address of 0.4.
       await page.goto("/words/all?layout=list");
-      // A phone has no list layout: it opens the cards of Check your level.
-      await h1(page, /^(All words|Check your level)$/);
+      await h1(page, "Words");
     },
   },
   {
     id: "sort",
     open: async (page) => {
-      await page.goto("/words/all?state=decide&layout=cards");
+      await page.goto("/words/sort?pile=reading");
       await expect(
         page
           .locator("#content")

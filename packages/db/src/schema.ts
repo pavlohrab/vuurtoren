@@ -550,6 +550,21 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
        PRIMARY KEY (lang, stop)
      )`,
   ],
+  [
+    // The Undos that left a word as another device had decided.
+    `CREATE TABLE undos_left (id TEXT PRIMARY KEY)`,
+    // Where the log has the changes of a card (undo.ts): the event, and which of its changes.
+    `CREATE TABLE card_changes (
+       card INTEGER NOT NULL,
+       event TEXT NOT NULL,
+       ord INTEGER NOT NULL,
+       PRIMARY KEY (card, event, ord)
+     ) WITHOUT ROWID`,
+    // Filled by the replay after the migrations. A development build has the projection version of
+    // this one already, so the note asks for it.
+    `INSERT OR REPLACE INTO meta (key, value)
+       SELECT 'replay_pending', 'true' WHERE EXISTS (SELECT 1 FROM events)`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -575,6 +590,8 @@ export const PROJECTION_TABLES = [
   "route_reached",
   "route_sheets",
   "known_marks",
+  "undos_left",
+  "card_changes",
   "last_active",
   "talk_langs",
   "start_days",

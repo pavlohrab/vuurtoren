@@ -43,7 +43,7 @@ import {
 } from "@app/ai";
 import { AILockedError } from "./errors.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { AnkiConnectClient, addWord, highlightSentence } from "@app/anki";
+import { AnkiConnectClient, addWord, heldWords, highlightSentence } from "@app/anki";
 import { grammarTopic } from "@app/content";
 import {
   DEFAULT_PLANNER,
@@ -874,6 +874,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const at = example.toLowerCase().indexOf(word.lemma.toLowerCase());
       const { deck } = await addWord(deps.anki, (e) => repo.append(e), {
         profile: deps.profile ? await deps.profile() : migratedProfile(s.lang, s.targetDeck, []),
+        held: heldWords(repo),
         context: { source: "converse", ...(opts?.deck ? { deck: opts.deck } : {}) },
         word: word.lemma,
         ...(word.gloss ? { gloss: word.gloss } : {}),

@@ -264,6 +264,7 @@ describe("sync on a device", () => {
     expect(String(failed.error)).toMatch(/Cannot reach your server/);
     expect(failed.place).toBe("server");
     expect((await laptop.sync.services.syncStatus()).error).toMatch(/Cannot reach your server/);
+    expect((await laptop.sync.services.syncStatus()).unreachable).toBe(true);
     // After a failure nothing runs by itself for a while.
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });
@@ -272,6 +273,23 @@ describe("sync on a device", () => {
     await laptop.sync.services.stopSync();
     expect((await laptop.sync.services.syncStatus()).place).toBeNull();
     expect(await laptop.sync.auto("start")).toMatchObject({ ran: false });
+  });
+
+  it("a place that answered with an error is not one that cannot be reached", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    let broken = false;
+    const server = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      broken ? new Response("", { status: 500 }) : server(input, init)) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    broken = true;
+    clock.t += 16_000;
+    await laptop.sync.auto("timer");
+    const status = await laptop.sync.services.syncStatus();
+    expect(status.error).not.toBeNull();
+    expect(status.unreachable).toBeUndefined();
   });
 
   it("a folder and WebDAV need the desktop app", async () => {

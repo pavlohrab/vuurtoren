@@ -1,6 +1,6 @@
 /**
  * Contracts for graded reading. Implemented in packages/core/src/reading/*.ts,
- * rendered by packages/ui (Reader, WordInspector), persisted by packages/db.
+ * rendered by packages/ui (Reader, WordCard), persisted by packages/db.
  *
  */
 import type { TokenLike } from "../match.js";

@@ -4,6 +4,7 @@
  * call this: they swap the list at once.
  */
 import { MOTION, flipFrom, prefersLessMotion } from "@app/ui";
+import { inSight } from "./inSight.js";
 
 /** Lets the change reach the page: the query's update and React's render that follows. */
 const settle = () =>
@@ -21,12 +22,14 @@ const settle = () =>
 export async function leaveThen(
   items: Element[],
   commit: () => Promise<unknown> | void,
+  /** False where the page may not move: the items only fade. */
+  mayMove = true,
 ): Promise<void> {
   if (!items.length || typeof items[0]!.animate !== "function") {
     await commit();
     return;
   }
-  const less = prefersLessMotion();
+  const less = !mayMove || prefersLessMotion();
   // The rest of each list, where it is now (mid-way through an earlier close-up included).
   const rest = [...new Set(items.flatMap((el) => [...(el.parentElement?.children ?? [])]))].filter(
     (el) => !items.includes(el),
@@ -58,9 +61,10 @@ export async function leaveThen(
   };
   await Promise.all(fades.map((a) => a.finished.catch(() => {})));
   for (const el of items) el.setAttribute("data-gone", "");
-  moves = before.map(([el, box]) =>
-    flipFrom(el, box, { duration: MOTION.base, easing: MOTION.easeInOut }),
-  );
+  // Only what is in sight, before or after. All boxes are read before anything plays.
+  moves = before
+    .filter(([el, box]) => inSight(box) || inSight(el.getBoundingClientRect()))
+    .map(([el, box]) => flipFrom(el, box, { duration: MOTION.base, easing: MOTION.easeInOut }));
   try {
     await commit();
   } catch (e) {

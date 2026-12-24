@@ -147,15 +147,13 @@
 :root .k-cover .k-cover-kind,
 :root .lib-shelf,
 :root .lib-open,
-:root .lib-bulk,
 :root .lib-check,
 :root .lib-cover-stage,
 :root .lib-crop,
 :root .lib-move-pick {
   border-radius: 0;
 }
-:root .lib-stories-title,
-:root .lib-own-title {
+:root .lib-stories-title {
   font-family: var(--font-title);
   font-size: 28px;
   font-weight: 800;
@@ -167,15 +165,11 @@
 }
 :root .lib-level,
 :root .lib-chip,
-:root .lib-seg,
-:root .lib-seg-btn,
 :root .lib-search input,
-:root .lib-menu-btn,
-:root .lib-menu {
+:root .lib-menu-btn {
   border-radius: 0;
 }
-:root :where(.shell[data-frame="phone"]) .lib-stories-title,
-:root :where(.shell[data-frame="phone"]) .lib-own-title {
+:root :where(.shell[data-frame="phone"]) .lib-stories-title {
   font-size: 24px;
 }
 
@@ -201,26 +195,6 @@
   box-shadow: inset 0 1px 0 var(--line-strong);
 }
 
-/* The reader's bar on a computer: a plain bar on the page's edge, not a floating panel. The
-   phone keeps its own bar, which hides and comes back and holds the status bar. */
-@media (min-width: 700px) {
-  :root:root[data-book] .topbar {
-    margin: 0;
-    height: 52px;
-    border-radius: 0;
-    box-shadow: inset 0 -1px 0 var(--hairline);
-  }
-  :root:root[data-book] .topbar::before {
-    border-radius: 0;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--bg);
-  }
-}
-:root:root[data-book] .rbar-mode,
-:root .rbar-mode {
-  border-radius: 0;
-}
 /* The modes: square, the one in use framed in tower brown. */
 :root .k-tabs-list {
   border-radius: 0;
@@ -233,14 +207,8 @@
   box-shadow: inset 0 0 0 1.5px var(--tower);
   font-weight: 600;
 }
-:root .reader-hard {
-  border-radius: 0;
-  border: 1px solid var(--line-strong);
-  background: var(--sheet);
-}
 /* The modes as one ruled row of cells: a line between them, the one in use framed. */
-:root .k-tabs-list,
-:root:root[data-book] .topbar .k-tabs-list {
+:root .k-tabs-list {
   gap: 0;
   padding: 0;
   border: 1.5px solid var(--line-strong);
@@ -272,18 +240,7 @@
 :root .k-tok[data-selected="true"][data-partner]:focus {
   border-radius: 0;
 }
-/* Cloze's note is ruled like the help box, not a soft panel. */
-:root .reader-cloze-empty {
-  border-radius: 0;
-  background: transparent;
-  border: 1px solid var(--line-strong);
-}
-/* The word sheet: the headword is Dutch, so Literata; the play button a small ruled square. */
-:root h2.k-inspector-surface {
-  font-family: var(--font-reading);
-  font-weight: 600;
-  letter-spacing: 0;
-}
+/* The play button on the panel is a small ruled square. */
 :root .inspector-panel .play-btn,
 :root .inspector .play-btn {
   border: 1px solid var(--line-strong);

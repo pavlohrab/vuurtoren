@@ -1,0 +1,182 @@
+/* "Aa": a sheet on a phone, a panel under the button on a computer (ReadingSettings.tsx). */
+.aa-pop {
+  width: min(380px, calc(100vw - 16px));
+  /* The room it has under the button; longer content scrolls. */
+  max-height: var(--radix-popover-content-available-height, 80dvh);
+  overflow: auto;
+  padding: 0 16px 14px;
+}
+.aa-body {
+  display: flex;
+  flex-direction: column;
+}
+.aa-section {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 14px;
+}
+.aa-section + .aa-section {
+  border-top: 1px solid var(--hairline);
+}
+.aa-heading {
+  margin: 10px 0 4px;
+  font: 600 17px/1.3 var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+/* One setting: its name, and its control at the end. The control takes a line of its own where
+   the two do not fit (360 px, large text). */
+.aa-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  min-height: 48px;
+  padding: 4px 0;
+}
+label.aa-line {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+.aa-line-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.aa-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  font: 500 15px/1.3 var(--font-ui);
+  color: var(--ink);
+}
+.aa-line-hint,
+.aa-hint,
+.aa-end {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.aa-hint {
+  margin: 6px 0 0;
+}
+.aa-slide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aa-slide .k-slider {
+  width: 120px;
+  height: 44px;
+  margin: 0 4px;
+}
+.aa-line .k-field {
+  margin-left: auto;
+}
+/* Past look050.css, which draws a row's select smaller. */
+:root .aa-body .k-select-trigger.k-select-trigger--row {
+  width: auto;
+  min-height: 44px;
+  gap: 8px;
+}
+.aa-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  margin-left: auto;
+  border: 1.5px solid var(--line-strong);
+}
+.aa-seg .aa-opt {
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.aa-seg .aa-opt + .aa-opt {
+  border-left: 1.5px solid var(--line-strong);
+}
+.aa-seg .aa-opt[aria-checked="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--tower);
+  font-weight: 600;
+}
+.aa-opt {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .aa-seg .aa-opt {
+    min-height: 44px;
+  }
+}
+.aa-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.aa-size .aa-opt {
+  width: 44px;
+  height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+}
+/* On a computer A− and A+ are framed, like the choices beside them. */
+@media (min-width: 900px) {
+  .aa-size .aa-opt {
+    border: 1px solid var(--line-strong);
+  }
+}
+@media (hover: hover) {
+  .aa-opt:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+.aa-opt:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.aa-size-dots {
+  display: flex;
+  gap: 5px;
+}
+.aa-size-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.aa-size-dots span[data-on="true"] {
+  background: var(--accent);
+}
+/* A sign of the theme beside its name, in that theme's paper. */
+.aa-opt[data-swatch]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+}
+.aa-opt[data-swatch="paper"]::before {
+  background: #fbf9f4;
+}
+.aa-opt[data-swatch="sepia"]::before {
+  background: #f3ead6;
+}
+.aa-opt[data-swatch="night"]::before {
+  background: #0f0e0d;
+}
+.aa-slide .k-slider-track {
+  height: 4px;
+  background: var(--line-strong);
+}
+.aa-slide .k-slider-thumb {
+  width: 18px;
+  height: 18px;
+}

@@ -100,23 +100,23 @@ const STEPS: Step[] = [
     reader: true,
   },
   {
-    target: ".inspector-panel .k-inspector-head, .inspector-panel",
+    target: ".k-sheet .k-wc-head || .inspector-panel .k-wc-head || .inspector-panel",
     reader: true,
     title: "Word details",
     text: "It will open its details with a sentence translation.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
       click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],
-      unless: '.shell[data-inspector="open"]',
+      unless: '.shell[data-inspector="open"], .k-sheet[data-live="page"][data-state="open"]',
     },
   },
   {
-    target: "#k-panel-sentence .sframe || #k-panel-sentence",
+    target: ".k-wc-pane:not([inert]) .sframe || .k-wc-pane:not([inert]) .wc-sentence",
     reader: true,
     title: "The sentence and its grammar",
     text: "In the next tab there is the sentence grammar (you can also chat with AI to explain it).",
-    // Pull the card up (the phone's peek hides the tab), then the Sentence tab.
-    enter: { click: [["[aria-label='Show all of the word panel']"], ["#k-tab-sentence"]] },
+    // The sentence on the card opens its tab, and at a phone's peek the whole card with it.
+    enter: { click: [[".k-wc-pane:not([inert]) .k-wc-sentence"]] },
   },
   {
     target: "[aria-label='Reading settings']",
@@ -160,8 +160,8 @@ const STEPS: Step[] = [
     enter: { mode: "read", closeCard: true },
   },
   {
-    // The phone's due box, or the computer's (Words there is the list with Today beside it).
-    target: ".due-today, .wd-today",
+    // Review and Sort new words. Words in Anki have neither, and the head says where they are.
+    target: ".wp-rows:not([aria-hidden]) || .wp .k-pagehead",
     route: "/words",
     title: "Words",
     text: "Here you can find word flashcards to study, and your approximate level below them.",
@@ -475,7 +475,13 @@ export function Tour() {
   );
 
   return createPortal(
-    <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div
+      className="tour"
+      data-over-sheets=""
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tour-title"
+    >
       <div className="tour-safe" ref={safeRef} aria-hidden />
       {step.tap
         ? [

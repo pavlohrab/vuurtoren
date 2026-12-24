@@ -249,6 +249,9 @@ export interface SheetPull {
   peeks: number[];
 }
 
+/** The reader's word card where it is open: a sheet on a phone, else in the panel. */
+export const CARD = '.k-sheet[data-live="page"][data-state="open"], .inspector-panel:not([inert])';
+
 /**
  * The sheet and the text under it are at rest: the card has its word (the peek part is there), no
  * transition runs on either, and the lift is the same on two checks in a row.
@@ -259,11 +262,12 @@ async function sheetAtRest(page: Page, size: "peek" | "full"): Promise<void> {
     .poll(
       async () => {
         const now = await page.evaluate((size) => {
-          const sheet = document.querySelector<HTMLElement>(".inspector-panel")!;
+          const sheet = document.querySelector<HTMLElement>(".k-sheet")!;
           const text = document.querySelector(".book-vp, .scroll-lift")!;
-          const moving = [sheet, text].some((el) => el.getAnimations().length > 0);
-          const ready =
-            sheet.dataset["sheet"] === size && !!sheet.querySelector(".k-inspector-peek");
+          const moving =
+            sheet.hasAttribute("data-moving") ||
+            [sheet, text].some((el) => el.getAnimations().length > 0);
+          const ready = sheet.dataset["size"] === size && !!sheet.querySelector(".k-wc-sentence");
           return ready && !moving ? getComputedStyle(text).getPropertyValue("--book-lift") : "";
         }, size);
         const still = now !== "" && now === last;
@@ -288,12 +292,12 @@ export async function pullSheetUpAndDown(page: Page): Promise<SheetPull> {
     w.__pulling = true;
     const frame = () => {
       if (!w.__pulling) return;
-      const sheet = document.querySelector<HTMLElement>(".inspector-panel")!;
+      const sheet = document.querySelector<HTMLElement>(".k-sheet")!;
       const text = document.querySelector(".book-vp, .scroll-lift")!;
       const style = getComputedStyle(text);
       w.__pull.lifts.push(parseFloat(style.getPropertyValue("--book-lift")) || 0);
       w.__pull.moved.push(style.transform === "none" ? 0 : -new DOMMatrix(style.transform).m42);
-      w.__pull.peeks.push(parseFloat(sheet.style.getPropertyValue("--sheet-peek")));
+      w.__pull.peeks.push(Math.min(401, window.innerHeight / 2) * Number(!!sheet));
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -301,7 +305,7 @@ export async function pullSheetUpAndDown(page: Page): Promise<SheetPull> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   const drag = async (dy: number) => {
-    const grip = (await page.locator(".inspector-panel .sheet-grip").boundingBox())!;
+    const grip = (await page.locator(".k-sheet-strip").boundingBox())!;
     const x = grip.x + grip.width / 2;
     const y = grip.y + grip.height / 2;
     const at = (k: number) => [

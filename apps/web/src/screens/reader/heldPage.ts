@@ -49,13 +49,17 @@ export function shiftFor(
 
 /** Where the text's room starts: under the reader's bar, or under the camera with the bar away. */
 function topEdge(page: HTMLElement): number {
-  const bar = document.querySelector(".topbar");
+  const bar = document.querySelector(".rbar");
   const cs = bar && getComputedStyle(bar);
   if (bar && cs?.position === "fixed") {
     const away = document.documentElement.dataset["bookBare"] !== undefined;
     return away ? parseFloat(cs.paddingTop) || 0 : bar.getBoundingClientRect().bottom;
   }
-  return page.parentElement?.getBoundingClientRect().top ?? 0;
+  // The bar is inside the page's parent; focus mode takes it away.
+  return Math.max(
+    page.parentElement?.getBoundingClientRect().top ?? 0,
+    bar?.getBoundingClientRect().bottom ?? 0,
+  );
 }
 
 /** How far (px) the reader page is moved up now. */

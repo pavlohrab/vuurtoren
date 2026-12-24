@@ -141,7 +141,10 @@ export function Sheet(p: SheetProps) {
   useLayoutEffect(() => {
     if (!modal || !el || !scrim) return;
     const all = parts.current?.() ?? [...document.body.children];
-    const lift = makeInert(all.filter((n) => n !== scrim && !n.contains(el)));
+    // The tour stands over the sheet it explains.
+    const under = (n: Element) =>
+      n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
+    const lift = makeInert(all.filter(under));
     // The page was live and may still have the focus.
     if (live === "page" && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
     return lift;

@@ -55,7 +55,7 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
-import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
+import { LoggedOutError, SyncPlaceError, cannotReach } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
@@ -459,6 +459,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),
       last: s?.last ?? null,
       error: s?.error ?? null,
+      ...(s?.place.kind === "server" &&
+      s.error === cannotReach(s.place.pinned ? "computer" : "server")
+        ? { unreachable: true }
+        : {}),
       needsKey: s?.needsKey ?? false,
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],

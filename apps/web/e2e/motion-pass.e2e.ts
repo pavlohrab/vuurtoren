@@ -19,40 +19,70 @@ import {
   sampleTransform,
   still,
 } from "./motionStills.js";
+import { SPRING } from "../../../packages/ui/src/spring.js";
+
+/** Where MOTION.easeOut, cubic-bezier(0.23, 1, 0.32, 1), is after the share `x` of its time. */
+function easeOut(x: number): number {
+  if (x >= 1) return 1;
+  const at = (s: number, a: number, b: number) =>
+    3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (at(mid, 0.23, 0.32) < x) lo = mid;
+    else hi = mid;
+  }
+  return at(lo, 1, 1);
+}
 
 test("D1: the word sheet rises on the sheet spring; fills use the old curve", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto("/?demo");
-  const fill = page.locator(".k-cover-meter > span, .k-meter-fill").first();
+  // Today draws no meter; the course list does.
+  await page.goto("/courses?demo");
+  const fill = page.locator(".k-meter-fill").first();
   await expect(fill).toBeAttached({ timeout: 20000 });
   expect(await fill.evaluate((el) => getComputedStyle(el).animationTimingFunction)).toBe(
     "cubic-bezier(0.2, 0.7, 0.2, 1)",
   );
   await page.goto("/read/t-utrecht?demo");
+  await expect(page.locator(".k-tok").first()).toBeVisible();
+  // The card is moved frame by frame, so its curve is read from where it is in each frame.
+  const frames = page.evaluate(
+    () =>
+      new Promise<[number, number][]>((done) => {
+        const out: [number, number][] = [];
+        let t0 = 0;
+        const look = (now: number) => {
+          const sheet = document.querySelector('.k-sheet[data-live="page"]');
+          if (sheet) {
+            t0 ||= now;
+            out.push([now - t0, sheet.getBoundingClientRect().top]);
+          }
+          if (!t0 || now - t0 < 700) requestAnimationFrame(look);
+          else done(out);
+        };
+        requestAnimationFrame(look);
+      }),
+  );
   await page.locator(".k-tok").first().click();
-  await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
-  const panel = page.locator(".inspector-panel");
-  // The sheet spring's own time and curve: what `var(--spring-sheet-d) var(--spring-sheet)`
-  // gives a probe in this browser (the linear() curve where it has one).
-  const [rise, spring] = await panel.evaluate((el) => {
-    const probe = document.createElement("div");
-    probe.style.transition = "transform var(--spring-sheet-d) var(--spring-sheet)";
-    document.body.append(probe);
-    const want = getComputedStyle(probe);
-    const got = getComputedStyle(el);
-    const out = [
-      [got.transitionProperty, got.transitionDuration, got.transitionTimingFunction],
-      ["transform", want.transitionDuration, want.transitionTimingFunction],
-    ];
-    probe.remove();
-    return out;
-  });
-  expect(rise).toEqual(spring);
-  expect(spring![1]).toBe("0.34s");
-  expect(spring![2]).toMatch(/^linear\(0 0%, 0\.0114 /);
-  await freezeAt(page, 100);
+  const f = await frames;
+  await expect(page.locator('.k-sheet[data-live="page"]')).toHaveAttribute("data-size", "peek");
+  const from = f[0]![1];
+  const rest = f.at(-1)![1];
+  expect(from - rest).toBeGreaterThan(100);
+  const moving = f.map(([t, y]) => [t, (from - y) / (from - rest)] as const);
+  expect(moving.filter(([, p]) => p > 0.05 && p < 0.95).length).toBeGreaterThan(3);
+  // The card is seen before its spring starts (a long first frame on a busy machine); one start
+  // must put every frame on the sheet spring's own curve.
+  const off = Array.from({ length: 401 }, (_, k) => k - 50).map((start) =>
+    Math.max(
+      ...moving.map(([t, p]) => Math.abs(p - SPRING.sheet.at(Math.max(0, t - start) / 1000))),
+    ),
+  );
+  expect(Math.min(...off)).toBeLessThan(0.06);
   await still(page, info, "d1-sheet-412");
 });
 
@@ -122,7 +152,7 @@ for (const w of WIDTHS) {
     await story.click();
     await finishAll(page);
     await goBack(
-      page.locator(w === 412 ? ".book-margin-back" : ".rbar-home"),
+      page.locator(w === 412 ? ".book-margin-back" : ".rbar-back"),
       w === 1440 ? `b2-back-${w}` : undefined,
     );
   });
@@ -269,46 +299,60 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
 
   test("open and close, at their speeds", async ({ page }, info) => {
     await openDemoStory(page);
-    const shell = page.locator(".shell");
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     const words = page.locator(".book > .book-inner .k-tok");
-    await holdNext(page, ".book-vp, .scroll-lift, .inspector-panel", 150, () => words.nth(3).tap());
+    await holdNext(page, ".book-vp, .scroll-lift, .k-sheet", 150, () => words.nth(3).tap());
     await still(page, info, "sheet-open-412");
     // The text's lift keeps --dur: at --dur-slow (C5) scroll-flow's phone tests time out.
     expect(
       await page.locator(".book-vp").evaluate((el) => getComputedStyle(el).transitionDuration),
     ).toBe("0.2s");
     await finishAll(page);
-    await expect(shell).toHaveAttribute("data-inspector", "open");
-    const close = page.getByRole("button", { name: "Close the word panel (Esc)" });
-    await holdNext(page, ".inspector-panel", 150, () => close.tap());
+    await expect(panel).toHaveAttribute("data-size", "peek");
+    // The card has come to rest: its spring writes no transform any more.
+    await expect.poll(() => panel.evaluate((el) => el.style.transform)).toBe("");
+    const close = panel.getByRole("button", { name: "Close", exact: true });
+    // The exit ends on a timer and takes the card off the page: its timing is read in the page,
+    // in the frame the animation is first there.
+    const timing = panel.evaluate(
+      (el) =>
+        new Promise((done) => {
+          const look = () => {
+            const t = el.getAnimations()[0]?.effect?.getTiming();
+            if (t) done([t.duration, t.easing]);
+            else requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    await holdNext(page, ".k-sheet", 150, () => close.tap());
+    const [ms, easing] = (await timing) as [number, string];
+    expect([Math.round(ms), easing]).toEqual([200, "cubic-bezier(0.23, 1, 0.32, 1)"]);
     await still(page, info, "c3-close-412");
-    expect(await panel.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0\.2s/);
     await finishAll(page);
-    await expect(shell).toHaveAttribute("data-inspector", "closed");
+    await expect(panel).toHaveCount(0);
   });
 
   test("(a) a word tapped mid-way through the close opens the sheet from where it is", async ({
     page,
   }) => {
     await openDemoStory(page);
-    const shell = page.locator(".shell");
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     const words = page.locator(".book > .book-inner .k-tok");
     await words.nth(3).tap();
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await expect(panel).toHaveAttribute("data-size", "peek");
     await page.waitForTimeout(500);
-    const height = await panel.evaluate((el) => el.getBoundingClientRect().height);
+    const bottom = await page.evaluate(() => window.innerHeight);
     // Every frame's place and time, from before the close to after the reopen.
     const frames = page.evaluate(
       () =>
         new Promise<[number, number][]>((done) => {
-          const sheet = document.querySelector(".inspector-panel")!;
+          const sheet = document.querySelector('.k-sheet[data-live="page"]')!;
           const out: [number, number][] = [];
           const t0 = performance.now();
           const look = (now: number) => {
-            const t = getComputedStyle(sheet).transform;
-            out.push([now, t === "none" ? 0 : new DOMMatrix(t).m42]);
+            // The top on the screen: a moving sheet is laid out in full and placed by transform.
+            out.push([now, sheet.getBoundingClientRect().top]);
             if (now - t0 < 900) requestAnimationFrame(look);
             else done(out);
           };
@@ -318,10 +362,10 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
     // Close, and once the sheet is on its way down (about 80 ms in), another word: clicks from
     // the page itself, since a tap from the test takes longer than the close.
     await page.evaluate(() => {
-      const sheet = document.querySelector(".inspector-panel")!;
-      const y = () => new DOMMatrix(getComputedStyle(sheet).transform).m42;
+      const sheet = document.querySelector('.k-sheet[data-live="page"]')!;
+      const y = () => sheet.getBoundingClientRect().top;
       const y0 = y();
-      document.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!.click();
+      document.querySelector<HTMLElement>('.k-sheet [aria-label="Close"]')!.click();
       const t0 = performance.now();
       const wait = () => {
         if (y() > y0 + 30 || performance.now() - t0 > 1000)
@@ -331,30 +375,33 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
       requestAnimationFrame(wait);
     });
     const f = await frames;
-    // No frame moves faster than the sheet's own curves ever do (under 7 px/ms; a restart from
-    // the peek or from the bottom would be a whole move in one frame).
+    // No frame moves further than the sheet's own curves ever do: a restart from the peek or
+    // from the bottom would be a whole move in one frame. Up, the spring stays under 7 px/ms.
+    // Down is the exit, whose ease-out starts at its fastest: in a time dt it covers at most
+    // what its first dt covers, of the way from the peek to gone (32 px of shadow below).
+    const out = bottom - f[0]![1] + 32;
     for (let k = 1; k < f.length; k++) {
       const [t, y] = f[k]!;
       const [t0, y0] = f[k - 1]!;
-      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(7 * (t - t0) + 2);
+      const limit = y > y0 ? out * easeOut((t - t0) / 200) : 7 * (t - t0);
+      expect(Math.abs(y - y0), `frame ${k}`).toBeLessThanOrEqual(limit + 2);
     }
     // It turned round on the way down, before the bottom.
     const ys = f.map(([, y]) => y);
     const low = Math.max(...ys);
     expect(low).toBeGreaterThan(ys[0]! + 10);
-    expect(low).toBeLessThan(height - 10);
-    await expect(shell).toHaveAttribute("data-inspector", "open");
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    expect(low).toBeLessThan(bottom - 10);
+    await expect(panel).toHaveAttribute("data-size", "peek");
   });
 
   test("(b) a drag down let go past 56 px goes on down and closes", async ({ page }) => {
     await openDemoStory(page);
-    const panel = page.locator(".inspector-panel");
+    const panel = page.locator('.k-sheet[data-live="page"]');
     await page.locator(".book > .book-inner .k-tok").nth(3).tap();
-    await expect(panel).toHaveAttribute("data-sheet", "peek");
+    await expect(panel).toHaveAttribute("data-size", "peek");
     await page.waitForTimeout(500);
     // A touch drag of 120 px down on the grip, then every frame's place for 350 ms.
-    const ys = await panel.locator(".sheet-grip").evaluate(
+    const ys = await panel.locator(".k-sheet-strip").evaluate(
       (el) =>
         new Promise<number[]>((done) => {
           const r = el.getBoundingClientRect();
@@ -374,7 +421,7 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
           el.dispatchEvent(at("pointerdown", y0));
           for (let i = 1; i <= 6; i++) el.dispatchEvent(at("pointermove", y0 + i * 20));
           el.dispatchEvent(at("pointerup", y0 + 120));
-          const sheet = el.closest(".inspector-panel")!;
+          const sheet = el.closest(".k-sheet")!;
           const out: number[] = [];
           const t0 = performance.now();
           const look = () => {
@@ -387,8 +434,7 @@ test.describe("C3: the sheet closes from where it is, and a second input takes o
         }),
     );
     for (let i = 1; i < ys.length; i++) expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 0.5);
-    await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
-    await expect(panel).toBeHidden();
+    await expect(panel).toHaveCount(0);
   });
 
   test("(c) a page turned while the text still lifts turns, and the lift comes to rest", async ({
@@ -424,7 +470,7 @@ test("C7: inspector tabs slide in (1440)", async ({ page }, info) => {
   const tab = page.getByRole("tab", { name: "Sentence" });
   await expect(tab).toBeVisible();
   await finishAll(page);
-  await holdNext(page, ".k-inspector", 100, () => tab.click());
+  await holdNext(page, ".inspector-panel .k-wc", 100, () => tab.click());
   await still(page, info, "c7-tabs-1440");
 });
 
@@ -574,16 +620,100 @@ for (const w of WIDTHS) {
   });
 }
 
+/** Library, then the weather text read to its end (2 s on screen). */
+async function finishText(page: Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
+  );
+  await page.goto("/library?demo");
+  const weer = page.getByRole("region", { name: "To read" }).getByRole("link", { name: WEER });
+  await expect(weer).toBeVisible({ timeout: 20000 });
+  await finishAll(page);
+  await weer.scrollIntoViewIfNeeded();
+  await weer.click();
+  await expect(page.locator(".k-tok").first()).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(3000);
+}
+const WEER = "Het weer";
+
+for (const w of WIDTHS) {
+  test(`I13 R10: a finished text moves to its place and its band unrolls once (${w})`, async ({
+    page,
+  }, info) => {
+    // Tall enough for both shelves.
+    await page.setViewportSize({ width: w, height: 2400 });
+    await finishText(page);
+    await holdNext(page, ".lib-flights", 120, () => page.goBack().then(() => {}));
+    await still(page, info, `i13-${w}`);
+    const done = page.getByRole("region", { name: "Finished" });
+    const cover = done.locator(".lib-item", { hasText: "Finished" }).first();
+    // The page change itself is over (its picture lies over the page while it is held).
+    await page.evaluate(() => {
+      for (const a of document.getAnimations())
+        if ((a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition")) a.finish();
+    });
+    await page.waitForTimeout(100);
+    // The place is there from the start: a press in the middle lands on the cover itself.
+    const link = done.getByRole("link", { name: WEER });
+    const at = (await link.boundingBox())!;
+    expect(
+      await page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x!, y!)?.closest("[data-text-id]")?.getAttribute("aria-label"),
+        [at.x + at.width / 2, at.y + at.height / 2],
+      ),
+    ).toBe(WEER);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.play();
+    });
+    await expect(page.locator(".lib-flights")).toHaveCount(0);
+    await expect(cover.locator(".k-cover-band")).toHaveAttribute("data-band", "still");
+    // Away and back: it has its band and nothing plays.
+    await page.locator(".nav-link", { hasText: "Words" }).first().click();
+    await expect(page).toHaveURL(/\/words/);
+    await page.locator(".nav-link", { hasText: "Library" }).first().click();
+    await expect(link).toBeVisible();
+    await expect(done.locator('[data-band="unroll"], [data-band-waits]')).toHaveCount(0);
+    expect(await animationsOn(page, ".lib-item, .lib-item *")).toBe(0);
+  });
+}
+
+test("I13 E6: with Movement off a finished text fades and no cover is lifted (1440)", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren.practice.feel", JSON.stringify({ movement: false })),
+  );
+  await page.setViewportSize({ width: 1440, height: 2400 });
+  await finishText(page);
+  await holdNext(page, ".lib-own", 100, () => page.goBack().then(() => {}));
+  const frames = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => (a.effect as KeyframeEffect).target?.closest(".lib-own"))
+      .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().map((k) => "transform" in k)),
+  );
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames).not.toContain(true);
+  await expect(page.locator(".lib-flights")).toHaveCount(0);
+  await finishAll(page);
+  const link = page.getByRole("region", { name: "Finished" }).getByRole("link", { name: WEER });
+  await link.hover();
+  expect(await link.locator(".k-cover").evaluate((el) => getComputedStyle(el).transform)).toBe(
+    "none",
+  );
+});
+
 test("E10: Words rows show at once while searching (1440)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=all&demo");
-  await expect(page.locator(".words-row").first()).toBeVisible({ timeout: 20000 });
+  await page.goto("/words?group=none&demo");
+  await expect(page.locator(".wl-row").first()).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   await page.getByRole("searchbox").fill("huis");
-  await expect(page.locator(".words-table tbody")).not.toHaveAttribute("data-first");
-  await expect(page.locator(".words-row").first()).toBeVisible();
-  expect(await animationsOn(page, ".words-row")).toBe(0);
+  await expect(page.locator(".wl-rows")).not.toHaveAttribute("data-first");
+  await expect(page.locator(".wl-row").first()).toBeVisible();
+  expect(await animationsOn(page, ".wl-row")).toBe(0);
 });
 
 /**
@@ -709,15 +839,15 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo");
-  await page.goto("/words/all?group=none&state=learning&demo");
-  const rows = page.locator(".words-row");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
+  const rows = page.locator(".wl-row");
   await expect(rows.nth(1)).toBeVisible({ timeout: 20000 });
   await finishAll(page);
   const row = rows.first();
-  const key = await row.getAttribute("data-leave-key");
-  await row.click();
-  const leaving = page.locator(`.words-row[data-leave-key="${key}"]`);
-  await holdNext(page, ".words-table", 60, () =>
+  const key = await row.getAttribute("data-key");
+  await row.locator(".wl-open").click();
+  const leaving = page.locator(`.wl-row[data-key="${key}"]`);
+  await holdNext(page, ".wl-rows", 60, () =>
     page.getByRole("button", { name: "I know it" }).click(),
   );
   expect(await fadingOn(leaving)).toBeGreaterThan(0);
@@ -727,9 +857,9 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   await expect(leaving).toHaveCount(0);
   // A filter: the list changes, nothing animates.
   await finishAll(page);
-  await page.goto("/words/all?group=none&state=learning&demo");
+  await page.goto("/words?group=none&state=learning&demo&day=normal");
   await expect(rows.first()).toBeVisible();
-  await page.getByRole("button", { name: /Remove filter Showing: Learning/ }).click();
+  await page.getByRole("button", { name: /^All / }).click();
   await expect(page).not.toHaveURL(/state=learning/);
   await expect(rows.first()).toBeVisible();
   expect(
@@ -740,7 +870,7 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
           .filter(
             (a) =>
               a.playState === "running" &&
-              !!(a.effect as KeyframeEffect).target?.closest(".words-table"),
+              !!(a.effect as KeyframeEffect).target?.closest(".wl-rows"),
           ).length,
     ),
   ).toBe(0);
@@ -749,8 +879,8 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
 test("H12: the words-left count rolls when a word goes (412)", async ({ page }, info) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&level=1&demo");
-  const line = page.getByText(/^\d+ words? left in /);
+  await page.goto("/words/sort?pile=level:1&demo");
+  const line = page.getByText(/^[\d,]+ words? to go$/);
   await expect(line).toHaveCount(1, { timeout: 20000 });
   const before = Number((await line.textContent())!.split(" ")[0]!.replace(/,/g, ""));
   await finishAll(page);
@@ -761,7 +891,7 @@ test("H12: the words-left count rolls when a word goes (412)", async ({ page }, 
   await still(page, info, "h12-left-412");
   await finishAll(page);
   await expect(
-    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? left in `)),
+    page.getByText(new RegExp(`^${(before - 1).toLocaleString("en")} words? to go$`)),
   ).toHaveCount(1);
 });
 
@@ -805,7 +935,7 @@ for (const w of WIDTHS) {
 /** The word stack in the demo, its top card's details loaded and its rise ended. */
 async function demoStack(page: Page): Promise<Locator> {
   await page.goto("/?demo");
-  await page.goto("/words/all?layout=cards&demo");
+  await page.goto("/words/sort?pile=reading&demo");
   const card = page.locator(".word-stack-card:not(.word-stack-card--under, .k-swipe-copy)");
   await expect(card.locator(".word-stack-meaning")).not.toBeEmpty({ timeout: 20000 });
   await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));

@@ -1,15 +1,17 @@
 import { Link } from "@tanstack/react-router";
 import { useReaderLeave } from "./readerReturn.js";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GrammarTopic } from "@app/content";
+import { AnchoredPopover, prefersLessMotion } from "@app/ui";
 import { inline } from "../Markdown.js";
+import { isFrequent, type MarginMark } from "./grammarMarks.js";
 
 /**
  * What an open margin mark shows: the topic, this sentence's note, a one-line rule, a link to
  * the topic page and "Show in the text" (marks the topic all through the text).
  */
-export function MarkCard({
+function MarkCard({
   topic,
   note,
   onFocus,
@@ -20,11 +22,9 @@ export function MarkCard({
 }) {
   const leave = useReaderLeave();
   return (
-    <div className="gmark-card">
-      <p className="gmark-card-title">
-        <span>{topic.title}</span>
-        <span className="gmark-card-level">{topic.level}</span>
-      </p>
+    <div className="gmark-card" data-look="0.5">
+      <p className="gmark-card-title">{topic.title}</p>
+      <p className="gmark-card-level">{topic.level}</p>
       {note ? <p className="gmark-card-note">{note}</p> : null}
       <p className="gmark-card-rule">{inline(topic.summary)}</p>
       <div className="gmark-card-actions">
@@ -80,20 +80,23 @@ export function GrammarTopics({
       type="button"
       role="option"
       aria-selected={value?.id === t.topic.id}
+      // Suggested lists the frequent topics last, and shows them quieter.
+      data-freq={group === "s" && isFrequent(t.topic) ? "" : undefined}
       className="gpick-item"
       onClick={() => onChange(t.topic)}
     >
       <span className="gpick-item-title">{t.topic.title}</span>
       <span className="gpick-item-meta">
-        {t.topic.level} · {t.count}
+        <b>{t.topic.level}</b> {t.count}
       </span>
     </button>
   );
   return (
-    <div className="gpick">
+    <div className="gpick" data-look="0.5">
       <label className="gpick-search">
-        <Search size={14} aria-hidden />
+        <Search size={16} aria-hidden />
         <input
+          className="k-input"
           type="search"
           value={query}
           placeholder="Search topics"
@@ -146,6 +149,23 @@ export function GrammarTopics({
  * The active highlighting as a compact removable chip in the reader bar:
  * "Passive · 4 ‹ › ×". The topic name reopens the picker.
  */
+const same = (a: object, b: object) =>
+  Object.entries(a).every(([k, v]) => (b as Record<string, unknown>)[k] === v);
+
+/** What the chip shows, and for 150 ms after it is closed what it showed, to fade out (F21). */
+export function useLeaving<T extends object>(value: T | null): { shown: T | null; gone: boolean } {
+  const [last, setLast] = useState(value);
+  if (value && (!last || !same(value, last))) setLast(value);
+  if (!value && last && prefersLessMotion()) setLast(null);
+  const gone = !value && last !== null;
+  useEffect(() => {
+    if (!gone) return;
+    const t = setTimeout(() => setLast(null), 150);
+    return () => clearTimeout(t);
+  }, [gone]);
+  return { shown: value ?? last, gone };
+}
+
 export function FocusChip({
   topic,
   count,
@@ -154,7 +174,10 @@ export function FocusChip({
   onStep,
   onClear,
   onChange,
+  leaving = false,
 }: {
+  /** Closed: on its way out, and nothing in it can be pressed. */
+  leaving?: boolean;
   topic: GrammarTopic;
   /** The hits on screen. */
   count: number;
@@ -166,8 +189,44 @@ export function FocusChip({
   onClear: () => void;
   onChange: () => void;
 }) {
+  // The chip floats over the foot of the page: it goes above the line ‹ › led to, when it would
+  // cover it. The notes over it go up with it.
+  const chip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = chip.current;
+    if (!el) return;
+    const stack = el.closest<HTMLElement>(".reader-bottom-body") ?? el;
+    const place = () => {
+      stack.style.removeProperty("translate");
+      if (current === null) return;
+      const box = stack.getBoundingClientRect();
+      // All of the lines it is on: a place can run over two.
+      const lines = [...document.querySelectorAll(".k-reader .k-tok--spot-current")].map((hit) =>
+        hit.getBoundingClientRect(),
+      );
+      if (!lines.some((r) => r.top < box.bottom && r.bottom > box.top)) return;
+      const top = Math.min(...lines.map((r) => r.top));
+      stack.style.setProperty("translate", `0 ${Math.floor(top - box.bottom) - 8}px`);
+    };
+    place();
+    // Again while the text moves to it.
+    document.addEventListener("scroll", place, true);
+    document.addEventListener("transitionend", place, true);
+    return () => {
+      document.removeEventListener("scroll", place, true);
+      document.removeEventListener("transitionend", place, true);
+      stack.style.removeProperty("translate");
+    };
+  });
   return (
-    <div className="gfocus" role="group" aria-label="Show grammar">
+    <div
+      ref={chip}
+      className="gfocus"
+      role="group"
+      aria-label="Show grammar"
+      data-look="0.5"
+      {...(leaving ? { "data-leaving": "", "aria-hidden": true, inert: true } : {})}
+    >
       <button
         type="button"
         className="gfocus-topic"
@@ -178,7 +237,7 @@ export function FocusChip({
       </button>
       <span className="gfocus-count" role="status">
         <span aria-hidden>
-          · {count === 0 ? "none" : current === null ? count : `${current + 1}/${count}`}
+          {count === 0 ? "none" : current === null ? count : `${current + 1}/${count}`}
         </span>
         <span className="k-sr">
           {count === 0
@@ -196,7 +255,7 @@ export function FocusChip({
             aria-label="Previous one"
             onClick={() => onStep(-1)}
           >
-            <ChevronLeft size={15} aria-hidden />
+            <ChevronLeft size={20} aria-hidden />
           </button>
           <button
             type="button"
@@ -204,7 +263,7 @@ export function FocusChip({
             aria-label="Next one"
             onClick={() => onStep(1)}
           >
-            <ChevronRight size={15} aria-hidden />
+            <ChevronRight size={20} aria-hidden />
           </button>
         </>
       ) : null}
@@ -214,8 +273,56 @@ export function FocusChip({
         aria-label="Stop showing grammar (Esc)"
         onClick={onClear}
       >
-        <X size={14} aria-hidden />
+        <X size={20} aria-hidden />
       </button>
     </div>
+  );
+}
+
+/**
+ * Where a margin mark's popover goes: under the line of the last marked word, from the reading
+ * column's left edge, so the underlined words stay visible above it.
+ */
+function belowHits(tokens: readonly number[]): DOMRect {
+  const reader = document.querySelector(".k-reader")?.getBoundingClientRect();
+  let best: DOMRect | null = null;
+  for (const i of tokens) {
+    const r = document.querySelector(`.k-reader [data-i="${i}"]`)?.getBoundingClientRect();
+    if (r && (!best || r.bottom > best.bottom)) best = r;
+  }
+  if (!best || !reader) return reader ?? new DOMRect();
+  return new DOMRect(reader.left, best.top, 0, best.height);
+}
+
+/** The popover of the open margin mark. */
+export function MarkPop({
+  openMark,
+  openMarkData,
+  setOpenMark,
+  chooseFocus,
+}: {
+  openMark: { sent: number; el: HTMLElement } | null;
+  /** The open mark's topic and hits, or undefined when none is open. */
+  openMarkData: MarginMark | undefined;
+  setOpenMark: (open: null) => void;
+  chooseFocus: (topic: GrammarTopic) => void;
+}) {
+  return (
+    <AnchoredPopover
+      anchor={openMarkData ? (openMark?.el ?? null) : null}
+      onClose={() => setOpenMark(null)}
+      label={openMarkData ? `Grammar: ${openMarkData.topic.title}` : "Grammar"}
+      measure={() => belowHits(openMarkData?.hits.flatMap((h) => h.tokens) ?? [])}
+      side="bottom"
+      className="gmark-pop"
+    >
+      {openMarkData ? (
+        <MarkCard
+          topic={openMarkData.topic}
+          note={openMarkData.hits[0]?.note}
+          onFocus={() => chooseFocus(openMarkData.topic)}
+        />
+      ) : null}
+    </AnchoredPopover>
   );
 }

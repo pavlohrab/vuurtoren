@@ -118,6 +118,23 @@ describe("Today, Optional", () => {
     );
   });
 
+  it("a story whose cover you chose shows that picture, and keeps its name", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:own" }));
+    const services = day();
+    for (const s of (await services.newsShelf())[0]!.stories)
+      await services.setTextCover(
+        await services.openNews(s.date, s.slug),
+        new Blob(["x"], { type: "image/png" }),
+      );
+    renderApp("/", services);
+    const story = await cover(await optional(), /De kat van Sem/);
+    await waitFor(() =>
+      expect(story.querySelector(".opt-cover img")).toHaveAttribute("src", "blob:own"),
+    );
+    expect(story.querySelector(".lib-cover-artwork")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("says why a daily text can't open, and the page stays (T29)", async () => {
     const { history } = renderApp(
       "/",

@@ -63,6 +63,7 @@ export function createTodayFacts(
   TodayDataServices,
   | "todayFirst"
   | "savedWaiting"
+  | "keptForLearning"
   | "lastPart"
   | "commonWordsAgain"
   | "firstWeek"
@@ -126,6 +127,11 @@ export function createTodayFacts(
       for (const r of await repo.readRanges(lang, since)) read.add(studyDayStart(r.at));
       const readingDays = [...read].filter((day) => day >= since && day < today).length;
       return readingDays >= READING_DAYS ? "reading" : "lesson";
+    },
+
+    async keptForLearning() {
+      const fresh = await repo.nativeFresh(await deps.lang());
+      return fresh.flatMap(({ key, position }) => (key !== null && position < 0 ? [key] : []));
     },
 
     async savedWaiting() {

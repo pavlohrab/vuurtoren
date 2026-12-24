@@ -52,3 +52,22 @@ test("a story dragged onto a shelf joins your texts there", async ({ page }) => 
   // It stays where it was read from: Library is still open, not the reader.
   expect(new URL(page.url()).pathname).toBe("/library");
 });
+
+// The closing menu used to take the focus back from the field, a moment after it opened.
+test("Rename and Edit details from a menu: the typing lands in the field", async ({ page }) => {
+  await page.goto("/library?demo");
+  for (const [menu, item, field] of [
+    ["Shelf News", "Rename", "Name"],
+    ["Menu of Het weer", "Edit details", "Title"],
+  ] as const) {
+    await page.getByRole("button", { name: menu }).first().click();
+    await page.getByRole("menuitem", { name: item }).click();
+    const input = page.getByRole("dialog").getByLabel(field, { exact: true });
+    await expect(input).toBeVisible();
+    // The focus was lost after the dialog had opened: give it the time to happen.
+    await page.waitForTimeout(500);
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});

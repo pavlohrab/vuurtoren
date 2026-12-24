@@ -85,7 +85,7 @@ async function setPanel(page: Page, open: boolean): Promise<void> {
     await page.locator('.k-sbs-row [data-side="nl"]', { hasText: /^bleven$/ }).click();
     await expect(shell).toHaveAttribute("data-inspector", "open");
   } else if ((await shell.getAttribute("data-inspector")) === "open") {
-    await page.getByRole("button", { name: "Close the word panel (Esc)" }).click();
+    await page.locator(".inspector-panel").getByRole("button", { name: "Close" }).click();
     await expect(shell).toHaveAttribute("data-inspector", "closed");
   }
   // The panel's column opens and closes with a short transition.
@@ -206,8 +206,9 @@ test("a short window scrolls the sidebar and squeezes nothing in it", async ({ p
 
 test("the top bar has no Collapse where the sidebar is a rail", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto("/library?demo");
-  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  // Grammar has a top bar; Today, Library and Words have none.
+  await page.goto("/grammar?demo");
+  await expect(page.locator(".topbar")).toBeVisible();
   await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
 });
 

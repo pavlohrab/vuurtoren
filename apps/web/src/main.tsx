@@ -29,6 +29,7 @@ import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
 import { watchKeyboard } from "./keyboardHints.js";
+import { countStart } from "./support.js";
 
 initTheme();
 initPwa();
@@ -239,12 +240,16 @@ async function boot(): Promise<Boot> {
     const { createMockServices } = await import("./services/mock.js");
     // A day of Today (`?day=`) is one with Vuurtoren's own cards. Only in the builds that also have
     // the element gallery (router.tsx): development, and the one of the browser tests.
-    const native =
-      (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1") &&
-      new URLSearchParams(location.search).has("day");
+    // `?many=12000` has that many words more, for the list of Words.
+    const asked =
+      import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+        ? new URLSearchParams(location.search)
+        : null;
+    const native = asked?.has("day") ?? false;
+    const moreWords = Number(asked?.get("many")) || 0;
     return {
       kind: "app",
-      services: createMockServices({ synced: true, demoLibrary: true, native }),
+      services: createMockServices({ synced: true, demoLibrary: true, native, moreWords }),
     };
   }
   try {
@@ -265,6 +270,9 @@ function show(b: Boot): Promise<void> {
   switch (b.kind) {
     case "app": {
       if (b.notice) console.warn(b.notice);
+      // For the support card's rule, before the first paint. Not the demo, and no screen that
+      // only says why the app did not open.
+      if (!isDemo()) countStart();
       node = (
         <App
           services={b.services}

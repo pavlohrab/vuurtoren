@@ -209,7 +209,6 @@ describe("the walkthrough", () => {
     );
   }, 60_000);
 
-  // On a computer Words redirects to /words/all, which has no phone `.due-today`.
   const wideWindow = () =>
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("min-width: 1100px"),
@@ -239,14 +238,14 @@ describe("the walkthrough", () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
     await toWords(history);
     await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
-    expect(history.location.pathname).toBe("/words/all");
+    expect(history.location.pathname).toBe("/words");
     // "Review" leaves the screens: the cards are Today's, and Anki's when it holds them.
     const step = screen.getByRole("dialog", { name: "Words" });
     expect(step).toHaveTextContent(
       "Here you can find word flashcards to study, and your approximate level below them.",
     );
     expect(step).not.toHaveTextContent(/Review/);
-    // The spot is on the computer's due box, not passed over: still Words after 4 s.
+    // The spot is on Review and Sort new words, not passed over: still Words after 4 s.
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();
   }, 60_000);
@@ -259,9 +258,7 @@ describe("the walkthrough", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
-      return this.closest(".wd-a, .words-home, .due-today")
-        ? DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
-        : box;
+      return this.closest(".wp") ? DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 }) : box;
     });
     const history = createMemoryHistory({ initialEntries: ["/"] });
     await toWords(history);

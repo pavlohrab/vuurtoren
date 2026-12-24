@@ -39,9 +39,9 @@ const QUOTE_MAX = 24;
 const KNOW: Act = { act: "know", label: "I know it" };
 
 /**
- * The footer of the word card for a word. Which buttons a word has follows `ankiActions` of
- * WordInspector.tsx, which the reader keeps as it is; WordCardFooter.test.tsx holds the two
- * against each other. A word with a card that you marked known has Learn it again only here.
+ * The footer of the word card for a word. Which buttons a word has is as on the card of 0.4
+ * (WordCardFooter.test.tsx has the list). A word with a card that you marked known has Learn it
+ * again only here.
  */
 export function wordCardState({
   entry,
@@ -51,6 +51,7 @@ export function wordCardState({
   canUndo,
   meaning,
   deck,
+  credited,
 }: {
   entry: InspectorEntry | null;
   /** What was thrown when the word was asked for, or nothing while there is no fault. */
@@ -62,6 +63,8 @@ export function wordCardState({
   /** The meaning on the card, for a word whose entry names none to study. */
   meaning?: string | undefined;
   deck?: string | undefined;
+  /** Known by the rung the word counts at; null while that is read; left out with Anki. */
+  credited?: boolean | null | undefined;
 }): CardFooterState {
   if (!entry) {
     if (!error) return { line: "Loading the word", acts: [], pending: true };
@@ -102,7 +105,11 @@ export function wordCardState({
   const studied = status === "absent" ? entry.studiedMeanings : undefined;
   if (studied?.length) {
     const line = `You study ${studied.map((m) => `“${m.gloss}”`).join(" and ")}`;
-    return of(line, undefined, follow ? [follow] : []);
+    // Through a meaning the list says Known or Learning, so the line does first.
+    const row = !native || typeof credited !== "boolean" ? null : credited ? "Known" : "Learning";
+    return row
+      ? of(`${row}, ${lowerFirst(line)}`, row, follow ? [follow] : [])
+      : of(line, undefined, follow ? [follow] : []);
   }
 
   const unavailable = status === "unavailable";
@@ -145,6 +152,8 @@ export function wordCardState({
         : met
           ? "Met while reading"
           : "Not in your words";
+    // Known from practice without a card of its own, as the list says it.
+    if (native && !setKnown && credited) return of("Known", "Known", acts);
     const made = acts.some((a) => a.act === "add");
     return {
       ...of(line, setKnown ? "Known" : undefined, acts),
@@ -152,13 +161,50 @@ export function wordCardState({
     };
   }
   if (setKnown) return of("Known, set by hand", "Known", acts);
+  // The state the word's row shows, from the rung; none for a new word, and none with Anki.
+  const row =
+    !native || typeof credited !== "boolean"
+      ? undefined
+      : credited
+        ? "Known"
+        : state === "learning" || state === "known"
+          ? "Learning"
+          : undefined;
+  const after = (detail: string) =>
+    of(row ? `${row}, ${lowerFirst(detail)}` : detail, row ?? detail, acts);
   if (status === "new") {
     const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
-    return of(`New card${buried}`, "New card", acts);
+    return row
+      ? of(`${row}, new card${buried}`, row, acts)
+      : of(`New card${buried}`, "New card", acts);
   }
-  if (status === "suspended" || anki.detail?.includes("suspended"))
-    return of("Suspended", "Suspended", acts);
-  const word = state === "known" ? "Known" : "Learning";
+  if (status === "suspended" || anki.detail?.includes("suspended")) return after("Suspended");
+  // The line keeps its place until it can say which of the two it is.
+  if (state !== "known" && credited === null) return of("\u00a0", undefined, acts);
+  const word = state === "known" || credited ? "Known" : "Learning";
   const due = anki.detail?.match(/due [^·]*[^·\s]/)?.[0];
   return of(due ? `${word}, ${due}` : word, word, acts);
+}
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Parts of speech in plain words; tags without a plain name (X, PROPN, …) are not shown. */
+const POS_NAME: Record<string, string> = {
+  NOUN: "noun",
+  VERB: "verb",
+  AUX: "verb",
+  ADJ: "adjective",
+  ADV: "adverb",
+  ADP: "preposition",
+  PRON: "pronoun",
+  DET: "article",
+  NUM: "number",
+  CCONJ: "conjunction",
+  SCONJ: "conjunction",
+  INTJ: "interjection",
+};
+
+/** "verb" for "VERB"; undefined for tags that mean nothing to a learner. */
+export function posName(pos: string): string | undefined {
+  return POS_NAME[pos.toUpperCase()];
 }

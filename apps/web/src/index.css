@@ -341,23 +341,6 @@
     opacity var(--dur-fast) var(--ease-out),
     visibility 0s linear var(--dur-fast);
 }
-/* Reader route: the title steps back (UI font, muted) and the page's controls fill the bar. */
-.topbar-title--quiet {
-  font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
-.topbar-page {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.topbar-page[hidden] {
-  display: none;
-}
 .topbar-spacer {
   flex: 1;
 }
@@ -552,8 +535,9 @@
   box-sizing: border-box;
   height: 100%;
 }
-/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). */
-body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
+/* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
+   reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
+:root:not([data-book]) body:has(> .k-sheet[data-live="page"][data-state="open"]) .content {
   padding-bottom: calc(min(401px, 50dvh) + 48px);
 }
 /* A lesson's frame ends at the card's peek, so the result stands above it. */
@@ -762,8 +746,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     transform: translateY(100%);
   }
   @media (prefers-reduced-motion: reduce) {
-    .shell[data-inspector="open"] .inspector-panel,
-    .inspector-panel .k-inspector-more {
+    .shell[data-inspector="open"] .inspector-panel {
       transition: none;
     }
   }
@@ -779,42 +762,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   /* "In your words" is a detail: the peek keeps its height, the pulled-up card shows it. */
   .inspector-panel[data-sheet="peek"] .k-card-yours {
     display: none;
-  }
-  /* The peek: the word with its article and play, the short meaning on one line, and the two
-     main buttons side by side, thumb-sized. The details follow below the fold. */
-  .inspector-panel .k-inspector-peek {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s-2);
-  }
-  .inspector-panel .k-inspector-more {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding-top: var(--s-4);
-  }
-  .inspector-panel .k-inspector-surface {
-    font-size: 24px;
-  }
-  .inspector-panel .k-inspector-head {
-    padding-right: 40px;
-  }
-  .inspector-panel .k-inspector-short {
-    display: block;
-    overflow: hidden;
-    font-size: 16px;
-    color: var(--ink);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .inspector-panel .k-inspector-quick {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: var(--s-2);
-    padding-top: var(--s-1);
-  }
-  .inspector-panel .k-inspector-quick .k-btn {
-    min-height: 48px;
   }
   .sheet-grip {
     display: grid;
@@ -846,24 +793,8 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   }
   /* At the peek the details fade out of the strip above the gesture line; they fade in as the
      sheet rises. */
-  .inspector-panel .k-inspector-more {
-    transition: opacity var(--dur-slow) var(--ease-out);
-  }
-  .inspector-panel[data-sheet="peek"]:not([data-dragging]) .k-inspector-more,
-  .inspector-panel[data-sheet="peek"]:not([data-dragging]) .k-inspector-tabs,
   .inspector-panel[data-sheet="peek"]:not([data-dragging]) .inspector-body > :not(.k-inspector) {
     opacity: 0;
-  }
-  .inspector-panel .k-inspector-tabs {
-    margin-top: var(--s-4);
-  }
-  /* Room between the sentence (it opens the Sentence tab) and the buttons under it, so a tap
-     meant for one doesn't land on the other. */
-  .inspector-panel .k-inspector[data-layout="card"] .k-inspector-quick {
-    margin-top: var(--s-5);
-  }
-  .inspector-panel .k-inspector-context .k-inspector-sentence {
-    font-size: 16px;
   }
   .inspector-head .k-overline {
     display: none;
@@ -1000,13 +931,13 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   grid-template-rows: 100dvh;
 }
 :where(.shell[data-frame="phone"]) {
-  /* Outside the reader the top bar takes no room: the page has its own heading. It floats over
+  /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */
   .main {
     position: relative;
   }
-  .topbar:not([data-reader]) {
+  .topbar {
     /* On the page's 16px edge, like the heading it stands in for. */
     padding-inline: 16px;
     position: absolute;
@@ -1016,7 +947,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     z-index: 6;
     transition: opacity var(--dur) var(--ease);
   }
-  .topbar[data-bare]:not([data-reader]) {
+  .topbar[data-bare] {
     opacity: 0;
     pointer-events: none;
   }
@@ -2442,15 +2373,16 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   display: none !important;
 }
 /* Covers in Your texts cascade in on the first visit of an app run only: 6px up and in, at 0, 40,
-   70, 90 and 105 ms, the rest with the fifth (Read.tsx sets data-first). */
+   70, 90 and 105 ms, the rest with the fifth (Covers.tsx sets data-first, and data-still on the
+   covers that are out of sight or came later). Without motion they fade in together. */
 @keyframes k-cascade-in {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
 }
-.shelf[data-first]:not([aria-busy="true"]) > *,
-.lib-row[data-first] > * {
+.shelf[data-first]:not([aria-busy="true"]) > :not([data-still]),
+.lib-row[data-first] > :not([data-still]) {
   animation: k-cascade-in var(--dur) var(--ease-out) both;
 }
 .shelf[data-first]:not([aria-busy="true"]) > :nth-child(2),
@@ -2469,34 +2401,9 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
 .lib-row[data-first] > :nth-child(n + 5) {
   animation-delay: 105ms;
 }
-/* Words rows fade in on the first load of the list only (Words.tsx sets data-first until the
-   filter or the search changes), so a keystroke never fades the table. Opacity only. */
-.words-table [data-first] .words-row {
-  animation: k-appear var(--dur-fast) var(--ease-out) both;
-}
-.words-table [data-first] .words-row:nth-child(2) {
-  animation-delay: 30ms;
-}
-.words-table [data-first] .words-row:nth-child(3) {
-  animation-delay: 60ms;
-}
-.words-table [data-first] .words-row:nth-child(4) {
-  animation-delay: 90ms;
-}
-.words-table [data-first] .words-row:nth-child(5) {
-  animation-delay: 120ms;
-}
-.words-table [data-first] .words-row:nth-child(n + 6) {
-  animation-delay: 150ms;
-}
-
-/* On a reader page the top bar is the reader bar: the degraded notice shows as an icon only,
-   so it never pushes over the reader's controls (Aa, …). */
-.topbar:has(.topbar-page:not([hidden])) .topbar-degraded-text {
-  display: none;
-}
-.topbar-page > * {
-  min-width: 0;
+.library[data-motion="off"] :is(.shelf, .lib-row)[data-first] > :not([data-still]) {
+  animation-name: k-appear;
+  animation-delay: 0ms;
 }
 
 /* ---------- New version waiting (pwa/PwaControls.tsx) ---------- */
@@ -3053,8 +2960,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   }
 }
 /* What you can do with your words: four stages, lighter to darker. */
-.stages-block,
-.stages-line {
+.stages-block {
   --stage-1: color-mix(in srgb, var(--accent) 30%, var(--surface));
   --stage-2: color-mix(in srgb, var(--accent) 60%, var(--surface));
   --stage-3: var(--accent);
@@ -3128,64 +3034,12 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   height: 10px;
   border-radius: 3px;
 }
-.stages-line {
-  display: grid;
-  gap: 5px;
-  width: 100%;
-  margin-top: 10px;
-  max-width: 360px;
-}
-.stages-k {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-}
-.stages-boxes {
-  display: flex;
-  gap: 4px;
-}
-.stages-boxes span {
-  flex: 1;
-  padding: 4px 2px;
-  border-radius: 6px;
-  background: var(--line);
-  color: var(--ink-muted);
-  font-size: 11px;
-  text-align: center;
-}
-.stages-boxes span[data-on] {
-  background: var(--accent);
-  color: var(--accent-ink, #fff);
-  font-weight: 600;
-}
-.stages-boxes span[data-next] {
-  background: none;
-  outline: 1.5px dashed var(--accent);
-  outline-offset: -1.5px;
-  color: var(--accent);
-}
-.stages-next {
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-/* The phone's word card at its peek keeps to the word and its buttons; the stages wait below. */
-.inspector-panel[data-sheet="peek"] .stages-line {
-  display: none;
-}
 
 /* The bottom sheet: "Word details ⌄" at the peek; the close button in the same corner at
    both sizes, above the sticky tabs, which leave it room. */
 @media (max-width: 899px) {
-  .inspector-panel[data-sheet="peek"] .k-inspector-expand {
-    display: inline-flex;
-  }
   .inspector-head {
     z-index: 4;
-  }
-  .inspector-panel .k-inspector-tabs {
-    margin-right: 48px;
   }
   /* The word and its forms leave the corner to the close button too. */
   .inspector-panel .k-card-top {

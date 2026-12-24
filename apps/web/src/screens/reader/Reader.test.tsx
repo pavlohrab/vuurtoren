@@ -279,6 +279,55 @@ describe("grammar margin marks", () => {
     scrollToWord("omdat");
     await waitFor(() => expect(within(focus).getByRole("status")).toHaveTextContent("1 on screen"));
   });
+
+  it("Esc closes the picker the chip opened, and the focus goes back to the chip", async () => {
+    localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" }));
+    restoreLayout = fakeFlowLayout();
+    setup();
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Grammar: Separable verbs" }, SLOW))[0]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Show in the text" }));
+    const change = screen.getByRole("button", { name: "Show grammar: Separable verbs. Change" });
+    await userEvent.click(change);
+    await screen.findByRole("dialog", { name: "Choose a grammar topic" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(change).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Show grammar" })).toBeInTheDocument();
+  });
+
+  it("the topics chosen last come first in Suggested, also when the text opens again", async () => {
+    const openPicker = async () => {
+      await screen.findAllByRole("button", { name: "More reading options" }, SLOW);
+      await userEvent.click(screen.getByRole("button", { name: "More reading options" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /^Show grammar/ }));
+      return screen.findByRole("dialog", { name: "Choose a grammar topic" });
+    };
+    /** The titles under Suggested, in their order. */
+    const suggested = (pop: HTMLElement) => {
+      const out: string[] = [];
+      let el = within(pop).getByText("Suggested").nextElementSibling;
+      while (el?.getAttribute("role") === "option") {
+        out.push(el.querySelector(".gpick-item-title")!.textContent!);
+        el = el.nextElementSibling;
+      }
+      return out;
+    };
+    setup();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    const pop = await openPicker();
+    const before = suggested(pop);
+    expect(before.length).toBeGreaterThan(1);
+    const last = before.at(-1)!;
+    await userEvent.click(within(pop).getAllByRole("option", { name: new RegExp(last) })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(suggested(await openPicker())[0]).toBe(last);
+    cleanup();
+    setup();
+    await screen.findAllByRole("button", { name: /^Grammar: / }, SLOW);
+    expect(suggested(await openPicker())[0]).toBe(last);
+  });
 });
 
 describe("reading comforts", () => {
@@ -358,7 +407,7 @@ describe("reading comforts", () => {
     const before = flow.hasAttribute("data-justify");
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    await userEvent.click(within(pop).getByRole("button", { name: "Justify" }));
+    await userEvent.click(within(pop).getByRole("switch", { name: "Justify" }));
     expect(flow.hasAttribute("data-justify")).toBe(!before);
   });
 
@@ -370,7 +419,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    const toggle = within(pop).getByRole("button", { name: "Fade the other paragraphs" });
+    const toggle = within(pop).getByRole("switch", { name: "Fade the other paragraphs" });
     await userEvent.click(toggle);
     expect(readPrefs().highlightParagraph).toBe(true);
     const reader = document.querySelector(".k-reader")!;
@@ -391,7 +440,7 @@ describe("reading comforts", () => {
     expect(document.querySelector(".k-reader--focus")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Reading settings" }));
     const pop = await screen.findByRole("dialog", { name: "Reading settings" });
-    expect(within(pop).queryByRole("button", { name: "Fade the other paragraphs" })).toBeNull();
+    expect(within(pop).queryByRole("switch", { name: "Fade the other paragraphs" })).toBeNull();
   });
 });
 

@@ -1,0 +1,235 @@
+/* The search, the filters, and what stands over the list. */
+.wf {
+  margin-top: 20px;
+}
+.wf-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--ink-muted);
+  background: var(--sheet);
+  color: var(--ink-muted);
+  cursor: text;
+}
+.wf-field svg {
+  flex: none;
+}
+.wf-field input {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 16px/1.45 var(--font-ui);
+}
+.wf-field input::placeholder {
+  color: var(--ink-muted);
+}
+/* The field's own ×, in the app's ink where the browser draws it blue, as in Library. */
+.wf-field input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0 -6px 0 4px;
+  background: var(--ink-muted);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / 18px no-repeat;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .wf-field input::-webkit-search-cancel-button {
+    width: 44px;
+    height: 44px;
+    margin-inline-end: -12px;
+  }
+}
+.wf-field:focus-within {
+  outline: 2px solid var(--tower);
+  outline-offset: 2px;
+}
+:root [data-look="0.5"] .wf-chips {
+  margin-top: 12px;
+  padding-block: 4px;
+}
+.wf-n {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+.wm-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 14px;
+}
+.wm-count,
+.wm-line {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.wm-line {
+  margin: 12px 0 0;
+}
+.wm-acts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+/* The glyph ends where the rows end. */
+.wm-acts > .k-btn:last-child {
+  margin-right: -12px;
+  color: var(--ink-muted);
+}
+.wm + .wl {
+  margin-top: 0;
+}
+.wm-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wm-on .k-fchip {
+  max-width: 100%;
+}
+/* The levels and the texts make it long. */
+.k-menu.wm-menu {
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+}
+.ws {
+  margin-top: 12px;
+}
+.ws-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 13px/1.45 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.ws-fold svg {
+  flex: none;
+  transition: rotate 150ms var(--ease-out);
+}
+.ws-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-fold svg {
+    transition: none;
+  }
+}
+.ws ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+.ws li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.ws-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.ws-text b {
+  font: 500 17px/1.3 var(--font-reading);
+}
+.ws-text span,
+.ws-text .ws-note {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.ws-text p {
+  margin: 2px 0 0;
+}
+.ws-text p[lang] {
+  font-family: var(--font-reading);
+}
+.ws-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The bar of the chosen words, on one line at 412 px. */
+.wp .k-selectbar {
+  gap: 8px 4px;
+  padding-inline: 10px;
+}
+.wp .k-selectbar-count {
+  font-size: 16px;
+}
+.wp .k-selectbar-actions {
+  gap: 0;
+  margin-left: auto;
+}
+.wp .k-selectbar-actions > .k-btn--primary {
+  margin-left: 4px;
+}
+.wp .k-selectbar-actions > .k-btn--ghost {
+  padding-inline: 0;
+}
+/* A computer has a second button beside Add. */
+.wp-grid[data-cols] .k-selectbar-actions {
+  gap: 8px;
+}
+
+/* While words are chosen the line with the menu stays at the top of the screen. */
+.wm[data-choosing] {
+  display: contents;
+}
+.wm[data-choosing] .wm-head {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  background: var(--bg);
+}
+.wm[data-choosing] ~ .wl .wl-open {
+  scroll-margin-block: 56px;
+}
+
+/* A phone: the bar stands in the place of the tab bar, and the floating title gives its room to
+   the menu's line. */
+:root:has(.shell[data-frame="phone"] .wp .k-selectbar) {
+  --tabbar-h: var(--safe-bottom);
+}
+.shell[data-frame="phone"]:has(.wp .k-selectbar) :is(.tabbar, .topbar) {
+  display: none;
+}
+.shell[data-frame="phone"] .wp:has(.k-selectbar) {
+  /* Room for the bar under the last row, also with large text. */
+  padding-bottom: 12rem;
+}
+.shell[data-frame="phone"] .wp .k-selectbar {
+  position: fixed;
+  inset: auto 0 var(--safe-bottom);
+}
+
+/* A phone: the chips and the bar run to the edges of the window. */
+:root :where(.shell[data-frame="phone"]) [data-look="0.5"] .wf-chips {
+  margin-inline: -16px;
+  padding-inline: 16px;
+}

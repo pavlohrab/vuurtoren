@@ -8,6 +8,7 @@ import { useReaderPrefs } from "../reader/readerPrefs.js";
 import { pickStory } from "./dailyPick.js";
 import { useOpenDaily } from "../today/useOpenDaily.js";
 import "./daily.css";
+import "./storiesShelf.css";
 
 /**
  * The earlier days of stories and news on Library (Dutch only); the newest day is on Today.
@@ -37,12 +38,12 @@ export function TodaySection() {
   const openItem = (c: DailyCard) => open.mutate({ date: c.date, slug: c.slug });
   return (
     <section className="daily" aria-label="Earlier days">
-      <details className="k-disclosure daily-earlier">
+      <details className="lib-fold daily-earlier">
         <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          Earlier days
+          <ChevronRight size={16} aria-hidden />
+          Stories and news from earlier days
         </summary>
-        <div className="k-disclosure-body daily-earlier-body">
+        <div className="daily-earlier-body">
           {earlier.map((d) => {
             const id = `daily-day-${d.date}`;
             return (
@@ -89,8 +90,12 @@ function DailyRow({
           </span>
         ))}
         <span>
-          {sources.length ? "" : `about ${item.level} · `}
-          {item.words} words · {item.newWords} new
+          {sources.length ? null : (
+            <>
+              <b>{item.level}</b>,{" "}
+            </>
+          )}
+          {item.words} words, {item.newWords} new
         </span>
       </span>
       {item.opened ? <span className="daily-meta daily-opened">In your texts</span> : null}

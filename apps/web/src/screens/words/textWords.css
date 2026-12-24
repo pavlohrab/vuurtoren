@@ -1,84 +1,70 @@
-/* Words from this text: a calm list, not a table. */
-.tw-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-  padding-bottom: 14px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--hairline);
-  font-size: 14px;
+/* Words from this text: one row for a word, its action under it, Apply at the foot. */
+.tw-page {
+  max-width: 672px;
+  /* The bar is the last thing on the page and ends it. */
+  padding-bottom: 0;
 }
-.tw-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
+:where(.shell[data-frame="computer"]) {
+  .tw-page {
+    padding: 36px 40px 0;
+    max-width: 720px;
+  }
 }
-.tw-links {
-  display: flex;
-  gap: 16px;
-}
-.tw-links a {
-  color: var(--accent);
+.tw-lone {
+  max-width: 40ch;
+  margin: 0 0 16px;
+  font-size: 16px;
+  text-wrap: pretty;
 }
 .tw-list {
   list-style: none;
-  margin: 0;
+  margin: 0 0 18px;
   padding: 0;
+  border-top: 1px solid var(--hairline);
 }
 .tw-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 14rem;
-  grid-template-areas:
-    "head action"
-    "meaning action"
-    "sentence action";
-  column-gap: 24px;
-  row-gap: 4px;
-  padding: var(--s-4) 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--hairline);
 }
+/* A row reached by the keyboard stays clear of the bar at the foot. */
+.tw-row * {
+  scroll-margin-bottom: 140px;
+}
 .tw-head {
-  grid-area: head;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 10px;
+  min-width: 0;
 }
 .tw-word {
-  font-family: var(--font-ui);
-  font-size: 17px;
-  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 500 18px var(--font-reading);
 }
-.tw-source {
+.tw-meaning,
+.tw-translation {
+  margin: 0;
   color: var(--ink-muted);
   font-size: 13px;
 }
-.tw-meaning {
-  grid-area: meaning;
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 14px;
-}
 .tw-sentence {
-  grid-area: sentence;
-  margin: 4px 0 0;
-  font-family: var(--font-reading);
-  font-size: 16px;
-  line-height: 1.55;
+  margin: 2px 0 0;
+  font: italic 400 15px/1.45 var(--font-reading);
 }
 .tw-sentence mark {
-  background: var(--state-new-bg);
+  background: none;
   color: inherit;
-  border-radius: 3px;
-  padding: 0 2px;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
 }
 .tw-action {
   position: relative;
-  grid-area: action;
-  align-self: start;
+  margin-top: 4px;
 }
 /* The select keeps an accessible name; the label is not repeated visibly on every row. */
 .tw-action .k-label {
@@ -88,6 +74,12 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+.tw-action [role="combobox"] {
+  justify-content: space-between;
+  width: 100%;
+  text-align: start;
+  white-space: normal;
 }
 .tw-result {
   margin: 6px 0 0;
@@ -100,30 +92,69 @@
 .tw-apply {
   position: sticky;
   bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 0;
-  background: var(--bg);
-  border-top: 1px solid var(--hairline);
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 10px 16px 12px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line-strong);
 }
 .tw-apply-text {
   margin: 0;
-  color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 13px;
 }
-@media (max-width: 640px) {
-  .tw-row {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "head" "meaning" "sentence" "action";
-    row-gap: 6px;
-  }
-  .tw-action {
-    margin-top: 6px;
-  }
+.tw-apply-text:empty {
+  position: absolute;
+}
+/* "New cards go to" at the left, the deck in a field at the right; the whole line is the button. */
+.tw-apply .k-add-anki,
+.tw-apply .k-add-anki-deck {
+  width: 100%;
+}
+.tw-apply .k-add-anki .k-add-anki-deck {
+  position: relative;
+  height: auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tw-apply .k-add-anki-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: start;
+  white-space: normal;
+}
+.tw-apply .k-add-anki-deckname {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+  padding: 10px 34px 10px 12px;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: var(--radius-control);
+  background: var(--sheet);
+  font-size: 16px;
+}
+.tw-apply .k-add-anki-deck > svg {
+  position: absolute;
+  right: 10px;
+}
+/* A phone on its side: one line, so that a word stays in sight. */
+@media (orientation: landscape) and (max-height: 500px) {
   .tw-apply {
-    flex-direction: column-reverse;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 8px 16px;
+    padding-block: 8px;
   }
 }

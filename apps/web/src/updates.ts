@@ -64,7 +64,7 @@ export function isNewer(a: string, b: string): boolean {
   return false;
 }
 
-interface AvailableUpdate {
+export interface AvailableUpdate {
   version: string;
   url: string;
   notes: string[];
@@ -127,6 +127,15 @@ export async function availableUpdate(
     state = { ...readUpdates(), ...release, checkedAt: now };
     writeUpdates(state);
   }
+  return updateIn(state, current);
+}
+
+/** The newer version the last answer told about, without asking GitHub. */
+export function storedUpdate(current = APP_VERSION): AvailableUpdate | null {
+  return updateIn(readUpdates(), current);
+}
+
+function updateIn(state: UpdateState, current: string): AvailableUpdate | null {
   const { latest, dismissed, tag, notes } = state;
   if (state.off || !latest || !isNewer(latest, current) || latest === dismissed) return null;
   return {

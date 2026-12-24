@@ -1,4 +1,3 @@
-import { recordUse } from "../support.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -28,7 +27,6 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Chip,
-  INSPECTOR_EXPAND,
   NativeModeContext,
   NativeModeKnownContext,
   CommandPalette,
@@ -63,7 +61,7 @@ import { useKeepPlace } from "./keepPlace.js";
 import { SidebarNav } from "./SidebarNav.js";
 import { TabBar } from "./TabBar.js";
 import { MoreSheet } from "./MoreSheet.js";
-import { MOVED, NO_MENUS, OWN_SYNC_LINE, pageOf, tabOf } from "./pages.js";
+import { MOVED, NO_MENUS, OPENED, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
 import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
@@ -77,7 +75,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/lesson": "Practice",
   "/import": "Add text",
   "/words": "Words",
-  "/words/all": "Words",
+  "/words/sort": "Sort new words",
   "/practice": "Practice",
   "/review": "Review",
   "/courses": "Courses",
@@ -108,9 +106,6 @@ const THEME_LABEL: Record<ThemeChoice, string> = {
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
-const READER_PATH = /^\/read\/[^/]+\/?$/;
-
 /** The screens that say what today holds. */
 const SHOWS_TODAY = /^\/(?:$|(?:words|practice|review)(?:\/|$))/;
 
@@ -120,7 +115,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
-  const inReader = READER_PATH.test(pathname);
+  const inReader = pageOf(pathname) === READER;
   const phone = !useIsComputer(inReader);
   const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
@@ -179,7 +174,6 @@ export function AppShell() {
   const [resizing, setResizing] = useState(false);
   /** A word's full entry widens the panel; closing the panel ends it. */
   const [inspectorWide, setInspectorWide] = useState(false);
-  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
   useKeepPlace(contentEl, phone && !inReader);
@@ -187,6 +181,7 @@ export function AppShell() {
   // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // Phone tab bar: the "More" sheet with the places without a tab. Transient: choosing an
   // item or any change of page closes it, and going back never brings it back.
@@ -198,8 +193,6 @@ export function AppShell() {
   }
   const moreButton = useRef<HTMLButtonElement>(null);
   const toggleMore = useCallback(() => setMoreOpen((open) => !open), []);
-  // A day of use, for the support card's timing (counted on this device only).
-  useEffect(() => recordUse(), []);
 
   // The palette's Texts group: read when the palette opens, not at every start.
   const texts = useQuery({
@@ -272,7 +265,8 @@ export function AppShell() {
       showMenus,
       mode,
       setMode,
-      toolbarEl,
+      sidebarCollapsed,
+      toggleSidebar,
       inspectorEl,
       setInspectorAvailable,
       inspectorOpen,
@@ -280,7 +274,16 @@ export function AppShell() {
       inspectorWide: inspectorWide && inspectorOpen,
       setInspectorWide,
     }),
-    [holdMenusOff, showMenus, mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [
+      holdMenusOff,
+      showMenus,
+      mode,
+      sidebarCollapsed,
+      toggleSidebar,
+      inspectorEl,
+      inspectorOpen,
+      inspectorWide,
+    ],
   );
 
   const title =
@@ -293,21 +296,11 @@ export function AppShell() {
   const sheetRef = useRef<HTMLElement>(null);
   const closeSheet = useCallback(() => setInspectorOpen(false), []);
   const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
-  // The peek's "Word details" button opens the sheet all the way.
-  const expandSheet = sheet.expand;
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    el.addEventListener(INSPECTOR_EXPAND, expandSheet);
-    return () => el.removeEventListener(INSPECTOR_EXPAND, expandSheet);
-  }, [expandSheet]);
   useBackClose(showInspector, closeSheet);
-  const titleClass = header?.reader ? "topbar-title topbar-title--quiet" : "topbar-title";
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
-  const headingHidden = pageTitleInView && !header?.always && !header?.reader;
+  const headingHidden = pageTitleInView && !header?.always;
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
-  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const nextTheme = useCallback(() => setTheme(THEME_NEXT[theme]), [setTheme, theme]);
 
   const onPaletteOpenChange = useCallback((o: boolean) => {
@@ -377,7 +370,7 @@ export function AppShell() {
             .join(" · "),
           keywords: [w.key],
           icon: <Languages size={16} />,
-          onSelect: () => void navigate({ to: "/words/all", search: { word: w.key } }),
+          onSelect: () => void navigate({ to: "/words", search: { word: w.key }, state: OPENED }),
         })),
       },
       {
@@ -505,9 +498,7 @@ export function AppShell() {
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader || inReader || OWN_SYNC_LINE.includes(path) ? null : (
-                  <SyncStoppedLine />
-                )}
+                {inReader || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (
@@ -531,11 +522,7 @@ export function AppShell() {
                   </div>
                 ) : null}
                 {!menus || bare ? null : (
-                  <header
-                    className="topbar"
-                    {...(header?.reader ? { "data-reader": "" } : {})}
-                    {...(headingHidden ? { "data-bare": "" } : {})}
-                  >
+                  <header className="topbar" {...(headingHidden ? { "data-bare": "" } : {})}>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -566,14 +553,12 @@ export function AppShell() {
                       ) : null}
                       {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
                       {header?.heading ? (
-                        <h1 className={titleClass}>{title}</h1>
+                        <h1 className="topbar-title">{title}</h1>
                       ) : (
-                        <span className={titleClass}>{title}</span>
+                        <span className="topbar-title">{title}</span>
                       )}
                     </div>
-                    {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
-                    <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
-                    {header?.reader ? null : <div className="topbar-spacer" />}
+                    <div className="topbar-spacer" />
                     <div className="topbar-group">
                       <SyncIndicator />
                       <DegradedIndicator />

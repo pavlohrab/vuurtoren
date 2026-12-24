@@ -17,6 +17,9 @@ export function todayBadge(view: TodayView | null): { left: number } | null {
  * At 4:00 and when the app comes back: all that Today shows is old. Nothing on screen changes; it
  * is read again at the next show (decision 22).
  */
+/** The words' rungs as the word card reads them, under "practice", which a lesson's end marks old. */
+export const RUNGS = ["practice", "rungs"];
+
 export function refreshToday(qc: QueryClient): void {
   for (const queryKey of TODAY_KEYS) void qc.invalidateQueries({ queryKey, refetchType: "none" });
 }
@@ -27,6 +30,8 @@ export function refreshToday(qc: QueryClient): void {
  */
 export function refreshAfterAnswer(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: TODAY_KEY });
+  // An answer can give a word its rung, which the word card says.
+  void qc.invalidateQueries({ queryKey: RUNGS });
 }
 
 /**

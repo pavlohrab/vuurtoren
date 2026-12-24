@@ -32,14 +32,14 @@ describe("empty states", () => {
   });
 
   it("Words: a real empty state when there are no words at all", async () => {
-    setup("/words/all?layout=search", { words: async () => [], wordsToDecide: async () => [] });
-    expect(await screen.findByRole("heading", { name: "No words yet" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add text" })).toBeInTheDocument();
+    setup("/words", { words: async () => [], wordsToDecide: async () => [] });
+    expect(await screen.findByText(/^You have no words yet\./)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Check your level" })).toBeInTheDocument();
   });
 
   it("the sidebar: the five places, then the quieter ones; Talk only with AI", async () => {
     setup("/library", { listTexts: async () => [] });
-    await screen.findByRole("heading", { name: "No texts of your own yet" });
+    await screen.findByText(/^You have no texts of your own yet/);
     const nav = screen.getByRole("navigation", { name: "Main" });
     const names = () =>
       within(nav)

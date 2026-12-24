@@ -29,6 +29,7 @@ import { BookExercise } from "./BookExercise.js";
 import "./courses.css";
 import { UpLink } from "../../shell/UpLink.js";
 import { PracticeWait, practiceOffer, useTopicReady } from "../grammar/GrammarCommon.js";
+import { OPENED } from "../../shell/pages.js";
 
 /** Word state, or the card status for unit words that have no card at all. */
 function UnitWordState({ state }: { state: UnitWordView["state"] }) {
@@ -111,8 +112,9 @@ function WordsTab({
         </Link>
         {anki}
         <Link
-          to="/words/all"
+          to="/words"
           search={{ source: `unit:${courseId}/${n}` }}
+          state={OPENED}
           className="k-btn k-btn--ghost k-btn--sm"
         >
           Open in Words

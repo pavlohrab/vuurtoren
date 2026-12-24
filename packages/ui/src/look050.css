@@ -230,6 +230,12 @@
   background: var(--sheet);
   font-weight: 600;
 }
+/* The same, where only one can be chosen (a radio). */
+:root [data-look="0.5"] .k-fchip[aria-checked="true"] {
+  border-color: var(--tower);
+  background: var(--sheet);
+  font-weight: 600;
+}
 :root [data-look="0.5"] .k-fchip--add {
   border-style: dashed;
   color: var(--ink-muted);
@@ -350,6 +356,10 @@
   column-gap: 12px;
   padding: 6px 6px 6px 14px;
 }
+/* With one line of words the action is level with it. */
+:root:has([data-look="0.5"]) .k-toast[data-state]:not(:has(.k-toast-desc)) .k-toast-action {
+  grid-row: 1;
+}
 :root:has([data-look="0.5"]) .k-toast[data-state] .k-toast-title {
   font-weight: 400;
 }
@@ -404,6 +414,11 @@
   margin-bottom: -20px;
   padding-bottom: 20px;
   background: var(--sheet);
+}
+/* A question's buttons stand 18px under its text, as in the mock. */
+:root .k-dialog[data-look="0.5"][role="alertdialog"] .k-dialog-actions {
+  margin-top: 8px;
+  padding-top: 2px;
 }
 
 /* ---------- Notices ---------- */
@@ -477,6 +492,7 @@
 /* Forced colors drop the chosen chip's fill and the ruled tab's shadow: an edge says it. A disabled
    field is already in the system's gray. */
 @media (forced-colors: active) {
+  :root [data-look="0.5"] .k-fchip[aria-checked="true"],
   :root [data-look="0.5"] .k-fchip[aria-pressed="true"] {
     border-color: Highlight;
   }

@@ -1,0 +1,59 @@
+/* Scroll's margin marks (annotations/MarginMarks.tsx): a filled ribbon beside each bookmarked
+   paragraph. MarginMarks places them; a phone's takes no taps, a computer's removes. */
+.scroll-lift {
+  position: relative;
+}
+.margin-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.margin-mark {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.margin-mark--still {
+  width: 8px;
+  height: 14px;
+  cursor: default;
+  pointer-events: none;
+}
+.margin-mark-icon {
+  display: block;
+  fill: var(--accent);
+}
+/* × beside the mark under the mouse or with the focus. It is part of the mark's button. */
+.margin-mark-x {
+  position: absolute;
+  top: 4px;
+  left: 28px;
+  display: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+button.margin-mark:focus-visible .margin-mark-x {
+  display: grid;
+}
+@media (hover: hover) {
+  button.margin-mark:hover .margin-mark-x {
+    display: grid;
+  }
+}
+/* A marked word's tint is square, as the rest of the page. */
+:is(.book, .scroll-flow) .k-tok[data-label] {
+  border-radius: 0;
+}

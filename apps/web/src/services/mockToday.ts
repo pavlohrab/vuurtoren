@@ -553,6 +553,8 @@ export function createMockToday(
     minutesNotice: () => answer(null),
     minutesNoticeSeen: () => wait(),
     todayFirst: () => answer("lesson"),
+    // A word kept for learning is a learning word in the demo.
+    keptForLearning: () => answer([]),
     savedWaiting: () => answer(null),
     lastPart: () => answer({ kind: "exam", part: "Lezen" }),
     commonWordsAgain: () => answer(asked === "common"),

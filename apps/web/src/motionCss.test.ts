@@ -149,6 +149,20 @@ describe("cascades once (E9, E10)", () => {
       /@keyframes k-cascade-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(6px\)/,
     );
   });
+  it("a finished text's band unrolls by transform, from its own end", () => {
+    const css = read("../../packages/ui/src/textCover.css");
+    const frames = /@keyframes k-band-unroll\s*\{([\s\S]*?\})\s*\}/.exec(css)![1]!;
+    expect(frames).toMatch(/transform: rotate\(-45deg\) translateX\(-50%\) scaleX\(0\)/);
+    expect(frames).not.toMatch(/clip-path/);
+  });
+  it("without motion a cover fades in with the others and is not lifted", () => {
+    const wave = cssRules(indexCss).find((x) => x.selector.includes('[data-motion="off"]'))!;
+    expect(wave.body).toMatch(/animation-name:\s*k-appear;\s*animation-delay:\s*0ms/);
+    const cover = cssRules(read("src/screens/library/library.css")).find((x) =>
+      x.selector.includes('[data-motion="off"] .lib-open'),
+    )!;
+    expect(cover.body).toMatch(/transform:\s*none/);
+  });
   it("no cover or row cascades without the first-visit mark", () => {
     const loose = cssRules(indexCss).filter(
       (x) =>

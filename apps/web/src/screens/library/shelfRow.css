@@ -1,0 +1,92 @@
+/* One shelf of Your texts: its name and menu, and its covers (the mock's frame library). */
+.lib-shelf {
+  --lib-cover-w: 128px;
+  --lib-cover-gap: 16px;
+}
+.lib-shelf {
+  position: relative;
+  margin-top: 22px;
+  transition: opacity var(--dur) var(--ease);
+}
+.lib-shelf[data-drop] {
+  background: var(--sheet);
+  box-shadow: 0 0 0 8px var(--sheet);
+}
+.lib-shelf-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  margin-bottom: 12px;
+}
+.lib-shelf-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-look="0.5"] .lib-menu-btn.lib-shelf-menu {
+  flex: none;
+  justify-items: end;
+  width: 44px;
+  height: 32px;
+  margin-inline-start: auto;
+  border-radius: 0;
+}
+@media (pointer: coarse) {
+  [data-look="0.5"] .lib-menu-btn.lib-shelf-menu {
+    height: 44px;
+    /* The row keeps the mock's 32px: the target reaches into the room around it. */
+    margin-block: -6px;
+  }
+}
+/* While a cover is dragged over your shelf. */
+.lib-drop-hint {
+  margin-inline-start: auto;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--accent);
+}
+.lib-drop-hint + .lib-shelf-menu {
+  margin-inline-start: 0 !important;
+}
+.lib-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lib-cover-gap);
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+}
+.lib-row > .lib-item {
+  flex: 0 0 var(--lib-cover-w);
+}
+.lib-shelf-empty {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--ink-muted);
+}
+:where(.shell[data-frame="phone"]) {
+  .lib-shelf {
+    --lib-cover-w: 112px;
+    --lib-cover-gap: 12px;
+  }
+  .lib-row {
+    flex-wrap: nowrap;
+    margin: 0 calc(-1 * var(--s-4));
+    padding: 2px var(--s-4);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--s-4);
+    scrollbar-width: none;
+  }
+  .lib-row > .lib-item {
+    scroll-snap-align: start;
+  }
+  .lib-empty-drag {
+    display: none;
+  }
+}

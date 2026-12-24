@@ -1,0 +1,184 @@
+/* The levels, the texts and Check your level. A band is its name, a bar and its count. */
+.lv-check {
+  margin-top: 10px;
+}
+.lv-part {
+  margin-top: 24px;
+}
+.lv-h {
+  margin: 0;
+  font-size: inherit;
+}
+.lv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 6px;
+}
+.lv-head .k-section-title {
+  margin: 0;
+}
+.lv-h > .lv-fold.lv-fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font: 500 16px/1.4 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.lv-fold svg {
+  transition: transform var(--dur) var(--ease-out);
+}
+.lv-fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.lv-meta {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.lv-body {
+  transition: opacity var(--dur) var(--ease-out);
+}
+@starting-style {
+  .lv-body {
+    opacity: 0;
+  }
+}
+.lv-part .lv-h + .lv-body {
+  padding-top: 8px;
+}
+.lv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lv-band,
+.lv-text {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  text-align: left;
+}
+button.lv-band,
+.lv-text {
+  cursor: pointer;
+}
+.lv-band {
+  display: grid;
+  grid-template-columns: 7.75rem minmax(2rem, 1fr) minmax(4.5rem, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lv-name b {
+  margin-right: 5px;
+  font-weight: 600;
+}
+.lv-count {
+  color: var(--ink-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.lv-bar {
+  display: flex;
+  height: 4px;
+  overflow: hidden;
+  background: var(--line-strong);
+}
+.lv-known {
+  background: var(--known);
+}
+.lv-anki {
+  background: var(--accent);
+}
+.lv-learning {
+  background: var(--learn);
+}
+.lv-band[aria-pressed="true"],
+.lv-text[aria-pressed="true"] {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1.5px var(--tower);
+  font-weight: 600;
+}
+.lv-band[aria-pressed="true"] {
+  padding-inline: 6px;
+}
+.lv-sub {
+  margin: 14px 0 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.lv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.lv-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+}
+.lv-text {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 14px;
+}
+.lv-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  button.lv-band,
+  .lv-text {
+    min-height: 44px;
+  }
+}
+/* A phone has the fold Levels only; the texts come with the room. */
+@media (max-width: 759px) {
+  .lv-texts:has(.lv-h) {
+    display: none;
+  }
+}
+/* Large text: the bar goes under the name and the count. */
+@media (max-width: 22.5em) {
+  .lv-band {
+    grid-template-columns: 1fr auto;
+    white-space: normal;
+  }
+  .lv-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-fold svg,
+  .lv-body {
+    transition: none;
+  }
+}

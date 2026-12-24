@@ -21,6 +21,8 @@ export interface WordInspectorHandle {
   open: (form: string, sentence?: string, el?: Element | null, about?: AboutWord) => void;
   /** Open a word by its lemma key. */
   openKey: (key: string, el?: Element | null) => void;
+  /** Shut the card. */
+  close: () => void;
   /** The form or key shown now (to mark the chosen word), or null. */
   current: string | null;
   /** Render this once in the screen. */
@@ -30,10 +32,17 @@ export interface WordInspectorHandle {
 /** What answers a tap itself, so that the card stays. */
 const LIVE = "a, button, input, textarea, select, label, summary, [role], [tabindex='0']";
 
-/** `source` picks the deck that words added from this screen go to. */
-export function useWordInspector(source: AddSource): WordInspectorHandle {
+/**
+ * `source` picks the deck that words added from this screen go to. `onDone` hears what was done to a
+ * word on the card. With `sheet` the card is a sheet on a computer too.
+ */
+export function useWordInspector(
+  source: AddSource,
+  onDone?: WordCardPaneProps["onDone"],
+  { sheet = false }: { sheet?: boolean } = {},
+): WordInspectorHandle {
   const { inspectorEl, setInspectorAvailable, inspectorOpen, setInspectorOpen } = useShell();
-  const phone = !useIsComputer(false);
+  const phone = !useIsComputer(false) || sheet;
   const [target, setTarget] = useState<Target | null>(null);
   const from = useRef<Element | null>(null);
   const isOpen = inspectorOpen && target !== null;
@@ -115,7 +124,7 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     return () => document.removeEventListener("click", onClick);
   }, [isOpen, phone, close]);
 
-  const card = target ? { ...target, source, onClose: close } : null;
+  const card = target ? { ...target, source, onClose: close, ...(onDone ? { onDone } : {}) } : null;
   const portal = !card ? null : phone ? (
     <WordCardSheet open={isOpen} onOpenChange={setInspectorOpen}>
       {(size) => <WordCardPane as="sheet" atPeek={size === "peek"} {...card} />}
@@ -124,5 +133,5 @@ export function useWordInspector(source: AddSource): WordInspectorHandle {
     createPortal(<WordCardPane as="region" shut={!isOpen} {...card} />, inspectorEl)
   ) : null;
 
-  return { open, openKey, current: isOpen ? target.word : null, portal };
+  return { open, openKey, close, current: isOpen ? target.word : null, portal };
 }

@@ -36,7 +36,7 @@ describe("scrub ticks", () => {
     // Page 11 (index 10) is at x = 107.
     fireEvent.pointerDown(input, { clientX: 50, pointerId: 1 });
     fireEvent.pointerMove(input, { clientX: 113, pointerId: 1 });
-    expect(screen.getByText("Page 11 of 21 · Bookmark")).toBeInTheDocument();
+    expect(screen.getByText("Page 11 of 21, bookmark")).toBeInTheDocument();
     fireEvent.pointerUp(input, { clientX: 113, pointerId: 1 });
     expect(onJump).toHaveBeenCalledWith(10);
   });
@@ -61,18 +61,18 @@ describe("scrub ticks", () => {
     fireEvent.pointerDown(input, { clientX: 113, pointerId: 1 });
     // The browser's own value under the pointer is page 12.
     fireEvent.change(input, { target: { value: "12" } });
-    expect(screen.getByText("Page 11 of 21 · Bookmark")).toBeInTheDocument();
+    expect(screen.getByText("Page 11 of 21, bookmark")).toBeInTheDocument();
     fireEvent.pointerUp(input, { clientX: 113, pointerId: 1 });
     expect(onJump).toHaveBeenCalledWith(10);
   });
 
-  it("the bubble says Bookmark over a tick and nothing more elsewhere", () => {
+  it("the bubble names the bookmark over a tick and nothing more elsewhere", () => {
     render(<BookScrub pages={40} current={0} onJump={() => {}} label={label(40)} ticks={[11]} />);
     const input = screen.getByRole("slider");
     // The keys move a page at a time, no snap.
     fireEvent.change(input, { target: { value: "12" } });
-    expect(screen.getByText("Page 12 of 40 · Bookmark")).toBeInTheDocument();
-    expect(input).toHaveAttribute("aria-valuetext", "Page 12 of 40 · Bookmark");
+    expect(screen.getByText("Page 12 of 40, bookmark")).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-valuetext", "Page 12 of 40, bookmark");
     fireEvent.change(input, { target: { value: "13" } });
     expect(screen.getByText("Page 13 of 40")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-valuetext", "Page 13 of 40");

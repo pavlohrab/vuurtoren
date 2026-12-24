@@ -130,6 +130,23 @@ describe("the Word tab", () => {
     expect(screen.getByText("hebben")).toHaveAttribute("lang", "nl");
   });
 
+  it("a pressed form is said in one line, with no mark in front of it", async () => {
+    show(ENTRY, {
+      word: "wonen",
+      entries: [
+        {
+          pos: "verb",
+          article: null,
+          glosses: ["to live"],
+          forms: { present: { ik: "woon" }, past: ["woonde"], aux: "hebben" },
+        },
+      ],
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "woonde" }));
+    const said = document.querySelector(".card-forms-said")!;
+    expect(said.textContent).toBe("woonde, past, ik/hij/zij");
+  });
+
   it("Learn on another meaning studies that meaning", async () => {
     const { onStudy } = show({ ...ENTRY, key: "bank", senseHere: "bank" } as InspectorEntry);
     await userEvent.click(await screen.findByRole("button", { name: "Learn “couch”" }));
@@ -166,6 +183,34 @@ describe("the Word tab", () => {
     expect(screen.getByText("/bɑŋk/, very common, about A2")).toBeVisible();
     expect(container.querySelector(".wc-form")).toHaveTextContent("banken, noun");
     expect(container.textContent).not.toContain("·");
+  });
+
+  it.each([
+    [{ said: "woont", what: "present, ze", pos: "VERB" }, "X", "woont (present, ze), verb"],
+    [{ said: "staat", what: "present, hij/zij/het" }, "VERB", "staat (present, hij/zij/het), verb"],
+    [{ said: "banken", what: "plural" }, "NOUN", "banken (plural), noun"],
+    [{ said: "mooie" }, "ADJ", "mooie, adjective"],
+  ])("the form has one shape: %o", (form, pos, line) => {
+    const services = { ...createMockServices({ latencyMs: 0 }), wordEntry: async () => null };
+    const { container } = render(
+      <ServicesProvider services={services}>
+        <QueryClientProvider client={new QueryClient()}>
+          <WordPeek
+            entry={{ ...ENTRY, pos } as InspectorEntry}
+            form={form}
+            onOpenSentence={() => undefined}
+          />
+        </QueryClientProvider>
+      </ServicesProvider>,
+    );
+    const said = container.querySelector(".wc-form")!;
+    expect(said.textContent).toBe(line);
+    // The Dutch in it is Dutch to a screen reader, the pronoun too.
+    const dutch = [...said.querySelectorAll('[lang="nl"]')].map((e) => e.textContent);
+    expect(dutch).toEqual([
+      form.said,
+      ...(/(ze|hij|zij|het)\b/.test(line) ? line.match(/\b(ze|hij|zij|het)\b/g)! : []),
+    ]);
   });
 
   it("the sentence is a button to its tab, and a word without a meaning says so", async () => {

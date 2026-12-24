@@ -83,6 +83,11 @@ describe("WordEntry", () => {
     expect(screen.getByText("… opendoet")).toBeVisible();
   });
 
+  it("the short table's third person is labelled as in the mock", async () => {
+    show(OPENDOEN, "opendoen", "VERB", "doet");
+    expect(await screen.findByRole("rowheader", { name: "hij, zij, het" })).toBeVisible();
+  });
+
   it("a noun shows its plural and small form; nothing else is there", async () => {
     show(
       {

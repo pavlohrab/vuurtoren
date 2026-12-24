@@ -18,7 +18,8 @@ for (const size of SIZES) {
       await withControls(page, () =>
         page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 }),
       );
-      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /Show grammar/ })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toHaveCount(0);
       await expect(page.locator(".rmenu-kbd").first()).toBeHidden();
       await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeHidden();
       // A key from a hardware keyboard: the caps and the shortcuts come back.

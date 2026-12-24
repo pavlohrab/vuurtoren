@@ -46,7 +46,7 @@ import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { NEW_TEXTS } from "../texts050.js";
 import { type Answered, type SessionState } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
-import { useWideDesk } from "./words/WordsHome.js";
+import { useWideDesk } from "../shell/isComputer.js";
 
 export { readStartOptions };
 export { TopicPractice, TopicPracticeRoute } from "./lesson/TopicLesson.js";

@@ -29,6 +29,22 @@ const openDevices = (navigate: ReturnType<typeof useNavigate>) =>
  * above the page instead. Your devices says it in full, so the line is hidden there.
  */
 export function SyncStoppedLine() {
+  const stopped = useStoppedSync();
+  if (!stopped) return null;
+  return (
+    <div className="shell-notices sync-stopped-line">
+      <div className="shell-notice" role="status">
+        <span className="shell-notice-text">{stopped.message}</span>
+        <Button size="sm" onClick={stopped.open}>
+          Open Your devices
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A stopped sync with its way to Your devices, for a page that draws the line itself. */
+export function useStoppedSync(): { message: string; open: () => void } | null {
   const entries = useSyncExternalStore(subscribeDegraded, degradedEntries, degradedEntries);
   const navigate = useNavigate();
   const here = useRouterState({
@@ -38,16 +54,7 @@ export function SyncStoppedLine() {
   });
   const sync = entries.find((e) => e.source === "sync" && e.stopped);
   if (!sync || here) return null;
-  return (
-    <div className="shell-notices sync-stopped-line">
-      <div className="shell-notice" role="status">
-        <span className="shell-notice-text">{sync.message}</span>
-        <Button size="sm" onClick={() => void openDevices(navigate)}>
-          Open Your devices
-        </Button>
-      </div>
-    </div>
-  );
+  return { message: sync.message, open: () => void openDevices(navigate) };
 }
 
 /** What works in a degraded way, with what can be done about it. */

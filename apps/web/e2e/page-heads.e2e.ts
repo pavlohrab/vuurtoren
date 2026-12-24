@@ -65,17 +65,15 @@ for (const [width, height] of [
       await answerAll(page);
       const wrong: string[] = [];
       for (const [path, name] of PAGES) {
-        // On a computer Words is the list of all words.
-        const title = !phone && path === "/words" ? "All words" : name;
         await page.goto(path);
-        const h1 = page.getByRole("heading", { level: 1, name: title, exact: true });
+        const h1 = page.getByRole("heading", { level: 1, name, exact: true });
         await expect(h1).toBeVisible();
         if (path === "/review") await expect(page.getByText("No cards are due now.")).toBeVisible();
         // The bar hears from the title a moment after it shows.
         const stands = async () => {
           const found: string[] = [];
           if (!(await whole(page, "main h1"))) found.push("title covered");
-          const twice = page.locator(".topbar-heading:not([data-hidden])", { hasText: title });
+          const twice = page.locator(".topbar-heading:not([data-hidden])", { hasText: name });
           if (await twice.isVisible()) found.push("title twice");
           const back = ".k-pagehead-back > a";
           if ((await page.locator(back).count()) && !(await whole(page, back)))

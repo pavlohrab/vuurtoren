@@ -80,3 +80,17 @@
 .k-pagehead + .k-noteline:not([data-tone="problem"]) {
   border-top: 0;
 }
+/* Sort new words on a phone turned sideways: no line, and the head as wide as the card's row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sw .k-pagehead {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto 8px;
+  }
+  .sw .k-pagehead .k-pagehead-line {
+    display: none;
+  }
+  .sw .k-pagehead .k-pagehead-title {
+    font-size: 34px;
+  }
+}

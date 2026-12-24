@@ -127,7 +127,7 @@ test("browser storage mode", async ({ page }) => {
     .getByRole("button", { name: /^(Add to |Learn )/ })
     .first()
     .click();
-  await expect(page.getByText(/Added to your words|Marked to learn next/).first()).toBeVisible();
+  await expect(page.getByText(/Added, new card|Marked to learn next/).first()).toBeVisible();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   await changeTextSize(page);
   // The new card is saved, and the current day's plan stays put.
@@ -177,7 +177,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(page.getByText(/^(Marked to learn next|Added to your words)$/)).toBeVisible();
+  await expect(page.getByText(/^(Marked to learn next|Added, new card)$/)).toBeVisible();
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");

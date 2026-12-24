@@ -14,6 +14,8 @@ vi.mock("./updates.js", async (original) => ({
   ...(await original<typeof import("./updates.js")>()),
   checksForUpdates: () => update.on,
   availableUpdate: async () => ({ version: "99.0.0", url: "https://example.test", notes: [] }),
+  storedUpdate: () =>
+    update.on ? { version: "99.0.0", url: "https://example.test", notes: [] } : null,
 }));
 
 beforeEach(() => {
@@ -107,11 +109,12 @@ describe("Back", () => {
 describe("Library and Today", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("Library has the cards that belong to it, and Today has none", async () => {
-    writeSupport({ days: 10, lastDay: "2026-11-23", askedAt: null, never: false });
+    writeSupport({ opens: 10, askedAt: null, never: false });
     update.on = true;
     renderApp("/library");
-    expect(await screen.findByRole("button", { name: "Don't ask again" })).toBeVisible();
+    // One card at a time, the update first.
     expect(await screen.findByText("Vuurtoren 99.0.0 is out.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Don't ask again" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Continue reading" })).toBeNull();
     cleanup();
     renderApp("/");
@@ -134,7 +137,8 @@ describe("Library and Today", () => {
   });
 
   it("the palette goes to Today and Library, and not to Read", async () => {
-    const { user } = renderApp("/library");
+    // A page with a top bar: Today, Library and Words have none.
+    const { user } = renderApp("/practice");
     await user.click(await screen.findByRole("button", { name: "Open command palette" }));
     const palette = within(await screen.findByRole("dialog", { name: "Command palette" }));
     expect(palette.getByRole("option", { name: "Today" })).toBeInTheDocument();
