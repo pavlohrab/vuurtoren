@@ -1024,10 +1024,12 @@ export function createMockServices(
     (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
   const firstDay = day === "first" || day === "firstdone";
   if (options.demoLibrary && !firstDay) {
-    // Progress's shelf: one demo text read to its end and one opened.
+    // Progress's shelf: one demo text read to its end and one opened, which is the mock's text in
+    // Continue reading. That one has three pages, and the first is read.
+    const fiets = [...texts.values()].find((t) => t.title === "De verloren fiets")!;
     for (const [id, share] of [
       ["t-strand", 1],
-      ["t-trein", 0.5],
+      [fiets.id, 1 / 3],
     ] as const) {
       const end = Math.round(texts.get(id)!.content.length * share);
       seen.set(id, [{ textId: id, start: 0, end, at: Date.now() - 86_400_000 }]);
