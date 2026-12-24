@@ -313,8 +313,8 @@ export function createStage(root: HTMLElement, o: StageOptions): Stage {
    * moves it is laid out in the same way.
    */
   function placeTower(x: number, y: number, scale: number): void {
-    const { cur, places, step } = story;
-    const logo = places?.[0];
+    const { cur, step } = story;
+    const logo = scene?.poses[0];
     const laid =
       o.start === "drawn" &&
       step <= 1 &&
