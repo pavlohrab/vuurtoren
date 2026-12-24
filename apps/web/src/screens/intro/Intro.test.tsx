@@ -448,7 +448,7 @@ describe("after the loading screen", () => {
   it("the picture fails after the page is there: the questions, and the loading screen goes", async () => {
     loading(2000);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let fail = (_: Error) => {};
+    let fail: (e: Error) => void = () => {};
     made.ready = new Promise((_, no) => (fail = no));
     await open();
     fail(new Error("no picture"));
