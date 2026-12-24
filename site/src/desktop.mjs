@@ -73,7 +73,8 @@ const letter = () =>
       ),
     { bare: true },
   );
-const cap = (t, p, x = "") => `<li><h3>${t}</h3><p>${p}</p>${x}</li>`;
+// These titles come straight after the title of the page, so for a screen reader they are of level 2.
+const cap = (t, p, x = "") => `<li><h3 aria-level="2">${t}</h3><p>${p}</p>${x}</li>`;
 // On a phone the laptop shows the app's narrower window, which has no contents, so they stand under their text.
 const full = readFull(),
   contents = () =>
