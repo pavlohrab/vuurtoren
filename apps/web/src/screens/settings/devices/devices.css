@@ -12,6 +12,12 @@
 .settings-panel:has(> .dev-own-page) > .k-pagehead {
   display: none;
 }
+/* The head's rule is the line above it. */
+.dev-page > .k-noteline:first-child,
+.dev-own-page > .k-noteline {
+  margin-top: -20px;
+  border-top: 0;
+}
 .dev-page p,
 .dev-own-page form p {
   margin: 0;
@@ -64,10 +70,12 @@
   flex: none;
   width: 9px;
   height: 9px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink-muted);
   border-radius: 999px;
-  background: var(--ink-muted);
 }
 .dev-dot[data-ok] {
+  border-color: var(--known);
   background: var(--known);
 }
 .dev-acts {
