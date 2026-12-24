@@ -61,6 +61,8 @@ label.aa-line {
   margin: 6px 0 0;
 }
 .aa-slide {
+  /* Under a long name on a narrow phone it ends at the edge, as the others do. */
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
