@@ -105,12 +105,13 @@ export function tabRoot(pathname: string, search: Record<string, unknown> = {}):
   return /^\/(words|review|practice)(\/|$)/.test(pathname) ? "/words" : "/";
 }
 
-/** Pages Back leaves the app from: a tab's start, and the welcome steps. */
+/** Pages Back leaves the app from: a tab's start, the intro and the welcome steps. */
 function isRoot(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/library" ||
     pathname === "/words" ||
+    pathname === "/intro" ||
     pathname.startsWith("/welcome")
   );
 }
@@ -121,6 +122,7 @@ export function levelUp(
   search: Record<string, unknown> = {},
 ): { to: string; search?: Record<string, unknown> } | null {
   if (pathname === "/settings" && search.section) return { to: "/settings" };
+  if (pathname === "/intro" && search.from === "settings") return { to: "/settings" };
   const parts = pathname.split("/").filter(Boolean);
   const [area, id, sub] = parts;
   if (area === "grammar" && id) {

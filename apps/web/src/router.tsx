@@ -9,8 +9,9 @@ import {
 import { Compass } from "lucide-react";
 import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
+import { loadIntro } from "./screens/intro/load.js";
 import { Root } from "./shell/Root.js";
-import { RouteError } from "./shell/CrashScreens.js";
+import { IntroError, RouteError } from "./shell/CrashScreens.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
@@ -214,6 +215,10 @@ const examPartRoute = searchScreen(
   ["mode", "set", "theme"],
 );
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
+/** /intro?from=settings: the story of the first start. From Settings it goes back there. */
+const introRoute = searchScreen("/intro", loadIntro, "Intro", ["from"]);
+// Never "Your words are saved" to a person who has none.
+introRoute.update({ errorComponent: IntroError });
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
 const courseImportRoute = screen(
@@ -269,6 +274,7 @@ const routeTree = rootRoute.addChildren([
   examRoute,
   examPartRoute,
   welcomeRoute,
+  introRoute,
   coursesRoute,
   courseImportRoute,
   courseEditRoute,

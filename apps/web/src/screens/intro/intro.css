@@ -91,6 +91,16 @@
 .intro .st-probe {
   padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
 }
+/* A line of 100 px. On Android it is higher when the phone has larger letters. */
+.intro .st-line {
+  position: absolute;
+  visibility: hidden;
+  font: 400 100px / 1 var(--font-ui);
+}
+/* It has the focus at the start, for the keys and the screen reader. The ring is for its buttons. */
+.intro:focus {
+  outline: none;
+}
 .intro .sr,
 .intro .st-say {
   position: absolute;
@@ -163,6 +173,10 @@
   position: absolute;
   inset: 0;
   display: block;
+  /* The box is not always 300 x 540 (stage.ts, placeTower). */
+  width: 100%;
+  height: 100%;
+  max-width: none;
   overflow: visible;
 }
 .intro .tw-n {
@@ -286,7 +300,7 @@
   transition-duration: 1700ms;
   transition-delay: var(--d, 0ms);
 }
-.intro[data-scene="3"] .st-tower .wxp {
+.intro[data-scene="3"]:not([data-rm]) .st-tower .wxp {
   transition-duration: 500ms !important;
   transition-delay: 0ms !important;
 }
@@ -713,6 +727,8 @@
   left: var(--m, 24px);
   margin: 0;
   overflow: auto;
+  /* As on the page: a swipe to the side is the story's, and the browser only scrolls up and down. */
+  touch-action: pan-y;
   scrollbar-width: none;
   font: 600 calc(1.75em * var(--tk, 1)) / 1.25 var(--font-title);
   letter-spacing: -0.012em;
@@ -741,6 +757,14 @@
 }
 .intro .st-day {
   pointer-events: none;
+}
+.intro .st-txt[data-more] {
+  -webkit-mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+  mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+}
+/* With reduced motion a night picture fades in from nothing, so night is behind it too. */
+.intro[data-rm][data-tone="night"] {
+  background: #17120f;
 }
 .intro[data-scene="1"] .st-txt[data-t="1"],
 .intro[data-scene="2"]:not([data-lamp="on"]) .st-txt[data-t="2"],

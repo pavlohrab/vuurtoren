@@ -4,6 +4,7 @@
  */
 import { type Page, expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { passIntro } from "./onboarding.js";
 
 interface Place {
   left: number;
@@ -315,7 +316,8 @@ test.describe("the loading screen never holds the app", () => {
       await expect(page.getByRole("heading", { name: "You are offline" })).toBeVisible();
       await page.unroute(url);
       await page.getByRole("link", { name: "Try again" }).click();
-      // It opens the app without the demo: a new person's setup.
+      // It opens the app without the demo: a new person's setup, after the intro.
+      await passIntro(page);
       await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
       await expect(page.locator("#boot")).toHaveCount(0);
       // The next failure gets its second try again.

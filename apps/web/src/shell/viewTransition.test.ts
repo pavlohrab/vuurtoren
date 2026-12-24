@@ -6,6 +6,7 @@ import { createAppRouter } from "../router.js";
 import {
   backTransition,
   followHistory,
+  forwardTransition,
   routerViewTransition,
   useFollowHistory,
   viewTransitionTypes,
@@ -61,6 +62,12 @@ describe("view transition types", () => {
     if (!vt || !back) throw new Error("no transition");
     expect(vt.types(info)).toBe(false);
     expect(back.types(info)).toBe(false);
+  });
+  it("forwardTransition is its twin, for a replace that goes on", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    expect(forwardTransition()).toBe(false);
+    vi.stubGlobal("CSS", { supports: () => true });
+    expect(forwardTransition()).toEqual({ types: ["forward"] });
   });
 });
 

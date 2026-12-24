@@ -113,3 +113,8 @@ export function backTransition(): false | { types: Types } {
   if (!typesSupported()) return false;
   return { types: (info) => (info.toLocation.pathname === TODAY ? false : ["back"]) };
 }
+
+/** For a replace that goes on to the next page, which would change at once by itself. */
+export function forwardTransition(): false | { types: ["forward"] } {
+  return typesSupported() ? { types: ["forward"] } : false;
+}

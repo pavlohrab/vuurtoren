@@ -207,6 +207,7 @@ export class Painter {
   private readonly dayPic = document.createElement("canvas");
   private readonly coastPaths = { nl: new Path2D(MAP.nl), lk: new Path2D(MAP.lk) };
   private scene: Scene | null = null;
+  private density = 1;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const cx = canvas.getContext("2d");
@@ -216,6 +217,7 @@ export class Painter {
 
   /** The canvas gets the size of the page, which also clears it. */
   fit({ W, H, density }: View): void {
+    this.density = density;
     this.canvas.width = Math.round(W * density);
     this.canvas.height = Math.round(H * density);
   }
@@ -464,7 +466,9 @@ export class Painter {
     if (alpha < 0.01 || length < 2) return;
     const { cx } = this;
     cx.save();
-    cx.translate(x, y);
+    // It starts on a whole pixel, as a picture on the page does (the loading screen's beam).
+    // Half a pixel is a column of its own brightness beside the lamp.
+    cx.translate(Math.round(x * this.density) / this.density, y);
     cx.rotate(tilt * dir);
     cx.scale((dir * length) / BEAM_W, (length / BEAM_W) * tall);
     cx.globalAlpha = alpha;

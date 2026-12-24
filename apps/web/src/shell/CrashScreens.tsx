@@ -4,10 +4,22 @@
  * and offers Try again and the way back; anything outside the screens (the shell,
  * the feedback sheet) falls back to a page with Reload.
  */
-import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
-import { Link, type ErrorComponentProps } from "@tanstack/react-router";
+import {
+  Component,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type ErrorInfo,
+  type ReactNode,
+} from "react";
+import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { Button } from "@app/ui";
+import { takeOver } from "../bootSplash.js";
 import { recordError } from "../feedback/feedback.js";
+import { markIntroSeen } from "../screens/intro/due.js";
+import { useAppInfo } from "./AppInfo.js";
+import { focusHeading } from "./focusHeading.js";
+import { previousHref } from "./viewTransition.js";
 
 const box = {
   maxWidth: 520,
@@ -82,6 +94,34 @@ export function RouteError({ error, info, reset }: ErrorComponentProps) {
       </div>
     </div>
   );
+}
+
+/**
+ * The intro failed to draw (/intro's error component): no error screen, the first questions come,
+ * and the next start doesn't try it again. From Settings it goes back there.
+ */
+export function IntroError({ error, info }: ErrorComponentProps) {
+  const router = useRouter();
+  const { demo } = useAppInfo();
+  const gone = useRef(false);
+  const goOn = useEffectEvent(() => {
+    if (gone.current) return; // strict mode mounts twice
+    gone.current = true;
+    console.warn("The intro can't be drawn:", error);
+    rememberCrash(error, info?.componentStack);
+    const { from } = router.state.location.search as { from?: string };
+    if (from !== "settings" && !demo) markIntroSeen();
+    if (from === "settings" && /^\/settings(\?|$)/.test(previousHref(router.history) ?? ""))
+      return router.history.back();
+    const to = from === "settings" ? "/settings" : demo ? "/" : "/welcome";
+    // The loading screen may still stand.
+    void router.navigate({ to, replace: true }).finally(takeOver);
+  });
+  useEffect(() => {
+    goOn();
+    return focusHeading; // the page after it is there then
+  }, []);
+  return null;
 }
 
 /** Anything outside the screens: a page with Reload instead of nothing at all. */

@@ -20,6 +20,8 @@ const LIT_MS = 1900;
 const INTRO_MS = 8000;
 /** The words and the light go first, then the lighthouse. */
 const LIGHTS_OUT_MS = 160;
+/** A light that has gone down comes up again in this time. */
+const LIGHT_UP_MS = 250;
 
 let done = false;
 
@@ -62,6 +64,25 @@ export function bootDrawn(): Promise<void> {
   const draws = document.getElementById("boot") && !navigator.webdriver && !reducedMotion();
   const left = draws ? LIT_MS - bootAge() : 0;
   return left > 0 ? new Promise((done) => setTimeout(done, left)) : Promise.resolve();
+}
+
+/**
+ * The light of a long start goes down and up. It stops doing so and comes up again, so the intro
+ * takes over a lamp that is as bright as its own.
+ */
+export async function bootLit(): Promise<void> {
+  const lights = document.querySelectorAll<HTMLElement>("#boot :is(.boot-beam, .boot-glow)");
+  await Promise.allSettled(
+    [...lights].map((light) => {
+      const now = getComputedStyle(light).opacity;
+      for (const a of light.getAnimations?.() ?? [])
+        if ((a as CSSAnimation).animationName === "boot-wait") a.cancel();
+      const full = getComputedStyle(light).opacity;
+      if (now === full) return undefined;
+      return light.animate({ opacity: [now, full] }, { duration: LIGHT_UP_MS, easing: "ease" })
+        .finished;
+    }),
+  );
 }
 
 /**

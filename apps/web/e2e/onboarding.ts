@@ -1,12 +1,19 @@
 import type { Page } from "@playwright/test";
 
+/** A new person's first start: the intro shows, and Skip goes to the questions. Fails without it. */
+export async function passIntro(page: Page): Promise<void> {
+  // The first start sets up the database in the browser first: allow for it.
+  await page.getByRole("button", { name: "Skip the story" }).click({ timeout: 40_000 });
+}
+
 /**
- * Answer onboarding the shortest way, as a learner would (it can't be skipped): no Anki, no
+ * Skip the intro and answer onboarding the shortest way, as a learner would (it can't be skipped): no Anki, no
  * server on a phone, the 500 most common words (always added without Anki), skip Practice, say
  * Not yet to every word of Check your level, then Start reading and skip the tour. Ends in the
  * reader of the suggested story, or on Read.
  */
 export async function finishOnboarding(page: Page): Promise<void> {
+  await passIntro(page);
   await page.getByRole("button", { name: "No" }).click({ timeout: 40_000 });
   // A phone asks about syncing next; a computer goes straight to the starter words.
   const starter = page.getByRole("heading", { name: "You start with the 500 most common words" });
