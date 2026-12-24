@@ -262,7 +262,8 @@ export function CardForms({
       </table>
       {tapped ? (
         <p className="card-forms-said" role="status">
-          ▶ <span lang="nl">{tapped.form}</span>
+          {commas ? null : "▶ "}
+          <span lang="nl">{tapped.form}</span>
           {commas ? ", " : " · "}
           {tapped.what}
         </p>

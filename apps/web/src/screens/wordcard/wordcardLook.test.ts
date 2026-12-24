@@ -47,4 +47,12 @@ describe("the look of the word card and of Aa", () => {
   it("the foot's buttons have the body size", () => {
     expect(card).toMatch(/\.k-wc \.k-wc-foot \.k-btn \{\s*font-size: 15px;/);
   });
+
+  it("a heading of the card has lines of 1.3, as in the mock", () => {
+    expect(card).toMatch(/\n\.k-wc h3 \{\s*line-height: 1\.3;/);
+  });
+
+  it("Related words has 8 px between a label and its words", () => {
+    expect(card).toMatch(/\.k-wc \.card-related \{[^}]*column-gap: 8px;/);
+  });
 });
