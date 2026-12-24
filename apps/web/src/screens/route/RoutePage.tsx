@@ -23,6 +23,22 @@ function day(at: number): string {
   });
 }
 
+/**
+ * The map's lighthouses. Lit means reached, so a reached place is lit too, and the way goes on
+ * from it to the next one.
+ */
+function mapOf(route: RouteView) {
+  const { state } = route;
+  const here = STOPS.indexOf(state.place);
+  const lit = state.stops[here]!.reachedAt !== null;
+  const stops = stopsOf(route).map((s, i) => ({
+    ...s,
+    name: STOP_NAMES[s.stop],
+    look: lit && i === here ? "lit" : lit && i === here + 1 ? "next" : s.look,
+  }));
+  return { stops, at: lit ? 0 : atOf(route.current) };
+}
+
 function Stops({ route }: { route: RouteView }) {
   const { state, times } = route;
   const reached = routeReached(state);
@@ -58,7 +74,7 @@ function Stops({ route }: { route: RouteView }) {
             key={stop}
             stop={stop}
             line={line}
-            here={here}
+            here={here && !reached}
             action={
               done && next && !reached ? (
                 <GoOn from={stop} to={next} icon={<ArrowRight size={14} aria-hidden />} />
@@ -81,6 +97,7 @@ export function RoutePage() {
   const movement = useFeel().movement;
   const route = q.data;
   const end = route ? routeReached(route.state) : false;
+  const map = route ? mapOf(route) : null;
   return (
     <div className="page route" data-look="0.5">
       <PageHead
@@ -96,19 +113,10 @@ export function RoutePage() {
           </UpLink>
         }
       />
-      {route ? (
+      {route && map ? (
         <div className="route-cols">
           <div className="route-map" role="img" aria-label="Your route along the coast">
-            <CoastMap
-              stops={stopsOf(route).map((s) => ({
-                ...s,
-                name: STOP_NAMES[s.stop],
-                look: end && s.stop === "B2" ? "lit" : s.look,
-              }))}
-              at={atOf(route.current)}
-              end={end}
-              movement={movement}
-            />
+            <CoastMap stops={map.stops} at={map.at} end={end} movement={movement} />
           </div>
           <Stops route={route} />
         </div>

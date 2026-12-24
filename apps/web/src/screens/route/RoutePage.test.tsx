@@ -112,6 +112,15 @@ describe("the stops", () => {
     expect(towers).toHaveLength(4);
   });
 
+  it("lights the lighthouse of the place once it is reached, but not at B2's end", async () => {
+    open(await view({ done: true, reachedAt: [NOV, NOV] }));
+    await rows();
+    const looks = [...document.querySelectorAll(".cm-tower")].map((t) =>
+      t.getAttribute("data-look"),
+    );
+    expect(looks).toEqual(["lit", "lit", "next", "later"]);
+  });
+
   it("gives the year of a stop reached in another year", async () => {
     open(await view({ reachedAt: [new Date(YEAR - 1, 10, 2, 19).getTime()] }));
     expect(

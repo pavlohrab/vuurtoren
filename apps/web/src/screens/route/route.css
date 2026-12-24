@@ -36,13 +36,14 @@
   color: var(--accent);
 }
 .route-t {
-  flex: 1 1 10rem;
+  flex: 1 1 6rem;
   display: grid;
   gap: 1px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .route-t b {
+  font-family: var(--font-reading);
   font-weight: 500;
 }
 .route-t span {
