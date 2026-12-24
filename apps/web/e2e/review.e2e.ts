@@ -389,6 +389,50 @@ const doubleText = (page: Page) =>
     all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
   });
 
+/** From here on each call of the demo's services (40 ms) takes 700 ms, a save too. */
+const slowSaves = (page: Page) =>
+  page.evaluate(() => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = ((fn: () => void, ms?: number) =>
+      real(fn, ms === 40 ? 700 : ms)) as typeof window.setTimeout;
+  });
+
+test.describe("Fast answers with slow saves, 412x915", () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+
+  for (const by of ["keys", "swipes"] as const) {
+    test(`three fast ${by} answer three cards`, async ({ page }) => {
+      const card = await demoReview(page);
+      const counts = page.getByRole("status").filter({ hasText: "to go" });
+      await page.waitForTimeout(600);
+      const toGo = Number(/(\d+) cards? to go/.exec((await counts.textContent())!)![1]);
+      const box = (await card.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await slowSaves(page);
+      // The whole front: not every card of the demo has its word on a line of its own.
+      const seen: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        seen.push((await card.innerText())!);
+        if (by === "keys") {
+          await page.keyboard.press("Space");
+          await page.keyboard.press("4");
+        } else await swipe(page, [x - 60, y], [x + 120, y], { pause: 10 });
+        await expect(card).not.toHaveText(seen[i]!, { timeout: 500, useInnerText: true });
+      }
+      expect(new Set(seen).size).toBe(3);
+      const next = (await card.innerText())!;
+      expect(seen).not.toContain(next);
+      // The counts are said once all three are saved, and the card on screen has stayed.
+      await expect(counts).toHaveText(new RegExp(`^3 answered, (.*, )?${toGo - 3} cards? to go$`));
+      await expect(card).toHaveText(next, { useInnerText: true });
+      // Undo steps back through them.
+      await page.getByRole("button", { name: /Undo/ }).tap();
+      await expect(card).toHaveText(seen[2]!, { useInnerText: true });
+    });
+  }
+});
+
 test.describe("Review's frame on a phone", () => {
   test.use({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 

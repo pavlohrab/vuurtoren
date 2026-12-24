@@ -187,11 +187,15 @@ export interface NativeServices {
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
   ): Promise<ReviewSession>;
-  /** Answer a card; returns the id that `undoReview` takes back. */
+  /**
+   * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer
+   * was given, which can be before it is saved; now when left out.
+   */
   answerReview(
     cardId: number,
     rating: CardRating,
     durationMs: number,
+    answeredAt?: number,
   ): Promise<{ reviewId: string }>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
   /** An image or sound of a card. */
