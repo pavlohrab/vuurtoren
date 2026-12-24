@@ -143,6 +143,10 @@ body {
 .v p {
   text-wrap: pretty;
 }
+/* With large text a word that is wider than its line goes on on the next one. */
+.v main {
+  overflow-wrap: break-word;
+}
 :where(.v) a:where(:not([class], .app *)) {
   color: inherit;
   text-decoration: underline 1.5px color-mix(in srgb, var(--accent) 65%, transparent);
@@ -1214,6 +1218,7 @@ body {
 @media (max-width: 600px) {
   .v-tabs {
     display: flex;
+    flex-wrap: wrap;
     border: 1.5px solid var(--line-strong);
   }
   .v-tabs button {
@@ -1762,7 +1767,7 @@ body {
 }
 .v-two:not(.v-two--i) > * {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template: auto 1fr / minmax(0, 1fr);
 }
 .v-two .v-lead {
   min-height: 3.1em;
@@ -1808,9 +1813,10 @@ body {
   font: 800 30px/1.1 var(--font-title);
   letter-spacing: -0.02em;
 }
+/* Two halves, and below each other when a number is too wide for its half. */
 .v-nums {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   margin-top: 18px;
   border-block: 1px solid var(--line-strong);
 }
@@ -1818,6 +1824,7 @@ body {
   padding-right: 0 !important;
 }
 .v-nums div {
+  flex: 1 1 50%;
   padding: 14px 14px 14px 0;
   font-size: 14px;
   color: var(--ink-muted);

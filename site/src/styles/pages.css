@@ -348,7 +348,9 @@
 }
 
 /* The table: what works where. */
+/* Its texts for screen readers scroll with the table. */
 .v-tblw {
+  position: relative;
   overflow-x: auto;
 }
 .v-tbl {
@@ -466,7 +468,7 @@
 @media (max-width: 760px) {
   .v-ttabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 14px;
   }
@@ -1024,6 +1026,9 @@
   }
 }
 /* The iPhone, open in Safari: its address bar stands at the foot. */
+.v-saf-st li span {
+  min-width: 0;
+}
 .v-iph {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

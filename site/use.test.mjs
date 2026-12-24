@@ -66,11 +66,14 @@ test("every section, title and exercise stands inside the page and has a size", 
   assert.deepEqual(found, []);
 });
 
-// Runs in the page: every text twice as large, as with the large text of a phone, and then what is outside.
+// Runs in the page: every text twice as large, as with the large text of a phone.
 function largeText() {
   const all = [...document.querySelectorAll("body *")].filter((e) => !e.closest("svg"));
   const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
   all.forEach((e, i) => e.style.setProperty("font-size", sizes[i] * 2 + "px", "important"));
+}
+// Runs in the page: what stands outside it, and the words of titles that go on on the next line.
+function outside() {
   const out = [];
   let end = 0;
   for (const e of document.querySelectorAll(".v-nav .v-in > *")) {
@@ -85,26 +88,59 @@ function largeText() {
     range.selectNodeContents(e);
     const { left, right } = range.getBoundingClientRect();
     if (left < 0 || right > innerWidth + 1) out.push(`"${e.textContent}" ends at ${right}`);
+    const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode())
+      for (const { 0: word, index } of texts.currentNode.data.matchAll(/[^\s-]+/g)) {
+        range.setStart(texts.currentNode, index);
+        range.setEnd(texts.currentNode, index + word.length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (lines.size > 1) out.push(`"${word}" is broken`);
+      }
   }
+  const more = document.documentElement.scrollWidth - innerWidth;
+  if (more > 1) out.push(`${more} px too wide`);
   return out;
 }
+const DOCS = ["docs/index.html", "docs/self-host.html", "docs/install.html", "docs/sync.html"];
+const frames = (page) =>
+  page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
-test("with text of 200% the header and the titles stay inside a phone", async (t) => {
+test("with text of 200% everything stays inside a phone, and no title breaks a word", async (t) => {
   const found = [];
   for (const width of [360, 412]) {
     const { page } = await open(t, "404.html", { viewport: { width, height: 800 } });
-    const docs = ["docs/index.html", "docs/self-host.html"];
-    // Below their titles these three still have something wider: the tabs and covers of Home, the table and a
-    // button of Phone, and the folds and names in code of the docs.
-    const wide = ["index.html", "phone.html", "docs/self-host.html"];
-    for (const file of [...PAGES.map((p) => p.file), ...docs]) {
+    for (const file of [...PAGES.map((p) => p.file), ...DOCS]) {
       await page.goto(HOST + file);
-      for (const what of await page.evaluate(largeText)) found.push(`${file} @ ${width}: ${what}`);
-      const more = await page.evaluate("document.documentElement.scrollWidth - innerWidth");
-      if (more > 1 && !wide.includes(file)) found.push(`${file} @ ${width}: ${more} px too wide`);
+      await page.evaluate(largeText);
+      await frames(page);
+      for (const what of await page.evaluate(outside)) found.push(`${file} @ ${width}: ${what}`);
     }
   }
   assert.deepEqual(found, []);
+});
+
+test("a title gets smaller only while a word of it is too wide", async (t) => {
+  const { page } = await open(t, "how.html", { viewport: { width: 360, height: 800 } });
+  const size = () =>
+    page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("h1"));
+      return range.getClientRects()[0].height;
+    });
+  const zoomed = () => page.locator('main [style*="zoom"]').count();
+  // The arrow of a fold is wider than its place while it turns. That is no word.
+  await page.addStyleTag({ content: "h3 svg { transform: rotate(45deg) !important }" });
+  await page.setViewportSize({ width: 361, height: 800 });
+  await frames(page);
+  assert.equal(await zoomed(), 0);
+  await page.evaluate(largeText);
+  await frames(page);
+  const small = await size();
+  assert.ok(await zoomed());
+  await page.setViewportSize({ width: 800, height: 800 });
+  await frames(page);
+  assert.equal(await zoomed(), 0);
+  assert.ok((await size()) > small);
 });
 
 test("a word of the first screen opens its card, and Learn can be undone", async (t) => {
