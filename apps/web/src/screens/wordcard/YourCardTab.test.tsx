@@ -145,7 +145,10 @@ describe("the Your card tab", () => {
       senseCards: [{ gloss: "bench", key: "wonen", state: "learning", anki: { noteIds: [1] } }],
     };
     for (const [entry, text] of [
-      [otherMeaning, "You have a card for wonen with another meaning. This meaning has no reviews yet."],
+      [
+        otherMeaning,
+        "You have a card for wonen with another meaning. This meaning has no reviews yet.",
+      ],
       [fresh, "Your recall and reviews show here once you learn wonen."],
       [known, "You marked wonen as known. Press Learn it again to practice it again."],
       [withCard, "You marked wonen as known. Press Learn it again to practice it again."],

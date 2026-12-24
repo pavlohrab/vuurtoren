@@ -84,10 +84,10 @@ test("the result: its title has the focus, the folds open by keyboard, and a rel
   await page.getByRole("link", { name: "Mock exam", exact: true }).first().click();
   await page.getByRole("radio").first().press("Space");
   await page.getByRole("button", { name: "Hand in (1/25)" }).click();
-    await page
-      .getByRole("alertdialog", { name: "Hand in your answers?" })
-      .getByRole("button", { name: "Hand in" })
-      .click();
+  await page
+    .getByRole("alertdialog", { name: "Hand in your answers?" })
+    .getByRole("button", { name: "Hand in" })
+    .click();
   const title = page.getByRole("heading", { level: 1, name: "Not there yet" });
   await expect(title).toBeFocused();
 

@@ -287,7 +287,10 @@ describe("Multiple-choice sessions", () => {
   it.each([
     ["lezen", "We estimate that you pass at about 18 of 25."],
     ["schrijven", "We estimate that you pass at about 65% of the points."],
-    ["spreken", "The pass mark is not published. We estimate that it is about two thirds of the points."],
+    [
+      "spreken",
+      "The pass mark is not published. We estimate that it is about two thirds of the points.",
+    ],
   ])("%s says that the pass mark is our estimate", async (part, line) => {
     setup(`/exam/${part}`);
     expect(await screen.findByText(line, { exact: false })).toBeInTheDocument();

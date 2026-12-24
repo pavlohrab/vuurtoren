@@ -111,11 +111,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
       { alreadyHad: 3, changed: true },
       "You already have all 3 cards of this file.",
     ],
-    [
-      "some were there",
-      { alreadyHad: 2 },
-      "Imported 1 card. You already had 2 of these cards.",
-    ],
+    ["some were there", { alreadyHad: 2 }, "Imported 1 card. You already had 2 of these cards."],
     [
       "what is due",
       { dueADay: 40 },
