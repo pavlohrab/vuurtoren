@@ -36,8 +36,9 @@ export async function answerQuestions(page: Page): Promise<void> {
   const level = page.getByRole("button", { name: /^I am starting/ });
   const notNow = page.getByRole("button", { name: "Not now" });
   await level.or(notNow).first().waitFor();
-  if (await notNow.isVisible()) await notNow.click();
-  await level.click();
+  // Both by the keyboard too: a fast machine is here within those 300 ms.
+  if (await notNow.isVisible()) await notNow.press("Enter");
+  await level.press("Enter");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Yes" }).click();
   // The words go in first (about 5,000, a few seconds on a slow phone).
