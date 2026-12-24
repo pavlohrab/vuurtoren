@@ -26,7 +26,9 @@ import { markSaved, savedBefore } from "./storage/saved.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
 import { initPwa } from "./pwa/pwa.js";
+import { currentDevice } from "./platform/index.js";
 import { installNativeInsets } from "./platform/insets.js";
+import { markApp } from "./platform/markApp.js";
 import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
@@ -42,6 +44,7 @@ installAndroidSpeech();
 // Android: links out (Support, dictionaries) open the phone's browser.
 installExternalLinks();
 watchKeyboard();
+markApp(currentDevice().kind);
 
 /**
  * Real services by default; `?demo` uses mock data. The data lives on this device: the desktop

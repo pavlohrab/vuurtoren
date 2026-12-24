@@ -36,6 +36,13 @@ describe("the sweep of a loading placeholder", () => {
   it("moves by its transform alone, as it runs all the while a page loads", () => {
     expect(frames("k-shimmer")).toMatch(/^\s*transform: [^;]+;\s*$/);
   });
+  it("stands still in the Android app, in the plain color of the shape", () => {
+    const still = cssRules(css).filter(
+      (r) => r.selector === ':root[data-app="android"] .k-skeleton::before',
+    );
+    expect(still.map((r) => r.body).join()).toMatch(/animation: none;/);
+    expect(still.map((r) => r.body).join()).toMatch(/background: var\(--sk, var\(--surface-2\)\);/);
+  });
 });
 
 describe("motion tokens", () => {
