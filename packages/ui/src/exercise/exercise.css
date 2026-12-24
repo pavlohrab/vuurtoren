@@ -222,6 +222,10 @@
   width: 56px;
   height: 56px;
 }
+/* Out past the larger tick. */
+.ex-pairs-right .ex-sparks {
+  transform: scale(2);
+}
 /* In the corner, so that the word stays where it is. */
 .ex-pair .ex-mark {
   position: absolute;
