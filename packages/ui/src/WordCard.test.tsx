@@ -1,7 +1,7 @@
 import type { InspectorEntry } from "@app/core";
 import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { entry as wonen } from "./test-wordCard.js";
 import { type CardTab, WordCard, type WordCardProps, WordCardSentence } from "./WordCard.js";
@@ -294,6 +294,25 @@ describe("the sheet", () => {
     look.disconnect();
     expect(seen.filter((s) => s.includes("wonen"))).toEqual([]);
     expect(card()).toHaveAccessibleName("het huis");
+  });
+  it("a word that is there when the page is drawn never shows as loading as the card rises", async () => {
+    const said: (string | null | undefined)[] = [];
+    function Drawn({ late }: { late: InspectorEntry | null }) {
+      useLayoutEffect(() => void said.push(document.querySelector("h2")?.textContent), [late]);
+      return null;
+    }
+    const page = (late: InspectorEntry | null) => (
+      <>
+        <Page late={late} />
+        <Drawn late={late} />
+      </>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(page(null));
+    await user.click(button("woont"));
+    expect(card()).toHaveAttribute("data-moving");
+    rerender(page(wonen));
+    expect(said.at(-1)).toBe("wonen");
   });
   it("opened again on its way out, it starts at the peek", async () => {
     const { user } = await atFull();
