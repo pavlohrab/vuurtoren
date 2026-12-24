@@ -768,3 +768,88 @@ test.describe("phone 412px: the sheet, its rows and the found words", () => {
     await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
   });
 });
+
+const closeCard = (page: Page) =>
+  page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("button", { name: "Close", exact: true });
+
+test.describe("computer 1440px: a column opens or closes", () => {
+  test.use(COMPUTER);
+
+  for (const pages of ["turn", "scroll"] as const) {
+    const mode = pages === "turn" ? "Book" : "Scroll";
+
+    test(`${mode}: the saved place is the same after it`, async ({ page }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await openContents(page);
+      await page.locator(".contents-row", { hasText: /^Hoofdstuk 12/ }).click();
+      await page.getByRole("button", { name: "Close Contents" }).click();
+      // Longer than the pause before the place is saved.
+      await page.waitForTimeout(2500);
+      const first = await firstWord(page);
+
+      await openCard(page);
+      await openContents(page);
+      const strip = page.getByRole("separator", { name: "Word panel width" });
+      await strip.focus();
+      await page.keyboard.press("Shift+ArrowLeft");
+      await page.keyboard.press("Shift+ArrowLeft");
+      await page.waitForTimeout(500);
+      await page.getByRole("button", { name: "Close Contents" }).click();
+      await closeCard(page).click();
+      await page.waitForTimeout(2500);
+      expect(await firstWord(page)).toBe(first);
+
+      // Left and opened again: the text opens at the place that was saved.
+      await page.getByRole("link", { name: "Library" }).first().click();
+      await expect(page.locator(".k-reader")).toHaveCount(0);
+      await page.goBack();
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(await firstWord(page)).toBe(first);
+    });
+  }
+
+  test("Book: a page that is being turned as Contents opens ends its turn", async ({ page }) => {
+    await openPasted(page, { pages: "turn" }, LONG);
+    await openCard(page);
+    await closeCard(page).click();
+    await page.waitForTimeout(500);
+    await barsUp(page);
+    const before = await firstWord(page);
+    const leaves = await page.evaluate(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const n = document.querySelector(".book-leaves")!.childElementCount;
+      document.querySelector<HTMLElement>(".rbar-contents--desk")!.click();
+      return n;
+    });
+    expect(leaves, "the page is turning as Contents opens").toBeGreaterThan(0);
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+    await expect(page.locator(".book-leaves > *")).toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect(await firstWord(page)).toBeGreaterThan(before);
+  });
+
+  test("by keyboard the focus goes into a column and back where it was", async ({ page }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    const word = page.locator('.scroll-flow .k-tok[data-i="8"]');
+    await word.focus();
+    await page.keyboard.press("Enter");
+    await expect(cardColumn(page)).toBeVisible();
+    const button = page.locator(".rbar-contents--desk");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".contents-panel :focus")).toHaveCount(1);
+    await expect(cardColumn(page)).toBeVisible();
+    await page.getByRole("button", { name: "Close Contents" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toBeFocused();
+    await expect(cardColumn(page)).toBeVisible();
+    await closeCard(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(cardColumn(page)).toHaveCount(0);
+    await expect(word).toBeFocused();
+  });
+});
