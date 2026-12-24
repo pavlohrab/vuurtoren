@@ -69,6 +69,17 @@ const FeedbackContext = createContext<FeedbackApi>({
   unread: 0,
 });
 
+/** A message that has not gone yet, with what was chosen to go along. */
+interface Draft {
+  text: string;
+  voice: Blob | null;
+  withErrors: boolean;
+  withLog: boolean;
+  withReading: boolean;
+  /** The screen was left out. */
+  noScreen: boolean;
+}
+
 const useFeedback = (): FeedbackApi => useContext(FeedbackContext);
 
 /** How long Undo stays before the report goes. */
@@ -94,7 +105,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     error?: string;
     /** Opened over a text: the facts about it may go along. */
     overText: boolean;
+    draft: Draft | null;
   } | null>(null);
+  // Kept while the app runs: closing the sheet, Undo or a failed send loses no message.
+  const draft = useRef<Draft | null>(null);
+  const keepDraft = useCallback((d: Draft | null) => {
+    draft.current = d;
+  }, []);
   const [unread, setUnread] = useState(() => savedReplies().filter((r) => !r.read).length);
   const [talk, setTalk] = useState<Message[]>(() => conversation());
   const showTab = useFeedbackTab();
@@ -117,6 +134,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         taking: true,
         coming,
         overText: hasReadingFacts(),
+        draft: draft.current,
         ...(opts.error ? { error: opts.error } : {}),
       });
       void coming.then((shot) =>
@@ -213,6 +231,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
           taking={state.taking}
           shotPromise={state.coming}
           overText={state.overText}
+          draft={state.draft}
+          onDraft={keepDraft}
           {...(state.error ? { error: state.error } : {})}
           unread={unread}
           messages={talk}
@@ -226,12 +246,23 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             setState(null);
             toast(how === "kept" ? "Sends when you're online." : "Sent. Thank you.");
           }}
-          onUndoable={(go) => {
+          onUndoable={(go, unsent) => {
             setState(null);
+            draft.current = null;
+            // Not over a message that was begun since.
+            const back = () => {
+              draft.current ??= unsent;
+            };
             let undone = false;
-            toast("Sending…", undefined, { label: "Undo", onAct: () => (undone = true) });
+            toast("Sending…", undefined, {
+              label: "Undo",
+              onAct: () => {
+                undone = true;
+                back();
+              },
+            });
             window.setTimeout(() => {
-              if (!undone) void go();
+              if (!undone) void go().then((gone) => (gone ? undefined : back()));
             }, UNDO_MS);
           }}
         />
@@ -248,6 +279,8 @@ function FeedbackForm({
   taking,
   shotPromise,
   overText,
+  draft,
+  onDraft,
   error,
   unread,
   messages,
@@ -262,6 +295,9 @@ function FeedbackForm({
   taking: boolean;
   shotPromise: Promise<Blob | null>;
   overText: boolean;
+  /** The message as it was left, when it has not gone yet. */
+  draft: Draft | null;
+  onDraft: (d: Draft | null) => void;
   error?: string;
   unread: number;
   messages: Message[];
@@ -270,27 +306,28 @@ function FeedbackForm({
   onClose: () => void;
   onRead: () => void;
   onSent: (how: "sent" | "kept") => void;
-  onUndoable: (go: () => Promise<void>) => void;
+  /** `go` says whether the message is sent or kept; `unsent` is what comes back when it isn't. */
+  onUndoable: (go: () => Promise<boolean>, unsent: Draft) => void;
 }) {
   // The screen's name, never its address: an address can hold a word.
   const screen = useRouterState({ select: (s) => screenName(s.location.pathname) });
   const toast = useToast();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
   // The picture: the one drawn on, else the screenshot (which may still be on its way).
   const [drawn, setDrawn] = useState<Blob | null>(null);
   const picture = drawn ?? shot;
-  const [chosen, setMode] = useState<PictureMode>("window");
+  const [chosen, setMode] = useState<PictureMode>(draft?.noScreen ? "none" : "window");
   // No picture could be taken: none goes.
   const mode: PictureMode = chosen === "window" && !taking && !picture ? "none" : chosen;
   const [picked, setPicked] = useState<{ name: string; crop: Blob | null } | null>(null);
   const [picking, setPicking] = useState(false);
-  const [withErrors, setWithErrors] = useState(true);
+  const [withErrors, setWithErrors] = useState(draft?.withErrors ?? true);
   // On a computer: the language server's log goes with it (a file Pavlo reads).
   const nlpLog = desktopBridge()?.nlpLog;
-  const [withLog, setWithLog] = useState(true);
-  const [withReading, setWithReading] = useState(true);
+  const [withLog, setWithLog] = useState(draft?.withLog ?? true);
+  const [withReading, setWithReading] = useState(draft?.withReading ?? true);
   const [name, setName] = useState(feedbackName);
-  const [voice, setVoice] = useState<Blob | null>(null);
+  const [voice, setVoice] = useState<Blob | null>(draft?.voice ?? null);
   const [drawing, setDrawing] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const kind = currentDevice().kind;
@@ -301,6 +338,12 @@ function FeedbackForm({
   useEffect(() => {
     if (unread) onRead();
   }, [unread, onRead]);
+
+  const now = useMemo<Draft>(
+    () => ({ text, voice, withErrors, withLog, withReading, noScreen: chosen === "none" }),
+    [text, voice, withErrors, withLog, withReading, chosen],
+  );
+  useEffect(() => onDraft(now.text.trim() || now.voice ? now : null), [now, onDraft]);
 
   // Android's back gesture closes the innermost thing too. Without this the app went back a
   // whole page, which at the start of the app left a black window.
@@ -375,10 +418,12 @@ function FeedbackForm({
         rememberSent(report, { picture: !!screenshot, voice: !!voice }, screen);
         onTalk();
         onSent(how);
+        return true;
       } catch (e) {
         toast("Feedback not sent", e instanceof Error ? e.message : String(e));
+        return false;
       }
-    });
+    }, now);
   };
 
   const facts = [appVersionLabel(), deviceLine(navigator.userAgent, kind), screen];

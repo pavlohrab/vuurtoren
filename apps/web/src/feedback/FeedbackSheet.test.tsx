@@ -286,6 +286,62 @@ describe("the feedback button", () => {
 
   const messageBox = (panel: HTMLElement) =>
     within(panel).getByRole("textbox", { name: "What happened?" });
+  it("an error that came after the sheet was drawn does not go unshown", async () => {
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "Hi");
+    expect(within(panel).queryByRole("button", { name: "Last errors" })).toBeNull();
+    recordError("An error nobody was shown.");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    expect(JSON.parse(String(sent[0]!.get("report"))).errors).toEqual([]);
+  }, 15_000);
+
+  const reopen = async (user: ReturnType<typeof userEvent.setup>) => {
+    const section = screen.getByRole("region", { name: "This app" });
+    await user.click(within(section).getByRole("button", { name: /Send feedback/ }));
+    return screen.findByRole("dialog", { name: /feedback/i });
+  };
+
+  it("a typed message is still there after the sheet was closed, with its choices", async () => {
+    recordError("An error seen.");
+    const { user, panel } = await openSheet();
+    await user.type(messageBox(panel), "Half a message");
+    await user.click(within(panel).getByRole("button", { name: "Last errors" }));
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    const again = await reopen(user);
+    expect(messageBox(again)).toHaveValue("Half a message");
+    expect(within(again).getByRole("button", { name: "Last errors" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("Undo gives the message back, and a message that went leaves an empty sheet", async () => {
+    const { user, panel, sent } = await openSheet();
+    await user.type(messageBox(panel), "Wait");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    const again = await reopen(user);
+    expect(messageBox(again)).toHaveValue("Wait");
+    await user.click(within(again).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
+    await screen.findByText("Sent. Thank you.");
+    expect(messageBox(await reopen(user))).toHaveValue("");
+  }, 15_000);
+
+  it("a send that was refused keeps the message", async () => {
+    const { user, panel } = await openSheet();
+    vi.stubGlobal("fetch", async (u: string) =>
+      String(u).endsWith("/v1/report")
+        ? new Response(JSON.stringify({ error: "The picture is too big." }), { status: 413 })
+        : new Response("{}"),
+    );
+    await user.type(messageBox(panel), "Long story");
+    await user.click(within(panel).getByRole("button", { name: "Send" }));
+    await screen.findByText("Feedback not sent", undefined, { timeout: 6000 });
+    expect(messageBox(await reopen(user))).toHaveValue("Long story");
+  }, 15_000);
+
   it("the facts are those of the moment of Send, not of the text opened after it", async () => {
     setReadingFacts({ text: "t42" });
     const { user, panel, sent } = await openSheet();
@@ -297,16 +353,6 @@ describe("the feedback button", () => {
     const log = await (sent[0]!.get("log") as Blob).text();
     expect(log).toContain("t42");
     expect(log).not.toContain("t43");
-  }, 15_000);
-
-  it("an error that came after the sheet was drawn does not go unshown", async () => {
-    const { user, panel, sent } = await openSheet();
-    await user.type(messageBox(panel), "Hi");
-    expect(within(panel).queryByRole("button", { name: "Last errors" })).toBeNull();
-    recordError("An error nobody was shown.");
-    await user.click(within(panel).getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 6000 });
-    expect(JSON.parse(String(sent[0]!.get("report"))).errors).toEqual([]);
   }, 15_000);
 
   it("a Send with nothing to send makes no number for this device", async () => {
