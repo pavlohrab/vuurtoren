@@ -1,6 +1,6 @@
 /** What Reading and Sound and movement share: a save of one field, and a row with its switch. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { SettingRow, Switch } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { Settings } from "../../services/types.js";
@@ -16,7 +16,11 @@ export function useOwnSaves() {
   const saved = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
   const [chosen, setChosen] = useState<Partial<Settings>>({});
   const [save, setSave] = useState<{ status: SaveStatus; error?: unknown }>({ status: "idle" });
+  const last = useRef<{ [K in keyof Settings]?: number }>({});
+  const count = useRef(0);
   const set = async (patch: Partial<Settings>) => {
+    const mine = ++count.current;
+    for (const k of Object.keys(patch) as (keyof Settings)[]) last.current[k] = mine;
     setChosen((c) => ({ ...c, ...patch }));
     setSave({ status: "saving" });
     try {
@@ -32,7 +36,7 @@ export function useOwnSaves() {
     setChosen((c) => {
       const rest = { ...c };
       for (const k of Object.keys(patch) as (keyof Settings)[])
-        if (rest[k] === patch[k]) delete rest[k];
+        if (last.current[k] === mine) delete rest[k];
       return rest;
     });
   };

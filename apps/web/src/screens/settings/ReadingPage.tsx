@@ -13,6 +13,7 @@ import { SavedNote } from "./SavedNote.js";
 import { Segment } from "./Segment.js";
 import { SwitchRow, useOwnSaves } from "./ownSaves.js";
 import { useAutosave } from "./useAutosave.js";
+import { ownVoice } from "./ownVoice.js";
 
 /** Voice speeds, slowest first: 1 is normal, the same pace for the recordings and every voice. */
 const AUDIO_RATES = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] as const;
@@ -155,7 +156,7 @@ export function ReadingPage() {
       </div>
       <section aria-labelledby="voice-h">
         <SectionHead id="voice-h" title="Voice" />
-        <p className="k-setting-line">Recordings, or your phone's Dutch voice for rare words.</p>
+        <p className="k-setting-line">Recordings, or {ownVoice()} for rare words.</p>
         <div data-setting="voice">
           <SettingRow
             label={<span id="voice-name">Recordings</span>}

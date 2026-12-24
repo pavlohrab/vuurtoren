@@ -126,23 +126,22 @@
   gap: 12px;
 }
 .anki-conn-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   flex: none;
   border-radius: 999px;
   background: var(--danger);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 .anki-conn-dot[data-ok] {
-  background: var(--known);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--known) 20%, transparent);
+  background: var(--success);
 }
 .anki-conn-state {
+  font-weight: 500;
   flex: 1 1 10rem;
   min-width: 0;
 }
 /* The path to the key is a link also inside the red advice. */
-.anki-conn a {
+.anki-conn [role="alert"] a {
   color: inherit;
   text-decoration: underline;
 }
@@ -156,18 +155,35 @@
   gap: 8px;
   margin: 16px 0 0;
 }
-.cards-part > .k-section-head {
+/* Over a heading 32 px and under it 12, on every page: the gap of the stack is 16 of the 32. */
+.settings-stack section:has(> .k-section-head--page) {
+  margin-top: 16px;
+}
+.settings-stack section:has(> .k-section-head--page).stack,
+.cards-part {
+  gap: 12px;
+}
+.settings-stack section.stack > .k-section-head--page,
+.cards-part > .k-section-head--page {
+  margin-bottom: 0;
+}
+/* Rows right under a heading start with a line, as a list does. */
+.settings-stack section > .k-section-head--page + .k-setting {
+  border-top: 1px solid var(--hairline);
+}
+/* "Saved" takes no line of its own over the first row. */
+.settings-stack > section[aria-label] {
+  position: relative;
+}
+.settings-stack > section[aria-label] > .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: 0;
+  right: 0;
   margin: 0;
 }
 /* A quiet action that stands alone under a text. */
 .anki-check {
-  display: inline-flex;
   align-self: flex-start;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  font-size: 13px;
-  font-weight: 500;
   text-align: left;
 }
 .anki-move-say {
@@ -454,7 +470,7 @@
 /* Review days: one select per weekday, wrapping on narrow screens. */
 .cards-week {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5em), 1fr));
   gap: var(--s-3);
 }
 /* Sync: where to sync (radio rows), the devices (hairline rows). */
@@ -745,11 +761,6 @@
 }
 .settings-stack > section > .k-section-head ~ .k-setting-line {
   margin-bottom: 10px;
-}
-.settings-stack > section[aria-labelledby="voice-h"],
-.settings-stack > section[aria-labelledby="downloads-h"],
-.settings-stack > section[aria-labelledby="tour-h"] {
-  margin-top: 12px;
 }
 /* "Saved" takes no room above the first row. */
 .settings-reading {
