@@ -256,6 +256,30 @@ describe("TextWords page", () => {
     sessionStorage.clear();
   });
 
+  it("back on the page, Apply waits until the words are read again", async () => {
+    sessionStorage.clear();
+    let open = () => {};
+    let gate = Promise.resolve();
+    const { history } = setup(URL, (s) => ({
+      ...s,
+      textWords: async (...a) => {
+        await gate;
+        return s.textWords(...a);
+      },
+    }));
+    await screen.findByText("vertrekken");
+    await userEvent.click(screen.getByRole("button", { name: "Apply 3 actions" }));
+    await screen.findByText(/1 added to/);
+    gate = new Promise((r) => (open = r));
+    await history.push("/practice");
+    await screen.findByRole("heading", { level: 1, name: /Practice|Lesson/ });
+    await history.push(URL);
+    // The rows of before still say Add, for a word that has its card by now.
+    expect(await screen.findByRole("button", { name: /^Apply/ })).toBeDisabled();
+    open();
+    await waitFor(() => expect(row("vertrekken")).not.toHaveTextContent("Add to Anki"));
+  });
+
   it("applies the actions, reports the failure and summarises", async () => {
     const calls: string[] = [];
     let failLearn = true;
