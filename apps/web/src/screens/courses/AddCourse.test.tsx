@@ -4,7 +4,8 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
-import type { OutlineRow } from "../../services/courseTypes.js";
+import type { OutlineRow, UnitRow } from "../../services/courseTypes.js";
+import { rememberUnit, unitToContinue } from "./lastUnit.js";
 import type { AppServices } from "../../services/types.js";
 
 const unit = (title: string, from: number, to: number): OutlineRow => ({
@@ -351,5 +352,32 @@ describe("Edit outline", () => {
     act(() => history.push("/courses/demo-course/edit"));
     await screen.findByRole("region", { name: "Pages of the book" });
     expect(titles()[1]).toBe("Familie");
+  });
+
+  it("Continue forgets the last unit once an outline with other units is saved", async () => {
+    const units = [1, 2, 3].map((n) => ({
+      unit: { n, kind: "theme" },
+      status: { exercisesDone: 1, exercisesTotal: 1, total: 1, knownRatio: n === 2 ? 0 : 1 },
+    })) as unknown as UnitRow[];
+    const next = () => unitToContinue("demo-course", units)?.unit.n;
+    localStorage.clear();
+    rememberUnit("demo-course", 3);
+
+    const { user } = outline({ editOutline: async () => undefined });
+    await screen.findByRole("region", { name: "Pages of the book" });
+    await type(user, "Title of unit 2", "Mijn familie");
+    await user.click(screen.getByRole("button", { name: "Save the outline" }));
+    // The same units under other names.
+    await user.click(await screen.findByRole("button", { name: "Back" }));
+    expect(next()).toBe(3);
+
+    await menu(user, 2, /^Remove/);
+    await user.click(screen.getByRole("button", { name: "Save the outline" }));
+    await screen.findByRole("button", { name: "Back" });
+    // The first unit that is not done.
+    expect(next()).toBe(2);
+    // With every unit done, the first.
+    expect(unitToContinue("demo-course", [units[0]!, units[2]!])?.unit.n).toBe(1);
+    localStorage.clear();
   });
 });

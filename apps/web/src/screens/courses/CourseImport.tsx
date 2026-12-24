@@ -21,6 +21,7 @@ import { useWordsPlace } from "../settings/useWordsPlace.js";
 import { AddCourse, type Chosen } from "./AddCourse.js";
 import { CourseReview } from "./CourseReview.js";
 import { ImportSteps, ProgressBar, type Step } from "./ImportSteps.js";
+import { forgetUnit } from "./lastUnit.js";
 import { OutlineEditor } from "./OutlineEditor.js";
 import {
   draftOf,
@@ -171,6 +172,9 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
     try {
       const outline = withoutIds(rows);
       await services.editOutline(courseId, outline);
+      // Merge, Remove and Add renumber the units.
+      const units = (of: OutlineRow[]) => JSON.stringify(of.map((r) => r.pages));
+      if (units(outline) !== units(base.current)) forgetUnit(courseId);
       base.current = outline;
       keepDraft(courseId, outline, null);
       const m = await services.deckMapping(courseId);
