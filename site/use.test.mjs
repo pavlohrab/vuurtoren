@@ -343,6 +343,32 @@ test("without JavaScript the sentence of the missing word is whole", async (t) =
   assert.equal(words.replace(/\s+/g, " ").trim(), "De boer zat in de kroeg en dacht na.");
 });
 
+test("on Privacy a link into a closed fold opens it, and on paper all folds are open", async (t) => {
+  const { page } = await open(t, "privacy.html");
+  const folds = page.locator(".v-pv .v-fold");
+  const many = await folds.count();
+  const openFolds = () => folds.evaluateAll((all) => all.filter((d) => d.open).length);
+  assert.ok(many > 1);
+  assert.equal(await openFolds(), 0);
+  await page.evaluate(() => {
+    document.querySelector(".v-pv .v-fold p").id = "in-a-fold";
+    location.hash = "in-a-fold";
+  });
+  await page.waitForFunction("document.querySelector('.v-pv .v-fold').open");
+  assert.equal(await openFolds(), 1);
+  await page.evaluate("dispatchEvent(new Event('beforeprint'))");
+  assert.equal(await openFolds(), many);
+  // After printing only the one that was open stays open.
+  await page.evaluate("dispatchEvent(new Event('afterprint'))");
+  assert.equal(await openFolds(), 1);
+  // A bad address breaks nothing.
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.evaluate("location.hash = '%E0%A4%A'");
+  await page.waitForTimeout(100);
+  assert.deepEqual(errors, []);
+});
+
 test("About keeps the mail address out of the page and opens it on a press", async (t) => {
   assert.doesNotMatch(built.get("about.html"), /pavlo@|mailto:/);
   const { page } = await open(t, "about.html");

@@ -77,6 +77,7 @@ export const PAGES = [
     file: "privacy.html",
     title: "Privacy policy · Vuurtoren",
     description: "What leaves your device when you use Vuurtoren, and what doesn't.",
+    scripts: ["privacy.js"],
     html: privacyPage,
   },
   // Its address holds a pairing code.
