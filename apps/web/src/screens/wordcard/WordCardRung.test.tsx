@@ -7,15 +7,20 @@ import type { AppServices } from "../../services/types.js";
 import { refreshAfterAnswer, RUNGS } from "../../shell/todayBadge.js";
 import { button, foot, open, says, word } from "./wordCardTestKit.js";
 
-function services(rungs: AppServices["wordRungs"]) {
+function services(rungs: AppServices["wordRungs"]): AppServices {
   const base = createMockServices({ latencyMs: 0, native: true });
   return {
     ...base,
     wordRungs: vi.fn(rungs),
     inspectWord: async (...a: Parameters<typeof base.inspectWord>) => {
       const e = await base.inspectWord(...a);
-      const anki = { status: "review" as const, noteIds: [1], cardIds: [10] };
-      return e && { ...e, state: "learning" as const, anki: { ...anki, detail: "due in 3 days" } };
+      const card = {
+        status: "review" as const,
+        noteIds: [1],
+        cardIds: [10],
+        detail: "due in 3 days",
+      };
+      return e && { ...e, state: "learning" as const, anki: { ...e.anki, ...card } };
     },
   };
 }
@@ -29,14 +34,12 @@ describe("the card's line and the rung", () => {
     await says("Known, due in 3 days");
     await user.click(word("fiets"));
     await says("Learning, due in 3 days");
-    expect(s.wordRungs).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(s.wordRungs)).toHaveBeenCalledTimes(1);
   });
 
   it("says nothing of Known or Learning while the rungs are read", async () => {
     let read: () => void = () => {};
-    const user = open(
-      services(() => new Promise((r) => (read = () => void credited().then(r)))),
-    );
+    const user = open(services(() => new Promise((r) => (read = () => void credited().then(r)))));
     await user.click(word("gracht"));
     await button("I know it");
     expect(foot()).not.toHaveTextContent(/Known|Learning/);
@@ -53,7 +56,7 @@ describe("the rungs after a save or an answer", () => {
     await user.click(word("gracht"));
     await says("Known, due in 3 days");
     await user.click(await button("I know it"));
-    await waitFor(() => expect(s.wordRungs.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(vi.mocked(s.wordRungs).mock.calls.length).toBeGreaterThan(1));
     const client = new QueryClient();
     client.setQueryData(RUNGS, []);
     refreshAfterAnswer(client);

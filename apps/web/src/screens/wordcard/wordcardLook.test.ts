@@ -1,4 +1,3 @@
-/// <reference types="node" />
 /** Rules of the word card's look that a page without layout can only read from the stylesheets. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
