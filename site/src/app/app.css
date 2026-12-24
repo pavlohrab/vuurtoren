@@ -161,10 +161,15 @@
 .step span { color: var(--ink-muted); font-size: 13px; }
 
 /* ---------- Continue reading ---------- */
-.cr { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: start; }
+/* The cover, 120 x 150, is as high as a title of one line with the rest, so the button ends where it does. */
+.cr { display: grid; grid-template-columns: 120px 1fr; gap: 16px; }
+.cr > :first-child { align-self: start; }
+.cr > :last-child { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.cr > :last-child > :not(.cr-go) { align-self: stretch; }
 .cr-t { font: 600 20px/1.2 var(--font-reading); }
 .cr-q { font: italic 400 16px/1.45 var(--font-reading); margin-top: 6px !important; }
-.cr .k-btn { margin-top: 10px; }
+.cr .meta { margin-top: 5px !important; }
+.cr .cr-q { margin: 4px 0 8px !important; }
 
 /* ---------- Covers ---------- */
 /* The typographic cover is a mounted card: --sheet, a 1.5 px --tower edge, the title at the top
@@ -343,7 +348,6 @@
 .app--desk .book { width: 128px; }
 .app--desk .chips { margin: 0; padding: 0; }
 .app--desk .slips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.app--desk .cr { grid-template-columns: 112px 1fr; }
 .app--desk .k-btn { height: 40px; }
 .app--desk .k-btn--lg { height: 48px; }
 
