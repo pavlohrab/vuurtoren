@@ -67,6 +67,13 @@ export function scanNoteFor(
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
 
+/**
+ * The browser app with no usable address of a server. A cleared field, or an address without http,
+ * is a part of the app's own site to a browser, and no word goes there.
+ */
+export const standsAloneAt = (url: string): boolean =>
+  DEMO_SITE && (url === DEFAULT_NLP_URL || !/^https?:\/\//i.test(url));
+
 export const DEFAULT_SETTINGS: Settings = {
   // Dev server proxies /anki and /nlp (vite.config.ts); nginx proxies /nlp in production.
   ankiUrl: import.meta.env.DEV ? "/anki" : "http://127.0.0.1:8765",
@@ -364,8 +371,11 @@ export function createLiveSettings({
     }
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
+    const demo = standsAloneAt(url);
     const theirs =
-      noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+      noOwnLanguageServer || demo || url === DEFAULT_SETTINGS.nlpUrl
+        ? await languageServer?.()
+        : null;
     if (theirs)
       return {
         where: "paired",
@@ -374,7 +384,6 @@ export function createLiveSettings({
       };
     // The browser app has no language server of its own: nothing is asked, and that is not a
     // fault to report. Nor has a phone that isn't connected to a server.
-    const demo = DEMO_SITE && url === DEFAULT_NLP_URL;
     const none = noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl;
     const fetch =
       demo || none

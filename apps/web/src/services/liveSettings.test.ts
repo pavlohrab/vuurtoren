@@ -1049,6 +1049,18 @@ describe("the browser app without a server sends no word and no sentence", () =>
     expect(fetch.mock.calls).toEqual([]);
   });
 
+  // A cleared field, or an address without http, is read by a browser as a part of its own site.
+  it.each(["", " ", "h", "192.168.1.5:8000", "my.server/nlp", "/nlp/"])(
+    "sends nothing to its own site for the address %j",
+    async (typed) => {
+      const fetch = vi.fn(async () => ok());
+      const config = live(typed, fetch as unknown as typeof globalThis.fetch);
+      await askAll(config);
+      expect(fetch.mock.calls).toEqual([]);
+      expect(await config.alone()).toBe(true);
+    },
+  );
+
   it("says why on this device, not only on a phone", async () => {
     const config = live(DEFAULT_SETTINGS.nlpUrl, vi.fn() as unknown as typeof globalThis.fetch);
     expect(await config.services.languageHealth()).toMatchObject({
