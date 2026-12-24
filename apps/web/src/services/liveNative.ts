@@ -120,6 +120,8 @@ export interface LiveNativeDeps {
   lang: () => Promise<"nl">;
   profile: () => Promise<LanguageProfile>;
   saveProfile: (p: LanguageProfile) => Promise<void>;
+  /** Saves a found start level, unless the profile has one by then. Else `saveProfile`. */
+  saveFoundStart?: (p: LanguageProfile) => Promise<void>;
   anki: () => Promise<AnkiConnectClient>;
   nlp: () => Promise<NlpClient>;
   /** The learner model changed. */
@@ -550,7 +552,8 @@ export function createLiveNative(deps: LiveNativeDeps) {
     if (await stop?.()) throw new MoveStopped();
     await deps.saveProfile({
       ...profile,
-      ...(level === null ? {} : { starterFrom: level }),
+      // Only upwards, also from an answer that was given while the words moved in.
+      ...(level === null || level <= (profile.starterFrom ?? 0) ? {} : { starterFrom: level }),
       mode: "native",
     });
   }
@@ -609,7 +612,11 @@ export function createLiveNative(deps: LiveNativeDeps) {
   /** Words read from Anki say where the route starts, once. */
   async function saveFoundStart(): Promise<void> {
     const level = await startLevel("read");
-    if (level !== null) await deps.saveProfile({ ...(await deps.profile()), starterFrom: level });
+    if (level === null) return;
+    // The learner can have answered while the words were read: the answer stays.
+    const profile = await deps.profile();
+    if (profile.starterFrom !== undefined) return;
+    await (deps.saveFoundStart ?? deps.saveProfile)({ ...profile, starterFrom: level });
   }
 
   async function importDeps(lang: "nl", origin: "apkg" | "anki", onProgress?: (m: string) => void) {

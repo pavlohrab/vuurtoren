@@ -250,8 +250,11 @@ async function setup(
   return {
     live: live.services,
     evidence: live.evidence,
+    saveFoundStart: live.saveFoundStart,
     anki,
     profile: () => current,
+    /** The profile that the learner saves meanwhile. */
+    say: (p: LanguageProfile) => void (current = p),
     tick: (ms: number) => (t += ms),
     at: () => t,
   };
@@ -1408,6 +1411,20 @@ describe("the start level of someone who brings words (S39)", () => {
     await know(1000);
     await importDeck(live);
     expect(profile().starterFrom).toBe(3);
+  });
+
+  it("a level said while the words from Anki are read stays", async () => {
+    const { profile, saveFoundStart, say } = await setup(
+      defaultProfile("nl", [{ deck: "Dutch" }], "connected"),
+    );
+    const model = repo!.learnerModel.bind(repo!);
+    vi.spyOn(repo!, "learnerModel").mockImplementationOnce(async (...a) => {
+      const read = await model(...a);
+      say({ ...profile(), starterFrom: 2 });
+      return read;
+    });
+    await saveFoundStart();
+    expect(profile().starterFrom).toBe(2);
   });
 
   it("an import never lowers the level the learner gave", async () => {

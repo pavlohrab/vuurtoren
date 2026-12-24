@@ -462,6 +462,7 @@ export function createLiveServices(
     lang,
     profile: profile.current,
     saveProfile: profile.services.saveLanguageProfile,
+    saveFoundStart: profile.saveFoundStart,
     anki: () => anki(),
     nlp,
     changed: () => {

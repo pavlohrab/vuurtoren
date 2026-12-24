@@ -108,28 +108,46 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     };
   }
 
+  /** Save what `change` makes of the stored profile when the turn of this write comes. */
+  async function save(
+    given: LanguageProfile,
+    change: (now: LanguageProfile | null) => LanguageProfile,
+  ): Promise<void> {
+    const write = (known: LanguageProfile | null) => repo.changeProfile(given.lang, known, change);
+    // What is kept has all that the data has, so a profile that was not read yet is read first.
+    const { event } =
+      cache?.lang === given.lang
+        ? await write(cache.profile)
+        : await (deps.asked ?? keepsNothing).keep("profile", [given], async (kept) => {
+            const saving = write(await first.languageProfile(given.lang));
+            kept.done();
+            return saving;
+          });
+    const profile = event.type === "LanguageProfileSet" ? event.profile : given;
+    cache = { lang: profile.lang, profile };
+    deps.changed();
+  }
+
+  /**
+   * Save the start level that the app found by itself, as `found` has it. A level that is there by
+   * now, such as the learner's answer, stays.
+   */
+  const saveFoundStart = (found: LanguageProfile): Promise<void> =>
+    save(found, (now) => {
+      if (!now) return found;
+      return now.starterFrom === undefined && found.starterFrom !== undefined
+        ? { ...now, starterFrom: found.starterFrom }
+        : now;
+    });
+
   const services: ProfileServices = {
     languageProfile: load,
 
-    async saveLanguageProfile(given) {
-      const change = (known: LanguageProfile | null) =>
-        // The start level is decided once: a form that was open meanwhile does not take it away.
-        repo.changeProfile(given.lang, known, (now) =>
-          now?.starterFrom === undefined ? given : { starterFrom: now.starterFrom, ...given },
-        );
-      // What is kept has all that the data has, so a profile that was not read yet is read first.
-      const { event } =
-        cache?.lang === given.lang
-          ? await change(cache.profile)
-          : await (deps.asked ?? keepsNothing).keep("profile", [given], async (kept) => {
-              const saving = change(await first.languageProfile(given.lang));
-              kept.done();
-              return saving;
-            });
-      const profile = event.type === "LanguageProfileSet" ? event.profile : given;
-      cache = { lang: profile.lang, profile };
-      deps.changed();
-    },
+    saveLanguageProfile: (given) =>
+      // The start level is decided once: a form that was open meanwhile does not take it away.
+      save(given, (now) =>
+        now?.starterFrom === undefined ? given : { starterFrom: now.starterFrom, ...given },
+      ),
 
     async suggestDecks(): Promise<DeckSuggestion[]> {
       const profile = await load();
@@ -210,7 +228,7 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     return buildSnapshot(d, sources);
   }
 
-  return { services, current, snapshot, invalidate: () => (cache = null) };
+  return { services, current, snapshot, saveFoundStart, invalidate: () => (cache = null) };
 }
 
 export type LiveProfile = ReturnType<typeof createLiveProfile>;

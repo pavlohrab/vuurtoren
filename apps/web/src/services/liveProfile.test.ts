@@ -149,6 +149,25 @@ describe("live language profile", () => {
     expect((await live.services.deckChoices("converse")).deck).toBe("Vuurtoren::Reading");
   });
 
+  it("the start level that the app finds never replaces the one the learner said", async () => {
+    const { repo, live } = await setup(collection());
+    const before = defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    await live.services.saveLanguageProfile(before);
+    // The answer and the found level are saved at the same moment, the answer first.
+    const said = live.services.saveLanguageProfile({ ...before, starterFrom: 2 });
+    await Promise.all([said, live.saveFoundStart({ ...before, starterFrom: 1 })]);
+    expect((await repo.languageProfile("nl"))!.starterFrom).toBe(2);
+    expect((await live.current()).starterFrom).toBe(2);
+  });
+
+  it("saves the start level that the app finds when there is none, and nothing else", async () => {
+    const { repo, live } = await setup(collection());
+    const before = defaultProfile("nl", [{ deck: "Dutch" }], "connected");
+    await live.services.saveLanguageProfile({ ...before, tags: ["mine"] });
+    await live.saveFoundStart({ ...before, starterFrom: 3 });
+    expect(await repo.languageProfile("nl")).toMatchObject({ starterFrom: 3, tags: ["mine"] });
+  });
+
   it("the snapshot reads only confirmed sources plus course-mapped decks", async () => {
     const { repo, live } = await setup(collection());
     await live.services.saveLanguageProfile(defaultProfile("nl", [{ deck: "Dutch" }], "connected"));
