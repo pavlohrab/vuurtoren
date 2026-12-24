@@ -16,6 +16,7 @@ import { deviceView } from "./devices/deviceState.js";
 import { DevicesAdvanced } from "./devices/DevicesAdvanced.js";
 import { OtherDevices } from "./devices/OtherDevices.js";
 import { OwnPage, RecoveryKeyPage, SecretsPage, useRecoveryKey } from "./devices/Secrets.js";
+import { ChangeServer, Connected, JoinSynced, SetUp } from "./devices/SetUp.js";
 import "./devices/devices.css";
 
 /** How often the page looks at its own state: a sync that fails by itself refetches nothing. */
@@ -25,13 +26,17 @@ export function DevicesPage({
   sub,
   head,
 }: {
-  /** The page inside Your devices that the address names: `pair` or `secrets`. */
+  /** The page inside Your devices that the address names: `pair`, `start`, `join` or `secrets`. */
   sub: string | undefined;
   head: (line?: string) => ReactNode;
 }) {
   const router = useRouter();
-  const open = (name: string) =>
-    void router.navigate({ to: "/settings", search: { section: "devices", page: name } as never });
+  const open = (name: string, replace = false) =>
+    void router.navigate({
+      to: "/settings",
+      search: { section: "devices", page: name } as never,
+      replace,
+    });
   /** One step back: the entry before, or Your devices when the app opened on this page. */
   const back = () => {
     if (previousHref(router.history)) router.history.back();
@@ -57,19 +62,38 @@ export function DevicesPage({
   const away = view?.kind === "on" && view.away;
   // A pairing link from another app asks on Your devices itself.
   const pairs = !!status?.scan && !status.paired && !place && !invitation.prompt;
+  // With a connected server, the other places stand under Advanced.
+  const others =
+    status?.paired && !place
+      ? [
+          ...(status.scan ? [] : (["server"] as const)),
+          ...status.places.filter((p) => p !== "server"),
+        ]
+      : [];
+  // Connected with a pairing code, not syncing yet: Start and Join, each on a page.
+  const joins = !!status?.paired && !place && !invitation.active;
+  const named = sub === "start" || sub === "join" ? sub : null;
   const own = recovery
     ? "key"
     : sub === "secrets" && place
       ? "secrets"
       : sub === "pair" && pairs
         ? "pair"
-        : null;
+        : joins
+          ? named
+          : null;
   // Kept once opened, hidden: what was typed stays, and a try that runs is not started twice.
   const [visited, setVisited] = useState(false);
   if (own === "pair" && !visited) setVisited(true);
   if (visited && status && (status.paired || status.place)) setVisited(false);
-  // Connected: the next step is on Your devices.
-  const done = sub === "pair" && !!status && !!(status.paired || status.place);
+  const [seen, setSeen] = useState<("start" | "join")[]>([]);
+  if ((own === "start" || own === "join") && !seen.includes(own)) setSeen([...seen, own]);
+  if (seen.length && status && (!status.paired || status.place)) setSeen([]);
+  // Connected, or no connection to start or join on: the next step is on Your devices.
+  const done =
+    !!status &&
+    ((sub === "pair" && !!(status.paired || status.place)) ||
+      (!!named && (!status.paired || !!place)));
   useEffect(() => {
     if (done) back();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,9 +101,14 @@ export function DevicesPage({
   // Back from the passphrase, the focus is where it was opened.
   const before = useRef(own);
   useEffect(() => {
-    if ((before.current === "secrets" || before.current === "pair") && !own)
+    const from = before.current;
+    if (from && from !== "key" && !own)
       page.current
-        ?.querySelector<HTMLElement>(".dev-secrets-row button, .dev-pair button")
+        ?.querySelector<HTMLElement>(
+          from === "start" || from === "join"
+            ? `[data-page="${from}"] button`
+            : ".dev-secrets-row button, .dev-pair button",
+        )
         ?.focus();
     before.current = own;
   }, [own]);
@@ -114,6 +143,40 @@ export function DevicesPage({
           <NotSyncing status={status} onRecovery={setRecovery} inPage active={own === "pair"} />
         </OwnPage>
       ) : null}
+      {joins
+        ? seen.map((name) => (
+            <OwnPage
+              key={name}
+              title={name === "start" ? "Start syncing from this device" : "Join your synced data"}
+              line={
+                name === "join" ? "Enter the passphrase you chose on your other device." : undefined
+              }
+              onBack={back}
+              hidden={own !== name}
+            >
+              {name === "start" ? (
+                <SetUp
+                  status={status}
+                  onRecovery={setRecovery}
+                  page={{
+                    active: own === name,
+                    onBack: back,
+                    onJoin: () => open("join", true),
+                  }}
+                />
+              ) : (
+                <div className="dev-connect">
+                  <JoinSynced
+                    onDone={() => undefined}
+                    onBack={back}
+                    page={{ active: own === name }}
+                  />
+                  <ChangeServer host={new URL(status.paired!).host} />
+                </div>
+              )}
+            </OwnPage>
+          ))
+        : null}
       {own
         ? null
         : head(
@@ -153,9 +216,31 @@ export function DevicesPage({
             />
           </section>
         ) : null}
-        {status && !connected && !invitation.active ? (
+        {status && !connected && !invitation.active && (!own || own === "key") ? (
           <>
-            {pairs ? (
+            {joins ? (
+              <>
+                <Connected host={new URL(status.paired!).host} />
+                <ul className="k-list dev-join">
+                  <li data-page="start">
+                    <RowLink
+                      label="Start syncing from this device"
+                      line="Start with the data on this device. You choose a passphrase and get a recovery key."
+                      onOpen={() => open("start")}
+                    />
+                  </li>
+                  <li data-page="join">
+                    <RowLink
+                      label="Join your synced data"
+                      line="Get the data you synced before. You need its passphrase or recovery key."
+                      onOpen={() => open("join")}
+                    />
+                  </li>
+                </ul>
+                {/* A link to another server asks for this first. */}
+                {invitation.prompt ? <ChangeServer host={new URL(status.paired!).host} /> : null}
+              </>
+            ) : pairs ? (
               <ul className="k-list dev-pair">
                 <li>
                   <RowLink
@@ -173,7 +258,13 @@ export function DevicesPage({
             </p>
           </>
         ) : null}
-        <DevicesAdvanced />
+        <DevicesAdvanced
+          other={
+            others.length && !invitation.active ? (
+              <SetUp key="other" status={status!} onRecovery={setRecovery} places={others} />
+            ) : null
+          }
+        />
         {status && connected && connected.kind !== "stopped" && !invitation.active ? (
           <p className="dev-stop">
             <StopSyncing status={status} view={connected} look="link" />

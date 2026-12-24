@@ -1,6 +1,6 @@
 /** Set up sync on this device: a place, a passphrase and a name, then the first sync. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { placeName } from "@app/db";
 import { Button, Input, SectionHead, Skeleton, Spinner, useToast } from "@app/ui";
 import { useServices } from "../../../services/context.js";
@@ -85,7 +85,7 @@ function choices(status: SyncStatus): { id: Choice; title: string; sub: string }
  * Connected with a pairing code but not syncing yet: start over with another server. The
  * stored sync token is deleted, so this asks first.
  */
-function ChangeServer({ host }: { host: string }) {
+export function ChangeServer({ host }: { host: string }) {
   const services = useServices();
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
@@ -134,26 +134,42 @@ export function SetUp({
   status,
   onRecovery,
   needsChoice = false,
+  page,
+  places,
 }: {
   status: SyncStatus;
   onRecovery: (key: string) => void;
   /** Phones: Next waits until This device has a choice. */
   needsChoice?: boolean;
+  /** The places it offers in Settings, where the others stand under Advanced. */
+  places?: readonly Choice[];
+  /** The page Start syncing from this device in Settings: its head is the page's. */
+  page?: {
+    /** False while the page is out of sight. */
+    active: boolean;
+    onBack: () => void;
+    onJoin: () => void;
+  };
 }) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
+  const heading = useId();
+  const options = places ? choices(status).filter((c) => places.includes(c.id)) : choices(status);
+  // The connected server, unless these places are others: then the steps begin with the first.
+  const paired = !places || places.includes("paired") ? status.paired : null;
   // A server connected with a pairing code holds another device's data, unless it was empty when
   // this device paired (a new server, or after Start new sync).
   const [how, setHow] = useState<SetUpHow | null>(
-    status.paired ? (status.pairedEmpty ? "start" : "join") : null,
+    page ? "start" : paired ? (status.pairedEmpty ? "start" : "join") : null,
   );
-  const options = choices(status);
   const [choice, setChoice] = useState<Choice>(options[0]!.id);
   const kind: Kind = choice === "paired" ? "server" : choice;
   const [fields, setFields] = useState<Record<string, string>>({});
   const [passphrase, setPassphrase] = useState("");
   const [show, setShow] = useState(false);
+  // A passphrase does not outlive leaving the page.
+  if (page && !page.active && passphrase) setPassphrase("");
   const [name, setName] = useState(status.deviceName);
   const [progress, setProgress] = useState<string | null>(null);
   const f = (k: string) => fields[k] ?? "";
@@ -249,12 +265,12 @@ export function SetUp({
     ? ["how", "where", "lock"]
     : ["how", "lock"];
   // A connected server has its answers already: the passphrase comes first, the rest is Back.
-  const [step, setStep] = useState<"how" | "where" | "lock">(status.paired ? "lock" : "how");
+  const [step, setStep] = useState<"how" | "where" | "lock">(paired ? "lock" : "how");
   const [tried, setTried] = useState<Record<string, boolean>>({});
   const at = Math.max(0, steps.indexOf(step));
-  const first = !!status.paired && choice === "paired" && step === "lock";
+  const first = !!paired && choice === "paired" && step === "lock";
   // Android Back goes one step back, like the step's own Back.
-  const toFirst = !!status.paired && step === "how";
+  const toFirst = !!paired && step === "how";
   useBackClose(toFirst || (at > 0 && !first), () => setStep(toFirst ? "lock" : steps[at - 1]!));
   const errors = {
     how: how === null ? "Choose Join your synced data or Start syncing from this device." : null,
@@ -341,6 +357,7 @@ export function SetUp({
             variant="primary"
             onClick={() => {
               start.reset();
+              if (page) return page.onJoin();
               setHow("join");
               setPassphrase("");
               setStep("lock");
@@ -351,6 +368,7 @@ export function SetUp({
           <Button
             onClick={() => {
               start.reset();
+              if (page) return page.onBack();
               setStep(needsDetails ? "where" : "how");
             }}
           >
@@ -375,20 +393,29 @@ export function SetUp({
     );
 
   return (
-    <form className="dev-connect" onSubmit={submit} aria-labelledby="sync-h" noValidate>
+    <form
+      className="dev-connect"
+      onSubmit={submit}
+      {...(page
+        ? { "aria-label": "Start syncing from this device" }
+        : { "aria-labelledby": heading })}
+      noValidate
+    >
       {/* One heading per step, saying what this step is. */}
-      <SectionHead
-        id="sync-h"
-        title={
-          step === "how"
-            ? "Set up sync"
-            : step === "where"
-              ? "Where do you want to sync?"
-              : how === "join"
-                ? "Join your synced data"
-                : "Start syncing from this device"
-        }
-      />
+      {page ? null : (
+        <SectionHead
+          id={heading}
+          title={
+            step === "how"
+              ? "Set up sync"
+              : step === "where"
+                ? "Where do you want to sync?"
+                : how === "join"
+                  ? "Join your synced data"
+                  : "Start syncing from this device"
+          }
+        />
+      )}
       {first ? (
         <Connected host={new URL(status.paired!).host} />
       ) : (
@@ -581,7 +608,11 @@ export function SetUp({
 
       <div className="row">
         {at > 0 ? (
-          <Button type="button" variant="ghost" onClick={() => setStep(steps[at - 1]!)}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => (page ? page.onBack() : setStep(steps[at - 1]!))}
+          >
             Back
           </Button>
         ) : null}
@@ -606,7 +637,7 @@ export function SetUp({
           {errorText(start.error)}
         </p>
       ) : null}
-      {status.paired ? <ChangeServer host={new URL(status.paired).host} /> : null}
+      {paired ? <ChangeServer host={new URL(paired).host} /> : null}
     </form>
   );
 }
@@ -621,7 +652,7 @@ function placeHost(p: SyncPlace): string {
   }
 }
 
-function Connected({ host }: { host: string }) {
+export function Connected({ host }: { host: string }) {
   return (
     <div>
       <p style={{ margin: 0 }}>
@@ -640,7 +671,16 @@ function Connected({ host }: { host: string }) {
  *
  * @public
  */
-export function JoinSynced({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+export function JoinSynced({
+  onDone,
+  onBack,
+  page,
+}: {
+  onDone: () => void;
+  onBack: () => void;
+  /** On the page Join your synced data in Settings, whose head has the title and the line. */
+  page?: { active: boolean };
+}) {
   const services = useServices();
   const qc = useQueryClient();
   const toast = useToast();
@@ -651,6 +691,8 @@ export function JoinSynced({ onDone, onBack }: { onDone: () => void; onBack: () 
   const [passphrase, setPassphrase] = useState("");
   const [show, setShow] = useState(false);
   const [short, setShort] = useState(false);
+  // A passphrase does not outlive leaving the page.
+  if (page && !page.active && passphrase) setPassphrase("");
   const [progress, setProgress] = useState<string | null>(null);
   const field = useId();
   const join = useMutation({
@@ -686,7 +728,7 @@ export function JoinSynced({ onDone, onBack }: { onDone: () => void; onBack: () 
   return (
     <form
       className="dev-connect"
-      aria-labelledby="sync-h"
+      {...(page ? { "aria-label": "Join your synced data" } : { "aria-labelledby": "sync-h" })}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -697,8 +739,12 @@ export function JoinSynced({ onDone, onBack }: { onDone: () => void; onBack: () 
         else join.mutate();
       }}
     >
-      <SectionHead id="sync-h" title="Join your synced data" />
-      <p style={{ margin: 0 }}>Enter the passphrase you chose on your other device.</p>
+      {page ? null : (
+        <>
+          <SectionHead id="sync-h" title="Join your synced data" />
+          <p style={{ margin: 0 }}>Enter the passphrase you chose on your other device.</p>
+        </>
+      )}
       <Connected host={host} />
       <AccountName name={host} />
       <PassphraseField

@@ -15,11 +15,14 @@ export function Fold({
   id,
   label,
   hint,
+  onOpen,
   children,
 }: {
   id: SettingsFold;
   label: string;
   hint?: string;
+  /** For parts that are made only once the fold has been opened. */
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -44,7 +47,11 @@ export function Fold({
     return stop;
   }, [named]);
   return (
-    <details ref={ref} className="k-disclosure settings-fold">
+    <details
+      ref={ref}
+      className="k-disclosure settings-fold"
+      onToggle={(e) => (e.currentTarget.open ? onOpen?.() : undefined)}
+    >
       <summary>
         <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
         {label}

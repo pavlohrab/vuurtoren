@@ -1,6 +1,6 @@
 /** Your devices → Advanced: the server that prepares texts, and Server status. */
 import { Input, SettingRow, Skeleton, Switch } from "@app/ui";
-import { useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useBrowserAppAlone } from "../../../platform/canAddTexts.js";
 import { ADD_TEXTS_ELSEWHERE } from "../../../services/errors.js";
 import { useAppInfo } from "../../../shell/AppInfo.js";
@@ -9,14 +9,23 @@ import { SavedNote } from "../SavedNote.js";
 import { ServerStatus } from "../ServerStatus.js";
 import { useSettingsDraft } from "../useSettingsDraft.js";
 
-export function DevicesAdvanced() {
+export function DevicesAdvanced({
+  other,
+  hint = "Language server address, server status",
+}: {
+  /** The other places to sync through, while there is no sync. */
+  other?: ReactNode;
+  hint?: string;
+}) {
+  const [opened, setOpened] = useState(false);
   const { form, set, save } = useSettingsDraft();
   const { data } = useAppInfo();
   const alone = useBrowserAppAlone();
   const onServer = useId();
   return (
-    <Fold id="advanced" label="Advanced" hint="Language server address, server status">
+    <Fold id="advanced" label="Advanced" hint={hint} onOpen={() => setOpened(true)}>
       <div className="stack settings-stack">
+        {opened ? other : null}
         <SavedNote status={save.status} error={save.error} />
         {form ? (
           <>
