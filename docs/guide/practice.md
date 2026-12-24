@@ -16,7 +16,7 @@ Open **Practice** when you want to do more. You can choose:
 
 A lesson with words you chose here doesn't change when their cards come back.
 
-<figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.png" autoplay muted loop playsinline aria-label="Choose an answer in Practice and see if it was right."></video><figcaption>Choose an answer in Practice and see if it was right.</figcaption></figure>
+<figure class="clip-fig"><video class="clip" src="../clips/practise.webm" poster="../clips/practise.webp" controls muted playsinline preload="none" aria-label="A lesson of two exercises. A finger chooses the canal as the meaning of de gracht. The answer is right, and the app shows the sentence where you met the word. Then the finger puts the words De fiets is rood in order and presses Check."></video><figcaption>Choose the meaning of a word, then put the words of a sentence in order.</figcaption></figure>
 
 ## The exercises
 
