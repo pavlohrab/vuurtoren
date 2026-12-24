@@ -1,6 +1,13 @@
 import { Link } from "@tanstack/react-router";
+import { NoticeLine, RowLink } from "@app/ui";
 import { DOWNLOAD_URL } from "../../platform/demoSite.js";
 import { ADD_TEXTS_ELSEWHERE, NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
+
+/** What `Add text` points to for why it is off. */
+export const NOTICE_ID = "add-notice";
+
+/** Both ways are on this page of Your devices: a pairing code, or a username and password. */
+const DEVICES = { section: "devices", page: "pair" } as never;
 
 /**
  * Why a new text can't be prepared here: the browser app without a server, a phone alone, or a
@@ -17,28 +24,48 @@ export function AloneNotice({
   needsServer: boolean;
   trouble: string | null;
 }) {
-  return alone ? (
-    <div className="k-hint import-needs-server" role="note">
-      {ADD_TEXTS_ELSEWHERE}{" "}
-      <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
-        Download the desktop app
-      </a>
+  if (alone)
+    return (
+      <div className="k-hint import-needs-server" role="note">
+        {ADD_TEXTS_ELSEWHERE}{" "}
+        <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+          Download the desktop app
+        </a>
+      </div>
+    );
+  if (noServer)
+    return (
+      <div className="import-alone">
+        <div id={NOTICE_ID}>
+          <NoticeLine>
+            Your phone needs your computer or a server to read new texts. Stories, news and practice
+            work without one.
+          </NoticeLine>
+        </div>
+        <ul className="k-list">
+          <li>
+            <RowLink
+              label="Connect your computer"
+              line="With a pairing code, in Your devices."
+              go="angle"
+              link={<Link to="/settings" search={DEVICES} />}
+            />
+          </li>
+          <li>
+            <RowLink
+              label="Use your own server"
+              line="With a username and password, in Your devices."
+              go="angle"
+              link={<Link to="/settings" search={DEVICES} />}
+            />
+          </li>
+        </ul>
+      </div>
+    );
+  const said = needsServer ? NO_LANGUAGE_SERVER_SAID : trouble;
+  return said === null ? null : (
+    <div id={NOTICE_ID} className="k-hint import-needs-server" role="note">
+      {said}
     </div>
-  ) : noServer ? (
-    <div className="k-hint import-needs-server" role="note">
-      Your phone needs a computer or a server to read new texts.{" "}
-      <Link to="/settings" search={{ section: "devices" }}>
-        Connect your server
-      </Link>
-      , or add the text on your computer: it comes here when you sync.
-    </div>
-  ) : needsServer ? (
-    <div className="k-hint import-needs-server" role="note">
-      {NO_LANGUAGE_SERVER_SAID}
-    </div>
-  ) : trouble !== null ? (
-    <div className="k-hint import-needs-server" role="note">
-      {trouble}
-    </div>
-  ) : null;
+  );
 }

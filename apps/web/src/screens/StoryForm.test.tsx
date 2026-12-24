@@ -70,7 +70,7 @@ describe("Write a story", () => {
 
   it("writes a story from Add text, opens it in the reader, and marks it as an AI story", async () => {
     const { services, history, user } = setup("/import");
-    await user.click(await screen.findByRole("tab", { name: "Write with AI" }));
+    await user.click(await screen.findByRole("tab", { name: "AI" }));
     const dialog = await screen.findByRole("main");
     expect(within(dialog).getByText(/tokens in/)).toBeInTheDocument();
     // The AI chooses the topic unless the learner gives one.

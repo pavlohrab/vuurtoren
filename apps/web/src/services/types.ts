@@ -306,7 +306,7 @@ export type ImportInput =
       content: string;
       ref?: string;
     }
-  | { kind: "url"; url: string }
+  | { kind: "url"; url: string; title?: string }
   | { kind: "pdf" | "image"; file: File; title?: string }
   /**
    * Pages scanned on the phone (Android); stored as an "image" text. `text`: the text checked

@@ -21,7 +21,7 @@ export function useMenus(on: boolean): void {
  * Pages in the new look: no top bar. A phone finds what it held in More, a computer at the
  * sidebar's foot.
  */
-const MOVED: readonly string[] = ["/", "/settings", "/grammar"];
+const MOVED: readonly string[] = ["/", "/settings", "/grammar", "/import"];
 
 /**
  * A page of MOVED, a grammar topic, or Exam and a part of it. A topic's practice is a lesson and

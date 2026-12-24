@@ -101,7 +101,7 @@ export function FilePick({ kind, file, onFile }: FilePickProps) {
     return (
       <div className="file-picks row">
         {inputs}
-        <Button variant="primary" onClick={() => pick.current?.click()}>
+        <Button onClick={() => pick.current?.click()}>
           <UploadCloud size={16} aria-hidden /> Choose {noun}
         </Button>
         {kind === "image" ? (

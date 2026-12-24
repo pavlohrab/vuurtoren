@@ -170,7 +170,7 @@ describe("Careful mode on Add text", () => {
     expect(tick).toHaveAccessibleName(
       "Make the sentences better with AI (about 50% fewer mistakes). The page photos and the text we read go to Mistral.",
     );
-    for (const tab of ["Paste", "Web link", "PDF"]) {
+    for (const tab of ["Paste", "Link", "PDF"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
     }
@@ -1237,10 +1237,42 @@ describe("Scan pages on Android", () => {
 
   const SAVED_SERVER = "Saved on your phone. Finish it here when your server can be reached.";
   const FINISH_NO_SERVER =
-    "You can finish a saved scan once your phone is connected to your server or your computer.";
-  const FINISH_SERVER_AWAY = "You can finish a saved scan when your server can be reached.";
+    "You can finish this scan when your phone is connected to your server or your computer.";
   const SAVED_COMPUTER =
     "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open.";
+
+  it("a phone alone reaches both ways, and Back leads to Add text", async () => {
+    const base = await createMockServices().syncStatus();
+    const importText = vi.fn(async () => "never");
+    const user = phone({
+      syncStatus: async () => ({ ...base, place: null, paired: null, scan: true }),
+      importText,
+    });
+    expect(
+      await screen.findByText(
+        "Your phone needs your computer or a server to read new texts. Stories, news and practice work without one.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Paste" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    const add = screen.getByRole("button", { name: "Add text" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(/Your phone needs your computer or a server/);
+    for (const way of [
+      /Connect your computer With a pairing code, in Your devices\./,
+      /Use your own server With a username and password, in Your devices\./,
+    ]) {
+      await user.click(screen.getByRole("link", { name: way }));
+      expect(
+        await screen.findByRole("heading", { name: "Connect with a pairing code" }),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: /Your devices|Back/ }));
+      expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
+      expect(screen.getByLabelText("Dutch text")).toHaveValue("Ik bel mijn zus op.");
+    }
+    expect(importText).not.toHaveBeenCalled();
+  });
 
   it("without a server: Scan pages works, the scan is saved, Finish waits", async () => {
     fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
@@ -1315,8 +1347,9 @@ describe("Scan pages on Android", () => {
       phone();
       expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
       const saved = screen.getByRole("region", { name: "Saved scans" });
-      expect(within(saved).getByText(FINISH_SERVER_AWAY)).toBeVisible();
-      expect(within(saved).queryByText(FINISH_NO_SERVER)).toBeNull();
+      // One line for both ways of being away (row I7).
+      expect(within(saved).getByText(FINISH_NO_SERVER)).toBeVisible();
+      expect(within(saved).queryByText(/when your server can be reached/)).toBeNull();
     } finally {
       clearDegraded("nlp");
     }
@@ -1542,7 +1575,7 @@ describe("Scan pages on Android", () => {
       expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
       expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
       expect(needsServer()).toBeNull();
-      for (const name of ["Paste", "Web link", "PDF"]) {
+      for (const name of ["Paste", "Link", "PDF"]) {
         await user.click(screen.getByRole("tab", { name }));
         await waitFor(() => expect(needsServer()).not.toBeNull());
         expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
@@ -1678,9 +1711,58 @@ describe("when Add text is off", () => {
     expect(button()).toBeDisabled();
     await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
     expect(button()).toBeEnabled();
-    for (const tab of ["Web link", "PDF", "Photo"]) {
+    for (const tab of ["Link", "PDF", "Photo"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(button()).toBeDisabled();
     }
+  });
+
+  it("each tab says why Add text is off, and the line goes when it is on", async () => {
+    const user = setup("/import");
+    const why = async (line: string | null) => {
+      if (line === null) return expect(button()).not.toHaveAttribute("aria-describedby");
+      expect(screen.getByText(line)).toBeVisible();
+      expect(button()).toHaveAccessibleDescription(line);
+    };
+    await screen.findByLabelText("Dutch text");
+    await why("Paste or type a text first.");
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    expect(screen.queryByText("Paste or type a text first.")).toBeNull();
+    await why(null);
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    expect(button()).toBeDisabled();
+    await user.click(screen.getByRole("tab", { name: "PDF" }));
+    await why("Choose a PDF first.");
+    await user.upload(
+      screen.getByLabelText("Choose a PDF or drop it here"),
+      new File(["%PDF"], "les.pdf", { type: "application/pdf" }),
+    );
+    await why(null);
+    await user.click(screen.getByRole("tab", { name: "Photo" }));
+    await why("Choose a photo or scan pages first.");
+  });
+
+  it("the title typed on one tab is there on the next", async () => {
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = setup("/import", { importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "Les 4");
+    for (const tab of ["Link", "PDF", "Photo", "Paste"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.getByLabelText("Title (optional)")).toHaveValue("Les 4");
+    }
+    // Last on the tab, and it goes with a link too.
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    const address = screen.getByLabelText("Web address");
+    expect(
+      address.compareDocumentPosition(screen.getByLabelText("Title (optional)")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.type(address, "https://example.com/a");
+    await user.click(button());
+    expect(importText).toHaveBeenCalledWith(
+      { kind: "url", url: "https://example.com/a", title: "Les 4" },
+      expect.anything(),
+      expect.anything(),
+    );
   });
 });

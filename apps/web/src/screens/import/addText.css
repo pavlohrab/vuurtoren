@@ -1,0 +1,35 @@
+/* Add text in the new look. The check screen is another task's and keeps its own. */
+.import-page[data-look="0.5"] > form {
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+.import-page[data-look="0.5"] .import-submit {
+  width: 100%;
+  min-height: 48px;
+}
+.import-page[data-look="0.5"] .import-why {
+  margin: calc(-1 * var(--s-2)) 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.import-page[data-look="0.5"] .import-label {
+  margin: 0 0 -10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.import-page[data-look="0.5"] .import-scanline,
+.import-page[data-look="0.5"] .saved-scans p {
+  margin: 0;
+}
+.import-page[data-look="0.5"] .saved-scans-item {
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+}
+.import-page[data-look="0.5"] .saved-scans-list {
+  gap: 0;
+}
+.import-alone {
+  margin: 0 0 var(--s-4);
+}
