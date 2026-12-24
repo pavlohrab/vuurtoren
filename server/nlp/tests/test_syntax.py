@@ -137,7 +137,7 @@ def test_syntaxdot_download_needs_zstd(monkeypatch, tmp_path):
         syntaxdot_get.install(tmp_path / "sd")
 
 
-def test_a_syntaxdot_that_cannot_run_keeps_spacys_parse(monkeypatch, tmp_path):
+def test_a_syntaxdot_that_cannot_run_keeps_spacys_parse(monkeypatch, tmp_path, caplog):
     """The 0.2.14 server image lacked libgomp: SyntaxDot exited 127 and every analysis was a
     500. A SyntaxDot that can't run now leaves spaCy's parse in place."""
     (tmp_path / "bin").mkdir()
@@ -157,3 +157,7 @@ def test_a_syntaxdot_that_cannot_run_keeps_spacys_parse(monkeypatch, tmp_path):
     from vuurtoren_nlp.health import health_report
 
     assert "libgomp" in (health_report()["syntaxdotError"] or "")
+    # A report can carry the log, and what SyntaxDot says can quote the sentence.
+    assert "SyntaxDot failed" in caplog.text
+    assert "127" in caplog.text
+    assert "libgomp" not in caplog.text
