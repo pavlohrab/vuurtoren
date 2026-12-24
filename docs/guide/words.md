@@ -26,8 +26,7 @@ every 10 new words, about 3 come from your level and the others from the words y
 reading. The other saved words wait, and **Words** says how many. If you keep your words in Anki,
 this setting is not there.
 
-If you want them, Vuurtoren gives you about 5000 of the most common Dutch words, most with an
-example sentence. It starts with the most common ones of your level.
+If you want them, Vuurtoren gives you about 5000 of the most common Dutch words, each with an example sentence. It starts with the most common ones of your level.
 
 If you were away for a while, you don't come back to hundreds of cards: a day takes what fits in
 your minutes, and the rest waits for the next days.

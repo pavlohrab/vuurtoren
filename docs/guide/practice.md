@@ -65,6 +65,7 @@ and on an iPhone this doesn't work yet.
 
 ## Make it fit you
 
+- Under **Practice options** on **Practice**, you choose which exercises you want.
 - **Settings → Cards and new words → Lesson size** makes a lesson 5, 10, 15 or 20 words long.
 - **Settings → Cards and new words → Sound and movement** has the sounds and the Dutch that is said
   for you.
