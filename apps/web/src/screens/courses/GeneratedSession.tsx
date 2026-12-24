@@ -20,7 +20,14 @@ import {
   PinnedBar,
   makeInert,
 } from "@app/ui";
-import { buzz, moving, play as playSound, useFeel, useHere, useSoundUnlock } from "../../practice/feel.js";
+import {
+  buzz,
+  moving,
+  play as playSound,
+  useFeel,
+  useHere,
+  useSoundUnlock,
+} from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import { refreshAfterAnswer } from "../../shell/todayBadge.js";
