@@ -123,7 +123,8 @@ export const SCREENS: Screen[] = [
       await nav(page, phone, "Courses");
       await page.getByRole("link", { name: "All units of Nederlands voor beginners" }).click();
       await page.getByRole("button", { name: "Menu of Nederlands voor beginners" }).click();
-      await page.getByRole("menuitem", { name: "Edit outline" }).click();
+      // On a phone the menu is a sheet of buttons.
+      await page.getByRole(phone ? "button" : "menuitem", { name: "Edit outline" }).click();
       await expect(page).toHaveURL(/\/edit$/);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     },

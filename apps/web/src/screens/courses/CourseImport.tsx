@@ -344,7 +344,7 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
                 </div>
               );
             })}
-          <div className="row">
+          <div className="cs-actions">
             <Button onClick={() => setStep("outline")}>Back</Button>
             <Button variant="primary" onClick={() => void finish(chosen, "decks")}>
               Find the exercises

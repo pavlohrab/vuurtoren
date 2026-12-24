@@ -67,6 +67,26 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+.courses .cs-deck-row .k-field {
+  margin-top: var(--s-2);
+}
+.cs-deck-row strong {
+  overflow-wrap: anywhere;
+}
+/* A deck's name breaks, and its × takes a finger. */
+.courses .cs-deck-row .k-chip {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cs-deck-row .k-chip .link-button {
+  min-width: 32px;
+  min-height: 32px;
+}
+.cs-deck-row + .cs-actions {
+  margin-top: var(--s-4);
+}
 .cs-note {
   color: var(--ink-muted);
   font-size: 14px;
@@ -354,7 +374,7 @@
 .cs-review-pages {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--s-2);
   margin-right: 4px;
 }
 
@@ -595,6 +615,20 @@
   outline: none;
 }
 
+.cs-review-pages .k-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The check of an import: what it asks, then the page (OcrReview). */
+.cs-check {
+  display: grid;
+  gap: var(--s-4);
+}
+.cs-check > .page-lede {
+  max-width: 68ch;
+  margin: 0;
+}
+
 /* ---------- Edit outline ---------- */
 .cs-ol {
   container-type: inline-size;
@@ -764,21 +798,24 @@
   .cs-ol-pages {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, 120px);
-    gap: 18px 14px;
+    gap: 4px 14px;
     max-height: calc(100dvh - 120px);
     overflow: hidden auto;
   }
 }
 @container (min-width: 60rem) {
+  .cs-ol-pages {
+    grid-template-columns: repeat(4, 120px);
+  }
+}
+/* On one line only where a title of a real book has room for it. */
+@container (min-width: 76rem) {
   .cs-ol-unit {
     grid-template:
       "n n n m" auto
       "t k r m" auto
       "p p p p" auto / minmax(0, 1fr) 120px auto 44px;
     column-gap: 12px;
-  }
-  .cs-ol-pages {
-    grid-template-columns: repeat(4, 120px);
   }
 }
 /* The kinds are the same width in every row. */
