@@ -480,8 +480,8 @@ export function AppShell() {
                   collapsed={sidebarCollapsed}
                   size={sidebarPanel}
                   onResizing={setResizing}
-                  // Progress has its own link here.
-                  here={path === "/progress" ? null : tabOf(path)}
+                  // Progress has its own link here, and Your route opens from it.
+                  here={path === "/progress" || path === "/route" ? "progress" : tabOf(path)}
                   talk={talk}
                   // Not while Today is open: its lesson card says it.
                   left={path === "/" ? null : left}

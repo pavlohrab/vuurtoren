@@ -15,6 +15,8 @@ export interface WordRungRow {
   pKnown?: number;
   /** Marked known with no answer since: a lesson asks its check first. */
   unchecked?: true;
+  /** Right at Build or above today: another right answer today brings it no further. */
+  builtToday?: true;
 }
 
 /** The last starter rank of each band (content/stories/README.md, `starterBand` in `@app/anki`). */

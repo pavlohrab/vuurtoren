@@ -84,6 +84,18 @@ describe("the lesson of Practice building", () => {
     expect((await toBuild(kit)).length).toBeLessThan(12);
   });
 
+  it("on the same day the link takes other words, since these count on another day only", async () => {
+    const more = STARTER.slice(12, 24).map((w) => w.word);
+    const kit = await person([], { events: more.flatMap(understood) });
+    const next = async () => wordsToBuild(await kit.services.wordRungs(), "A1", 10);
+    const first = await next();
+    for (const ex of graded(await kit.services.startPractice({ keys: first, atRung: 2, size: 10 })))
+      await answer(kit, ex, true);
+    const second = await next();
+    expect(second).toHaveLength(10);
+    expect(second.filter((k) => first.includes(k))).toEqual([]);
+  });
+
   it("a word whose check of I know it waits comes after the others, and stays a check", async () => {
     const marked = WORDS.slice(0, 5);
     const kit = await person(WORDS);

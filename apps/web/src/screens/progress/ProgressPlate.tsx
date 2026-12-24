@@ -60,7 +60,7 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
   }, [kept]);
   const reached = routeReached(state);
   const line = current.words ? goalText(current.words) : null;
-  const at = atOf(current);
+  const at = atOf(route);
   return (
     <section className="pl" data-look="0.5" aria-labelledby={id} {...motionAttr(moves)}>
       <Plate as="div">

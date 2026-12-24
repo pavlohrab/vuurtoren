@@ -1085,6 +1085,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
       deps.starter?.words() ?? [],
     ]);
     const marked = new Map(marks.map((m) => [m.key, m.at]));
+    const today = studyDayStart(clock());
     // A word of the learner model that is known has a known card, or is marked. A merged name reads
     // as the word that stayed, which has its own entry.
     const known = new Set(
@@ -1132,6 +1133,9 @@ export function createLivePractice(deps: LivePracticeDeps) {
           markedAt >= startDay &&
           !of.some((a) => a.at > markedAt)
             ? { unchecked: true as const }
+            : {}),
+          ...(of.some((a) => a.at >= today && a.result >= 0.5 && stageOf(STEP_OF[a.kind]) >= 2)
+            ? { builtToday: true as const }
             : {}),
         };
       });

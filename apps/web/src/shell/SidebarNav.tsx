@@ -33,7 +33,7 @@ export interface SidebarNavProps {
   size: PanelSize;
   onResizing: (on: boolean) => void;
   /** The place of the current page, to mark it. */
-  here: Tab | null;
+  here: Tab | "progress" | null;
   talk: boolean;
   /** Items left today, on Today's link; null for no number. */
   left: number | null;
@@ -130,7 +130,12 @@ export const SidebarNav = memo(function SidebarNav({
           icon={<Dumbbell size={18} />}
           active={here === "practice"}
         />
-        <NavLink to="/progress" label="Progress" icon={<TrendingUp size={18} />} />
+        <NavLink
+          to="/progress"
+          label="Progress"
+          icon={<TrendingUp size={18} />}
+          active={here === "progress"}
+        />
         <div className="nav-divider" role="separator" />
         <NavLink to="/grammar" label="Grammar" icon={<BookText size={18} />} />
         <NavLink to="/exam" label="Exam" icon={<ClipboardCheck size={18} />} />

@@ -72,12 +72,10 @@ export function RouteStrip({
   const xs = stops.map((_, i) => 28 + (i * (width - 56)) / (stops.length - 1));
   const wave = " q4 -2.4 8 0 t8 0".repeat(Math.ceil(width / 16));
   const shore = `M0 ${SHORE}C${width * 0.2} ${SHORE - 4} ${width * 0.35} ${SHORE + 3} ${width * 0.5} ${SHORE}S${width * 0.8} ${SHORE - 3} ${width} ${SHORE + 1}`;
-  const next = Math.max(
-    0,
-    stops.findIndex((s) => s.look === "next"),
-  );
+  const next = stops.findIndex((s) => s.look === "next");
   const from = next > 0 ? xs[next - 1]! : 6;
-  const reach = (from + (xs[next]! - from) * at).toFixed(1);
+  // With no next stop the route is at its end.
+  const reach = (next < 0 ? width - 6 : from + (xs[next]! - from) * at).toFixed(1);
   const track = SHORE + 12;
 
   return (
@@ -102,7 +100,7 @@ export function RouteStrip({
       <path className="co-shore" d={shore} />
       <path className="co-track" d={`M6 ${track}H${width - 6}`} />
       <path className="co-done" d={`M6 ${track}H${reach}`} />
-      <circle className="co-you" cx={reach} cy={track} r="3.6" />
+      {next < 0 ? null : <circle className="co-you" cx={reach} cy={track} r="3.6" />}
       {stops.map((s, i) => (
         <g key={s.stop}>
           <g transform={`translate(${xs[i]! - 11} ${SHORE + 3 - 39.6}) scale(0.55)`}>

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Fragment } from "react";
 import { RouteStrip, Skeleton } from "@app/ui";
-import { goalsOf, stopsOf } from "../../shell/routeGoals.js";
+import { atOf, goalsOf, stopsOf } from "../../shell/routeGoals.js";
 import { useRoute } from "./useRoute.js";
 
 const n = (count: number) => count.toLocaleString("en-US");
@@ -35,12 +35,9 @@ export function Coast() {
   const { data, isError } = useRoute();
   if (!data) return <CoastRoom failed={isError} />;
   const goals = goalsOf(data.current);
-  // The way along the coast is the mean of what each goal has.
-  const part =
-    goals.reduce((sum, g) => sum + (g.need ? Math.min(1, g.have / g.need) : 0), 0) / goals.length;
   return (
     <Link to="/progress" className="co-row">
-      <RouteStrip stops={stopsOf(data)} at={part} />
+      <RouteStrip stops={stopsOf(data)} at={atOf(data)} />
       <span className="co-goals" data-two={goals.length === 2 || undefined}>
         {goals.map((g) => (
           <Fragment key={g.name}>

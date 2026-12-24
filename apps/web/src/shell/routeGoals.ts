@@ -5,12 +5,14 @@ import type { RouteView } from "../services/types.js";
 
 export function stopsOf({ state }: RouteView) {
   const here = STOPS.indexOf(state.place);
+  // From a reached place the way goes on to the first stop after it that is not reached.
+  const next = state.stops.findIndex((s, i) => i >= here && s.reachedAt === null);
   return state.stops.map(({ stop, reachedAt }, i) => ({
     stop,
-    look: (i === here
-      ? "next"
-      : reachedAt !== null
-        ? "lit"
+    look: (reachedAt !== null
+      ? "lit"
+      : i === next
+        ? "next"
         : i < here
           ? "past"
           : "later") as StopLook,
@@ -26,8 +28,12 @@ export function goalsOf({ stop, words, grammar, reading }: StopGoals) {
   ];
 }
 
-/** How far the learner is from the last stop to the next, 0 to 1: the goals together. */
-export function atOf(current: StopGoals): number {
+/**
+ * How far the learner is from the last lit stop to the next, 0 to 1: the goals together. At a
+ * reached place the way to the next one has not begun.
+ */
+export function atOf({ state, current }: RouteView): number {
+  if (state.stops[STOPS.indexOf(state.place)]!.reachedAt !== null) return 0;
   const goals = goalsOf(current);
   return (
     goals.reduce((sum, g) => sum + (g.need ? Math.min(1, g.have / g.need) : 0), 0) / goals.length

@@ -1,6 +1,7 @@
 /** Your route: the four lighthouses on the coast, where the learner is and what each stop asks. */
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { routeTimeText, STOP_NAMES, STOPS } from "@app/core";
+import { useState } from "react";
+import { routeTimeText, STOP_NAMES, STOPS, type StopLevel } from "@app/core";
 import { CoastMap, NoticeLine, PageHead, Skeleton } from "@app/ui";
 import "@app/ui/coast-map.css";
 import { useFeel } from "../../practice/feel.js";
@@ -23,24 +24,10 @@ function day(at: number): string {
   });
 }
 
-/**
- * The map's lighthouses. Lit means reached, so a reached place is lit too, and the way goes on
- * from it to the next one.
- */
-function mapOf(route: RouteView) {
-  const { state } = route;
-  const here = STOPS.indexOf(state.place);
-  const lit = state.stops[here]!.reachedAt !== null;
-  const stops = stopsOf(route).map((s, i) => ({
-    ...s,
-    name: STOP_NAMES[s.stop],
-    look: lit && i === here ? "lit" : lit && i === here + 1 ? "next" : s.look,
-  }));
-  return { stops, at: lit ? 0 : atOf(route.current) };
-}
-
 function Stops({ route }: { route: RouteView }) {
   const { state, times } = route;
+  // While the question is open its link stays, whatever a sync brings.
+  const [asking, setAsking] = useState<StopLevel | null>(null);
   const reached = routeReached(state);
   return (
     <ol className="route-stops" aria-label="Your route">
@@ -63,12 +50,11 @@ function Stops({ route }: { route: RouteView }) {
                     : "You are on your way here.";
         const timed = here && !done ? times : null;
         const level = timed?.level && timed.level[1] > 0 ? timed.level : null;
+        const some =
+          timed && [timed.words, timed.grammar, timed.reading].some((t) => t && t[1] > 0);
         // With words in Anki there is no time for the level to put in words.
-        const note = anki
-          ? timed && [timed.grammar, timed.reading].some((t) => t && t[1] > 0)
-            ? "This is an estimate."
-            : null
-          : level && routeTimeText(stop, level);
+        const note =
+          level && !anki ? routeTimeText(stop, level) : some ? "This is an estimate." : null;
         return (
           <RouteStop
             key={stop}
@@ -76,8 +62,13 @@ function Stops({ route }: { route: RouteView }) {
             line={line}
             here={here && !reached}
             action={
-              done && next && !reached ? (
-                <GoOn from={stop} to={next} icon={<ArrowRight size={14} aria-hidden />} />
+              next && (asking === stop || (here && !reached && (done || route.listUsedUp))) ? (
+                <GoOn
+                  from={stop}
+                  to={next}
+                  icon={<ArrowRight size={14} aria-hidden />}
+                  onAsk={setAsking}
+                />
               ) : null
             }
             goals={status === "left" || timed ? goalsOf(goals) : []}
@@ -97,7 +88,6 @@ export function RoutePage() {
   const movement = useFeel().movement;
   const route = q.data;
   const end = route ? routeReached(route.state) : false;
-  const map = route ? mapOf(route) : null;
   return (
     <div className="page route" data-look="0.5">
       <PageHead
@@ -113,10 +103,15 @@ export function RoutePage() {
           </UpLink>
         }
       />
-      {route && map ? (
+      {route ? (
         <div className="route-cols">
           <div className="route-map" role="img" aria-label="Your route along the coast">
-            <CoastMap stops={map.stops} at={map.at} end={end} movement={movement} />
+            <CoastMap
+              stops={stopsOf(route).map((s) => ({ ...s, name: STOP_NAMES[s.stop] }))}
+              at={atOf(route)}
+              end={end}
+              movement={movement}
+            />
           </div>
           <Stops route={route} />
         </div>

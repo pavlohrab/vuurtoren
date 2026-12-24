@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { STOPS, type StopStatus } from "@app/core";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouteView } from "../../services/types.js";
@@ -142,6 +142,13 @@ describe("the stops", () => {
   });
 });
 
+it("offers the next level with goals open once the word list is used up, as Today does", async () => {
+  open(await view({ listUsedUp: true }));
+  const li = await row(1);
+  expect(within(li).getByText("You are on your way here.")).toBeVisible();
+  expect(within(li).getByRole("button", { name: "Go on to B1" })).toBeVisible();
+});
+
 describe("the times", () => {
   it("are told under the place", async () => {
     open(await view({ times }));
@@ -167,7 +174,7 @@ describe("the times", () => {
     const li = await row(1);
     expect(within(li).getByText("Words for A2")).toBeVisible();
     expect(within(li).getAllByText(/^about/)).toHaveLength(1);
-    expect(within(li).queryByText(/estimate/)).toBeNull();
+    expect(within(li).getByText("This is an estimate.")).toBeVisible();
   });
 
   it("with words in Anki says it is an estimate, and how to move the words", async () => {
@@ -190,6 +197,45 @@ describe("the times", () => {
 });
 
 describe("the page", () => {
+  it.each(["/route", "/progress"])("%s lights Progress in the sidebar, not Today", async (url) => {
+    renderApp(url, demo({ day: "normal" }));
+    const menu = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(menu).getByRole("link", { name: "Progress" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(menu.querySelectorAll("[aria-current=page]")).toHaveLength(1);
+  });
+
+  it("lights every reached stop, also the one after the place", async () => {
+    open(await view({ status: ["reached", "current", "reached"], reachedAt: [NOV, NOV, NOV] }));
+    await rows();
+    const looks = [...document.querySelectorAll(".cm-tower")].map((t) =>
+      t.getAttribute("data-look"),
+    );
+    expect(looks).toEqual(["lit", "lit", "lit", "next"]);
+  });
+
+  it("keeps the dialog when a sync moves on", async () => {
+    const before = await view({ done: true, reachedAt: [NOV, NOV] });
+    const after = await view({
+      place: "B1",
+      status: ["reached", "reached", "current", "later"],
+      reachedAt: [NOV, NOV],
+    });
+    let synced = false;
+    open(before, {
+      route: async () => (synced ? after : before),
+      autoSync: async () => synced,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Go on to B1" }));
+    await screen.findByRole("alertdialog", { name: "Go on to B1?" });
+    synced = true;
+    act(() => void dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getAllByText("You are on your way here.")).toHaveLength(1));
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Go on to B1?");
+  });
+
   it("leads back to Progress and says what the map shows once", async () => {
     open(await view());
     await rows();
@@ -219,6 +265,26 @@ describe("the page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(moveOn).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("stays through Escape while it saves, and a failed save can be tried again", async () => {
+    let done!: () => void;
+    const moveOn = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error("No room left on this phone"))
+      .mockImplementation(() => new Promise<void>((r) => (done = r)));
+    open(await view({ done: true, reachedAt: [NOV, NOV] }), { moveOn });
+    await userEvent.click(await screen.findByRole("button", { name: "Go on to B1" }));
+    const dialog = await screen.findByRole("alertdialog");
+    const yes = within(dialog).getByRole("button", { name: "Go on to B1" });
+    await userEvent.click(yes);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("No room left");
+    await userEvent.click(yes);
+    expect(moveOn).toHaveBeenCalledTimes(2);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+    act(() => done());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 
   it("shows the new level after the move", async () => {
