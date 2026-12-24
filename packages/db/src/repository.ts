@@ -137,7 +137,7 @@ export interface RepositoryProbe {
 }
 
 /** Up to this many events in the log, a start does its replay before the first screen. */
-const SHORT_REPLAY = 1_000;
+const SHORT_REPLAY = 300;
 /** How long an opening writes the saves that an earlier page left, before the rest waits. */
 const WRITE_KEPT_MS = 500;
 
@@ -278,7 +278,8 @@ export interface VuurtorenRepository extends Repository, Pick<Turns, "inTurn"> {
    *
    * With `deferReplay`, an import that needs a replay only notes it: the next import without
    * it (an empty one is enough) replays once for all of them. A sync brings in many files and
-   * replays at most once. A noted replay survives a restart: opening the repository does it.
+   * replays at most once. A noted replay survives a restart: opening the repository does it, or
+   * leaves a long one to the host (`replayDue`).
    */
   importEvents(events: SyncEvent[], opts?: { deferReplay?: boolean }): Promise<ImportResult>;
   /**

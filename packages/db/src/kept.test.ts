@@ -485,7 +485,7 @@ describe("saves kept until they are in the data", () => {
     const { repo } = await page(kept, slow);
     expect(kept.acts.size).toBe(2);
     // A new choice comes after what is still kept.
-    await repo.changeSetting("s", { a: 1 }, (now) => ({ ...now, c: 1 }));
+    await repo.changeSetting<object>("s", { a: 1 }, (now) => ({ ...now, c: 1 }));
     expect(await repo.setting("s")).toEqual({ a: 1, b: 1, c: 1 });
     await repo.writeKept();
     expect(kept.acts.size).toBe(0);
