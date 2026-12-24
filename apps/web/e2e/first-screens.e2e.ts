@@ -150,7 +150,11 @@ test("the day with the keyboard alone", async ({ page }) => {
     await answer(page, new Map(), { keys: true });
     await expect(lessonEnd(page)).toHaveText(`Lesson ${n} of 4 is done`);
     await expect(lessonEnd(page)).toBeFocused();
-    await press(n < 4 ? /^Next lesson/ : "Back to Today");
+    // The end takes no press in its first moments, which could still be the last Continue.
+    await expect(async () => {
+      await press(n < 4 ? /^Next lesson/ : "Back to Today");
+      await expect(lessonEnd(page)).toHaveCount(0, { timeout: 500 });
+    }).toPass({ timeout: 10_000, intervals: [100] });
   }
   await expect(page.locator("#content").getByText("Done for today")).toBeVisible();
   await press("Practice");

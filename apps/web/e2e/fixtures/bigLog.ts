@@ -47,7 +47,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // Not under test-results/, which Playwright empties before each run.
 const CACHE = join(HERE, "../../node_modules/.cache/big-log");
 /** Raise it when `write` makes another database from the same options. */
-const FIXTURE = 5;
+const FIXTURE = 8;
 const STARTER = join(HERE, "../../../../content/starter/nl-5000.json");
 
 const MIN = 60_000;
@@ -240,8 +240,7 @@ async function write(path: string, days: readonly number[], o: BigLogOptions): P
   const keys = [
     ...words.map(starterKey),
     ...Array.from({ length: Math.max(0, KEYS - words.length) }, (_, i) => `woord${i}`),
-    // Half of the answered words have no card, so they have a practice schedule of their own.
-  ].map((key, i) => (i % 2 ? key : `los${i}`));
+  ];
   const answered = keys.slice(0, KEYS);
   const cards = (
     await driver.exec("SELECT id FROM native_cards WHERE position > 0 ORDER BY position")
