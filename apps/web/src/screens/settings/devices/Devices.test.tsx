@@ -385,6 +385,23 @@ describe("Settings → Your devices → Sync", { timeout: 20_000 }, () => {
     expect(await screen.findByText("Your computer, 192.168.1.20:47120")).toBeVisible();
   });
 
+  it.each([
+    ["the server is away", { error: "Cannot reach your server." }],
+    ["sync is locked", { needsKey: true }],
+    ["sync is stopped", { stopped: "refused" as const, error: "Refused." }],
+  ])("Yes, it was this device waits while %s", async (_, over) => {
+    const status: SyncStatus = {
+      ...OFF,
+      place: { kind: "server", label: "Vuurtoren server · a.example" },
+      devices: [
+        { id: "1", name: "Laptop", self: true, at: 0 },
+        { id: "2", name: "Laptop", self: false, at: 0 },
+      ],
+    };
+    setup({ syncStatus: async () => ({ ...status, ...over }) });
+    expect(await screen.findByRole("button", { name: "Yes, it was this device" })).toBeDisabled();
+  });
+
   it("the pairing sends the name the app shows, and setup does not ask it again", async () => {
     let status: SyncStatus = OFF;
     const connectServer = vi.fn(async (link: { server: string }, name: string) => {
