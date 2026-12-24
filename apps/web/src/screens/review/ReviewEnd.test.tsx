@@ -209,7 +209,7 @@ describe("words that are due after the list", () => {
     );
     const { user } = review({ reviewQueue, moreDueCards: async () => [1, 2] });
     const link = await screen.findByRole("link", { name: due });
-    expect(screen.getByText("You then have fewer words in the next days.")).toBeVisible();
+    expect(screen.getByText("This leaves fewer words for the next days.")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Continue with new words" })).toBeNull();
     await user.click(link);
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe("words that are due after the list", () => {
     const actions = [...first.parentElement!.children];
     expect(actions.map((a) => a.textContent)).toEqual([
       due,
-      "You then have fewer words in the next days.",
+      "This leaves fewer words for the next days.",
       "Back to Words",
       "Continue with learning words",
     ]);

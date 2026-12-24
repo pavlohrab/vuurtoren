@@ -34,7 +34,7 @@ export function MoveFromAnki() {
     mutationFn: () => services.moveFromAnki(setProgress),
     onSuccess: async (summary) => {
       // This part of Settings is replaced by the native one: the result goes to a toast.
-      toast("Your reviews now happen in Vuurtoren", summaryText(summary));
+      toast("Your reviews now happen in Vuurtoren", summaryText(summary, true));
       for (const k of AFFECTED) await qc.invalidateQueries({ queryKey: [k] });
     },
   });
@@ -43,7 +43,7 @@ export function MoveFromAnki() {
       <SectionHead id="cards-h" title="Where your cards live" />
       {move.isSuccess ? (
         <p role="status" style={{ margin: 0 }}>
-          {summaryText(move.data)} Your reviews now happen in Vuurtoren.
+          {summaryText(move.data, true)} Your reviews now happen in Vuurtoren.
         </p>
       ) : asking ? (
         <div

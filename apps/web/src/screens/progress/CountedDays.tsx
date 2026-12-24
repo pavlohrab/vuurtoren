@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { SectionHead, Skeleton } from "@app/ui";
 import { monthCalendar } from "../../services/progressData.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
-import { middle, SHAPES } from "../today/WeekMarks.js";
+import { middle, SAID, SHAPES } from "../today/WeekMarks.js";
 import { PostcardSheet } from "./PostcardSheet.js";
 import { useDays } from "./reads.js";
 import "./sections.css";
@@ -12,11 +12,6 @@ import "./sections.css";
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long" });
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 type Mark = DayMark | "today";
-const SAID: Partial<Record<Mark, string>> = {
-  counted: "a day that counts",
-  free: "your free day",
-  today: "today",
-};
 
 /** A day's sun or moon, cut out of the week's drawing. */
 function Sun({ mark }: { mark: Mark }) {

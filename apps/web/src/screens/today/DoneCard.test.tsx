@@ -58,7 +58,7 @@ describe("the card of a finished day", () => {
     expect(more).toHaveClass("k-btn--secondary");
     expect(screen.getByText("Done for today")).toBeVisible();
     expect(screen.getByText("4 lessons, 20 minutes")).toBeVisible();
-    expect(screen.getByText("You then have fewer words in the next days.")).toBeVisible();
+    expect(screen.getByText("This leaves fewer words for the next days.")).toBeVisible();
     expect(screen.queryByRole("link", { name: NEW_10 })).toBeNull();
     expect(screen.queryByText(/Tomorrow:/)).toBeNull();
   });

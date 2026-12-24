@@ -12,7 +12,7 @@ export const SetupCard: (p: { view: TodayView | null }) => ReactNode = () => (
       <Link to="/welcome" className="td-setup">
         <span className="td-title">Finish setting up</span>
         <span className="td-line">
-          A few questions, and your first story is ready at your level.
+          Answer a few questions to get your first story at your level.
         </span>
         <ArrowRight size={16} aria-hidden />
       </Link>

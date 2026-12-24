@@ -786,11 +786,11 @@ export function ImportScreen() {
     ),
   };
 
-  // Why Add text is off: the notice above says it, or the line under the button. A link has no
-  // line, and a text being prepared says so itself.
+  // Why Add text is off: the notice above says it, or the line under the button. A text being
+  // prepared says so itself.
   const missing: Record<Kind, string | null> = {
     paste: "Paste or type a text first.",
-    url: null,
+    url: "Paste a link first.",
     pdf: "Choose a PDF first.",
     image: scansHere ? "Choose a photo or scan pages first." : "Choose a photo first.",
   };

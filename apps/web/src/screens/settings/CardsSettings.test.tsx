@@ -114,7 +114,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     [
       "some were there",
       { alreadyHad: 2 },
-      "Imported 1 card from 3 notes, 12 past reviews. 3 notes were added to your word list. You already had 2 of these cards.",
+      "Imported 1 card. You already had 2 of these cards.",
     ],
     [
       "what is due",

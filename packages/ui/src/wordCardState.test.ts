@@ -102,6 +102,11 @@ const ROWS: Row[] = [
   ["just marked known", { canUndo: "known" }, ["Known, marked just now", ["undo:Undo"]]],
   ["new card", { entry: word(card("new")) }, ["New card", ["*learn:Learn wonen", KNOW]]],
   [
+    "new card that you learn next",
+    { entry: word(card("new", { detail: "New card · next in Core 2k" })) },
+    ["New card. You learn it next.", ["*learn:Learn wonen", KNOW]],
+  ],
+  [
     "new card with the meaning it teaches",
     { entry: word(card("new"), { studyGloss: "to give up, relinquish" }) },
     ["New card", ["*learn:Learn “to give up”", KNOW]],

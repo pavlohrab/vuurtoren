@@ -97,6 +97,9 @@ function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
  * An error whose message we wrote for the learner. It is shown as it is, whatever its length;
  * any other error is judged by its text (`technical`).
  */
+/** Why a lesson can't start when the day's list is missing. */
+export const NO_DAY_LIST = "The day's list could not be made.";
+
 export class OurError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);

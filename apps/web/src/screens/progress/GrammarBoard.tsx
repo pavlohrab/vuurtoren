@@ -66,7 +66,11 @@ export function GrammarBoard() {
       {scores.data ? (
         <Board topics={topics} />
       ) : (
-        <ErrorNotice error={scores.error} onRetry={() => void scores.refetch()} />
+        <ErrorNotice
+          error={scores.error}
+          fallback="Your grammar topics could not be loaded."
+          onRetry={() => void scores.refetch()}
+        />
       )}
     </section>
   );

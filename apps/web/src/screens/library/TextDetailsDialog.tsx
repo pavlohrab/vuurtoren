@@ -81,7 +81,7 @@ function DetailsForm({ text, onClose }: { text: EditableText; onClose: () => voi
         value={title}
         maxLength={300}
         onChange={(e) => setTitle(e.target.value)}
-        {...(text.importedTitle ? { hint: `Imported as "${text.importedTitle}"` } : {})}
+        {...(text.importedTitle ? { hint: `Imported as “${text.importedTitle}”` } : {})}
       />
       <Input
         label="Author (optional)"

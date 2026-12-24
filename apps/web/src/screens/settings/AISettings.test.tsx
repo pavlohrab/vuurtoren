@@ -92,6 +92,9 @@ describe("Settings → AI settings: a passphrase beside a saved key", () => {
     const passphrase = screen.getByLabelText("Key passphrase (optional)");
     expect(passphrase).toBeDisabled();
     expect(passphrase).toHaveAttribute("placeholder", "A key is saved on this device");
+    expect(
+      screen.getByText("To lock the key with a passphrase, type the API key again first."),
+    ).toBeVisible();
     await user.type(screen.getByLabelText("API key"), "sk-new");
     await user.type(passphrase, "lange zin");
     await user.click(screen.getByRole("button", { name: "Save key" }));

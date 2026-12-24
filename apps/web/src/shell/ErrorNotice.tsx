@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Button } from "@app/ui";
-import { describeError } from "../services/errors.js";
+import { NO_DAY_LIST, describeError } from "../services/errors.js";
 import { recordError } from "../feedback/feedback.js";
 import { TellPavlo } from "../feedback/FeedbackSheet.js";
 
@@ -42,7 +42,8 @@ export function ErrorNotice({
     <div className="error-notice" role={role}>
       <p className="error-notice-message">
         {title ? <strong>{title} </strong> : null}
-        {f.message}
+        {/* Under a title, the day's list adds nothing. It stays in the details. */}
+        {title && f.message === NO_DAY_LIST ? null : f.message}
       </p>
       {f.next ? <p className="error-notice-next">{f.next}</p> : null}
       {

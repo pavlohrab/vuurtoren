@@ -521,6 +521,7 @@ describe("Practice session", () => {
     );
     const user = userEvent.setup();
     expect(await screen.findByText("The lesson could not be prepared.")).toBeVisible();
+    expect(screen.queryByText("The day's list could not be made.", { exact: false })).toBeNull();
     fails = false;
     await user.click(screen.getByRole("button", { name: /try again/i }));
     await waitFor(() =>

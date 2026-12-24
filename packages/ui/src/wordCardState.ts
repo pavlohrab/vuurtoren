@@ -176,7 +176,10 @@ export function wordCardState({
     const buried = anki.detail?.includes("buried until tomorrow") ? ", buried until tomorrow" : "";
     return row
       ? of(`${row}, new card${buried}`, row, acts)
-      : of(`New card${buried}`, "New card", acts);
+      : // Learn moved it to the front. A buried card does not come before tomorrow.
+        !buried && anki.detail?.includes("· next in")
+        ? of("New card. You learn it next.", "New card", acts)
+        : of(`New card${buried}`, "New card", acts);
   }
   if (status === "suspended" || anki.detail?.includes("suspended")) return after("Suspended");
   // The line keeps its place until it can say which of the two it is.

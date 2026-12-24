@@ -59,6 +59,9 @@ describe("the plate of Progress", () => {
       wordRungs: async () => rows,
     });
     const link = await screen.findByRole("link", { name: "Practice building A1 words" });
+    expect(
+      screen.getByText("A word counts after you get it right on 2 different days."),
+    ).toBeVisible();
     const url = new URL(link.getAttribute("href")!, "http://x");
     expect(url.pathname).toBe("/practice");
     expect(url.searchParams.get("words")).toBe(wordsToBuild(rows, "A1", 10).join(","));

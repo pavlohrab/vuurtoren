@@ -43,6 +43,18 @@ function oneSentence(entry: InspectorEntry): { before: string; after: string } |
   const { anki, state } = entry;
   if (state === "ignored") return { before: "Ignored words have no reviews.", after: "" };
   if (anki.reviews?.length || entry.studiedMeanings?.length) return null;
+  // Another meaning of the word has the card, and this one has none.
+  if (
+    entry.meaning &&
+    anki.status === "absent" &&
+    state !== "known" &&
+    state !== "learning" &&
+    entry.senseCards?.some((c) => c.key !== entry.key && c.anki.noteIds.length > 0)
+  )
+    return {
+      before: "You have a card for ",
+      after: " with another meaning. This meaning has no reviews yet.",
+    };
   // "Learn it again" is on the foot only for your own cards, a word you marked.
   if (state === "known" && anki.native && (anki.markedKnown || anki.overridden || anki.knownByYou))
     return {

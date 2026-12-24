@@ -134,7 +134,7 @@ import type { TopicMaterial } from "./liveGrammar.js";
 import type { PracticeData } from "@app/nlp-client";
 import { firstNewCard } from "./firstNewCard.js";
 import { fetchTexts } from "./textBatch.js";
-import { AICheckError, ServerUnreachableError } from "./errors.js";
+import { AICheckError, NO_DAY_LIST, ServerUnreachableError } from "./errors.js";
 import type { TodayOptions } from "./todayTypes.js";
 import type {
   CountedOverview,
@@ -841,7 +841,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
   const dueNow = async (lang: string, items: ItemState[], now: number) =>
     (await plannedItems(lang, items, now, await repo.planAt(lang, now))).planned;
 
-  const noList = () => new Error("The day's list could not be made.");
+  const noList = () => new Error(NO_DAY_LIST);
 
   function tomorrowItems(items: ItemState[], planned: ItemState[], now: number) {
     const [, afterTomorrow] = practiceDayLimits(now);

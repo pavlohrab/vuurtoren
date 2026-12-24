@@ -13,6 +13,8 @@ export interface ImportFacts {
   merged: number;
   dueEachDay: number | null;
   backup: string | null;
+  /** A move from Anki: there is no file to name. */
+  noFile?: boolean;
 }
 
 /** About how many cards are due each day, or null when they are few. */
@@ -36,7 +38,7 @@ export function importLines(f: ImportFacts): string[] {
     : "";
   if (f.total > 0 && f.already >= f.total) {
     const all = f.total === 1 ? "the card" : `all ${plural(f.total, "card")}`;
-    lines.push(`You already have ${all} of this file.${got}`);
+    lines.push(`You already have ${all}${f.noFile ? "" : " of this file"}.${got}`);
   } else if (f.already) {
     const some = plural(f.already, "card").replace(/ cards?$/, "");
     lines.push(`You already had ${some} of these cards.${got}`);

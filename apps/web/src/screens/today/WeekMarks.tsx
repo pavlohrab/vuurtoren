@@ -20,6 +20,13 @@ export const SHAPES: Record<DayMark | "today", (cx: number) => string> = {
   today: (cx) => arc(cx, 7.25),
 };
 
+/** A day's mark in words, for a screen reader. A missed day gets only its name. */
+export const SAID: Partial<Record<DayMark | "today", string>> = {
+  counted: "a day that counts",
+  free: "your free day",
+  today: "today",
+};
+
 export function WeekMarks({ view }: { view: TodayView | null | undefined }): ReactNode {
   const services = useServices();
   const names = useId();
@@ -47,7 +54,9 @@ export function WeekMarks({ view }: { view: TodayView | null | undefined }): Rea
       day >= first &&
       shown.has(day) &&
       (view !== undefined || mark !== "missed");
-    return { day, mark: here ? mark : null, name: here ? WEEKDAY.format(day) : "" };
+    const name = here ? WEEKDAY.format(day) : "";
+    const says = here ? SAID[mark] : undefined;
+    return { day, mark: here ? mark : null, name, said: says ? `${name}, ${says}` : name };
   });
   const run = data?.history.display.kind === "run" ? data.history.display.days : null;
 
@@ -71,7 +80,7 @@ export function WeekMarks({ view }: { view: TodayView | null | undefined }): Rea
         ))}
       </span>
       <span id={names} hidden>
-        {days.flatMap((d) => d.name || []).join(", ")}
+        {days.flatMap((d) => d.said || []).join(", ")}
       </span>
     </Link>
   );

@@ -245,7 +245,11 @@ export function AISettings() {
               value={passphrase}
               disabled={passphraseWaits}
               placeholder={passphraseWaits ? "A key is saved on this device" : ""}
-              hint="Encrypts the API key on this device. You type it once per session."
+              hint={
+                passphraseWaits
+                  ? "To lock the key with a passphrase, type the API key again first."
+                  : "Encrypts the API key on this device. You type it once per session."
+              }
               onChange={(e) => setPassphrase(e.target.value)}
             />
           ) : null}
