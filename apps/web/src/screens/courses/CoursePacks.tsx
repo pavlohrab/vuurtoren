@@ -48,6 +48,7 @@ export function ExportPackDialog({
   };
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={onOpenChange}
       title="Export course pack"

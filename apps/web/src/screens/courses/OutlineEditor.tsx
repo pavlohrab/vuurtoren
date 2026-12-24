@@ -125,30 +125,34 @@ export function OutlineEditor({
                       onChange={(e) => update(i, { title: e.target.value })}
                     />
                   </div>
-                  <div className="cs-ol-kind">
-                    <Select
-                      aria-label={`Kind of unit ${i + 1}`}
-                      value={r.kind}
-                      onValueChange={(v) => update(i, { kind: v as OutlineRow["kind"] })}
-                      options={KINDS}
-                    />
+                  <div className="cs-ol-facts">
+                    <div className="cs-ol-kind">
+                      <Select
+                        aria-label={`Kind of unit ${i + 1}`}
+                        value={r.kind}
+                        onValueChange={(v) => update(i, { kind: v as OutlineRow["kind"] })}
+                        options={KINDS}
+                      />
+                    </div>
+                    <span className="cs-ol-range">
+                      <span className="cs-meta">Pages</span>
+                      <PageField
+                        label={`First page of unit ${i + 1}`}
+                        value={r.pages[0]}
+                        onChange={(n) => update(i, { pages: [n, r.pages[1]] })}
+                        problemId={at(0)}
+                      />
+                      <span className="cs-ol-to">
+                        <span className="cs-meta">to</span>
+                        <PageField
+                          label={`Last page of unit ${i + 1}`}
+                          value={r.pages[1]}
+                          onChange={(n) => update(i, { pages: [r.pages[0], n] })}
+                          problemId={at(1)}
+                        />
+                      </span>
+                    </span>
                   </div>
-                  <span className="cs-ol-range">
-                    <span className="cs-meta">Pages</span>
-                    <PageField
-                      label={`First page of unit ${i + 1}`}
-                      value={r.pages[0]}
-                      onChange={(n) => update(i, { pages: [n, r.pages[1]] })}
-                      problemId={at(0)}
-                    />
-                    <span className="cs-meta">to</span>
-                    <PageField
-                      label={`Last page of unit ${i + 1}`}
-                      value={r.pages[1]}
-                      onChange={(n) => update(i, { pages: [r.pages[0], n] })}
-                      problemId={at(1)}
-                    />
-                  </span>
                   <div className="cs-ol-menu">
                     <CourseMenu
                       title={`Unit ${i + 1}: ${r.title}`}
