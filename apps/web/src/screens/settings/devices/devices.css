@@ -143,3 +143,19 @@
   letter-spacing: 0.06em;
   line-height: 1.6;
 }
+/* Set up sync keeps its hairline above the heading. */
+.dev-page #sync-h {
+  flex: 1;
+  padding-top: 20px;
+  border-top: 1px solid var(--hairline);
+}
+.dev-page .dev-connect > .dev-connect #sync-h,
+.dev-own-page #sync-h {
+  padding-top: 0;
+  border-top: 0;
+}
+/* On a phone, a form that opens the page needs no second rule under the head's. */
+.shell[data-frame="phone"] .dev-page > .dev-connect:first-child #sync-h {
+  padding-top: 0;
+  border-top: 0;
+}

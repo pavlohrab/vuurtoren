@@ -18,6 +18,7 @@ import {
 } from "../../../sync/connect.js";
 import { ScanOverlay } from "../ScanOverlay.js";
 import { Segment } from "../Segment.js";
+import "./devices.css";
 import { RecoveryKey, useRecoveryKey } from "./Secrets.js";
 import { SetUp } from "./SetUp.js";
 

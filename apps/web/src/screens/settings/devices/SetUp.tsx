@@ -7,6 +7,7 @@ import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
 import type { SetUpHow, SyncPlace, SyncStatus } from "../../../services/syncTypes.js";
 import { useBackClose } from "../../../shell/backStack.js";
+import "./devices.css";
 import { AccountName, MakeOne, PassphraseField } from "./Secrets.js";
 
 type Kind = SyncPlace["kind"];
