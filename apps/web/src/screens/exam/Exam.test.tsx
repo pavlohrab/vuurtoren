@@ -194,6 +194,24 @@ describe("a part", () => {
     }
   });
 
+  it("offline an AI on this computer writes a new text", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const base = createMockServices({ latencyMs: 0 });
+      const generate = vi.fn(base.generateExamItem);
+      const { user } = setup("/exam/lezen", {
+        generateExamItem: generate,
+        aiStatus: async () => ({ ...(await base.aiStatus()), configured: true, local: true }),
+      });
+      const button = await screen.findByRole("button", { name: "Generate a new practice text" });
+      expect(screen.queryByText(/needs a connection/)).toBeNull();
+      await user.click(button);
+      expect(generate).toHaveBeenCalledWith("lezen");
+    } finally {
+      online.mockRestore();
+    }
+  });
+
   it("says once that the results could not be read, and tries again", async () => {
     const base = createMockServices({ latencyMs: 0 });
     let fail = true;

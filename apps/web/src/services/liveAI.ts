@@ -236,6 +236,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       encrypted: k.encrypted,
       needsKey: preset.needsKey,
       label: preset.label,
+      local: /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(s.baseUrl),
     };
   };
 

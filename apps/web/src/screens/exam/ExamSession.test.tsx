@@ -151,6 +151,7 @@ describe("leaving a mock exam", () => {
   it("while it is closed the time does not run", async () => {
     const { user } = open(EXAM);
     await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
     tick(60_000);
     const left = seconds();
     await user.click(screen.getByRole("button", { name: "Close" }));
@@ -174,6 +175,7 @@ describe("leaving a mock exam", () => {
     act(() => history.push(EXAM));
     await screen.findByRole("timer");
     const radio = option(first.options[0]!);
+    await user.click(radio);
     for (const go of [
       () => user.keyboard("{Escape}"),
       () => act(() => history.push("/grammar")),
@@ -258,6 +260,7 @@ describe("leaving a mock exam", () => {
     expect(await screen.findByRole("timer")).toHaveTextContent("Time spent: 0:0");
     tick(LIMIT * 2);
     expect(screen.queryByText(/Time left/)).toBeNull();
+    await user.click(option(first.options[0]!));
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(await dialog("Leave the mock exam?")).toHaveTextContent(
       "Your answers so far are kept. You can go on later.",
@@ -351,7 +354,73 @@ describe("leaving a mock exam", () => {
   });
 });
 
+describe("a mock exam that was only opened", () => {
+  it("is left without a question and is not offered to continue", async () => {
+    const { user, history } = open(EXAM);
+    await screen.findByRole("timer");
+    tick(30_000);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue the mock exam" })).toBeNull();
+    expect(history.location.search).toBe("");
+  });
+
+  it("is kept once a step was taken, also back at the first text", async () => {
+    const { user } = open(EXAM);
+    await user.click(await screen.findByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
+    await goOn();
+  });
+});
+
+describe("a page with a result", () => {
+  it.each(["exam", "practice"])("a reload leads to the part and starts no new %s", async (mode) => {
+    const path = `/exam/lezen?mode=${mode}&set=1`;
+    const { user, history, services, record } = open(path);
+    await screen.findByRole("timer");
+    await user.click(option(first.options[0]!));
+    await user.click(
+      screen.getAllByRole("button", { name: mode === "exam" ? /^Hand in/ : "Finish" })[0]!,
+    );
+    await screen.findByRole("button", { name: "Try again" });
+    cleanup();
+    render(<App services={services} history={history} />);
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+    expect(screen.queryByRole("timer")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Continue the mock exam" })).toBeNull();
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Try again a reload stays in the new round", async () => {
+    const { user, history, services } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("timer");
+    cleanup();
+    render(<App services={services} history={history} />);
+    expect(await screen.findByRole("timer")).toBeInTheDocument();
+  });
+});
+
 describe("practice", () => {
+  it("Try again stores the time of its own round", async () => {
+    const { user, record } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    tick(60_000);
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findByRole("timer");
+    tick(20_000);
+    await user.click(screen.getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(2));
+    expect(record.mock.calls[1]![0].durationMs).toBeGreaterThanOrEqual(20_000);
+    expect(record.mock.calls[1]![0].durationMs).toBeLessThan(30_000);
+  });
+
   it("does not ask and is not kept", async () => {
     const { user } = open("/exam/lezen?mode=practice&set=1");
     await screen.findByRole("timer");

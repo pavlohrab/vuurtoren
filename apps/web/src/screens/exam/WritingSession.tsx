@@ -41,6 +41,7 @@ export function WritingSession({
   title,
   limitMs,
   onExit,
+  onResult,
 }: {
   mode: "exam" | "practice";
   tasks: WritingTask[];
@@ -48,6 +49,7 @@ export function WritingSession({
   title: string;
   limitMs: number;
   onExit: () => void;
+  onResult: (shown: boolean) => void;
 }) {
   // Answers are kept as a draft on this device (per set and mode) until the result is saved,
   // so Back, another tab or a closed app never loses them.
@@ -120,6 +122,7 @@ export function WritingSession({
         }),
       ),
     );
+    onResult(true);
     setPhase("check");
   }
 

@@ -6,7 +6,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   EXAM_PARTS,
   type ExamPart,
@@ -49,7 +49,7 @@ import { pct, plural } from "../../format.js";
 import "./exam.css";
 import { UpLink } from "../../shell/UpLink.js";
 import { backTransition, previousHref } from "../../shell/viewTransition.js";
-import { readOpenExam } from "../../exam/openExam.js";
+import { clearOpenExam, readOpenExam } from "../../exam/openExam.js";
 
 const MODE_LABEL = { exam: "Mock exam", practice: "Practice" } as const;
 
@@ -161,22 +161,29 @@ function ExamPartScreen({
     const title = `${MODE_LABEL[m]} · ${what}`;
     let body: ReactNode = null;
     const setId = theme ? `theme:${theme}` : `set:${setN}`;
+    // Kept with the page in the browser's history, so a reload finds it.
+    const onResult = (shown: boolean) => {
+      const { href, state } = router.history.location;
+      router.history.replace(href, { ...state, examResult: shown }, { ignoreBlocker: true });
+    };
     if (part === "lezen" || part === "luisteren" || part === "knm") {
       const groups = mcGroups(part, theme ? { theme } : { set: setN });
       if (groups.length)
         return (
-          <McSession
-            key={setId + m}
-            part={part}
-            mode={m}
-            groups={groups}
-            setId={setId}
-            title={title}
-            label={`${info.nl}, ${what}, ${MODE_LABEL[m].toLowerCase()}`}
-            limitMs={limitMs}
-            timed={timed}
-            onExit={exit}
-          />
+          <UnlessSeen key={setId + m} onSeen={exit}>
+            <McSession
+              onResult={onResult}
+              part={part}
+              mode={m}
+              groups={groups}
+              setId={setId}
+              title={title}
+              label={`${info.nl}, ${what}, ${MODE_LABEL[m].toLowerCase()}`}
+              limitMs={limitMs}
+              timed={timed}
+              onExit={exit}
+            />
+          </UnlessSeen>
         );
     } else if (part === "schrijven") {
       const tasks = theme
@@ -185,6 +192,7 @@ function ExamPartScreen({
       body = tasks.length ? (
         <WritingSession
           key={setId + m}
+          onResult={onResult}
           mode={m}
           tasks={tasks}
           setId={theme ? `task:${theme}` : setId}
@@ -198,6 +206,7 @@ function ExamPartScreen({
       body = prompts.length ? (
         <SpeakingSession
           key={setId + m}
+          onResult={onResult}
           mode={m}
           prompts={prompts}
           setId={setId}
@@ -208,7 +217,11 @@ function ExamPartScreen({
     }
     return (
       <div className="page page--narrow exam">
-        {body ?? (
+        {body ? (
+          <UnlessSeen key={setId + m} onSeen={exit}>
+            {body}
+          </UnlessSeen>
+        ) : (
           <EmptyState
             title="This practice set does not exist"
             action={
@@ -225,6 +238,21 @@ function ExamPartScreen({
   return (
     <PartPage info={info} onStart={setTimed} onGenerated={(group) => setGenerated({ group })} />
   );
+}
+
+/** A page whose result was shown, and is loaded again, leads to the part: no new exam starts. */
+function UnlessSeen({ onSeen, children }: { onSeen: () => void; children: ReactNode }) {
+  const router = useRouter();
+  const [seen] = useState(
+    () => (router.history.location.state as { examResult?: boolean }).examResult === true,
+  );
+  const left = useRef(false);
+  useEffect(() => {
+    if (!seen || left.current) return;
+    left.current = true;
+    onSeen();
+  }, [seen, onSeen]);
+  return seen ? null : children;
 }
 
 /** The sentence under a part's name: how long it takes, what it has and the pass mark. */
@@ -272,6 +300,8 @@ function PartPage({
   const device = useThisDevice();
   const [untimed, setUntimed] = useState(false);
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
+  // An AI on this computer writes without a connection.
+  const waits = !online && !ai.data?.local;
   const newText = (part === "lezen" || part === "luisteren") && ai.data?.configured ? part : null;
   const mine = (attempts.data ?? []).filter((a) => a.part === part);
   const sets = examSets(part);
@@ -292,7 +322,7 @@ function PartPage({
         title={<span lang="nl">{info.nl}</span>}
         line={partLine(info)}
       />
-      {newText && !online ? (
+      {newText && waits ? (
         <NoticeLine>
           A new practice text needs a connection to your AI provider. Your sets and results are
           saved on {device}.
@@ -339,9 +369,13 @@ function PartPage({
                     search={{ mode, set: String(n) }}
                     className="k-link k-link--sm"
                     aria-describedby={`exam-set-${n}`}
-                    onClick={start}
+                    onClick={() => {
+                      // Nothing was done in it: this press starts afresh, with the switch as it is.
+                      if (mode === "exam" && !isStarted(part, n)) clearOpenExam(part, `set:${n}`);
+                      start();
+                    }}
                   >
-                    {mode === "exam" && readOpenExam(part, `set:${n}`)
+                    {mode === "exam" && isStarted(part, n)
                       ? "Continue the mock exam"
                       : MODE_LABEL[mode]}
                   </Link>
@@ -414,11 +448,17 @@ function PartPage({
         </section>
       ) : null}
 
-      {newText ? <GenerateItem part={newText} waits={!online} onReady={onGenerated} /> : null}
+      {newText ? <GenerateItem part={newText} waits={waits} onReady={onGenerated} /> : null}
 
       <History attempts={mine} />
     </div>
   );
+}
+
+/** A mock exam of the set in which something was answered, played or stepped. */
+function isStarted(part: string, n: number): boolean {
+  const open = readOpenExam(part, `set:${n}`);
+  return open !== null && open.touched !== false;
 }
 
 /** A set's line: whether it was practiced, and its best mock exam. */

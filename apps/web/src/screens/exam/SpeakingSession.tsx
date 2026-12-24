@@ -32,12 +32,14 @@ export function SpeakingSession({
   setId,
   title,
   onExit,
+  onResult,
 }: {
   mode: "exam" | "practice";
   prompts: SpeakingPrompt[];
   setId: string;
   title: string;
   onExit: () => void;
+  onResult: (shown: boolean) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<Record<string, boolean>>({});
@@ -52,6 +54,10 @@ export function SpeakingSession({
   // Audio lives only in memory: release it when the session ends.
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
+  const showReview = () => {
+    onResult(true);
+    setReview(true);
+  };
   const prompt = prompts[index];
   const finishPrompt = (id: string, blob: Blob | null) => {
     setDone((d) => ({ ...d, [id]: true }));
@@ -63,7 +69,7 @@ export function SpeakingSession({
     // Exam mode moves on by itself, like the exam computer.
     if (mode === "exam") {
       if (index < prompts.length - 1) setIndex((i) => i + 1);
-      else setReview(true);
+      else showReview();
     }
   };
 
@@ -160,7 +166,7 @@ export function SpeakingSession({
               Next <ArrowRight size={16} aria-hidden />
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => setReview(true)}>
+            <Button variant="primary" onClick={showReview}>
               See results
             </Button>
           )}

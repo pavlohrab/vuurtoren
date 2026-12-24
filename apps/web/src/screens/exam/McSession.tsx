@@ -72,6 +72,8 @@ interface McSessionProps {
   /** False: the learner took the mock exam without the timer. An open exam keeps its own choice. */
   timed: boolean;
   onExit: () => void;
+  /** The result is on the screen, or a new round took its place. */
+  onResult?: (shown: boolean) => void;
   /** Over the result, for a page without a way back of its own. */
   above?: ReactNode;
 }
@@ -81,16 +83,15 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 /** A session, from its start or from where a mock exam was left, and again after its result. */
 export function McSession(p: McSessionProps) {
   const [open] = useState(() => (p.mode === "exam" ? readOpenExam(p.part, p.setId) : null));
-  const [round, setRound] = useState({ n: 0, spent: 0 });
+  const [round, setRound] = useState(0);
   return (
     <Round
-      key={round.n}
+      key={round}
       {...p}
       timed={open?.timed ?? p.timed}
-      open={round.n === 0 ? open : null}
-      // Practice counts on over its rounds.
-      startMs={round.n === 0 ? (open?.elapsedMs ?? 0) : p.mode === "practice" ? round.spent : 0}
-      onRestart={(spent) => setRound({ n: round.n + 1, spent })}
+      open={round === 0 ? open : null}
+      startMs={round === 0 ? (open?.elapsedMs ?? 0) : 0}
+      onRestart={() => setRound(round + 1)}
     />
   );
 }
@@ -108,6 +109,7 @@ function Round({
   limitMs,
   timed,
   onExit,
+  onResult,
   above,
   open,
   startMs,
@@ -115,7 +117,7 @@ function Round({
 }: McSessionProps & {
   open: OpenExam | null;
   startMs: number;
-  onRestart: (spentMs: number) => void;
+  onRestart: () => void;
 }) {
   const exam = mode === "exam";
   const screens = useMemo(() => screensOf(groups), [groups]);
@@ -125,6 +127,8 @@ function Round({
     index: open?.index ?? 0,
     answers: open?.answers ?? {},
     plays: open?.plays ?? {},
+    // Something was answered, played or stepped. Until then leaving keeps nothing.
+    touched: open !== null && open.touched !== false,
   });
   // What is saved and handed in: also what was chosen since the last draw.
   const now = useRef(at);
@@ -147,17 +151,20 @@ function Round({
     if (!exam || over.current) return;
     const by = openedBy(part, setId);
     if (isHandedIn(seed) || (mine.current && by !== null && by !== me)) return taken();
-    const { index, answers, plays } = now.current;
+    const { index, answers, plays, touched } = now.current;
     const elapsedMs = clock.elapsed;
     saveOpenExam(
-      { part, setId, timed, seed, index, answers, plays, elapsedMs, savedAt: Date.now() },
+      {
+        ...{ part, setId, timed, seed, index, answers, plays, elapsedMs, savedAt: Date.now() },
+        ...(touched ? {} : { touched }),
+      },
       me,
     );
     // A storage that keeps nothing says nothing about other windows.
     mine.current = openedBy(part, setId) === me;
   };
   const change = (next: Partial<typeof at>) => {
-    now.current = { ...now.current, ...next };
+    now.current = { ...now.current, ...next, touched: true };
     setAt(now.current);
     save();
   };
@@ -179,10 +186,17 @@ function Round({
   }, [exam, part, setId, me]);
 
   // Leaving a mock exam asks: Close, Esc, Android's Back and the browser's.
-  const guarded = exam && !finished;
+  const guarded = exam && !finished && at.touched;
   const [asking, setAsking] = useState(false);
   const leave = useBlocker({
-    shouldBlockFn: () => guarded && !over.current,
+    shouldBlockFn: () => {
+      if (!exam || finished || over.current) return false;
+      if (now.current.touched) return true;
+      // Nothing was done: it goes without a question, and nothing is left to continue.
+      over.current = true;
+      clearOpenExam(part, setId);
+      return false;
+    },
     enableBeforeUnload: false,
     withResolver: true,
   });
@@ -210,6 +224,7 @@ function Round({
     } else recordAttempt.mutate(attempt);
     over.current = true;
     leave.reset?.();
+    onResult?.(true);
     setFinished(true);
   }
 
@@ -247,7 +262,10 @@ function Round({
           answers={at.answers}
           seed={seed}
           title={title}
-          onRestart={() => onRestart(clock.elapsed)}
+          onRestart={() => {
+            onResult?.(false);
+            onRestart();
+          }}
           onExit={onExit}
         />
       </div>

@@ -23,6 +23,8 @@ export interface OpenExam {
   plays: Record<string, number>;
   elapsedMs: number;
   savedAt: number;
+  /** False: nothing was answered, played or stepped, so it is not offered to continue. */
+  touched?: boolean;
 }
 
 /** `print`: the texts and questions it was made with. `by`: the window that has it open. */
@@ -77,7 +79,8 @@ export function readOpenExam(part: string, setId: string): OpenExam | null {
     typeof savedAt !== "number"
   )
     return null;
-  return { part: part as McPart, setId, timed, seed, index, answers, plays, elapsedMs, savedAt };
+  const read = { part: part as McPart, setId, timed, seed, index, answers, plays, elapsedMs };
+  return { ...read, savedAt, ...(e.touched === false ? { touched: false } : {}) };
 }
 
 /** Keeps `e` for the window `by`. A full or blocked storage drops it, and the exam goes on. */
