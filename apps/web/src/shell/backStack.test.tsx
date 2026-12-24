@@ -217,6 +217,28 @@ describe("the More sheet", () => {
     await waitFor(() => expect(history.location.href).toBe("/library"));
   });
 
+  it("Android's Back on a tablet: past the pages of Settings opened in between, to Library", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: ["/library"] });
+    render(<App services={services} history={history} />);
+    await screen.findAllByRole("link");
+    const router = {
+      history,
+      navigate: async (o: { to: string }) => history.replace(o.to),
+    } as unknown as Parameters<typeof routerBackNav>[0];
+    const press = () => {
+      const { pathname, search } = new URL(history.location.href, "http://app");
+      const at = { pathname, search: Object.fromEntries(new URLSearchParams(search)) };
+      act(() => void systemBack(at, routerBackNav(router, vi.fn())));
+    };
+    for (const to of ["/settings", "/settings?section=reading", "/settings?section=data"])
+      act(() => history.push(to));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/settings"));
+    press();
+    await waitFor(() => expect(history.location.href).toBe("/library"));
+  });
+
   it("knows the level above each page", () => {
     expect(levelUp("/grammar/word-order")).toEqual({ to: "/grammar" });
     expect(levelUp("/grammar/word-order/practice")).toEqual({ to: "/grammar/word-order" });

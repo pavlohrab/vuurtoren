@@ -38,7 +38,10 @@ export function Fold({
   const [visit, setVisit] = useState(0);
   useEffect(() => {
     if (!named) return;
-    return router.subscribe("onBeforeLoad", () => setVisit((n) => n + 1));
+    return router.subscribe("onBeforeLoad", (e) => {
+      // Only that link: one that leaves the page must not scroll it first.
+      if (!e.hrefChanged) setVisit((n) => n + 1);
+    });
   }, [named, router]);
   useLayoutEffect(() => {
     const fold = ref.current;
@@ -58,6 +61,10 @@ export function Fold({
     const timer = setTimeout(stop, SETTLES_MS);
     for (const e of TOUCHED) window.addEventListener(e, stop, { passive: true });
     return stop;
+  }, [named, visit]);
+  // After the page's title, which takes the focus when the page opens.
+  useEffect(() => {
+    if (named) ref.current?.querySelector("summary")?.focus({ preventScroll: true });
   }, [named, visit]);
   return (
     <details ref={ref} className="k-disclosure settings-fold">

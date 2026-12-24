@@ -86,6 +86,17 @@ export function previousHref(history: { location: Entry }): string | undefined {
   return i ? trail[i - 1] : undefined;
 }
 
+/** How many entries back the last page outside `path` is, or undefined when there is none. */
+export function stepsToLeave(history: { location: Entry }, path: string): number | undefined {
+  const i = history.location.state.__TSR_index ?? 0;
+  for (let n = 1; n <= i; n++) {
+    const href = trail[i - n];
+    if (href === undefined) return undefined;
+    if (href.split(/[?#]/)[0] !== path) return n;
+  }
+  return undefined;
+}
+
 type Types = (info: Parameters<typeof viewTransitionTypes>[0]) => string[] | false;
 
 /** The router's default: typed transitions where the browser has them, none elsewhere. */
