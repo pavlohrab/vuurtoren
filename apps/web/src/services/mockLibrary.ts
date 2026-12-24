@@ -140,9 +140,15 @@ export function createMockLibrary(
   if (deps.demo) {
     for (const [cid, draw] of Object.entries(DEMO_COVERS)) covers.set(cid, draw());
     patchText("t-weer", { coverId: "demo-pdf", note: "KNMI weekbericht" });
-    const made = DEMO_TEXTS.map((d) => {
+    const now = Date.now();
+    const made = DEMO_TEXTS.map((d, i) => {
       const tid = deps.addText(d.title, d.content, d.kind, d.ref);
-      patchText(tid, { ...d.meta, ...(d.cover ? { coverId: d.cover } : {}) });
+      patchText(tid, {
+        ...d.meta,
+        ...(d.cover ? { coverId: d.cover } : {}),
+        // Each its own time: two of the same millisecond would stand the other way around.
+        createdAt: now - DEMO_TEXTS.length + i,
+      });
       if (d.segment) {
         deps.lastSegments.set(tid, d.segment);
         deps.legacySegments.set(tid, d.segment);
