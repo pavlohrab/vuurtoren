@@ -264,8 +264,7 @@ export function ImportPackage({ moves = false, row = false }: { moves?: boolean;
         Import a deck file
       </h3>
       <p className="k-hint" style={{ margin: 0 }}>
-        An Anki deck (.apkg) or collection (.colpkg), with past reviews. Cards you already have stay
-        as they are.
+        An Anki deck (.apkg) or collection (.colpkg), with past reviews.
       </p>
       {before}
       {body}
