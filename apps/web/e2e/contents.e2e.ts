@@ -411,6 +411,33 @@ test.describe("computer 1440px: You are here", () => {
   }
 });
 
+test.describe("computer 1440px: You are here in Book", () => {
+  test.use(COMPUTER);
+  test("stays at the heading jumped to when the pages are cut again, until a turn", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "turn", turn: "none" }, withHeadings(40));
+    await openContents(page);
+    const here = page.locator(".contents-row[aria-current]");
+    // Several headings, so some are in the middle of a page before and after the cut.
+    for (const n of [7, 12, 16, 21]) {
+      const name = new RegExp(`^Hoofdstuk ${n}(?!\\d)`);
+      await page.locator(".contents-row", { hasText: name }).click();
+      await expect(here).toHaveText(name);
+      const pages = await page.locator(".book-left").textContent();
+      await page.keyboard.press("Control+Equal");
+      await expect(page.locator(".book-left")).not.toHaveText(pages!);
+      await page.waitForTimeout(300);
+      await expect(here).toHaveText(name);
+      await page.keyboard.press("Control+Minus");
+      await page.waitForTimeout(300);
+      await expect(here).toHaveText(name);
+    }
+    await page.keyboard.press("ArrowRight");
+    await expect(here).not.toHaveText(/^Hoofdstuk 21/);
+  });
+});
+
 test.describe("Contents and the word card", () => {
   for (const [width, both] of [
     [880, false],
