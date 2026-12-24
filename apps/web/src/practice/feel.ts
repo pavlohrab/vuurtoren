@@ -4,7 +4,7 @@
  * all on except the buzz. Movement also stops when the system asks for less motion.
  */
 import { prefersLessMotion } from "@app/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface PracticeFeel {
   /** Say Dutch words and sentences by themselves. */
@@ -128,6 +128,18 @@ function wakeSounds(): void {
 }
 
 const WAKE_ON = ["pointerdown", "keydown", "touchend"] as const;
+
+/** True while the page is there: an answer saved after it was left makes no sound. */
+export function useHere(): { readonly current: boolean } {
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return here;
+}
 
 /**
  * While mounted, a tap or a key anywhere wakes the sounds when they are asleep (the first one
