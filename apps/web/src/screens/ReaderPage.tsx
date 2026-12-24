@@ -265,7 +265,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
     },
     onPass,
   });
-  const { revealed, credits, finishing, complete, setComplete, resetPage } = session;
+  const { revealed, credits, finishing, complete, leaveEnd, resetPage } = session;
   const today = useCountedAtOpen();
   const colors = useWordColors(plan, setFrozen, session.replan);
   const resetSegmentState = useCallback(() => {
@@ -603,7 +603,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
         pageTaps={session.pageTaps}
         {...today}
         onReadAgain={() => {
-          setComplete(false);
+          leaveEnd(false);
           setAgain(true);
           // From the first word: not where this visit opened, nor where it ended.
           setAt(null);
