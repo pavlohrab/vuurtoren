@@ -87,20 +87,20 @@ const hero = `<section class="v-dt v-top"><div class="v-dt-b" aria-hidden="true"
 const src = (ic, t, p) => `<li>${icon(ic, 26)}<div><b>${t}</b><p>${p}</p></div></li>`;
 const add = band(
   "add",
-  `<div class="v-split v-add-h"><h2 id="add-h">Read what you want to read.</h2><p class="v-lead">A web page, a PDF, a photo of a page, or your textbook, unit by unit.</p></div>
+  `${head("Read what you want to read.", "add-h", `<p class="v-lead">A web page, a PDF, a photo of a page, or your textbook, unit by unit.</p>`)}
 <div class="v-add"><ul class="v-rows v-srcs">${src("globe", "A web page", "Give the address. Vuurtoren takes only the article.")}${src("clipboard", "Any Dutch text", "Paste or type it, such as an email or a letter.")}${src("file-text", "A PDF", "Choose the file on your computer.")}${src("camera", "A photo of a page", "Vuurtoren shows the words it couldn't read well, and you check them.")}${src("graduation-cap", `Your textbook<span class="v-tag">BETA</span>`, "Add a PDF, an EPUB or photos of the pages, and read it unit by unit.")}</ul>
 <figure>${pane(check(), "Check the text: a photo of a page, and the word verkoper that was unclear in it", { at: "library", w: 800, hh: 612, cls: "v-pane--l v-pane--scan" })}${crop(check(), "Check the text: a photo of a page, and the word verkoper that was unclear in it", "v-crop--scan")}<figcaption>You check a photo of a page before you add it.</figcaption></figure></div>`,
 );
 
 const has = (t, p) => `<li><b>${t}</b><p>${p}</p></li>`;
-const offline = `<section class="v-sec" id="offline-d" aria-labelledby="offd-h"><div class="v-in v-split v-offd"><div><h2 id="offd-h">Read offline.</h2><p class="v-lead">Once the language data is installed, you can read and look up words offline.</p></div><ul class="v-rows v-has">${has("Reading", "highlights the words and the grammar in any text")}${has("Dictionary", "shows what a word means in its sentence")}${has("Recordings", "of the common Dutch words, their example sentences and the stories")}</ul></div></section>`;
+const offline = `<section class="v-sec" id="offline-d" aria-labelledby="offd-h"><div class="v-in">${head("Read offline.", "offd-h", `<p class="v-lead">Once the language data is installed, you can read and look up words offline.</p>`)}<ul class="v-cols v-has">${has("Reading", "highlights the words and the grammar in any text")}${has("Dictionary", "shows what a word means in its sentence")}${has("Recordings", "of the common Dutch words, their example sentences and the stories")}</ul></div></section>`;
 
 const anki = `<section class="v-sec" id="anki" aria-labelledby="anki-h"><div class="v-in">${head("Move your decks, or keep Anki.", "anki-h", `<p class="v-lead">Import your .apkg decks, or keep reviewing in Anki through AnkiConnect. AnkiConnect works only on the computer for now.</p>`)}
-<div class="v-anki"><figure>${crop(T.first.choice(), "The question at the first start: move your Anki cards into Vuurtoren, or keep using Anki", "v-crop--anki")}</figure><div><h3 class="v-big">If you move them</h3><p>Your cards come with their review history and become Vuurtoren words. You can export them again.</p><h3 class="v-big">If you keep Anki</h3><p>You review in Anki, and Vuurtoren has no daily lessons. Reading, looking up words, Grammar, Talk and the exam all work.</p></div></div></div></section>`;
+<div class="v-anki v-cols"><figure>${crop(T.first.choice(), "The question at the first start: move your Anki cards into Vuurtoren, or keep using Anki", "v-crop--anki")}</figure><div><h3 class="v-big">If you move them</h3><p>Your cards come with their review history and become Vuurtoren words. You can export them again.</p><h3 class="v-big">If you keep Anki</h3><p>You review in Anki, and Vuurtoren has no daily lessons. Reading, looking up words, Grammar, Talk and the exam all work.</p></div></div></div></section>`;
 
 const practice = band(
   "practice-d",
-  `<div class="v-split"><h2 id="practice-d-h">Practice what you've seen.</h2><div><p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p>${link("How it works", "#h-practice")}</div></div>
+  `${head("Practice what you've seen.", "practice-d-h", `<p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p>${link("How it works", "#h-practice")}`)}
 ${path}`,
 );
 
@@ -111,7 +111,7 @@ const pairing = cloth(
 <div class="v-send-l"><p class="v-send-h" lang="nl">${LETTER.title}</p>${LETTER.lines.map((l) => `<p lang="nl">${l}</p>`).join("")}</div>
 <h3>Vuurtoren on your phone.</h3><p>Pair your Android phone to send it texts you've added on your computer.</p><div class="v-act v-send-a">${link("Phone", "#phone")}${link("See what works on a phone", "#compare-h")}</div></div>
 <div class="v-send-p">${phone(letter(), "The same letter on a phone, with the card of the word afspraak open")}</div></div>
-<div class="v-data v-data--2"><div><h3>Read on another device.</h3><p>Between computers, you can also sync through WebDAV, your own server or a folder shared through Syncthing. Vuurtoren Sync: planned.</p></div><div><h3>Keep a copy of your words.</h3><p>Vuurtoren keeps your texts and cards on your device. You can export your cards and open them in Anki.</p></div></div>`,
+<div class="v-data v-data--2 v-cols"><div><h3>Read on another device.</h3><p>Between computers, you can also sync through WebDAV, your own server or a folder shared through Syncthing. Vuurtoren Sync: planned.</p></div><div><h3>Keep a copy of your words.</h3><p>Vuurtoren keeps your texts and cards on your device. You can export your cards and open them in Anki.</p></div></div>`,
 ).replace('class="v-sec"', 'class="v-sec v-sec--flush"');
 
 const sys = (os, t, p, b) =>

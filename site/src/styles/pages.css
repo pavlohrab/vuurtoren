@@ -2,7 +2,7 @@
 
 /* ---------- Shared ---------- */
 /* A title and its text: 20 px between them, wherever the text stands under the title. */
-:is(.v-les, .v-offd, .v-iph, .v-send, .v-let) h2 + .v-lead {
+:is(.v-les, .v-iph, .v-send, .v-let) h2 + .v-lead {
   margin-top: 20px;
 }
 @media (max-width: 860px) {
@@ -1111,9 +1111,6 @@
   .v-caps li:first-child {
     padding-top: 24px;
   }
-  .v-caps li:last-child {
-    padding-bottom: 0;
-  }
 }
 @media (max-width: 800px) {
   .v-dt-l .v-lap--xl {
@@ -1164,19 +1161,20 @@
     font-size: 15px;
   }
 }
-.v-add-h {
-  align-items: end;
-}
 .v-add {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   gap: 40px 64px;
-  margin-top: 48px;
   align-items: start;
 }
 .v-srcs li {
   display: flex;
   gap: 18px;
+}
+/* The line of the title stands just above. */
+.v-srcs li:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 .v-srcs svg {
   flex: none;
@@ -1326,23 +1324,12 @@
     display: block;
   }
 }
-.v-offd {
-  align-items: center;
-}
-.v-has li {
-  display: grid;
-  grid-template-columns: 172px minmax(0, 1fr);
-  gap: 4px 24px;
-  align-items: baseline;
-}
 .v-has b {
   font: 800 26px/1.1 var(--font-title);
   letter-spacing: -0.02em;
 }
-@media (max-width: 480px) {
-  .v-has li {
-    grid-template-columns: 1fr;
-  }
+.v-has p {
+  margin-top: 6px;
 }
 /* The question at the first start, without the steps around it. */
 .v-crop--anki :is(.ob-brand, .ob-top, .ld-acts) {
@@ -1359,23 +1346,16 @@
   .v-anki > figure {
     display: none;
   }
-}
-.v-anki {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 36px 64px;
-  align-items: center;
+  .v-anki > div {
+    padding: 0;
+    border: 0;
+  }
 }
 .v-anki h3 + p {
   margin-top: 10px;
 }
 .v-anki p + h3 {
   margin-top: 36px !important;
-}
-@media (max-width: 860px) {
-  .v-anki {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 /* The letter as you add it, and on the phone. */
 .v-sec--flush {
@@ -1478,6 +1458,15 @@
   }
   .v-send-t > h3 + p {
     margin-top: 8px !important;
+  }
+}
+.v-data--2 {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+}
+@media (max-width: 860px) {
+  .v-data--2 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .v-data--2 p {
@@ -2864,22 +2853,22 @@ html:has(#how:not([hidden])) {
   --in: 28px;
   --g: 36px;
   position: relative;
-  margin-top: 48px;
+}
+.v-path .v-crop {
+  box-shadow: none;
 }
 .v-path::before {
   content: "";
   position: absolute;
   left: var(--x);
-  top: calc(54px + 1.35 * var(--fs));
+  top: calc(31px + 1.35 * var(--fs));
   height: 32px;
   border-left: 1.5px solid var(--accent);
 }
 .v-met-t {
   font: 600 16px/1.4 var(--font-reading);
   color: var(--ink-muted);
-  padding-bottom: 10px;
-  margin-bottom: 18px !important;
-  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 6px !important;
 }
 .v-met-s {
   font: 400 var(--fs)/1.35 var(--font-reading);
@@ -3104,7 +3093,6 @@ html:has(#how:not([hidden])) {
   .v-path {
     --fs: clamp(22px, 7vw, 30px);
     --in: 20px;
-    margin-top: 32px;
   }
   .v .v-crop--pc .ls-body {
     padding: 22px 20px 0 !important;
