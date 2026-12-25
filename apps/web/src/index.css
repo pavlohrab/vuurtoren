@@ -1163,7 +1163,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   font-family: var(--font-reading);
   font-size: 14px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--accent-soft);
   color: var(--accent);
 }
