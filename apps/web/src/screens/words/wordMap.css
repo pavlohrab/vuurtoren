@@ -217,6 +217,13 @@
   scroll-margin-bottom: 50dvh;
 }
 
+/* A low window, also by the zoom of the browser: the picture keeps the larger part of it. */
+@media (max-height: 600px) {
+  .wmap-card[data-below] {
+    max-height: 38dvh;
+  }
+}
+
 @media (forced-colors: active) {
   .wmap {
     --wmap-0: Highlight;
