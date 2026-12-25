@@ -122,6 +122,16 @@ describe("the one field", () => {
     expect(importText).toHaveBeenCalledOnce();
   });
 
+  it("a second press of Enter adds nothing while the first text is added", async () => {
+    const { user, importText } = setup();
+    await user.type(await field(), "https://nos.nl/a{Enter}{Enter}{Enter}");
+    expect(importText).toHaveBeenCalledOnce();
+    await user.clear(await field());
+    await user.type(await field(), "Een tweede tekst.{Control>}{Enter}{/Control}");
+    expect(importText).toHaveBeenCalledOnce();
+    expect(await field()).toHaveValue("Een tweede tekst.");
+  });
+
   it("clears with a way back", async () => {
     const { user } = setup();
     await user.type(await field(), "De brug is open.");

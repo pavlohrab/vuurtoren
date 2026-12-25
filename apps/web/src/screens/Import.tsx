@@ -439,7 +439,8 @@ export function ImportScreen() {
   /** `given`: a scan, kept on the phone when no server answers. Else the form, once it is ready. */
   const submit = async (given?: ImportInput) => {
     const payload = given ?? (ready ? input() : null);
-    if (!payload) return;
+    // Enter in the field comes here too, also while the button is off.
+    if (!payload || (!given && busy)) return;
     // The form has the address as it is sent, so it goes from the form once it is added.
     if (!given && payload.kind === "url" && part.part === "field" && desk)
       set(part.slot, payload.url);
