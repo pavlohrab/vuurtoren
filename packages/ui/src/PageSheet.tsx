@@ -32,7 +32,8 @@ export function PageSheet({
   aside,
   waiting = false,
   children,
-  focusOnOpen = true,
+  titleAs = "h1",
+  focusOnOpen = titleAs === "h1",
   ...head
 }: PageSheetProps) {
   const computer = useContext(ComputerFrameContext);
@@ -41,7 +42,7 @@ export function PageSheet({
   const [redrawn, setRedrawn] = useState(false);
   if (computer !== openedOn && !redrawn) setRedrawn(true);
   const busy = Boolean(waiting);
-  const title = <PageHead {...head} focusOnOpen={focusOnOpen && !redrawn} />;
+  const title = <PageHead {...head} titleAs={titleAs} focusOnOpen={focusOnOpen && !redrawn} />;
   // The body has the same place in both, so it keeps what was typed in it.
   return (
     <>

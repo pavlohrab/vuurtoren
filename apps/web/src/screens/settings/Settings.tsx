@@ -1,12 +1,21 @@
 /**
- * Settings: a list of five pages with This app under it, and the pages, each saving itself a moment
- * after a change. A phone shows the list or a page; a computer the list with the page beside it.
+ * Settings: a list of pages, and the pages, each saving itself a moment after a change. A phone
+ * shows the list, with This app under it, or a page. A computer has the list with the page beside
+ * it, and This app is the last of its pages.
  * Which page has which setting, and what older links open, is in places.ts.
  */
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, BookOpen, Database, Languages, RefreshCw, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  Database,
+  Languages,
+  RefreshCw,
+  Settings,
+  Sparkles,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { PageHead, RowLink } from "@app/ui";
+import { PageHead, PageSheet, RowLink } from "@app/ui";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { AIPage } from "./AIPage.js";
@@ -61,6 +70,8 @@ const PAGES: {
     icon: <Database size={18} />,
     page: <DataPage />,
   },
+  // A phone has it under the list.
+  { id: "app", icon: <Settings size={18} />, page: <ThisApp page /> },
 ];
 
 /** The frame of a page: its head, on a phone with Settings as the way back, and its parts. */
@@ -100,17 +111,18 @@ function SettingsHead({ title, line }: { title: string; line?: string | undefine
 
 function SettingsList({ current }: { current: SettingsSection | null }) {
   const words = useWordsPlace();
+  const computer = useIsComputer(false);
   return (
     <nav className="settings-nav" aria-label="Settings sections">
       <ul className="k-list">
-        {PAGES.map((p) => (
+        {PAGES.filter((p) => computer || p.id !== "app").map((p) => (
           <li key={p.id}>
             <RowLink
               icon={p.icon}
               label={PAGE_NAMES[p.id]}
               // A line's room is kept until it is known which one it is.
-              line={p.line ?? (words ? CARDS_LINE[words] : "\u00a0")}
-              go="angle"
+              line={computer ? undefined : (p.line ?? (words ? CARDS_LINE[words] : "\u00a0"))}
+              {...(computer ? { end: null } : { go: "angle" })}
               link={
                 <Link
                   to="/settings"
@@ -140,7 +152,8 @@ export function SettingsScreen() {
   const address = search.section ? settingsAddress(search.section) : null;
   const fold = isFold(search.fold) ? search.fold : (address?.fold ?? null);
   // A computer always shows a page beside the list.
-  const section = address?.section ?? (computer ? "words" : null);
+  const named = address?.section === "app" && !computer ? null : address?.section;
+  const section = named ?? (computer ? "words" : null);
   const chosen = PAGES.find((p) => p.id === section);
   const page = chosen ? (
     <OpenFold value={fold}>
@@ -172,15 +185,13 @@ export function SettingsScreen() {
     );
   return (
     <div className="page settings-page" data-look="0.5">
-      <div className="settings-layout">
-        <div className="settings-side">
-          <p className="settings-side-title">Settings</p>
+      {/* The page's own title is the h1. */}
+      <PageSheet title="Settings" titleAs="p">
+        <div className="settings-layout">
           <SettingsList current={section} />
+          {page}
         </div>
-        {page}
-        {/* Under the list on screen, and after the page's h1 for a screen reader. */}
-        <ThisApp />
-      </div>
+      </PageSheet>
     </div>
   );
 }

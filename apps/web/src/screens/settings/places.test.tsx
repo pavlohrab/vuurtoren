@@ -47,7 +47,7 @@ const HERE: readonly string[] = [
 async function openPlace(key: string, { section, fold }: SettingPlace) {
   const base = createMockServices({ latencyMs: 0 });
   const status = await base.aiStatus();
-  const query = section === "app" ? "" : `?section=${section}${fold ? `&fold=${fold}` : ""}`;
+  const query = `?section=${section}${fold ? `&fold=${fold}` : ""}`;
   renderSettings(query, {
     native: HERE.includes(key),
     data: onComputer,
@@ -66,6 +66,7 @@ describe("an address in Settings", () => {
     ["account", "Data"],
     ["data", "Data"],
     ["advanced", "Your devices"],
+    ["app", "This app"],
   ])("every old address opens the page that has the setting now: %s", async (section, name) => {
     renderSettings(`?section=${section}`);
     expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
@@ -210,21 +211,21 @@ describe("This app", () => {
   const thisApp = () => screen.findByRole("region", { name: "This app" });
 
   it("Privacy opens the privacy page and has no line under it", async () => {
-    renderSettings("");
+    renderSettings("?section=app");
     const row = await screen.findByRole("link", { name: "Privacy" });
     expect(row).toHaveAttribute("href", "https://vuurtoren.app/privacy");
     expect(row).toHaveTextContent(/^Privacy$/);
   });
 
   it("Support Vuurtoren opens the website", async () => {
-    renderSettings("");
+    renderSettings("?section=app");
     const row = within(await thisApp()).getByRole("link", { name: "Support Vuurtoren" });
     expect(row).toHaveAttribute("href", "https://vuurtoren.app/#why");
     expect(row).toHaveAttribute("target", "_blank");
   });
 
   it("the theme is chosen here, with the arrow keys too", async () => {
-    const { user } = renderSettings("");
+    const { user } = renderSettings("?section=app");
     const group = within(await thisApp()).getByRole("radiogroup", { name: "Theme" });
     expect(within(group).getAllByRole("radio")).toHaveLength(3);
     expect(within(group).getByRole("radio", { name: "Device" })).toBeChecked();
@@ -237,13 +238,13 @@ describe("This app", () => {
 
   it("no feedback row without a key", async () => {
     vi.stubEnv("VITE_FEEDBACK_KEY", "");
-    renderSettings("");
+    renderSettings("?section=app");
     await screen.findByText("Privacy");
     expect(screen.queryByText("Send feedback")).toBeNull();
   });
 
   it("names the version last", async () => {
-    renderSettings("");
+    renderSettings("?section=app");
     expect((await thisApp()).lastElementChild).toHaveTextContent(/^Vuurtoren \d+\.\d+\.\d+$/);
   });
 });
@@ -279,7 +280,58 @@ describe("the list and the page", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
+  it("a computer has This app in the list, as a page of its own", async () => {
+    layout("computer");
+    const { history, user } = renderSettings("");
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(screen.queryByRole("region", { name: "This app" })).toBeNull();
+    await user.click(within(nav).getByRole("link", { name: "This app" }));
+    const title = await screen.findByRole("heading", { level: 1, name: "This app" });
+    expect(title).toHaveFocus();
+    expect(history.location.href).toBe("/settings?section=app");
+    expect(within(nav).getByRole("link", { current: "page" })).toHaveTextContent(/^This app$/);
+    expect(screen.getAllByRole("heading", { name: "This app" })).toHaveLength(1);
+    expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeVisible();
+  });
+
+  it("on a computer Settings stands on the sheet, and the page's own title is the h1", async () => {
+    layout("computer");
+    renderSettings("?section=reading");
+    await screen.findByRole("heading", { level: 1, name: "Reading" });
+    const sheet = document.querySelector<HTMLElement>(".settings-page > .k-psheet")!;
+    expect(within(sheet).getByText("Settings")).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("on a computer the list has names alone", async () => {
+    layout("computer");
+    renderSettings("?section=ai");
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((l) => l.textContent?.trim()),
+    ).toEqual([
+      "Cards and new words",
+      "Reading",
+      "Your devices",
+      "AI settings",
+      "Data",
+      "This app",
+    ]);
+  });
+
+  it("the address of This app opens the list on a phone, which has it", async () => {
+    layout("phone");
+    renderSettings("?section=app");
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "This app" })).toBeVisible();
+    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
+  });
+
   it("says what is on each page in the words of the list", async () => {
+    layout("phone");
     renderSettings("");
     const nav = await screen.findByRole("navigation", { name: "Settings sections" });
     for (const line of [

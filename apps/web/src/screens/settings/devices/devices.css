@@ -182,3 +182,15 @@
 .settings-stack > :is(.dev-connect, .stack):has(~ [data-setting="nlpUrl"]) {
   margin-bottom: 16px;
 }
+/* On a computer the page's head has no rule: what stands right under it brings its own line. */
+.settings-layout {
+  .dev-pair {
+    margin-top: 0;
+    border-top: 1px solid var(--hairline);
+  }
+  .dev-page > .k-noteline:first-child,
+  .dev-own-page > .k-noteline {
+    margin-top: 0;
+    border-top: 1px solid var(--hairline);
+  }
+}

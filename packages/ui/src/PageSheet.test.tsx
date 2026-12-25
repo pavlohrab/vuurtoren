@@ -168,3 +168,19 @@ describe("a window that changes between the two", () => {
     }
   });
 });
+
+describe("PageSheet over a page with a title of its own", () => {
+  it("has the area's name as text, and the page's title is the h1 with the focus", () => {
+    render(
+      frame(
+        true,
+        <PageSheet title="Settings" titleAs="p">
+          <PageHead title="Reading" />
+        </PageSheet>,
+      ),
+    );
+    expect(sheet()).toHaveTextContent("Settings");
+    expect(h1()).toHaveTextContent("Reading");
+    expect(h1()).toHaveFocus();
+  });
+});

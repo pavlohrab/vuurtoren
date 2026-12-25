@@ -225,7 +225,7 @@ const progressRoute = searchScreen(
 /** /route: Your route, opened from Progress. */
 const yourRoute = screen("/route", () => import("./screens/route/RoutePage.js"), "RoutePage");
 /**
- * /settings?section=words|reading|devices|ai|data&fold=advanced|schedule|claude (older names:
+ * /settings?section=words|reading|devices|ai|data|app&fold=advanced|schedule|claude (older names:
  * language, sync, account, advanced; screens/settings/places.ts)
  */
 const settingsRoute = searchScreen(
