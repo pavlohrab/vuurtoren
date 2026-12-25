@@ -34,3 +34,19 @@ describe("Android Back on the start of a tab", () => {
     await expect(result).rejects.toThrow();
   });
 });
+
+describe("opening the data", () => {
+  it("names the page: the same one each time, another one after a reload", async () => {
+    const pageOf = async (loaded: ReturnType<typeof loadBridge>) => {
+      await loaded.bridge.db.open(false);
+      const [cmd, args] = loaded.invoke.mock.lastCall as unknown as [string, { page: string }];
+      expect(cmd).toBe("db_open");
+      return args.page;
+    };
+    const first = loadBridge("linux");
+    const page = await pageOf(first);
+    expect(page).toMatch(/.{8,}/);
+    expect(await pageOf(first)).toBe(page);
+    expect(await pageOf(loadBridge("linux"))).not.toBe(page);
+  });
+});

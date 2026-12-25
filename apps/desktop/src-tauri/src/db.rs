@@ -262,6 +262,20 @@ pub fn open_conn(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// `page` opens the data that `owner` had. The connection outlives a reload, so a page that went
+/// in the middle of a write leaves its transaction open, and nobody else can end it: roll it back.
+/// The page that has the data keeps its own transaction when it asks again.
+pub fn page_takes(conn: &Connection, owner: &mut String, page: &str) -> Result<(), String> {
+    if owner == page {
+        return Ok(());
+    }
+    if !conn.is_autocommit() {
+        conn.execute_batch("ROLLBACK").map_err(|e| e.to_string())?;
+    }
+    *owner = page.to_string();
+    Ok(())
+}
+
 /// A consistent copy of the whole database (no transaction may be open).
 pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
     let _ = fs::remove_file(scratch);
@@ -717,6 +731,32 @@ mod tests {
             exec(&c, "SELECT count(*) AS n FROM t", &[]).unwrap(),
             vec![json!({ "n": 0 })]
         );
+    }
+
+    #[test]
+    fn a_new_page_ends_what_the_last_one_left_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = open_conn(&dir.path().join("k.sqlite")).unwrap();
+        let count = || exec(&c, "SELECT count(*) AS n FROM t", &[]).unwrap()[0]["n"].clone();
+        page_exec(&c, "CREATE TABLE t (x)", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (1)", &[]).unwrap();
+        let mut owner = "first".to_string();
+        page_exec(&c, "BEGIN IMMEDIATE", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (2)", &[]).unwrap();
+        // The page that has the data asks again: its write goes on.
+        page_takes(&c, &mut owner, "first").unwrap();
+        assert!(!c.is_autocommit());
+        assert_eq!(count(), json!(2));
+        // The page reloaded: the half write goes, what was saved stays, and a write works.
+        page_takes(&c, &mut owner, "second").unwrap();
+        assert_eq!(owner, "second");
+        assert_eq!(count(), json!(1));
+        page_exec(&c, "BEGIN IMMEDIATE", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (3)", &[]).unwrap();
+        page_exec(&c, "COMMIT", &[]).unwrap();
+        // Nothing left open: only the owner changes.
+        page_takes(&c, &mut owner, "third").unwrap();
+        assert_eq!(count(), json!(2));
     }
 
     fn vuurtoren_db(path: &Path, version: i64) {
