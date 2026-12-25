@@ -52,6 +52,12 @@ export function onIos(): boolean {
   );
 }
 
+/** The browser app on a phone or tablet, where AnkiConnect can't run. */
+export function onMobileBrowser(): boolean {
+  if (typeof navigator === "undefined" || "__TAURI_INTERNALS__" in window) return false;
+  return onIos() || /Android/.test(navigator.userAgent);
+}
+
 /**
  * Safari on an iPhone or iPad, not opened from the Home Screen. Safari has no install prompt (Share
  * → Add to Home Screen), and it may clear a site's data after seven days without

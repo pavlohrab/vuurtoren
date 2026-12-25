@@ -6,7 +6,7 @@
  * - Yes, and keep using Anki (connected mode): connect Anki → confirm decks → where new words
  *   go → (start fresh) placement check → the level → ready.
  * - A device that joins the data of another one: none of the questions the other has answered.
- * On a phone or an iPad, Yes asks for a deck file instead: AnkiConnect needs a computer.
+ * On a phone or a tablet, Yes asks for a deck file instead: AnkiConnect needs a computer.
  * In the Android app, Connect your phone comes after "Do you use Anki?": new texts and translations
  * come from the server ("Not now" goes on without one).
  * Not skippable: the step and choices are kept in localStorage until the last step, so leaving
@@ -26,7 +26,7 @@ import { currentDevice } from "../../platform/index.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { tourWasAsked, waitForTour } from "../../shell/Tour.js";
-import { onIos } from "../../pwa/pwa.js";
+import { onMobileBrowser } from "../../pwa/pwa.js";
 import { useBackClose } from "../../shell/backStack.js";
 import "./onboarding.css";
 import {
@@ -136,7 +136,7 @@ function Visit() {
   const [phone] = useState(() => currentDevice().kind === "android");
   // AnkiConnect needs Anki on a computer: a phone brings Anki decks in as a file instead, so
   // its cards are Vuurtoren's own either way.
-  const [ankiFile] = useState(() => phone || onIos());
+  const [ankiFile] = useState(() => phone || onMobileBrowser());
   const otherDevice = draft.otherDevice === true;
   // Every step gets these: after a join they keep what joined (joined.ts).
   const { services, joined } = useMemo(

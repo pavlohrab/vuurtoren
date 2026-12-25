@@ -45,7 +45,7 @@ questions.
 don't need anything else. If you say **Yes** on a computer, you can move your decks into Vuurtoren
 with their review history, or keep using Anki next to it. For both, keep Anki open with the
 [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`). If you keep
-using Anki, you review there, and Vuurtoren has no daily lessons. On a phone or an iPad you bring
+using Anki, you review there, and Vuurtoren has no daily lessons. On a phone or a tablet you bring
 your Anki cards in as a deck file. [Anki](anki.md) says more about each choice.
 
 An Android phone then asks you to connect it to your computer or your own server, which it needs to
