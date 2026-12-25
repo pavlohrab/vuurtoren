@@ -82,6 +82,8 @@ describe("Progress on a computer", () => {
     open({ ...demo({ day: "normal" }), route: never });
     await screen.findByRole("heading", { level: 1, name: "Progress" });
     expect(sheet().querySelector(".pl-desk[aria-hidden]")).not.toBeNull();
+    // The bars of @app/ui, as high as three goals.
+    expect(sheet().querySelectorAll('.k-goals[data-as="stack"][aria-busy] .k-goal')).toHaveLength(3);
     expect(screen.getByRole("link", { name: "Your route" })).toBeVisible();
   });
 

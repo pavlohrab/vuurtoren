@@ -71,14 +71,7 @@ const DeskFailed = ({ onRetry }: { onRetry: () => void }) => (
 const DeskWait = () => (
   <div className="pl-desk" aria-hidden="true">
     <Skeleton style={{ width: "min(280px, 80%)", height: 34 }} />
-    <div className="pl-desk-wait">
-      {[0, 1, 2].map((i) => (
-        <span key={i}>
-          <Skeleton style={{ width: "50%", height: 14 }} />
-          <Skeleton style={{ height: 6 }} />
-        </span>
-      ))}
-    </div>
+    <Goals as="stack" waiting link={(g) => <Link to={PAGE_OF[g.key]} />} />
     <Skeleton style={{ width: "90%", height: 14 }} />
   </div>
 );
