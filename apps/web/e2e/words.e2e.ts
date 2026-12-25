@@ -452,7 +452,15 @@ for (const phone of [true, false])
       await expect(rows(page)).toContainText("Learning");
       await page.getByRole("searchbox").fill("");
       await press(page, /^Learning/);
+      // The address loses the search after a pause. The list is then too long to draw this word,
+      // so it is looked for in Learning.
+      await expect(page).toHaveURL(/state=learning/);
+      await expect(page).not.toHaveURL(/[?&]q=/);
+      await expect(rows(page).nth(1)).toBeVisible();
+      await page.getByRole("searchbox").fill("to depart");
+      await expect(rows(page)).toHaveCount(1);
       await expect(page.locator('.wl-row[data-key="vertrekken"]')).toBeVisible();
+      await expect(rows(page)).toContainText("Learning");
     });
 
     test("sort three words and take them back", async ({ page }) => {
