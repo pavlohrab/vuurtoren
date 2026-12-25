@@ -568,11 +568,14 @@ describe("onboarding", () => {
     }
   });
 
-  describe("on an iPhone, in the browser", () => {
+  describe.each([
+    ["an iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari"],
+    ["an Android phone", "Mozilla/5.0 (Linux; Android 16; K) Chrome/142.0.0.0 Mobile Safari"],
+  ])("on %s, in the browser", (_, phoneAgent) => {
     const agent = navigator.userAgent;
     const setAgent = (value: string) =>
       Object.defineProperty(navigator, "userAgent", { configurable: true, value });
-    beforeEach(() => setAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari"));
+    beforeEach(() => setAgent(phoneAgent));
     afterEach(() => setAgent(agent));
 
     it("Yes to Anki offers a deck file, not AnkiConnect, and no server", async () => {
