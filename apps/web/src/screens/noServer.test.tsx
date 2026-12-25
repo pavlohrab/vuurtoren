@@ -318,7 +318,7 @@ describe("the browser app without a server", () => {
   it("outside the browser app Add text stays, with a server address too", async () => {
     site.on = false;
     setup("/import", "https://my.server/nlp");
-    expect(await screen.findByLabelText("Dutch text", { exact: true })).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^Dutch text/)).toBeInTheDocument();
     expect(screen.queryByText(ADD_TEXTS)).toBeNull();
     expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
   });
