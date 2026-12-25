@@ -51,7 +51,9 @@ const LEARN = "Learn “english 1” | I know it";
 const MARKED = "Known, marked by you / Learn it again / known";
 const IGNORED = "Ignored / Stop ignoring / ignored";
 const NOT_YET = "Not in your words / Add to my words | I know it / gloss";
-const ADDED = "New card / Learn gracht | I know it / learning";
+const ADDED = "New card. You learn it next. / Learn gracht | I know it / learning";
+/** Learn put the card in front, and its line says so. */
+const inFront = (says: string) => says.replace("New card /", "New card. You learn it next. /");
 
 it.each([
   ["a starter word", "fiets", `New card / ${LEARN} / gloss`, null],
@@ -78,12 +80,12 @@ it.each([
   }
   const held = added ?? first;
   await app().learnNext(await entry());
-  await says("Learn", held);
+  await says("Learn", inFront(held));
   await app().markKnown(await entry());
   await app().relearnWord!(await entry());
-  await says("Learn it again", held);
+  await says("Learn it again", inFront(held));
   await app().setWordState(key, "ignored");
   await says("Ignore", IGNORED);
   await app().resetWordState(key);
-  await says("Stop ignoring", held);
+  await says("Stop ignoring", inFront(held));
 });
