@@ -235,6 +235,22 @@ describe("the keys", () => {
     expect(card().contains(document.activeElement)).toBe(true);
   });
 
+  it("Tab goes from the chosen row to the card, and Escape back to the row", async () => {
+    const { user } = setup();
+    const l = await list();
+    await screen.findByRole("button", { name: "Next word" });
+    act(() => opener(l, 0).focus());
+    await user.keyboard("j");
+    await user.tab();
+    expect(card().contains(document.activeElement)).toBe(true);
+    await user.keyboard("j{Escape}");
+    expect(opener(l, 2)).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(within(rowOf(l, 2)).getByRole("checkbox")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(l.contains(document.activeElement)).toBe(false);
+  });
+
   it("keys do nothing in a field, in a menu, elsewhere, or with Ctrl, Alt or Meta", async () => {
     const { user, services } = setup(`${PAGE}&state=learning`);
     const known = vi.spyOn(services, "markKnown");

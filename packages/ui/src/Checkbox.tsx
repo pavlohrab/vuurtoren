@@ -6,17 +6,25 @@ export interface CheckboxProps {
   onCheckedChange(on: boolean): void;
   /** It stays in the tab order; say the reason beside it. */
   disabled?: boolean;
+  tabIndex?: number | undefined;
   /** Its label. Without one, the caller's own `<label>` names it. */
   children?: ReactNode;
 }
 
 /** A real checkbox in our own drawing. */
-export function Checkbox({ checked, onCheckedChange, disabled, children }: CheckboxProps) {
+export function Checkbox({
+  checked,
+  onCheckedChange,
+  disabled,
+  tabIndex,
+  children,
+}: CheckboxProps) {
   const box = (
     <span className="k-check-box">
       <input
         type="checkbox"
         className="k-checkbox"
+        tabIndex={tabIndex}
         checked={checked}
         onChange={(e) => {
           if (!disabled) onCheckedChange(e.target.checked);
