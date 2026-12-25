@@ -150,3 +150,7 @@
     display: none;
   }
 }
+/* A press on the loading bars is nothing. */
+.cr[data-waiting] {
+  pointer-events: none;
+}
