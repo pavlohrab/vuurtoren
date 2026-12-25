@@ -71,9 +71,30 @@ describe("Cards and new words, words in Anki", { timeout: 20_000 }, () => {
     const { user, services } = setup();
     const moveFromAnki = vi.spyOn(services, "moveFromAnki");
     await user.click(await screen.findByRole("button", { name: /^I don't use Anki/ }));
+    await user.click(await screen.findByRole("button", { name: "Keep my cards in Vuurtoren" }));
     expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
     expect((await services.languageProfile())?.mode).toBe("native");
     expect(moveFromAnki).not.toHaveBeenCalled();
+  });
+
+  it("keeping the cards in Vuurtoren asks first, and Cancel changes nothing", async () => {
+    const { user, services } = setup();
+    const save = vi.spyOn(services, "saveLanguageProfile");
+    const link = await screen.findByRole("button", { name: /^I don't use Anki/ });
+    await user.click(link);
+    const ask = screen.getByRole("alertdialog", { name: "Keep your cards in Vuurtoren?" });
+    expect(ask).toHaveAccessibleDescription(
+      "You review here from now on. Cards that are only in Anki stay there.",
+    );
+    const cancel = within(ask).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveFocus();
+    await user.click(cancel);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(link).toHaveFocus();
+    await user.click(link);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it.each([
