@@ -5,6 +5,7 @@
 import type { StarterWord } from "@app/anki";
 import type { KeyValueStorage } from "@app/ai";
 import {
+  type CardSchedule,
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type DoneFacts,
@@ -13,6 +14,7 @@ import {
   type LanguageProfile,
   type NotInLessons,
   type PlanStep,
+  type ScheduleContext,
   type StopLevel,
   UNGRADED,
   answerCard,
@@ -66,6 +68,7 @@ import type { Settings, TodayServices, TodayView } from "./types.js";
 const YOUR_WORDS = "Your words";
 /** The first look of a day waits this long for the sync at the app's start. */
 const SYNC_WAIT_MS = 2000;
+const DAY_MS = 86_400_000;
 /** The study day the sentences of topics were last counted for, per device. */
 const COUNTED_KEY = "vuurtoren.topicsCounted";
 /** The refs of today's plan that this device found no exercise for. */
@@ -142,9 +145,34 @@ async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set
 }
 
 /**
+ * The memory of a card whose check was missed. Its last answer stays the mark, so Good would count
+ * the days since then as remembered. The stability is therefore lower than the one Again leaves:
+ * with it, Good a day from now gives the same memory as Good after Again.
+ */
+function missedMemory(
+  schedule: CardSchedule,
+  now: number,
+  ctx: ScheduleContext,
+): Pick<CardSchedule, "stability" | "difficulty"> {
+  const again = answerCard(schedule, 1, now, ctx);
+  const { difficulty } = again;
+  const good = (s: CardSchedule) => answerCard(s, 3, now + DAY_MS, ctx).stability;
+  const wanted = good(again);
+  let low = 0.01;
+  let high = again.stability;
+  // Halved 30 times, the gap is far under a minute.
+  for (let i = 0; i < 30; i++) {
+    const stability = (low + high) / 2;
+    if (good({ ...schedule, stability, difficulty }) > wanted) high = stability;
+    else low = stability;
+  }
+  return { stability: high, difficulty };
+}
+
+/**
  * A missed check sets the word back to Learning (R14.6), and its cards come back the next study
- * day; one that is due sooner keeps its date. Their memory is the one Again leaves, so the next
- * Good sends them as far as any forgotten word. A word no longer marked keeps its state.
+ * day; one that is due sooner keeps its date. The next Good sends them as far as any forgotten word
+ * (`missedMemory`). A word no longer marked keeps its state.
  * The events go in one write with the answer.
  */
 export async function missedCheck(
@@ -169,17 +197,13 @@ export async function missedCheck(
     const away = schedule.due > next;
     // A card in its learning steps has no long memory to lose.
     if (!away && schedule.state !== 2) return [];
-    const { stability, difficulty } = answerCard(schedule, 1, now, {
-      options,
-      params,
-      fuzz: false,
-    });
+    const memory = missedMemory(schedule, now, { options, params, fuzz: false });
     const from = merged.get(card.id);
     return [
       {
         cardId: card.id,
         ...(away ? { due: { to: "now", at: next, days: 0, dayEnd: next, lastReview } } : {}),
-        ...(schedule.state === 2 ? { memory: { stability, difficulty, lastReview } } : {}),
+        ...(schedule.state === 2 ? { memory: { ...memory, lastReview } } : {}),
         ...(from ? { merged: from } : {}),
       },
     ];

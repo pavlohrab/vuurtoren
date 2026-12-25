@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, MessagesSquare, RotateCcw } from "lucide-react";
+import { MessagesSquare, RotateCcw } from "lucide-react";
 import { Button, formatNumber as fmt, RowLink, Skeleton } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
@@ -291,7 +291,7 @@ export function TextComplete({
               </li>
               <li>
                 <RowLink
-                  icon={<BookOpen size={18} />}
+                  icon={<origin.icon size={18} />}
                   label={`Back to ${origin.name}`}
                   end={null}
                   link={<UpLink {...origin.target}>{null}</UpLink>}
