@@ -465,6 +465,27 @@
   .v-tbl thead small {
     white-space: normal;
   }
+  /* With large text the buttons stand under one another, and an answer stands under its name. */
+  .v-cmp {
+    container-type: inline-size;
+  }
+  @container (width < 14em) {
+    .v-ttabs {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .v-tbl :is(tr, th, td):not(.off) {
+      display: block;
+    }
+    .v-tbl tbody th {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+    .v-tbl :is(td, thead th):not(:first-child) {
+      padding-left: 0;
+      text-align: left;
+      white-space: normal;
+    }
+  }
 }
 
 /* With forced colors the chosen column has a line under its name. */
@@ -2114,10 +2135,11 @@ html:has(#how:not([hidden])) {
     padding: 20px 18px 24px;
   }
 }
-/* Reviews: four words and their bars over the full width. */
+/* Reviews: four words and their bars over the full width. With large text the column of the words is wider, so that no
+   word breaks. */
 .v-ch li {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr) max(158px, 9em);
+  grid-template-columns: minmax(0, max(300px, min(15em, 34vw))) minmax(0, 1fr) max(158px, 9em);
   gap: 32px;
   align-items: center;
   padding: 16px 0;
@@ -2152,7 +2174,7 @@ html:has(#how:not([hidden])) {
 }
 @media (max-width: 860px) {
   .v-ch li {
-    grid-template-columns: 170px minmax(0, 1fr) max(100px, 5.8em);
+    grid-template-columns: max(170px, 7.4em) minmax(0, 1fr) max(100px, 5.8em);
     gap: 20px;
   }
   .v-ch i {

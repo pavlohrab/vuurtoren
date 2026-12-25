@@ -961,8 +961,13 @@ main > .v-top:last-child {
     display: none;
   }
 }
+/* One line in each button, and with large text the buttons under one another. */
 @media (min-width: 390px) and (max-width: 600px) {
+  .v-hero-t .v-act {
+    flex-wrap: wrap;
+  }
   .v-hero-t .v-act .v-btn {
+    min-width: min-content;
     white-space: nowrap;
   }
 }
@@ -1827,6 +1832,9 @@ main > .v-top:last-child {
 .v-band .v-sec-in {
   padding-block: var(--sec);
 }
+.v-sec-in:has(> .v-gram) {
+  container-type: inline-size;
+}
 .v-gram {
   display: grid;
   gap: 0;
@@ -1879,7 +1887,8 @@ main > .v-top:last-child {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@media (max-width: 860px) {
+/* The notes go under the sentence when they have no room: in a window of 860 px and less, and with large text. */
+@container (width < 46.57em) {
   .v-gs,
   .v-gs + .v-gs {
     padding-bottom: 0;
