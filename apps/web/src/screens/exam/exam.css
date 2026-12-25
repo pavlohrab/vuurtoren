@@ -17,6 +17,8 @@
   gap: 6px;
   color: var(--success);
   font-weight: 500;
+  /* It takes the focus of the button it replaces, and nothing can be pressed in it. */
+  outline: none;
 }
 
 .exam-word-list,
@@ -858,15 +860,14 @@
   /* KNM has no text: its questions stand in the middle. */
   .exam-theme,
   .exam-theme + .exam-questions {
+    box-sizing: border-box;
     width: 100%;
-    max-width: 760px;
+    max-width: 772px;
     margin-inline: auto;
+    padding-inline: 6px;
   }
   .exam-theme {
     margin-bottom: 20px;
-  }
-  .exam-theme + .exam-questions {
-    max-width: 772px;
   }
 
   /* Your answer. */
