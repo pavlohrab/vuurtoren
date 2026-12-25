@@ -243,11 +243,6 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .cv-page .cv-compose {
   margin: 0;
   padding: 0;
 }
-.cv-desk > .k-pagehead {
-  grid-area: 1 / 1;
-  margin: 0;
-  padding: 24px var(--page-pad) 18px;
-}
 .cv-desk > .cv-list {
   position: relative;
   grid-area: 3 / 1;

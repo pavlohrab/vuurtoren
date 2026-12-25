@@ -112,6 +112,12 @@
 .wp > .k-psheet .k-pagehead-action {
   flex: 0 1 auto;
 }
+/* A conversation on a computer: the head is the first row of its two columns. */
+:root .cv-desk > .k-pagehead {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 24px var(--page-pad) 18px;
+}
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
 :root
