@@ -71,7 +71,8 @@
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
 }
-/* The question starts at the same height on every exercise and grows down. */
+/* A short question has this height, so its task stands in the same place in every exercise. A longer
+   one takes more, and its task stands higher. */
 .k-lesson[data-parts] .ex-q-main {
   flex: 0 1 clamp(190px, 26vh, 290px);
   display: flex;
