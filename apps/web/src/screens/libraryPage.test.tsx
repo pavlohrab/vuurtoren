@@ -391,10 +391,17 @@ describe("Library's page", () => {
       writeSupport({ opens: 10, askedAt: null, never: false });
       const { user } = show();
       const not = await screen.findByRole("button", { name: "Not now" });
-      const title = screen.getByRole("heading", { level: 1, name: "Library" });
+      const title = screen.getByRole("heading", { level: 2, name: "Your texts" });
       const focus = vi.spyOn(title, "focus");
       await user.click(not);
       expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it("puts the focus on Your texts, where the closed note stood", async () => {
+      writeSupport({ opens: 10, askedAt: null, never: false });
+      const { user } = show();
+      await user.click(await screen.findByRole("button", { name: "Not now" }));
+      expect(screen.getByRole("heading", { level: 2, name: "Your texts" })).toHaveFocus();
     });
 
     it("keeps the room of the earlier days until they come", async () => {
@@ -426,7 +433,8 @@ describe("Library's page", () => {
     expect(await screen.findByRole("link", { name: "Add text" })).toHaveClass("k-btn--secondary");
   });
 
-  it("puts the focus on the page's title after Not now", async () => {
+  it("puts the focus on the page's title after Not now on a phone", async () => {
+    layout("phone");
     writeSupport({ opens: 10, askedAt: null, never: false });
     const { user } = show();
     await user.click(await screen.findByRole("button", { name: "Not now" }));

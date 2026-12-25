@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServices } from "../../services/context.js";
 
-export function useRoute() {
+export function useRoute(enabled = true) {
   const services = useServices();
-  return useQuery({ queryKey: ["route"], queryFn: () => services.route() });
+  return useQuery({ queryKey: ["route"], queryFn: () => services.route(), enabled });
 }

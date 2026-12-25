@@ -83,9 +83,18 @@ describe("Library's band", () => {
   });
 
   it("says so when there is no story left", async () => {
-    open("/library", { listTexts: async () => [], storyShelf: async () => [] });
+    const [first] = await createMockServices({ latencyMs: 0 }).listTexts();
+    const read = { ...first!, finishedAt: 1 };
+    open("/library", { listTexts: async () => [read], storyShelf: async () => [] });
     expect(await screen.findByText(NEW_TEXTS.noStoryHere)).toBeVisible();
     expect(within(band()).queryByRole("link")).toBeNull();
+  });
+
+  it("names no text below when there is none", async () => {
+    open("/library", { listTexts: async () => [], storyShelf: async () => [] });
+    await waitFor(() =>
+      expect(band()).toHaveTextContent(/^There is no new story at your level right now\.$/),
+    );
   });
 
   it("stories that cannot be loaded are asked for again", async () => {

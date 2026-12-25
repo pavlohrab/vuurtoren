@@ -954,7 +954,7 @@ The start day is the study day on which this version first opened, stored once p
 
 A word passes a rung (Understand, Build or Write) with right answers at it on 2 study days, whether or not it passed the rungs below (`OPEN_DAYS`, `passedRung`). A half-credit answer and a grammar topic answer do not count. A word marked known or with a known card counts at Understand or higher, and a word keeps the rung of its hardest right answer from before the start day.
 
-A grammar topic is **Not met**, **In progress** or **Mastered** (`grammarScore.ts`). It is Mastered after at least 10 answers with 80% of the last 20 right, and stays so down to 70%. After 30 days without an answer it is due for a refresh, and at least 75% right on that day keeps it Mastered. The day's grammar takes first the Mastered topics of your stop with no answer for 60 days, then the topics of stops you left that are not Mastered, then those In progress, then those Not met (`grammarTopicOrder`). When every topic is Mastered it takes those due for a refresh.
+A grammar topic is **Not met**, **In progress** or **Mastered** (`grammarScore.ts`). It is Mastered after at least 10 answers with at least 80% of the last 20 right, and stays so down to 70%. After 30 days without an answer it is due for a refresh, and at least 75% right on that day keeps it Mastered. The day's grammar takes first the Mastered topics of your stop with no answer for 60 days, then the topics of stops you left that are not Mastered, then those In progress, then those Not met (`grammarTopicOrder`). When every topic is Mastered it takes those due for a refresh.
 
 #### 5.7.11 What is stored
 

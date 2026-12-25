@@ -56,8 +56,8 @@ Your level is A1, A2, B1 or B2, and each level has three goals:
 
 - **Words**: the common words you need for your level. A word counts after you get it right on 2
   different days.
-- **Grammar**: the grammar topics of your level. A topic counts when you have given at least 10
-  answers and 80% of your last ones are right.
+- **Grammar**: the grammar topics of your level. A topic counts when at least 80% of your
+  answers are right. It takes 10 answers or more, and only your last 20 answers count.
 - **Reading**: the words you read in texts. The goal is 2,000 words for A1, 5,000 for A2, 10,000 for
   B1 and 20,000 for B2.
 

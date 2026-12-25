@@ -1,6 +1,6 @@
 /** What stands on a topic's sheet on a computer: an example, Practice, and how far you are. */
 import type { GrammarTopic } from "@app/content";
-import { MASTERY_MIN, type TopicScore } from "@app/core";
+import { MASTERY_MIN, MASTERY_SHARE, MASTERY_WINDOW, type TopicScore } from "@app/core";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { PracticeNotReady, practiceOffer, topicLine } from "./GrammarCommon.js";
@@ -60,7 +60,10 @@ export function TopicNext({
   );
 }
 
-/** The share that was right, its bar with a mark at 80%, and what mastering asks. */
+/** True for every number of answers, as `topicScore` counts them. */
+const ASKS = `You master this topic when at least ${MASTERY_SHARE * 100}% of your answers are right. It takes ${MASTERY_MIN} answers or more, and only your last ${MASTERY_WINDOW} answers count.`;
+
+/** The share that was right, its bar, and what mastering asks. */
 function Score({ topic, scores }: { topic: GrammarTopic; scores: Scores }) {
   if (practiceOffer(topic, false) !== "practise")
     return (
@@ -75,12 +78,16 @@ function Score({ topic, scores }: { topic: GrammarTopic; scores: Scores }) {
   const score = scores[topic.id];
   const answers = score?.answers ?? 0;
   const mastered = score?.state === "mastered";
-  const last = score?.window === 1 ? "your last answer" : `your last ${score?.window} answers`;
+  const last = `your last ${score?.window} answers`;
+  const share =
+    score?.window === 1
+      ? `Your last answer was ${score.right ? "right" : "wrong"}`
+      : `${score?.percent}% right`;
   return (
     <div className="topic-score">
       <p>
-        <b>{score && answers ? `${score.percent}% right` : "Not practiced yet"}</b>
-        {score && answers ? (
+        <b>{answers ? share : "Not practiced yet"}</b>
+        {score && answers > 1 ? (
           <>
             {" "}
             <span>{mastered ? `${score.right} of ${last}` : `of ${last}`}</span>
@@ -95,11 +102,7 @@ function Score({ topic, scores }: { topic: GrammarTopic; scores: Scores }) {
           <Check size={16} aria-hidden /> Mastered
         </p>
       ) : (
-        <p className="topic-score-asks">
-          {answers >= MASTERY_MIN
-            ? "You master this topic when 80% of your last 20 answers are right."
-            : `You master this topic when you have given at least ${MASTERY_MIN} answers and 80% of your last 20 are right.`}
-        </p>
+        <p className="topic-score-asks">{ASKS}</p>
       )}
     </div>
   );
