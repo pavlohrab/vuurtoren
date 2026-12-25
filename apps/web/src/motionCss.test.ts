@@ -284,12 +284,22 @@ describe("the page's edge", () => {
     );
     expect(phone.map((r) => r.at)).toEqual([[]]);
   });
-  it.each(["progress", "route"])("%s has the wide column on a computer", (name) => {
-    const css = cssRules(read(`src/screens/${name}/${name}.css`));
-    const wide = css.find(
-      (r) => r.selector === `:root :where(.shell[data-frame="computer"]) .${name}`,
+  it.each([
+    ["progress", "Progress"],
+    ["route", "RoutePage"],
+  ])("%s has the whole width on a computer, from the page's sheet", (name, page) => {
+    const sheet = of(indexCss, ".page:has(> .k-psheet)")[0]!.body;
+    expect(sheet).toMatch(/max-width:\s*none/);
+    expect(sheet).toMatch(/minmax\(0, 1440px\)/);
+    expect(read(`src/screens/${name}/${page}.tsx`)).toMatch(
+      new RegExp(`className="page ${name}"[^>]*>\\s*<PageSheet`),
     );
-    expect(wide!.body).toMatch(/max-width:\s*1200px/);
+    // The page's own column, for a phone, is weaker than the sheet's.
+    const own = cssRules(read(`src/screens/${name}/${name}.css`)).filter((r) =>
+      /max-width/.test(r.body),
+    );
+    expect(own.find((r) => r.selector === `.${name}`)!.body).toMatch(/max-width:\s*704px/);
+    for (const r of own) expect(r.selector).not.toMatch(new RegExp(`\\S\\.${name}(?![\\w-])`));
   });
   it("comes from one place", () => {
     for (const f of CSS_FILES.filter((f) => !f.endsWith("index.css")))
