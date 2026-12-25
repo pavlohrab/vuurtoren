@@ -40,6 +40,38 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const) {
+  test(`the sheet of a computer keeps its height as the data comes, on every kind of day (${width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      const seen: number[] = [];
+      Object.assign(window, { sheets: seen });
+      const look = () => {
+        const sheet = document.querySelector<HTMLElement>(".k-psheet");
+        if (sheet && seen.at(-1) !== sheet.offsetHeight) seen.push(sheet.offsetHeight);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const heights = new Set<number>();
+    for (const day of ["normal", "done", "none", "firstdone", "back", "monday", "anki"]) {
+      await page.goto(`/?demo&day=${day}`);
+      // The last part of the page: all that the sheet shows is there then.
+      await expect(page.locator(".opt")).toBeVisible({ timeout: 20_000 });
+      const seen = await page.evaluate(() => (window as unknown as { sheets: number[] }).sheets);
+      expect(seen, day).toHaveLength(1);
+      heights.add(seen[0]!);
+    }
+    expect([...heights]).toHaveLength(1);
+  });
+}
+
 test("a new install never sees the update line; closed stays closed", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await fakeNlp(page);

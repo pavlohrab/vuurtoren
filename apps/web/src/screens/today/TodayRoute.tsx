@@ -3,10 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useEffect } from "react";
 import { STOP_NAMES } from "@app/core";
-import { CoastMap, type Goal, Goals, Skeleton } from "@app/ui";
+import { CoastMap, type Goal, Goals, NoticeLine } from "@app/ui";
 import "@app/ui/coast-map.css";
 import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { useRoute } from "./useRoute.js";
 import "./todayDesk.css";
 
@@ -36,12 +37,14 @@ const PAGE_OF: Record<Goal["key"], "/words" | "/grammar" | "/library"> = {
   Reading: "/library",
 };
 
+const linkOf = (g: Goal) => <Link to={PAGE_OF[g.key]} />;
+
 /** Set when a goal had a line under its bar at the last look: then its room is kept too. */
 const NOTE_KEY = "vuurtoren.today.goalNote";
 
-/** The goals, each a link to its page. Their room is kept while they load and when they fail. */
+/** The goals, each a link to its page. Bars and the line of a failed read are as high as they are. */
 export function TodayGoals() {
-  const { data, isError } = useRoute();
+  const { data, isError, refetch } = useRoute();
   const goals = data && goalsOf(data.current);
   const note = goals?.some((g) => g.started);
   useEffect(() => {
@@ -50,22 +53,13 @@ export function TodayGoals() {
   return (
     <div className="td-goals">
       {goals ? (
-        <Goals goals={goals} link={(g) => <Link to={PAGE_OF[g.key]} />} />
+        <Goals goals={goals} link={linkOf} />
+      ) : isError ? (
+        <NoticeLine tone="problem" action={{ label: "Try again", onAct: () => void refetch() }}>
+          {NEW_TEXTS.goalsFailed}
+        </NoticeLine>
       ) : (
-        <div
-          className="td-goals-wait"
-          data-note={readLocal(NOTE_KEY) ?? undefined}
-          aria-hidden="true"
-        >
-          {isError
-            ? null
-            : [0, 1, 2].map((i) => (
-                <span key={i}>
-                  <Skeleton style={{ width: "50%", height: "14px" }} />
-                  <Skeleton style={{ height: "6px" }} />
-                </span>
-              ))}
-        </div>
+        <Goals waiting={readLocal(NOTE_KEY) ? "note" : true} link={linkOf} />
       )}
     </div>
   );

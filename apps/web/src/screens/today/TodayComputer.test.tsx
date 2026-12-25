@@ -52,7 +52,8 @@ describe("Today on a computer", () => {
     cleanup();
     renderApp("/", { ...demo({ day: "normal" }), route: () => new Promise<never>(() => {}) });
     await start();
-    expect(document.querySelector(".td-goals-wait")).toHaveAttribute("data-note");
+    expect(document.querySelectorAll(".k-goals[aria-busy] .k-goal")).toHaveLength(3);
+    expect(document.querySelectorAll(".k-goals[aria-busy] .k-goal-note")).toHaveLength(3);
   });
 
   it("the part used last stands under Continue reading, and not in Optional", async () => {
@@ -106,6 +107,71 @@ describe("Today on a computer", () => {
     await start();
     expect(document.querySelector(".k-goal")).toBeNull();
     expect(document.querySelector(".cm-ground")).toBeNull();
+  });
+
+  it("the route fails: its place says so, and Try again brings the goals", async () => {
+    const services = demo({ day: "normal" });
+    let fails = true;
+    const route = async () => (fails ? Promise.reject(new Error("x")) : services.route());
+    renderApp("/", { ...services, route });
+    const line = await screen.findByText(/could not load your goals/);
+    fails = false;
+    const goals = line.closest<HTMLElement>(".td-goals")!;
+    await userEvent.click(within(goals).getByRole("button", { name: "Try again" }));
+    await screen.findByRole("link", { name: /^Words for A2 / });
+    expect(screen.queryByText(/could not load your goals/)).toBeNull();
+  });
+
+  it("the postcard stands under the line, before Continue reading", async () => {
+    localStorage.setItem("vuurtoren.note050", "seen");
+    renderApp("/", demo({ day: "monday" }));
+    const card = await screen.findByRole("region", { name: "Your week in Dutch" });
+    expect(sheet()).not.toContainElement(card);
+    const book = await reading();
+    expect(card.compareDocumentPosition(book) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(screen.getAllByRole("button", { name: "Close the postcard" })[0]!);
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Your week in Dutch" })).toBeNull(),
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Today" })).toHaveFocus();
+  });
+
+  it("keeps the room of the notes that stood at the last look, until the card stands", async () => {
+    localStorage.setItem("vuurtoren.today.notesRoom", "60");
+    renderApp("/", { ...demo({ day: "normal" }), today: () => new Promise<never>(() => {}) });
+    await screen.findByText("Loading Today");
+    expect(sheet().querySelector(".td-notes")).toHaveStyle({ minHeight: "60px" });
+    cleanup();
+    renderApp("/", demo({ day: "normal" }));
+    await start();
+    expect(sheet().querySelector(".td-notes")).not.toHaveAttribute("style");
+    await waitFor(() => expect(localStorage.getItem("vuurtoren.today.notesRoom")).toBeNull());
+  });
+
+  it("a day back: the note stands beside the button", async () => {
+    renderApp("/", demo({ day: "back" }));
+    const note = await screen.findByText(/^You were away for/);
+    // The dialog about the lighthouse can stand over the page.
+    expect(note.closest(".td-act")).toContainElement(screen.getByText("Start lesson"));
+  });
+
+  it("no book stands under the line until it is known where the words are", async () => {
+    const services = demo({ mode: "connected" });
+    const seen = new Set<boolean>();
+    const watch = new MutationObserver(() => {
+      const book = document.querySelector(".td-reading .cr:not([data-waiting])");
+      if (book) seen.add(book.closest(".k-psheet") !== null);
+    });
+    watch.observe(document.body, { subtree: true, childList: true });
+    const languageProfile = async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      return services.languageProfile();
+    };
+    renderApp("/", { ...services, languageProfile });
+    await waitFor(async () => expect(sheet()).toContainElement(await reading()));
+    await waitFor(() => expect(seen.size).toBeGreaterThan(0));
+    watch.disconnect();
+    expect([...seen]).toEqual([true]);
   });
 
   it("the day's list lies over the page: Escape and a click beside it close it", async () => {

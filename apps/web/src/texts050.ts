@@ -4,6 +4,7 @@ export const NEW_TEXTS = {
   topicBack: "This exercise comes back at the end of the lesson.",
   sayServer: "Speaking needs the server that prepares texts. You can skip this one.",
   todayFailed: "Vuurtoren could not load your lessons for today. Press Try again.",
+  goalsFailed: "Vuurtoren could not load your goals. Press Try again.",
   storiesFailed: "Vuurtoren could not load the stories. Press Try again.",
   nextDueOn: (day: string) => `The next one is due on ${day}.`,
   nothingHere: "There is nothing to practice here right now. Choose another exercise.",
