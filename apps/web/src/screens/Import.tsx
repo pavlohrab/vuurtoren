@@ -141,7 +141,8 @@ export function ImportScreen() {
   } = useSearch({ from: "/import" });
   const aiReady = useAIReady();
   const appState = useBrowserAppState();
-  const alone = appState === "alone";
+  // The browser app adds no texts, also with a server of its own.
+  const elsewhere = appState === "elsewhere";
   const qc = useQueryClient();
   const toast = useToast();
   // False once the learner has left this page; a finished import then must not pull them back.
@@ -807,12 +808,12 @@ export function ImportScreen() {
         }
       />
       <AloneNotice
-        alone={alone}
+        browser={appState}
         noServer={noServer}
         needsServer={needsServer}
         trouble={typeof importServer === "object" ? importServer.trouble : null}
       />
-      {alone || appState === "unknown" ? null : (
+      {!elsewhere ? null : (
         <>
           <Tabs
             ruled

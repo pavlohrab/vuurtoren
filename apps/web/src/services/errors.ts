@@ -181,8 +181,8 @@ export class AICheckError extends Error {
   }
 }
 
-/** Where adding texts works, said in the browser app (it has no language server of its own). */
-export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app or your own server.";
+/** Where adding texts works, said in the browser app, also when it has a server of its own. */
+export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app.";
 /** A phone paired with its computer adds texts through it: said when the computer is away. */
 export const COMPUTER_AWAY =
   "Adding a text needs your computer on the same Wi-Fi, with Vuurtoren open.";

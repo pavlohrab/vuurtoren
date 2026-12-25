@@ -4,7 +4,7 @@ import { type HelpLevel, helpLevel } from "@app/core";
 import { Button, type ReaderMode, Tabs } from "@app/ui";
 import type { AppServices } from "../../services/types.js";
 import { useShell } from "../../shell/ShellContext.js";
-import { UpLink } from "../../shell/UpLink.js";
+import { TextUpLink } from "../../shell/UpLink.js";
 import { Ribbon } from "./annotations/Ribbon.js";
 import { ModeMenu } from "./ModeMenu.js";
 import { type MenuView, ReaderMenu } from "./ReaderMenu.js";
@@ -171,12 +171,16 @@ export function ReaderBar({
       {showContents ? contentsButton("desk") : null}
       <div className="rbar-head">
         {/* On a phone its target covers the title too (bar.css): one link, ‹ with the title. */}
-        <UpLink to="/library" className="rbar-back" aria-label="Back to Library">
-          <ChevronLeft size={20} className="rbar-chevron" aria-hidden />
-          <span className="rbar-library" aria-hidden>
-            ‹ Library
-          </span>
-        </UpLink>
+        <TextUpLink className="rbar-back" label={(place) => `Back to ${place}`}>
+          {(place) => (
+            <>
+              <ChevronLeft size={20} className="rbar-chevron" aria-hidden />
+              <span className="rbar-library" aria-hidden>
+                ‹ {place}
+              </span>
+            </>
+          )}
+        </TextUpLink>
         {/* The share known goes first when the bar is narrow, then the title gives way. */}
         <div className="rbar-names">
           <h1 className="rbar-title" lang={lang} dir="auto">
@@ -305,9 +309,13 @@ export function ReaderFloats({
       {...(floatAt ? { "data-placed": "", style: floatAt } : {})}
     >
       {/* The phone's way back while the controls are hidden. */}
-      <UpLink to="/library" className="book-margin-back" tabIndex={bare ? 0 : -1}>
-        <span aria-hidden>‹</span> Library
-      </UpLink>
+      <TextUpLink className="book-margin-back" tabIndex={bare ? 0 : -1}>
+        {(place) => (
+          <>
+            <span aria-hidden>‹</span> {place}
+          </>
+        )}
+      </TextUpLink>
       <span className="book-margin-title" lang={lang} dir="auto">
         {title}
       </span>
@@ -350,9 +358,7 @@ export function FocusExits({
       onFocus={(e) => (e.currentTarget.dataset["focused"] = "")}
       onBlur={(e) => delete e.currentTarget.dataset["focused"]}
     >
-      <UpLink to="/library" className="reader-focus-exit">
-        Back to Library
-      </UpLink>
+      <TextUpLink className="reader-focus-exit">{(place) => `Back to ${place}`}</TextUpLink>
       <button type="button" className="reader-focus-exit" onClick={onLeave}>
         Leave focus mode <kbd>Esc</kbd>
       </button>

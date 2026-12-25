@@ -4,7 +4,7 @@ import type { SegmentPlan } from "@app/core";
 import { Button, NoticeLine, PageHead, type ReaderMode, Skeleton } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import type { ReadingView } from "../../services/types.js";
-import { UpLink } from "../../shell/UpLink.js";
+import { TextUpLink } from "../../shell/UpLink.js";
 
 /** A state in place of the text: the page head, one sentence, the way on. */
 function StatePage({
@@ -26,11 +26,7 @@ function StatePage({
 }
 
 function Back({ className }: { className: string }) {
-  return (
-    <UpLink to="/library" className={className}>
-      Back to Library
-    </UpLink>
-  );
+  return <TextUpLink className={className}>{(place) => `Back to ${place}`}</TextUpLink>;
 }
 
 /** Bars where the text comes; after 5 seconds also the way back. */

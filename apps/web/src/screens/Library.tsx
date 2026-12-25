@@ -331,10 +331,10 @@ export function Library() {
       />
     );
   } else if (texts.data.length === 0) {
-    // A text being added stands in AddingShelf above. The browser without a server has its line
+    // A text being added stands in AddingShelf above. The browser app has its line
     // above, and until that is known nothing is said.
     body =
-      adding || browser === "alone" || browser === "unknown" ? null : (
+      adding || browser !== "elsewhere" ? null : (
         <div className="lib-lone">
           <p>
             You have no texts of your own yet.
@@ -515,7 +515,9 @@ export function Library() {
                 </button>
               ) : null}
             </div>
-            {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
+            {browser === "alone" || browser === "server" ? (
+              <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p>
+            ) : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. */}
             {onShelves || addingFirst ? null : <AddingShelf />}
             {picker}

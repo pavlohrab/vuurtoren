@@ -1,8 +1,6 @@
 /** Your devices → Advanced: the server that prepares texts, and Server status. */
 import { Input, SettingRow, Skeleton, Switch } from "@app/ui";
 import { type ReactNode, useId, useState } from "react";
-import { useBrowserAppAlone } from "../../../platform/canAddTexts.js";
-import { ADD_TEXTS_ELSEWHERE } from "../../../services/errors.js";
 import { DEFAULT_NLP_URL, standsAloneAt } from "../../../services/liveSettings.js";
 import { useAppInfo } from "../../../shell/AppInfo.js";
 import { Fold } from "../Fold.js";
@@ -21,7 +19,6 @@ export function DevicesAdvanced({
   const [opened, setOpened] = useState(false);
   const { form, set, save } = useSettingsDraft();
   const { data } = useAppInfo();
-  const alone = useBrowserAppAlone();
   const onServer = useId();
   const [typing, setTyping] = useState(false);
   // The browser app uses no address without http (liveSettings.ts). Not said while it is typed.
@@ -38,11 +35,7 @@ export function DevicesAdvanced({
               <Input
                 label="Language server address"
                 value={form.nlpUrl}
-                hint={
-                  alone
-                    ? ADD_TEXTS_ELSEWHERE
-                    : "The server that reads Dutch grammar and looks up words. Change it only if you run your own."
-                }
+                hint="The server that reads Dutch grammar and looks up words. Change it only if you run your own."
                 onChange={(e) => set({ nlpUrl: e.target.value })}
                 onFocus={() => setTyping(true)}
                 onBlur={() => setTyping(false)}

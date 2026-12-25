@@ -1151,7 +1151,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   padding: 12px 14px;
   margin-top: 16px;
   border: 1px solid var(--accent);
-  border-radius: 14px;
+  border-radius: 0;
   background: var(--surface);
 }
 .page-end-chips {
@@ -1163,7 +1163,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   font-family: var(--font-reading);
   font-size: 14px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--accent-soft);
   color: var(--accent);
 }

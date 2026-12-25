@@ -369,6 +369,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
   it("I don't use Anki names no place that is not there", async () => {
     const { user } = setup(false);
     await user.click(await screen.findByRole("button", { name: /^I don.t use Anki/ }));
+    await user.click(await screen.findByRole("button", { name: "Keep my cards in Vuurtoren" }));
     expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
     // Review has no place in the sidebar, and a phone has no sidebar.
     expect(screen.queryByText(/sidebar/)).toBeNull();
@@ -449,6 +450,7 @@ describe("Settings → Cards and new words: cards", { timeout: 20_000 }, () => {
     const before = await services.languageProfile();
     expect(before!.sources.length).toBeGreaterThan(0);
     await user.click(await screen.findByRole("button", { name: /^I don't use Anki/ }));
+    await user.click(await screen.findByRole("button", { name: "Keep my cards in Vuurtoren" }));
     expect(await screen.findByText("Vuurtoren keeps your cards now")).toBeVisible();
     expect(await services.languageProfile()).toEqual({ ...before, mode: "native" });
   });
