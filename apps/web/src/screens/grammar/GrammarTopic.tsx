@@ -15,6 +15,7 @@ import {
   MarkedSentence,
   topicCount,
   topicLine,
+  topicName,
   topicState,
   frequent,
   useGrammarScores,
@@ -148,7 +149,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
             </UpLink>
           )
         }
-        title={topic.title}
+        title={topicName(topic.title)}
         line={topicLine({
           level: topic.level,
           group: topic.group,
@@ -249,7 +250,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
               return (
                 <li key={r.id}>
                   <RowLink
-                    label={<span className="grammar-row-title">{r.title}</span>}
+                    label={<span className="grammar-row-title">{topicName(r.title)}</span>}
                     line={topicLine({ level: r.level, state })}
                     link={<Link to="/grammar/$topic" params={{ topic: r.id }} />}
                   />
@@ -290,7 +291,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
               <span className="grammar-pager-dir">
                 <ArrowLeft size={14} aria-hidden /> Previous
               </span>
-              <span className="grammar-pager-title">{prev.title}</span>
+              <span className="grammar-pager-title">{topicName(prev.title)}</span>
             </Link>
           ) : (
             <span />
@@ -305,7 +306,7 @@ export function GrammarTopicPage({ topicId }: { topicId: string }) {
               <span className="grammar-pager-dir">
                 Next <ArrowRight size={14} aria-hidden />
               </span>
-              <span className="grammar-pager-title">{next.title}</span>
+              <span className="grammar-pager-title">{topicName(next.title)}</span>
             </Link>
           ) : null}
         </nav>

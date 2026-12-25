@@ -3,7 +3,7 @@ import { Meter } from "./Meter.js";
 import { type LinkElement, Opener } from "./Opener.js";
 
 interface SlipContent {
-  title: string;
+  title: ReactNode;
   /** The slip's number, on its own line under the title. */
   big?: string;
   /** Dutch words. */
