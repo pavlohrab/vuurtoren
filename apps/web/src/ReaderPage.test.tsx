@@ -563,7 +563,7 @@ describe("Anki write actions in the inspector", () => {
     await userEvent.click(screen.getByRole("button", { name: "I know it" }));
     // The card says it, so there is no toast.
     await cardSays("Known, set by hand");
-    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.queryByText(/^Marked as known/)).toBeNull();
     expect(screen.queryByRole("button", { name: "I know it" })).toBeNull();
     // Anki mode: the card's state is Anki's; "Learn it again" is for your own cards.
     expect(screen.queryByRole("button", { name: "Learn it again" })).toBeNull();
@@ -614,7 +614,7 @@ describe("Anki write actions in the inspector", () => {
     await userEvent.click(await screen.findByText("neemt"));
     await screen.findByRole("button", { name: /^Learn \S+$/ });
     await userEvent.click(screen.getByRole("button", { name: /^Learn \S+$/ }));
-    expect(await screen.findByText("Marked to learn next")).toBeInTheDocument();
+    expect(await screen.findByText(/^Marked to learn next: \S+$/)).toBeInTheDocument();
     expect(learn).toHaveBeenCalledWith("new");
     await cardSays("New card");
   });

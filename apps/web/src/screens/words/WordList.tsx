@@ -102,12 +102,14 @@ export function WordList(p: WordListProps) {
     return at === undefined ? undefined : `Next review ${nextIn(at)}`;
   };
 
+  const drawn = show.began && !data.error && rows.length > 0;
   const section = useRef<HTMLElement>(null);
   const beside = useCardBeside({
     on: !!p.desk?.card,
     slot: p.desk?.slot ?? null,
     list: section,
     rows,
+    drawn,
     asked: show.asked,
     stale: data.stale,
     name: p.desk?.name ?? "",
@@ -141,7 +143,7 @@ export function WordList(p: WordListProps) {
     keys,
     kept,
     asked: data.asked,
-    drawn: show.began && !data.error && rows.length > 0,
+    drawn,
     shape: computer ? "computer" : "phone",
     estimate: (i) => {
       const line = lines[i]!;

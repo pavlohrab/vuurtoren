@@ -8,6 +8,7 @@ import { Link, Navigate, useNavigate, useRouter, useSearch } from "@tanstack/rea
 import { ArrowLeft } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
@@ -24,13 +25,14 @@ import { NoticeLine, PageSheet, Skeleton, useNativeMode, useNativeModeKnown } fr
 import { loadStarterWords } from "../../services/starterWords.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
+import { stepsBackTo } from "../../shell/viewTransition.js";
 import { goalSentence } from "../progress/goalText.js";
 import { useRoute } from "../today/useRoute.js";
 import { bandsOf, type FieldLayout, layField, moveIn, placeOf, squareAt } from "./fieldLayout.js";
 import { useWordField } from "./levelData.js";
 import type { FieldWord } from "./levels.js";
 import { isField, OVER } from "./useCardBeside.js";
-import { useWordRows } from "./useWordRows.js";
+import { useListCountsRead, useWordRows } from "./useWordRows.js";
 import { WordMapCard } from "./WordMapCard.js";
 import { WordsColumns } from "./WordsColumns.js";
 import { IN_ANKI } from "./WordsPage.js";
@@ -51,7 +53,10 @@ const STATE: Record<WordState, string> = {
   ignored: "Ignored",
   unknown: "Not in your words",
 };
-/** The colors of the picture. New words and words met while reading stay gray. */
+/**
+ * The colors of the picture. New words and words met while reading stay gray. A word that is
+ * learned has its color in the lower half, so the three differ without their colors too.
+ */
 const COLORS = ["Known", "Learning", "Not yet"] as const;
 const colorOf = (state: WordState) => (state === "known" ? 0 : state === "learning" ? 1 : 2);
 
@@ -77,7 +82,18 @@ function MapPage() {
   const route = useRoute();
   const goal = route.data?.current.words;
   const { data } = field;
-  const known = data?.filter((w) => w.state === "known" && !w.again).length;
+  const { history } = useRouter();
+  /** Opened from Words: its own entry has the filter and the place. */
+  const toWords = (e: ReactMouseEvent) => {
+    if (e.button !== 0 || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
+    const steps = stepsBackTo(history, "/words");
+    if (steps === undefined) return;
+    e.preventDefault();
+    history.go(-steps);
+  };
+  // The number of the filter Known in Words, with the words that have no square.
+  const { counts } = useListCountsRead();
+  const known = data && counts?.known;
   return (
     <div className="page wmap" data-look="0.5">
       <PageSheet
@@ -98,7 +114,7 @@ function MapPage() {
                 : undefined
         }
         back={
-          <UpLink to="/words">
+          <UpLink to="/words" onClick={toWords}>
             <ArrowLeft size={16} aria-hidden /> Words
           </UpLink>
         }
@@ -323,7 +339,8 @@ function Picture({
             </div>
             {tip && over !== at ? (
               <div className="wmap-tip" aria-hidden style={{ left: tip.x, top: tip.y }}>
-                <b lang="nl">{tip.dutch}</b> {tip.w?.gloss}
+                <b lang="nl">{tip.dutch}</b> {tip.w?.gloss}{" "}
+                <span className="wmap-tip-state">{STATE[field[over]!.state]}</span>
               </div>
             ) : null}
           </div>
@@ -344,7 +361,7 @@ function Picture({
           ref={aside}
           className="wp-card wmap-card"
           data-below={beside ? undefined : ""}
-          aria-label="The word"
+          aria-label="Card of the word"
         >
           <WordMapCard
             at={here}
@@ -432,10 +449,18 @@ function Squares({ field, layout }: { field: readonly FieldWord[]; layout: Field
     const fill = COLORS.map((_, i) => style.getPropertyValue(`--wmap-${i}`).trim());
     const side = Math.round(cell * dpr);
     const gap = Math.max(1, Math.round(1.5 * dpr));
+    const size = side - gap;
+    const half = Math.ceil(size / 2);
     field.forEach((w, i) => {
-      const { x, y } = placeOf(layout, i);
-      g.fillStyle = fill[colorOf(w.state)]!;
-      g.fillRect(Math.round(x * dpr), Math.round(y * dpr), side - gap, side - gap);
+      const at = placeOf(layout, i);
+      const x = Math.round(at.x * dpr);
+      const y = Math.round(at.y * dpr);
+      const color = colorOf(w.state);
+      g.fillStyle = fill[color === 1 ? 2 : color]!;
+      g.fillRect(x, y, size, color === 1 ? size - half : size);
+      if (color !== 1) return;
+      g.fillStyle = fill[1]!;
+      g.fillRect(x, y + size - half, size, half);
     });
   }, [field, layout, cell, width, height, colors]);
   return <canvas ref={canvas} aria-hidden style={{ width, height }} />;
