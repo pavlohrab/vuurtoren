@@ -28,6 +28,7 @@
 }
 .sw .sws .word-stack-deck {
   display: flow-root;
+  min-height: var(--stage);
 }
 .sw .sws .word-stack-deck::before {
   content: none;
