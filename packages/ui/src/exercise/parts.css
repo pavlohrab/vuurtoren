@@ -910,3 +910,19 @@
     font-size: 40px;
   }
 }
+/* A column as narrow as beside the word panel at 200%: the result stands over its button. */
+@container lesson (max-width: 599px) {
+  .k-lesson[data-parts] > .k-result {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .k-lesson[data-parts] > .k-result > .k-result-text {
+    flex: 0 1 auto;
+    padding-bottom: 0;
+  }
+  .k-lesson[data-parts] > .k-result > .k-result-actions,
+  .k-lesson[data-parts] > .k-result:has(.practice-unchecked) > .k-result-actions {
+    width: auto;
+  }
+}

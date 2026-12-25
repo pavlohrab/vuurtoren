@@ -299,3 +299,21 @@ test.describe("a new word that slides in", () => {
     await expect(page.locator(".ex-wire path")).toHaveAttribute("d", /^M140 /);
   });
 });
+
+test("a narrow column beside the word panel: the result stands over its button", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await demoLesson(page);
+  await page.keyboard.press("2");
+  // The result takes no tap while it rises.
+  await page.waitForTimeout(600);
+  await page.locator(".k-result").getByRole("button", { name: "tuin" }).click();
+  await expect(page.locator(".inspector-panel:not([inert])")).toBeVisible();
+  const text = (await page.locator(".k-result-text").boundingBox())!;
+  const button = (await page.locator(".ex-continue").boundingBox())!;
+  const column = (await page.locator(".k-lesson").boundingBox())!;
+  expect(text.width, "the text has the column").toBeGreaterThan(column.width - 100);
+  expect(text.y + text.height).toBeLessThanOrEqual(button.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(450);
+});

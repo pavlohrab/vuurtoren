@@ -12,5 +12,6 @@
   }
   .contents-panel {
     --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
+    border-right-color: var(--line-strong);
   }
 }

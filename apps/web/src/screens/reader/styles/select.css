@@ -407,6 +407,10 @@
   .tr-w:not([data-sel]) {
     text-decoration-line: none;
   }
+  /* The highlight colors are the choice itself. */
+  .sel-swatch span {
+    forced-color-adjust: none;
+  }
 }
 .tr-none {
   color: var(--ink-muted);
