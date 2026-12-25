@@ -94,6 +94,71 @@
   gap: var(--s-4);
 }
 
+.exam-cols,
+.exam-col {
+  display: contents;
+}
+
+/* ---------- The list and a part on a computer (PageSheet) ---------- */
+/* The rows bring space of their own. */
+.exam > .k-psheet:has(+ .exam-parts) {
+  margin-bottom: 14px;
+}
+.k-psheet ~ .exam-parts > li {
+  border-color: var(--line-strong);
+}
+.k-psheet ~ .exam-parts .k-row-col {
+  &:nth-child(1) {
+    --k-col: 20rem;
+  }
+  &:nth-child(2) {
+    --k-col: 11.25rem;
+  }
+}
+/* The voice's line comes late: it stands inside the row's 60px and moves nothing under it. */
+:root [data-look="0.5"] .k-psheet ~ .exam-parts .k-rowlink--cols:has(.exam-voice) {
+  padding-block: 8px;
+}
+.k-psheet ~ .exam-about {
+  margin-top: 10px;
+}
+.k-psheet .exam-format {
+  max-width: 44em;
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.5;
+}
+:root [data-look="0.5"] .k-psheet-next > .exam-format + * {
+  min-width: 170px;
+  margin-top: 28px;
+}
+.exam-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.exam-hints > p {
+  margin: 0;
+}
+.k-psheet ~ .exam-cols {
+  display: grid;
+  gap: 32px 56px;
+}
+.k-psheet ~ .exam-cols > .exam-col {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+.k-psheet ~ .exam-cols .exam-section {
+  margin-top: 0;
+}
+@container page (min-width: 760px) {
+  .k-psheet ~ .exam-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ---------- Session ---------- */
 /* Lezen, Luisteren and KNM run in a lesson's frame, with no room kept over the text. */
 .k-lesson-column:has(.exam-screen) .k-lesson-head {

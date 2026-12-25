@@ -6,7 +6,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   EXAM_PARTS,
   type ExamPart,
@@ -21,9 +28,10 @@ import {
 } from "@app/content";
 import {
   Button,
+  ComputerFrameContext,
   EmptyState,
   NoticeLine,
-  PageHead,
+  PageSheet,
   RowLink,
   SectionHead,
   SettingRow,
@@ -50,7 +58,7 @@ import "./exam.css";
 import "../lesson/lessonDone.css";
 import { UpLink } from "../../shell/UpLink.js";
 import { backTransition, previousHref } from "../../shell/viewTransition.js";
-import { clearOpenExam, readOpenExam } from "../../exam/openExam.js";
+import { freshSet, isStarted, nextSet, setState } from "./examSets.js";
 
 const MODE_LABEL = { exam: "Mock exam", practice: "Practice" } as const;
 
@@ -91,15 +99,16 @@ export function ExamPartRoute() {
   if (!(EXAM_PARTS as readonly string[]).includes(part)) {
     return (
       <div className="page page--list exam" data-look="0.5">
-        <PageHead title="Exam" />
-        <EmptyState
-          title="No such exam part"
-          action={
-            <UpLink to="/exam" className="k-btn k-btn--secondary">
-              Back to Exam
-            </UpLink>
-          }
-        />
+        <PageSheet title="Exam">
+          <EmptyState
+            title="No such exam part"
+            action={
+              <UpLink to="/exam" className="k-btn k-btn--secondary">
+                Back to Exam
+              </UpLink>
+            }
+          />
+        </PageSheet>
       </div>
     );
   }
@@ -210,15 +219,16 @@ function ExamPartScreen({
     if (!body)
       return (
         <div className="page page--list exam" data-look="0.5">
-          <PageHead title={<span lang="nl">{info.nl}</span>} />
-          <EmptyState
-            title="This practice set does not exist"
-            action={
-              <Button onClick={exit}>
-                <ArrowLeft size={16} aria-hidden /> Back
-              </Button>
-            }
-          />
+          <PageSheet title={<span lang="nl">{info.nl}</span>}>
+            <EmptyState
+              title="This practice set does not exist"
+              action={
+                <Button onClick={exit}>
+                  <ArrowLeft size={16} aria-hidden /> Back
+                </Button>
+              }
+            />
+          </PageSheet>
         </div>
       );
     return (
@@ -278,7 +288,8 @@ const onlineChange = (changed: () => void) => {
 
 /**
  * A part's sets and your results. The switch lives here, so it is off again on every visit; a
- * link to a set says whether its session is timed.
+ * link to a set says whether its session is timed. On a computer the sheet has what the part is and
+ * the next set, and the rest stands in two columns.
  */
 function PartPage({
   info,
@@ -291,6 +302,7 @@ function PartPage({
 }) {
   const part = info.part;
   const services = useServices();
+  const computer = useContext(ComputerFrameContext);
   const attempts = useExamAttempts();
   const noVoice = useDutchVoice() === false && part === "luisteren";
   const online = useSyncExternalStore(onlineChange, () => navigator.onLine);
@@ -299,18 +311,52 @@ function PartPage({
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   // An AI on this computer writes without a connection.
   const waits = !online && !ai.data?.local;
-  const newText = (part === "lezen" || part === "luisteren") && ai.data?.configured ? part : null;
+  const newTextPart = part === "lezen" || part === "luisteren" ? part : null;
+  const newText = ai.data?.configured ? newTextPart : null;
   const mine = (attempts.data ?? []).filter((a) => a.part === part);
   const sets = examSets(part);
-  const done = new Set(mine.map((a) => a.setId));
-  const next = sets.find((n) => !done.has(`set:${n}`)) ?? sets[0];
+  const next = nextSet(mine, part);
   const bank = examBank();
   const start = () => onStart(!untimed);
   const clocked = part === "lezen" || part === "luisteren" || part === "knm";
 
+  const offline =
+    newText && waits ? (
+      <NoticeLine>
+        A new practice {newThing(newText)} needs a connection to your AI provider. Your sets and
+        results are saved on {device}.
+      </NoticeLine>
+    ) : null;
+  const twice =
+    part === "luisteren" ? (
+      <p className="k-hint exam-twice">You can play each fragment twice.</p>
+    ) : null;
+  const about = (
+    <>
+      <p className="exam-format">
+        {FORMAT[part] ?? info.format} {info.marking}
+      </p>
+      {attempts.isPending ? (
+        <Skeleton style={computer ? { height: 48, width: 170 } : { height: 44, width: 160 }} />
+      ) : (
+        <Link
+          to="/exam/$part"
+          params={{ part }}
+          search={{ mode: "practice", set: String(next) }}
+          className={`k-btn k-btn--primary${computer ? " k-btn--lg" : ""}`}
+          onClick={start}
+        >
+          Practice set {next}
+        </Link>
+      )}
+    </>
+  );
+  // What comes late stands last, so that nothing under it moves.
+  const settled = !newTextPart || !ai.isPending || ai.failureCount > 0;
+
   return (
     <div className="page page--list exam" data-look="0.5">
-      <PageHead
+      <PageSheet
         back={
           <UpLink to="/exam">
             <ArrowLeft size={16} aria-hidden /> Exam
@@ -318,158 +364,152 @@ function PartPage({
         }
         title={<span lang="nl">{info.nl}</span>}
         line={partLine(info)}
-      />
-      {newText && waits ? (
-        <NoticeLine>
-          A new practice {newThing(newText)} needs a connection to your AI provider. Your sets and
-          results are saved on {device}.
-        </NoticeLine>
-      ) : null}
-      {noVoice ? <NoDutchVoice /> : null}
-      <ResultsError attempts={attempts} />
-      <p className="exam-format">
-        {FORMAT[part] ?? info.format} {info.marking}
-      </p>
-      {attempts.isPending ? (
-        <Skeleton style={{ height: 44, width: 160 }} />
-      ) : (
-        <Link
-          to="/exam/$part"
-          params={{ part }}
-          search={{ mode: "practice", set: String(next) }}
-          className="k-btn k-btn--primary"
-          onClick={start}
-        >
-          Practice set {next}
-        </Link>
-      )}
-
-      {part === "luisteren" ? (
-        <p className="k-hint exam-twice">You can play each fragment twice.</p>
-      ) : null}
-
-      <section aria-labelledby="exam-sets-h" className="exam-section">
-        <SectionHead id="exam-sets-h" title="Sets" />
-        <ul className="k-list">
-          {sets.map((n) => (
-            <li key={n} className="k-row exam-set">
-              <span className="k-row-main">
-                <span className="k-row-title" id={`exam-set-${n}`}>
-                  Set {n}
-                </span>{" "}
-                <span className="k-row-hint">
-                  {attempts.data ? setState(mine, n) : <Skeleton style={{ height: 14 }} />}
-                </span>
-              </span>
-              <span className="exam-set-links">
-                {(["practice", "exam"] as const).map((mode) => (
-                  <Link
-                    key={mode}
-                    to="/exam/$part"
-                    params={{ part }}
-                    search={{ mode, set: String(n) }}
-                    className="k-link k-link--sm"
-                    aria-describedby={`exam-set-${n}`}
-                    onClick={() => {
-                      // Nothing was done in it: this press starts afresh, with the switch as it is.
-                      if (mode === "exam" && !isStarted(part, n)) clearOpenExam(part, `set:${n}`);
-                      start();
-                    }}
-                  >
-                    {mode === "exam" && isStarted(part, n)
-                      ? "Continue the mock exam"
-                      : MODE_LABEL[mode]}
-                  </Link>
+        notice={
+          <>
+            {computer ? null : offline}
+            {!computer && noVoice ? <NoDutchVoice /> : null}
+            <ResultsError attempts={attempts} />
+          </>
+        }
+        next={
+          <>
+            {about}
+            {twice ? (
+              <div className="exam-hints">
+                {twice}
+                {noVoice ? <NoDutchVoice /> : null}
+              </div>
+            ) : null}
+          </>
+        }
+      >
+        {computer ? null : about}
+        {computer ? null : twice}
+        <div className="exam-cols">
+          <div className="exam-col">
+            <section aria-labelledby="exam-sets-h" className="exam-section">
+              <SectionHead id="exam-sets-h" title="Sets" />
+              <ul className="k-list">
+                {sets.map((n) => (
+                  <li key={n} className="k-row exam-set">
+                    <span className="k-row-main">
+                      <span className="k-row-title" id={`exam-set-${n}`}>
+                        Set {n}
+                      </span>{" "}
+                      <span className="k-row-hint">
+                        {attempts.data ? (
+                          setState(mine, n, computer && isStarted(part, n))
+                        ) : (
+                          <Skeleton style={{ height: 14 }} />
+                        )}
+                      </span>
+                    </span>
+                    <span className="exam-set-links">
+                      {(["practice", "exam"] as const).map((mode) => (
+                        <Link
+                          key={mode}
+                          to="/exam/$part"
+                          params={{ part }}
+                          search={{ mode, set: String(n) }}
+                          className="k-link k-link--sm"
+                          aria-describedby={`exam-set-${n}`}
+                          onClick={() => {
+                            // Nothing was done in it: this press starts afresh, with the switch as it is.
+                            freshSet(part, n, mode);
+                            start();
+                          }}
+                        >
+                          {mode === "exam" && isStarted(part, n)
+                            ? "Continue the mock exam"
+                            : MODE_LABEL[mode]}
+                        </Link>
+                      ))}
+                    </span>
+                  </li>
                 ))}
-              </span>
-            </li>
-          ))}
-        </ul>
-        {clocked ? (
-          <SettingRow
-            label="Without the timer"
-            htmlFor="exam-untimed"
-            line="A mock exam is timed, like the real one."
-            control={
-              <Switch
-                id="exam-untimed"
-                aria-describedby="exam-untimed-line"
-                checked={untimed}
-                onCheckedChange={setUntimed}
-              />
-            }
-          />
-        ) : null}
-      </section>
-
-      {part === "knm" ? (
-        <section aria-labelledby="exam-themes-h" className="exam-section">
-          <SectionHead id="exam-themes-h" title="Practice by theme" />
-          <ul className="k-list">
-            {bank.knm.map((t) => (
-              <li key={t.id}>
-                <RowLink
-                  link={
-                    <Link
-                      to="/exam/$part"
-                      params={{ part }}
-                      search={{ mode: "practice", theme: t.id }}
-                      onClick={start}
+              </ul>
+              {clocked ? (
+                <SettingRow
+                  label="Without the timer"
+                  htmlFor="exam-untimed"
+                  line="A mock exam is timed, like the real one."
+                  control={
+                    <Switch
+                      id="exam-untimed"
+                      aria-describedby="exam-untimed-line"
+                      checked={untimed}
+                      onCheckedChange={setUntimed}
                     />
                   }
-                  label={<span lang="nl">{t.title}</span>}
-                  line={plural(t.questions.length, "question")}
                 />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+              ) : null}
+            </section>
+          </div>
+          <div className="exam-col">
+            {part === "knm" ? (
+              <section aria-labelledby="exam-themes-h" className="exam-section">
+                <SectionHead id="exam-themes-h" title="Practice by theme" />
+                <ul className="k-list">
+                  {bank.knm.map((t) => (
+                    <li key={t.id}>
+                      <RowLink
+                        link={
+                          <Link
+                            to="/exam/$part"
+                            params={{ part }}
+                            search={{ mode: "practice", theme: t.id }}
+                            onClick={start}
+                          />
+                        }
+                        label={<span lang="nl">{t.title}</span>}
+                        line={plural(t.questions.length, "question")}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
-      {part === "schrijven" ? (
-        <section aria-labelledby="exam-tasks-h" className="exam-section">
-          <SectionHead id="exam-tasks-h" title="Practice one task" />
-          <ul className="k-list">
-            {bank.schrijven.tasks.map((t) => (
-              <li key={t.id}>
-                <RowLink
-                  link={
-                    <Link
-                      to="/exam/$part"
-                      params={{ part }}
-                      search={{ mode: "practice", theme: t.id }}
-                    />
-                  }
-                  label={<span lang="nl">{t.title}</span>}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+            {part === "schrijven" ? (
+              <section aria-labelledby="exam-tasks-h" className="exam-section">
+                <SectionHead id="exam-tasks-h" title="Practice one task" />
+                <ul className="k-list">
+                  {bank.schrijven.tasks.map((t) => (
+                    <li key={t.id}>
+                      <RowLink
+                        link={
+                          <Link
+                            to="/exam/$part"
+                            params={{ part }}
+                            search={{ mode: "practice", theme: t.id }}
+                          />
+                        }
+                        label={<span lang="nl">{t.title}</span>}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
-      {newText ? <GenerateItem part={newText} waits={waits} onReady={onGenerated} /> : null}
+            {newText ? (
+              <GenerateItem part={newText} waits={waits} onReady={onGenerated}>
+                {computer ? offline : null}
+              </GenerateItem>
+            ) : null}
 
-      <History attempts={mine} />
+            {computer && !settled ? null : <History attempts={mine} />}
+            {computer && settled && attempts.data && mine.length === 0 ? (
+              <section aria-labelledby="exam-history-h" className="exam-section">
+                <SectionHead id="exam-history-h" title="Your results" />
+                <p className="k-hint">Your results show here after your first set.</p>
+              </section>
+            ) : null}
+          </div>
+        </div>
+      </PageSheet>
     </div>
   );
-}
-
-/** A mock exam of the set in which something was answered, played or stepped. */
-function isStarted(part: string, n: number): boolean {
-  const open = readOpenExam(part, `set:${n}`);
-  return open !== null && open.touched !== false;
-}
-
-/** A set's line: whether it was practiced, and its best mock exam. */
-function setState(mine: readonly ExamAttemptRecord[], n: number): string {
-  const of = mine.filter((a) => a.setId === `set:${n}`);
-  const exams = of.filter((a) => a.mode === "exam" && a.total > 0);
-  const best = exams.length
-    ? `mock exam ${pct(Math.max(...exams.map((a) => a.correct / a.total)))}`
-    : null;
-  if (of.some((a) => a.mode === "practice")) return best ? `Practiced, ${best}` : "Practiced";
-  return best ? best.replace("mock", "Mock") : "Not started";
 }
 
 /** What the AI writes for a part: Lezen has texts and Luisteren has fragments. */
@@ -480,9 +520,12 @@ function GenerateItem({
   part,
   waits,
   onReady,
+  children,
 }: {
   part: ExamItemPart;
   waits: boolean;
+  /** Why it waits. */
+  children?: ReactNode;
   onReady: (g: McGroup) => void;
 }) {
   const services = useServices();
@@ -494,6 +537,7 @@ function GenerateItem({
     <section aria-labelledby="exam-ai-h" className="exam-section">
       <SectionHead id="exam-ai-h" title={`A new practice ${newThing(part)}`} />
       <p className="k-hint">Written by your AI at A2, with words you know.</p>
+      {children}
       <Button
         onClick={() => {
           if (!waits) gen.mutate();

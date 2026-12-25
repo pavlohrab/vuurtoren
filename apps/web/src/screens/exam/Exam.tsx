@@ -1,13 +1,22 @@
 /**
  * /exam: the five parts of the A2 inburgeringsexamen with your best mock exam of each. The
- * official facts, the date they were checked and the links are folded under "About the exam".
+ * official facts, the date they were checked and the links are folded under "About the exam". On a
+ * computer the sheet offers the next set.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, ExternalLink } from "lucide-react";
-import { A2_EXAM, type ExamPart } from "@app/content";
-import { NoticeLine, PageSheet, RowLink, Skeleton } from "@app/ui";
-import { useEffect } from "react";
+import { A2_EXAM, type ExamPart, examPartInfo } from "@app/content";
+import {
+  ComputerFrameContext,
+  Lit,
+  NextUp,
+  NoticeLine,
+  PageSheet,
+  RowLink,
+  Skeleton,
+} from "@app/ui";
+import { useContext, useEffect } from "react";
 import { currentDevice } from "../../platform/index.js";
 import { NO_VOICE_BROWSER, useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -17,6 +26,7 @@ import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { pct, plural } from "../../format.js";
 import { recordKept } from "../../exam/openExam.js";
+import { firstQuestion, freshSet, nextExam, setState } from "./examSets.js";
 import "./exam.css";
 
 export function useExamAttempts() {
@@ -86,52 +96,116 @@ function partState({ bestExam, attempts }: PartProgress): string {
   return attempts ? `Practiced ${plural(attempts, "time")}` : "Not started";
 }
 
+/** The next set, with its first question. `attempts` is undefined when they can't be read. */
+function ExamNext({
+  attempts,
+  noVoice,
+}: {
+  attempts: readonly ExamAttemptRecord[] | undefined;
+  noVoice: boolean;
+}) {
+  const { part, set, started } = nextExam(attempts ?? [], noVoice ? "luisteren" : null);
+  const mine = (attempts ?? []).filter((a) => a.part === part);
+  const modes = started ? (["practice", "exam"] as const) : (["exam", "practice"] as const);
+  return (
+    <NextUp
+      name={
+        <span id="exam-next">
+          <span lang="nl">{examPartInfo(part).nl}</span>, set {set}
+        </span>
+      }
+      state={attempts || started ? setState(mine, set, started) : undefined}
+      line={<Lit {...firstQuestion(part, set)} />}
+      action={modes.map((mode, i) => (
+        <Link
+          key={mode}
+          to="/exam/$part"
+          params={{ part }}
+          search={{ mode, set: String(set) }}
+          className={`k-btn k-btn--lg k-btn--${i ? "primary" : "secondary"}`}
+          aria-describedby="exam-next"
+          onClick={() => freshSet(part, set, mode)}
+        >
+          {mode === "practice" ? "Practice" : started ? "Continue the mock exam" : "Mock exam"}
+        </Link>
+      ))}
+    />
+  );
+}
+
 export function Exam() {
   usePageHeader("Exam");
   useEffect(() => rememberPart({ kind: "exam", part: null }), []);
   const attempts = useExamAttempts();
-  const noVoice = useDutchVoice() === false;
+  const computer = useContext(ComputerFrameContext);
+  const voice = useDutchVoice();
+  const noVoice = voice === false;
   const inBrowser = currentDevice().kind === "browser";
+  // Without a voice another part comes next, so Luisteren waits until that is known.
+  const waiting =
+    attempts.isPending ||
+    (voice === undefined && nextExam(attempts.data ?? []).part === "luisteren");
+  const stateOf = (part: ExamPart) =>
+    attempts.isPending ? (
+      <Skeleton style={{ height: 14, width: 72 }} />
+    ) : attempts.data ? (
+      partState(partProgress(attempts.data, part))
+    ) : null;
   return (
     <div className="page page--list exam" data-look="0.5">
       <PageSheet
         title="Exam"
         line="Practice for the A2 civic integration exam (inburgeringsexamen) with questions like the official ones."
         notice={<ResultsError attempts={attempts} />}
+        waiting={waiting}
+        next={<ExamNext attempts={attempts.data} noVoice={noVoice} />}
       >
         <ul className="k-list exam-parts">
-          {A2_EXAM.parts.map((p) => (
-            <li key={p.part}>
-              <RowLink
-                link={<Link to="/exam/$part" params={{ part: p.part }} />}
-                label={
-                  <span lang="nl">
-                    {p.part === "knm" ? "Kennis van de Nederlandse Maatschappij" : p.nl}
-                  </span>
-                }
-                line={
-                  <>
-                    {p.minutes} minutes, {p.items}
-                    {noVoice && p.part === "luisteren" ? (
-                      <span className="exam-voice">
-                        {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
-                      </span>
-                    ) : null}
-                  </>
-                }
-                end={
-                  <span className="exam-state">
-                    {attempts.isPending ? (
-                      <Skeleton style={{ height: 14, width: 72 }} />
-                    ) : attempts.data ? (
-                      partState(partProgress(attempts.data, p.part))
-                    ) : null}
-                    <ArrowRight size={16} className="k-row-go" aria-hidden />
-                  </span>
-                }
-              />
-            </li>
-          ))}
+          {A2_EXAM.parts.map((p) => {
+            const facts = `${p.minutes} minutes, ${p.items}`;
+            const voiceLine =
+              noVoice && p.part === "luisteren" ? (
+                <span className="exam-voice">
+                  {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
+                </span>
+              ) : null;
+            return (
+              <li key={p.part}>
+                <RowLink
+                  link={<Link to="/exam/$part" params={{ part: p.part }} />}
+                  label={
+                    <span lang="nl">
+                      {p.part === "knm" ? "Kennis van de Nederlandse Maatschappij" : p.nl}
+                    </span>
+                  }
+                  {...(computer
+                    ? {
+                        line: voiceLine,
+                        cols: [
+                          facts,
+                          <span key="state" className="k-row-quiet">
+                            {stateOf(p.part)}
+                          </span>,
+                        ],
+                      }
+                    : {
+                        line: (
+                          <>
+                            {facts}
+                            {voiceLine}
+                          </>
+                        ),
+                        end: (
+                          <span className="exam-state">
+                            {stateOf(p.part)}
+                            <ArrowRight size={16} className="k-row-go" aria-hidden />
+                          </span>
+                        ),
+                      })}
+                />
+              </li>
+            );
+          })}
         </ul>
 
         <details className="k-disclosure exam-about">
