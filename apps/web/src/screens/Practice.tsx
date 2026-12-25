@@ -253,6 +253,7 @@ function PracticeSession({
       skipped,
       unchecked: state.unchecked,
       matched: state.exercises.some((x) => x.kind === "pairs"),
+      newOnly: state.exercises.every((x) => x.kind === "meet"),
       counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
       empty: false,
       // A lesson that went on has no start here.
@@ -331,6 +332,7 @@ function PracticeSession({
             }}
             unchecked={phase.unchecked}
             matched={phase.matched}
+            newOnly={phase.newOnly}
             counts={phase.counts}
             {...(focus
               ? {

@@ -156,6 +156,8 @@ interface SummaryProps {
   emptyText?: ReactNode;
   /** Every pair of a game of pairs was matched: it has no right or wrong answers to count. */
   matched?: boolean | undefined;
+  /** The lesson was new words' cards only, which ask for no answer. */
+  newOnly?: boolean | undefined;
   /** More to practice, first among the ways on. */
   more?: ReactNode;
   /** The ways on from an empty lesson. */
@@ -169,6 +171,7 @@ export function Summary({
   unchecked = 0,
   counts,
   matched = false,
+  newOnly = false,
   more,
   onAgain,
   emptyTitle = "Practice",
@@ -208,6 +211,12 @@ export function Summary({
     document.querySelector("main.content")?.scrollTo?.({ top: 0 });
     headRef.current?.focus({ preventScroll: true });
   }, []);
+  // A game of pairs has no ring, which has the closing sound of the other ends.
+  useEffect(() => {
+    if (matched && !counts?.total) playSound("done");
+    // Once, when the end comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (empty) {
     const lede =
       emptyText ??
@@ -234,6 +243,17 @@ export function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
+  const result = again.length
+    ? `${plural(again.length, "word")} to practice again`
+    : unchecked > 0
+      ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
+      : answered.length > 0
+        ? "Every word right"
+        : matched
+          ? NEW_TEXTS.pairsMatched
+          : newOnly
+            ? null
+            : "No exercises were answered.";
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -272,17 +292,7 @@ export function Summary({
               </p>
             ) : null}
             {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-            <p className="done-sub">
-              {answered.length === 0
-                ? matched
-                  ? NEW_TEXTS.pairsMatched
-                  : "No exercises were answered."
-                : again.length
-                  ? `${plural(again.length, "word")} to practice again`
-                  : unchecked > 0
-                    ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
-                    : "Every word right"}
-            </p>
+            {result ? <p className="done-sub">{result}</p> : null}
           </div>
         </header>
         {answered.length > 0 && ms !== undefined ? <p className="ld-small">{minutes} min</p> : null}

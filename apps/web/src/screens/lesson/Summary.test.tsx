@@ -176,7 +176,7 @@ describe("the end of a lesson by choice", () => {
     render(<App services={services} history={history} />);
     await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
     await new Promise((r) => setTimeout(r, 450));
-    await userEvent.click(screen.getByRole("button", { name: /^(Continue|Finish)/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Got it/ }));
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeVisible();
     expect(screen.queryByText("No exercises were answered.")).toBeNull();
     expect(document.querySelector(".done-sub")).toBeNull();

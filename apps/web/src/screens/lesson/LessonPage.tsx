@@ -78,6 +78,7 @@ type DayPhase =
       answered: Answered[];
       skipped: number;
       unchecked: number;
+      newOnly: boolean;
       counts: { total: number; right: number };
       ms: number;
     };
@@ -311,6 +312,7 @@ function Lesson({ which }: { which: Which }) {
               answered,
               skipped,
               unchecked: state.unchecked,
+              newOnly: state.exercises.every((x) => x.kind === "meet"),
               counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
               ms: Date.now() - startedAt.current,
             });
@@ -344,6 +346,7 @@ function Lesson({ which }: { which: Which }) {
             answered={phase.answered}
             skipped={phase.skipped}
             unchecked={phase.unchecked}
+            newOnly={phase.newOnly}
             counts={phase.counts}
             empty={false}
             origin={from}
