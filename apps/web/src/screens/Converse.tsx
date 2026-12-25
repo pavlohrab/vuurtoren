@@ -29,7 +29,7 @@ import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.j
 import { sentenceWith } from "../sentence.js";
 import { useNoMenus } from "../shell/pages.js";
 import { usePageHeader } from "../shell/ShellContext.js";
-import { useIsComputer } from "../shell/isComputer.js";
+import { hasMouse, useIsComputer } from "../shell/isComputer.js";
 import { onScreenKeyboard } from "../platform/screenKeyboard.js";
 import { savedPlace, useAIWaits } from "./useAIWaits.js";
 import { readLastText } from "../lastText.js";
@@ -215,6 +215,7 @@ export function Converse() {
   const setDraft = (id: string, text: string) => setDrafts((d) => ({ ...d, [id]: text }));
   const [added, setAdded] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   // A word added or marked known on its card is not one of the new words any more; Undo there
   // makes it one again.
   const inspector = useWordInspector("converse", (act, key) => {
@@ -236,6 +237,11 @@ export function Converse() {
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [conv?.messages.length, pending]);
+  // A talk opens ready to type in. Without a mouse the focus would bring up the screen's keyboard.
+  const talkId = conv?.id;
+  useEffect(() => {
+    if (talkId && hasMouse()) field.current?.focus({ preventScroll: true });
+  }, [talkId]);
   // The phone's keyboard takes half the window: the newest message stays in sight.
   useEffect(() => onScreenKeyboard(() => endRef.current?.scrollIntoView?.({ block: "end" })), []);
 
@@ -559,6 +565,7 @@ export function Converse() {
         }}
       >
         <textarea
+          ref={field}
           className="k-input cv-field"
           aria-label="Your message"
           rows={1}

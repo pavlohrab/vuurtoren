@@ -5,6 +5,8 @@ import type { ExerciseCardProps } from "../ExerciseCard.js";
 import { Mark, shortcutBlocked, Tick, useFoot, useTabbed } from "./shared.js";
 import { Sparks } from "./Sparks.js";
 
+type Side = "nl" | "en";
+
 /** How long a matched pair takes to go. It is `--spring-pop-d`, which the pop takes. */
 const LEAVE_MS = 460;
 
@@ -13,7 +15,7 @@ const onceOnly = (ev: ReactKeyboardEvent) => {
   if (ev.repeat && ev.key === "Enter") ev.preventDefault();
 };
 
-/** Match pairs: tap a Dutch word, then its meaning. A warm-up, so misses only flash. */
+/** Match pairs: tap a word, then the one that goes with it in the other column. A warm-up, so misses only flash. */
 export function Pairs({
   pairs,
   onDone,
@@ -39,10 +41,11 @@ export function Pairs({
   const [meanings] = useState(() =>
     [...pairs].sort((a, b) => a.en.length - b.en.length || a.en.localeCompare(b.en)),
   );
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ side: Side; word: string } | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [miss, setMiss] = useState<string | null>(null);
   const [missNl, setMissNl] = useState<string | null>(null);
+  const isOn = (side: Side, word: string) => picked?.side === side && picked.word === word;
   const all = done.size === pairs.length;
   const boxRef = useRef<HTMLDivElement | null>(null);
   // Enter goes on once every pair is matched, like Continue anywhere else.
@@ -69,16 +72,18 @@ export function Pairs({
   const [said, setSaid] = useState<{ nl: string; en: string } | null>(null);
   /** Continue takes the focus when it comes on, from the last word that was pressed. */
   const toContinue = useRef(false);
-  const tryMeaning = (en: string, enEl: HTMLElement, byKey: boolean) => {
-    if (!picked) return;
-    const right = pairs.find((p) => p.nl === picked)?.en === en;
+  const press = (side: Side, word: string, byKey: boolean) => {
+    if (side === "nl") onSay?.(word);
+    // The first word, or another one of the same column.
+    if (picked?.side !== (side === "nl" ? "en" : "nl")) return setPicked({ side, word });
+    const [nl, en] = side === "nl" ? [word, picked.word] : [picked.word, word];
+    const right = pairs.find((p) => p.nl === nl)?.en === en;
     if (right) {
-      const nl = picked;
-      const wordEl = (w: string) =>
-        boxRef.current?.querySelector<HTMLElement>(`[data-nl="${CSS.escape(w)}"]`);
+      const wordEl = (w: string, of: Side = "nl") =>
+        boxRef.current?.querySelector<HTMLElement>(`[data-${of}="${CSS.escape(w)}"]`);
       const box = boxRef.current?.getBoundingClientRect();
       const a = wordEl(nl)?.getBoundingClientRect();
-      const b = enEl.getBoundingClientRect();
+      const b = wordEl(en, "en")?.getBoundingClientRect();
       setPicked(null);
       if (done.size + 1 === pairs.length) onRight?.();
       else onTick?.();
@@ -90,7 +95,7 @@ export function Pairs({
         {
           nl,
           line:
-            box && a
+            box && a && b
               ? [
                   a.right - box.left,
                   a.top + a.height / 2 - box.top,
@@ -110,7 +115,7 @@ export function Pairs({
       else toContinue.current = true;
     } else {
       setMiss(en);
-      setMissNl(picked);
+      setMissNl(nl);
       onMiss?.();
       window.setTimeout(() => {
         setMiss(null);
@@ -173,7 +178,8 @@ export function Pairs({
             <Sparks />
           </span>
         ) : null}
-        <div role="group" aria-label="Dutch">
+        {/* The number keys pick in the column whose turn it is (useExerciseKeys). */}
+        <div role="group" aria-label="Dutch" data-turn={picked?.side === "nl" ? undefined : ""}>
           {pairs.map((p) => (
             <button
               key={p.nl}
@@ -182,36 +188,36 @@ export function Pairs({
               lang="nl"
               className={cn(
                 "ex-pair ex-dutch",
-                picked === p.nl && "ex-pair--on",
+                isOn("nl", p.nl) && "ex-pair--on",
                 leaves(p.nl) && "ex-pair--match",
                 done.has(p.nl) && "ex-pair--done",
                 missNl === p.nl && !done.has(p.nl) && "ex-pair--miss",
               )}
               disabled={done.has(p.nl)}
-              aria-pressed={picked === p.nl}
-              onClick={() => {
-                setPicked(p.nl);
-                onSay?.(p.nl);
-              }}
+              aria-pressed={isOn("nl", p.nl)}
+              onClick={(ev) => press("nl", p.nl, ev.detail === 0)}
             >
               {p.nl}
               {done.has(p.nl) ? <Mark right /> : missNl === p.nl ? <Mark right={false} /> : null}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Meanings">
+        <div role="group" aria-label="Meanings" data-turn={picked?.side === "nl" ? "" : undefined}>
           {meanings.map((p) => (
             <button
               key={p.en}
+              data-en={p.en}
               type="button"
               className={cn(
                 "ex-pair",
+                isOn("en", p.en) && "ex-pair--on",
                 done.has(p.nl) && "ex-pair--done",
                 miss === p.en && !done.has(p.nl) && "ex-pair--miss",
                 leaves(p.nl) && "ex-pair--match",
               )}
-              disabled={done.has(p.nl) || !picked}
-              onClick={(ev) => tryMeaning(p.en, ev.currentTarget, ev.detail === 0)}
+              disabled={done.has(p.nl)}
+              aria-pressed={isOn("en", p.en)}
+              onClick={(ev) => press("en", p.en, ev.detail === 0)}
             >
               {p.en}
               {done.has(p.nl) ? <Mark right /> : miss === p.en ? <Mark right={false} /> : null}

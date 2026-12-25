@@ -48,6 +48,23 @@ const row = (key: string) => ({
 const card = () => screen.findByRole("group", { name: /Swipe right/ });
 
 describe("sorting new words", () => {
+  it.each([
+    [true, /Press the right arrow key for “I know it”, the left arrow key for “Keep learning”/],
+    [false, /Swipe right for “I know it”, left for “Keep learning”/],
+  ])("with a mouse %s it says how to answer", async (mouse, line) => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("hover: hover") && mouse,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      open("/words/sort");
+      expect(await screen.findByText(line)).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("brings the chosen chip into view", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,

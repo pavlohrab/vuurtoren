@@ -17,12 +17,15 @@ export interface WordRowViewProps {
   chosen: boolean | undefined;
   /** Words are being chosen, so a press on the row chooses it. */
   choosing: boolean;
+  /** Tab stops at this row. */
+  tab: boolean;
   onSelect: (key: string, on: boolean) => void;
   onOpen: (key: string, el: Element) => void;
 }
 
 export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
   const { row, computer, columns, chosen } = p;
+  const tabIndex = p.tab ? undefined : -1;
   const word = row.article ? `${row.article} ${row.lemma}` : row.lemma;
   const text = (
     <>
@@ -52,7 +55,11 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
   );
   const box =
     chosen === undefined ? null : (
-      <Checkbox checked={chosen} onCheckedChange={(on) => p.onSelect(row.key, on)} />
+      <Checkbox
+        tabIndex={tabIndex}
+        checked={chosen}
+        onCheckedChange={(on) => p.onSelect(row.key, on)}
+      />
     );
   // On a phone the whole row is the box's label while words are chosen.
   if (p.choosing && !computer)
@@ -70,7 +77,12 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
           <span className="k-sr">Select {row.lemma}</span>
         </label>
       ) : null}
-      <button type="button" className="wl-open" onClick={(e) => p.onOpen(row.key, e.currentTarget)}>
+      <button
+        type="button"
+        className="wl-open"
+        tabIndex={tabIndex}
+        onClick={(e) => p.onOpen(row.key, e.currentTarget)}
+      >
         {text}
       </button>
     </>

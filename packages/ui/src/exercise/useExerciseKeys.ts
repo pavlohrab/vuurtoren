@@ -80,7 +80,15 @@ export function useExerciseKeys({
         }
         return;
       }
-      if (mode === "pairs") return;
+      if (mode === "pairs") {
+        if (!/^[1-9]$/.test(ev.key)) return;
+        const words = cardRef.current?.querySelectorAll<HTMLButtonElement>("[data-turn] button");
+        const word = words?.[Number(ev.key) - 1];
+        if (!word) return;
+        ev.preventDefault();
+        word.click();
+        return;
+      }
       const typingNow = isField(ev.target);
       // Space hears the Dutch again: the sentence after answering, the word or sentence before.
       // (A focused button keeps Space as its click. Continue gets the focus by itself after an
