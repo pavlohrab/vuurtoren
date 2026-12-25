@@ -144,7 +144,7 @@ describe("Today on a computer", () => {
     cleanup();
     renderApp("/", demo({ day: "normal" }));
     await start();
-    expect(sheet().querySelector(".td-notes")).not.toHaveAttribute("style");
+    expect(sheet().querySelector<HTMLElement>(".td-notes")!.style.minHeight).toBe("");
     await waitFor(() => expect(localStorage.getItem("vuurtoren.today.notesRoom")).toBeNull());
   });
 

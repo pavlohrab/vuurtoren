@@ -163,17 +163,8 @@ export function Today() {
       <PageSheet
         title="Today"
         focusOnOpen={fromAnother}
-        // A bar says the line is coming; when nothing can tell it any more, the line stays out. The
-        // sheet of a computer keeps its room.
-        line={
-          stop ? (
-            `On your way to ${stop}`
-          ) : !route.isError ? (
-            <Bar width="132px" />
-          ) : desk ? (
-            "\u00a0"
-          ) : undefined
-        }
+        // A bar says the line is coming; when nothing can tell it any more, the line stays out.
+        line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
         next={
           <>
