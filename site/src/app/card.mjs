@@ -54,7 +54,7 @@ export const CARDS = {
 <div class="wc-ask"><label><span class="wc-sr">Ask about this sentence</span><input type="text" placeholder="Ask about this sentence"></label><button type="button" class="wc-btn wc-btn--fit">Ask</button></div></section>`,
     card: {
       new: `<p class="wc-one">Your recall and reviews show here once you learn ${ci("wonen")}.</p>`,
-      added: `<p class="wc-one">In your decks: Core 2k</p>`,
+      added: `<p class="wc-one">This word has no reviews yet.</p>`,
       learning: `<p class="wc-one">Remembered 72% of the time, in your decks: Core 2k</p>${sec("In practice", ladder([["Understand", 1], ["Build", 1], ["Write", 0]], "Next you write it yourself."))}${sec("Your reviews", reviews([["12 Dec", "Good", "6 days"], ["8 Dec", "Hard", "3 days"], ["7 Dec", "Again", "10 min"]]))}`,
       known: `<p class="wc-one">You marked ${ci("wonen")} as known. Press Learn it again to practice it again.</p>`,
     },
@@ -126,7 +126,7 @@ export const CARDS = {
     explained: "",
     card: {
       new: `<p class="wc-one">Your recall and reviews show here once you learn ${ci("vergadering")}.</p>`,
-      added: `<p class="wc-one">In your decks: Reading</p>`,
+      added: `<p class="wc-one">This word has no reviews yet.</p>`,
       known: `<p class="wc-one">You marked ${ci("vergadering")} as known. Press Learn it again to practice it again.</p>`,
     },
     deck: "Reading",

@@ -96,7 +96,8 @@ export function DataSettings() {
       )}
       {!data.secure ? (
         <p className="k-setting-line">
-          This page is not a secure context (plain http), so some browser features are limited.
+          This address doesn&rsquo;t start with https://, so some parts of Vuurtoren don&rsquo;t
+          work.
         </p>
       ) : null}
       <div>

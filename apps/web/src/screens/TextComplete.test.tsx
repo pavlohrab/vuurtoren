@@ -93,18 +93,18 @@ function show(
 }
 
 describe("TextComplete", () => {
-  it("says Still to sort, with the number as a link to the words of this text", async () => {
+  it("says in one row how many words are still to sort, a link to the words of this text", async () => {
     show();
     const link = await screen.findByRole("link", { name: /2 words still to sort/ });
     expect(link).toHaveAttribute("href", "/read/t1/words");
-    expect(screen.getByText("Still to sort")).toBeVisible();
-    expect(screen.queryByText("Still to decide")).toBeNull();
+    expect(link).toHaveTextContent("2 words still to sort");
+    expect(screen.queryByText("New words")).toBeNull();
     expect(screen.queryByText("Words from this text")).toBeNull();
   });
 
   it("has no NEXT, WORDS or PRACTICE labels", async () => {
     const c = show();
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(c.querySelectorAll(".k-overline")).toHaveLength(0);
   });
 
@@ -136,10 +136,9 @@ describe("TextComplete", () => {
     expect([...d.querySelectorAll(".k-btn--primary")]).toEqual([practice]);
   });
 
-  it("shows 0 as the link when every word is chosen", async () => {
+  it("says that all are sorted when every word is chosen, with the same link", async () => {
     show(["present", "present"]);
-    const link = await screen.findByRole("link", { name: /0 words still to sort/ });
-    expect(link).toHaveTextContent("0");
+    const link = await screen.findByRole("link", { name: "All new words are sorted." });
     expect(link).toHaveAttribute("href", "/read/t1/words");
   });
 
@@ -159,7 +158,7 @@ describe("TextComplete", () => {
 
   it("says neither while the text list loads", async () => {
     show(undefined, () => new Promise(() => {}));
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(screen.queryByText(/You finished the text/)).toBeNull();
     expect(screen.queryByText(/You reached the end/)).toBeNull();
   });
@@ -171,7 +170,7 @@ describe("TextComplete", () => {
       await fresh;
       return [item({ finishedAt: 1, seenShare: 0.95, rangesRecorded: true })];
     }, [item({ seenShare: 0.5, rangesRecorded: true })]);
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(screen.queryByText(/You reached the end/)).toBeNull();
     done();
     expect(await screen.findByText("You finished the text.")).toBeVisible();
@@ -222,7 +221,7 @@ describe("TextComplete, the end of a text", () => {
     cleanup();
     at({ countedAtOpen: true, counts: true });
     await screen.findByText("You finished the text.");
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(screen.queryByText(/today counts/)).toBeNull();
   });
 
@@ -231,7 +230,7 @@ describe("TextComplete, the end of a text", () => {
       item({ seenShare: 0.2, rangesRecorded: true }),
     ]);
     await screen.findByText(/Some parts of the text are still unread/);
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(screen.queryByText(/today counts/)).toBeNull();
   });
 
@@ -299,7 +298,7 @@ describe("TextComplete, the end of a text", () => {
 
   it("only words below the level: nothing to practice", async () => {
     at({ below: ["w0"] }, finishedList, ["absent"]);
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(screen.queryByRole("link", { name: /^Practice/ })).toBeNull();
   });
 
@@ -327,7 +326,7 @@ describe("TextComplete, the chime", () => {
   it("plays once", async () => {
     vi.mocked(play).mockClear();
     show();
-    await screen.findByText("Still to sort");
+    await screen.findByRole("link", { name: /still to sort/ });
     expect(play).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledWith("done");
   });

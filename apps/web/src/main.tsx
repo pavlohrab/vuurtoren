@@ -96,7 +96,7 @@ type Boot =
   | Extract<LocalBoot, { kind: "locked" }>;
 
 const INSECURE_NOTICE =
-  "Vuurtoren needs https or http://localhost to store data (you opened it over plain http from another device). Use https (see deploy/README.md).";
+  "Vuurtoren can't save your data at this address. Open it at an address that starts with https://.";
 
 /** Browser mode: the data did not open. Never the demo or an empty app, which look like lost data. */
 const NOT_OPENED: Boot = {

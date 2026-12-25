@@ -183,7 +183,7 @@ describe("web driver message protocol", () => {
       const repo = await createRepository(d);
       await repo.append({ type: "SettingChanged", key: "k", value: 1 });
       await expect(d.importFile(new TextEncoder().encode("nope".repeat(50)))).rejects.toThrow(
-        /not a SQLite/,
+        /not a Vuurtoren backup/,
       );
       expect(await repo.setting("k")).toBe(1);
     });

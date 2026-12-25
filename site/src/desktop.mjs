@@ -134,6 +134,6 @@ const get = `<section class="v-sec" id="install-d" aria-labelledby="dl-h"><div c
   ],
 )}</ul>
 <p class="v-try">We haven't tried the Windows and macOS versions on a real computer yet. If something breaks, please <a href="#contact-h">write to us</a>.</p>
-<div class="v-more"><p>We also offer offline installers, with the language data bundled in. The other installers download it on the first launch (about 390 MB).</p><div class="v-act">${btn("All downloads", GH + "/releases/latest")}${btn("Install guide", S + "docs/install.html")}</div></div></div></section>`;
+<div class="v-more"><p>We also offer offline installers, with the language data bundled in. The other installers download it on the first launch (about 400 MB).</p><div class="v-act">${btn("All downloads", GH + "/releases/latest")}${btn("Install guide", S + "docs/install.html")}</div></div></div></section>`;
 
 export const desktopPage = `<div class="v" id="desktop" data-page="desktop">${header("desktop")}${main("desktop", hero + add + offline + anki + practice + pairing + get + thanks)}${footer}</div>`;

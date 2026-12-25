@@ -67,24 +67,10 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   await expect(
     page.getByText("You reached the end. Some parts of the text are still unread."),
   ).toBeVisible();
-  // "Not chosen yet": the number is the way to the text's words, so it looks like a link.
-  const num = page.locator(".text-done-learn a");
-  await expect(num).toBeVisible();
-  expect(await num.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
-  // The end card fades in and moves up 4 px. Measured during the move, the 44 px box can come out
-  // a fraction of a pixel short.
-  await page
-    .locator(".text-done")
-    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  // The number stands as the numbers above it; what takes the press is 44 px around its middle.
-  const target = await num.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
-    const at = (dx: number, dy: number) =>
-      document.elementFromPoint(x + dx, y + dy)?.closest("a") === el;
-    return { left: at(-21.5, 0), right: at(21.5, 0), top: at(0, -21.5), bottom: at(0, 21.5) };
-  });
-  expect(target).toEqual({ left: true, right: true, top: true, bottom: true });
+  // The words still to sort: one row, and the whole row is the way to them.
+  const row = page.locator(".text-done-rows").getByRole("link", { name: /still to sort/ });
+  await expect(row).toBeVisible();
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });
 

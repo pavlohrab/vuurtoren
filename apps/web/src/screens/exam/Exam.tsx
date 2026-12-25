@@ -9,7 +9,7 @@ import { A2_EXAM, type ExamPart } from "@app/content";
 import { NoticeLine, PageHead, RowLink, Skeleton } from "@app/ui";
 import { useEffect } from "react";
 import { currentDevice } from "../../platform/index.js";
-import { useDutchVoice } from "../../practice/speech.js";
+import { NO_VOICE_BROWSER, useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
 import { rememberPart } from "../../services/todayFacts.js";
 import type { ExamAttemptRecord } from "../../services/examTypes.js";
@@ -115,9 +115,7 @@ export function Exam() {
                   {p.minutes} minutes, {p.items}
                   {noVoice && p.part === "luisteren" ? (
                     <span className="exam-voice">
-                      {inBrowser
-                        ? "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app."
-                        : "Needs a Dutch voice"}
+                      {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
                     </span>
                   ) : null}
                 </>

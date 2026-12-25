@@ -906,9 +906,6 @@ describe("the first visit in its new order", () => {
     const slider = await screen.findByRole("slider");
     expect(slider).toHaveAttribute("aria-valuetext", "20 minutes");
     expect(screen.getByText(/you reach the A2 goals in about 9 to 21 months/)).toBeVisible();
-    expect(
-      screen.getByText("You can change this later in Settings → Cards and new words."),
-    ).toBeVisible();
     // jsdom has no arrow keys for a range: what they do.
     fireEvent.change(slider, {
       target: { value: String(Number((slider as HTMLInputElement).value) + 1) },

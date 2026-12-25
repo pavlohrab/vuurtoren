@@ -513,20 +513,7 @@ function StartView({
   if (!focus)
     return (
       <>
-        <PageHead
-          title="Practice"
-          line={
-            <>
-              Practice anything you like here.
-              {anki || restDay ? null : (
-                <span {...(unknown ? { style: { visibility: "hidden" as const } } : {})}>
-                  {" "}
-                  Your lessons for today are on Today.
-                </span>
-              )}
-            </>
-          }
-        />
+        <PageHead title="Practice" line="Practice anything you like here." />
         <div className={wide ? "practice-start pg-cols" : "practice-form practice-main"}>
           <PracticeGroups
             wide={wide}

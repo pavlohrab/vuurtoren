@@ -42,6 +42,10 @@ export async function dutchVoiceAvailable(timeoutMs = 1000): Promise<boolean> {
   return dutchVoice() !== null;
 }
 
+/** In a browser without a Dutch voice: Practice and Exam say the same. */
+export const NO_VOICE_BROWSER =
+  "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.";
+
 /** Whether it is known now, without waiting, that there is no Dutch voice. */
 export function noVoiceNow(): boolean {
   const s = synth();

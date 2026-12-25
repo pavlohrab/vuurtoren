@@ -15,7 +15,7 @@ The app is not signed yet, so your computer may warn you the first time. On Wind
 Privacy & Security** and click **Open Anyway**. On Linux, make the AppImage executable
 (`chmod +x Vuurtoren*.AppImage`) and run it.
 
-When Vuurtoren starts for the first time, it downloads its language data, about 390 MB: the
+When Vuurtoren starts for the first time, it downloads its language data, about 400 MB: the
 dictionary, the example sentences, the recordings and more. For a computer without internet, take
 the installer whose name starts with `Vuurtoren_offline_`, which has all of it inside.
 
