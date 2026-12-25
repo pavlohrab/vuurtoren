@@ -857,6 +857,9 @@ test("E15: a word marked known leaves Learning; a filter swaps at once (1440)", 
   const row = rows.first();
   const key = await row.getAttribute("data-key");
   await row.locator(".wl-open").click();
+  // The card stands: a press on a card that still comes in makes Playwright scroll the page.
+  await expect(page.getByRole("button", { name: "I know it" })).toBeVisible();
+  await finishAll(page);
   const leaving = page.locator(`.wl-row[data-key="${key}"]`);
   await holdNext(page, ".wl-rows", 60, () =>
     page.getByRole("button", { name: "I know it" }).click(),
