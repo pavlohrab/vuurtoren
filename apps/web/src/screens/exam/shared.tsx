@@ -74,7 +74,11 @@ const TIME_UP = "exam-time-up";
 
 /** Why the answers were handed in, under the title of the check, which names it. */
 export function TimeUp() {
-  return <p id={TIME_UP}>The time is up, so your answers were handed in.</p>;
+  return (
+    <p id={TIME_UP} className="exam-time-up">
+      The time is up, so your answers were handed in.
+    </p>
+  );
 }
 
 /** A row that opens in place. */

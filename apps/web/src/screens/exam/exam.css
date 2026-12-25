@@ -21,6 +21,10 @@
   outline: none;
 }
 
+.exam-time-up {
+  margin: 0 0 16px;
+}
+
 .exam-word-list,
 .exam-review,
 .exam-review-qs,
