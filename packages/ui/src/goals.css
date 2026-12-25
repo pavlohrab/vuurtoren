@@ -1,5 +1,5 @@
 /* The goals of a level (Goals.tsx). A page sets --k-goals-side to its own side space, so the
-   line under a row reaches both edges. */
+   line under a row reaches both edges, and --k-goals-end when the right side has more. */
 .k-goals {
   container: k-goals / inline-size;
   min-width: 0;
@@ -9,7 +9,7 @@
 .k-goals > ul {
   display: grid;
   margin: 0;
-  padding: 0 var(--k-goals-side, 0px);
+  padding: 0 var(--k-goals-end, var(--k-goals-side, 0px)) 0 var(--k-goals-side, 0px);
   list-style: none;
 }
 .k-goals li {
@@ -143,7 +143,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .k-goal:hover {
+  a.k-goal:hover {
     background: var(--accent-soft);
   }
   .k-goals[data-as="stack"] .k-goal:hover,

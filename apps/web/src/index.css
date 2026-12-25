@@ -402,6 +402,9 @@
    box of its own around its body. A page asks for columns by its own width: `@container page`. */
 .page:has(> .k-psheet) {
   container: page / inline-size;
+  /* The side space, for what stands under the sheet and reaches its edges too. Its cqi is worked
+     out where it is used, so it is of this page only outside another container. */
+  --page-pad: clamp(28px, 4cqi, 56px);
   display: grid;
   grid-template-columns:
     [sheet-start] clamp(28px, 4%, 56px) [body-start] minmax(0, 1440px)

@@ -734,6 +734,7 @@ function GoalRows() {
       <Goals goals={GOALS} link={goalLink} />
       <Goals goals={GOALS.slice(1)} link={goalLink} />
       <Goals goals={ENDS} link={goalLink} />
+      <Goals waiting link={goalLink} />
       <div style={{ maxWidth: 760 }}>
         <Goals goals={[{ ...GOALS[0]!, started: 34 }, GOALS[1]!, GOALS[2]!]} link={goalLink} />
       </div>

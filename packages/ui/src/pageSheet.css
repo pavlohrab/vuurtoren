@@ -1,8 +1,6 @@
 /* The sheet a page stands on (PageSheet.tsx), on a computer only. apps/web/src/index.css gives the
    page its frame: the sheet from edge to edge, the body under it and `@container page`. */
 .k-psheet {
-  /* The page's side space, equal to the body's column. */
-  --page-pad: clamp(28px, 4cqi, 56px);
   position: relative;
   box-sizing: border-box;
   margin-bottom: 28px;
