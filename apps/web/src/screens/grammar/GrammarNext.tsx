@@ -2,10 +2,11 @@
 import { CEFR_LEVELS, type GrammarTopic, curriculum, grammarTopic } from "@app/content";
 import type { StopLevel, TopicScore } from "@app/core";
 import { NextUp, Skeleton } from "@app/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useServices } from "../../services/context.js";
+import { serverUnreachable } from "../../services/errors.js";
 import { answersSaved } from "../answerSaves.js";
 import { useRoute } from "../today/useRoute.js";
 import { practiceOffer, small, topicName, topicState, useFirstReady } from "./GrammarCommon.js";
@@ -51,6 +52,8 @@ export interface NextTopic {
   topic: GrammarTopic;
   /** Its practice has its five exercises. */
   ready: boolean;
+  /** Not ready, because the server that makes the exercises can't be reached. */
+  away: boolean;
 }
 
 /**
@@ -60,6 +63,7 @@ export interface NextTopic {
  */
 export function useNextTopic(on: boolean, scores: Scores, settled: boolean): NextTopic | undefined {
   const services = useServices();
+  const client = useQueryClient();
   const route = useRoute(on);
   const stop = route.data?.current.stop;
   const slips = useQuery({
@@ -83,17 +87,19 @@ export function useNextTopic(on: boolean, scores: Scores, settled: boolean): Nex
   const ready = useFirstReady(known ? best : undefined);
   const waiting = on && (!known || ready.isPending);
   const [late, setLate] = useState(false);
-  const [kept, setKept] = useState<NextTopic>();
+  const [kept, setKept] = useState<GrammarTopic>();
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setLate(true), WAIT_MS);
     return () => clearTimeout(timer);
   }, [waiting]);
-  if (late && !kept && best[0]) setKept({ topic: best[0], ready: false });
-  if (kept) return kept;
-  if (!on || waiting) return undefined;
-  const topic = (ready.data ? grammarTopic(ready.data) : undefined) ?? best[0];
-  return topic && { topic, ready: !!ready.data };
+  if (late && !kept && best[0]) setKept(best[0]);
+  if (!kept && (!on || waiting)) return undefined;
+  const found = !kept && ready.data ? grammarTopic(ready.data) : undefined;
+  const topic = kept ?? found ?? best[0];
+  if (!topic) return undefined;
+  const asked = client.getQueryState(["grammar", "ready", topic.id]);
+  return { topic, ready: !!found, away: !found && serverUnreachable(asked?.error) };
 }
 
 export function GrammarNext({
@@ -128,16 +134,19 @@ export function GrammarNext({
   );
 }
 
-/** Quiet bars in NextUp's frame, as high as a name, its bar and one line of Dutch. */
-export const GrammarNextWait = () => (
-  <div className="k-nx" aria-hidden="true">
-    <div className="k-nx-main">
-      <Skeleton className="k-psheet-wait-name" style={{ height: 24 }} />
-      <Skeleton className="grammar-wait-meter" style={{ height: 8 }} />
-      <Skeleton className="k-psheet-wait-line" style={{ height: 38 }} />
-    </div>
-    <div className="k-nx-act">
-      <Skeleton className="k-psheet-wait-go" style={{ height: 48 }} />
+/** Quiet bars in NextUp's frame, as high as the sheet was last time, or as it usually is at 0. */
+export const GrammarNextWait = ({ height }: { height: number }) => (
+  // `clip`, as `hidden` would move the bars down in the frame.
+  <div style={height ? { height, overflow: "clip" } : undefined} aria-hidden="true">
+    <div className="k-nx">
+      <div className="k-nx-main">
+        <Skeleton className="k-psheet-wait-name" style={{ height: 24 }} />
+        <Skeleton className="grammar-wait-meter" style={{ height: 8 }} />
+        <Skeleton className="k-psheet-wait-line" style={{ height: 38 }} />
+      </div>
+      <div className="k-nx-act">
+        <Skeleton className="k-psheet-wait-go" style={{ height: 48 }} />
+      </div>
     </div>
   </div>
 );

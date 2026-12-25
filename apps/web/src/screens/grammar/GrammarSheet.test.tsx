@@ -10,6 +10,8 @@ import { goalTopics } from "../../services/liveRoute.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { layout } from "../../shell/testLayout.js";
+import { PRACTICE_NEEDS_SERVER, ServerUnreachableError } from "../../services/errors.js";
+import { topicsToPractise } from "./Grammar.js";
 import { nextTopics } from "./GrammarNext.js";
 import { litSpans, sheetExample } from "./topicExample.js";
 
@@ -85,7 +87,7 @@ describe("the sheet of Grammar", () => {
       "/grammar/separable-verbs/practice",
     );
     expect(document.querySelectorAll(".k-psheet .k-btn--primary")).toHaveLength(1);
-    expect(await s.findByRole("link", { name: "Practice grammar" })).toBeVisible();
+    expect(await s.findByRole("link", { name: /^Practice grammar / })).toBeVisible();
   });
 
   it("offers to read about the topic when none has its exercises", async () => {
@@ -93,6 +95,34 @@ describe("the sheet of Grammar", () => {
     expect(
       await (await sheet()).findByRole("link", { name: "Read about this topic" }),
     ).toHaveAttribute("href", "/grammar/separable-verbs");
+    expect(document.querySelector(".grammar-said")).toHaveTextContent(/^$/);
+  });
+
+  it("says why there is no practice when the server can't be reached", async () => {
+    const { user } = open({
+      topicPracticeReady: async () => Promise.reject(new ServerUnreachableError()),
+    });
+    expect(await screen.findByText(PRACTICE_NEEDS_SERVER, {}, { timeout: 15_000 })).toHaveClass(
+      "grammar-said",
+    );
+    expect(
+      await (await sheet()).findByRole("link", { name: "Read about this topic" }),
+    ).toBeVisible();
+    // A search says its number there.
+    await user.type(screen.getByRole("searchbox"), "separable");
+    expect(document.querySelector(".grammar-said")).toHaveTextContent(/^\d+ topics?$/);
+  });
+
+  it("says on Practice grammar which topic it opens", async () => {
+    const { services } = open();
+    const [most] = topicsToPractise(curriculum(), await services.grammarOverview());
+    expect(most!.id).not.toBe("separable-verbs");
+    const go = await (
+      await sheet()
+    ).findByRole("link", { name: "Practice grammar The verb bracket" });
+    expect(go).toHaveAttribute("href", `/grammar/${most!.id}/practice`);
+    expect(within(go).getByText("The verb bracket")).toBeVisible();
+    expect(go).toHaveAttribute("title", most!.title);
   });
 
   it("passes over a named topic that has no exercises", async () => {
@@ -152,6 +182,15 @@ describe("the sheet of Grammar", () => {
         await sheet()
       ).findByRole("link", { name: "Read about this topic" }, { timeout: 4500 }),
     ).toBeVisible();
+  });
+
+  it("waits as high as the sheet was last time", async () => {
+    localStorage.setItem("vuurtoren.practice.place.grammar", "131");
+    open({ slips: never });
+    await sheet();
+    expect(document.querySelector<HTMLElement>(".k-psheet .k-nx")!.parentElement).toHaveStyle({
+      height: "131px",
+    });
   });
 
   it("waits with quiet bars, and has no topic before it is known", async () => {
@@ -220,6 +259,37 @@ describe("which topic comes next", () => {
 });
 
 describe("the levels under the sheet", () => {
+  it("stand by topic when that was chosen last", async () => {
+    const { user } = open();
+    await level("A1");
+    await user.click(screen.getByRole("tab", { name: "By topic" }));
+    expect(await level("Word order")).toBeVisible();
+    cleanup();
+    open();
+    expect(await level("Word order")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "By topic" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("heading", { level: 2, name: "A1" })).toBeNull();
+  });
+
+  it("are at the same place with the same search after Back from a topic", async () => {
+    const { history, user } = open();
+    await level("A2");
+    await user.type(screen.getByRole("searchbox"), "separable");
+    const row = within(await level("A2")).getByText("Separable verbs");
+    let top = 0;
+    const place = { get: () => top, set: (v: number) => (top = v), configurable: true };
+    const main = row.closest("main")!;
+    Object.defineProperty(main, "scrollTop", place);
+    main.scrollTop = 640;
+    await user.click(row);
+    await screen.findByRole("heading", { level: 1, name: "Separable verbs" });
+    main.scrollTop = 0;
+    history.back();
+    await screen.findByRole("heading", { level: 1, name: "Grammar" });
+    expect(screen.getByRole("searchbox")).toHaveValue("separable");
+    await waitFor(() => expect(top).toBe(640));
+  });
+
   it("count the mastered topics as Progress does", async () => {
     open();
     const a2 = goalTopics("A2");

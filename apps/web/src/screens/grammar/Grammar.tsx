@@ -1,4 +1,4 @@
-import { NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
+import { NO_LANGUAGE_SERVER_SAID, PRACTICE_NEEDS_SERVER } from "../../services/errors.js";
 import { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowRight, Check, Dumbbell, Search } from "lucide-react";
@@ -29,6 +29,7 @@ import {
   useGrammarOverview,
   usePractisedTopics,
 } from "./GrammarCommon.js";
+import { usePlace } from "../practice/usePlace.js";
 import { GrammarNext, GrammarNextWait, useNextTopic } from "./GrammarNext.js";
 import { TopicMeter } from "./topicExample.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
@@ -150,6 +151,8 @@ export function Grammar() {
   const nextId = useFirstReady(nextCandidates).data ?? undefined;
   // A computer has it on the sheet: the first topic that has its exercises (`nextTopics`).
   const next = useNextTopic(computer, scores, !scoresRead.isPending);
+  // 0 before the first visit: then the bars have the usual height.
+  const [place, height] = usePlace("grammar", 0, !!next);
   // "Practise grammar": the best topic that is ready, once the hit counts are known.
   const overviewKnown = overview.isSuccess || overview.isError;
   const practiseCandidates = useMemo(
@@ -167,6 +170,7 @@ export function Grammar() {
     o && o.texts === 0 && o.missing === 0
       ? "Open one of your texts to see which topics it uses."
       : null;
+  const awayNote = next?.away && !quiet ? PRACTICE_NEEDS_SERVER : null;
   const found = query.trim() ? plural(total, "topic") : null;
   // Checking or no topic ready: the invisible copy keeps the button's place.
   const practiseButton = !practise ? (
@@ -179,6 +183,12 @@ export function Grammar() {
       title={practise.title}
     >
       <Dumbbell size={16} aria-hidden /> Practice grammar
+      {computer ? (
+        <>
+          {" "}
+          <span className="grammar-practise-topic">{shortName(practise.title)}</span>
+        </>
+      ) : null}
     </Link>
   );
 
@@ -200,8 +210,14 @@ export function Grammar() {
             />
           ) : undefined
         }
-        next={next ? <GrammarNext next={next} scores={scores} onLeave={leave} /> : null}
-        waiting={next ? undefined : <GrammarNextWait />}
+        next={
+          next ? (
+            <div ref={place}>
+              <GrammarNext next={next} scores={scores} onLeave={leave} />
+            </div>
+          ) : null
+        }
+        waiting={next ? undefined : <GrammarNextWait height={height} />}
       >
         {!computer && missingNote ? (
           <p className="k-hint grammar-note" role="status">
@@ -223,7 +239,7 @@ export function Grammar() {
           />
           {computer ? (
             <p className="k-hint grammar-said" role="status">
-              {found ?? missingNote ?? noTextsNote}
+              {found ?? awayNote ?? missingNote ?? noTextsNote}
             </p>
           ) : null}
           <label className="grammar-search">
@@ -288,6 +304,9 @@ export function Grammar() {
     </div>
   );
 }
+
+/** "The verb bracket (two verbs, two places)" without what stands in brackets, for a button. */
+const shortName = (title: string) => title.replace(/ \([^)]*\)$/, "");
 
 /** The sections in two columns on a computer. A phone has them right on the page. */
 const Columns = ({ on, by, children }: { on: boolean; by: View; children: ReactNode }) =>
