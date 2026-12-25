@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
@@ -96,7 +96,7 @@ const answers = () => card().querySelector<HTMLElement>(":scope > .ex-a");
 describe("A lesson on a computer", () => {
   it.each([
     ["a choice", word, "de gracht", "the garden"],
-    ["tiles", tiles, "She travels.", "reist."],
+    ["tiles", tiles, "Choose the missing word", "She travels."],
     ["pairs", pairs, "Choose the missing word", "de reis"],
     ["a new word", meet, "de gracht", "the canal"],
   ])("%s has its question and its answers in two parts", (_, e, asked, answer) => {
@@ -111,6 +111,59 @@ describe("A lesson on a computer", () => {
   it("the field in a sentence stays in the question", () => {
     render(<Lesson e={typed} />);
     expect(question()).toContainElement(screen.getByRole("textbox"));
+  });
+
+  it("the field stands on the sheet, and what it is about under the line describes it", () => {
+    const write = { ...typed, id: "e12", kind: "write", prompt: { text: "the journey" } };
+    const hear = { ...typed, id: "e13", kind: "dictation", prompt: { text: "", speak: "de reis" } };
+    const two = { ...typed, id: "e14", prompt: { text: "Zij ____ naar huis ____." } };
+    const { rerender } = render(<Lesson e={typed} />);
+    const field = () => screen.getByRole("textbox");
+    expect(answers()).toHaveTextContent("She travels.");
+    expect(field()).toHaveAccessibleDescription("She travels.");
+    rerender(<Lesson e={write as unknown as Exercise} />);
+    expect(question()).toContainElement(field());
+    expect(question()).not.toHaveTextContent("the journey");
+    expect(field()).toHaveAccessibleDescription("the journey");
+    for (const e of [hear, two] as unknown as Exercise[]) {
+      rerender(<Lesson e={e} />);
+      expect(question()).toContainElement(field());
+      expect(field()).not.toHaveAttribute("aria-describedby");
+    }
+  });
+
+  it("the sentence is built on the sheet from the words under the line", () => {
+    const { rerender } = render(<Lesson e={tiles} />);
+    const built = screen.getByRole("group", { name: "Your sentence" });
+    expect(question()).toContainElement(built);
+    expect(answers()).toContainElement(screen.getByRole("group", { name: "Words" }));
+    fireEvent.click(screen.getByRole("button", { name: "Zij" }));
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(built).toHaveTextContent(/^Zijreist\.$/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Zij" })[0]!);
+    expect(built).toHaveTextContent(/^reist\.$/);
+    // The hint first takes a wrong start away, and then gives the right word.
+    fireEvent.keyDown(document.body, { key: "?" });
+    fireEvent.keyDown(document.body, { key: "?" });
+    expect(built).toHaveTextContent(/^Zij$/);
+    rerender(<Lesson e={tiles} computer={false} />);
+    expect(screen.getByRole("group", { name: "Your sentence" })).toBe(built);
+    expect(built).toHaveTextContent(/^Zij$/);
+  });
+
+  it("the hint stands with the button, and hearing it slowly under the line", () => {
+    const hear = {
+      ...tiles,
+      id: "e15",
+      kind: "listen-build",
+      prompt: { text: "", speak: "Zij reist." },
+    } as unknown as Exercise;
+    render(<Lesson e={hear} />);
+    expect(card().querySelector(".ex-help")).toBeNull();
+    const foot = render(<>{put.mock.lastCall![0]}</>);
+    expect(foot.container.querySelector(".ex-foot .ex-help")).toHaveTextContent("Show a hint");
+    expect(answers()).toContainElement(screen.getByRole("button", { name: "Play slowly" }));
+    expect(answers()).toContainElement(screen.getByRole("button", { name: "Play the sentence" }));
   });
 
   it("an answer keeps the word in its place and colors it", () => {
@@ -216,7 +269,9 @@ describe("A lesson on a computer", () => {
     for (const e of [word, gap, typed, tiles, pairs, meet]) {
       const { unmount } = render(<Lesson e={e} {...props} />);
       expect(
-        card().querySelector(".ex-q, .ex-a, .ex-q-main, .ex-wire, .ex-article, mark, [data-cols]"),
+        card().querySelector(
+          ".ex-q, .ex-a, .ex-q-main, .ex-wire, .ex-article, .ex-about, mark, [data-cols]",
+        ),
       ).toBeNull();
       expect(document.querySelector("[data-parts]")).toBeNull();
       expect(screen.getByRole("heading", { level: 2 }).parentElement).toBe(card());

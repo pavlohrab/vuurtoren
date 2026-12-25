@@ -29,6 +29,20 @@ interface TilesState {
   onWord: ExerciseCardProps["onWord"];
 }
 
+/**
+ * `from`, moved so that a box of `size` starts from its middle: on a computer's sheet a placed word is
+ * larger than its tile.
+ */
+const middled = (from: DOMRect, size: DOMRect): DOMRect =>
+  from.width === size.width && from.height === size.height
+    ? from
+    : new DOMRect(
+        from.left + (from.width - size.width) / 2,
+        from.top + (from.height - size.height) / 2,
+        size.width,
+        size.height,
+      );
+
 /** A sentence being built: moving the tiles, the hint and holding a tile. */
 export function useTiles({
   e,
@@ -150,7 +164,7 @@ export function useTiles({
         a.onfinish = a.oncancel = null;
         a.cancel();
       }
-      const flight = flyFrom(el, box);
+      const flight = flyFrom(el, middled(box, el.getBoundingClientRect()));
       if (!flight) return;
       // Over the other tiles on the way (the pool comes later in the page).
       el.style.zIndex = "1";
@@ -207,16 +221,80 @@ export function useTiles({
   };
 }
 
-interface TilesProps {
+/** From here on the sentence stands smaller on the sheet, so that it takes two lines at most. */
+const LONG_BUILT = 70;
+
+interface BuiltProps {
   e: Exercise;
   builtRef: RefObject<HTMLDivElement | null>;
-  poolRef: RefObject<HTMLDivElement | null>;
   picked: number[];
   pieces: readonly string[];
   missed: boolean;
   answered: boolean;
   motion: boolean;
   takeBack: (at: number | "last") => void;
+  /** It stands on a computer's sheet, as words on a line. */
+  sheet?: boolean;
+}
+
+/** The sentence so far. */
+export function Built({
+  e,
+  builtRef,
+  picked,
+  pieces,
+  missed,
+  answered,
+  takeBack,
+  motion,
+  sheet = false,
+}: BuiltProps) {
+  // Movement off: nothing glides, so the right order is marked as soon as it stands.
+  const settled =
+    missed &&
+    !motion &&
+    picked.map((i) => bare(pieces[i] ?? "")).join(" ") ===
+      e.answer.split(/\s+/).map(bare).join(" ");
+  return (
+    <div
+      ref={builtRef}
+      className="ex-built ex-dutch"
+      data-long={(sheet && e.answer.length > LONG_BUILT) || undefined}
+      lang="nl"
+      role="group"
+      aria-label="Your sentence"
+      aria-live="polite"
+    >
+      {picked.map((i, n) => (
+        <button
+          key={i}
+          data-piece={i}
+          type="button"
+          className={cn(
+            "ex-piece ex-piece--placed",
+            missed &&
+              bare(e.answer.split(/\s+/)[n] ?? "") !== bare(pieces[i] ?? "") &&
+              "ex-piece--wrong-place",
+            settled && "ex-piece--now-right",
+          )}
+          disabled={answered}
+          onClick={() => takeBack(n)}
+        >
+          {pieces[i]}
+        </button>
+      ))}
+      {!sheet && !answered && picked.length < e.answer.split(/\s+/).length ? (
+        <span className="ex-slot" aria-hidden />
+      ) : null}
+    </div>
+  );
+}
+
+interface PoolProps {
+  poolRef: RefObject<HTMLDivElement | null>;
+  picked: number[];
+  pieces: readonly string[];
+  answered: boolean;
   moveTiles: (next: SetStateAction<number[]>) => void;
   onTick: ExerciseCardProps["onTick"];
   say: (text: string, rate?: number) => void;
@@ -225,121 +303,78 @@ interface TilesProps {
   peek: (piece: string, el: HTMLElement) => void;
 }
 
-/** The sentence so far and the words still to place. */
-export function Tiles({
-  e,
-  builtRef,
+/** The words still to place. */
+export function Pool({
   poolRef,
   picked,
   pieces,
-  missed,
   answered,
-  takeBack,
   moveTiles,
   onTick,
   say,
   holdTimer,
   touch,
   peek,
-  motion,
-}: TilesProps) {
-  // Movement off: nothing glides, so the right order is marked as soon as it stands.
-  const settled =
-    missed &&
-    !motion &&
-    picked.map((i) => bare(pieces[i] ?? "")).join(" ") ===
-      e.answer.split(/\s+/).map(bare).join(" ");
+}: PoolProps) {
   return (
-    <div className="ex-scramble">
-      <div
-        ref={builtRef}
-        className="ex-built ex-dutch"
-        lang="nl"
-        role="group"
-        aria-label="Your sentence"
-        aria-live="polite"
-      >
-        {picked.map((i, n) => (
-          <button
-            key={i}
-            data-piece={i}
-            type="button"
-            className={cn(
-              "ex-piece ex-piece--placed",
-              missed &&
-                bare(e.answer.split(/\s+/)[n] ?? "") !== bare(pieces[i] ?? "") &&
-                "ex-piece--wrong-place",
-              settled && "ex-piece--now-right",
-            )}
-            disabled={answered}
-            onClick={() => takeBack(n)}
-          >
-            {pieces[i]}
-          </button>
-        ))}
-        {!answered && picked.length < e.answer.split(/\s+/).length ? (
-          <span className="ex-slot" aria-hidden />
-        ) : null}
-      </div>
-      <div ref={poolRef} className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words">
-        {pieces.map((p, i) => (
-          <button
-            key={i}
-            data-tile={i}
-            type="button"
-            className={cn("ex-piece", picked.includes(i) && "ex-piece--gone")}
-            disabled={answered || picked.includes(i)}
-            onClick={(ev) => {
-              if (holdTimer.current === -1) {
-                // The word panel takes a click outside it as a wish to close.
-                ev.nativeEvent.stopImmediatePropagation();
-                holdTimer.current = null;
-                return; // the press was a hold: it showed the meaning
-              }
-              moveTiles((cur) => [...cur, i]);
-              onTick?.();
-              say(p);
-            }}
-            onContextMenu={(ev) => {
-              ev.preventDefault();
-              // A long press already showed it (phones fire this too).
-              if (holdTimer.current === -1) return;
-              if (holdTimer.current) window.clearTimeout(holdTimer.current);
-              // On a touch screen the release still clicks: swallow that click.
-              holdTimer.current = touch.current ? -1 : null;
-              peek(p, ev.currentTarget);
-            }}
-            onPointerDown={(ev) => {
-              touch.current = ev.pointerType === "touch";
-              if (ev.button !== 0) return;
-              const el = ev.currentTarget;
-              holdTimer.current = window.setTimeout(() => {
-                holdTimer.current = -1;
-                peek(p, el);
-              }, 500);
-            }}
-            onPointerUp={() => {
-              if (holdTimer.current && holdTimer.current > 0) {
-                window.clearTimeout(holdTimer.current);
-                holdTimer.current = null;
-              }
-            }}
-            onPointerLeave={() => {
-              if (holdTimer.current && holdTimer.current > 0) {
-                window.clearTimeout(holdTimer.current);
-                holdTimer.current = null;
-              }
-            }}
-          >
-            {i < 9 ? (
-              <sup className="ex-tile-n" aria-hidden>
-                {i + 1}
-              </sup>
-            ) : null}
-            {p}
-          </button>
-        ))}
-      </div>
+    <div ref={poolRef} className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words">
+      {pieces.map((p, i) => (
+        <button
+          key={i}
+          data-tile={i}
+          type="button"
+          className={cn("ex-piece", picked.includes(i) && "ex-piece--gone")}
+          disabled={answered || picked.includes(i)}
+          onClick={(ev) => {
+            if (holdTimer.current === -1) {
+              // The word panel takes a click outside it as a wish to close.
+              ev.nativeEvent.stopImmediatePropagation();
+              holdTimer.current = null;
+              return; // the press was a hold: it showed the meaning
+            }
+            moveTiles((cur) => [...cur, i]);
+            onTick?.();
+            say(p);
+          }}
+          onContextMenu={(ev) => {
+            ev.preventDefault();
+            // A long press already showed it (phones fire this too).
+            if (holdTimer.current === -1) return;
+            if (holdTimer.current) window.clearTimeout(holdTimer.current);
+            // On a touch screen the release still clicks: swallow that click.
+            holdTimer.current = touch.current ? -1 : null;
+            peek(p, ev.currentTarget);
+          }}
+          onPointerDown={(ev) => {
+            touch.current = ev.pointerType === "touch";
+            if (ev.button !== 0) return;
+            const el = ev.currentTarget;
+            holdTimer.current = window.setTimeout(() => {
+              holdTimer.current = -1;
+              peek(p, el);
+            }, 500);
+          }}
+          onPointerUp={() => {
+            if (holdTimer.current && holdTimer.current > 0) {
+              window.clearTimeout(holdTimer.current);
+              holdTimer.current = null;
+            }
+          }}
+          onPointerLeave={() => {
+            if (holdTimer.current && holdTimer.current > 0) {
+              window.clearTimeout(holdTimer.current);
+              holdTimer.current = null;
+            }
+          }}
+        >
+          {i < 9 ? (
+            <sup className="ex-tile-n" aria-hidden>
+              {i + 1}
+            </sup>
+          ) : null}
+          {p}
+        </button>
+      ))}
     </div>
   );
 }
