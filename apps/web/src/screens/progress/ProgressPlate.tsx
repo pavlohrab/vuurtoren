@@ -10,6 +10,7 @@ import {
   Count,
   Goals,
   motionAttr,
+  NoticeLine,
   Plate,
   RouteStrip,
   Skeleton,
@@ -21,6 +22,7 @@ import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
+import { NEW_TEXTS } from "../../texts050.js";
 import { PAGE_OF } from "../today/TodayRoute.js";
 import { useRoute } from "../today/useRoute.js";
 import { GoalBar } from "./GoalBar.js";
@@ -46,7 +48,7 @@ export function ProgressPlate() {
   const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
-  if (desk) return q.isError ? null : <DeskWait />;
+  if (desk) return q.isError ? <DeskFailed onRetry={() => void q.refetch()} /> : <DeskWait />;
   // The plate's room, so nothing moves when it comes. Failed, it says nothing.
   return (
     <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">
@@ -54,6 +56,15 @@ export function ProgressPlate() {
     </div>
   );
 }
+
+/** The line that Today has for this, in the room of the goals, so the sheet keeps its height. */
+const DeskFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <div className="pl-desk" data-look="0.5">
+    <NoticeLine tone="problem" action={{ label: "Try again", onAct: onRetry }}>
+      {NEW_TEXTS.goalsFailed}
+    </NoticeLine>
+  </div>
+);
 
 /** The goals on their way: a title, three goals and what is left. As high as they are. */
 const DeskWait = () => (
