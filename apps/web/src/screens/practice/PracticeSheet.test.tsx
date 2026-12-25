@@ -203,6 +203,21 @@ describe("the sheet of Practice", () => {
     expect(groups()).toContain("Exercises");
   });
 
+  it("hides the words on it while their number is known to be wrong", async () => {
+    let reads = 0;
+    const { user } = open({
+      slips: async () => (reads++ ? never() : some({ mistakes: MISTAKES })()),
+      // An empty lesson marks the words as old, and they are read once more.
+      startPractice: async () => [],
+    });
+    await nextName(/mistakes/);
+    await user.click(within(await sheet()).getByRole("button", { name: "Practice these words" }));
+    await waitFor(async () =>
+      expect((await sheet()).querySelector(".pr-next")).toHaveAttribute("data-held", "hidden"),
+    );
+    expect((await sheet()).querySelector(".pr-next")).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("is not there on a phone, and nothing of it is", async () => {
     layout("phone");
     open({ slips: some({ mistakes: MISTAKES }) });
