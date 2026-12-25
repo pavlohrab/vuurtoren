@@ -240,7 +240,7 @@ export const CheckLevel: FunctionComponent<WordsPageProps> = () => {
       <li>
         <RowLink
           label="Check your level"
-          line="Mark the words you know already, many at once."
+          line="Say which common words you know already, one by one."
           link={<Link to="/words/sort" search={cards} />}
         />
       </li>

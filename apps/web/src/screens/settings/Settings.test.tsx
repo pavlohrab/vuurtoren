@@ -192,7 +192,7 @@ describe("Settings", () => {
     const daily = await screen.findByRole("switch", { name: /Daily story and news/ });
     expect(daily).toBeChecked();
     expect(daily).toHaveAccessibleDescription(
-      "Today shows a new story and the news every day. This is saved on this device.",
+      "You get a new story and the news in easy Dutch every day. Today shows the ones you can read well, and the others are in Library. This choice is only for this device.",
     );
     await user.click(daily);
     expect(daily).not.toBeChecked();

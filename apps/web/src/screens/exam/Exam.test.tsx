@@ -301,7 +301,7 @@ describe("Multiple-choice sessions", () => {
     // The overview: one line on the Listening card; the setup help is on its page.
     expect(
       await screen.findByText(
-        "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
+        "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("note")).toBeNull();

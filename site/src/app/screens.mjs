@@ -664,7 +664,7 @@ export function words(mode = "nat", card = null, select = false, stopped = false
   ${rev}${mode === "anki" ? "" : row("Sort new words", a1 ? "763 new words to sort" : "486 new words to sort", { to: "words-stack" })}
   ${mode === "nat" && !a1 ? WAIT : ""}<div style="margin:20px 0 12px">${q ? `<div class="field field--val wd-q">${icon("search", 18)}<span lang="nl">${q}</span></div>` : field("Search your words", { ic: "search" })}</div>
   <div class="chips"${on ? " data-scrolled" : ""}>${FILTERS.map(([f], i) => `<button type="button" class="fchip" aria-pressed="${i === on}">${f}</button>`).join("")}</div>
-  <div class="rows" style="margin-top:10px">${row("Check your level", "Mark the words you know already, many at once.", { to: "words-stack" })}</div>
+  <div class="rows" style="margin-top:10px">${row("Check your level", "Say which common words you know already, one by one.", { to: "words-stack" })}</div>
   ${list}
   ${lv}`) + selbar + (o.empty ? "" : wordCard("afspraak", card || { snap: "closed" }));
 }

@@ -147,7 +147,7 @@ export function ReadingPage() {
             <SwitchRow
               id="daily"
               label="Daily story and news"
-              line="Today shows a new story and the news every day. This is saved on this device."
+              line="You get a new story and the news in easy Dutch every day. Today shows the ones you can read well, and the others are in Library. This choice is only for this device."
               checked={prefs.daily}
               onChange={(daily) => setPrefs({ daily })}
             />

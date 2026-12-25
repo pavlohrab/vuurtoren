@@ -184,7 +184,7 @@ export function AddCourse({
           dir="auto"
           value={title}
           onChange={(e) => patch({ title: e.target.value })}
-          hint="Taken from the file name when left empty."
+          hint="If you leave this empty, the course gets the name of the file."
         />
         <p className="cs-meta">
           {ocr ? "A book of about 300 pages takes a few minutes. " : ""}
