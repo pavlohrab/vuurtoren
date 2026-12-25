@@ -85,6 +85,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/import": "Add text",
   "/words": "Words",
   "/words/sort": "Sort new words",
+  "/words/map": "The 5,000 words",
   "/practice": "Practice",
   "/review": "Review",
   "/courses": "Courses",

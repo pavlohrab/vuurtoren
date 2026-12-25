@@ -170,6 +170,13 @@ const sortRoute = searchScreen(
   "SortWords",
   ["pile", "word"],
 );
+/** /words/map?word=<key>: the 5,000 words as a picture, on a computer. */
+const wordMapRoute = searchScreen(
+  "/words/map",
+  () => import("./screens/words/WordMap.js"),
+  "WordMap",
+  ["word"],
+);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
  * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
@@ -286,6 +293,7 @@ const routeTree = rootRoute.addChildren([
   wordsRoute,
   oldWordsRoute,
   sortRoute,
+  wordMapRoute,
   practiceRoute,
   talkRoute,
   converseAlias,

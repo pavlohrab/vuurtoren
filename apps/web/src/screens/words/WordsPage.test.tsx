@@ -1,6 +1,6 @@
 /** The page Words. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -75,7 +75,12 @@ describe("Words, the page", () => {
     expect(document.body).not.toHaveTextContent("·");
   });
 
-  it("the goal opens Progress", async () => {
+  it("the goal opens Progress on a phone, and the picture of the words on a computer", async () => {
+    const computer = setup(PAGE);
+    await computer.user.click(await row(/^Words for /));
+    await waitFor(() => expect(computer.history.location.pathname).toBe("/words/map"));
+    cleanup();
+    phone();
     const { history, user } = setup(PAGE);
     await user.click(await row(/^Words for /));
     await waitFor(() => expect(history.location.pathname).toBe("/progress"));

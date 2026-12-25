@@ -28,7 +28,7 @@ export function Work({ read }: { read: boolean }) {
     );
   return (
     <>
-      <Goal met />
+      <Goal to="/progress" met />
       <ul className="k-list wp-rows">
         <li>
           <ReviewRow />
@@ -52,7 +52,7 @@ function HeadParts() {
   const sort = useSortLine();
   return (
     <>
-      <Goal />
+      <Goal to="/words/map" />
       <Link to="/review" search={{ from: "words" }} className="wh-go">
         <span>Review</span> <b>{review}</b> <ArrowRight size={16} aria-hidden />
       </Link>
@@ -63,7 +63,7 @@ function HeadParts() {
   );
 }
 
-function Goal({ met: withMet = false }: { met?: boolean }) {
+function Goal({ to, met: withMet = false }: { to: "/progress" | "/words/map"; met?: boolean }) {
   const services = useServices();
   const goal = useQuery({ queryKey: ["words", "goal"], queryFn: () => services.wordsGoal() }).data;
   const met = useQuery({
@@ -72,7 +72,7 @@ function Goal({ met: withMet = false }: { met?: boolean }) {
     enabled: withMet,
   }).data;
   return (
-    <Link to="/progress" className="wp-goal">
+    <Link to={to} className="wp-goal">
       <span className="wp-goal-line">
         <span className="wp-goal-name">{goal?.label ?? HELD}</span>{" "}
         {goal ? (

@@ -138,7 +138,7 @@ describe("what a stop says", () => {
     expect(li.getByText("You are on your way here.")).toBeVisible();
     expect(li.getByRole("link", { name: /^Words for A2 .*about 2 to 4 months$/ })).toHaveAttribute(
       "href",
-      "/words",
+      "/words/map",
     );
     expect(li.getByRole("link", { name: /^Grammar 9 .*of 17 topics/ })).toHaveAttribute(
       "href",

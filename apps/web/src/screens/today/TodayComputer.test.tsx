@@ -33,7 +33,7 @@ describe("Today on a computer", () => {
   it("each goal opens its own page", async () => {
     renderApp("/", demo({ day: "normal" }));
     const words = await screen.findByRole("link", { name: /^Words for A2 / });
-    expect(words).toHaveAttribute("href", "/words");
+    expect(words).toHaveAttribute("href", "/words/map");
     expect(screen.getByRole("link", { name: /^Grammar \d+ of \d+ topics/ })).toHaveAttribute(
       "href",
       "/grammar",

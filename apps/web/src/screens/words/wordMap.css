@@ -1,0 +1,239 @@
+/* The picture of the 5,000 words (WordMap.tsx). The columns and the card's place are those of
+   Words (wordsColumns.css), with a smaller card. */
+.wmap {
+  --wmap-0: var(--known);
+  --wmap-1: var(--learn);
+  --wmap-2: color-mix(in srgb, var(--ink-muted) 26%, var(--bg));
+}
+.wmap > .k-psheet {
+  /* The card starts at the line. */
+  margin-bottom: 0;
+  padding-bottom: 18px;
+}
+.shell[data-frame="computer"] .wmap {
+  padding-bottom: 0;
+  /* The card comes in from past the edge of the page. */
+  overflow-x: clip;
+}
+.wmap .wp-grid[data-cols] {
+  --wp-card: calc(340rem / 14.5);
+}
+/* The picture keeps this room while the card is closed, so no square moves. */
+.wmap .wp-grid[data-cols="2"] > .wp-mid {
+  margin-right: calc(var(--wp-hides) + 32px);
+  padding-bottom: 0;
+}
+
+.wmap-row {
+  display: flex;
+  padding-top: 20px;
+}
+.wmap-levels {
+  position: relative;
+  flex: none;
+  width: calc(44rem / 14.5);
+  font: 700 18px/1 var(--font-title);
+}
+.wmap-levels > b {
+  position: absolute;
+  font-weight: inherit;
+}
+.wmap-pic {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.wmap-pic:focus-visible {
+  outline: none;
+}
+.wmap-pic:focus-visible > canvas {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+.wmap-pic > canvas {
+  display: block;
+}
+/* The square of the word on the card. The last 1.5 px of its side are the space between two. */
+.wmap-on {
+  position: absolute;
+  box-sizing: border-box;
+  scroll-margin-block: 24px 48px;
+  pointer-events: none;
+}
+.wmap-on::before {
+  content: "";
+  position: absolute;
+  inset: -2.5px -1px -1px -2.5px;
+  border: 2px solid var(--ink);
+}
+.wmap-tip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: 260px;
+  padding: 4px 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+  translate: -50% calc(-100% - 8px);
+}
+.wmap-wait {
+  margin-top: 20px;
+  height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px) - 64px);
+}
+
+.wmap-under {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 24px;
+  padding: 14px 0 20px calc(44rem / 14.5);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wmap-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+}
+.wmap-legend [data-color="0"] {
+  background: var(--wmap-0);
+}
+.wmap-legend [data-color="1"] {
+  background: var(--wmap-1);
+}
+.wmap-legend [data-color="2"] {
+  background: var(--wmap-2);
+}
+.wmap-outside {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.wmap-card {
+  padding: 14px 24px 0;
+  overflow-y: auto;
+}
+.wmap-card > .wp-nav {
+  margin-bottom: 8px;
+}
+.wmap-word {
+  flex: 1 0 auto;
+}
+.wmap-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.wmap-name > h2 {
+  min-width: 0;
+  margin: 0;
+  outline: none;
+  font: 600 24px/1.3 var(--font-reading);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.wmap-play {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+}
+.wmap-word > p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+.wmap-word > .wmap-mean {
+  font-size: 16px;
+}
+.wmap-word > .wmap-sent {
+  margin-top: 16px;
+  font: 400 18px/1.45 var(--font-reading);
+  text-wrap: pretty;
+}
+.wmap-foot {
+  flex: none;
+  padding: 16px 0 20px;
+}
+/* The unseen tallest state would leave a gap here: the foot stands at the bottom as it is. */
+.wmap-foot .k-card-held {
+  display: none;
+}
+.wmap-foot .k-card-foot {
+  min-height: 146px;
+  align-content: start;
+  padding: 12px 0 0;
+}
+.wmap-foot .k-add-anki-deck.k-btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* No room beside the picture: the card stands under it, at the foot of the window. */
+.wmap-card[data-below] {
+  position: sticky;
+  top: auto;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 32px;
+  justify-self: stretch;
+  width: auto;
+  height: auto;
+  max-height: 50dvh;
+  margin: 0 calc(-1 * var(--wp-out, 0px));
+  padding-inline: var(--wp-out, 24px);
+  border-top: 2px solid var(--tower);
+  border-left: 0;
+  animation: wp-in 220ms var(--ease-out);
+  > .wp-nav {
+    grid-column: 1 / -1;
+  }
+  > .wmap-foot {
+    padding-top: 0;
+  }
+}
+.wp-mid:has(+ .wmap-card[data-below]) .wmap-on {
+  scroll-margin-bottom: 50dvh;
+}
+
+/* A low window, also by the zoom of the browser: the picture keeps the larger part of it. */
+@media (max-height: 600px) {
+  .wmap-card[data-below] {
+    max-height: 38dvh;
+  }
+}
+
+@media (forced-colors: active) {
+  .wmap {
+    --wmap-0: Highlight;
+    --wmap-1: CanvasText;
+    --wmap-2: color-mix(in srgb, GrayText 30%, Canvas);
+  }
+  .wmap-legend i {
+    forced-color-adjust: none;
+  }
+  .wmap-tip {
+    border: 1px solid;
+  }
+}
