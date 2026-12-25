@@ -309,7 +309,7 @@ describe("what Today's card says is what the lesson asks", () => {
     });
     await app.user.click((await card()).start);
     await inLesson();
-    const field = document.querySelector<HTMLInputElement>(".practice-card input");
+    const field = document.querySelector<HTMLInputElement>(".practice-card :is(input, textarea)");
     if (field) await app.user.type(field, "fout{Enter}");
     else await app.user.keyboard("1");
     await waitFor(() => expect(sent).toBe(1));
@@ -338,7 +338,7 @@ describe("what Today's card says is what the lesson asks", () => {
       },
     });
     await inLesson();
-    const field = document.querySelector<HTMLInputElement>(".practice-card input");
+    const field = document.querySelector<HTMLInputElement>(".practice-card :is(input, textarea)");
     if (field) await app.user.type(field, "fout{Enter}");
     else await app.user.keyboard("1");
     await waitFor(() => expect(hung).toBe(true));
@@ -370,7 +370,7 @@ describe("what Today's card says is what the lesson asks", () => {
       return !within(card as HTMLElement).queryByRole("button", { name: /^Got it/ });
     });
     const card = document.querySelector(".practice-card")!;
-    const field = card.querySelector("input");
+    const field = card.querySelector<HTMLElement>("input, textarea");
     if (field) await app.user.type(field, "fout{Enter}");
     else await app.user.keyboard("1");
     await waitFor(() => expect(sent).toHaveLength(1));
