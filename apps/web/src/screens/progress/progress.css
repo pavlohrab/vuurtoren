@@ -1,8 +1,13 @@
 /* Progress: the page. A phone has one column. A computer has the goals and the coast on its sheet,
    and under it three columns with the words, the days and the weeks, then the grammar and the
    reading in the same columns. */
-.progress {
-  max-width: 704px;
+/* On a phone on its side the sheet has the page's whole width, and its content the column's. */
+.k-psheet-phone .pl,
+.k-psheet-phone ~ .progress-cols {
+  max-width: 672px;
+}
+.k-psheet-phone ~ .progress-cols > :first-child > :first-child {
+  margin-top: 0;
 }
 .progress .k-section {
   margin: 32px 0 0;

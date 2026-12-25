@@ -749,6 +749,19 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   .page {
     padding: 28px 16px 40px;
   }
+  /* The page's sheet goes over the page's own space, to its top and both edges. */
+  .page > .k-psheet-phone {
+    margin: -28px -16px 28px;
+    padding: 28px 16px 20px;
+  }
+  /* The status bar lies on the page's sheet, as long as its title is in view. */
+  .main[data-sheet]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--safe-top);
+    background: var(--sheet);
+  }
   /* The top bar takes no room: the page has its own heading. It floats over
      the top and shows once that heading has scrolled away (with the page title), so nothing
      jumps when it comes. */

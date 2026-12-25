@@ -1,5 +1,20 @@
-/* The sheet a page stands on (PageSheet.tsx), on a computer only. apps/web/src/index.css gives the
-   page its frame: the sheet from edge to edge, the body under it and `@container page`. */
+/* The sheet a page stands on (PageSheet.tsx). apps/web/src/index.css gives the page its frame: the
+   sheet from edge to edge, the body under it and, on a computer, `@container page`. */
+.k-psheet-phone {
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+.k-psheet-phone-on {
+  margin-top: 20px;
+}
+/* The sheet is the card's paper, so a card on it has no frame. */
+.k-psheet-phone .k-plate {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
 .k-psheet {
   position: relative;
   box-sizing: border-box;

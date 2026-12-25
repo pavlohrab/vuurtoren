@@ -9,6 +9,11 @@ export interface PageSheetProps extends PageHeadProps {
   /** The next thing to do, under the title. Drawn on a computer only. */
   next?: ReactNode;
   /**
+   * What stands under the title on a phone. With it the phone has a sheet too, from edge to edge.
+   * `true` is a sheet with the head alone.
+   */
+  phone?: ReactNode;
+  /**
    * A picture at the sheet's right, up to its edges. It is as high as the sheet and never makes
    * it higher. Drawn on a computer only.
    */
@@ -24,11 +29,13 @@ export interface PageSheetProps extends PageHeadProps {
 
 /**
  * What a page stands on: the first child of its `.page`. On a computer a sheet over the full
- * width with the head on it and a line that closes it. On a phone exactly `PageHead`.
+ * width with the head on it and a line that closes it. On a phone a sheet with `phone`, and
+ * without that exactly `PageHead`.
  */
 export function PageSheet({
   notice,
   next,
+  phone,
   aside,
   waiting = false,
   children,
@@ -57,10 +64,16 @@ export function PageSheet({
           ) : null}
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>
+      ) : phone ? (
+        <div className="k-psheet-phone">
+          {title}
+          {notice}
+          {phone === true ? null : <div className="k-psheet-phone-on">{phone}</div>}
+        </div>
       ) : (
         title
       )}
-      {computer ? null : notice}
+      {computer || phone ? null : notice}
       {children}
     </>
   );

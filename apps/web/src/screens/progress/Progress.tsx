@@ -81,6 +81,7 @@ export function Progress() {
           )
         }
         next={<ProgressPlate />}
+        phone={<ProgressPlate />}
         aside={<CoastLink />}
       >
         {/* In the order of a phone and of a screen reader. A computer has it in columns. */}
@@ -98,10 +99,7 @@ export function Progress() {
           </div>
         ) : (
           <div className="progress-cols">
-            <div className="progress-col">
-              <ProgressPlate />
-              {words}
-            </div>
+            {words ? <div className="progress-col">{words}</div> : null}
             <div className="progress-col">
               <CountedDays />
               {weeks}

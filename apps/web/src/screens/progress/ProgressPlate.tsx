@@ -1,13 +1,12 @@
 /**
- * The top of Progress: the way to the next level, with its goals. A phone has a plate with the
- * strip of the coast. A computer has it on the page's sheet, beside the map.
+ * The top of Progress: the way to the next level, with its goals. It stands on the
+ * page's sheet: on a phone with the strip of the coast, on a computer beside the map.
  */
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useContext, useEffect, useId, useState } from "react";
 import {
   ComputerFrameContext,
-  Count,
   Goals,
   motionAttr,
   NoticeLine,
@@ -26,13 +25,11 @@ import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js"
 import { NEW_TEXTS } from "../../texts050.js";
 import { PAGE_OF } from "../today/TodayRoute.js";
 import { useRoute } from "../today/useRoute.js";
-import { GoalBar } from "./GoalBar.js";
 import { goalSentence, goalText } from "./goalText.js";
 import { useRoll, useWordRungs } from "./reads.js";
 import "./plate.css";
 
 const SEEN = "vuurtoren.progress.seen";
-const n = (count: number) => count.toLocaleString("en-US");
 
 /** The goals that were full on an earlier visit; null before the first. */
 function seenFull(): string[] | null {
@@ -137,25 +134,13 @@ function PlateOf({ route, roll }: { route: RouteView; roll: boolean }) {
           </Link>
         </div>
         <RouteStrip stops={stopsOf(route)} at={at} upTo={340} />
-        <ul className="pl-goals" data-two={goals.length === 2 || undefined}>
-          {goals.map((g) => (
-            <li key={g.key}>
-              <span aria-hidden="true">{g.name}</span>
-              <b aria-hidden="true">
-                <Count value={g.have} animated={roll} />
-                {g.full ? <Check className="pl-tick" size={16} aria-hidden /> : null}
-              </b>
-              <span aria-hidden="true">{`of ${n(g.need)}${g.unit}`}</span>
-              <GoalBar
-                name={g.name}
-                said={`${n(g.have)} of ${n(g.need)}${g.unit}`}
-                have={g.have}
-                need={g.need}
-                fill={fills(g)}
-              />
-            </li>
-          ))}
-        </ul>
+        <Goals
+          as="stack"
+          goals={goals.map((g) => ({ ...g, started: undefined }))}
+          roll={roll}
+          fill={goals.filter(fills).map((g) => g.key)}
+          motion={movement}
+        />
         {next}
       </Plate>
     </section>

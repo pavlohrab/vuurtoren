@@ -45,7 +45,7 @@ import {
 import { useServices } from "../services/context.js";
 import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
 import { startNext } from "../screens/today/startNext.js";
-import { useTheme, type ThemeChoice } from "../theme.js";
+import { sheetBars, useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
@@ -183,7 +183,8 @@ export function AppShell() {
   /** The reader's Contents stands open as a column. */
   const [contentsColumn, setContentsColumn] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
-  const pageTitleInView = usePageTitleInView(contentEl);
+  const { inView: pageTitleInView, sheet: pageOnSheet } = usePageTitle(contentEl);
+  useEffect(() => sheetBars(pageOnSheet), [pageOnSheet]);
   useKeepPlace(contentEl, phone && !inReader);
   useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
@@ -517,7 +518,12 @@ export function AppShell() {
 
               {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
 
-              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
+              <div
+                className="main"
+                inert={covered}
+                {...(bare ? { "data-bare": "" } : {})}
+                {...(pageOnSheet ? { "data-sheet": "" } : {})}
+              >
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
@@ -680,17 +686,22 @@ function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
 /**
  * Whether the page's own title (the PageHeader h1) is visible in the scrolling content. Pages
  * render their header late (after loading), so the observed element is looked up again
- * whenever the content changes.
+ * whenever the content changes. `sheet`: that title stands on a phone's sheet, so the sheet is
+ * what lies at the top of the screen.
  */
-function usePageTitleInView(contentEl: HTMLElement | null): boolean {
+const ON_SHEET = ".k-psheet-phone";
+function usePageTitle(contentEl: HTMLElement | null): { inView: boolean; sheet: boolean } {
   const [inView, setInView] = useState(false);
+  const [sheet, setSheet] = useState(false);
   useEffect(() => {
     if (!contentEl || typeof IntersectionObserver === "undefined") return;
     let watched: Element | null = null;
     const io = new IntersectionObserver(
       (entries) => {
         const last = entries.at(-1);
-        if (last) setInView(last.isIntersecting);
+        if (!last) return;
+        setInView(last.isIntersecting);
+        setSheet(last.isIntersecting && !!last.target.closest(ON_SHEET));
       },
       { root: contentEl },
     );
@@ -699,6 +710,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       if (h === watched) return;
       if (watched) io.unobserve(watched);
       watched = h;
+      setSheet(!!h?.closest(ON_SHEET));
       if (h) io.observe(h);
       else setInView(false);
     };
@@ -710,7 +722,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       io.disconnect();
     };
   }, [contentEl]);
-  return inView;
+  return { inView, sheet };
 }
 
 /**
