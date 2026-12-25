@@ -10,7 +10,8 @@
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
 }
-.k-psheet > .k-noteline {
+/* Over look050.css, which takes every notice's margin away. */
+:root [data-look="0.5"] .k-psheet > .k-notice.k-noteline {
   margin-top: 16px;
 }
 .k-psheet-next {
