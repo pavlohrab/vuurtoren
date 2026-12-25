@@ -2,6 +2,7 @@ import type { GoalTimes, MonthRange } from "@app/core";
 import { Check } from "lucide-react";
 import { cloneElement } from "react";
 import { Count } from "./Count.js";
+import { Skeleton } from "./Feedback.js";
 import { motionAttr, useMotion } from "./motion.js";
 import { formatNumber } from "./numbers.js";
 import type { LinkElement } from "./Opener.js";
@@ -35,7 +36,8 @@ export const goalTime = (times: GoalTimes | null | undefined, key: Goal["key"]):
  * words in Anki there are two. The row goes to one column when it is narrow for its text.
  */
 export function Goals({
-  goals,
+  goals = [],
+  waiting = false,
   as = "row",
   times,
   link,
@@ -43,7 +45,9 @@ export function Goals({
   fill,
   motion,
 }: {
-  goals: readonly Goal[];
+  goals?: readonly Goal[];
+  /** They are still loading: three quiet bars, as high as the goals. `"note"` keeps the line's room. */
+  waiting?: boolean | "note";
   as?: "row" | "stack";
   /** With it each goal says its estimated time. */
   times?: GoalTimes | null | undefined;
@@ -57,6 +61,30 @@ export function Goals({
   motion?: boolean | undefined;
 }) {
   const moves = useMotion(motion);
+  if (waiting)
+    return (
+      <div className="k-goals" data-as={as} aria-busy="true">
+        <ul aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <li key={i}>
+              <span className="k-goal">
+                <span className="k-goal-head">
+                  <Skeleton className="k-goal-name" style={{ width: "40%", height: 14 }} />{" "}
+                  <span className="k-goal-n" style={{ visibility: "hidden" }}>
+                    <b>
+                      <Count value={0} />
+                    </b>{" "}
+                    <small>of</small>
+                  </span>
+                </span>
+                <Skeleton className="k-goal-bar" style={{ height: 6 }} />
+                {waiting === "note" ? <span className="k-goal-note">&nbsp;</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   return (
     <div className="k-goals" data-as={as} {...motionAttr(moves)}>
       <ul>

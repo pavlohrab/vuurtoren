@@ -2,12 +2,53 @@
    and what differs from the phone. */
 
 /* ---------- The sheet ---------- */
-/* The card has no box of its own: the sheet is its paper. */
-.td-page .k-psheet .k-plate {
+/* The card has no box of its own, on the sheet or under its line. */
+.td-page:has(> .k-psheet) .td-plate > .k-plate {
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
+}
+/* As high as the lesson card on every day, so the line under it does not move as the data comes. */
+.td-page > .k-psheet > .k-psheet-next {
+  min-height: 279px;
+}
+/* Without the line under the title its room is here. */
+.td-page > .k-psheet:not(:has(.k-pagehead-line)) > .k-psheet-next {
+  min-height: 306px;
+}
+/* The book in the lesson's place has a title like the lesson's. */
+.td-page .k-psheet .td-reading .k-section-title {
+  font: 800 32px/1.05 var(--font-title);
+  letter-spacing: -0.02em;
+}
+/* Under the line the lesson comes second. */
+:root .td-page:has(> .k-psheet) .td-cols .td-title {
+  font-size: 24px;
+}
+/* Its margins count in its height, which the next open keeps while it loads. */
+.td-page .k-psheet .td-notes {
+  display: flow-root;
+}
+/* A late note begins level with Optional beside it. */
+.td-page:has(> .k-psheet) .td-cols .td-notes .k-notice {
+  padding-top: 0;
+}
+/* What a day back says, beside the button. It goes under when it has less than 12em. */
+.td-page:has(> .k-psheet) .td-act > .td-note {
+  order: 1;
+  flex: 1 1 12em;
+  /* Three lines are as high as the button. */
+  margin: -5px 0;
+  padding: 0;
+  border: 0;
+}
+/* The line of the first done day takes the room of the hint that is not there. */
+.td-page .k-psheet .td-plate:has(+ .td-tomorrow) .td-more:not(:has(.td-hint)) {
+  min-height: 54px;
+}
+.td-page .k-psheet .td-tomorrow {
+  margin-top: 0;
 }
 .td-page > .k-psheet {
   --sea-foot: 28px;
@@ -46,29 +87,17 @@
 
 /* ---------- The goals ---------- */
 .td-page > .td-goals {
-  /* The sheet's own side space: right, bottom and left, as the row is wider than its text there. */
-  --page-pad: clamp(28px, 4cqi, 56px);
-  --k-goals-side: max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 0 var(--page-pad);
+  /* The third goal ends where Optional does, also on a screen wider than the page. */
+  --k-goals-side: var(--page-pad);
+  --k-goals-end: max(var(--page-pad), 100cqi - 1440px - var(--page-pad));
   grid-column: sheet;
   margin: -28px 0 28px;
 }
 /* As high as the row of goals. */
-.td-goals-wait {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 56px;
+.td-page > .td-goals > .k-notice.k-noteline {
   box-sizing: border-box;
   min-height: 79px;
-  padding: 0 var(--k-goals-side);
-  border-bottom: 1px solid var(--line-strong);
-}
-.td-goals-wait[data-note] {
-  min-height: 104px;
-}
-.td-goals-wait > span {
-  display: grid;
-  align-content: center;
-  gap: 12px;
+  padding: 0 var(--k-goals-end) 0 var(--k-goals-side);
 }
 
 /* ---------- Under it ---------- */
@@ -77,6 +106,10 @@
 }
 .td-page:has(> .k-psheet) .td-cols > div:first-child > :first-child {
   margin-top: 0;
+}
+/* The postcard has the space of a section under it. */
+.td-page:has(> .k-psheet) .td-cols .pc {
+  margin-bottom: 32px;
 }
 .td-page:has(> .k-psheet) .td-cols .opt-last {
   margin-top: 28px;

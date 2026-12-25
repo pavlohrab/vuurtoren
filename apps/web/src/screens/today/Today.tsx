@@ -27,7 +27,7 @@ import { Bar } from "./PlateRows.js";
 import { SetupCard } from "./SetupCard.js";
 import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
-import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
+import { LateNotes, TodayNotes, WeekCard, useLateNotes, useOneNote } from "./TodayNotes.js";
 import { TodayGoals } from "./TodayRoute.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
@@ -108,6 +108,12 @@ export function Today() {
   const stop = route.data?.state.place ?? view?.plan.stop;
   const stands = !today.loading && notesKnown && today.first !== null;
   const late = useLateNotes(stands);
+  const note = useOneNote(postcard, desk);
+  // On a computer no book stands under the line and then goes to the sheet, as with words in Anki,
+  // and none is pushed down by the postcard over it.
+  const bookWaits =
+    today.first === null ||
+    (desk && ((!view && !unset && !today.failed && !known) || !postcard.known));
   useStartAhead(view, stands);
 
   const sections = sectionsOf(today.first ?? "lesson", view, anki);
@@ -137,14 +143,14 @@ export function Today() {
   // After a lesson the beam lights in the weather as it is now.
   const lights = playOf(view) !== null;
   const parts: Record<SectionName, () => ReactNode> = {
-    TodayNotes: () => <TodayNotes late={late} postcard={postcard} />,
+    TodayNotes: () => <TodayNotes late={late} note={note} desk={desk} stands={stands} />,
     LessonPlate: () =>
       card(view && <LessonPlate view={view} quiet={!lessonFirst} />, lastLayer || lights),
     DoneCard: () => card(view && <DoneCard view={view} />, true),
     NothingToday: () => card(<NothingToday />),
     SetupCard: () => card(<SetupCard view={view} />),
     ContinueReading: () => (
-      <ContinueReading main={anki || !lessonFilled} waiting={!anki && today.first === null} />
+      <ContinueReading main={anki || !lessonFilled} waiting={!anki && bookWaits} />
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
@@ -174,6 +180,7 @@ export function Today() {
         <div className="td-cols">
           <div>
             {desk ? lateNotes : null}
+            {desk ? <WeekCard note={note} /> : null}
             {rest.map((name) =>
               name === "Optional" ? null : (
                 <Fragment key={name}>

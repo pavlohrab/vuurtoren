@@ -30,6 +30,20 @@ describe("Goals", () => {
     expect(document.querySelector(".k-goal-bar")).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("waiting: bars in the places of the goals, no links, and nothing is read", () => {
+    const { rerender } = render(<Goals waiting link={link} />);
+    const box = document.querySelector(".k-goals")!;
+    expect(box).toHaveAttribute("aria-busy", "true");
+    expect(box.querySelectorAll("li > .k-goal > .k-goal-bar")).toHaveLength(3);
+    expect(box.querySelector(".k-goal-note")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
+    rerender(<Goals waiting="note" link={link} />);
+    expect(box.querySelectorAll(".k-goal-note")).toHaveLength(3);
+    rerender(<Goals goals={[words]} link={link} />);
+    expect(document.querySelector(".k-goals")).not.toHaveAttribute("aria-busy");
+  });
+
   it("two goals with words in Anki", () => {
     render(<Goals goals={[grammar, reading]} link={link} />);
     expect(links()).toHaveLength(2);

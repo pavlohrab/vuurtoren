@@ -195,6 +195,18 @@ export function PlateRows({
   // the one that is there, or waits for the next visit.
   const [inTime] = useState(lit);
   const says = lit && (note || inTime) ? LIT_AGAIN : note;
+  // On a computer it stands beside the button, so that the sheet keeps its height.
+  const beside = useContext(ComputerFrameContext) && action !== null;
+  const noted = says ? (
+    <p className="td-note">
+      <span>{says}</span>
+      {lit && note && !inTime ? (
+        <span className="td-note-room" aria-hidden="true">
+          {note}
+        </span>
+      ) : null}
+    </p>
+  ) : null;
   return (
     <section
       ref={card}
@@ -220,17 +232,13 @@ export function PlateRows({
           </div>
         )}
         <div className={oneLine ? "td-line td-line--one" : "td-line"}>{line}</div>
-        {says ? (
-          <p className="td-note">
-            <span>{says}</span>
-            {lit && note && !inTime ? (
-              <span className="td-note-room" aria-hidden="true">
-                {note}
-              </span>
-            ) : null}
-          </p>
+        {beside ? null : noted}
+        {action ? (
+          <div className="td-act">
+            {beside ? noted : null}
+            {action}
+          </div>
         ) : null}
-        {action ? <div className="td-act">{action}</div> : null}
         {under}
         {view ? (
           <CountRow view={view} />
