@@ -239,11 +239,28 @@
   height: 32px;
 }
 
-/* Choices, beside each other. */
+/* Choices, beside each other. A letter takes up to 11.5px, and the key, the tick and the padding
+   98px. Where the longest word (--letters) does not fit, there are two columns, and then one. */
 .k-lesson[data-parts] .ex-choices[data-cols] {
   --cols: 4;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  --need: calc(var(--letters) * 11.5px + 98px + var(--speaker, 0px));
+  --col: calc((100% - (var(--cols) - 1) * 12px) / var(--cols) - 0.5px);
+  --half: calc((100% - 12px) / 2 - 0.5px);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      max(
+        var(--col),
+        min(var(--half), (var(--need) - var(--col)) * 999),
+        min(100%, (var(--need) - var(--half)) * 999)
+      ),
+      1fr
+    )
+  );
   gap: 12px;
+}
+.k-lesson[data-parts] .ex-choices[data-speaks] {
+  --speaker: 54px;
 }
 .k-lesson[data-parts] .ex-choices[data-cols="2"] {
   --cols: 2;
@@ -264,9 +281,15 @@
 }
 :root .k-lesson[data-parts] .ex-choice {
   min-height: 60px;
-  padding: 10px 16px;
+  padding: 10px 46px 10px 16px;
   font-size: 17px;
   font-weight: 600;
+}
+/* Its place is kept from the start, so the answer does not grow when the tick comes. */
+.k-lesson[data-parts] .ex-choice .ex-mark-place {
+  position: absolute;
+  top: calc(50% - 9px);
+  right: 16px;
 }
 :root .k-lesson[data-parts] .ex-choice :is(.ex-dutch, .ex-gender) {
   font-size: 20px;

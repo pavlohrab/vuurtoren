@@ -166,3 +166,39 @@ test.describe("with movement", () => {
     expect(names).not.toContain("practice-in");
   });
 });
+
+for (const [width, at, answer] of [
+  [1440, 3, "one very long word"],
+  [1024, 3, "one very long word"],
+  [720, 3, "one very long word"],
+  [1024, 4, "two words"],
+  [1024, 5, "short words with a speaker"],
+] as const)
+  test(`${width}: no answer breaks in a word or grows, ${answer}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await longLesson(page, at);
+    const sizes = () =>
+      page.locator(".ex-choice").evaluateAll((all) =>
+        all.map((el) => {
+          const text = el.querySelector("[lang], span:not(.ex-mark-place)")!.firstChild!;
+          const lines = (from: number, to: number) => {
+            const range = document.createRange();
+            range.setStart(text, from);
+            range.setEnd(text, to);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          };
+          const broken = [...text.textContent!.matchAll(/\S+/g)].filter(
+            (w) => lines(w.index, w.index + w[0].length) > 1,
+          );
+          return { broken: broken.length, height: el.getBoundingClientRect().height };
+        }),
+      );
+    const before = await sizes();
+    expect(before.map((b) => b.broken)).toEqual([0, 0, 0, 0]);
+    await page
+      .locator(".ex-choice")
+      .nth(at === 3 ? 1 : 0)
+      .click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    expect(await sizes()).toEqual(before);
+  });
