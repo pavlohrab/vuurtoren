@@ -155,7 +155,7 @@
 /* An end keeps the lesson's sheet and its line: what was done on the sheet, the one button at the
    right where Continue was, and the words and the ways on under the line. Review's end stands in
    the lesson's frame and has the same parts. */
-.shell[data-frame="computer"] {
+:is(.shell, .cs-over)[data-frame="computer"] {
   .page.practice:has(.ld) {
     container: ends / inline-size;
     display: block;
@@ -167,7 +167,7 @@
     display: block;
     max-width: none;
   }
-  .k-lesson[data-parts] .k-lesson-body:has(.review-end) {
+  .k-lesson[data-parts] .k-lesson-body:has(.review-end, .cs-end) {
     flex: 1 0 auto;
     min-height: 0;
     padding: 0;
@@ -323,7 +323,7 @@
 }
 /* A low window: the line stands higher, so the numbers and the button are in view. */
 @media (max-height: 660px) {
-  .shell[data-frame="computer"] {
+  :is(.shell, .cs-over)[data-frame="computer"] {
     .ld,
     .review-end {
       --end-under: 200px;
@@ -349,7 +349,7 @@
 }
 /* No room for the buttons beside a title: they go under what was done. */
 @container (max-width: 959px) {
-  .shell[data-frame="computer"] {
+  :is(.shell, .cs-over)[data-frame="computer"] {
     .ld,
     .review-end {
       grid-template-rows: minmax(calc(100dvh - var(--end-under) - 104px), auto) auto auto;

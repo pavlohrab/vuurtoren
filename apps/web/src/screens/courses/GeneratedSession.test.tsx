@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
-import { ComputerFrameContext } from "@app/ui";
+import { ComputerFrameContext, RESULT_RESTS } from "@app/ui";
 import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import { RUNGS } from "../../shell/todayBadge.js";
@@ -139,5 +139,37 @@ describe("GeneratedSession", () => {
     await waitFor(() => expect(answerExercise).toHaveBeenCalledTimes(2));
     expect(answerExercise.mock.calls[1]![1]).toMatchObject({ answer: "de straat", hintsUsed: 0 });
     await waitFor(() => expect(screen.queryByTestId("not-saved")).toBeNull());
+  });
+
+  it("on a computer Enter leaves the end, but not in its first moment", async () => {
+    const services = {
+      ...createMockServices({ latencyMs: 0 }),
+      answerExercise: async () => ({ correct: true }),
+    };
+    const onDone = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ServicesProvider services={services as never}>
+          <ComputerFrameContext.Provider value={true}>
+            <GeneratedSession
+              label="Exercise 1"
+              exercises={[{ id: "e1" } as Exercise]}
+              onDone={onDone}
+            />
+          </ComputerFrameContext.Provider>
+        </ServicesProvider>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    screen.getByRole("button", { name: "Answer" }).focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("button", { name: "Go on" }).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { name: "Practice done" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onDone).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    await user.keyboard("{Enter}");
+    expect(onDone).toHaveBeenCalledWith(1, 1);
   });
 });

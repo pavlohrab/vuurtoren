@@ -110,3 +110,62 @@
 [data-frame="computer"] .ob-step :has(+ .error-text + :is(.ob-go, button[type="submit"])) {
   margin-bottom: 20px;
 }
+/* Try a lesson: the question stands on the sheet itself, large as in a lesson, with the answers
+   under it. What the answer says comes under the lesson's line, and its button where the button of
+   every step stands: at the left. */
+[data-frame="computer"] .ob-practice {
+  .ex-card {
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ex-prompt--word {
+    font: 500 44px/1.1 var(--font-reading);
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .ex-choices {
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .ex-choice {
+    border-color: var(--line-strong);
+    background: var(--sheet);
+  }
+  .ex-choice--right {
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--known) 14%, var(--sheet));
+  }
+  .ex-choice--wrong {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
+  }
+  .ex-choice--idle {
+    color: var(--ink-muted);
+    opacity: 1;
+  }
+  .k-result {
+    margin: 4px 0 0;
+    padding: 14px 0 0;
+    border: 0;
+    border-top: 2px solid var(--tower);
+    background: none;
+  }
+  .ex-continue {
+    width: auto;
+    min-width: 170px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-frame="computer"] .ob-practice .ex-choice:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+/* A low window: the answers stand beside each other, so the button is in view. */
+@media (max-height: 760px) {
+  [data-frame="computer"] .ob-practice .ex-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}

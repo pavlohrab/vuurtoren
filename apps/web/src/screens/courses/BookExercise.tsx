@@ -1,8 +1,18 @@
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
-import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import { Button, Chip, ComputerFrameContext, Mark, Textarea, Tooltip, cn } from "@app/ui";
 import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
 import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
@@ -69,6 +79,34 @@ function SourceNote({ item }: { item: ExerciseItem }) {
   );
 }
 
+/** A column of an item on a computer. A phone has its parts after each other in one line. */
+function Part({
+  on,
+  className,
+  children,
+}: {
+  on: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  return on ? <div className={className}>{children}</div> : children;
+}
+
+/** Puts the focus on what comes after an item: the next one, or the exercise under it. */
+function goOn(row: HTMLElement) {
+  const page = row.closest(".cs-tabpanel") ?? document.body;
+  const all = [...page.querySelectorAll<HTMLElement>(".cs-ex :is(.cs-item, textarea, .cs-raw)")];
+  const next = all[all.indexOf(row) + 1];
+  const field = next?.matches("textarea")
+    ? next
+    : [".ex-blank-field, :checked", "[type=radio], .ex-piece:not(:disabled)", ".ex-built"]
+        .map((at) => next?.querySelector<HTMLElement>(at))
+        .find(Boolean);
+  field?.focus();
+  // As Tab does, so a new answer takes the place of the old one.
+  if (field instanceof HTMLInputElement && field.type !== "radio") field.select();
+}
+
 /** One typed or chosen item; the exercise's one Check checks it, Fix answer is in its menu. */
 function Item({
   props: { courseId, unitN, exercise, onChanged },
@@ -84,6 +122,7 @@ function Item({
   here: { readonly current: boolean };
 }) {
   const services = useServices();
+  const computer = useContext(ComputerFrameContext);
   const item = exercise.items[index]!;
   const prior = exercise.answers[index];
   const blanks = item.prompt.split("____");
@@ -150,130 +189,187 @@ function Item({
   const lastWord = { at: from < 0 ? -1 : blanks.length - 1, from };
   const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
+  const checkAlone = () => void check().then((ok) => here.current && soundOf([ok]));
+  const place = (i: number, tile: HTMLElement) => {
+    if (computer) {
+      // A placed word is disabled and would lose the focus.
+      const tiles = [...tile.parentElement!.children] as HTMLButtonElement[];
+      const free = [...tiles.slice(i + 1), ...tiles.slice(0, i)].find((t) => !t.disabled);
+      (free ?? row.current?.querySelector<HTMLElement>(".ex-built"))?.focus();
+    }
+    setUsed((u) => [...u, i]);
+  };
+  const takeBack = () => {
+    const last = used.at(-1);
+    if (last === undefined) return;
+    flushSync(() => setUsed((u) => u.slice(0, -1)));
+    // Undo keeps the focus while there is a word to take back.
+    if (used.length === 1 || !document.activeElement?.matches(".cs-build > .k-btn"))
+      row.current?.querySelectorAll<HTMLElement>(".ex-piece")[last]?.focus();
+  };
+  /** On a computer Enter checks the item and goes on to the next one, down the page of the book. */
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    const at = e.target as HTMLElement;
+    if (e.nativeEvent.isComposing) return;
+    if (at === field.current) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeFix();
+      } else if (e.key === "Enter" && !e.repeat && fix.trim()) {
+        e.preventDefault();
+        void saveFix();
+      }
+    } else if (e.key === "Backspace" && used.length && at.closest(".cs-build")) {
+      e.preventDefault();
+      takeBack();
+    } else if (e.key === "Enter" && at.matches(".ex-blank-field, [type=radio], .ex-built")) {
+      e.preventDefault();
+      if (e.repeat) return;
+      const fields = [...e.currentTarget.querySelectorAll<HTMLInputElement>(".ex-blank-field")];
+      const next = fields[fields.indexOf(at as HTMLInputElement) + 1];
+      if (next) {
+        next.focus();
+        next.select();
+      } else goOn(e.currentTarget);
+      if (!next || values.every((v) => v.trim())) checkAlone();
+    }
+  };
+
   return (
-    <li ref={row} className="cs-item" style={{ listStyle: "none" }}>
-      {building ? (
-        <div className="ex-scramble cs-build">
-          <p className="ex-built ex-dutch" lang="nl">
-            {pieces.length ? (
-              pieces.join(" ")
-            ) : (
-              <span className="cs-hint" lang="en">
-                Tap the words in order.
-              </span>
-            )}
-          </p>
-          <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
-            {(item.chunks ?? []).map((c, i) => (
-              <button
-                key={`${c}-${i}`}
-                type="button"
-                className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
-                disabled={used.includes(i)}
-                onClick={() => setUsed((u) => [...u, i])}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setUsed((u) => u.slice(0, -1))}
-            disabled={!used.length}
-          >
-            Undo
-          </Button>
-        </div>
-      ) : exercise.type === "choice" && item.options ? (
-        <>
-          <span lang="nl">{item.prompt}</span>
-          <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
-            {item.options.map((o) => {
-              const state = values[0] === o ? mark : undefined;
-              return (
-                <label
-                  key={o}
-                  className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
-                  data-chosen={values[0] === o || undefined}
+    <li
+      ref={row}
+      className="cs-item"
+      style={{ listStyle: "none" }}
+      onKeyDown={computer ? keys : undefined}
+    >
+      <Part on={computer} className="cs-line">
+        {building ? (
+          <div className="ex-scramble cs-build">
+            <p className="ex-built ex-dutch" lang="nl" tabIndex={computer ? -1 : undefined}>
+              {pieces.length ? (
+                pieces.join(" ")
+              ) : (
+                <span className="cs-hint" lang="en">
+                  Tap the words in order.
+                </span>
+              )}
+            </p>
+            <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
+              {(item.chunks ?? []).map((c, i) => (
+                <button
+                  key={`${c}-${i}`}
+                  type="button"
+                  className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
+                  disabled={used.includes(i)}
+                  onClick={(e) => place(i, e.currentTarget)}
                 >
-                  <input
-                    type="radio"
-                    name={`ex-${exercise.number}-${index}`}
-                    checked={values[0] === o}
-                    onChange={() => setValues([o])}
-                  />
-                  <span className="ex-dutch" lang="nl">
-                    {o}
-                  </span>
-                  {state ? (
-                    <span className="ex-mark-place">
-                      <Mark right={state === "right"} />
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
+                  {c}
+                </button>
+              ))}
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={computer ? takeBack : () => setUsed((u) => u.slice(0, -1))}
+              disabled={!used.length}
+            >
+              Undo
+            </Button>
           </div>
-        </>
-      ) : (
-        blanks.map((part, i) => (
-          <span key={i} lang="nl">
-            {i === lastWord.at ? part.slice(0, lastWord.from) : part}
-            {i === lastWord.at ? (
-              <span className="cs-last">
-                {part.slice(lastWord.from)}
-                <SourceNote item={item} />
-              </span>
-            ) : null}
-            {i < blanks.length - 1 ? (
-              <input
-                className="k-input ex-input ex-blank-field ex-dutch"
-                style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
-                data-s={mark}
-                aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
-                value={values[i] ?? ""}
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || e.repeat) return;
-                  void check().then((right) => here.current && soundOf([right]));
-                }}
-              />
-            ) : null}
+        ) : exercise.type === "choice" && item.options ? (
+          <>
+            <span lang="nl">{item.prompt}</span>
+            <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
+              {item.options.map((o) => {
+                const state = values[0] === o ? mark : undefined;
+                return (
+                  <label
+                    key={o}
+                    className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
+                    data-chosen={values[0] === o || undefined}
+                  >
+                    <input
+                      type="radio"
+                      name={`ex-${exercise.number}-${index}`}
+                      checked={values[0] === o}
+                      onChange={() => setValues([o])}
+                    />
+                    <span className="ex-dutch" lang="nl">
+                      {o}
+                    </span>
+                    {state ? (
+                      <span className="ex-mark-place">
+                        <Mark right={state === "right"} />
+                      </span>
+                    ) : null}
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          blanks.map((part, i) => (
+            <span key={i} lang="nl">
+              {i === lastWord.at ? part.slice(0, lastWord.from) : part}
+              {i === lastWord.at ? (
+                <span className="cs-last">
+                  {part.slice(lastWord.from)}
+                  <SourceNote item={item} />
+                </span>
+              ) : null}
+              {i < blanks.length - 1 ? (
+                <input
+                  className="k-input ex-input ex-blank-field ex-dutch"
+                  style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
+                  data-s={mark}
+                  aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
+                  value={values[i] ?? ""}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  onChange={(e) =>
+                    setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.repeat && !computer) checkAlone();
+                  }}
+                />
+              ) : null}
+            </span>
+          ))
+        )}
+        {lastWord.at < 0 && computer ? <SourceNote item={item} /> : null}
+      </Part>
+      <Part on={computer} className="cs-said">
+        {verdict?.correct === true ? (
+          <span className="cs-ok" role="status">
+            <Mark right />
+            Correct{verdict.note ? `. ${verdict.note}` : ""}
           </span>
-        ))
-      )}
-      {verdict?.correct === true ? (
-        <span className="cs-ok" role="status">
-          <Mark right />
-          Correct{verdict.note ? `. ${verdict.note}` : ""}
-        </span>
-      ) : null}
-      {verdict?.correct === false ? (
-        <span className="cs-bad" role="status">
-          <Mark right={false} />
-          Not quite{result?.expected ? `. Expected: ${result.expected}` : ""}
-        </span>
-      ) : null}
-      {verdict?.correct === null ? (
-        <span className="cs-hint" role="status">
-          No answer to compare with.{" "}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              setFix(answer);
-              setFixing(true);
-            }}
-          >
-            Use mine as the answer
-          </button>
-        </span>
-      ) : null}
-      {lastWord.at < 0 ? <SourceNote item={item} /> : null}
+        ) : null}
+        {verdict?.correct === false ? (
+          <span className="cs-bad" role="status">
+            <Mark right={false} />
+            Not quite{result?.expected ? `. Expected: ${result.expected}` : ""}
+          </span>
+        ) : null}
+        {verdict?.correct === null ? (
+          <span className="cs-hint" role="status">
+            No answer to compare with.{" "}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setFix(answer);
+                setFixing(true);
+              }}
+            >
+              Use mine as the answer
+            </button>
+          </span>
+        ) : null}
+      </Part>
+      {lastWord.at < 0 && !computer ? <SourceNote item={item} /> : null}
       <MenuButton
         className="cs-item-menu"
         label={`Menu of item ${index + 1}`}
@@ -289,7 +385,7 @@ function Item({
         ]}
       />
       {fixing ? (
-        <span className="row">
+        <span className="row cs-fix">
           <input
             ref={field}
             className="k-input ex-input ex-dutch"
