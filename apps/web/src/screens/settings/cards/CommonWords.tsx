@@ -62,7 +62,7 @@ export function CommonWords() {
     <section ref={row} className="part-words" aria-labelledby={LEVEL_ROW}>
       <SettingRow
         label={<h3 id={LEVEL_ROW}>Common words</h3>}
-        line="The most common Dutch words, 500 per level. New words start from the level you choose."
+        line="Vuurtoren has about 5,000 of the most common Dutch words. New words start from the level you choose."
         control={
           held.length ? (
             <Select

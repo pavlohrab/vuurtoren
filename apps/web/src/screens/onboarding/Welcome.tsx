@@ -6,7 +6,8 @@
  * - Yes, and keep using Anki (connected mode): connect Anki → confirm decks → where new words
  *   go → (start fresh) placement check → the level → ready.
  * - A device that joins the data of another one: none of the questions the other has answered.
- * On a phone, Connect your phone comes after "Do you use Anki?": new texts and translations
+ * On a phone or an iPad, Yes asks for a deck file instead: AnkiConnect needs a computer.
+ * In the Android app, Connect your phone comes after "Do you use Anki?": new texts and translations
  * come from the server ("Not now" goes on without one).
  * Not skippable: the step and choices are kept in localStorage until the last step, so leaving
  * the app (or a reload) brings the learner back where they were. Nothing is written to Anki here.
@@ -25,6 +26,7 @@ import { currentDevice } from "../../platform/index.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { tourWasAsked, waitForTour } from "../../shell/Tour.js";
+import { onIos } from "../../pwa/pwa.js";
 import { useBackClose } from "../../shell/backStack.js";
 import "./onboarding.css";
 import {
@@ -132,6 +134,9 @@ function Visit() {
   const navigate = useNavigate();
   const [draft, setDraftState] = useState<Draft>(readDraft);
   const [phone] = useState(() => currentDevice().kind === "android");
+  // AnkiConnect needs Anki on a computer: a phone brings Anki decks in as a file instead, so
+  // its cards are Vuurtoren's own either way.
+  const [ankiFile] = useState(() => phone || onIos());
   const otherDevice = draft.otherDevice === true;
   // Every step gets these: after a join they keep what joined (joined.ts).
   const { services, joined } = useMemo(
@@ -149,15 +154,12 @@ function Visit() {
     });
   const startFresh = draft.sources.length === 0;
   const sync = useQuery({ queryKey: ["sync", "status"], queryFn: () => services.syncStatus() });
-  // AnkiConnect needs Anki on a computer: a phone brings Anki decks in as a file instead, so
-  // its cards are Vuurtoren's own either way.
-  const phoneAnki = phone && draft.usesAnki === true;
-  const native = draft.usesAnki === false || phoneAnki;
-  const moving =
-    !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && !startFresh;
+  const fromFile = ankiFile && draft.usesAnki === true;
+  const native = draft.usesAnki === false || fromFile;
+  const moving = !fromFile && draft.usesAnki === true && draft.move && !draft.noAnki && !startFresh;
   // Bring them in, but no Dutch deck is ticked (or none exists): nothing to move.
   const bringNoDecks =
-    !phoneAnki && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
+    !fromFile && draft.usesAnki === true && draft.move && !draft.noAnki && startFresh;
   const place = sync.data?.place ?? null;
   const joinedData = joinedHere(sync.data, { phone, otherDevice });
   const account = useQuery({
@@ -168,6 +170,7 @@ function Visit() {
   const wordsInAnki = joinedData && !!account.data && profileMode(account.data) === "connected";
   const facts: VisitFacts = {
     phone,
+    ankiFile,
     joined: joinedData ? (wordsInAnki ? "anki" : "native") : null,
     // Until the first sync has brought the account's profile, where the words live isn't known.
     hasProfile: joinedData && !!sync.data?.last && !!account.data,
@@ -231,7 +234,8 @@ function Visit() {
         // An answer to "Do you use Anki?" never takes the words out of Anki, however this device
         // got that profile. A computer gets the page that has the way to move them.
         const profile = await services.languageProfile();
-        if (profile && profileMode(profile) === "connected") return phone ? "kept" : "ask";
+        if (profile && profileMode(profile) === "connected")
+          return phone ? "kept" : ankiFile ? "stay" : "ask";
       }
       // A phone that began the sync itself keeps its profile too when it comes back here (S67).
       if (phone && (await services.syncStatus()).place && (await services.languageProfile()))
@@ -250,6 +254,9 @@ function Visit() {
       return "saved";
     },
     onSuccess: async (came, { answer, to }) => {
+      // Without AnkiConnect they can't move from here, and a deck file would move them.
+      if (came === "stay")
+        return setDraft({ usesAnki: true, ...answer, move: false, step: "level" });
       if (came === "ask") return setDraft({ usesAnki: true, ...answer, step: "choice" });
       await qc.invalidateQueries({ queryKey: ["languageProfile"] });
       await qc.invalidateQueries({ queryKey: ["deckChoices"] });
@@ -437,11 +444,11 @@ function Visit() {
       return next;
     });
   const answerAnki = (usesAnki: boolean) => {
-    if (usesAnki && !phone) return setDraft({ usesAnki, step: "choice" });
+    if (usesAnki && !ankiFile) return setDraft({ usesAnki, step: "choice" });
     // Vuurtoren's cards, saved now with the default decks. A phone brings its Anki decks in as a
     // file, so its cards are Vuurtoren's too.
     const { sources, noAnki } = draft;
-    setDraft({ usesAnki, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
+    setDraft({ usesAnki, move: true, ...(usesAnki ? {} : { sources: [], noAnki: false }) });
     save.mutate({ native: true, answer: { sources, noAnki } });
   };
 
@@ -580,7 +587,7 @@ function Visit() {
             ) : draft.step === "level" ? (
               <Level
                 {...step}
-                canCheck={!(draft.usesAnki && !phone)}
+                canCheck={!draft.usesAnki || (ankiFile && (phone || draft.move))}
                 onMarking={(saved) => {
                   marking.current = Promise.allSettled([marking.current, saved]);
                 }}

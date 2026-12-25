@@ -216,7 +216,7 @@ for (const size of SIZES) {
     test("Exam: the voice line under Listening fits the screen", async ({ page }) => {
       await page.goto("/exam?demo");
       const line = page.getByText(
-        "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
+        "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
       );
       await expect(line).toBeVisible({ timeout: 20_000 });
       expect(await overflowing(page, ".exam-parts, .exam-parts *")).toEqual([]);

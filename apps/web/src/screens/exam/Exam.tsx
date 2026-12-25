@@ -116,7 +116,7 @@ export function Exam() {
                   {noVoice && p.part === "luisteren" ? (
                     <span className="exam-voice">
                       {inBrowser
-                        ? "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app."
+                        ? "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app."
                         : "Needs a Dutch voice"}
                     </span>
                   ) : null}
