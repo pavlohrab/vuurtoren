@@ -149,14 +149,16 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   await expect(slip).toHaveCount(0);
 });
 
-for (const [width, height, voice] of [
-  [412, 915, false],
-  [1280, 800, false],
-  [1440, 900, false],
-  [412, 915, true],
-  [1280, 800, true],
+for (const [width, height, voice, day] of [
+  [412, 915, false, "normal"],
+  [1280, 800, false, "normal"],
+  [1440, 900, false, "normal"],
+  [412, 915, true, "normal"],
+  [1280, 800, true, "normal"],
+  // One group of words, the new ones, which a computer has on its sheet.
+  [1440, 900, false, "onlynew"],
 ] as const)
-  test(`the groups stay in their places as the numbers come (${width}${voice ? ", a Dutch voice comes late" : ""})`, async ({
+  test(`the groups stay in their places as the numbers come (${width}${voice ? ", a Dutch voice comes late" : ""}${day === "normal" ? "" : ", only new words"})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
@@ -174,7 +176,12 @@ for (const [width, height, voice] of [
       (window as { places?: string[] }).places = places;
       const look = () => {
         const all = [...document.querySelectorAll<HTMLElement>(".pg-group")];
-        const at = all.map((g) => Math.round(g.getBoundingClientRect().top + scrollY)).join();
+        const at = all
+          .map((g) => {
+            const { top, left } = g.getBoundingClientRect();
+            return `${Math.round(top + scrollY)} ${Math.round(left)}`;
+          })
+          .join();
         if (all.length > 0 && places.at(-1) !== at) places.push(at);
         requestAnimationFrame(look);
       };
@@ -182,8 +189,13 @@ for (const [width, height, voice] of [
     });
     // The first visit of a device, and the next one.
     for (let visit = 0; visit < 2; visit++) {
-      await page.goto("/practice?demo&day=normal");
-      await expect(page.getByRole("button", { name: /^Words you met/ })).toBeVisible();
+      await page.goto(`/practice?demo&day=${day}`);
+      if (day === "normal")
+        await expect(page.getByRole("button", { name: /^Words you met/ })).toBeVisible();
+      else {
+        await expect(page.getByRole("heading", { name: /^More new words/ })).toBeVisible();
+        await expect(page.getByRole("link", { name: "All your words" })).toBeVisible();
+      }
       await expect(
         page.getByRole("region", { name: "Grammar" }).locator("a.k-slip"),
       ).not.toHaveCount(0);
@@ -194,9 +206,12 @@ for (const [width, height, voice] of [
       await page.waitForTimeout(1000);
       const places = await page.evaluate(() => (window as { places?: string[] }).places);
       // Every group within a pixel, for a height that is not whole.
-      const all = places!.map((at) => at.split(",").map(Number));
-      expect(all[0]).toHaveLength(4);
-      for (const at of all)
-        for (const [i, y] of at.entries()) expect(Math.abs(y - all[0]![i]!)).toBeLessThanOrEqual(1);
+      const all = places!.map((at) => at.split(/[ ,]/).map(Number));
+      // A top and a left for each of the four groups, from the first frame.
+      expect(all[0]).toHaveLength(8);
+      for (const at of all) {
+        expect(at).toHaveLength(all[0]!.length);
+        for (const [i, n] of at.entries()) expect(Math.abs(n - all[0]![i]!)).toBeLessThanOrEqual(1);
+      }
     }
   });
