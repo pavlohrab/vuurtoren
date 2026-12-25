@@ -16,6 +16,7 @@ import { countLine } from "../../todayText.js";
 import { BackTomorrow } from "./BackTomorrow.js";
 import { GrammarTopics } from "./GrammarGroup.js";
 import { usePlace } from "./usePlace.js";
+import { useVoiceLine } from "./useVoiceLine.js";
 import type { Fresh, PracticeSlips } from "./usePracticeSlips.js";
 import "./practice.css";
 
@@ -79,8 +80,11 @@ const EXERCISES: { id: string; kind: ExerciseKind; label: ReactNode }[] = [
 ];
 
 /** Under "Write what you hear" without a Dutch voice. */
-const noVoiceLine = () =>
-  currentDevice().kind === "browser" ? NO_VOICE_BROWSER : "Needs a Dutch voice";
+const noVoiceLine = (show: "seen" | "room") => (
+  <span style={show === "room" ? { visibility: "hidden" } : undefined}>
+    {currentDevice().kind === "browser" ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
+  </span>
+);
 
 export function PracticeGroups({
   slips,
@@ -98,10 +102,10 @@ export function PracticeGroups({
   foot,
   end,
   empty = false,
-  noVoice,
+  voice,
 }: PracticeSlips & {
-  /** This device has no Dutch voice. */
-  noVoice: boolean;
+  /** Whether this device has a Dutch voice; undefined while the check runs. */
+  voice: boolean | undefined;
   /** Nothing to practice yet: no words, exercises or games, only the grammar topics. */
   empty?: boolean;
   wide: boolean;
@@ -155,6 +159,7 @@ export function PracticeGroups({
     queryFn: androidListenAvailable,
     staleTime: Infinity,
   }).data;
+  const voiceLine = useVoiceLine(voice);
   const { more, mistakes, met } = slips ?? {};
   const hasWords = !!(more || mistakes || met);
   // By the size of the screen, as the slips stand differently on it. Usual: three slips.
@@ -257,7 +262,7 @@ export function PracticeGroups({
             <li key={id}>
               <RowLink
                 label={label}
-                line={noVoice && kind === "dictation" ? noVoiceLine() : undefined}
+                line={voiceLine && kind === "dictation" ? noVoiceLine(voiceLine) : undefined}
                 onOpen={() => onStart({ kinds: [kind] }, id)}
                 busy={busy === id}
               />

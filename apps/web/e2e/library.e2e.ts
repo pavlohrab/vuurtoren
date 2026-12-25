@@ -12,8 +12,8 @@ const shelf = (page: Page, name: string) => page.getByRole("region", { name, exa
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/library?demo");
   await expect(shelf(page, "News")).toBeVisible({ timeout: 20_000 });
-  // The stories load last and push the shelves down.
-  await expect(page.getByRole("region", { name: /^A1/ })).toBeVisible();
+  // The stories load last and push the shelves down. The demo's learner is at A2.
+  await expect(page.getByRole("region", { name: "A2", exact: true })).toBeVisible();
   await page.waitForLoadState("networkidle");
 }
 

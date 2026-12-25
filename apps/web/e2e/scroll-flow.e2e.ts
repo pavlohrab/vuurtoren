@@ -4,6 +4,7 @@
  */
 import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
+import { go } from "./dayWalk.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
 import {
@@ -485,15 +486,18 @@ test.describe("a long text", () => {
       await tab(page, "Cloze");
       const note = page.locator(".reader-cloze-empty");
       await expect(note).toBeInViewport({ ratio: 1 });
-      // The mode stays when the text is opened again from Read.
-      const bar = page.getByRole("link", { name: "Back to library" }).first();
+      // The mode stays when the text is opened again from Library.
+      const back = (to: string) => page.getByRole("link", { name: `Back to ${to}` }).first();
       await showControls(page);
       const url = page.url();
       const entries = await page.evaluate(() => history.length);
-      await bar.click();
+      await back("Today").click();
       await expect(page.locator(".scroll-flow")).toHaveCount(0);
-      // The reader opened from the tour, so Back to library takes the reader's place (UpLink).
+      // The text was opened from Today, so its way back goes history back to Today.
+      await expect(page).toHaveURL(/:\d+\/$/);
       expect(await page.evaluate(() => history.length)).toBe(entries);
+      await go(page, "Library");
+      await expect(page).toHaveURL(/\/library$/);
       const library = page.url();
       // The text opens again from the library: a story that was opened keeps its place on the shelf.
       await page
@@ -511,13 +515,13 @@ test.describe("a long text", () => {
         expect(await scrollTopOf(page)).toBe(0);
         await expect(note).toBeInViewport({ ratio: 1 });
       }
-      // Opened from the library, Back to library goes history back to it, and the browser's Back
-      // then goes to the screen before, Today from the end of the welcome, not to a second library.
+      // Opened from Library, Back to Library goes history back to it, and the browser's Back
+      // then goes to the screen before, Today, not to a second Library.
       const index = () =>
         page.evaluate(() => (history.state as { __TSR_index: number }).__TSR_index);
       const reader = await index();
       await showControls(page);
-      await bar.click();
+      await back("Library").click();
       await expect(page).toHaveURL(library);
       expect(await index()).toBe(reader - 1);
       expect(await page.evaluate(() => history.length)).toBe(entries + 1);

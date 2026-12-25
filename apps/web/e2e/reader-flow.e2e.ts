@@ -94,7 +94,8 @@ test("phone: the place survives a reload, and the controls are one tap away", as
   // A phone opens with the controls hidden (its focus mode); Reading controls brings them.
   await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
   await page.getByRole("button", { name: "Reading controls" }).click();
-  await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
+  // The text was opened from Today, and the reload keeps that too.
+  await expect(page.getByRole("link", { name: "Back to Today" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
