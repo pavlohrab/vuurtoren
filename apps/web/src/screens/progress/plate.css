@@ -1,0 +1,154 @@
+/* Progress: the plate and the words by skill, with the mock's numbers. */
+/* The plate's height on a phone and on a computer, on the way to a level. */
+.pl-room {
+  height: 416px;
+}
+/* The lines under the goals wrap. */
+@media (max-width: 400px) {
+  .pl-room {
+    height: 435px;
+  }
+}
+:root :where(.shell[data-frame="computer"]) .pl-room {
+  height: 405px;
+}
+.pl-none {
+  visibility: hidden;
+}
+.pl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.pl-title {
+  margin: 2px 0 0;
+  min-width: 0;
+  font: 800 28px/1.05 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+:root :where(.shell[data-frame="computer"]) .pl-title {
+  font-size: 32px;
+}
+.pl-goals,
+.pl-ladder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pl-goals {
+  display: grid;
+  /* By the size of the text: at 200% the numbers of three columns ran into each other. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2em), 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.pl-goals li {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.pl-goals li > span:not(.pl-bar) {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.pl-goals b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  font: 800 20px/1.2 var(--font-title);
+}
+.pl-goals li > span:nth-of-type(2) {
+  margin-bottom: 6px;
+}
+.pl-goals .pl-bar {
+  margin-top: auto;
+}
+.pl-bar {
+  display: block;
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  background: var(--line-strong);
+}
+.pl-bar > i {
+  position: absolute;
+  inset: 0;
+  background: var(--known);
+  transform-origin: left;
+}
+.pl-tick {
+  flex: none;
+  color: var(--known-ink);
+}
+.pl[data-motion="on"] .pl-bar[data-fill] > i {
+  animation: pl-fill var(--dur-fill, 700ms) cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.pl[data-motion="on"] li:has([data-fill]) .pl-tick {
+  animation: pl-tick 200ms ease-out 620ms backwards;
+}
+@keyframes pl-fill {
+  from {
+    transform: scaleX(0.94);
+  }
+}
+@keyframes pl-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl .pl-bar > i,
+  .pl .pl-tick {
+    animation: none !important;
+  }
+}
+.pl-next {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.pl-build {
+  margin-top: 2px;
+}
+.pl-move {
+  margin-top: 18px;
+}
+.pl-move p {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.pl-words {
+  margin-top: 32px;
+}
+.pl-ladder li:first-child {
+  border-top: 1px solid var(--hairline);
+}
+.pl-ladder li {
+  display: grid;
+  grid-template-columns: minmax(0, max(104px, 5.6em)) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-wrap: anywhere;
+}
+.pl-ladder b {
+  font: 800 20px/1 var(--font-title);
+}
+.pl-ladder small {
+  display: block;
+  font-size: 12px;
+  color: var(--known-ink);
+}
+.pl-ai {
+  font-size: 13px;
+  color: var(--ink-muted);
+}

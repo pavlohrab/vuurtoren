@@ -1,0 +1,104 @@
+/* Your route: the map over the stops; on a computer they stand side by side, as in the mock. */
+.route {
+  max-width: 704px;
+}
+.route-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.route-stops,
+.route-more ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.route-stops {
+  border-top: 1px solid var(--hairline);
+}
+.route-stops > li {
+  border-bottom: 1px solid var(--hairline);
+}
+.route-stop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 60px;
+}
+.route-lv {
+  min-width: 44px;
+  font: 800 1.25rem var(--font-title);
+}
+[data-next] .route-lv {
+  color: var(--accent);
+}
+.route-t {
+  flex: 1 1 6rem;
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.route-t b {
+  font-family: var(--font-reading);
+  font-weight: 500;
+}
+.route-t span {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.route-stop button {
+  min-height: 44px;
+}
+.route-more {
+  padding: 4px 0 14px 56px;
+}
+.route-more li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 7px 0;
+  font-size: 14px;
+}
+.route-more small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.route-more li b {
+  font-weight: 600;
+}
+.route-more p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+.route-more .pl-move {
+  margin-top: 18px;
+}
+.route-more .pl-move p {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.route-wait-map {
+  aspect-ratio: 380 / 433;
+  height: auto;
+}
+.route-wait-stops {
+  height: 241px;
+}
+:root :where(.shell[data-frame="computer"]) .route {
+  container: route / inline-size;
+  max-width: 1200px;
+}
+@container route (min-width: 720px) {
+  .route-cols {
+    grid-template-columns: minmax(0, 560px) minmax(300px, 420px);
+    gap: 48px;
+  }
+}

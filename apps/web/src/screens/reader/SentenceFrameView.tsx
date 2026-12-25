@@ -1,9 +1,10 @@
 /**
- * The Sentence tab's picture of the sentence: one row per clause, a clause inside another on its
- * own row under it and folded to […] where it sits. Each
+ * Structure on the Sentence tab: the sentence with one row per clause, a clause inside another on
+ * its own row under it and folded to […] where it sits. Each
  * part has a small label (first · verb · middle · verb end, or introducer · middle · verbs); the
  * two parts of a split verb are in the accent colour. Tap a row's label, a part or a word: one
- * line says why it's there. "Word types" puts the kind under every word.
+ * line says why it's there. "Word types" puts the kind under every word. A row is always one line:
+ * a long sentence scrolls sideways, all its rows together.
  */
 import {
   type Clause,
@@ -16,9 +17,17 @@ import {
   wordRole,
 } from "@app/core";
 import type { AnalyzedToken } from "@app/core";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { readLocal, writeLocal } from "../../storage/local.js";
-import type { PickHandlers } from "./SentenceTab.js";
+import { type PairColor, type PickHandlers, tapNearest } from "../wordcard/pairMarks.js";
 
 type Field = ClausePart["field"];
 
@@ -93,15 +102,18 @@ export function SentenceFrameView({
   text,
   marked,
   bindWord,
+  said,
 }: {
   tokens: readonly AnalyzedToken[];
   sent: number;
   /** The text's content (words are slices of it). */
   text: string;
-  /** Words lit up in the Sentence tab, with their colour (1–9). */
-  marked?: ReadonlyMap<number, number>;
+  /** Words lit up in the Sentence tab, with their color. */
+  marked?: ReadonlyMap<number, PairColor>;
   /** Tap, Ctrl-click and long press on a word, shared with the sentence above. */
   bindWord?: (i: number) => PickHandlers;
+  /** The English of a colored word, for a screen reader. */
+  said?: (i: number) => string;
 }) {
   // SyntaxDot's parse where the server had it (the words and offsets are the same).
   const tokens = useMemo(() => frameTokens(given), [given]);
@@ -120,9 +132,10 @@ export function SentenceFrameView({
   const [under, setUnder] = useState<Map<number, number>>(new Map());
   useLayoutEffect(() => {
     const box = rowsRef.current;
-    if (!box) return;
+    if (!box || !clauses.some((c) => c.about != null)) return;
     const measure = () => {
-      const left = box.getBoundingClientRect().left;
+      const left =
+        box.getBoundingClientRect().left + (parseFloat(getComputedStyle(box).paddingLeft) || 0);
       const next = new Map<number, number>();
       clauses.forEach((c, k) => {
         if (c.about == null) return;
@@ -134,10 +147,12 @@ export function SentenceFrameView({
       );
     };
     measure();
+    // The words, not the rows: those keep their width when the font or the text size changes.
     const ro = new ResizeObserver(measure);
-    ro.observe(box);
+    for (const part of box.querySelectorAll(".sframe-part")) ro.observe(part);
     return () => ro.disconnect();
-  }, [clauses, types]);
+    // Again once a row has moved: a clause under a word of that row moves with it.
+  }, [clauses, types, under]);
   const word = (i: number) => {
     const t = tokens[i]!;
     return text.slice(t.start, t.end);
@@ -146,16 +161,18 @@ export function SentenceFrameView({
   const wordButton = (i: number) => {
     const bound = bindWord?.(i);
     const c = marked?.get(i);
+    const english = c ? said?.(i) : undefined;
     return (
       <button
         key={i}
         type="button"
-        className="sframe-word k-sbs-w"
+        className="sframe-word"
         data-i={i}
         {...(focus?.kind === "clause" && clauses[focus.clause]?.about === i
           ? { "data-about": "" }
           : {})}
-        {...(c ? { "data-pc": c } : {})}
+        {...(c ? { "data-c": c } : {})}
+        {...(english ? { "aria-description": english } : {})}
         aria-pressed={focus?.kind === "word" && focus.i === i}
         {...bound}
         onClick={(e) => {
@@ -163,11 +180,24 @@ export function SentenceFrameView({
           bound?.onClick(e);
         }}
       >
-        {word(i)}
+        <span className="sframe-ink">{word(i)}</span>
         {types && WORD_KIND[tokens[i]!.pos] ? (
           <small className="sframe-kind">{WORD_KIND[tokens[i]!.pos]}</small>
         ) : null}
       </button>
+    );
+  };
+
+  /** A word of a part, with the comma after it when the part goes on. */
+  const wordIn = (p: ClausePart, n: number, i: number) => {
+    const after = tokens[i + 1];
+    if (n === p.items.length - 1 || after?.pos !== "PUNCT" || after.start !== tokens[i]!.end)
+      return wordButton(i);
+    return (
+      <span key={i} className="sframe-hold">
+        {wordButton(i)}
+        {word(after.i)}
+      </span>
     );
   };
 
@@ -176,11 +206,10 @@ export function SentenceFrameView({
     p.items.length === 1 &&
     typeof p.items[0] === "number" &&
     !["en", "maar", "want", "dus", "of"].includes(tokens[p.items[0]]!.text.toLowerCase());
-  const why = (f: Focus): string => {
-    if (!f) return clauses.length ? "Tap a word to see more." : "";
+  const why = (f: NonNullable<Focus>): string => {
     if (f.kind === "word") {
       const t = tokens[f.i]!;
-      return [word(f.i), WORD_KIND[t.pos], wordRole(t)].filter(Boolean).join(" · ");
+      return [word(f.i), WORD_KIND[t.pos], wordRole(t)].filter(Boolean).join(", ");
     }
     const c = clauses[f.clause]!;
     if (f.kind === "clause") return KIND_WHY[c.kind];
@@ -198,114 +227,139 @@ export function SentenceFrameView({
     // No conjugated verb: a short phrase. The words alone, so their kinds still show.
     const words = tokens.filter((t) => t.sent === sent && t.pos !== "PUNCT").map((t) => t.i);
     return (
-      <section className="sframe k-pairs" aria-label="The sentence, part by part">
+      <Structure types={types} setTypes={setTypes}>
         <p className="sframe-none">No verb: a short phrase.</p>
+        <Sideways>
+          <div className="sframe-line" lang="nl" onClick={tapNearest}>
+            <span className="sframe-part">
+              <span className="sframe-words">{words.map(wordButton)}</span>
+            </span>
+          </div>
+        </Sideways>
+        <Why said={focus?.kind === "word" ? why(focus) : null} />
         {doubtful ? <Doubt /> : null}
-        <div className="sframe-line" lang="nl">
-          <span className="sframe-part">
-            <span className="sframe-words">{words.map(wordButton)}</span>
-          </span>
-        </div>
-        <p className="sframe-why" aria-live="polite">
-          {focus?.kind === "word" ? why(focus) : "Tap a word to see more."}
-        </p>
-        <TypesToggle types={types} setTypes={setTypes} />
-      </section>
+      </Structure>
     );
   }
 
   return (
-    <section className="sframe k-pairs" aria-label="The sentence, part by part">
-      {/* Each clause on one line; a long one scrolls the rows sideways together. */}
-      <div className="sframe-scroll">
-        <div className="sframe-rows" ref={rowsRef}>
-          {order.map(({ k, depth }) => {
-            const c = clauses[k]!;
-            const about = c.about == null ? null : word(c.about);
-            const n = number.get(k);
-            const x = under.get(k);
-            const particle = tokens.find((t) => t.particle_of === c.verb)?.i ?? null;
-            return (
-              <div
-                key={k}
-                className="sframe-row"
-                data-kind={c.kind}
-                style={
-                  x !== undefined
-                    ? { marginInlineStart: `${x}px` }
-                    : depth
-                      ? { marginInlineStart: `${Math.min(depth, 3) * 16}px` }
-                      : undefined
-                }
+    <Structure types={types} setTypes={setTypes}>
+      <Sideways ref={rowsRef}>
+        {order.map(({ k, depth }) => {
+          const c = clauses[k]!;
+          const about = c.about == null ? null : word(c.about);
+          const n = number.get(k);
+          const x = under.get(k);
+          const particle = tokens.find((t) => t.particle_of === c.verb)?.i ?? null;
+          return (
+            <div
+              key={k}
+              className="sframe-row"
+              data-kind={c.kind}
+              style={
+                x !== undefined
+                  ? { marginInlineStart: `${x}px` }
+                  : depth
+                    ? { marginInlineStart: `${Math.min(depth, 3) * 16}px` }
+                    : undefined
+              }
+            >
+              <button
+                type="button"
+                className="sframe-rowlabel"
+                aria-pressed={focus?.kind === "clause" && focus.clause === k}
+                onClick={() => setFocus({ kind: "clause", clause: k })}
               >
-                <button
-                  type="button"
-                  className="sframe-rowlabel"
-                  aria-pressed={focus?.kind === "clause" && focus.clause === k}
-                  onClick={() => setFocus({ kind: "clause", clause: k })}
-                >
-                  {depth ? "└ " : ""}
-                  {n ? `${n} · ` : ""}
-                  {about ? `About “${about}”` : KIND[c.kind]}
-                </button>
-                <div className="sframe-line" lang="nl">
-                  {c.parts
-                    .filter((p) => p.items.length)
-                    .map((p) => (
-                      <span
-                        key={p.field}
-                        className="sframe-part"
-                        data-field={p.field}
-                        {...(p.field === "verb" ||
-                        p.field === "verbs" ||
-                        (p.field === "end" && particle !== null)
-                          ? { "data-verb": "" }
-                          : {})}
-                      >
-                        <span className="sframe-words">
-                          {p.items.map((x) =>
-                            typeof x === "number" ? (
-                              wordButton(x)
-                            ) : (
-                              <span
-                                key={`c${x.clause}`}
-                                className="sframe-nested"
-                                title={KIND[clauses[x.clause]!.kind]}
-                              >
-                                […]
-                                {number.get(x.clause) ? <sup>{number.get(x.clause)}</sup> : null}
-                              </span>
-                            ),
-                          )}
-                        </span>
-                        {(p.field === "link" && aside(p) ? "aside" : LABEL[p.field]) ? (
-                          <button
-                            type="button"
-                            className="sframe-label"
-                            aria-pressed={
-                              focus?.kind === "field" &&
-                              focus.clause === k &&
-                              focus.field === p.field
-                            }
-                            onClick={() => setFocus({ kind: "field", clause: k, field: p.field })}
-                          >
-                            {p.field === "link" && aside(p) ? "aside" : LABEL[p.field]}
-                          </button>
-                        ) : null}
+                {depth ? "└ " : ""}
+                {n ? `${n} ` : ""}
+                {about ? `About “${about}”` : KIND[c.kind]}
+              </button>
+              <div className="sframe-line" lang="nl" onClick={tapNearest}>
+                {c.parts
+                  .filter((p) => p.items.length)
+                  .map((p) => (
+                    <span
+                      key={p.field}
+                      className="sframe-part"
+                      data-field={p.field}
+                      {...(p.field === "verb" ||
+                      p.field === "verbs" ||
+                      (p.field === "end" && particle !== null)
+                        ? { "data-verb": "" }
+                        : {})}
+                    >
+                      <span className="sframe-words">
+                        {p.items.map((x, n) =>
+                          typeof x === "number" ? (
+                            wordIn(p, n, x)
+                          ) : (
+                            <span
+                              key={`c${x.clause}`}
+                              className="sframe-nested"
+                              title={KIND[clauses[x.clause]!.kind]}
+                            >
+                              […]
+                              {number.get(x.clause) ? <sup>{number.get(x.clause)}</sup> : null}
+                            </span>
+                          ),
+                        )}
                       </span>
-                    ))}
-                </div>
+                      {(p.field === "link" && aside(p) ? "aside" : LABEL[p.field]) ? (
+                        <button
+                          type="button"
+                          className="sframe-label"
+                          aria-pressed={
+                            focus?.kind === "field" && focus.clause === k && focus.field === p.field
+                          }
+                          onClick={() => setFocus({ kind: "field", clause: k, field: p.field })}
+                        >
+                          {p.field === "link" && aside(p) ? "aside" : LABEL[p.field]}
+                        </button>
+                      ) : null}
+                    </span>
+                  ))}
               </div>
-            );
-          })}
-        </div>
-      </div>
+            </div>
+          );
+        })}
+      </Sideways>
+      <Why said={focus ? why(focus) : null} />
       {doubtful ? <Doubt /> : null}
-      <p className="sframe-why" aria-live="polite">
-        {why(focus)}
-      </p>
-      <TypesToggle types={types} setTypes={setTypes} />
-    </section>
+    </Structure>
+  );
+}
+
+/** The rows, on one line each. Longer than the card they scroll together, and fade where more is. */
+function Sideways({
+  ref,
+  children,
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const mark = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = el.scrollWidth - el.clientWidth;
+    el.toggleAttribute("data-scrolls", left > 1);
+    el.toggleAttribute("data-before", left > 1 && el.scrollLeft > 1);
+    el.toggleAttribute("data-after", left > 1 && el.scrollLeft < left - 1);
+  };
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    mark();
+    const ro = new ResizeObserver(mark);
+    for (const x of [el, ...el.children]) ro.observe(x);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="sframe-scroll" onScroll={mark}>
+      <div ref={ref} className="sframe-rows">
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -314,18 +368,43 @@ function Doubt() {
   return <p className="sframe-doubt">This structure may be wrong.</p>;
 }
 
-function TypesToggle({ types, setTypes }: { types: boolean; setTypes: (on: boolean) => void }) {
+/** What the tapped word or part does, or the hint while none is. */
+function Why({ said }: { said: string | null }) {
   return (
-    <label className="sframe-types">
-      <input
-        type="checkbox"
-        checked={types}
-        onChange={(e) => {
-          setTypes(e.target.checked);
-          writeLocal(TYPES_KEY, e.target.checked ? "1" : null);
-        }}
-      />
-      Word types
-    </label>
+    <p className="sframe-why" aria-live="polite" {...(said ? {} : { "data-hint": "" })}>
+      {said ?? "Tap a word to see more."}
+    </p>
+  );
+}
+
+/** The section, with "Word types" beside its heading. */
+function Structure({
+  types,
+  setTypes,
+  children,
+}: {
+  types: boolean;
+  setTypes: (on: boolean) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="sframe wc-section" aria-labelledby={id}>
+      <div className="sframe-head">
+        <h3 id={id}>Structure</h3>
+        <button
+          type="button"
+          className="sframe-types"
+          aria-pressed={types}
+          onClick={() => {
+            setTypes(!types);
+            writeLocal(TYPES_KEY, types ? null : "1");
+          }}
+        >
+          Word types
+        </button>
+      </div>
+      {children}
+    </section>
   );
 }

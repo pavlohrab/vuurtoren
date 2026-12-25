@@ -18,10 +18,13 @@ export interface ShelfStory {
   slug: string;
   title: string;
   level: string;
+  /** Counted as `countWords` of @app/db does for the text it becomes. */
   words: number;
   summary: string;
   kind: string;
   credit?: string;
+  /** Its first sentence. */
+  line: string;
   /** The story's words that count for coverage and level (no numbers or particles). */
   shapes: WordShape[];
   /** The grammar topics it has, once per hit (for its grammar level). */
@@ -56,6 +59,11 @@ interface Packed {
   grammar?: [string, number[], string?][];
 }
 
+export function firstLine(content: string): string {
+  const [first] = new Intl.Segmenter("nl", { granularity: "sentence" }).segment(content);
+  return first?.segment.split("\n")[0]!.trim() ?? "";
+}
+
 export function buildShelf(bundle: { stories: Packed[] }): ShelfStory[] {
   return bundle.stories.map((p) => {
     const split = new Set<number>();
@@ -86,10 +94,11 @@ export function buildShelf(bundle: { stories: Packed[] }): ShelfStory[] {
       slug: p.slug,
       title: p.title,
       level: p.level,
-      words: p.words,
+      words: p.content.match(/\p{L}+/gu)?.length ?? 0,
       summary: p.summary,
       kind: p.kind,
       ...(p.credit ? { credit: p.credit } : {}),
+      line: firstLine(p.content),
       shapes: [...shapes.values()],
       topics: (p.grammar ?? []).map((g) => g[0]),
     };

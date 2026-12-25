@@ -6,27 +6,24 @@ import {
   Link,
   redirect,
 } from "@tanstack/react-router";
-import { Compass } from "lucide-react";
-import { EmptyState } from "@app/ui";
 import type { RouterHistory } from "@tanstack/react-router";
+import { loadIntro } from "./screens/intro/load.js";
 import { Root } from "./shell/Root.js";
-import { RouteError } from "./shell/CrashScreens.js";
+import { IntroError, RouteError } from "./shell/CrashScreens.js";
+import { LonePage } from "./shell/LonePage.js";
+import { OLD_WORDS, useNoTopBar } from "./shell/pages.js";
 import { routerViewTransition } from "./shell/viewTransition.js";
 
 /** An unknown URL: a short message and the way back, inside the shell. */
 function NotFound() {
+  useNoTopBar();
   return (
-    <div className="page page--list">
-      <EmptyState
-        icon={<Compass size={20} />}
-        title="This page was not found."
-        action={
-          <Link to="/" className="k-btn k-btn--primary">
-            Back to Read
-          </Link>
-        }
-      />
-    </div>
+    <LonePage title="Page not found">
+      <p>This page does not exist.</p>
+      <Link to="/" className="k-btn k-btn--primary">
+        Open Today
+      </Link>
+    </LonePage>
   );
 }
 
@@ -72,6 +69,19 @@ function stringParams<K extends string>(...keys: K[]) {
   };
 }
 
+/**
+ * `stringParams` with `from`, where a page was opened from. Read is called Library now, and an
+ * old link with `from=read` still leads there.
+ */
+function fromSearch<K extends string>(...keys: K[]) {
+  const params = stringParams<K | "from">(...keys, "from");
+  return (raw: Record<string, unknown>) => {
+    const out = params(raw);
+    if (out.from === "read") out.from = "library";
+    return out;
+  };
+}
+
 /** A code-split screen whose URL carries optional string search params. */
 function searchScreen<P extends string, K extends string>(
   path: P,
@@ -87,10 +97,22 @@ function searchScreen<P extends string, K extends string>(
   });
 }
 
-/** Read: the landing page (Today, Stories for you, Your texts). /home and /library lead here. */
-const readHomeRoute = screen("/", () => import("./screens/Read.js"), "Read");
+/** Today: the app opens here. /home leads here too. */
+const todayRoute = screen("/", () => import("./screens/today/Today.js"), "Today");
 const homeAlias = alias("/home", "/");
-const libraryAlias = alias("/library", "/");
+/** Library: the day's story and news, Stories for you, Your texts. */
+const libraryRoute = screen("/library", () => import("./screens/Library.js"), "Library");
+/**
+ * /lesson?from=today|library: the day's lesson. After the day's list: &due=1 (more words that are
+ * due) &more=1 (more new words). &next=1 (from the command menu or Enter): a day with no lesson
+ * goes on to Practice.
+ */
+const lessonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/lesson",
+  validateSearch: fromSearch("due", "more", "next"),
+  component: lazyRouteComponent(() => import("./screens/lesson/LessonPage.js"), "LessonPage"),
+});
 /** /read/<id>?done=1 opens on the text's finish screen (a lesson from it returns there). */
 const readRoute = searchScreen(
   "/read/$textId",
@@ -117,27 +139,48 @@ const importRoute = searchScreen("/import", () => import("./screens/Import.js"),
   "course",
   "unit",
 ]);
-/** /words: the Words home (Due today, then the word lists, Practice and the level check). */
-const wordsHomeRoute = screen("/words", () => import("./screens/words/WordsHome.js"), "WordsHome");
-/** /words/all?layout=cards|list&state=&source=text:<id>|unit:<course>/<n>|practice-again&level=1…10|other&group=level&q=&word=<key> */
-const wordsRoute = searchScreen("/words/all", () => import("./screens/words/Words.js"), "Words", [
-  "state",
-  "source",
-  "level",
-  "group",
-  "q",
-  "word",
-  "layout",
-]);
+const WORDS_SEARCH = ["state", "source", "level", "group", "q", "word"] as const;
+/** /words?state=&source=text:<id>|unit:<course>/<n>|practice-again&level=1…10|other&group=level&q=&word=<key> */
+const wordsRoute = searchScreen(
+  "/words",
+  () => import("./screens/words/WordsPage.js"),
+  "WordsPage",
+  [...WORDS_SEARCH],
+);
+/** The old address of the list, with the same search. &layout=cards was Sort new words. */
+const oldWordsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: OLD_WORDS,
+  validateSearch: stringParams<(typeof WORDS_SEARCH)[number] | "layout">(...WORDS_SEARCH, "layout"),
+  beforeLoad: async ({ search: { layout, ...search } }) => {
+    if (layout !== "cards") throw redirect({ to: "/words", search, replace: true });
+    const { pileOfView } = await import("./screens/words/wordPiles.js");
+    const pile = pileOfView(search);
+    throw redirect({
+      to: "/words/sort",
+      search: { ...(pile ? { pile } : {}), ...(search.word ? { word: search.word } : {}) },
+      replace: true,
+    });
+  },
+});
+/** /words/sort?pile=stop:A2|level:3|level|reading|learning|new&word=<key>: Sort new words. */
+const sortRoute = searchScreen(
+  "/words/sort",
+  () => import("./screens/words/SortWords.js"),
+  "SortWords",
+  ["pile", "word"],
+);
 /**
  * /practice?words=a,b,c (practise these words) &start=1 (start at once, with the last options)
- * &from=text:<id>|read (where the lesson began: its end leads back there)
+ * &rung=2 (ask these words at Build; 1 Understand, 3 Write)
+ * &from=text:<id>|today|library (where the lesson began: its end leads back there)
  */
-const practiceRoute = searchScreen("/practice", () => import("./screens/Practice.js"), "Practice", [
-  "words",
-  "start",
-  "from",
-]);
+const practiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/practice",
+  validateSearch: fromSearch("words", "rung", "start"),
+  component: lazyRouteComponent(() => import("./screens/Practice.js"), "Practice"),
+});
 /** /talk?words=a,b&topic=… (seeded from Practice, Words, a unit or a text) */
 const talkRoute = searchScreen("/talk", () => import("./screens/Converse.js"), "Converse", [
   "words",
@@ -157,22 +200,32 @@ const topicPracticeRoute = screen(
 );
 /**
  * /review?more=new|learning: today's cards, or more of them after the day's cards are done.
- * `from=read`: started from Today on Read, so close and Back go there.
+ * `from=today|library`: where it was started, so close and Back go there.
  */
-const reviewRoute = searchScreen("/review", () => import("./screens/review/Review.js"), "Review", [
-  "more",
-  "from",
-]);
+const reviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/review",
+  validateSearch: fromSearch("more"),
+  component: lazyRouteComponent(() => import("./screens/review/Review.js"), "Review"),
+});
 /** /progress?from=practice|more (where it was opened from: its back link leads there) */
-const progressRoute = searchScreen("/progress", () => import("./screens/Progress.js"), "Progress", [
-  "from",
-]);
-/** /settings?section=words|reading|devices|ai|data (older names: language, sync, account, advanced) */
+const progressRoute = searchScreen(
+  "/progress",
+  () => import("./screens/progress/Progress.js"),
+  "Progress",
+  ["from"],
+);
+/** /route: Your route, opened from Progress. */
+const yourRoute = screen("/route", () => import("./screens/route/RoutePage.js"), "RoutePage");
+/**
+ * /settings?section=words|reading|devices|ai|data&fold=advanced|schedule|claude (older names:
+ * language, sync, account, advanced; screens/settings/places.ts)
+ */
 const settingsRoute = searchScreen(
   "/settings",
   () => import("./screens/settings/Settings.js"),
   "SettingsScreen",
-  ["section"],
+  ["section", "fold", "page"],
 );
 /** /exam: the A2 inburgeringsexamen overview; /exam/<part>?mode=practice|exam&set=1&theme=… */
 const examRoute = screen("/exam", () => import("./screens/exam/Exam.js"), "Exam");
@@ -183,12 +236,18 @@ const examPartRoute = searchScreen(
   ["mode", "set", "theme"],
 );
 const welcomeRoute = screen("/welcome", () => import("./screens/onboarding/Welcome.js"), "Welcome");
+/** /intro?from=settings: the story of the first start. From Settings it goes back there. */
+const introRoute = searchScreen("/intro", loadIntro, "Intro", ["from"]);
+// Never "Your words are saved" to a person who has none.
+introRoute.update({ errorComponent: IntroError });
 
 const coursesRoute = screen("/courses", () => import("./screens/courses/Courses.js"), "Courses");
-const courseImportRoute = screen(
+/** /courses/import?tab=web|pack */
+const courseImportRoute = searchScreen(
   "/courses/import",
   () => import("./screens/courses/routes.js"),
   "CourseImportRoute",
+  ["tab"],
 );
 const courseEditRoute = screen(
   "/courses/$courseId/edit",
@@ -217,14 +276,16 @@ const galleryRoutes =
     : [];
 
 const routeTree = rootRoute.addChildren([
-  readHomeRoute,
+  todayRoute,
   homeAlias,
-  libraryAlias,
+  libraryRoute,
+  lessonRoute,
   readRoute,
   wordsOfTextRoute,
   importRoute,
-  wordsHomeRoute,
   wordsRoute,
+  oldWordsRoute,
+  sortRoute,
   practiceRoute,
   talkRoute,
   converseAlias,
@@ -232,11 +293,13 @@ const routeTree = rootRoute.addChildren([
   grammarTopicRoute,
   topicPracticeRoute,
   progressRoute,
+  yourRoute,
   reviewRoute,
   settingsRoute,
   examRoute,
   examPartRoute,
   welcomeRoute,
+  introRoute,
   coursesRoute,
   courseImportRoute,
   courseEditRoute,

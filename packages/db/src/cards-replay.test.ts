@@ -6,7 +6,7 @@ import {
   answerCard,
 } from "@app/core";
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
 import type { AppEvent, SqlDriver } from "./types.js";
@@ -15,7 +15,7 @@ import type { AppEvent, SqlDriver } from "./types.js";
  * The card projections give the same tables whatever way they write them. The expected tables
  * in cards-replay.expected.json were made by the per-note handlers (one SELECT and one UPDATE per
  * note) before they were batched; the log covers adds, repeated revisions, fills, conversions,
- * card changes, answers, an undo and a removal.
+ * card changes, answers, an undo and a removal. `known_marks` and `last_active` came later.
  */
 
 const DAY = 86_400_000;
@@ -296,7 +296,9 @@ async function dump(driver: SqlDriver) {
     typeof v === "string" ? ids.reduce((s, id, i) => s.split(id).join(`event${i}`), v) : v;
   const out: Record<string, unknown[]> = {};
   for (const name of names) {
-    const rows = await driver.exec(`SELECT * FROM "${name}" ORDER BY rowid`);
+    // card_changes has no rowid: its order is its key.
+    const order = name === "card_changes" ? "card, event, ord" : "rowid";
+    const rows = await driver.exec(`SELECT * FROM "${name}" ORDER BY ${order}`);
     if (rows.length)
       out[name] = rows.map((r) =>
         Object.fromEntries(Object.entries(r).map(([k, v]) => [k, named(v)])),
@@ -306,6 +308,9 @@ async function dump(driver: SqlDriver) {
 }
 
 it("card projections replay to the same tables as the per-note handlers made", async () => {
+  // The expected tables were written down in Dutch time.
+  vi.stubEnv("TZ", "Europe/Amsterdam");
+  onTestFinished(() => void vi.unstubAllEnvs());
   let t = T0;
   const driver = await createNodeDriver();
   const repo = await createRepository(driver, { deviceId: "dev1", now: () => t++ });
@@ -350,7 +355,10 @@ it("card projections replay to the same tables as the per-note handlers made", a
   const expected: unknown = JSON.parse(
     readFileSync(new URL("./cards-replay.expected.json", import.meta.url), "utf8"),
   );
-  expect(live).toEqual(expected);
+  // card_changes came after these tables were written down; the rebuild below compares it too.
+  const { card_changes: changes, ...before } = live;
+  expect(changes?.length).toBeGreaterThan(0);
+  expect(before).toEqual(expected);
   await repo.rebuild();
   expect(await dump(driver)).toEqual(live);
 });

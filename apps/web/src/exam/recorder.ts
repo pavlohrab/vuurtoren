@@ -34,17 +34,24 @@ export function micErrorText(e: unknown): string {
 /** Ask for the microphone and start recording. Rejects when access is denied. */
 export async function startRecording(): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const rec = new MediaRecorder(stream);
+  const release = () => stream.getTracks().forEach((t) => t.stop());
   const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => {
-    if (e.data.size > 0) chunks.push(e.data);
-  };
-  rec.start();
+  let rec: MediaRecorder;
+  try {
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    rec.start();
+  } catch (e) {
+    release();
+    throw e;
+  }
   return {
     stop: () =>
       new Promise<Blob>((resolve) => {
         rec.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
+          release();
           resolve(new Blob(chunks, { type: rec.mimeType || "audio/webm" }));
         };
         if (rec.state !== "inactive") rec.stop();

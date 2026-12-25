@@ -8,6 +8,8 @@
   var HOME = "__HOME_ORIGIN__";
   // The device: "linux", "macos", "windows" or "android" (lib.rs fills it in).
   var OS = "__OS__";
+  // This load of the page: after a reload another one has the data (db.rs, `page_takes`).
+  var PAGE = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   function invoke(cmd, args) {
     return window.__TAURI_INTERNALS__.invoke(cmd, args);
   }
@@ -55,6 +57,9 @@
       fullscreen: function (on) {
         return invoke("plugin:window|set_fullscreen", { label: "main", value: !!on });
       },
+      isFullscreen: function () {
+        return invoke("plugin:window|is_fullscreen", { label: "main" });
+      },
       // What to do before the window closes (the page's last sync); returns its removal.
       beforeClose: function (fn) {
         beforeClose = fn;
@@ -67,10 +72,13 @@
       },
       db: Object.freeze({
         open: function (force) {
-          return invoke("db_open", { force: !!force });
+          return invoke("db_open", { force: !!force, page: PAGE });
         },
         exec: function (sql, params) {
           return invoke("db_exec", { sql: sql, params: params });
+        },
+        execMany: function (list) {
+          return invoke("db_exec_many", { list: list });
         },
         close: function () {
           return invoke("db_close");

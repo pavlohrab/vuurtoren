@@ -13,7 +13,8 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./src/styles.css",
-    "./add-to-anki.css": "./src/add-to-anki.css"
+    "./add-to-anki.css": "./src/add-to-anki.css",
+    "./coast-map.css": "./src/route/coastMap.css"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

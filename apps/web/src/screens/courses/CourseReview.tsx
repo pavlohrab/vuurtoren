@@ -57,8 +57,8 @@ export function CourseReview({ pages, onDone }: Props) {
   };
 
   return (
-    <div className="stack">
-      <p className="page-lede" style={{ margin: 0 }}>
+    <div className="cs-check">
+      <p className="page-lede" tabIndex={-1}>
         {words === 0
           ? "You checked every marked word."
           : `${words} ${words === 1 ? "word" : "words"} on ${pages.length} ${
@@ -80,8 +80,9 @@ export function CourseReview({ pages, onDone }: Props) {
               variant="ghost"
               icon
               aria-label="Previous page"
-              disabled={at === 0}
-              onClick={() => setAt(at - 1)}
+              // Not `disabled`: the focus stays on it.
+              aria-disabled={at === 0 || undefined}
+              onClick={() => setAt(Math.max(0, at - 1))}
             >
               <ChevronLeft size={16} aria-hidden />
             </Button>
@@ -91,12 +92,11 @@ export function CourseReview({ pages, onDone }: Props) {
               variant="ghost"
               icon
               aria-label="Next page"
-              disabled={at === pages.length - 1}
-              onClick={() => setAt(at + 1)}
+              aria-disabled={at === pages.length - 1 || undefined}
+              onClick={() => setAt(Math.min(pages.length - 1, at + 1))}
             >
               <ChevronRight size={16} aria-hidden />
             </Button>
-            <span aria-hidden>·</span>{" "}
           </span>
         }
         more={[

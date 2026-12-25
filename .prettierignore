@@ -18,6 +18,19 @@ content/stories/stories.json
 content/stories/*/*.md
 # generated (pnpm site:docs) from docs/*.md
 site/docs/
+# generated (pnpm site:pages) from site/src/
+site/site.css
+site/index.html
+site/how.html
+site/phone.html
+site/desktop.html
+site/about.html
+site/beta.html
+site/privacy.html
+site/connect.html
+site/404.html
+# the pictures of the app on the site, frozen as they were on 24 December 2026
+site/src/app/
 packages/core/src/nl/frames.fixture.json
 # generated (server/nlp/scripts/mt_bench.py); measurement data the scripts write
 measurements/translations/agreement/**/*.json
@@ -27,3 +40,5 @@ measurements/translations/refs/*.json
 measurements/translations/runs/**/*.json
 # local agent notes, ignored by git
 .superpowers/sdd/
+# @app/db as released, byte for byte (scripts/vendor-db-*.sh)
+packages/db/test/v*/

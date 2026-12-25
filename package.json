@@ -1,6 +1,6 @@
 {
   "name": "vuurtoren",
-  "version": "0.4.10",
+  "version": "0.5.1",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@12.21.0",
@@ -19,10 +19,13 @@
     "anki-report": "pnpm --filter @app/anki-report start",
     "nlp": "cd server/nlp && uv run uvicorn vuurtoren_nlp.app:app --port 8000",
     "knip": "knip",
+    "names": "node scripts/same-names.mjs",
     "release": "node scripts/release.mjs",
-    "e2e": "turbo run build --filter=@app/web && pnpm --filter @app/web e2e",
+    "e2e": "pnpm e2e:build && pnpm --filter @app/web e2e",
+    "e2e:build": "VITE_ELEMENTS=1 turbo run build --filter=@app/web",
     "site:docs": "node site/build-docs.mjs",
-    "site:check": "node site/check.mjs"
+    "site:pages": "node site/build-pages.mjs",
+    "site:check": "node --test site/*.test.mjs site/src/*.test.mjs && node site/build-pages.mjs --check && node site/check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

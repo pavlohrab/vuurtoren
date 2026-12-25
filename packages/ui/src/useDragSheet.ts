@@ -15,6 +15,8 @@ import { type SpringRun, springTo } from "./springTo.js";
 
 export type SheetSize = "peek" | "full";
 type Rest = SheetSize | "closed";
+/** Where a sheet is while it moves, in px below its full place, and where its peek is. */
+export type SheetPlace = { y: number; peek: number };
 
 /** Below the screen it goes this much further, so its shadow leaves too. */
 const SHADOW = 32;
@@ -105,6 +107,8 @@ export interface DragSheetOptions {
   onReopen(): void;
   /** It has left; the caller unmounts it. */
   onGone(): void;
+  /** Each place it is drawn at while it moves, and null once CSS lays it out at rest. */
+  onPlace?: ((at: SheetPlace | null) => void) | undefined;
 }
 
 type Handler = (e: PointerEvent<HTMLElement>) => void;
@@ -127,6 +131,10 @@ const within = (target: EventTarget | null, selector: string) =>
 const own = (e: { target: EventTarget; currentTarget: Element }) =>
   e.target instanceof Node && e.currentTarget.contains(e.target);
 
+/** Its bottom edge at rest, from the top of the window. */
+const floorOf = (el: Element) =>
+  window.innerHeight - (parseFloat(getComputedStyle(el).bottom) || 0);
+
 /** How far the finger is from where it went down. */
 const away = (p: { x: number; y: number }, e: { clientX: number; clientY: number }) =>
   Math.hypot(e.clientX - p.x, e.clientY - p.y);
@@ -142,7 +150,7 @@ function atTop(target: EventTarget | null, body: HTMLElement): boolean {
 }
 
 /**
- * The sheet that follows the finger (elements 7 and 8, `proto.js` `Card`). At rest CSS lays it
+ * The sheet that follows the finger. At rest CSS lays it
  * out at its peek or at full; while it moves it is laid out in full and only its transform
  * changes. It opens and lets go on the sheet spring, and a close by a tap or a key takes 200 ms.
  */
@@ -166,6 +174,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const { el, scrim, pageLive } = opts.current;
     s.y = y;
     if (!el) return;
+    opts.current.onPlace?.({ y, peek: s.peek });
     el.style.transform = `translateY(${round(y)}px)`;
     if (y < 0) el.style.setProperty("--sheet-over", `${round(-y)}px`);
     else el.style.removeProperty("--sheet-over");
@@ -193,11 +202,10 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const tall = el.offsetHeight;
     if (size) el.dataset["size"] = size;
     if (body && body.scrollTop !== scroll) body.scrollTop = scroll;
-    const bottom = parseFloat(getComputedStyle(el).bottom) || 0;
+    s.floor = floorOf(el);
     s.peek = peek ? tall - short : 0;
     s.closed = tall;
-    s.gone = tall + bottom + SHADOW;
-    s.floor = window.innerHeight - bottom;
+    s.gone = tall + window.innerHeight - s.floor + SHADOW;
   };
 
   /** Laid out in full, where it rests now. */
@@ -218,6 +226,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     s.rest = s.goal = r;
     el?.removeAttribute("data-moving");
     if (el) el.style.transform = "";
+    opts.current.onPlace?.(null);
   };
 
   /** Stops what moves it, where it is, with the scrim as it shows. */
@@ -337,6 +346,12 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           else s.frame = { y: c.y, t, v: (c.y - frame.y) / (t - frame.t) };
           const past = (c.y - goal) * toward;
           place(past > 0 ? goal + toward * rubber(past) : c.y);
+          // Nothing to see any more: it rests, so the next touch is for the content.
+          if (to !== "closed" && Math.abs(past) < 0.5 && Math.abs(s.frame.v) < 0.02 && s.spring) {
+            s.spring.stop();
+            s.spring = null;
+            land(to);
+          }
         },
       },
     );
@@ -393,6 +408,9 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const was = { tall: s.closed, floor: s.floor, peek: s.peek };
     if (!s.moving) return;
+    // It hears its own change to the layout in full too, which has been measured.
+    const { el } = opts.current;
+    if (el?.offsetHeight === was.tall && floorOf(el) === was.floor) return;
     measure();
     if (s.closed === was.tall && s.floor === was.floor && s.peek === was.peek) return;
     const run = s.spring;
@@ -477,7 +495,7 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
     const s = live.current;
     const p = s.press;
     s.press = null;
-    opts.current.el?.removeAttribute("data-drag");
+    for (const mark of ["data-drag", "data-held"]) opts.current.el?.removeAttribute(mark);
     return p;
   };
   const lost = () => {
@@ -612,6 +630,8 @@ export function useDragSheet(o: DragSheetOptions): DragSheet {
           target: e.target,
         };
         s.press = p;
+        // Its layers are there before the first move (sheet.css).
+        if (p.free) el.setAttribute("data-held", "");
         s.tracker.reset();
         s.tracker.add(e.clientX, e.clientY, e.timeStamp);
         // On the pressed element, so that its click stays its own.

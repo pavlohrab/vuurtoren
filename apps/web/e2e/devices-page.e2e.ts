@@ -252,23 +252,34 @@ test.describe("the server's page", () => {
   });
 });
 
-test("the web fallback goes straight to Google Play without forwarding the pairing details", async ({
+test("the web fallback leads to installing without forwarding the pairing details", async ({
   page,
 }) => {
-  const store = "https://play.google.com/store/apps/details?id=app.vuurtoren";
-  await page.route("https://vuurtoren.app/connect*", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: readFileSync(new URL("../../../site/connect.html", import.meta.url)),
-    }),
+  // Only Android's part of the page leads to Google Play.
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 16)" }),
   );
-  await page.route("https://play.google.com/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "Google Play" }),
-  );
+  const asked: string[] = [];
+  const types = { css: "text/css", js: "text/javascript", html: "text/html" };
+  // Every request to the website is answered from the files of `site/`.
+  await page.route("https://vuurtoren.app/**", (route) => {
+    const req = route.request();
+    asked.push(`${req.url()} ${req.headers()["referer"] ?? ""} ${req.postData() ?? ""}`);
+    const path = new URL(req.url()).pathname.replace(/^\/connect$/, "/connect.html");
+    const type = types[path.split(".").at(-1) as keyof typeof types];
+    if (!type) return route.fulfill({ status: 404 });
+    const body = readFileSync(new URL(`../../../site${path}`, import.meta.url));
+    return route.fulfill({ contentType: type, body });
+  });
   await page.goto(
     "https://vuurtoren.app/connect#server=https%3A%2F%2Fhome.example.org&code=ABCDE-FGHJK",
   );
-  await expect(page).toHaveURL(store);
-  await expect(page.locator("body")).toHaveText("Google Play");
+  await page
+    .locator("#connect .v-co-p")
+    .getByRole("link", { name: /Google Play/ })
+    .click();
+  await expect(page).toHaveURL("https://vuurtoren.app/beta.html#play-h");
   expect(await page.evaluate(() => document.referrer)).toBe("");
+  expect(asked.length).toBeGreaterThan(1);
+  for (const a of asked) expect(a).not.toMatch(/ABCDE|home\.example/);
 });

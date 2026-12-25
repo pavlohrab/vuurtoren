@@ -1,16 +1,29 @@
 import type {
   AnalyzedToken,
   Attempt,
+  DayPlan,
   Exercise,
   ExerciseKind,
   Grade,
+  GoalTimes,
   GrammarHit,
   ItemState,
+  LESSON_SIZES,
+  LessonHolds,
+  Minutes,
+  NextLesson,
+  PlanProgress,
   ReadingOutcome,
+  RouteState,
+  Rung,
   SegmentPlan,
   SentencePairs,
   Skill,
   StaircaseState,
+  StopGoals,
+  StopLevel,
+  TopicScore,
+  WordRungRow,
   WordState,
 } from "@app/core";
 import type {
@@ -25,18 +38,20 @@ import type {
 import type { CardSchedule, InspectorEntry } from "@app/core";
 import type { EntryResult } from "@app/nlp-client";
 import type { CourseServices } from "./courseTypes.js";
-import type { OcrReviewHandler } from "./ocrReview.js";
+import type { CheckedRead, OcrReviewHandler } from "./ocrReview.js";
 import type { AIServices, AISentenceReport } from "./aiTypes.js";
 import type { AddOptions, ProfileServices } from "./profileTypes.js";
-import type { ActivityDay, KnownPoint } from "./activity.js";
+import type { ActivityDay, ActivityWeek, KnownPoint } from "./activity.js";
+import type { SkillCounts } from "./progressData.js";
 import type { ExamServices } from "./examTypes.js";
 import type { LibraryServices } from "./libraryTypes.js";
 import type { AutoSync, SyncServices } from "./syncTypes.js";
 import type { NativeServices } from "./nativeTypes.js";
+import type { Before, TodayDataServices, TodayOptions } from "./todayTypes.js";
 import type { NewsCredit, NewsDay } from "./news.js";
 import type { StoryCover } from "./stories.js";
 
-/** Defined in @app/ui (the WordInspector consumes it); re-exported here as part of the contract. */
+/** Defined in @app/core (the word card shows it); re-exported here as part of the contract. */
 export type { InspectorEntry };
 
 export interface ReadingView {
@@ -69,9 +84,13 @@ export interface TextWordItem {
   sentence: string;
   /** [start, end) character range of the word inside `sentence`. */
   sentenceHighlight: [number, number];
+  /** The same for the other part of a separable verb ("mee" in "Ze neemt een boek mee"). */
+  sentenceParticle?: [number, number];
   tokenIndex: number;
   /** Why it stands out: highlighted to learn, looked up while reading, or only translated. */
   source: "introduce" | "lookup" | "gloss";
+  /** A common word below the level the learner chose. */
+  belowLevel?: true;
   /** Same entry the word inspector uses, so addToAnki / learnNext / markKnown work unchanged. */
   entry: InspectorEntry;
 }
@@ -91,6 +110,123 @@ export interface TextListItem extends TextSummary {
   /** Its plan (coverage, pages) is still being made in the background: ask again soon. */
   planning?: boolean;
 }
+export type LessonSize = (typeof LESSON_SIZES)[number];
+
+/** Today as every screen shows it: the day's plan and how much of it is done. */
+export interface TodayView {
+  plan: DayPlan;
+  progress: PlanProgress;
+  /**
+   * A grammar lesson of the list is still being made, or the server is still asked what a word means
+   * or how many sentences the topics have. The numbers of the day (`progress` and the minutes) are not
+   * known yet and are not to be shown. After `todayCounted()` a new look has them.
+   */
+  counting: boolean;
+  /** The lesson size the lessons are cut by. */
+  size: number;
+  /** About how long the whole list takes, and what is left of it. */
+  minutes: number;
+  minutesLeft: number;
+  /** One name per step of the plan: "Your words" or the grammar topic's title. */
+  stepNames: string[];
+  /** The minutes the day's answers took. */
+  spentMinutes: number;
+  /**
+   * What each lesson of the list holds: what was asked and what there is still to ask. Null for a
+   * lesson whose number is not known yet.
+   */
+  holds: (LessonHolds | null)[];
+  /** The step of each lesson in `holds`, by its place in the plan. A day can have two on grammar. */
+  lessonSteps: number[];
+  /**
+   * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
+   * many are done. When only cards are left that no lesson can ask, `review` is their number: they
+   * wait on Review, and the day is done after them. Null when there is nothing to do. The day is then
+   * finished, unless the server is still asked about words that are left (`progress.finished`).
+   */
+  next:
+    | {
+        index: number;
+        of: number;
+        left: number | null;
+        done: number;
+        /** Cards still to ask in a lesson that was begun. */
+        cards?: number;
+      }
+    | { review: number }
+    | null;
+}
+
+/**
+ * The lesson that Start opens.
+ *
+ * @public
+ */
+export interface TodayLesson {
+  lesson: NextLesson;
+  /** The study day of the list this lesson is of. */
+  day?: number;
+  stepName: string;
+  exercises: Exercise[];
+  before: Before;
+}
+
+export interface TodayServices {
+  /**
+   * The day's plan, made at the first look of the day and the same on every device. Null when the
+   * words are in Anki, before setup is done, and on a device that waits for its first sync. What a
+   * lesson holds is what Start then asks. `noVoice` is the same as for Start: the screen found no
+   * Dutch voice.
+   */
+  today(opts?: Pick<TodayOptions, "noVoice">): Promise<TodayView | null>;
+  /**
+   * The next lesson of the plan that has something to ask on this device; null when there is no plan,
+   * when everything is done, and when only cards for Review are left. It asks what the last `today()`
+   * said, without what can't be asked any more.
+   */
+  startToday(opts?: TodayOptions): Promise<TodayLesson | null>;
+  /**
+   * The day's lesson `index` went to its end. The demo counts it by this; the app with people's own
+   * data counts the answers and has none.
+   */
+  finishDayLesson?(index: number): void;
+  /**
+   * Waits until the numbers of the day are known, when `today()` says `counting`. A silent server holds
+   * them for about 10 seconds, and then for a minute not again.
+   */
+  todayCounted(): Promise<void>;
+}
+
+/** The route with its goals (spec S33 to S38). */
+export interface RouteView {
+  state: RouteState;
+  /** The goals of the stop where the learner is. */
+  current: StopGoals;
+  /** The stop whose one-time sheet is still to show: its goals are done, and not moved on from. */
+  sheet: StopLevel | null;
+  /** The next stop is offered: no word of this one is new, or in Anki its goals are done. */
+  listUsedUp: boolean;
+  /** How long the goals still take; null as long as nothing can be said. */
+  times: GoalTimes | null;
+}
+
+export interface RouteServices {
+  /** The route as it is now. It writes down when a stop is seen with its goals done, once. */
+  route(): Promise<RouteView>;
+  /**
+   * Whether the sheet of `stop` may show now, asked right before it does: after the sync of the
+   * app's start, and not when it was shown in the meantime.
+   */
+  sheetDue(stop: StopLevel): Promise<boolean>;
+  /** The sheet of a reached stop was shown. It shows once, on all devices together. */
+  sheetSeen(stop: StopLevel): Promise<void>;
+  /**
+   * Goes on to the next stop. Rejects when the goals are not done and the list is not used up, and
+   * after the last stop. Does nothing when the learner is past `from` already.
+   */
+  moveOn(from: StopLevel): Promise<void>;
+}
+
 export interface Settings {
   ankiUrl: string;
   ankiKey?: string;
@@ -125,12 +261,18 @@ export interface Settings {
    */
   reviewWeek: number[];
   /**
-   * Native mode: new words a day, across all decks together (words added while reading first,
-   * then the starter level). Each deck's own limit still applies within it.
+   * New words a day. Only 0.4.x uses it, as its limit. The carry-over reads it once to set
+   * `minutesPerDay`.
    */
   newWordsPerDay: number;
-  /** Native mode: reviews a day at most, all decks together (Anki's default is 200). */
-  reviewsPerDay: number;
+  /** The most minutes a day that Today plans, for words in Vuurtoren (spec S12). */
+  minutesPerDay: Minutes;
+  /** Items in a lesson of Today (spec S25). */
+  lessonSize: LessonSize;
+  /** Today shows the run of days; off, the days of the month. */
+  daysInARow: boolean;
+  /** The note about the new minutes: still to show, or seen. */
+  minutesNotice?: "open" | "seen";
   /** Native mode: also an English → Dutch card for each word you learn (off by default). */
   reverseCards?: boolean;
   /** Spoken words and sentences (the audio pack): which voice. */
@@ -151,6 +293,8 @@ export interface Settings {
 }
 export interface ImportOptions {
   review?: OcrReviewHandler;
+  /** Called once the learner has checked the text, before it is analyzed and saved. */
+  onChecked?: (read: CheckedRead) => void;
   /** Called once the text is saved, before its analysis and cover are. */
   onSaved?: (textId: string) => void;
   /** Stops the import while the text is not saved yet (ImportCancelledError). */
@@ -176,8 +320,9 @@ export type ImportInput =
       content: string;
       ref?: string;
     }
-  | { kind: "url"; url: string }
-  | { kind: "pdf" | "image"; file: File; title?: string }
+  | { kind: "url"; url: string; title?: string }
+  /** `checked`: the learner checked its text before, and only adding it is left (Try again). */
+  | { kind: "pdf" | "image"; file: File; title?: string; checked?: CheckedRead }
   /**
    * Pages scanned on the phone (Android); stored as an "image" text. `text`: the text checked
    * on the check screen of a saved scan, which then goes straight to the analysis, and
@@ -189,6 +334,7 @@ export type ImportInput =
       title?: string;
       text?: string;
       textTitle?: string;
+      checked?: CheckedRead;
     };
 export interface AnkiStatus {
   connected: boolean;
@@ -226,14 +372,14 @@ export interface PracticeOverview {
   more?: boolean;
   /** Everything due per skill, also what no exercise can be made for: known before the lesson. */
   waitingBySkill?: Partial<Record<Skill, number>>;
-  /** Due exercises that can be made but need a skill `ask.skills` leaves out. */
-  dueSkillOff?: number;
   laterToday?: number;
   /** Exercises in tomorrow's first lesson, once today's are done. */
   tomorrow?: number;
   nextDueAt?: number;
   /** Words you are learning that have not been practised yet. */
   newAvailable: number;
+  /** Words with a started card, which Review schedules. None in Anki mode. */
+  cardWords?: number;
   /** Items in long-term review, over all skills. */
   learned: number;
   /** Learned items per skill. */
@@ -269,7 +415,13 @@ export interface PracticeLadder {
   stage?: number;
 }
 /** The learner's answer; correctness is decided by the engine, not the caller. */
-export type AttemptInput = Omit<Attempt, "correct">;
+export type AttemptInput = Omit<Attempt, "correct"> & {
+  /**
+   * "I said it right": the misses of this exercise were misheard. This answer takes their place,
+   * and the card review that the first one gave becomes a right one.
+   */
+  saidRight?: true;
+};
 export interface AnswerResult {
   grade: Grade;
   correct: boolean;
@@ -279,6 +431,8 @@ export interface AnswerResult {
   better?: string;
   /** New scheduling state of the (word, skill) pair; absent for a grammar topic answer. */
   next?: ItemState;
+  /** This answer opened the word's next rung; `first` the first time this device says so. */
+  movedUp?: { rung: 2 | 3; first: boolean };
 }
 
 /** Grammar hits over Your texts (the grammar index). */
@@ -330,12 +484,15 @@ export interface TopicPracticeOptions {
   onAISentences?: (report: AISentenceReport) => void;
 }
 
-/** Options of a vocabulary practice session. */
 /** The length and the skills of a lesson (all skills and the normal length when left out). */
 export interface LessonAsk {
   size?: number;
   skills?: Skill[];
+  /** The screen left Listening out of `skills` itself: the device has no Dutch voice. */
+  noVoice?: boolean;
 }
+
+/** Options of a vocabulary practice session. */
 export interface PracticeOptions extends LessonAsk {
   dueOnly?: boolean;
   /** Fill words with fewer than 3 good sentences with validated AI sentences (capped). */
@@ -347,12 +504,48 @@ export interface PracticeOptions extends LessonAsk {
    * Words from this text and the Practice summary. Scheduling still uses each item's own state.
    */
   keys?: string[];
+  /** Ask the words of `keys` at this rung (2 is Build), each where it has an exercise there. */
+  atRung?: 1 | 2 | 3;
+  /**
+   * A lesson of these kinds only, from the words you have started: due ones first, then the ones
+   * answered longest ago. It grades no card. "pairs" alone gives cards of five words, one for every
+   * five of `size`. Empty when the device or the words cannot do it. `skills`, `dueOnly` and `keys` are
+   * not read with it.
+   */
+  kinds?: ExerciseKind[];
 }
 
 /** What an "I know it" changed, to take it back: the note it added, or the cards' earlier state. */
-export type KnownUndo =
+export type KnownUndo = (
   | { noteId: number }
-  | { cards: { cardId: number; schedule: CardSchedule | null; suspended: boolean }[] };
+  | {
+      cards: {
+        cardId: number;
+        schedule: CardSchedule | null;
+        suspended: boolean;
+        /** The cards merged into this one by then (NativeCardChange.merged). */
+        merged?: number[];
+      }[];
+    }
+) & { after?: WrittenCard[] };
+
+/** A card as the app left it: an Undo long after compares it, and leaves a changed one alone. */
+export interface WrittenCard {
+  cardId: number;
+  schedule: CardSchedule | null;
+  suspended: boolean;
+  position: number;
+  /** When it was last made new again: on a new card Learn it again leaves no other trace. */
+  again?: number;
+  /** The fields of a note that was added. */
+  note?: string;
+}
+
+/** Where the cards were before they went to the front of the new ones. */
+export interface LearnUndo {
+  cards: { cardId: number; position: number; suspended: boolean }[];
+  after: WrittenCard[];
+}
 
 /** A phone paired with its computer: ready to add texts through it, or what stands in the way. */
 export type ComputerState = { ready: true } | { ready: false; message: string };
@@ -372,7 +565,7 @@ export type LanguageConnection = {
   direct?: typeof fetch;
 };
 
-/** What a language server's `/health` says (Settings → Data → Advanced → Server status). */
+/** What a language server's `/health` says (Settings → Your devices → Advanced → Server status). */
 export interface NlpHealth {
   version: string;
   analyzerVersion?: string;
@@ -408,7 +601,18 @@ export interface AppServices
     ExamServices,
     LibraryServices,
     NativeServices,
-    SyncServices {
+    SyncServices,
+    TodayServices,
+    TodayDataServices,
+    RouteServices {
+  /**
+   * Do what was asked just before the page went last time, while it was still reading (asked.ts).
+   * Before any screen reads; never throws. Absent where nothing is kept. After a moment it lets the
+   * start go on, and the rest is done behind the screen: Review, lessons and sync wait for it.
+   */
+  askAgain?(): Promise<void>;
+  /** Until everything that `askAgain` began is in the data; never throws. */
+  caughtUp?(): Promise<void>;
   /**
    * Sync by itself when `why` makes it due (sync set up on this device). True when changes came
    * in from another device: the service caches are dropped, and the caller refetches its
@@ -443,7 +647,7 @@ export interface AppServices
    * The cached daily news and stories, newest day first, each day split into its news and its
    * stories; empty unless the learner learns Dutch, and empty (no fetch) with Daily off.
    */
-  newsShelf(): Promise<NewsDay[]>;
+  newsShelf(opts?: { later?: boolean }): Promise<NewsDay[]>;
   /**
    * The text in Your texts of a news item or story: added on first open with its analysis and put on
    * the Daily shelf, the same text on every later open. Returns the text id.
@@ -475,9 +679,10 @@ export interface AppServices
   /**
    * The inspector entry of a word as it appears in a sentence outside Your texts (a Talk message, a
    * practice sentence): the sentence is analyzed to find the word's lemma, and is the
-   * entry's context. Without the language server the form itself is looked up.
+   * entry's context. Without the language server the word is `word`, else the one that the
+   * dictionary on the device names, else the form itself.
    */
-  inspectForm(form: string, sentence?: string): Promise<InspectorEntry>;
+  inspectForm(form: string, sentence?: string, word?: string): Promise<InspectorEntry>;
   /**
    * The words of a text: its new words (see `pickTextWords`), in text order, the same set that
    * `listTexts` counts as `newTypes`. Each item carries the live card state (one batched lookup;
@@ -508,8 +713,9 @@ export interface AppServices
   /**
    * Undo right after Add to my words (native mode only): the note just added goes again, with
    * its card. Absent where it can't (connected mode: Vuurtoren doesn't delete in Anki).
+   * With `after`, a word changed since stays, and the answer is false.
    */
-  removeWord?(noteId: number): Promise<void>;
+  removeWord?(noteId: number, after?: WrittenCard[]): Promise<boolean | void>;
   /** Words Claude suggested over MCP, waiting for the learner (newest first). */
   suggestedWords(): Promise<SuggestedWord[]>;
   /**
@@ -519,15 +725,28 @@ export interface AppServices
   addSuggestedToAnki(key: string, opts?: AddOptions): Promise<{ noteId: number; deck: string }>;
   /** Take a suggestion off the queue without adding it. */
   dismissSuggestion(key: string): Promise<void>;
-  /** Move the word's new card to the front of its deck, unsuspending it. */
-  learnNext(entry: InspectorEntry): Promise<{ deck: string }>;
+  /** Move the word's new card to the front of its deck, unsuspending it. Undo: native mode only. */
+  learnNext(entry: InspectorEntry): Promise<{ deck: string; undo?: LearnUndo }>;
+  /** Native mode: the cards back where they were. false: the word was changed since, and stays. */
+  undoLearnNext?(undo: LearnUndo): Promise<boolean>;
   /** Mark the word known in Anki (adding the note first if needed), then record it. */
   markKnown(
     entry: InspectorEntry,
     opts?: AddOptions,
   ): Promise<{ addedToDeck?: string; undo?: KnownUndo }>;
-  /** Native mode: take an "I know it" back (the word added as known is removed again). */
-  undoKnown?(undo: KnownUndo): Promise<void>;
+  /**
+   * `markKnown` for a press that waits for something first: kept from now, saved when the result is
+   * called. A word that is given by its key is read then; one marked by you already stays as it is.
+   */
+  keepKnown?(
+    word: InspectorEntry | string,
+    opts?: AddOptions,
+  ): () => ReturnType<AppServices["markKnown"]>;
+  /**
+   * Native mode: take an "I know it" back (the word added as known is removed again). With
+   * `unlessChanged`, a word changed since stays, and the answer is false.
+   */
+  undoKnown?(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean | void>;
   /** Drop a manual state so Anki's applies again. */
   resetWordState(key: string): Promise<void>;
   /**
@@ -624,10 +843,26 @@ export interface AppServices
   activity(days?: number): Promise<ActivityDay[]>;
   /** Known words at the end of each of the last `weeks` (default 12) weeks, oldest first. */
   knownOverTime(weeks?: number): Promise<KnownPoint[]>;
+  /**
+   * The last `weeks` (default 12) weeks from Monday to Sunday, oldest first; the last one so far.
+   * Unlike in `activity`, a day starts at 4:00.
+   */
+  activityWeeks(weeks?: number): Promise<ActivityWeek[]>;
+  /**
+   * Of the cards added in those weeks, the ones known today: 0 on the first Monday, then the number
+   * at the end of each week.
+   */
+  addedOverTime(weeks?: number): Promise<KnownPoint[]>;
+  /** The words by skill and what they gained since Monday; null with words in Anki. */
+  wordSkills(): Promise<SkillCounts | null>;
   /** Counts for the Practice start screen, the sidebar badge and Progress. */
   practiceOverview(ask?: LessonAsk, watch?: CountWatch): Promise<PracticeOverview>;
   /** Your words by Practice stage, and one word's stage. */
   practiceLadder(key?: string): Promise<PracticeLadder>;
+  /** Every word answered, marked known or with a known card, with the rung it counts at (S61). */
+  wordRungs(): Promise<WordRungRow[]>;
+  /** The rung one word counts at, the same as its row in `wordRungs`. */
+  creditRung(key: string): Promise<Rung>;
   /**
    * Build a session: due items first, then new ones, from words you are learning or know.
    * Never writes to Anki.
@@ -638,7 +873,7 @@ export interface AppServices
    * last, mistakes of the last week, and the grammar point you miss most. `lastText` is the
    * text the reader opened last on this device.
    */
-  lessonSources?(lastText: string | null): Promise<LessonSources>;
+  lessonSources?(): Promise<LessonSources>;
   /**
    * Grade an answer, schedule the (word, skill) pair and record it. `left` aborts when the
    * learner leaves the lesson: an AI check then writes nothing.
@@ -678,6 +913,8 @@ export interface AppServices
   practisedTopics(): Promise<string[]>;
   /** A topic's practice was finished: one synced setting per topic, so devices never overwrite each other. */
   markTopicPractised(topicId: string): Promise<void>;
+  /** The score of every grammar topic with answers, by topic id; a missing topic is Not met. */
+  grammarScores(): Promise<Record<string, TopicScore>>;
   /** A computer: grammar for every analysed text that lacks it, so phones get it with sync. */
   fillGrammar?(): Promise<number>;
   /** Examples for a topic page: the learner's own texts first, then Tatoeba. */
@@ -700,14 +937,17 @@ export interface AppServices
   }): Promise<boolean | "needs-ai">;
   words(opts?: {
     state?: WordState;
-    /** Only these lemma keys (Words filtered by a text, a course unit or a practice session). */
+    /**
+     * Only these lemma keys (Words filtered by a text, a course unit or a practice session). For a
+     * word merged into another one comes the word that stayed, once, with the names in `asked`.
+     */
     keys?: string[];
     /** With `keys`: also the meaning rows (`houden~love`) of those words, states only. */
     withMeanings?: boolean;
     query?: string;
     limit?: number;
     offset?: number;
-  }): Promise<WordInfo[]>;
+  }): Promise<(WordInfo & { asked?: string[] })[]>;
   /**
    * Native mode: the words of the cards Due today counts, new ones too, earliest due first
    * (Words → Due).
@@ -724,10 +964,6 @@ interface DueWord extends WordInfo {
 
 /** What Practice offers to start from (services.lessonSources). */
 export interface LessonSources {
-  /** The text you read last and the words you tapped in it (newest last, at most 15). */
-  page: { textId: string; title: string; keys: string[] } | null;
-  /** Words you answered wrong in the last 7 days. */
-  mistakes: string[];
   /** The grammar point you missed most this week (two misses or more), as a grammar page id. */
   weak: { topic: string; misses: number } | null;
   /** Words whose practice comes back by tomorrow evening (and isn't due yet). */

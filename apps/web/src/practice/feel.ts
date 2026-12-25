@@ -4,7 +4,7 @@
  * all on except the buzz. Movement also stops when the system asks for less motion.
  */
 import { prefersLessMotion } from "@app/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export interface PracticeFeel {
   /** Say Dutch words and sentences by themselves. */
@@ -17,6 +17,8 @@ export interface PracticeFeel {
   sayOnCard: boolean;
   /** A short buzz on a miss (phone). */
   vibrate: boolean;
+  /** The keys that answer in a lesson and in Review (computer). */
+  keysForAnswers: boolean;
 }
 
 export const DEFAULT_FEEL: PracticeFeel = {
@@ -25,6 +27,7 @@ export const DEFAULT_FEEL: PracticeFeel = {
   movement: true,
   sayOnCard: true,
   vibrate: false,
+  keysForAnswers: true,
 };
 
 const KEY = "vuurtoren.practice.feel";
@@ -126,6 +129,18 @@ function wakeSounds(): void {
 
 const WAKE_ON = ["pointerdown", "keydown", "touchend"] as const;
 
+/** True while the page is there: an answer saved after it was left makes no sound. */
+export function useHere(): { readonly current: boolean } {
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  return here;
+}
+
 /**
  * While mounted, a tap or a key anywhere wakes the sounds when they are asleep (the first one
  * after loading, or after the system paused the audio).
@@ -171,13 +186,19 @@ function note(
   o.stop(t + dur + 0.03);
 }
 
-export type Sound = "tick" | "right" | "wrong" | "done";
+export type Sound = "tick" | "pair" | "right" | "wrong" | "done";
+
+/** Three bright notes, quick and rising. */
+const RIGHT = [659, 784, 1047];
+const rising = (c: AudioContext, t: number, notes: readonly number[]) =>
+  notes.forEach((f, i) => note(c, t + i * 0.07, f, 0.2, 0.04));
 
 const SOUNDS: Record<Sound, (c: AudioContext, t: number) => void> = {
-  // Soft pop: a tile placed, a pair matched.
+  // Soft pop: a tile placed.
   tick: (c, t) => note(c, t, [520, 260], 0.06, 0.06, "sine"),
-  // Three bright notes, quick and rising.
-  right: (c, t) => [659, 784, 1047].forEach((f, i) => note(c, t + i * 0.07, f, 0.2, 0.04)),
+  // A right pair: "right" without its last note, which the last pair of the board plays.
+  pair: (c, t) => rising(c, t, RIGHT.slice(0, 2)),
+  right: (c, t) => rising(c, t, RIGHT),
   // Two notes down, the mirror of "right" (high enough for phone speakers).
   wrong: (c, t) => {
     note(c, t, 523, 0.16, 0.06);

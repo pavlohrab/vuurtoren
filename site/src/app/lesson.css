@@ -1,0 +1,53 @@
+/* The lesson and lesson done. Inlined by build.mjs after today.css. */
+
+/* No Dutch voice: one muted line right under the top line, said once in a lesson. It is in
+   the flow: the body starts under the top line, and the line holds the room down to the task, so
+   the task stays on its 228 px line (64 + 8 + 140 + 16). Longer text, at 200%, grows the line and
+   moves the task down; nothing overlaps. The item shows no speaker. */
+.ls-body:has(> .ls-note), .app--bare .ls-body:has(> .ls-note) { padding-top: 8px; }
+.ls-note { min-height: 140px; margin: 0 0 16px !important; max-width: 44ch; }
+.app--bare .ls-note { min-height: 120px; }
+
+/* The topic cloze: the hit sentence in Literata 20 with an empty blank, its English (meta),
+   and the topic's words as choices in Literata. The chosen word fills the blank in 150 ms as its
+   choice turns green or red. Only the word moves; the line stays; under reduced motion it shows at once. */
+.lz-s { font-size: 20px; margin-top: 14px !important; }
+.lz-blank { display: inline-block; min-width: calc(var(--lz, 8ch) + 12px); padding: 0 6px; border-bottom: 2px solid var(--ink-muted); font-style: normal; text-align: center; line-height: 1.25; vertical-align: baseline; }
+.lz-blank:empty::before { content: "\200b"; }
+.lz-w { display: inline-block; animation: lz-in var(--dur-fast) var(--ease-out); }
+.lz-blank[data-s="right"] { color: var(--known-ink); border-bottom-color: var(--known); }
+.lz-blank[data-s="wrong"] { color: var(--danger); border-bottom-color: var(--danger); }
+@keyframes lz-in { from { opacity: 0; transform: translateY(4px); } }
+[data-still] .lz-w, .app--desk .lz-w, :root[data-rm] .lz-w { animation: none; }
+.lz-en { margin: 2px 0 18px !important; }
+.choice--nl > span[lang="nl"] { font: 500 17px/1.3 var(--font-reading); }
+
+/* A topic session's result sheet: the sentence's note in place of Where you met it, at
+   text size, since it is what the answer teaches. A miss never says the word comes back. */
+.fb .fb-note { margin-top: 6px !important; font-size: 16px; line-height: 1.45; color: var(--ink); max-width: 60ch; }
+.tile[data-s="wrong"] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--sheet)); }
+
+/* The narrowest phone, 360 px. */
+.app--phone:has(.ls-body--360) { width: 360px; }
+.ba-live:has(.ls-body--360) { width: calc(360px * var(--z)); }
+.ba-live > .app--phone:has(.ls-body--360) { width: calc(360px - 4px / var(--z)); }
+
+/* Fill in the missing word with the keyboard open (LS-18, section 7). The phone's keyboard is
+   drawn in the page's own tones. The pinned bar sits at bottom: env(keyboard-inset-height), so
+   Check stays on the keyboard; the field is in view above it. */
+.app--phone .view:has(> .kbd) { --kbd-h: 262px; }
+.app--phone .view:has(> .kbd) > .fb--pin { bottom: var(--kbd-h); padding-top: 10px; padding-bottom: 12px; }
+.app--phone .view:has(> .kbd) .ls-body { padding-bottom: calc(var(--kbd-h) + 120px); }
+.kbd { position: sticky; bottom: 0; z-index: 6; height: var(--kbd-h); display: grid; align-content: start; gap: 11px; padding: 10px 4px 0; background: color-mix(in srgb, var(--ink) 9%, var(--bg)); font: 400 20px/1 var(--font-ui); color: var(--ink); }
+.kbd-r { display: flex; justify-content: center; gap: 5px; }
+.kbd-r span { flex: 0 1 36px; height: 46px; display: grid; place-items: center; background: var(--sheet); }
+.kbd-r1 { padding: 0 18px; }
+.kbd-r .kbd-f { flex: 1 1 52px; font-size: 14px; background: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.kbd-r .kbd-sp { flex: 1 1 180px; font-size: 13px; color: var(--ink-muted); }
+/* Focus draws a 2 px frame in place of the underline, so the field's box never changes size. */
+.blank[data-focus] { border-bottom-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -0.15em; background: var(--accent); }
+
+/* Lesson done and the topic cloze on a computer: the window has no sidebar, and
+   the page keeps the lesson's 640 px column, centered. */
+.app--desk .ld { max-width: 640px; margin: 0 auto; padding-top: 96px; }

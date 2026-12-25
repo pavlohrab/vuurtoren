@@ -80,7 +80,7 @@ const OCR: OcrResult = {
 };
 
 /** A server that reads photos, and answers this photo with OCR. */
-async function fakeOcr(page: Page): Promise<void> {
+async function fakeOcr(page: Page, ocr: OcrResult): Promise<void> {
   await page.route(
     (url) => url.pathname === "/nlp/health",
     (route) =>
@@ -91,7 +91,7 @@ async function fakeOcr(page: Page): Promise<void> {
   );
   await page.route(
     (url) => url.pathname === "/nlp/ocr",
-    (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(OCR) }),
+    (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(ocr) }),
   );
   // The photo's cover: none, as on a server without it (the fake reads only JSON bodies).
   await page.route(
@@ -100,10 +100,10 @@ async function fakeOcr(page: Page): Promise<void> {
   );
 }
 
-async function toCheck(page: Page): Promise<void> {
+async function toCheck(page: Page, ocr = OCR): Promise<void> {
   await fakeNlp(page);
   await fakeAnki(page);
-  await fakeOcr(page);
+  await fakeOcr(page, ocr);
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
@@ -199,3 +199,141 @@ for (const device of ["computer", "phone"] as const) {
     });
   });
 }
+
+/** One long page with a word to check in each paragraph. */
+const PARAS = [...Array(12).keys()].map(
+  (k) =>
+    `Alinea ${k + 1}. De verkoper${k} gaf ons een stuk kaas om te proeven. Daarna liepen we langs de andere kramen op het plein.`,
+);
+const LONG_TEXT = PARAS.join("\n\n");
+const LONG: OcrResult = {
+  text: LONG_TEXT,
+  confidence: 0.9,
+  pages: 1,
+  review: {
+    pages: [{ n: 1, confidence: 0.9, image: PAGE, width: 500, height: 700 }],
+    flags: PARAS.map((_, k) => {
+      const start = LONG_TEXT.indexOf(`verkoper${k} `);
+      const word = `verkoper${k}`;
+      return {
+        start,
+        end: start + word.length,
+        word,
+        reason: "low" as const,
+        conf: 0.4,
+        suggestions: ["verkoper", "verkoopster", "verkopen"],
+        box: { page: 1, x: 0.1, y: 0.05 + k * 0.07, w: 0.2, h: 0.03 },
+      };
+    }),
+  },
+};
+
+/** Text at 200%, as a phone's large text: every size of letters, and nothing else. */
+const doubleText = (page: Page) =>
+  page.evaluate(() => {
+    const all = [...document.querySelectorAll<HTMLElement>(".check-page, .check-page *")];
+    const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+    all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 2}px`, "important"));
+  });
+
+/** The chosen word, whole, in sight: under the photo and clear of the panel. */
+async function inSight(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const word = document.querySelector(".ocr-flag[data-active]")?.getBoundingClientRect();
+        const panel = document.querySelector(".ocr-panel")?.getBoundingClientRect();
+        if (!word || !panel || !panel.height) return "nothing";
+        const clear = word.bottom <= panel.top || word.top >= panel.bottom;
+        const inside = (r: DOMRect) => r.top >= 0 && r.bottom <= window.innerHeight + 1;
+        return `${clear ? "clear" : "covered"} ${inside(word) ? "word" : "-"} ${inside(panel) ? "panel" : "-"}`;
+      }),
+    )
+    .toBe("clear word panel");
+}
+
+for (const width of [412, 360])
+  test.describe(`a phone of ${width} px${width === 360 ? ", text at 200%" : ""}`, () => {
+    test.use({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
+
+    test("the panel never covers the chosen word, also with the keyboard open", async ({
+      page,
+    }) => {
+      await toCheck(page, LONG);
+      if (width === 360) await doubleText(page);
+      const panel = page.locator(".ocr-panel");
+      // The panel stands at the foot from the start, under the photo.
+      await expect(panel).toBeInViewport();
+      for (let k = 0; k < 12; k++) {
+        await panel.getByRole("button", { name: "Next word to check" }).tap();
+        await inSight(page);
+      }
+      await panel.getByRole("button", { name: "Previous word to check" }).tap();
+      await inSight(page);
+      for (const b of await panel.getByRole("button").all()) {
+        const box = await b.boundingBox();
+        expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+      }
+      // A word tapped low on the page, where the panel stands.
+      await page
+        .locator(".ocr-flag")
+        .nth(5)
+        .evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await page.locator(".ocr-flag").nth(5).dispatchEvent("click");
+      await inSight(page);
+      await panel.getByRole("button", { name: "Edit" }).tap();
+      await expect(page.getByLabel("Correct word")).toBeFocused();
+      await page.setViewportSize({ width, height: 520 });
+      await inSight(page);
+      await expect(page.getByLabel("Correct word")).toBeInViewport();
+      await page.getByLabel("Correct word").fill("verkoopster");
+      await panel.getByRole("button", { name: "Use" }).tap();
+      await inSight(page);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+    });
+  });
+
+test.describe("a phone on its side", () => {
+  test.use({ viewport: { width: 800, height: 360 }, hasTouch: true, isMobile: true });
+
+  test("the chosen word and every button of the panel are in sight", async ({ page }) => {
+    await toCheck(page, LONG);
+    const panel = page.locator(".ocr-panel");
+    await panel.getByRole("button", { name: "Next word to check" }).tap();
+    await inSight(page);
+    for (const b of await panel.getByRole("button").all())
+      await expect(b).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test.describe("a computer", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the photo and the text stand side by side, each with its own scrolling", async ({
+    page,
+  }) => {
+    await toCheck(page, LONG);
+    const photo = page.getByRole("region", { name: "Photo of page 1" });
+    const text = page.locator(".ocr-review__text");
+    const [a, b] = [await photo.boundingBox(), await text.boundingBox()];
+    if (!a || !b) throw new Error("no columns");
+    expect(b.x).toBeGreaterThan(a.x + a.width);
+    expect(b.y + b.height).toBeLessThanOrEqual(900);
+    expect(a.y + a.height).toBeLessThanOrEqual(900);
+    // The last word: the text scrolls to it, the photo keeps its place, and the panel stays.
+    await page.keyboard.press("ArrowLeft");
+    await inSight(page);
+    expect(await text.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect((await photo.boundingBox())?.y).toBe(a.y);
+    // The menu is a popover at its button.
+    await page.getByRole("button", { name: "Menu of this text" }).click();
+    await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
+      "Edit the whole text",
+      "Mark headings",
+      "Accept all suggestions",
+      "Skip review",
+    ]);
+  });
+});

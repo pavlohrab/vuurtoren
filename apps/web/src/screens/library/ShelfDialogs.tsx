@@ -2,11 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Input, useToast } from "@app/ui";
 import { Check } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { Shelf } from "../../services/libraryTypes.js";
 import { moveTexts } from "./moveTexts.js";
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : "Try again.");
 
 /**
  * Name a new shelf (optionally putting `textIds` on it) or rename one. `open` false = closed.
@@ -25,6 +24,7 @@ export function ShelfNameDialog({
 }) {
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -83,7 +83,6 @@ function ShelfNameForm({
         label="Name"
         value={name}
         maxLength={80}
-        autoFocus
         placeholder="De Opmaat, News, Stories…"
         onChange={(e) => setName(e.target.value)}
       />
@@ -91,7 +90,7 @@ function ShelfNameForm({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={!name.trim() || save.isPending}>
+        <Button variant="primary" type="submit" busy={save.isPending} disabled={!name.trim()}>
           {shelf ? "Rename" : "Create shelf"}
         </Button>
       </div>
@@ -112,7 +111,7 @@ export function MoveToShelfDialog({
 }: {
   /** Texts to move; empty = closed. */
   textIds: string[];
-  /** What is being moved, for the title ("Het weer", "3 texts"). */
+  /** What is being moved, for the title: a title in quotes, or “3 texts” without them. */
   label: string;
   shelves: Shelf[];
   onClose: () => void;
@@ -120,11 +119,12 @@ export function MoveToShelfDialog({
   const open = textIds.length > 0;
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={(o) => {
         if (!o) onClose();
       }}
-      title={`Move “${label}” to`}
+      title={`Move ${label} to`}
     >
       {open ? <MoveToShelfForm textIds={textIds} shelves={shelves} onClose={onClose} /> : null}
     </Dialog>
@@ -223,13 +223,13 @@ function MoveToShelfForm({
           placeholder="Name"
           onChange={(e) => setNewName(e.target.value)}
         />
-        <Button type="submit" disabled={!newName.trim() || busy}>
+        <Button type="submit" busy={busy} disabled={!newName.trim()}>
           Create
         </Button>
       </form>
       <div className="k-dialog-actions">
         {on.map((s) => (
-          <Button key={s.id} variant="ghost" disabled={busy} onClick={() => takeOff.mutate(s)}>
+          <Button key={s.id} variant="ghost" busy={busy} onClick={() => takeOff.mutate(s)}>
             Take it off “{s.name}”
           </Button>
         ))}

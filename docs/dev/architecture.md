@@ -43,7 +43,7 @@ line per sentence. With `--write` it bundles the stories, with their spaCy analy
 `content/stories/stories.json`. The web app imports the bundle as a chunk of its own
 (`apps/web/src/services/stories.ts`), precached like the starter list.
 
-The Stories for you shelf on Read computes how much of each story the learner knows (coverage,
+The Stories for you shelf on Library computes how much of each story the learner knows (coverage,
 [algorithms 4.3](algorithms.md#43-coverage)) from the bundled
 analysis (`classifyTokens` and `coverageOf`, the reader's rule), and puts the learner's level
 first. Opening a story adds it to Your texts once, as a normal text (source ref `story:<slug>`)
@@ -55,14 +55,18 @@ English shows alone. How to add a story is in `content/stories/README.md`.
 
 ```
 src/
+  start.ts            the page's script: loads main.tsx when the loading screen has drawn its lines
   main.tsx            boot: demo / desktop app / browser -> AppServices
   router.tsx          routes (lazy screens)
-  shell/              app shell, PageHeader, degraded indicator, start screens, auto sync
+  shell/              app shell, degraded indicator, start screens, auto sync
   screens/            one folder per area where it has several files:
-    courses/ exam/ grammar/ library/ ocr/ onboarding/ reader/ review/ settings/ words/
-    Read (Today, Stories for you, Your texts), Import, ReaderPage, Practice, Progress, Converse (Talk), ...
-    words/WordsHome: the Words home (the day's cards, your level)
-    words/WordsRoom: the strip on the Words sub-pages (the way back, the level summary)
+    courses/ exam/ grammar/ import/ intro/ lesson/ library/ ocr/ onboarding/ practice/
+    progress/ reader/ review/ route/ settings/ today/ wordcard/ words/
+    today/Today: the first screen (the day's lesson, the text to continue, the coast)
+    Library (Stories for you, Your texts), Import, ReaderPage, Practice, Converse (Talk), ...
+    words/WordsPage: Words (the goal, Review, Sort new words, the list, the word's card)
+    words/SortWords: Sort new words, one card at a time
+    words/levelData: the counts of the levels
   services/           everything the screens call (AppServices), see below
   storage/            tab lock, local.ts (localStorage helpers)
   desktop/            the app's bridge, setup, data file and lock screens
@@ -87,7 +91,8 @@ Screens only talk to `AppServices` (`services/types.ts`) through `useServices()`
 The service worker is `apps/web/sw/sw.js`. The `vuurtoren-sw` plugin in `vite.config.ts` fills it
 in and emits it as `/sw.js`, in the built app only. It precaches the app shell (scripts, styles,
 SQLite wasm, latin fonts, icons, `offline.html`) and answers navigations network first, falling
-back to the cached shell when offline. It never touches `/api`, `/nlp`, `/anki` or other origins.
+back to the cached shell when offline, and to `offline.html` for that page's own address. It
+never touches `/api`, `/nlp`, `/anki` or other origins.
 
 ### Services
 
@@ -112,6 +117,8 @@ module gets only what it needs:
 | `liveGrammar.ts`    | Grammar hits of a text, topic overview and examples.                                                                                                               |
 | `liveAI.ts`         | AI config and keys, stories, conversations, AI sentences, exam items.                                                                                              |
 | `liveExam.ts`       | Exam attempts.                                                                                                                                                     |
+| `liveToday.ts`      | Today: the day's plan and its lessons (the `today*.ts` modules), [algorithms 5.7](algorithms.md).                                                                  |
+| `liveRoute.ts`      | The route: its stops, goals and moving on.                                                                                                                         |
 | `liveNative.ts`     | Native mode: review queue, answers and undo, deck options, package import, the move from Anki, FSRS tuning.                                                        |
 | `liveSync.ts`       | Sync: the sync folder, its credentials and the key on this device; pairing; one sync at a time; syncs by itself ([algorithms 9.6](algorithms.md#96-when-it-runs)). |
 | `liveCourses.ts`    | Composition of `courses/`: `context` (shared lookups), `import`, `packs`, `views`, `anki`, `practice`, `grammar`.                                                  |
@@ -134,11 +141,20 @@ flowchart LR
 - **Writes** are events appended to the log (`TextImported`, `NoteAddedToAnki`, `ExerciseAnswered`,
   ...). Projections in `@app/db` turn them into tables. Nothing writes a table directly, except
   the analysis cache below.
+- **A page that closes during a save.** `append` gives its events their ids and times at once and
+  keeps them in localStorage until COMMIT (`kept.ts`), and the next start writes what is left before
+  anything is read. An answer or "I know it" that is still reading what it needs is kept as a
+  question and asked again then (`asked.ts`). A start waits about 1.5 s for this. What takes longer,
+  such as a replay of a log of more than 300 events, goes on behind the first screen (`askAgain`),
+  and Review, lessons, Today and sync wait for it. The browser writes localStorage to disk some seconds
+  later, so a save can still be lost when the whole browser or app is killed within that time.
 - **Event versions.** Each event is written with its payload version (`eventVersion` in
   `packages/db/src/types.ts`). An app keeps an event newer than it understands in the log
   without applying it, syncs it on, and applies it once updated (`canApply`, `unapplied_events`).
   `ExerciseAnswered` is v2 for an answer from a grammar topic session (`fromTopic`): it has no
-  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1.
+  `state`, so an older app keeps it unapplied. Every other `ExerciseAnswered` is v1. The day's plan
+  (`TodayPlanned`) and the route's events (`RouteMovedOn`, `RouteStopReached`,
+  `RouteStopSheetSeen`) are v1.
 - **Analysis cache.** Tokens and grammar hits from the language server are derived data.
   `saveTextAnalysis` and `saveTextGrammar` write them to `text_tokens` and `text_grammar` on
   this device. Sync sends this data separately from the event log, in [text
@@ -152,14 +168,15 @@ flowchart LR
 - **Modes.** The language profile's mode decides who holds the cards. In connected mode, Anki is
   read for snapshots and live card state. It is written only by the commands in `@app/anki`, and
   each of them also records its event. In native mode, the cards are events and projections in
-  `@app/db` (`NativeNotesAdded`, `CardReviewed`, `CardReviewUndone`, `NativeCardsChanged`,
+  `@app/db` (`NativeNotesAdded`, `NativeReviewsAdded`, `CardReviewed`, `CardReviewUndone`, `NativeCardsChanged`,
   `NativeDeckOptionsSet`, `FsrsParamsSet`). The learner model reads them in place of the Anki
   snapshot, and the same commands act on them. Anki is then only read, by the move from Anki.
 - **Native reviews** are scheduled on the device (`@app/core` native scheduler). The FSRS
   optimizer runs in a worker as WebAssembly, and a package file's SQLite collection is opened in
   another worker. Both work offline, in the browser and in the desktop app.
 - **Degraded modes** (NLP, Anki, AI, translation, storage) report to one signal
-  (`services/degraded.ts`) shown in the top bar.
+  (`services/degraded.ts`) shown in the top bar, and on pages without one in the sidebar's foot and
+  the phone's More sheet.
 
 ## A Vuurtoren server
 
@@ -168,7 +185,8 @@ A server stores encrypted sync files and gives devices access to the language to
 `/api/` to `server/api` and `/nlp/` to `server/nlp`, asking `/api/auth/check` first
 (`auth_request`). The check accepts a session cookie or the server's own token when it has one, and
 for `/api/sync` and `/nlp/` also a device's sync token. A phone that syncs with a server uses that
-server's `/nlp` with its sync token, and the desktop app uses its bundled one. A session may read
+server's `/nlp` with its sync token. The desktop app does too, and uses its bundled one when the
+server can't be reached or when **Analyze texts on your server** is off. A session may read
 sync files but not write them (a 403); only a sync token or the server's token writes.
 
 **The page.** The owner signs in with the username and password and gets **Connect a device** (a
@@ -397,7 +415,8 @@ from there.
   404 when the clip or the pack is missing (on the desktop this is the bundled server). The app
   fetches clips through its language-server client and caches them per session. When a clip is
   missing it falls back to the system voice, and then to nothing. `.apkg` exports carry the clips
-  as `[sound:<id>.mp3]`.
+  as `[sound:<id>.mp3]`: the device's own (the phone's pack, the desktop's bundled server), else the
+  server's.
 - **Releasing new data**: bump the pack's version in `packs.json` and run
   `uv run python scripts/build_packs.py --out dist/packs` (the `packs` workflow does this and
   keeps the archives and `packs.json` as an artifact). Then upload each archive to
@@ -423,9 +442,13 @@ from there.
 These are the checks to run before a change goes in.
 
 - `pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm format:check`
-- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 12 specs: the smoke test, the reader and book
+- `pnpm e2e`: Playwright tests (`apps/web/e2e`, 66 specs: the smoke test, the reader and book
   mode, layout, motion, the phone, the PWA, shelves, the tour and more), in demo and
   browser-storage mode, with the language server and AnkiConnect faked.
+  CI builds the app once and runs these tests in four shards. The `e2e` job fails if any shard fails.
+- `pnpm build && pnpm --filter @app/web speed`: the time of Today's first look with 20,000 answers,
+  under 300 ms on a processor slowed down 4 times. For a computer with nothing else to do, so it is
+  not in CI, where `today-speed.e2e.ts` checks how much is read.
 - `pnpm knip`: unused files, exports and dependencies.
 - `npx madge@8.0.0 --circular --extensions ts,tsx <package>/src`: no import cycles.
 - `server/nlp`: `uv run ruff check && uv run ruff format --check && uv run pytest -q`.

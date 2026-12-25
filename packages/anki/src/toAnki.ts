@@ -15,16 +15,19 @@ import {
   type NativeNote,
   type NativeNotetype,
   stripHtml,
+  mediaIn,
   studyDayStart,
 } from "@app/core";
+import { mediaRefs } from "./apkg/convert.js";
 import { revlogRows } from "./apkg/write.js";
 import type { AnkiConnectClient } from "./client.js";
-import { NOTE_TYPE, ensureNoteType } from "./note.js";
+import { fieldsWithMore } from "./convert.js";
+import { VUURTOREN_NOTETYPE } from "./native.js";
+import { NOTE_TYPE, PICTURE_FIELD, TAG_MOVED, ensureNoteType } from "./note.js";
+import { type MediaFile, mediaField, renameMedia, sendMedia } from "./toAnkiMedia.js";
 
 const DAY_MS = 86_400_000;
 const BATCH = 100;
-/** Tag on every note the move adds. */
-export const TAG_MOVED = "vuurtoren::moved";
 
 export interface ToAnkiInput {
   notetypes: NativeNotetype[];
@@ -32,6 +35,8 @@ export interface ToAnkiInput {
   notes: NativeNote[];
   cards: NativeCard[];
   reviews: CardReview[];
+  /** The files of the notes, by the names their fields use. */
+  media?: readonly MediaFile[];
   params?: readonly number[];
   now: number;
   /** Also write the review history and exact intervals (experimental). */
@@ -49,32 +54,49 @@ export interface ToAnkiResult {
   scheduled: number;
   /** Review-history entries written (with history only). */
   reviews: number;
+  /** Pictures and sounds that could not be sent to Anki. */
+  mediaLeft: number;
   /** Decks holding the moved words, for the language profile. */
   decks: string[];
 }
 
 const strip = (s: string) => stripHtml(s).trim();
 
-/** The fields of a Vuurtoren Word note for a native note, or null when it holds no word. */
+/**
+ * The fields of a Vuurtoren Word note for a native note, or null when it holds no word. Picture is
+ * there only when the note has a picture or a sound.
+ */
 export function wordFields(
   note: NativeNote,
   type: NativeNotetype | undefined,
 ): Record<string, string> | null {
   if (!type) return null;
+  const named = (fields: readonly string[]) =>
+    Object.fromEntries(
+      VUURTOREN_NOTETYPE.fields.flatMap((f, i) =>
+        f === PICTURE_FIELD && !fields[i] ? [] : [[f, fields[i] ?? ""]],
+      ),
+    );
+  if (type.id === VUURTOREN_NOTETYPE.id) return named(fieldsWithMore(note, type));
   const field = (name: string | undefined) =>
     name === undefined ? "" : (note.fields[type.fields.indexOf(name)] ?? "");
-  if (type.id === "vuurtoren-word") {
-    return Object.fromEntries(type.fields.map((f, i) => [f, note.fields[i] ?? ""]));
-  }
   const v = type.vocab;
   if (!v || !strip(field(v.word))) return null;
-  return {
-    Word: field(v.word),
-    Gloss: field(v.gloss) || (note.gloss ?? ""),
-    Sentence: field(v.sentence),
-    SentenceTranslation: field(v.sentenceTranslation),
-    Source: "",
+  const fields = [
+    field(v.word),
+    field(v.gloss) || (note.gloss ?? ""),
+    field(v.sentence),
+    field(v.sentenceTranslation),
+  ];
+  const used = [v.word, v.gloss, v.sentence, v.sentenceTranslation];
+  const media = mediaIn(note.fields.filter((_, i) => !used.includes(type.fields[i])));
+  const more = {
+    ...note.more,
+    pictures: [...media.pictures, ...(note.more?.pictures ?? [])],
+    audio: [...media.audio, ...(note.more?.audio ?? [])],
   };
+  // What the note keeps beside them goes where Vuurtoren's own words have it.
+  return named(fieldsWithMore({ ...note, fields, more }, VUURTOREN_NOTETYPE));
 }
 
 /** The card a moved note's single Anki card stands for: its most advanced native card. */
@@ -103,6 +125,37 @@ async function movedNotes(anki: AnkiConnectClient): Promise<Map<string, number>>
     if (key !== undefined && !out.has(key)) out.set(key, card);
   }
   return out;
+}
+
+/**
+ * Sends the pictures and sounds of the notes and puts their tags in a field that shows on the card.
+ * Gives how many stayed behind; their tags stay, so moving again can still send them. Only a tag
+ * that would show another file of Anki's goes.
+ */
+async function moveMedia(
+  anki: AnkiConnectClient,
+  notes: Record<string, string>[],
+  media: readonly MediaFile[],
+  onProgress?: (message: string) => void,
+): Promise<number> {
+  const texts = notes.flatMap((f) => Object.values(f));
+  const files = new Set(texts.flatMap(mediaRefs));
+  if (!files.size) return 0;
+  onProgress?.("Sending your pictures and sounds to Anki");
+  const field = await mediaField(anki);
+  if (!field) {
+    for (const fields of notes) delete fields[PICTURE_FIELD];
+    return files.size;
+  }
+  const { names, left } = await sendMedia(anki, files, media);
+  for (const fields of notes) {
+    for (const [f, text] of Object.entries(fields)) fields[f] = renameMedia(text, names);
+    const tags = fields[PICTURE_FIELD];
+    if (field === PICTURE_FIELD) continue;
+    delete fields[PICTURE_FIELD];
+    if (tags) fields[field] = [fields[field], tags].filter(Boolean).join(" ");
+  }
+  return left;
 }
 
 export async function moveToAnki(
@@ -143,6 +196,17 @@ export async function moveToAnki(
     toAdd.push({ note, deck: leadCard(own)!.deck, fields });
   }
 
+  let mediaLeft = 0;
+  if (toAdd.length) {
+    await ensureNoteType(anki);
+    mediaLeft = await moveMedia(
+      anki,
+      toAdd.map((a) => a.fields),
+      input.media ?? [],
+      onProgress,
+    );
+  }
+
   const decks = new Set<string>();
   let added = 0;
   // Words an earlier move added before it stopped: they are scheduled now, not added twice.
@@ -158,7 +222,6 @@ export async function moveToAnki(
   });
   if (adding.length) {
     onProgress?.(`Adding ${adding.length} words to Anki`);
-    await ensureNoteType(anki);
     for (const deck of new Set(adding.map((a) => a.deck))) {
       await anki.invoke("createDeck", { deck });
     }
@@ -193,7 +256,9 @@ export async function moveToAnki(
       if (card !== undefined && native) pairs.push({ native, anki: card, fresh: true });
     }
   }
-  for (const p of pairs) if (!p.fresh) decks.add(p.native.deck);
+  // A card Anki has is still in its deck there, wherever Vuurtoren has it.
+  const inAnki = pairs.filter((p) => !p.fresh).map((p) => p.anki);
+  for (const c of await anki.cardsInfo(inAnki)) if (c.deckName) decks.add(c.deckName);
 
   // Schedules: due on the same study day, with that gap as the interval. Cards due today or
   // overdue are due today; "0!" would leave them a 1-day interval, so theirs is set after.
@@ -300,6 +365,7 @@ export async function moveToAnki(
     skipped,
     scheduled: reviewed.length,
     reviews,
+    mediaLeft,
     decks: [...decks].sort(),
   };
 }

@@ -5,9 +5,10 @@
  * answer one practice exercise; in native mode, add a word for the next study day.
  */
 import { type Page, expect, test } from "@playwright/test";
-import { checkLevel, finishOnboarding } from "./onboarding.js";
+import { answerQuestions, finishOnboarding, openFirstStory, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
+import { takesTaps } from "./motionStills.js";
 
 /** Collect console errors and uncaught page errors; the smoke flow must end with none. */
 function watchErrors(page: Page): string[] {
@@ -49,15 +50,19 @@ async function changeTextSize(page: Page): Promise<void> {
 
 async function answerOneExercise(page: Page): Promise<void> {
   await page.goto("/practice");
-  await page.getByRole("button", { name: /^Start/ }).click();
-  await expect(page.getByText(/^1 of \d+$/)).toBeVisible();
+  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
+  const place = page.getByRole("progressbar", { name: "This lesson" });
+  await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
+  await takesTaps(page, place);
   // Keys work for every exercise kind: 1 picks the first choice (or types "1"), Enter checks.
   await page.keyboard.press("1");
   await page.keyboard.press("Enter");
   // A right answer to a quick choice (de or het) goes on by itself; others wait for Continue.
   const cont = page.getByRole("button", { name: /Continue/ });
-  const second = page.getByText(/^2 of \d+$/);
+  const second = place.and(page.locator('[aria-valuetext^="2 of "]'));
   await expect(cont.or(second)).toBeVisible();
+  // The panel takes no press in its first 400 ms.
+  await page.waitForTimeout(450);
   if (await cont.isVisible()) await cont.click();
   await expect(second).toBeVisible();
 }
@@ -122,7 +127,7 @@ test("browser storage mode", async ({ page }) => {
     .getByRole("button", { name: /^(Add to |Learn )/ })
     .first()
     .click();
-  await expect(page.getByText(/Added to your words|Marked to learn next/).first()).toBeVisible();
+  await expect(page.getByText(/Added, new card|Marked to learn next/).first()).toBeVisible();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   await changeTextSize(page);
   // The new card is saved, and the current day's plan stays put.
@@ -137,12 +142,10 @@ test("native mode: start with the most common words, offline data in the app", a
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "No" }).click();
-  // The 500 most common words, then Practice once and Check your level; Start reading opens
-  // the story at the learner's level in the reader.
-  await page.getByRole("button", { name: "Next" }).click();
-  await checkLevel(page);
-  // The walkthrough follows the welcome once, in the story; it can be skipped.
+  await passIntro(page);
+  await answerQuestions(page);
+  await openFirstStory(page);
+  // The tour comes once, with the first story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   // Skipping it leaves you in the story.
@@ -158,10 +161,10 @@ test("native mode: a word added while reading waits for the next daily plan", as
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "No" }).click();
-  await page.getByRole("button", { name: "Next" }).click();
-  await checkLevel(page);
-  // The walkthrough follows the welcome once, in the story; it can be skipped.
+  await passIntro(page);
+  await answerQuestions(page);
+  await openFirstStory(page);
+  // The tour comes once, with the first story; it can be skipped.
   await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip the tour" }).click();
   await importAndRead(page);
@@ -172,10 +175,22 @@ test("native mode: a word added while reading waits for the next daily plan", as
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(page.getByText(/^(Marked to learn next|Added to your words)$/)).toBeVisible();
+  await expect(page.getByText(/^(Marked to learn next|Added, new card)$/)).toBeVisible();
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");
+  // The first day lasts until the learner does something: answer one card.
+  const firstWord = await page.locator(".review-word").innerText();
+  await page.keyboard.press("Space");
+  const easy = page.getByRole("button", { name: /Easy/ });
+  await expect(easy).toBeVisible();
+  // A press does not count while the buttons come in and 100 ms after (GRADES_ARRIVE, useArmed).
+  await page.waitForTimeout(500);
+  await easy.click();
+  // Not the word on the copy of the card that flies off.
+  await expect(page.locator(".review-word:not(.k-swipe-copy *)")).not.toHaveText(firstWord);
+  // The next card shows before the answer is saved; the count moves after it.
+  await expect(page.locator(".k-lesson-counts [role=status]")).toContainText("1 answered");
   const nextDay = await page.evaluate(() => {
     const next = new Date();
     next.setHours(4, 0, 1, 0);

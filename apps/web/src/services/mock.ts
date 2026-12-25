@@ -13,7 +13,14 @@ import type {
   TokenLabel,
   WordState,
 } from "@app/core";
-import { textDifficulty, updateStaircase, withReadPrefix } from "@app/core";
+import {
+  mondayFirst,
+  studyDayStart,
+  textDifficulty,
+  updateStaircase,
+  withReadPrefix,
+  wordsHere,
+} from "@app/core";
 import type {
   ActivityEntry,
   Annotation,
@@ -22,9 +29,10 @@ import type {
   SuggestedWord,
   WordInfo,
 } from "@app/db";
-import { groupActivity, knownByWeek, localDate } from "./activity.js";
+import { groupActivity, groupStudyDays, knownByWeek, localDate } from "./activity.js";
+import { CHART_WEEKS, addedAndKnown, weeksFromMonday } from "./progressData.js";
 import { suggestionEntry } from "./suggestions.js";
-import { pickTextWords } from "./textWordSet.js";
+import { particlePlace, pickTextWords } from "./textWordSet.js";
 import { createMockCourses } from "./mockCourses.js";
 import { applySampleMorph } from "./mockMorph.js";
 import { createMockAI } from "./mockAI.js";
@@ -32,17 +40,26 @@ import { createMockExam, demoAttempts } from "./mockExam.js";
 import { createMockLibrary } from "./mockLibrary.js";
 import { createMockProfile } from "./mockProfile.js";
 import { createMockNative } from "./mockNative.js";
+import { type MockDay, createMockToday, DEMO_TOPICS, dayFromAddress } from "./mockToday.js";
+import { type MockRouteState, createMockRoute } from "./mockRoute.js";
+import { practicableTopics } from "./grammarLevels.js";
+import type { ShelfEntry } from "./todayTypes.js";
 import { createMockGrammar } from "./mockGrammar.js";
 import { mockSentencePairs } from "./mockPairs.js";
 import { englishTokens } from "./livePairs.js";
+import { loadStarterWords } from "./starterWords.js";
+import { type StarterWord, starterKey } from "@app/anki";
 import {
   type BundledStory,
   loadStories,
+  setProfileStart,
+  startLevelHere,
   storyCovers,
   storyEnglish,
   storyRef,
   storySlugOf,
 } from "./stories.js";
+import { DEMO_FORMS, DEMO_NAMES, DEMO_STARTER, demoFill, demoMeaning } from "./demoWords.js";
 import { createMockPractice } from "./mockPractice.js";
 import { ImportCancelledError, type OcrReviewDoc } from "./ocrReview.js";
 import { NlpClient, type OcrFlag } from "@app/nlp-client";
@@ -90,8 +107,26 @@ interface SimAnki {
   deck?: string;
   prioritized: boolean;
   markedKnown: boolean;
+  knownByYou?: boolean;
 }
 
+/** Due cards by day where it is not the normal day's 22, as Today counts them. */
+const DUE_BY_DAY: Partial<Record<MockDay, number>> = {
+  half: 8,
+  done: 13,
+  due23: 23,
+  back: 28,
+  back1: 28,
+  back2: 28,
+  first: 0,
+  firstdone: 0,
+  none: 0,
+  common: 0,
+  spent: 0,
+  clear: 0,
+  added: 0,
+  lit: 0,
+};
 const FREQ_DECK = "A Frequency Dictionary of Dutch";
 /** Demo words that show each inspector state: key -> simulated Anki state. */
 const DEMO_ANKI: Record<string, Partial<SimAnki>> = {
@@ -116,7 +151,7 @@ const SPECS: Spec[] = [
   ["woont", "wonen", "VERB", "to live", "known", 0.92],
   ["mooie", "mooi", "ADJ", "beautiful", "known", 0.9, "cloze"],
   ["stad", "stad", "NOUN", "city", "known", 0.92, undefined, "de"],
-  ["grachten", "gracht", "NOUN", "canals", "unknown", 0, "gloss", "de"],
+  ["grachten", "gracht", "NOUN", "canal", "unknown", 0, "gloss", "de"],
   ["staat", "opstaan", "VERB", "to get up", "known", 0.9],
   ["vroeg", "vroeg", "ADJ", "early", "known", 0.9, "cloze"],
   ["trein", "trein", "NOUN", "train", "learning", 0.6, "learning", "de"],
@@ -224,6 +259,19 @@ const HEADING_TEXTS: { id: string; title: string; content: string; outline?: Out
   },
 ];
 
+/**
+ * The mock's eleven full weeks before this one, oldest first, and what a day of this week adds.
+ */
+const DEMO_WEEKS = {
+  reviews: { each: [126, 138, 152, 160, 147, 171, 176, 158, 181, 188, 184], today: 30 },
+  exercises: { each: [72, 84, 90, 96, 88, 102, 108, 96, 108, 108, 102], today: 18 },
+  // With words in Anki the exercises are the ones the learner starts.
+  ankiExercises: { each: [24, 30, 28, 36, 30, 40, 36, 32, 44, 40, 38], today: 6 },
+  pages: { each: [9, 9, 6, 12, 7, 9, 13, 20, 17, 17, 18], today: 3 },
+};
+/** The mock's line of cards added that are known today, from the 0 it starts at. */
+const DEMO_KNOWN = [0, 62, 124, 185, 245, 303, 358, 410, 452, 487, 514, 533, 533];
+
 /** Two invented news items for the demo, on today's date. */
 const MOCK_NEWS = [
   {
@@ -237,9 +285,9 @@ const MOCK_NEWS = [
       "Met de brug zijn ze vijf minuten sneller.",
     sources: [
       {
-        name: "NU.nl",
+        name: "Polderkrant",
         title: "Nieuwe fietsbrug in Utrecht open",
-        url: "https://example.com/nieuws/brug-utrecht",
+        url: "https://example.nl/nieuws/brug-utrecht",
       },
     ],
   },
@@ -254,14 +302,14 @@ const MOCK_NEWS = [
       "Mensen moeten op de weg goed opletten.",
     sources: [
       {
-        name: "NU.nl",
+        name: "Polderkrant",
         title: "Weekend wordt koud, kans op sneeuw",
-        url: "https://example.com/nieuws/koud-weekend",
+        url: "https://example.nl/nieuws/koud-weekend",
       },
       {
-        name: "RTL Nieuws",
+        name: "Radio Duinwijk",
         title: "Vorst en sneeuw in het oosten",
-        url: "https://example.com/rtl/koud-weekend",
+        url: "https://example.nl/radio/koud-weekend",
       },
     ],
   },
@@ -305,9 +353,9 @@ const MOCK_NEWS_EARLIER = [
       "Veel mensen gaan met de trein naar een andere stad om te winkelen of familie te bezoeken.",
     sources: [
       {
-        name: "RTL Nieuws",
+        name: "Radio Duinwijk",
         title: "Drukte in de trein neemt toe",
-        url: "https://example.com/rtl/trein-drukte",
+        url: "https://example.nl/radio/trein-drukte",
       },
     ],
   },
@@ -405,6 +453,10 @@ function tokenize(
     const isWord = /[\p{L}\d]/u.test(surface);
     const info = isWord && !isNum ? lookup(surface) : { key: surface.toLowerCase(), pos: "NUM" };
     if (isWord) wordIdx.push(i);
+    // A paragraph break ends a sentence too: a heading is no part of the sentence under it.
+    const before = tokens[i - 1];
+    if (before && before.sent === sent && /\n\s*\n/.test(text.slice(before.end, m.index)))
+      sent += 1;
     tokens.push({
       i,
       text: surface,
@@ -451,12 +503,37 @@ export function createMockServices(
     demoLibrary?: boolean;
     /** Start in native mode (Vuurtoren holds the cards); connected to Anki by default. */
     native?: boolean;
+    /** Which day Today shows; a build with the element gallery reads `?day=` when none is given. */
+    day?: MockDay;
+    /** This many learning words more, for the length of a long list. */
+    moreWords?: number;
   } = {},
 ): AppServices {
   const latency = options.latencyMs ?? 40;
   const wait = () => (latency > 0 ? delay(latency) : Promise.resolve());
 
   const lexicon = new Map<string, LexEntry>();
+  /** The ?demo app: every word has a meaning, and the pages count the same words. */
+  const full = options.demoLibrary === true;
+  const day =
+    options.day ??
+    (import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1" ? dayFromAddress() : "normal");
+  const firstDay = day === "first" || day === "firstdone";
+  /** What a word was before "I know it", for its Undo. */
+  const undos = new Map<number, { key: string; before: LexEntry }>();
+  const rememberUndo = (key: string, before: LexEntry) => {
+    const noteId = undos.size + 1;
+    undos.set(noteId, { key, before });
+    return { noteId };
+  };
+  const putBack = (id: number): boolean => {
+    const back = undos.get(id);
+    const e = back && lexicon.get(back.key);
+    if (!e) return false;
+    delete e.planLabel;
+    Object.assign(e, back.before);
+    return true;
+  };
   // Demo: two words Claude suggested over MCP (Words → Suggested by Claude).
   const suggestions = new Map<string, SuggestedWord>(
     [
@@ -467,7 +544,19 @@ export function createMockServices(
         sentence: "De reis naar Utrecht duurt een uur.",
       },
       { key: "wind", word: "de wind", gloss: "wind", note: "from the weather story" },
-    ].map((s, i) => [s.key, { ...s, lang: "nl", by: "claude-code", id: String(i) }]),
+    ]
+      // The ?demo app has "reis" as a card already, so it suggests a word that is new.
+      .map((s) =>
+        full && s.key === "reis"
+          ? {
+              key: "gracht",
+              word: "de gracht",
+              gloss: "canal",
+              sentence: "Een mooie stad met veel grachten.",
+            }
+          : s,
+      )
+      .map((s, i) => [s.key, { ...s, lang: "nl", by: "claude-code", id: String(i) }]),
   );
   const bySurface = new Map<string, string>();
   for (const [surface, key, pos, gloss, state, pKnown, planLabel, article] of SPECS) {
@@ -499,8 +588,28 @@ export function createMockServices(
     };
     if (planLabel) entry.planLabel = planLabel;
     if (article) entry.article = article;
-    lexicon.set(key, entry);
-    bySurface.set(surface, key);
+    const name = full ? DEMO_NAMES[key] : undefined;
+    if (name) [entry.key, entry.gloss] = name;
+    lexicon.set(entry.key, entry);
+    bySurface.set(surface, entry.key);
+  }
+  for (let i = 1; i <= (options.moreWords ?? 0); i++) {
+    const key = `woord${String(i).padStart(5, "0")}`;
+    // One in seven has a meaning of several lines on a phone.
+    const gloss = `word ${i}${i % 7 ? "" : ", with a meaning that is a good deal longer than one line of a phone"}`;
+    lexicon.set(key, {
+      key,
+      pos: "NOUN",
+      gloss,
+      state: "learning",
+      pKnown: 0.4,
+      decks: [DECK],
+      inAnki: true,
+      lookups: 0,
+      anki: { status: "review", prioritized: false, markedKnown: false },
+      ankiState: { state: "learning", pKnown: 0.4 },
+      overridden: false,
+    });
   }
 
   /** Find or lazily create the entry for a surface (function words are known). */
@@ -508,11 +617,21 @@ export function createMockServices(
     const s = surface.toLowerCase();
     const existing = bySurface.get(s);
     if (existing) return { key: existing, pos: lexicon.get(existing)?.pos ?? "X" };
-    const unknownWord = imported && s.length > 5;
-    lexicon.set(s, {
-      key: s,
-      pos: "X",
-      gloss: "",
+    const name = full ? DEMO_NAMES[s] : undefined;
+    const key = name?.[0] ?? (full ? (DEMO_FORMS[s] ?? s) : s);
+    const had = lexicon.get(key);
+    if (had) {
+      bySurface.set(s, key);
+      return { key, pos: had.pos };
+    }
+    const meant = !full ? undefined : name ? { gloss: name[1], pos: "PROPN" } : demoMeaning(key);
+    const pos = meant?.pos ?? "X";
+    const unknownWord = (full && firstDay) || (imported && s.length > 5);
+    lexicon.set(key, {
+      key,
+      pos,
+      gloss: meant?.gloss ?? "",
+      ...(meant && "article" in meant && meant.article ? { article: meant.article } : {}),
       state: unknownWord ? "unknown" : "known",
       pKnown: unknownWord ? 0 : 0.96,
       ...(unknownWord ? { planLabel: "new" as const } : {}),
@@ -530,9 +649,71 @@ export function createMockServices(
       ankiState: { state: unknownWord ? "unknown" : "known", pKnown: unknownWord ? 0 : 0.96 },
       overridden: false,
     });
-    bySurface.set(s, s);
-    return { key: s, pos: "X" };
+    if (name) Object.assign(lexicon.get(key)!, { state: "ignored", pKnown: 1 });
+    bySurface.set(s, key);
+    return { key, pos };
   };
+
+  /** The words of the news and stories too, and then the rest of the person's words. */
+  function fillDemoWords() {
+    const later = [
+      ...MOCK_DAYS.flatMap((d) => [...d.news, ...d.stories]),
+      { content: IMPORT_SAMPLE },
+    ];
+    for (const { content } of later) tokenize(content, (s) => ensure(s, true), []);
+    const card = (key: string, pos: string, state: "known" | "learning"): LexEntry => {
+      const pKnown = state === "known" ? 0.95 : 0.5;
+      const due = state === "known" ? 41 : 6;
+      return {
+        key,
+        pos,
+        gloss: "",
+        state,
+        pKnown,
+        decks: [DECK],
+        inAnki: true,
+        lookups: 0,
+        anki: {
+          status: "review",
+          detail: `In review · due in ${due} days`,
+          prioritized: false,
+          markedKnown: false,
+        },
+        ankiState: { state, pKnown },
+        overridden: false,
+      };
+    };
+    if (firstDay) {
+      for (const e of lexicon.values()) {
+        if (e.state === "ignored") continue;
+        Object.assign(e, { state: "unknown", pKnown: 0, decks: [], inAnki: false });
+        e.anki = { status: "absent", prioritized: false, markedKnown: false };
+        e.ankiState = { state: "unknown", pKnown: 0 };
+      }
+      return;
+    }
+    // `?many=` is a long list of its own, for the browser tests of the list.
+    if (options.moreWords) return;
+    // The words of the four cards are being learned.
+    for (const key of ["fiets", "gezellig", "lopen", "afspraak"]) {
+      const meant = demoMeaning(key)!;
+      lexicon.set(key, {
+        ...card(key, meant.pos, "learning"),
+        gloss: meant.gloss,
+        ...(meant.article ? { article: meant.article } : {}),
+      });
+      if (!bySurface.has(key)) bySurface.set(key, key);
+    }
+    for (const { key, state } of demoFill(lexicon)) {
+      const meant = demoMeaning(key)!;
+      lexicon.set(key, {
+        ...card(key, meant.pos, state),
+        gloss: meant.gloss,
+        ...(meant.article ? { article: meant.article } : {}),
+      });
+      if (!bySurface.has(key)) bySurface.set(key, key);
+    }
+  }
 
   const texts = new Map<string, StoredText>();
   const lastSegments = new Map<string, number>();
@@ -603,7 +784,9 @@ export function createMockServices(
     grammarMarks: true,
     reviewWeek: [1, 1, 1, 1, 1, 1, 1],
     newWordsPerDay: 10,
-    reviewsPerDay: 200,
+    minutesPerDay: 20,
+    lessonSize: 10,
+    daysInARow: true,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: true,
@@ -694,13 +877,51 @@ export function createMockServices(
   const summaryOf = (): LearnerSummary => {
     const count = (s: WordState) => [...lexicon.values()].filter((e) => e.state === s).length;
     return {
-      known: STATE_COUNT_BASE.known + count("known"),
-      learning: STATE_COUNT_BASE.learning + count("learning"),
+      // The ?demo app has each of its words; the others add the words they do not hold.
+      known: (full ? 0 : STATE_COUNT_BASE.known) + count("known"),
+      learning: (full ? 0 : STATE_COUNT_BASE.learning) + count("learning"),
       unknown: STATE_COUNT_BASE.unknown + count("unknown"),
       vocabEstimate: 2650,
       lastSync,
       sources: lastSync ? [DECK, "Dutch::Sentences"] : [],
     };
+  };
+
+  /** The starter words by key, each at its best rank. */
+  const starterRanks = async () => {
+    const ranks = new Map<string, StarterWord>();
+    for (const w of await loadStarterWords()) {
+      const key = starterKey(w);
+      if ((ranks.get(key)?.rank ?? Infinity) > w.rank) ranks.set(key, w);
+    }
+    return ranks;
+  };
+  /** Starter words looked at that the demo does not have: they come in with an answer. */
+  const looked = new Map<string, LexEntry>();
+  const starterWord = async (key: string): Promise<LexEntry | undefined> => {
+    const w = (await starterRanks()).get(key);
+    if (!w) return undefined;
+    const entry: LexEntry = {
+      key,
+      pos: w.pos,
+      gloss: w.gloss,
+      state: "unknown",
+      pKnown: 0,
+      decks: [],
+      inAnki: false,
+      lookups: 0,
+      anki: { status: "absent", prioritized: false, markedKnown: false },
+      ankiState: { state: "unknown", pKnown: 0 },
+      overridden: false,
+      ...(w.article ? { article: w.article } : {}),
+    };
+    looked.set(key, entry);
+    return entry;
+  };
+  const held = (key: string): LexEntry | undefined => {
+    const e = lexicon.get(key) ?? looked.get(key);
+    if (e) lexicon.set(key, e);
+    return e;
   };
 
   const infoOf = (e: LexEntry): WordInfo => ({
@@ -764,6 +985,7 @@ export function createMockServices(
         markedKnown: e.anki.markedKnown,
         overridden: e.overridden,
         ...(options.native ? { native: true } : {}),
+        ...(e.anki.knownByYou ? { knownByYou: true } : {}),
         // Demo: a short history for words being studied.
         ...(options.native && (e.anki.status === "learning" || e.anki.status === "review")
           ? {
@@ -819,30 +1041,199 @@ export function createMockServices(
       if (h.outline) texts.set(h.id, { ...texts.get(h.id)!, outline: h.outline });
     }
   }
+  if (full) fillDemoWords();
   /** What was done in this demo session, for the Home week strip. */
   const sessionActivity: ActivityEntry[] = [];
   const ai = createMockAI(wait, { saveText: (title, content) => addText(title, content, "ai") });
   const profile = createMockProfile(wait, options.native ? "native" : "connected");
-  const { todayWords, ...native } = createMockNative(wait, {
-    current: profile.current,
-    save: (p) => profile.services.saveLanguageProfile(p),
-  });
+  const { todayWords, ...native } = createMockNative(
+    wait,
+    {
+      current: profile.current,
+      save: (p) => profile.services.saveLanguageProfile(p),
+    },
+    undefined,
+    full ? demoDueCards() : undefined,
+  );
+  /** The cards due on the ?demo day: the four, and words that are being learned. */
+  function demoDueCards() {
+    const due = DUE_BY_DAY[day] ?? 22;
+    const learning = [...lexicon.values()].filter(
+      (e) => e.state === "learning" && DEMO_STARTER.has(e.key),
+    );
+    return { due, words: learning.map((e) => DEMO_STARTER.get(e.key)!) };
+  }
   const grammar = createMockGrammar(
     wait,
     () => [...texts.values()],
     (lemma) => lexicon.get(lemma)?.article,
   );
 
+  const isNewWord = (surface: string) =>
+    full
+      ? lexicon.get(bySurface.get(surface) ?? surface)?.state !== "learning" &&
+        lexicon.get(bySurface.get(surface) ?? surface)?.state !== "known"
+      : !bySurface.has(surface);
+
+  /** Today's shelf: the demo's story and news of today. */
+  const demoShelf = (): ShelfEntry[] => {
+    const date = mockDate(0);
+    const { stories, news } = MOCK_DAYS[0]!;
+    const story = stories[0]!;
+    const entry = (
+      kind: ShelfEntry["kind"],
+      slug: string,
+      title: string,
+      rest: Pick<ShelfEntry, "words" | "known" | "sources">,
+    ): ShelfEntry => ({
+      kind,
+      date,
+      slug,
+      title,
+      level: "A2",
+      minutes: 1,
+      ...coverArtworkFor(
+        {
+          id: newsTextId("nl", date, slug),
+          title,
+          sourceKind: "paste",
+          sourceRef: newsRef(date, slug),
+        },
+        [...stories, ...news].find((n) => n.title === title)!.content,
+      ),
+      opened: [...texts.values()].some((t) => t.sourceRef === newsRef(date, slug)),
+      ...rest,
+    });
+    return [
+      entry("story", storySlug(date, story.level), story.title, {
+        words: 90,
+        known: 0.96,
+        sources: [],
+      }),
+      ...news.map((n) =>
+        entry("news", n.slug, n.title, {
+          words: n.content.match(/\p{L}+/gu)!.length,
+          known: 0.93,
+          sources: n.sources.map((s) => s.name),
+        }),
+      ),
+    ];
+  };
+
+  /** A calm, plausible week (nothing yesterday), plus what was done in this session. */
+  const demoActivity = (now: number, days: number): ActivityEntry[] => {
+    const day = 86_400_000;
+    const plan = [
+      [2, 12, 3, 18],
+      [1, 0, 0, 0],
+      [0, 0, 0, 9],
+      [3, 20, 5, 24],
+      [1, 8, 2, 15],
+      [0, 0, 0, 0],
+    ];
+    const entries: ActivityEntry[] = [];
+    plan.forEach(([pages, exercises, added, reviews], k) => {
+      const at = now - (plan.length - k) * day;
+      for (let i = 0; i < pages!; i++) entries.push({ kind: "page", at });
+      for (let i = 0; i < exercises!; i++) entries.push({ kind: "exercise", at });
+      for (let i = 0; i < added!; i++) entries.push({ kind: "added", at });
+      // Native reviews only where Vuurtoren holds the cards.
+      if (options.native) for (let i = 0; i < reviews!; i++) entries.push({ kind: "review", at });
+    });
+    // Earlier weeks (Progress): a few pages on most days.
+    for (let k = plan.length + 1; k < days; k++) {
+      const pages = (k * 7) % 5 === 0 ? 0 : (k % 3) + (k < 40 ? 1 : 0);
+      for (let i = 0; i < pages; i++) entries.push({ kind: "page", at: now - k * day });
+    }
+    return [...entries, ...sessionActivity];
+  };
+  /** The first cards of the known words: a steady climb to today's count. */
+  const demoFirstCards = (now: number, weeks: number): (number | null)[] => {
+    const known = summaryOf().known;
+    const day = 86_400_000;
+    return Array.from({ length: known }, (_, i) =>
+      i < known * 0.7 ? null : now - Math.round(((known - i) / (known * 0.3)) * weeks * 7) * day,
+    );
+  };
+
+  if (options.demoLibrary && !firstDay) {
+    // Progress's shelf: one demo text read to its end and one opened, which is the mock's text in
+    // Continue reading. That one has three pages, and the first is read.
+    const fiets = [...texts.values()].find((t) => t.title === "De verloren fiets")!;
+    for (const [id, share] of [
+      ["t-strand", 1],
+      [fiets.id, 1 / 3],
+    ] as const) {
+      const end = Math.round(texts.get(id)!.content.length * share);
+      seen.set(id, [{ textId: id, start: 0, end, at: Date.now() - 86_400_000 }]);
+      ranged.add(id);
+      lastSegments.set(id, 1);
+    }
+  }
   const services: AppServices = {
     ...profile.services,
     ...native,
     ...practice,
+    ...createMockToday(wait, {
+      profile: profile.current,
+      // From a practice store of its own: what was answered today leaves the next lesson whole.
+      lesson: () => createMockPractice(wait).startPractice({}),
+      answer: practice.answerExercise,
+      shelf: demoShelf,
+      daysInARow: () => settings.daysInARow,
+      day,
+    }),
+    // The texts read to their end here, as the live services tell them.
+    async finishedTexts() {
+      await wait();
+      return [...texts.values()]
+        .flatMap((t) => {
+          const at = readFields(t).finishedAt;
+          return at === undefined
+            ? []
+            : [{ textId: t.id, level: null, words: listItem(t).wordCount, at }];
+        })
+        .sort((a, b) => a.at - b.at);
+    },
+    ...createMockRoute(wait, {
+      wordsGoal: () => services.wordsGoal(),
+      first: day === "first" || day === "firstdone",
+      shown:
+        import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+          ? (new URLSearchParams(globalThis.location?.search).get("route") as MockRouteState | null)
+          : null,
+    }),
     ...createMockCourses({ latencyMs: latency }),
     ...ai,
     ...createMockExam(wait, options.synced ? demoAttempts() : []),
     ...createMockSync(wait),
     ...grammar,
     ...library,
+    async grammarScores() {
+      const scores = await grammar.grammarScores();
+      if (!options.demoLibrary) return scores;
+      if (firstDay) return {};
+      // As the demo's route says: 9 of A2's topics mastered, 6 in progress and 2 not practiced.
+      const good = scores["separable-verbs"]!;
+      const half = scores["inversion"]!;
+      // Practice's three topics are among the six, with Practice's numbers.
+      const practice = new Map(
+        DEMO_TOPICS.map(([id, right, of]) => [id as string, grammar.scored(right, of, 1)]),
+      );
+      const all = practicableTopics("A2");
+      const topics = [
+        ...all.filter((t) => !practice.has(t)).slice(0, 9),
+        ...practice.keys(),
+        ...all.filter((t) => !practice.has(t)).slice(9),
+      ];
+      const kept = Object.entries(scores).filter(([t]) => !topics.includes(t));
+      return Object.fromEntries([
+        ...kept,
+        ...topics
+          .slice(0, 15)
+          .map((t, i) => [t, practice.get(t) ?? (i < 9 ? good : half)] as const),
+      ]);
+    },
     async listTexts() {
       await wait();
       return [...texts.values()].sort((a, b) => b.createdAt - a.createdAt).map(listItem);
@@ -854,6 +1245,8 @@ export function createMockServices(
       const model: LearnerModel = new Map(
         [...lexicon.values()].map((e) => [e.key, { state: e.state, pKnown: e.pKnown }]),
       );
+      // The demo's learner is at A2, as Today says, unless a level was said on this device.
+      if (options.demoLibrary && !firstDay) setProfileStart(startLevelHere() ? null : "A2");
       const list = await loadStories();
       for (const s of list) {
         for (const t of s.tokens) {
@@ -871,6 +1264,13 @@ export function createMockServices(
       if (had) return had.id;
       const story = (await loadStories()).find((s) => s.slug === slug);
       if (!story) throw new Error(`There is no story "${slug}".`);
+      // The story's own lemmas say which word each form is.
+      if (full)
+        for (const t of story.tokens) {
+          const s = story.content.slice(t.start, t.end).toLowerCase();
+          const lemma = t.lemma.toLowerCase();
+          if (!bySurface.has(s) && lexicon.has(lemma)) bySurface.set(s, lemma);
+        }
       const id = addText(story.title, story.content, "paste", storyRef(slug));
       const t = texts.get(id);
       if (t) t.level = story.level;
@@ -887,7 +1287,7 @@ export function createMockServices(
         sources: string[],
       ): DailyCard => {
         const words = n.content.match(/\p{L}+/gu) ?? [];
-        const fresh = new Set(words.map((w) => w.toLowerCase()).filter((w) => !bySurface.has(w)));
+        const fresh = new Set(words.map((w) => w.toLowerCase()).filter(isNewWord));
         return {
           date,
           slug: n.slug,
@@ -998,13 +1398,15 @@ export function createMockServices(
         onProgress?.(input.kind === "pdf" ? "Extracting text from PDF" : "Reading text from photo");
         await delay(latency * 3);
         content = IMPORT_SAMPLE;
-        if (opts.review) {
+        title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
+        if (input.checked) content = input.checked.text;
+        else if (opts.review) {
           // The demo has no OCR: show the review with a few typical misreadings.
           const checked = await opts.review(demoOcrReview());
           if (checked === null) throw new ImportCancelledError();
           content = checked.text;
+          opts.onChecked?.({ ...checked, title });
         }
-        title = input.title?.trim() || (input.kind === "scan" ? "Scanned pages" : input.file.name);
         kind = input.kind === "scan" ? "image" : input.kind;
       }
       if (!content) throw new Error("There is no text to import.");
@@ -1104,6 +1506,7 @@ export function createMockServices(
             glosses: entry.glosses,
             sentence: entry.sentence,
             sentenceHighlight: entry.sentenceHighlight,
+            ...particlePlace(tokens, tokenIndex, entry.sentenceHighlight),
             tokenIndex: entry.tokenIndex,
             source,
             entry,
@@ -1142,8 +1545,9 @@ export function createMockServices(
     async addToAnki(entry, opts) {
       await wait();
       sessionActivity.push({ kind: "added", at: Date.now() });
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       const noteId = nextNoteId++;
+      if (e) undos.set(noteId, { key: entry.key, before: { ...e, decks: [...e.decks] } });
       const deck = profile.deckFor("reading", opts?.deck);
       if (e) {
         e.inAnki = true;
@@ -1161,10 +1565,16 @@ export function createMockServices(
       return { noteId, deck };
     },
 
+    async removeWord(noteId) {
+      await wait();
+      return putBack(noteId);
+    },
+
     async learnNext(entry) {
       await wait();
       const e = lexicon.get(entry.key);
       if (!e) throw new Error("Unknown word");
+      const { noteId: cardId } = rememberUndo(entry.key, { ...e, decks: [...e.decks] });
       e.anki = {
         ...e.anki,
         status: "new",
@@ -1174,23 +1584,35 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.ankiState = { state: "learning", pKnown: 0.2 };
-      return { deck: e.anki.deck ?? "" };
+      return {
+        deck: e.anki.deck ?? "",
+        ...(options.native
+          ? { undo: { cards: [{ cardId, position: 0, suspended: false }], after: [] } }
+          : {}),
+      };
+    },
+
+    async undoLearnNext(undo) {
+      await wait();
+      return undo.cards.every((c) => putBack(c.cardId));
     },
 
     async markKnown(entry, opts) {
       await wait();
       const deck = profile.deckFor("reading", opts?.deck);
-      const e = lexicon.get(entry.key);
+      const e = held(entry.key);
       if (!e) throw new Error("Unknown word");
       const added = e.anki.status === "absent";
+      const before = { ...e, decks: [...e.decks] };
       e.state = "known";
       e.pKnown = 0.95;
-      e.overridden = true;
+      // Your own cards get a schedule and no state by hand, as in the live service.
+      e.overridden = !options.native;
       e.ankiState = { state: "known", pKnown: 0.95 };
       e.anki = {
         ...e.anki,
         status: "review",
-        markedKnown: true,
+        ...(options.native ? { knownByYou: true } : { markedKnown: true }),
         detail: "In review · due in 28 days",
       };
       if (added) {
@@ -1198,7 +1620,37 @@ export function createMockServices(
         e.decks = [...new Set([...e.decks, deck])];
       }
       delete e.planLabel;
-      return added ? { addedToDeck: deck } : {};
+      return {
+        ...(added ? { addedToDeck: deck } : {}),
+        // Vuurtoren's own cards can take "I know it" back.
+        ...(options.native ? { undo: rememberUndo(entry.key, before) } : {}),
+      };
+    },
+
+    async undoKnown(undo) {
+      await wait();
+      return "noteId" in undo && putBack(undo.noteId);
+    },
+
+    // The demo has no answers: a known word counts as Understand.
+    async wordRungs() {
+      await wait();
+      const ranks = await starterRanks();
+      return [...lexicon.values()]
+        .filter((e) => e.state === "known")
+        .map((e) => ({
+          key: e.key,
+          rank: ranks.get(e.key)?.rank ?? null,
+          credit: 1 as const,
+          use: false,
+          // Progress builds its words to practice from here.
+          pKnown: e.pKnown,
+        }));
+    },
+
+    async creditRung(key) {
+      await wait();
+      return lexicon.get(key)?.state === "known" ? 1 : 0;
     },
 
     async resetWordState(key) {
@@ -1208,7 +1660,7 @@ export function createMockServices(
       e.state = e.ankiState.state;
       e.pKnown = e.ankiState.pKnown;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async relearnWord(entry) {
@@ -1218,12 +1670,12 @@ export function createMockServices(
       e.state = "learning";
       e.pKnown = 0.2;
       e.overridden = false;
-      e.anki = { ...e.anki, markedKnown: false };
+      e.anki = { ...e.anki, markedKnown: false, knownByYou: false };
     },
 
     async setWordState(key, state) {
       await wait();
-      const e = lexicon.get(key);
+      const e = held(key);
       if (!e) return;
       e.state = state;
       e.overridden = true;
@@ -1376,54 +1828,77 @@ export function createMockServices(
 
     async learnerSummary() {
       await wait();
+      // On the demo's first day no card is known yet.
+      if (options.demoLibrary && firstDay) return { ...summaryOf(), known: 0, learning: 0 };
       return summaryOf();
     },
 
     async activity(days = 7) {
       await wait();
-      // Demo: a calm, plausible week (nothing yesterday), plus what was done in this session.
       const now = Date.now();
-      const day = 86_400_000;
-      const plan = [
-        [2, 12, 3, 18],
-        [1, 0, 0, 0],
-        [0, 0, 0, 9],
-        [3, 20, 5, 24],
-        [1, 8, 2, 15],
-        [0, 0, 0, 0],
-      ];
-      const entries: ActivityEntry[] = [];
-      plan.forEach(([pages, exercises, added, reviews], k) => {
-        const at = now - (plan.length - k) * day;
-        for (let i = 0; i < pages!; i++) entries.push({ kind: "page", at });
-        for (let i = 0; i < exercises!; i++) entries.push({ kind: "exercise", at });
-        for (let i = 0; i < added!; i++) entries.push({ kind: "added", at });
-        // Native reviews only where Vuurtoren holds the cards.
-        if (options.native) for (let i = 0; i < reviews!; i++) entries.push({ kind: "review", at });
+      return groupActivity(demoActivity(now, days), now, days);
+    },
+
+    async activityWeeks(weeks = CHART_WEEKS) {
+      await wait();
+      const now = Date.now();
+      // The mock's weeks. This week so far goes by the days that counted on Today: every day
+      // since Monday, without the free day five days ago, and what this session added.
+      const since = mondayFirst(new Date(studyDayStart(now)).getDay());
+      const days = firstDay ? 0 : since - (since >= 5 ? 1 : 0);
+      const session = weeksFromMonday(groupStudyDays(sessionActivity, now, weeks * 7), now, weeks);
+      return session.map((w, i) => {
+        const past = i < session.length - 1;
+        const of = (kind: "reviews" | "exercises" | "pages") => {
+          const { each, today } =
+            DEMO_WEEKS[kind === "exercises" && !options.native ? "ankiExercises" : kind];
+          if (firstDay) return w[kind];
+          return w[kind] + (past ? each.at(i - session.length + 1)! : days * today);
+        };
+        return { ...w, reviews: of("reviews"), exercises: of("exercises"), pages: of("pages") };
       });
-      // Earlier weeks (Progress): a few pages on most days.
-      for (let k = plan.length + 1; k < days; k++) {
-        const pages = (k * 7) % 5 === 0 ? 0 : (k % 3) + (k < 40 ? 1 : 0);
-        for (let i = 0; i < pages; i++) entries.push({ kind: "page", at: now - k * day });
-      }
-      return groupActivity([...entries, ...sessionActivity], now, days);
     },
 
     async knownOverTime(weeks = 12) {
       await wait();
-      // Demo: a steady climb to today's count.
-      const known = summaryOf().known;
-      const day = 86_400_000;
       const now = Date.now();
-      const firsts = Array.from({ length: known }, (_, i) =>
-        i < known * 0.7 ? null : now - Math.round(((known - i) / (known * 0.3)) * weeks * 7) * day,
-      );
-      return knownByWeek(firsts, now, weeks);
+      return knownByWeek(demoFirstCards(now, weeks), now, weeks);
+    },
+
+    async addedOverTime(weeks = CHART_WEEKS) {
+      await wait();
+      const now = Date.now();
+      const points = addedAndKnown(demoFirstCards(now, weeks), now, weeks);
+      return points.map((p, i) => ({ ...p, known: DEMO_KNOWN.at(i - points.length) ?? 0 }));
+    },
+
+    async wordSkills() {
+      if (!wordsHere(await profile.current())) return null;
+      // The mock's numbers, as the plate has them: the small demo lexicon can't count them.
+      const first = day === "first" || day === "firstdone";
+      const use = (await services.aiStatus()).configured ? 0 : null;
+      if (first)
+        return {
+          understand: 0,
+          build: 0,
+          write: 0,
+          use,
+          total: 0,
+          week: { understand: 0, build: 0, write: 0 },
+        };
+      return {
+        understand: 2104,
+        build: 904,
+        write: 236,
+        use,
+        total: 2435,
+        week: { understand: 14, build: 9, write: 3 },
+      };
     },
 
     async inspectWord(key: string): Promise<InspectorEntry> {
       await wait();
-      const e = lexicon.get(key);
+      const e = lexicon.get(key) ?? (await starterWord(key));
       if (!e) throw new Error("Unknown word");
       for (const t of texts.values()) {
         const tokens = t.tokens ?? [];
@@ -1503,7 +1978,8 @@ export function createMockServices(
       const now = Date.now();
       const out: Record<string, number> = {};
       [...lexicon.values()].forEach((e, i) => {
-        if (e.state === "learning") out[e.key] = now + (i % 5) * 86_400_000;
+        // In the ?demo app the words due today are the cards', not these.
+        if (e.state === "learning") out[e.key] = now + ((i % 5) + (full ? 1 : 0)) * 86_400_000;
         else if (e.state === "known") out[e.key] = now + (20 + (i % 30)) * 86_400_000;
       });
       return out;

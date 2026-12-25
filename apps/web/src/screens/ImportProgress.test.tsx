@@ -31,6 +31,7 @@ function slowImport() {
 afterEach(() => {
   for (const j of textImports.list()) textImports.remove(j.id);
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 async function addPasted(user: ReturnType<typeof userEvent.setup>) {
@@ -45,18 +46,40 @@ describe("a text being added", () => {
     await addPasted(user);
     const status = await screen.findByRole("status", { name: "Preparing your text" });
     expect(within(status).getByText("Analyzing the text…")).toBeVisible();
-    expect(within(status).getByText(/You can leave this page/)).toBeVisible();
+    expect(within(status).getByText(/You can go back to Library/)).toHaveTextContent(
+      "You can go back to Library. The text appears there when it is ready.",
+    );
   });
 
-  it("shows on Read, in Your texts, until it is ready", async () => {
+  it("shows in Library, in Your texts, until it is ready", async () => {
     const slow = slowImport();
     const user = setup("/import", { importText: slow.importText });
     await addPasted(user);
     await screen.findByRole("status", { name: "Preparing your text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("De buurvrouw koopt kaas.")).toBeVisible();
     expect(within(adding).getByText("Analyzing the text…")).toBeVisible();
+  });
+
+  it("says where the text is when it is ready after Add text was left", async () => {
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    await screen.findByRole("status", { name: "Preparing your text" });
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    slow.finish("t-utrecht");
+    expect(await screen.findByText("It is in Library.")).toBeVisible();
+  });
+
+  it("says where to look when it fails after Add text was left", async () => {
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    await screen.findByRole("status", { name: "Preparing your text" });
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    slow.fail(new Error("offline"));
+    expect(await screen.findByText("Open it in Library to see why.")).toBeVisible();
   });
 
   it("shows the error on Add text and in Your texts when it fails, until it is removed", async () => {
@@ -66,12 +89,29 @@ describe("a text being added", () => {
     await screen.findByRole("status", { name: "Preparing your text" });
     slow.fail(new Error("The server that prepares texts returned an incomplete text analysis."));
     expect(await screen.findByText(/incomplete text analysis/)).toBeVisible();
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("This text could not be added.")).toBeVisible();
     await user.click(within(adding).getByRole("link", { name: /De buurvrouw/ }));
     await user.click(await screen.findByRole("button", { name: /^Remove "De buurvrouw/ }));
     expect(screen.queryByText(/incomplete text analysis/)).toBeNull();
+  });
+
+  it("says in our words that the server could not finish it, with the way to tell us", async () => {
+    vi.stubEnv("VITE_FEEDBACK_KEY", "k");
+    const slow = slowImport();
+    const user = setup("/import", { importText: slow.importText });
+    await addPasted(user);
+    const status = await screen.findByRole("status", { name: "Preparing your text" });
+    expect(status).toHaveTextContent("Vuurtoren is finding the words you know.");
+    slow.fail(new Error("NLP /analyze/text: HTTP 500"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The server that prepares texts could not finish it.");
+    expect(alert).toHaveTextContent(
+      "Press Try again. If it fails again, open Settings → This app → Send feedback and add the technical details below.",
+    );
+    expect(within(alert).getByText("Technical details")).toBeInTheDocument();
+    expect(alert).toHaveTextContent("NLP /analyze/text: HTTP 500");
   });
 
   it("keeps a scanned PDF's check of the words when Add text is left, and imports it after", async () => {
@@ -80,7 +120,7 @@ describe("a text being added", () => {
     await user.upload(await screen.findByLabelText("Choose a PDF or drop it here"), file);
     await user.click(screen.getByRole("button", { name: "Add text" }));
     expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("Check this text")).toBeVisible();
     await user.click(within(adding).getByRole("link", { name: "Check this text: krant.pdf" }));
@@ -129,7 +169,7 @@ describe("a text being added", () => {
     const user = setup("/import", { importText: slow.importText, listTexts: async () => [] });
     await addPasted(user);
     await screen.findByRole("status", { name: "Preparing your text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     await screen.findByRole("list", { name: "Texts being added" });
     expect(screen.queryByText("No texts of your own yet")).toBeNull();
   });

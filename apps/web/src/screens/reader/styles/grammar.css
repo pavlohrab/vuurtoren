@@ -1,0 +1,273 @@
+/* Show grammar chip: the topic, "2/4" or "none", ‹ › and ×. One ruled row that floats over the
+   foot of the page (ReaderBottom), so no line moves when it comes, goes or changes. */
+.gfocus {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  animation: gfocus-in var(--dur) var(--ease-out);
+}
+@keyframes gfocus-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+/* Closed, it fades out (F21); FocusChip's caller takes it off after as long. */
+.gfocus[data-leaving] {
+  animation: gfocus-out var(--dur-fast) var(--ease-out) forwards;
+  pointer-events: none;
+}
+@keyframes gfocus-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gfocus {
+    animation: none;
+  }
+}
+/* A computer has room: the row is as wide as what it holds, over the middle. */
+@media (min-width: 700px) {
+  .gfocus {
+    width: max-content;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+}
+/* The chip goes with the bars, and in focus mode. */
+:root[data-book-bare] .gfocus,
+:root[data-reading-focus] .gfocus {
+  display: none;
+}
+.gfocus-topic {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  background: none;
+  font: 600 14px/1.2 var(--font-ui);
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.gfocus-count {
+  flex: 1 0 auto;
+  margin-left: 4px;
+  padding-right: 4px;
+  white-space: nowrap;
+}
+.gfocus-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.gfocus-topic:focus-visible,
+.gfocus-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .gfocus-topic:hover {
+    text-decoration-color: currentColor;
+  }
+  .gfocus-btn:hover {
+    background: var(--surface-2);
+  }
+}
+
+/* Margin mark popover: the topic, the level, the note and the rule on lines of their own. */
+.gmark-pop {
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--s-4);
+}
+.gmark-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: 14px;
+}
+.gmark-card p {
+  margin: 0;
+}
+.gmark-card-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+.gmark-card p.gmark-card-level {
+  margin-top: calc(-1 * var(--s-1));
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.gmark-card-note {
+  color: var(--ink);
+}
+.gmark-card-rule {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.gmark-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-1);
+}
+:root .gmark-card[data-look] .gmark-card-actions > * {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Show grammar picker (RD-39, RD-40). The search stays, and the list scrolls in what is left. */
+.rmenu.rmenu--grammar {
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 16px));
+  padding: 4px 0;
+  overflow: hidden;
+}
+.rmenu--grammar .rmenu-back {
+  flex: none;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gpick {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.gpick-search {
+  position: relative;
+  display: flex;
+  flex: none;
+  margin: 0 12px 6px;
+}
+.gpick-search svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  translate: 0 -50%;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.gpick-search .k-input {
+  flex: 1;
+  min-width: 0;
+}
+.gpick-list {
+  flex: 0 1 380px;
+  min-height: 0;
+  overflow: auto;
+}
+.gpick-group {
+  margin: 0;
+  padding: 10px 14px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.gpick-item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/1.35 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.gpick-item[data-freq] .gpick-item-title {
+  color: var(--ink-muted);
+}
+.gpick-item:focus-visible {
+  background: var(--surface-2);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .gpick-item:hover {
+    background: var(--surface-2);
+  }
+}
+.gpick-item[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+.gpick-item-meta {
+  flex: none;
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.gpick-item-meta b {
+  margin-right: 5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gpick-empty {
+  margin: var(--s-3) 14px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.gpick-off {
+  flex: none;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .gpick-off:hover {
+    color: var(--ink);
+  }
+}
+/* A phone on its side with the keyboard up: the picker takes the whole height and stands on the
+   keyboard, without its way back to ⋯ (Esc and Back still close it). */
+@media (max-height: 300px) {
+  [data-radix-popper-content-wrapper]:has(> .rmenu--grammar) {
+    top: 0 !important;
+    transform: translateX(calc(100vw - 100% - 8px)) !important;
+  }
+  .rmenu.rmenu--grammar {
+    max-height: 100dvh;
+  }
+  .rmenu--grammar .rmenu-back {
+    display: none;
+  }
+}

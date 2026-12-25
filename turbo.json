@@ -13,6 +13,22 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/content/**"],
       "outputs": ["coverage/**"]
     },
+    "@app/ui#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/content/**",
+        "$TURBO_ROOT$/scripts/icons/**",
+        "$TURBO_ROOT$/apps/web/index.html",
+        "$TURBO_ROOT$/apps/web/public/**",
+        "$TURBO_ROOT$/apps/web/src/audio/audio.css",
+        "$TURBO_ROOT$/deploy/devices/**",
+        "$TURBO_ROOT$/docs/images/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/icons/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/gen/android/app/src/main/res/**"
+      ],
+      "outputs": ["coverage/**"]
+    },
     "dev": { "cache": false, "persistent": true }
   }
 }

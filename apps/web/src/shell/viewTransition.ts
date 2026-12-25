@@ -8,12 +8,23 @@ import { useEffect } from "react";
 
 interface At {
   state: { __TSR_index?: number };
+  pathname?: string;
 }
+
+/**
+ * While a view transition runs, every press goes to the page's root. Today has the day's button
+ * where the thumb waits after a lesson, so it comes without a slide.
+ */
+const TODAY = "/";
 
 /** The transition's type from the history index: up is forward, down is back, same is none. */
 export function viewTransitionTypes(info: { fromLocation?: At; toLocation: At }): string[] | false {
   const from = info.fromLocation?.state.__TSR_index;
   const to = info.toLocation.state.__TSR_index;
+  if (info.toLocation.pathname === TODAY) return false;
+  // Only a word's card is a step of the history within Words, and it moves by itself.
+  if (info.toLocation.pathname === "/words" && info.fromLocation?.pathname === "/words")
+    return false;
   if (from === undefined || to === undefined || from === to) return false;
   return to > from ? ["forward"] : ["back"];
 }
@@ -31,10 +42,12 @@ let lastAction: string | undefined;
 /**
  * Remembers each history action. A replace that runs while the screen before it still loads
  * (a `<Navigate replace>` from Words' home) finds the router's last screen one index lower,
- * so the index alone would call it a push. Also keeps the trail of entries for `previousHref`.
+ * so the index alone would call it a push. Also keeps the trail of entries for `previousHref`,
+ * and the page before for `pageBefore`.
  */
 export function followHistory(history: Followed): () => void {
   trail = [];
+  here = before = undefined;
   if (history.location) note(history.location);
   return history.subscribe(({ action, location }) => {
     lastAction = action.type;
@@ -59,6 +72,13 @@ export function useFollowHistory(history: Followed): void {
 /** Each history entry's href by its index, as far as this page has seen them. */
 let trail: (string | undefined)[] = [];
 
+/** The path of the page on the screen, and of the one shown before it. */
+let here: string | undefined;
+let before: string | undefined;
+
+/** The path of the page shown before this one, whether a link, Back or a replace left it. */
+export const pageBefore = (): string | undefined => before;
+
 interface Entry {
   href: string;
   state: { __TSR_index?: number };
@@ -66,6 +86,8 @@ interface Entry {
 
 /** Notes an entry; a push drops the entries it cut off. */
 function note({ href, state }: Entry, push = false): void {
+  const path = href.split(/[?#]/)[0];
+  if (path !== here) [before, here] = [here, path];
   const i = state.__TSR_index;
   if (i === undefined) return;
   if (push) trail.length = i;
@@ -76,6 +98,17 @@ function note({ href, state }: Entry, push = false): void {
 export function previousHref(history: { location: Entry }): string | undefined {
   const i = history.location.state.__TSR_index;
   return i ? trail[i - 1] : undefined;
+}
+
+/** How many entries back the last page outside `path` is, or undefined when there is none. */
+export function stepsToLeave(history: { location: Entry }, path: string): number | undefined {
+  const i = history.location.state.__TSR_index ?? 0;
+  for (let n = 1; n <= i; n++) {
+    const href = trail[i - n];
+    if (href === undefined) return undefined;
+    if (href.split(/[?#]/)[0] !== path) return n;
+  }
+  return undefined;
 }
 
 type Types = (info: Parameters<typeof viewTransitionTypes>[0]) => string[] | false;
@@ -90,6 +123,12 @@ export function routerViewTransition(): false | { types: Types } {
  * For a Back control: the screen slides back. False where the browser has no types, since an
  * object there would bring back the old cross-fade.
  */
-export function backTransition(): false | { types: ["back"] } {
-  return typesSupported() ? { types: ["back"] } : false;
+export function backTransition(): false | { types: Types } {
+  if (!typesSupported()) return false;
+  return { types: (info) => (info.toLocation.pathname === TODAY ? false : ["back"]) };
+}
+
+/** For a replace that goes on to the next page, which would change at once by itself. */
+export function forwardTransition(): false | { types: ["forward"] } {
+  return typesSupported() ? { types: ["forward"] } : false;
 }

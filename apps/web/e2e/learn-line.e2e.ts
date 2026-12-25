@@ -12,24 +12,27 @@ test.use({
   isMobile: true,
 });
 
-/** Makes the first plain words on the screen words to learn; the second and later are repeats. */
+/**
+ * Makes the first words on the screen words to learn; the second and later are repeats. With the
+ * English on, words with English under them are among them: their line stands at the same height.
+ */
 const mark = (page: Page) =>
   page.evaluate(() => {
     const area = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
-    const words = [
-      ...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]:not([data-gloss])"),
-    ].filter((el) => {
-      const r = el.getBoundingClientRect();
-      const inside = r.left >= area.left - 1 && r.right <= area.right + 1;
-      return (
-        !el.closest(".k-head, .book-leaves") &&
-        el.getClientRects().length === 1 &&
-        inside &&
-        r.width > 40 &&
-        r.top > area.top + 60 &&
-        r.bottom < area.bottom - 60
-      );
-    });
+    const words = [...document.querySelectorAll<HTMLElement>(".k-reader .k-tok[data-i]")].filter(
+      (el) => {
+        const r = el.getBoundingClientRect();
+        const inside = r.left >= area.left - 1 && r.right <= area.right + 1;
+        return (
+          !el.closest(".k-head, .book-leaves") &&
+          el.getClientRects().length === 1 &&
+          inside &&
+          r.width > 40 &&
+          r.top > area.top + 60 &&
+          r.bottom < area.bottom - 60
+        );
+      },
+    );
     return words.slice(0, 4).map((el, k) => {
       el.dataset["label"] = "introduce";
       if (k > 0) el.dataset["repeat"] = "";
@@ -90,6 +93,8 @@ for (const pages of ["turn", "scroll"] as const)
       const words = await mark(page);
       expect(words.length).toBe(4);
       await page.waitForTimeout(700);
+      if (english)
+        await expect(page.locator(".k-reader .k-tok[data-repeat][data-gloss]")).not.toHaveCount(0);
       for (const [k, i] of words.entries()) {
         const parts = await page
           .locator(`.k-reader .k-tok[data-i="${i}"]`)

@@ -1,9 +1,10 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { nextStudyDayStart } from "@app/core";
+import { LESSON_SIZE, nextStudyDayStart } from "@app/core";
 import { dutchVoiceAvailable, useDutchVoice } from "../practice/speech.js";
 import { useServices } from "../services/context.js";
+import { lessonSizeOf } from "../services/todayInput.js";
 import type { CountedOverview, LessonAsk } from "../services/types.js";
-import { useStartOptions } from "./practiceOptions.js";
+import { readStartOptions } from "./practiceOptions.js";
 
 const COUNTS = ["practice", "overview"];
 /** The lesson is counted after this at the latest, also while the screen still loads. */
@@ -34,7 +35,7 @@ function uncounted(o: CountedOverview | undefined): CountedOverview | undefined 
   if (!o) return undefined;
   const waitingBySkill = o.waitingBySkill ?? o.dueBySkill;
   const rest = { ...o, ...(waitingBySkill ? { waitingBySkill } : {}), counting: true };
-  for (const k of ["due", "dueBySkill", "more", "dueSkillOff", "tomorrow"] as const) delete rest[k];
+  for (const k of ["due", "dueBySkill", "more", "tomorrow"] as const) delete rest[k];
   return rest;
 }
 
@@ -49,39 +50,43 @@ export function usePracticeOverview({
   live = false,
   ...query
 }: {
-  options?: Required<LessonAsk>;
+  options?: Required<Pick<LessonAsk, "size" | "skills">>;
   /** Count again on every visit and when the study day ends. */
   live?: boolean;
   enabled?: boolean;
 } = {}) {
   const services = useServices();
   const client = useQueryClient();
-  const last = useStartOptions();
-  const { size, skills: chosen } = options ?? last;
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => services.getSettings(),
+    enabled: !options,
+  });
+  const chosen = options?.skills ?? readStartOptions().skills;
+  const size = options?.size ?? (settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE);
   // While the voice check runs only the lesson waits for it. A no asks again without listening.
   const voice = useDutchVoice();
   const skills = voice === false ? chosen.filter((s) => s !== "listening") : chosen;
-  const queryKey = [...COUNTS, size, [...skills].sort().join()];
+  // As Start asks it: Listening is out because of the device, and the learner chose nothing.
+  const ask = { size, skills, ...(voice === false ? { noVoice: true } : {}) };
+  const queryKey = [...COUNTS, size, [...skills].sort().join(), voice === false];
   return useQuery<CountedOverview>({
     queryKey,
     queryFn: ({ signal }): Promise<CountedOverview> =>
-      services.practiceOverview(
-        { size, skills },
-        {
-          signal,
-          when: async () => {
-            const ok = await client.ensureQueryData({
-              queryKey: ["dutch-voice"],
-              queryFn: () => dutchVoiceAvailable(),
-            });
-            await screenDrawn(client);
-            if (!ok && skills.includes("listening")) throw new Error("Counted without listening");
-          },
-          onPart: (part) => {
-            if (!signal.aborted) client.setQueryData<CountedOverview>(queryKey, part);
-          },
+      services.practiceOverview(ask, {
+        signal,
+        when: async () => {
+          const ok = await client.ensureQueryData({
+            queryKey: ["dutch-voice"],
+            queryFn: () => dutchVoiceAvailable(),
+          });
+          await screenDrawn(client);
+          if (!ok && skills.includes("listening")) throw new Error("Counted without listening");
         },
-      ),
+        onPart: (part) => {
+          if (!signal.aborted) client.setQueryData<CountedOverview>(queryKey, part);
+        },
+      }),
     placeholderData: uncounted,
     staleTime: live ? 0 : 60_000,
     refetchInterval: ({ state }) => {
@@ -91,5 +96,7 @@ export function usePracticeOverview({
       return Math.max(1000, next - now + 100);
     },
     ...query,
+    // Counted with the size of the settings, so not before they are read.
+    enabled: (query.enabled ?? true) && (!!options || !settings.isPending),
   });
 }

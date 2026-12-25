@@ -44,13 +44,16 @@ describe("the top bar when sync stopped", { timeout: 20_000 }, () => {
     );
     const pop = await screen.findByRole("dialog", { name: "Limited features" });
     expect(within(pop).getByRole("button", { name: "Try again" })).toBeVisible();
+    // No dots between facts.
+    expect(within(pop).getByText(/^since \d\d:\d\d$/)).toBeVisible();
     expect(within(pop).queryByRole("button", { name: "Open Your devices" })).toBeNull();
   });
 });
 
 describe("a phone when sync stopped", { timeout: 20_000 }, () => {
   it("shows a line above the page, with the way to Your devices", async () => {
-    const { history, user } = setup();
+    // Today, Library and Words have their own line, so the shell's is looked for on Practice.
+    const { history, user } = setup("/practice");
     await screen.findByRole("navigation", { name: "Main" });
     act(() => reportDegraded("sync", STOPPED, new Error("refused"), Date.now(), { stopped: true }));
     const line = document.querySelector(".sync-stopped-line");
@@ -103,12 +106,12 @@ describe("the popover's detail", { timeout: 20_000 }, () => {
     },
   );
 
-  it("keeps the server's address out of another source's detail", async () => {
+  it("prints no raw error for another source", async () => {
     const pop = await detail(
       "nlp",
       new Error("NLP service unreachable at http://192.168.1.5:8000/nlp (TypeError)"),
     );
-    expect(pop).toHaveTextContent("NLP service unreachable at <server> (TypeError)");
-    expect(pop).not.toHaveTextContent("192.168");
+    expect(pop).toHaveTextContent(/since \d/);
+    expect(pop).not.toHaveTextContent(/unreachable|TypeError|192\.168|<server>/);
   });
 });

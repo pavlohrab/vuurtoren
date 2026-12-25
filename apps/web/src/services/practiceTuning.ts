@@ -13,7 +13,7 @@ import {
   trainingReviewCount,
   tuningDue,
 } from "@app/core";
-import type { VuurtorenRepository } from "@app/db";
+import type { AppEvent, PracticeLogEntry, VuurtorenRepository } from "@app/db";
 import { MIN_TRAINING_REVIEWS } from "../native/optimize.js";
 import type { RunOptimizer } from "../native/optimizer.js";
 
@@ -55,26 +55,32 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
 
   /**
    * Tune every skill that is due (tuningDue: 400 answers the first time, then 30 days or 500
-   * new answers), one after the other. Returns the skills tuned.
+   * new answers), one after the other. They are saved together at the end, so a lesson never has
+   * new values for one skill and old ones for another. Returns the skills tuned.
    */
   async function autoTune(lang: string): Promise<Skill[]> {
     if (!deps.optimizer) return [];
     // Grammar topic answers have no schedule: they neither train nor count toward tuning.
-    const log = (await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER)).filter((a) => !a.fromTopic);
-    const count = new Map<Skill, number>();
-    for (const a of log) count.set(a.skill, (count.get(a.skill) ?? 0) + 1);
+    const count = await repo.skillAnswers(lang);
+    let log: PracticeLogEntry[] | null = null;
     const offset = -new Date().getTimezoneOffset();
     const tuned: Skill[] = [];
+    const events: AppEvent[] = [];
     for (const [skill, history] of count) {
       const key = practiceParamsKey(lang, skill);
       const rec = await repo.fsrsParams(key);
       if (!tuningDue(rec, history, now())) continue;
+      // Every answer of years: read only for a skill that is due.
+      log ??= (await repo.practiceLog(lang, Number.MAX_SAFE_INTEGER)).filter((a) => !a.fromTopic);
       const seqs = practiceTrainingSequences(log, skill, offset);
       if (trainingReviewCount(seqs) < MIN_TRAINING_REVIEWS) continue;
-      const r = await deps.optimizer(seqs, rec?.params ?? [...DEFAULT_FSRS_PARAMS]);
+      const r = await deps
+        .optimizer(seqs, rec?.params ?? [...DEFAULT_FSRS_PARAMS])
+        .catch((e: unknown) => console.warn(`Tuning ${skill} failed:`, e));
+      if (!r) continue;
       // Recorded even when the trained ones fit worse (r.params are then the current ones), so
       // the next try waits for 30 days or 500 answers, as for cards.
-      await repo.append({
+      events.push({
         type: "FsrsParamsSet",
         lang: key,
         params: r.params,
@@ -85,8 +91,11 @@ export function createPracticeTuning(deps: PracticeTuningDeps) {
         previousLogLoss: r.previousLogLoss,
         previousRmse: r.previousRmse,
       });
-      cache.delete(lang);
       tuned.push(skill);
+    }
+    if (events.length > 0) {
+      await repo.appendAll(events);
+      cache.delete(lang);
     }
     return tuned;
   }

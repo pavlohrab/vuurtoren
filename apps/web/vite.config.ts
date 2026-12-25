@@ -3,8 +3,9 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
-import type { Plugin, ProxyOptions } from "vite";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { type Plugin, type ProxyOptions, minify } from "vite";
+import { TOWER_DAY } from "./src/screens/intro/art.js";
 import { buildShelf } from "./src/services/storyShelfBuild.js";
 
 /**
@@ -89,8 +90,91 @@ function vuurtorenServiceWorker(): Plugin {
   };
 }
 
+/**
+ * The loading screen draws the intro's own lighthouse, so index.html gets it from the same file,
+ * without its size: the page gives it one.
+ */
+function bootTower(): Plugin {
+  const place = /<!-- TOWER_DAY[^>]*-->/;
+  return {
+    name: "vuurtoren-boot-tower",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        if (!place.test(html)) throw new Error("index.html has no place for the lighthouse");
+        return html.replace(place, () => TOWER_DAY);
+      },
+    },
+  };
+}
+
+/**
+ * start.ts loads the app only when the loading screen has drawn its lines. These links let the
+ * app's script, the scripts it imports and its styles come over the network meanwhile. The dev
+ * server needs none.
+ */
+function appPreload(): Plugin {
+  const main = /\/src\/main\.tsx$/;
+  return {
+    name: "vuurtoren-app-preload",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, { bundle = {} }) {
+        const chunks = Object.values(bundle).filter((f) => f.type === "chunk");
+        const app = chunks.find((c) => main.test(c.facadeModuleId ?? ""));
+        if (!app) throw new Error("The build has no file for src/main.tsx");
+        const link = (attrs: Record<string, string | boolean>) => ({
+          tag: "link",
+          attrs: { crossorigin: true, ...attrs },
+          injectTo: "head" as const,
+        });
+        // Everything the app needs before its first line runs; a set grows while it is read.
+        const names = new Set([app.fileName]);
+        for (const name of names)
+          chunks.find((c) => c.fileName === name)?.imports.forEach((f) => names.add(f));
+        const needed = chunks.filter((c) => names.has(c.fileName));
+        const styles = new Set(needed.flatMap((c) => [...(c.viteMetadata?.importedCss ?? [])]));
+        return [
+          ...[...styles].map((f) =>
+            link({ rel: "preload", as: "style", href: `/${f}`, "data-app": "styles" }),
+          ),
+          ...needed.map((c) =>
+            link({
+              rel: "modulepreload",
+              href: `/${c.fileName}`,
+              "data-app": c === app ? "main" : "import",
+            }),
+          ),
+        ];
+      },
+    },
+  };
+}
+
+/** Vite copies public/boot.js as it is, and every start loads it: the build makes it small. */
+function smallBootScript(): Plugin {
+  return {
+    name: "vuurtoren-small-boot-script",
+    apply: "build",
+    async writeBundle({ dir }) {
+      const source = readFileSync(new URL("./public/boot.js", import.meta.url), "utf8");
+      const { code } = await minify("boot.js", source);
+      writeFileSync(`${dir}/boot.js`, code);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), storyShelf(), vuurtorenServiceWorker()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    storyShelf(),
+    bootTower(),
+    appPreload(),
+    smallBootScript(),
+    vuurtorenServiceWorker(),
+  ],
   define: {
     __VUURTOREN_VERSION__: JSON.stringify(rootPackage.version),
     __VUURTOREN_COMMIT__: JSON.stringify(commit),

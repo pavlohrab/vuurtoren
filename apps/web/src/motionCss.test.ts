@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cssRules } from "../../../packages/ui/src/test-fixtures.js";
+import { PHONE } from "./shell/isComputer.js";
 
 /** Every file under `dir` whose name ends with `ext`, tests left out. */
 function files(dir: string, ext: string): string[] {
@@ -72,40 +73,26 @@ describe("the tab bar (B3)", () => {
     expect(off.body).toMatch(/transform:\s*scaleX\(0\.6\)/);
     expect(off.body).toMatch(/opacity:\s*0/);
     expect(off.body).not.toMatch(/transition/);
-    const on = rules.find((r) => r.selector.includes('[data-status="active"] .nav-icon::before'))!;
+    const on = rules.find((r) => r.selector.includes(".nav-link[data-active] .nav-icon::before"))!;
+    // Not the router's own mark, which stays on the page's tab while More is open.
+    expect(on.selector).not.toContain("data-status");
     expect(on.selector).toContain('.nav-more[aria-expanded="true"] .nav-icon::before');
     expect(on.body).toMatch(/transition:[^;]*transform var\(--dur-fast\) var\(--ease-out\)/);
     expect(on.body).toMatch(/transform-origin:\s*center/);
   });
   it("the phone's pill stays round", () => {
     const round = cssRules(siteLookCss).find(
-      (r) => r.at.includes("@media (max-width: 699px)") && r.body.includes("999px"),
+      (r) => r.at.includes(`@media ${PHONE}`) && r.body.includes("999px"),
     )!;
     expect(round.selector).toContain(".nav-link .nav-icon::before");
     expect(round.selector).toContain(".nav-more .nav-icon::before");
   });
 });
 
-describe("the word sheet (C3)", () => {
-  it("the phone sheet closes in --dur from the first frame (C3)", () => {
-    const closed = cssRules(indexCss).find(
-      (r) =>
-        r.selector === ".inspector-panel" &&
-        r.at.includes("@media (max-width: 899px)") &&
-        /translateY\(100%\)/.test(r.body),
-    )!;
-    expect(closed.body).toMatch(
-      /transition:\s*transform var\(--dur\) var\(--ease-out\),\s*visibility 0s linear var\(--dur\)/,
-    );
-  });
-});
-
 describe("presses (E3)", () => {
-  const todayCss = read("src/screens/library/today.css");
   const onboardingCss = read("src/screens/onboarding/onboarding.css");
   const PRESS: [string, string][] = [
     [".practice-option", indexCss],
-    [".today-tile", todayCss],
     [".ob-choice", onboardingCss],
   ];
   it.each(PRESS)("%s presses 1px at once and lets go in --dur-fast", (sel, text) => {
@@ -148,6 +135,20 @@ describe("cascades once (E9, E10)", () => {
       /@keyframes k-cascade-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*translateY\(6px\)/,
     );
   });
+  it("a finished text's band unrolls by transform, from its own end", () => {
+    const css = read("../../packages/ui/src/textCover.css");
+    const frames = /@keyframes k-band-unroll\s*\{([\s\S]*?\})\s*\}/.exec(css)![1]!;
+    expect(frames).toMatch(/transform: rotate\(-45deg\) translateX\(-50%\) scaleX\(0\)/);
+    expect(frames).not.toMatch(/clip-path/);
+  });
+  it("without motion a cover fades in with the others and is not lifted", () => {
+    const wave = cssRules(indexCss).find((x) => x.selector.includes('[data-motion="off"]'))!;
+    expect(wave.body).toMatch(/animation-name:\s*k-appear;\s*animation-delay:\s*0ms/);
+    const cover = cssRules(read("src/screens/library/library.css")).find((x) =>
+      x.selector.includes('[data-motion="off"] .lib-open'),
+    )!;
+    expect(cover.body).toMatch(/transform:\s*none/);
+  });
   it("no cover or row cascades without the first-visit mark", () => {
     const loose = cssRules(indexCss).filter(
       (x) =>
@@ -174,15 +175,6 @@ describe("bars move by scale (I3, I5)", () => {
 });
 
 describe("one lesson step (G5, G6, G9)", () => {
-  it("the lesson's top bar moves only with Movement on", () => {
-    const rules = cssRules(indexCss);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="on"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
-    expect(
-      rules.find((r) => r.selector === '.practice-top[data-motion="off"] .ex-progress-bar')!.body,
-    ).toMatch(/transition:\s*none/);
-  });
   it("a card slides in only after Continue, never the first one", () => {
     const rules = cssRules(indexCss);
     expect(rules.find((r) => r.selector === ".practice-move .ex-card")).toBeUndefined();
@@ -190,11 +182,10 @@ describe("one lesson step (G5, G6, G9)", () => {
       rules.find((r) => r.selector === ".practice-move:not(.practice-first) .ex-card")!.body,
     ).toMatch(/animation:\s*practice-in var\(--dur\) var\(--ease-out\)/);
   });
-  it("the band rises in --dur and the speaker pulses twice in --dur-slow", () => {
+  // The panel's own way in, k-result-in, is in packages/ui/src/motionCss.test.ts.
+  it("the band has no movement of its own, and the speaker pulses twice in --dur-slow", () => {
     const rules = cssRules(indexCss);
-    expect(rules.find((r) => r.selector === ".practice-move .ex-strip")!.body).toMatch(
-      /animation:\s*practice-rise var\(--dur\) var\(--ease-out\)/,
-    );
+    expect(rules.filter((r) => /ex-strip|k-result/.test(r.selector))).toEqual([]);
     expect(
       rules.find((r) => r.selector.endsWith(".ex-say") && r.selector.includes(".practice-move"))!
         .body,
@@ -224,9 +215,7 @@ describe("pairs and a miss (G7, G8)", () => {
     );
   });
   it("lesson motion uses tokens only", () => {
-    const move = cssRules(indexCss).filter(
-      (r) => r.selector.includes(".practice-move") || r.selector.includes(".practice-top["),
-    );
+    const move = cssRules(indexCss).filter((r) => r.selector.includes(".practice-move"));
     expect(move.map((r) => r.body).join("\n")).not.toMatch(/\d(\.\d+)?m?s\b|cubic-bezier\(/);
   });
 });
@@ -282,5 +271,44 @@ describe("the word stack (H5, H7, H9)", () => {
     ).toBe("opacity: var(--lean, 0);");
     const stamp = rules.filter((r) => r.selector.includes(".word-stack-stamp"));
     expect(stamp.map((r) => r.body).join("\n")).not.toMatch(/transition/);
+  });
+});
+
+describe("the page's edge", () => {
+  const of = (css: string, selector: string) =>
+    cssRules(css).filter((r) => r.selector === selector && r.at.length === 0);
+  it("is the mock's on a computer and on a phone", () => {
+    expect(of(indexCss, ".page")[0]!.body).toMatch(/padding:\s*36px 40px 48px/);
+    const phone = cssRules(indexCss).filter(
+      (r) => r.selector === ".page" && /28px 16px 40px/.test(r.body),
+    );
+    expect(phone.map((r) => r.at)).toEqual([[]]);
+  });
+  it.each(["progress", "route"])("%s has the wide column on a computer", (name) => {
+    const css = cssRules(read(`src/screens/${name}/${name}.css`));
+    const wide = css.find(
+      (r) => r.selector === `:root :where(.shell[data-frame="computer"]) .${name}`,
+    );
+    expect(wide!.body).toMatch(/max-width:\s*1200px/);
+  });
+  it("comes from one place", () => {
+    for (const f of CSS_FILES.filter((f) => !f.endsWith("index.css")))
+      expect(read(f), f).not.toMatch(/36px 40px/);
+  });
+});
+
+// A word card that moves changes attributes on the page. Each rule here made the browser work out
+// the style of every word of the text again for that, and the card stuttered.
+describe("a change outside the text leaves its words alone", () => {
+  it.each(CSS_FILES)("%s", (f) => {
+    for (const { selector, body } of cssRules(read(f))) {
+      expect(selector, "a :has() over the words").not.toMatch(
+        /:has\((?:[^()]|\([^()]*\))*\)\)?\s+\.k-tok/,
+      );
+      if (/:has\([^)]*\.k-sheet[^)]*\)$/.test(selector.trim()))
+        expect(body, `${selector} sets a value that every word inherits`).not.toMatch(
+          /--[\w-]+\s*:/,
+        );
+    }
   });
 });

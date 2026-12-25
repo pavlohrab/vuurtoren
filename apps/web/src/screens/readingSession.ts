@@ -4,6 +4,7 @@
  * the state live in `useReadingSession`.
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -18,6 +19,7 @@ import {
   contextGloss,
   expectedUnknown,
   type SegmentPlan,
+  splitMeaningKey,
   type TokenLabel,
   type WordChange,
 } from "@app/core";
@@ -29,6 +31,7 @@ import { readLocal, writeLocal } from "../storage/local.js";
 import { DEFAULT_WPM, nextWpm, segmentOfToken } from "./reader/bookMath.js";
 import { segmentAtChar } from "./reader/flowAnchor.js";
 import { seenClock } from "./reader/seenClock.js";
+import { addTapped, dropTapped, forgetTapped, readTapped } from "./reader/tappedWords.js";
 import { useStableHandler } from "../useStableHandler.js";
 
 /** The reader's own speed, words a minute (the time left in Book and Scroll), per device. */
@@ -92,9 +95,11 @@ export function withUsedPlans(
       for (const t of f.tokens) if (t.key === key && t.label !== "cloze") return t.label;
     return undefined;
   };
+  // A card for one meaning colors the word, whose key on the page can stay its own.
+  const words = new Set([...changes.keys()].flatMap((k) => [k, splitMeaningKey(k).lemma]));
   const plans = fresh.plans.map((f, i) => {
     const p = view.plans[i]!;
-    return touched(i, p) ? withWords(p, f, new Set(changes.keys()), labelOf) : f;
+    return touched(i, p) ? withWords(p, f, words, labelOf) : f;
   });
   return { ...fresh, plans };
 }
@@ -281,6 +286,12 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
+/** Whether the reader is on the page, for a write that ends after it closed. */
+function onPage() {
+  let here = true;
+  return { here: () => here, set: (now: boolean) => void (here = now) };
+}
+
 /**
  * The reading session: the answers and taps of each page, the pages recorded as read, Finish,
  * the end of the text and the reading speed.
@@ -301,19 +312,43 @@ export function useReadingSession(deps: SessionDeps) {
    * the look-ups of the signal for new words, each word once, as `expectedUnknown` counts it.
    */
   const plainLookups = useRef(new Map<number, Set<number>>());
-  /** The words tapped on each page, for "Practice these words" at the end of the text. */
-  const [pageTaps, setPageTaps] = useState<Map<number, string[]>>(new Map());
+  /**
+   * The words tapped on each page, for "Practice these words" at the end of the text: also those
+   * of earlier visits, until the text ends.
+   */
+  const [pageTaps, drawTaps] = useState(() => readTapped(textId));
+  /** The newest of them: a tap is drawn after its card has opened, and the next one adds to it. */
+  const newestTaps = useRef(pageTaps);
+  const setPageTaps = useCallback((taps: Map<number, string[]>) => {
+    newestTaps.current = taps;
+    drawTaps(taps);
+  }, []);
   const [finishing, setFinishing] = useState(false);
   /** The last page was finished: show the calm completion panel with the next steps. */
   const [complete, setComplete] = useState(startDone);
   /** The reader's speed (words a minute), read once and kept current as pages are finished. */
   const [wpm, setWpm] = useState(() => Number(readLocal(WPM_KEY)) || DEFAULT_WPM);
-  const latest = useLatest({ ...deps, services, qc, toast, credits, revealed, wpm, complete });
+  const latest = useLatest({
+    ...deps,
+    services,
+    qc,
+    toast,
+    credits,
+    revealed,
+    wpm,
+    complete,
+  });
   /** Pages recorded in this visit; going back and forward again must not re-submit them. */
   const [saves] = useState(() =>
     pageSaves((e) => latest.current.toast("Could not save your progress", errorText(e))),
   );
 
+  /** The reader is on the page. */
+  const [page] = useState(onPage);
+  useEffect(() => {
+    page.set(true);
+    return () => page.set(false);
+  }, [page]);
   /** Counts the ranges written, so the minutes left follow them. */
   const [seenWrites, wroteSeen] = useReducer((n: number) => n + 1, 0);
   /**
@@ -324,9 +359,16 @@ export function useReadingSession(deps: SessionDeps) {
     seenClock((start, end, at) => {
       wroteSeen();
       const send = () => latest.current.services.recordSeen?.(textId, start, end, at);
+      // The last range is written as the reader closes: the page after it reads the lists again.
+      const written = () => {
+        const refetchType = page.here() ? "none" : "active";
+        for (const key of ["texts", "finishedTexts"])
+          void latest.current.qc.invalidateQueries({ queryKey: [key], refetchType });
+      };
       // Tried once more before it is given up; then its page does not count as read.
       return send()
         ?.catch(() => send())
+        .then(written)
         .catch((e: unknown) => {
           console.warn("Could not record what was read:", e);
           throw e;
@@ -360,6 +402,44 @@ export function useReadingSession(deps: SessionDeps) {
     pageStart.current = Date.now();
   }, [current]);
 
+  /** The pages each word marked known was taken from, for its Undo. */
+  const knownTaps = useRef(new Map<string, number[]>());
+  /**
+   * After an action on a word's card: "I know it" takes the word out of the words tapped, and Undo
+   * puts it back. The label "known" alone does not: a tap on a known word can mean it was forgotten.
+   */
+  const tapsFollow = useStableHandler((key: string, act: string) => {
+    const taps = newestTaps.current;
+    // After the text ended nothing is kept: only the list on the finish screen changes.
+    const ended = latest.current.complete;
+    if (act === "know") {
+      const pages = [...taps].filter(([, words]) => words.includes(key)).map(([seg]) => seg);
+      if (pages.length) knownTaps.current.set(key, pages);
+      const without = () =>
+        new Map([...taps].map(([seg, words]) => [seg, words.filter((k) => k !== key)]));
+      setPageTaps(ended ? without() : dropTapped(textId, taps, key));
+    } else if (act === "undo") {
+      let next = taps;
+      for (const seg of knownTaps.current.get(key) ?? [])
+        next = ended
+          ? new Map(next).set(seg, [...(next.get(seg) ?? []), key])
+          : addTapped(textId, next, seg, key);
+      knownTaps.current.delete(key);
+      setPageTaps(next);
+    }
+  });
+
+  /** The finish screen goes: a new reading of the text starts with no tapped words. */
+  const leaveEnd = useCallback(
+    (next: false) => {
+      forgetTapped(textId);
+      setPageTaps(new Map());
+      knownTaps.current.clear();
+      setComplete(next);
+    },
+    [textId, setPageTaps],
+  );
+
   /** A new page, or the text planned again: its answers and taps start over. */
   const resetPage = useCallback(() => {
     setRevealed(new Set());
@@ -383,10 +463,8 @@ export function useReadingSession(deps: SessionDeps) {
     if (key && t && shown && !shown.has(t.i) && !blank)
       plainLookups.current.set(seg, (plainLookups.current.get(seg) ?? new Set()).add(t.i));
     if (key && !(t && contextGloss(t).notTheCard)) {
-      setPageTaps((m) => {
-        const cur = m.get(seg) ?? [];
-        return cur.includes(key) ? m : new Map(m).set(seg, [...cur, key]);
-      });
+      const taps = addTapped(textId, newestTaps.current, seg, key);
+      startTransition(() => setPageTaps(taps));
       // Fire and forget: a failed lookup count is not worth interrupting the reading.
       services.recordLookup(textId, key).catch((e: unknown) => {
         console.warn("Could not record the lookup:", e);
@@ -423,9 +501,12 @@ export function useReadingSession(deps: SessionDeps) {
   /**
    * The word `key` got a new state (`change`, when the action says it): the text is planned
    * again, and the pages the reader has used keep their blanks, by the same rule as after a page
-   * is recorded.
+   * is recorded. Says whether it was: "later" when a newer change is planned in its place.
    */
-  const replan = async (key: string, change?: WordChange) => {
+  const replan = async (
+    key: string,
+    change?: WordChange,
+  ): Promise<"planned" | "later" | "failed"> => {
     const queryKey = ["reading", textId];
     const c = changed.current;
     c.keys.set(key, change);
@@ -434,7 +515,7 @@ export function useReadingSession(deps: SessionDeps) {
     await qc.cancelQueries({ queryKey });
     try {
       const fresh = await services.getReading(textId);
-      if (asked !== c.asked) return;
+      if (asked !== c.asked) return "later";
       const keys = new Map(c.keys);
       c.keys.clear();
       const { plan, current } = latest.current;
@@ -442,11 +523,19 @@ export function useReadingSession(deps: SessionDeps) {
         if (!d || !fresh) return fresh;
         // The current page is shown as it was frozen, so that is the plan it keeps.
         const plans = d.plans.map((p, i) => (i === current && plan ? plan : p));
-        return withUsedPlans({ ...d, plans }, fresh, keys, touched);
+        // The words tapped can be on another page, and this one is on screen.
+        return withUsedPlans(
+          { ...d, plans },
+          fresh,
+          keys,
+          (seg, p) => seg === current || touched(seg, p),
+        );
       });
+      return "planned";
     } catch {
       // The text on screen stays, and it loads again the next time it opens.
       void qc.invalidateQueries({ queryKey, refetchType: "none" });
+      return asked === c.asked ? "failed" : "later";
     }
   };
 
@@ -544,6 +633,7 @@ export function useReadingSession(deps: SessionDeps) {
       })
       .catch(() => {});
     void s.qc.invalidateQueries({ queryKey: ["texts"], refetchType: "none" });
+    void s.qc.invalidateQueries({ queryKey: ["finishedTexts"], refetchType: "none" });
   };
   /**
    * Record the pages from the current one up to page `n` (not included). False when one failed or
@@ -615,7 +705,11 @@ export function useReadingSession(deps: SessionDeps) {
       }
       s.setSegment(s.data.plans.length - 1);
       s.onFinished();
+      // The finish screen starts with the last tap too, also when that is not drawn yet.
+      setPageTaps(newestTaps.current);
       setComplete(true);
+      forgetTapped(textId);
+      knownTaps.current.clear();
       void s.qc.invalidateQueries({ queryKey: ["activity"] });
     } finally {
       setFinishing(false);
@@ -632,6 +726,9 @@ export function useReadingSession(deps: SessionDeps) {
     await saves.stop();
     try {
       await services.markNotRead!(textId);
+      forgetTapped(textId);
+      knownTaps.current.clear();
+      setPageTaps(new Map());
     } catch (e) {
       saves.go();
       seen.go();
@@ -645,9 +742,10 @@ export function useReadingSession(deps: SessionDeps) {
     reveal: (blanks: readonly number[]) => setRevealed((r) => new Set([...r, ...blanks])),
     credits,
     pageTaps,
+    tapsFollow,
     finishing,
     complete,
-    setComplete,
+    leaveEnd,
     wpm,
     resetPage,
     onTap,

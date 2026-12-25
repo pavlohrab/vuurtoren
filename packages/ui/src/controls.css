@@ -1,4 +1,4 @@
-/* Switch (Switch.tsx) and Checkbox (Checkbox.tsx), element 16. */
+/* Switch (Switch.tsx) and Checkbox (Checkbox.tsx). */
 
 /* The box holds the track and its knob, which is an element of its own: an input draws no
    ::after in every browser. */
@@ -132,5 +132,61 @@ label:has([aria-disabled="true"]) :is(.k-switch, .k-checkbox) {
   .k-checkbox:checked + .k-checkbox-tick {
     forced-color-adjust: none;
     color: HighlightText;
+  }
+}
+
+/* A radio button (Radio.tsx): a ring, filled with a dot when it is the one. */
+.k-radio {
+  appearance: none;
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+/* The 44 px a finger needs, centered on the ring. */
+.k-radio::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 44px;
+  min-height: 44px;
+  transform: translate(-50%, -50%);
+}
+.k-radio:checked {
+  border: 6px solid var(--accent);
+}
+/* Forced colors paint every edge alike: system colors keep the chosen one in sight. */
+@media (forced-colors: active) {
+  .k-radio:checked {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: HighlightText;
+  }
+}
+
+/* A setting row's label. */
+label:has(> .k-switch-box) .k-control-label,
+.k-setting .k-control-label {
+  font-weight: 500;
+}
+/* At large text a long word breaks and does not run off the page. */
+.k-control-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Forced colors paint a field that is off like one that is on: the system's gray says it. The
+   doubled pseudo-class puts this over the 0.5.0 field's own edge (look050.css). */
+@media (forced-colors: active) {
+  :root :is(.k-input, .k-textarea, .k-select-trigger):disabled:disabled {
+    border-color: GrayText;
+    color: GrayText;
   }
 }

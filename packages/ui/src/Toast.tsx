@@ -26,7 +26,8 @@ interface ToastItem {
   action?: ToastAction;
 }
 
-type PushToast = (title: string, description?: string, action?: ToastAction) => void;
+/** Shows a toast; what it returns takes that toast back. */
+type PushToast = (title: string, description?: string, action?: ToastAction) => () => void;
 
 const ToastContext = createContext<PushToast | null>(null);
 
@@ -50,15 +51,7 @@ function movedBy(el: Element): [number, number] {
 /** Provides toasts to the tree and renders the viewport. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
-  const push = useCallback<PushToast>((title, description, action) => {
-    const item: ToastItem = { id: nextId++, open: true, title };
-    if (description) item.description = description;
-    if (action) item.action = action;
-    setItems((cur) => [...cur, item]);
-  }, []);
-  const close = (id: number) =>
-    setItems((cur) => cur.map((x) => (x.id === id ? { ...x, open: false } : x)));
-  const drop = (id: number) => setItems((cur) => cur.filter((x) => x.id !== id));
+  const drop = useCallback((id: number) => setItems((cur) => cur.filter((x) => x.id !== id)), []);
   // The timers that take closed toasts away, cleared when the provider goes, so none fires on
   // a page that is gone.
   const drops = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -69,6 +62,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       timers.clear();
     };
   }, []);
+  const close = useCallback(
+    (id: number) => {
+      setItems((cur) => cur.map((x) => (x.id === id ? { ...x, open: false } : x)));
+      const timer = setTimeout(() => {
+        drops.current.delete(timer);
+        drop(id);
+      }, MOTION.slow + 200);
+      drops.current.add(timer);
+    },
+    [drop],
+  );
+  const push = useCallback<PushToast>(
+    (title, description, action) => {
+      const item: ToastItem = { id: nextId++, open: true, title };
+      if (description) item.description = description;
+      if (action) item.action = action;
+      setItems((cur) => [...cur, item]);
+      return () => close(item.id);
+    },
+    [close],
+  );
 
   // The stack moves by FLIP: a toast that arrives or leaves moves the others, from where they
   // are drawn now (an earlier move included). It animates `translate`, so a swipe's `transform`
@@ -107,20 +121,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className="k-toast"
             data-toast-id={t.id}
             data-rm-fade=""
+            // Radix opens its list to presses one step after the toast is drawn.
+            style={{ pointerEvents: "auto" }}
             // Kept in the page while it leaves; its exit's end takes it away (a timer too, in
             // case no animation runs).
             forceMount
             open={t.open}
-            // A toast with a button stays a little longer, so there is time to press it.
-            {...(t.action ? { duration: 7000 } : {})}
+            // A toast with a button or a long text stays longer, so there is time to press or read it.
+            {...(t.action || t.title.length + (t.description?.length ?? 0) > 100
+              ? { duration: 7000 }
+              : {})}
             onOpenChange={(open) => {
-              if (open) return;
-              close(t.id);
-              const timer = setTimeout(() => {
-                drops.current.delete(timer);
-                drop(t.id);
-              }, MOTION.slow + 200);
-              drops.current.add(timer);
+              if (!open) close(t.id);
             }}
             onAnimationEnd={(e) => {
               if (!t.open && e.target === e.currentTarget) drop(t.id);

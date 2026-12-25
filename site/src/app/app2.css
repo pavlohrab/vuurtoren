@@ -1,0 +1,150 @@
+/* Round 2: every screen of the app. Same tokens, same parts. */
+
+/* The beam is the day's. The step numbers under it are left out (the opened list numbers the steps). */
+.bm-step { display: none; }
+.m-beam { height: 78px; }
+.plate-txt { position: relative; }
+.plate-title + .lc-line { margin-top: 6px !important; }
+.lc-line { font-size: 13px; }
+.daylist .k-link { margin-top: 4px; }
+
+/* The coast shows the level. Its lighthouses stay unlit here: reached ones in ink, later ones faint. */
+.route-row .rs-beam, .route-row .lh-core { display: none; }
+.route-row .lh-fire { fill: color-mix(in srgb, var(--tower) 16%, var(--sheet)); }
+.route-goals { display: grid; grid-template-columns: repeat(3, 1fr) 16px; gap: 10px; align-items: start; padding-top: 10px; font-size: 13px; color: var(--ink); font-weight: 600; }
+.route-goals small { display: block; font-weight: 400; font-size: 13px; color: var(--ink-muted); }
+.route-goals .m-ic { color: var(--ink-muted); align-self: center; }
+
+/* Known words and mastery are green; amber stays for actions and for how far you read. */
+.bar--known > i { background: var(--known); }
+.rung i[data-on] { background: var(--known); }
+
+/* Covers with the app's pictures */
+.cov--art { background: #24201d; border: 0; padding: 0; justify-content: flex-end; color: #fbf6ee; }
+.cov-art { position: absolute; inset: 0 0 auto; height: 80%; background-size: 400% 300%; background-position: calc(var(--c) * 100% / 3) calc(var(--r) * 50%); background-repeat: no-repeat; }
+.cov-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(0 0 0 / 24%) 0 5px, transparent 5px), linear-gradient(0deg, #24201d, transparent 32%); }
+.cov--art .cov-t { position: relative; padding: 0 8px 9px 11px; font-size: 13px; line-height: 1.2; color: #fbf6ee; }
+.cov--art > i { z-index: 1; }
+
+/* The calendar: a sunrise for each day that counts */
+.cal span { aspect-ratio: auto; height: 38px; display: flex; flex-direction: column; align-items: center; justify-content: end; gap: 2px; background: none !important; color: var(--ink-muted); font-weight: 400; border: 0 !important; box-shadow: none !important; }
+.cal span small { font-size: 12px; line-height: 1; }
+.cal span[data-t] small { color: var(--ink); font-weight: 700; }
+.cal .cal-l { height: 20px; font-size: 12px; }
+.cal-sun { display: block; overflow: visible; }
+.keyline .cal-sun { display: inline-block; vertical-align: -1px; margin-right: 6px; }
+.gboard i[data-s="m"] { background: var(--known); }
+.sw-k[data-k="m"] { background: var(--known); }
+
+/* Forms */
+.lbl { display: block; font-size: 13px; font-weight: 600; margin: 16px 0 6px; }
+.form { margin: 18px 0 20px; }
+.form > .lbl:first-child { margin-top: 0; }
+.field--tall { height: 132px; align-items: start; padding-top: 12px; }
+.field--val { color: var(--ink); }
+.tabs--fill { display: flex; }
+.tabs--fill button { flex: 1; padding: 0 4px; height: 40px; }
+.k-btn--danger { background: var(--danger); color: var(--sheet) !important; }
+.k-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.inl { color: var(--accent) !important; text-decoration: underline !important; text-underline-offset: 3px; }
+.scanbox { height: 260px; display: grid; place-items: center; border: 1.5px dashed var(--line-strong); color: var(--ink-muted); background: var(--surface-2); }
+.spin { width: 18px; height: 18px; flex: none; border: 2px solid var(--line-strong); border-top-color: var(--accent); border-radius: 999px; animation: v-spin 800ms linear infinite; }
+@keyframes v-spin { to { transform: rotate(360deg); } }
+
+/* Notes, empty and error */
+/* Right under the page head the head's rule is the line above it, so only the rule under it shows. */
+.notice { margin: 0 0 20px !important; padding: 10px 0; border-bottom: 1px solid var(--line-strong); font-size: 13px; color: var(--ink); }
+.empty { display: grid; gap: 10px; justify-items: start; padding: 8px 0; color: var(--ink-muted); max-width: 40ch; }
+.empty p { color: var(--ink); }
+.err { padding: 14px 16px; border: 1px solid var(--line-strong); box-shadow: inset 0 2px 0 var(--danger); display: grid; gap: 14px; justify-items: start; }
+
+/* Dialogs and sheets (round where a phone expects it: the top of a sheet) */
+.dlg-scrim { position: absolute; inset: 0; z-index: 40; background: var(--scrim); }
+.dlg { position: absolute; z-index: 41; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); padding: 20px; background: var(--sheet); border: 2px solid var(--tower); box-shadow: var(--shadow-pop); display: grid; gap: 10px; }
+.dlg-acts { display: flex; justify-content: end; gap: 12px; margin-top: 8px; }
+.dlg-acts .k-btn--ghost { padding-inline: 12px; }
+.sheet { position: absolute; z-index: 41; inset: auto 0 0 0; padding: 10px 16px 20px; background: var(--sheet); border-radius: 16px 16px 0 0; border-top: 1px solid var(--line-strong); box-shadow: var(--shadow-sheet); max-height: 78%; overflow: auto; }
+.sheet .rows { border-top: 0; }
+.sheet .row:last-child { border-bottom: 0; }
+.grab { width: 36px; height: 4px; margin: 0 auto 12px; border-radius: 999px; background: var(--ink-muted); }
+.view:has(> .dlg), .view:has(> .sheet) { overflow: hidden; }
+
+/* Lesson kinds */
+.choices--2 { grid-template-columns: 1fr 1fr; }
+.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.pairs .choice { justify-content: center; }
+.tile { display: inline-flex; align-items: center; height: 44px; padding: 0 14px; border: 1.5px solid var(--line-strong); background: var(--sheet); font: 500 17px var(--font-reading); }
+.tile[data-s="gone"] { background: var(--surface-2); border-style: dashed; width: 74px; }
+.tile--slot { width: 74px; border-style: dashed; background: transparent; }
+.built { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; padding-bottom: 16px; border-bottom: 1.5px solid var(--line-strong); min-height: 62px; }
+.pool { display: flex; flex-wrap: wrap; gap: 8px; }
+.blank { display: inline-block; min-width: 96px; padding: 0 6px; border-bottom: 2px solid var(--accent); font-style: normal; color: var(--accent); }
+.fb-rung { display: flex; align-items: center; gap: 10px; margin-top: 8px !important; font-size: 13px; color: var(--ink-muted); }
+.fb-rung[hidden] { display: none; }
+.fb-rung b { color: var(--ink); font-weight: 500; font-size: 16px; }
+.spark { position: absolute; width: 3px; height: 3px; background: var(--known); pointer-events: none; }
+.can { margin: 18px 0 0; padding: 12px 0; border-block: 1px solid var(--line-strong); }
+.can .cr-q { margin: 4px 0 !important; font-size: 18px; }
+.can u { text-decoration-color: var(--known); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* Review and the word stack */
+.rv-card { border: 2px solid var(--tower); background: var(--sheet); box-shadow: var(--chart-rule); padding: 26px 22px; display: grid; gap: 12px; }
+.rv-ans { padding-top: 14px; border-top: 1px solid var(--line); }
+.rv-bs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rv-b { display: grid; gap: 2px; justify-items: center; padding: 9px 0; border: 1.5px solid var(--ink); background: transparent; }
+.rv-b b { font-weight: 600; }
+.rv-b span { font-size: 12px; color: var(--ink-muted); }
+.rv-b--again { border-color: var(--danger); color: var(--danger) !important; }
+.stack { position: relative; height: 250px; margin-top: 8px; }
+.stack-card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; border: 2px solid var(--tower); background: var(--sheet); touch-action: pan-y; }
+.stack-card b { font: 500 28px var(--font-reading); }
+.stack-card--under { transform: translateY(8px) scale(0.96); border-color: var(--line-strong); }
+.parts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.part { display: grid; padding: 6px 10px; border: 1px solid var(--line-strong); }
+.part b { font: 500 16px var(--font-reading); }
+.part small { font-size: 12px; color: var(--ink-muted); }
+.sheet--card [data-saved] { display: inline-block; }
+
+/* Grammar, exam, talk */
+.prose { display: grid; gap: 12px; max-width: 62ch; margin-bottom: 16px; }
+.prose i { font: italic 400 17px var(--font-reading); }
+.pattern { padding: 12px 14px; border: 1px solid var(--line-strong); background: var(--sheet); font: 400 17px/1.6 var(--font-reading); }
+.chat { display: grid; gap: 10px; margin: 4px 0 14px; }
+.bub { max-width: 82%; padding: 10px 14px; border: 1px solid var(--line-strong); background: var(--sheet); font: 400 17px/1.5 var(--font-reading); justify-self: start; }
+.bub--me { justify-self: end; background: var(--accent-soft); border-color: transparent; }
+.bub u { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+
+/* The first visit */
+.ob { min-height: 100%; display: flex; flex-direction: column; padding: 28px 16px 40px; }
+.ob-bar { height: 4px; background: var(--line-strong); position: relative; }
+.ob-bar i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(var(--f)); }
+.ob-body { margin-top: 56px; }
+.ob .choice { min-height: 60px; }
+
+/* Words level row */
+.lvl-l span { color: var(--ink-muted); font-size: 13px; }
+.lvl-l b { color: var(--ink); }
+
+/* Computer */
+.app--bare { grid-template-columns: 1fr; }
+.app--bare .ls { max-width: 640px; margin: 0 auto; }
+.app--desk .key { display: inline-block; }
+.dk-two { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 40px; align-items: start; }
+.dk-cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; align-items: start; }
+.dk-cols2 > .sec:nth-child(-n+2) { margin-top: 0; }
+.app--desk .slips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app--desk .wrow b { font-size: 16px; }
+
+:root[data-rm] .spin { animation-duration: 0s; }
+
+.app--desk .view { position: relative; height: var(--win-h, 900px); overflow: hidden; }
+.dk-flow .page { columns: 2; column-gap: 56px; }
+.dk-flow .page-head { column-span: all; }
+.dk-flow .sec, .dk-flow .plate, .dk-flow .row, .dk-flow .slips { break-inside: avoid; }
+.dk-narrow .page { max-width: 760px; }
+.app--bare .ls { padding-top: 40px; }
+.app--bare .fb { left: 50%; right: auto; width: 640px; margin-left: -320px; border: 1px solid var(--line-strong); bottom: 40px; }
+
+.lc-note { margin-top: 10px !important; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink); }
+
+.fb .meta, .fb-back, .fb-rung, .scanbox { color: var(--ink); }

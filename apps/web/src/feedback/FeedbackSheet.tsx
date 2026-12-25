@@ -13,24 +13,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { Button, useToast } from "@app/ui";
-import {
-  Camera,
-  Image as ImageIcon,
-  MessageSquareWarning,
-  Mic,
-  SendHorizontal,
-  Square,
-  X,
-} from "lucide-react";
+import { Button, Input, makeInert, RowLink, Switch, tabFrom, Textarea, useToast } from "@app/ui";
+import { Image as ImageIcon, MessageSquareWarning, Mic, Square, X } from "lucide-react";
 import { currentDevice } from "../platform/index.js";
 import { desktopBridge } from "../desktop/bridge.js";
 import { useBackClose } from "../shell/backStack.js";
 import { appVersionLabel } from "../version.js";
-import { readingFacts } from "./readingFacts.js";
+import { hasReadingFacts, readingFacts } from "./readingFacts.js";
+import { screenName } from "./screenName.js";
 import {
   canRecord,
   pictureAround,
@@ -57,6 +51,7 @@ import {
   type Message,
 } from "./feedback.js";
 import "./feedback.css";
+import { shortDay } from "../format.js";
 
 interface OpenOptions {
   /** The error message the user was looking at ("Tell Pavlo"). */
@@ -76,7 +71,27 @@ const FeedbackContext = createContext<FeedbackApi>({
   unread: 0,
 });
 
+/** A message that has not gone yet, with what was chosen to go along. */
+interface Draft {
+  text: string;
+  voice: Blob | null;
+  withErrors: boolean;
+  withLog: boolean;
+  withReading: boolean;
+  /** The screen was left out. */
+  noScreen: boolean;
+}
+
 const useFeedback = (): FeedbackApi => useContext(FeedbackContext);
+
+const NARROW = "(max-width: 700px)";
+const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW).matches;
+function followWidth(changed: () => void) {
+  if (typeof matchMedia !== "function") return () => undefined;
+  const q = matchMedia(NARROW);
+  q.addEventListener?.("change", changed);
+  return () => q.removeEventListener?.("change", changed);
+}
 
 /** How long Undo stays before the report goes. */
 const UNDO_MS = 4000;
@@ -88,9 +103,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const on = feedbackOn();
   const device = currentDevice();
   // The sheet on a phone and in a narrow window; the panel on a computer.
-  const phone =
-    device.kind === "android" ||
-    (typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches);
+  const narrow = useSyncExternalStore(followWidth, isNarrow, () => false);
+  const phone = device.kind === "android" || narrow;
   const toast = useToast();
   const [state, setState] = useState<{
     shot: Blob | null;
@@ -99,7 +113,22 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     /** The picture being taken, so Send can wait for it. */
     coming: Promise<Blob | null>;
     error?: string;
+    /** Opened over a text: the facts about it may go along. */
+    overText: boolean;
+    draft: Draft | null;
+    /** Counts the messages that came back into the open sheet, which begins anew with each. */
+    back?: number;
   } | null>(null);
+  // Kept while the app runs: closing the sheet, Undo or a failed send loses no message.
+  const draft = useRef<Draft | null>(null);
+  /** The sheet that is open holds nothing yet, not even a recording under way. */
+  const empty = useRef(true);
+  const keepDraft = useCallback((d: Draft | null, nothing: boolean) => {
+    draft.current = d;
+    empty.current = nothing;
+  }, []);
+  /** Messages that came back while another one was typed: each waits for an empty sheet. */
+  const waiting = useRef<Draft[]>([]);
   const [unread, setUnread] = useState(() => savedReplies().filter((r) => !r.read).length);
   const [talk, setTalk] = useState<Message[]>(() => conversation());
   const showTab = useFeedbackTab();
@@ -117,10 +146,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       // the sheet are left out of it), and shows up when it's ready.
       const coming = new Promise<void>((ok) => setTimeout(ok, 150)).then(() => screenshot());
       setTalk(conversation());
+      draft.current ??= waiting.current.shift() ?? null;
       setState({
         shot: null,
         taking: true,
         coming,
+        overText: hasReadingFacts(),
+        draft: draft.current,
         ...(opts.error ? { error: opts.error } : {}),
       });
       void coming.then((shot) =>
@@ -212,10 +244,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       ) : null}
       {state ? (
         <FeedbackForm
+          key={state.back}
           phone={phone}
           shot={state.shot}
           taking={state.taking}
           shotPromise={state.coming}
+          overText={state.overText}
+          draft={state.draft}
+          onDraft={keepDraft}
           {...(state.error ? { error: state.error } : {})}
           unread={unread}
           messages={talk}
@@ -226,15 +262,31 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             setUnread(0);
           }}
           onSent={(how) => {
-            setState(null);
+            // The sheet of this report is closed by now; one that is open is another.
             toast(how === "kept" ? "Sends when you're online." : "Sent. Thank you.");
           }}
-          onUndoable={(go) => {
+          onUndoable={(go, unsent) => {
             setState(null);
+            draft.current = null;
+            // Not over a message that was begun since.
+            const back = () => {
+              if (draft.current || (openNow.current && !empty.current)) {
+                waiting.current.push(unsent);
+                return;
+              }
+              draft.current = unsent;
+              setState((s) => s && { ...s, draft: unsent, back: (s.back ?? 0) + 1 });
+            };
             let undone = false;
-            toast("Sending…", undefined, { label: "Undo", onAct: () => (undone = true) });
+            toast("Sending…", undefined, {
+              label: "Undo",
+              onAct: () => {
+                undone = true;
+                back();
+              },
+            });
             window.setTimeout(() => {
-              if (!undone) void go();
+              if (!undone) void go().then((gone) => (gone ? undefined : back()));
             }, UNDO_MS);
           }}
         />
@@ -250,6 +302,9 @@ function FeedbackForm({
   shot,
   taking,
   shotPromise,
+  overText,
+  draft,
+  onDraft,
   error,
   unread,
   messages,
@@ -263,6 +318,11 @@ function FeedbackForm({
   shot: Blob | null;
   taking: boolean;
   shotPromise: Promise<Blob | null>;
+  overText: boolean;
+  /** The message as it was left, when it has not gone yet. */
+  draft: Draft | null;
+  /** `nothing`: no message and no recording under way. */
+  onDraft: (d: Draft | null, nothing: boolean) => void;
   error?: string;
   unread: number;
   messages: Message[];
@@ -271,25 +331,32 @@ function FeedbackForm({
   onClose: () => void;
   onRead: () => void;
   onSent: (how: "sent" | "kept") => void;
-  onUndoable: (go: () => Promise<void>) => void;
+  /** `go` says whether the message is sent or kept; `unsent` is what comes back when it isn't. */
+  onUndoable: (go: () => Promise<boolean>, unsent: Draft) => void;
 }) {
-  const screen = useRouterState({ select: (s) => s.location.href });
+  // The screen's name, never its address: an address can hold a word.
+  const screen = useRouterState({ select: (s) => screenName(s.location.pathname) });
   const toast = useToast();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(draft?.text ?? "");
   // The picture: the one drawn on, else the screenshot (which may still be on its way).
   const [drawn, setDrawn] = useState<Blob | null>(null);
   const picture = drawn ?? shot;
-  const [chosen, setMode] = useState<PictureMode>("window");
+  const [chosen, setMode] = useState<PictureMode>(draft?.noScreen ? "none" : "window");
   // No picture could be taken: none goes.
   const mode: PictureMode = chosen === "window" && !taking && !picture ? "none" : chosen;
   const [picked, setPicked] = useState<{ name: string; crop: Blob | null } | null>(null);
   const [picking, setPicking] = useState(false);
-  const [withErrors, setWithErrors] = useState(true);
+  const [withErrors, setWithErrors] = useState(draft?.withErrors ?? true);
   // On a computer: the language server's log goes with it (a file Pavlo reads).
   const nlpLog = desktopBridge()?.nlpLog;
-  const [withLog, setWithLog] = useState(true);
-  const [voice, setVoice] = useState<Blob | null>(null);
+  const [withLog, setWithLog] = useState(draft?.withLog ?? true);
+  const [withReading, setWithReading] = useState(draft?.withReading ?? true);
+  const [name, setName] = useState(feedbackName);
+  const [voice, setVoice] = useState<Blob | null>(draft?.voice ?? null);
+  const [recording, setRecording] = useState(false);
   const [drawing, setDrawing] = useState(false);
+  /** The browser makes the drawn picture after the drawing has closed: Send waits for it. */
+  const lastDrawn = useRef<Promise<Blob | null> | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const kind = currentDevice().kind;
   const pictureUrl = useObjectUrl(
@@ -300,6 +367,47 @@ function FeedbackForm({
     if (unread) onRead();
   }, [unread, onRead]);
 
+  const now = useMemo<Draft>(
+    () => ({ text, voice, withErrors, withLog, withReading, noScreen: chosen === "none" }),
+    [text, voice, withErrors, withLog, withReading, chosen],
+  );
+  useEffect(() => {
+    const said = !!now.text.trim() || !!now.voice;
+    onDraft(said ? now : null, !said && !recording);
+  }, [now, recording, onDraft]);
+
+  // The sheet takes the focus, for the keyboard and a screen reader, and gives it back.
+  const sheet = useRef<HTMLElement>(null);
+  const drawOn = useRef<HTMLButtonElement>(null);
+  const before = useRef<Element | null>(null);
+  useEffect(() => {
+    before.current = document.activeElement;
+    sheet.current?.focus({ preventScroll: true });
+  }, []);
+  // On a phone it is modal: Tab stays in it and the page under it is inert.
+  useEffect(() => {
+    const el = sheet.current;
+    // Drawing and pointing lie over the sheet, outside it.
+    if (!phone || drawing || picking || !el) return;
+    const rest: Element[] = [];
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement)
+      rest.push(...[...(n.parentElement?.children ?? [])].filter((c) => c !== n));
+    const lift = makeInert(rest);
+    const key = (e: KeyboardEvent) => tabFrom(e, el, { modal: true, tabs: false });
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("keydown", key, true);
+      lift();
+    };
+  }, [phone, drawing, picking]);
+  // After the page is live again (above): an inert element takes no focus.
+  useEffect(
+    () => () => {
+      if (before.current instanceof HTMLElement) before.current.focus({ preventScroll: true });
+    },
+    [],
+  );
+
   // Android's back gesture closes the innermost thing too. Without this the app went back a
   // whole page, which at the start of the app left a black window.
   useBackClose(true, () => {
@@ -308,24 +416,34 @@ function FeedbackForm({
     else onClose();
   });
 
-  // Esc closes (not while pointing: there it stops pointing).
+  // Esc closes (not while pointing: there it stops pointing). The document hears the key after a
+  // menu or dialog over the panel and before the window, where the page under it listens.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       // Esc closes the innermost thing: the drawing, then pointing, then the panel.
       if (drawing) return; // the drawing handles its own Esc (it keeps what was drawn)
+      e.preventDefault();
       if (picking) setPicking(false);
       else onClose();
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
   }, [picking, drawing, onClose]);
 
+  const lastError = error ?? recentErrors()[0];
   const textLength = text.trim().length;
   const showTextCount = textLength >= REPORT_TEXT_LIMIT - 1000;
   const send = () => {
     if (textLength > REPORT_TEXT_LIMIT) {
       setErr("Feedback can contain up to 8,000 characters.");
+      return;
+    }
+    // Words, a voice note or a picture that is there (not still being taken).
+    const hasPicture =
+      mode === "point" ? !!picked?.crop : mode === "window" ? !!(drawn ?? shot) : false;
+    if (!text.trim() && !voice && !hasPicture) {
+      setErr("Say what went wrong first.");
       return;
     }
     const report = newReport({
@@ -335,23 +453,20 @@ function FeedbackForm({
       userAgent: navigator.userAgent,
       picked: mode === "point" ? picked?.name : undefined,
       error,
+      // Only when the sheet has shown that there are errors.
+      withErrors: withErrors && lastError !== undefined,
     });
-    if (!withErrors) report.errors = [];
-    // Words, a voice note or a picture that is there (not still being taken).
-    const hasPicture =
-      mode === "point" ? !!picked?.crop : mode === "window" ? !!(drawn ?? shot) : false;
-    if (!text.trim() && !voice && !hasPicture) {
-      setErr("Say what went wrong first.");
-      return;
-    }
     const pointed = mode === "point" ? (picked?.crop ?? null) : null;
     const window_ = mode === "window";
+    // Read now: in the time for Undo another text can be opened.
+    const reading = overText && withReading ? readingFacts() : null;
     onUndoable(async () => {
       try {
         // Sent before the picture was ready: it waits for it.
         // A picture still on its way after 4 s isn't waited for: the report goes without it.
         const screenshot = window_
-          ? (drawn ??
+          ? ((await lastDrawn.current) ??
+            drawn ??
             (await Promise.race([
               shotPromise,
               new Promise<null>((ok) => setTimeout(() => ok(null), SHOT_WAIT_MS)),
@@ -359,29 +474,43 @@ function FeedbackForm({
           : pointed;
         // From a text: what the reader showed goes in the log too, on a phone as well.
         const server = nlpLog && withLog ? await nlpLog().catch(() => null) : null;
-        const reading = readingFacts();
         const logText = [reading ? `Reading\n${reading}` : null, server]
           .filter(Boolean)
           .join("\n\n");
         const log = logText ? new Blob([logText], { type: "text/plain" }) : null;
         const how = await submit(report, { screenshot, voice, log });
-        rememberSent(report, { picture: !!screenshot, voice: !!voice }, screenLabel(screen));
+        rememberSent(report, { picture: !!screenshot, voice: !!voice }, screen);
         onTalk();
         onSent(how);
+        return true;
       } catch (e) {
         toast("Feedback not sent", e instanceof Error ? e.message : String(e));
+        return false;
       }
-    });
+    }, now);
   };
 
-  const facts = [appVersionLabel(), deviceLine(navigator.userAgent, kind)];
-  const lastError = error ?? recentErrors()[0];
+  const facts = [appVersionLabel(), deviceLine(navigator.userAgent, kind), screen];
+  /** A choice of what goes with the message: on, or struck through. */
+  const choice = (label: string, chosen: boolean, set: (on: boolean) => void) => (
+    <button
+      type="button"
+      className={`fb-chip${chosen ? " on" : " off"}`}
+      aria-pressed={chosen}
+      onClick={() => set(!chosen)}
+    >
+      {label}
+    </button>
+  );
+  const leaveOut = (
+    <button type="button" className="k-link k-link--sm" onClick={() => setMode("none")}>
+      Leave the screen out
+    </button>
+  );
 
   const title = (
     <h2 id="fb-title" className="fb-title">
-      <span>
-        Feedback <span className="fb-to">to Pavlo</span>
-      </span>
+      <span>Send feedback</span>
       <button type="button" className="fb-close" aria-label="Close" onClick={onClose}>
         <X size={18} aria-hidden />
       </button>
@@ -390,16 +519,44 @@ function FeedbackForm({
 
   const body = (
     <>
-      <Thread messages={messages} />
-      {!phone && mode === "point" ? (
+      <p className="fb-intro">
+        Write what happened, or record it. Your message and a picture of this screen go to Pavlo.
+      </p>
+      <Textarea
+        className="fb-text"
+        aria-label="What happened?"
+        aria-describedby={showTextCount ? "fb-text-count" : undefined}
+        placeholder="What happened?"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setErr(null);
+        }}
+        rows={4}
+      />
+      {showTextCount ? (
+        <p id="fb-text-count" className="fb-text-count">
+          {textLength.toLocaleString("en")} / {REPORT_TEXT_LIMIT.toLocaleString("en")} characters
+        </p>
+      ) : null}
+      <Input
+        label="Your name (optional)"
+        value={name}
+        maxLength={60}
+        onChange={(e) => {
+          setName(e.target.value);
+          setFeedbackName(e.target.value);
+        }}
+        autoComplete="given-name"
+      />
+      {mode === "point" ? (
         <p className="fb-hint">
           {picked ? (
             <>
               Pointed at <b>{picked.name}</b>.{" "}
               <button type="button" className="fb-link" onClick={() => setPicking(true)}>
                 Point again
-              </button>
-              {" · "}
+              </button>{" "}
             </>
           ) : (
             "Click the thing that's wrong. "
@@ -414,137 +571,107 @@ function FeedbackForm({
           Taking a picture of the screen…
         </p>
       ) : null}
-      {pictureUrl ? (
+      {mode === "none" ? (
         <div className="fb-shot-row">
-          <img className="fb-shot" src={pictureUrl} alt="The picture that goes with it" />
-          <div className="fb-shot-note">
-            <span>
-              {mode === "point" ? "Around what you pointed at" : "The screen you were on"}
-            </span>
-            {mode === "window" ? (
-              <button type="button" className="fb-link" onClick={() => setDrawing(true)}>
-                Draw on it
-              </button>
-            ) : null}
-            {!phone && mode === "window" ? (
-              <button
-                type="button"
-                className="fb-link"
-                onClick={() => {
-                  setMode("point");
-                  setPicking(true);
-                }}
-              >
-                Point at it instead
-              </button>
-            ) : null}
-            <button type="button" className="fb-link" onClick={() => setMode("none")}>
-              Leave it out
+          <span className="fb-hint">The screen is left out.</span>
+          {picture || taking ? (
+            <button type="button" className="k-link k-link--sm" onClick={() => setMode("window")}>
+              Add the screen
             </button>
-          </div>
+          ) : null}
+        </div>
+      ) : (
+        <div className="fb-shot-row">
+          {pictureUrl ? (
+            <img
+              className="fb-shot"
+              src={pictureUrl}
+              alt={mode === "point" ? "Around what you pointed at" : "A picture of this screen"}
+            />
+          ) : null}
+          {leaveOut}
+        </div>
+      )}
+      {mode === "window" && pictureUrl ? (
+        <div className="fb-shot-tools">
+          <Button ref={drawOn} size="sm" variant="ghost" onClick={() => setDrawing(true)}>
+            Draw on it
+          </Button>
+          {!phone ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setMode("point");
+                setPicking(true);
+              }}
+            >
+              Point at it instead
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      <VoiceNote
-        voice={voice}
-        onVoice={setVoice}
-        render={(mic, status) => (
-          <>
-            {status ? <div className="fb-rec">{status}</div> : null}
-            <div className="fb-compose">
-              <button
-                type="button"
-                className={`fb-ic${mode !== "none" ? " on" : ""}`}
-                aria-pressed={mode !== "none"}
-                aria-label={mode === "none" ? "Add the screen" : "Leave the screen out"}
-                title={mode === "none" ? "Add the screen" : "Leave the screen out"}
-                onClick={() => setMode(mode === "none" ? "window" : "none")}
-              >
-                <Camera size={17} aria-hidden />
-              </button>
-              {mic}
-              <textarea
-                id="fb-text"
-                className="fb-text"
-                aria-label="Write to Pavlo"
-                aria-describedby={showTextCount ? "fb-text-count" : undefined}
-                placeholder="Write to Pavlo…"
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setErr(null);
-                }}
-                rows={phone ? 2 : 3}
-              />
-              <button type="button" className="fb-ic fb-ic--send" aria-label="Send" onClick={send}>
-                <SendHorizontal size={17} aria-hidden />
-              </button>
-            </div>
-            {showTextCount ? (
-              <p id="fb-text-count" className="fb-text-count">
-                {textLength.toLocaleString("en")} / {REPORT_TEXT_LIMIT.toLocaleString("en")}{" "}
-                characters
-              </p>
-            ) : null}
-          </>
-        )}
-      />
-      <div className="fb-chips" aria-label="What goes with it">
+      <div className="fb-chips" role="group" aria-label="What goes with it">
         {facts.map((f) => (
-          <span key={f} className="fb-chip on">
+          <span key={f} className="fb-fact">
             {f}
           </span>
         ))}
-        {lastError ? (
-          <button
-            type="button"
-            className={`fb-chip${withErrors ? " on" : " off"}`}
-            aria-pressed={withErrors}
-            onClick={() => setWithErrors(!withErrors)}
-          >
-            Last errors
-          </button>
-        ) : null}
-        {nlpLog ? (
-          <button
-            type="button"
-            className={`fb-chip${withLog ? " on" : " off"}`}
-            aria-pressed={withLog}
-            onClick={() => setWithLog(!withLog)}
-          >
-            Language server log
-          </button>
-        ) : null}
+        {lastError ? choice("Last errors", withErrors, setWithErrors) : null}
+        {nlpLog ? choice("Language server log", withLog, setWithLog) : null}
+        {overText
+          ? choice("Facts about the text you are reading", withReading, setWithReading)
+          : null}
       </div>
       {err ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
           {err}
         </p>
       ) : null}
+      <VoiceNote
+        voice={voice}
+        onVoice={setVoice}
+        onRecording={setRecording}
+        render={(mic, status) => (
+          <>
+            {status ? <div className="fb-rec">{status}</div> : null}
+            <div className="fb-acts">
+              {mic}
+              <Button variant="primary" size="lg" onClick={send}>
+                Send
+              </Button>
+            </div>
+          </>
+        )}
+      />
+      <Thread messages={messages} unread={unread} />
     </>
   );
 
   return (
     <>
-      {phone ? (
-        <div className="fb-scrim" data-feedback-skip onClick={onClose}>
-          <section
-            className="fb-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fb-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="fb-grab" aria-hidden />
-            {title}
-            {body}
-          </section>
-        </div>
-      ) : (
-        <aside className="fb-pane" data-feedback-skip role="dialog" aria-labelledby="fb-title">
+      {/* The same elements at every width: a recording in them goes on when it changes. */}
+      <div
+        className={phone ? "fb-scrim" : "fb-dock"}
+        data-feedback-skip
+        onClick={phone ? onClose : undefined}
+      >
+        <section
+          ref={sheet}
+          tabIndex={-1}
+          className={phone ? "fb-sheet" : "fb-pane"}
+          data-look="0.5"
+          data-feedback-skip
+          role="dialog"
+          aria-modal={phone ? true : undefined}
+          aria-labelledby="fb-title"
+          onClick={phone ? (e) => e.stopPropagation() : undefined}
+        >
+          {phone ? <div className="fb-grab" aria-hidden /> : null}
           {title}
           {body}
-        </aside>
-      )}
+        </section>
+      </div>
       {picking ? (
         <PointAtIt
           onPick={async (el) => {
@@ -560,9 +687,12 @@ function FeedbackForm({
       {drawing && picture ? (
         <DrawOn
           picture={picture}
-          onDone={(b) => {
+          onDone={(coming) => {
             setDrawing(false);
-            if (b) setDrawn(b);
+            drawOn.current?.focus({ preventScroll: true });
+            if (!coming) return;
+            lastDrawn.current = coming;
+            void coming.then((b) => b && setDrawn(b));
           }}
         />
       ) : null}
@@ -584,12 +714,6 @@ function useObjectUrl(blob: Blob | null): string | null {
   return url;
 }
 
-/** "/read/t42" → "Read": the screen a message was sent from. */
-function screenLabel(href: string): string {
-  const first = href.replace(/^\/+/, "").split(/[/?#]/)[0] ?? "";
-  return first ? first[0]!.toUpperCase() + first.slice(1) : "Home";
-}
-
 /** "12:40" today, "Mon" this week, else "3 Nov". */
 function when(at: number): string {
   const d = new Date(at);
@@ -597,21 +721,18 @@ function when(at: number): string {
   if (d.toDateString() === now.toDateString())
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (now.getTime() - at < 6 * 86_400_000) return d.toLocaleDateString([], { weekday: "short" });
-  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+  return shortDay(d);
 }
 
-/** The conversation with Pavlo, oldest first, scrolled to the newest. */
-function Thread({ messages }: { messages: Message[] }) {
+/** The conversation with Pavlo, oldest first; an answer not seen yet is scrolled to. */
+function Thread({ messages, unread }: { messages: Message[]; unread: number }) {
   const end = useRef<HTMLDivElement>(null);
+  const first = useRef({ count: messages.length, unread });
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    if (first.current.unread || messages.length > first.current.count)
+      end.current?.scrollIntoView({ block: "end" });
   }, [messages.length]);
-  if (!messages.length)
-    return (
-      <div className="fb-thread fb-thread--empty">
-        <p className="fb-hint">Tell Pavlo what went wrong or what you'd like. He answers here.</p>
-      </div>
-    );
+  if (!messages.length) return null;
   return (
     <div className="fb-thread" role="log" aria-label="Your messages with Pavlo">
       {messages.map((m) =>
@@ -632,8 +753,10 @@ function Thread({ messages }: { messages: Message[] }) {
               </span>
             ) : null}
             {m.text ? <span>{m.text}</span> : null}
-            <small>
-              You · {when(m.at)} · {m.facts}
+            <small className="fb-meta">
+              {["You", when(m.at), ...m.facts.split(" · ")].map((fact, i) => (
+                <span key={i}>{fact}</span>
+              ))}
             </small>
           </div>
         ) : (
@@ -653,10 +776,12 @@ function Thread({ messages }: { messages: Message[] }) {
 function VoiceNote({
   voice,
   onVoice,
+  onRecording,
   render,
 }: {
   voice: Blob | null;
   onVoice: (b: Blob | null) => void;
+  onRecording: (on: boolean) => void;
   /** Lays out the mic button (in the compose row) and what's going on (above it). */
   render: (mic: ReactNode, status: ReactNode) => ReactNode;
 }) {
@@ -681,6 +806,7 @@ function VoiceNote({
     return () => cancelAnimationFrame(raf);
   }, [on]);
   useEffect(() => () => rec.current?.cancel(), []);
+  useEffect(() => onRecording(on), [on, onRecording]);
 
   const stop = async () => {
     const r = rec.current;
@@ -710,14 +836,14 @@ function VoiceNote({
   };
   const secs = Math.floor((now - started) / 1000);
   const mic = canRecord() ? (
-    <button
-      type="button"
-      className={`fb-ic fb-mic${on ? " on" : ""}`}
-      aria-label={on ? "Stop recording" : voice ? "Record again" : "Record a voice note"}
+    <Button
+      size="lg"
+      className={on ? "fb-mic on" : "fb-mic"}
       onClick={() => void (on ? stop() : start())}
     >
       {on ? <Square size={15} aria-hidden /> : <Mic size={17} aria-hidden />}
-    </button>
+      {on ? "Stop recording" : voice ? "Record again" : "Record"}
+    </Button>
   ) : null;
   const status = on ? (
     <>
@@ -738,7 +864,9 @@ function VoiceNote({
       </button>
     </>
   ) : why ? (
-    <span className="fb-hint">{why}</span>
+    <span className="fb-hint" role="alert">
+      {why}
+    </span>
   ) : null;
   return <>{render(mic, status)}</>;
 }
@@ -778,7 +906,10 @@ function PointAtIt({ onPick, onCancel }: { onPick: (el: Element) => void; onCanc
           }}
         />
       ) : null}
-      <span className="fb-point-tip">Click the thing that's wrong · Esc to stop</span>
+      <span className="fb-point-tip">
+        <span>Click the thing that's wrong</span>
+        <span>Esc to stop</span>
+      </span>
     </div>
   );
 }
@@ -787,13 +918,20 @@ function PointAtIt({ onPick, onCancel }: { onPick: (el: Element) => void; onCanc
  * Draw on the screenshot with a finger or the mouse: red lines. A bar on top says what this is,
  * with Cancel and Done; Esc is Done (it keeps what was drawn), and only closes the drawing.
  */
-function DrawOn({ picture, onDone }: { picture: Blob; onDone: (b: Blob | null) => void }) {
+function DrawOn({
+  picture,
+  onDone,
+}: {
+  picture: Blob;
+  /** Closes it at once: the picture may still be on its way. Null for Cancel. */
+  onDone: (coming: Promise<Blob | null> | null) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
-  const done = useCallback(
-    () => canvas.current?.toBlob((b) => onDone(b), "image/jpeg", 0.85),
-    [onDone],
-  );
+  const done = useCallback(() => {
+    const c = canvas.current;
+    if (c) onDone(new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85)));
+  }, [onDone]);
   useEffect(() => {
     void createImageBitmap(picture).then((img) => {
       const c = canvas.current;
@@ -879,40 +1017,37 @@ export function FeedbackNavItem() {
   );
 }
 
-/** The phone's More sheet: Feedback, with a dot for a new answer. */
-export function FeedbackMoreItem({ onSelect }: { onSelect: () => void }) {
-  const { open, on, unread } = useFeedback();
-  if (!on) return null;
-  return (
-    <button
-      type="button"
-      className="nav-more-item"
-      role="menuitem"
-      onClick={() => {
-        onSelect();
-        open();
-      }}
-    >
-      <MessageSquareWarning size={18} />
-      <span>Feedback</span>
-      {unread ? <span className="fb-pip" aria-label="New answer" /> : null}
-    </button>
-  );
-}
-
-/** A dot on the phone's More button when Pavlo answered. */
+/** A dot on the phone's More button when Pavlo answered; its name has the number. */
 export function FeedbackDot() {
   const { on, unread } = useFeedback();
-  return on && unread ? <span className="fb-pip fb-pip--more" aria-label="New answer" /> : null;
+  return on && unread ? (
+    <span className="fb-pip fb-pip--more" role="img" aria-label={`${unread} new`} />
+  ) : null;
 }
 
 /** "Tell Pavlo" under an error message: the sheet opens with the error in it. */
-export function TellPavlo({ error }: { error: string }) {
+export function TellPavlo({
+  error,
+  label = "Tell Pavlo",
+  link = false,
+}: {
+  error: string;
+  label?: string;
+  /** Looks like a link, beside a page's filled button. */
+  link?: boolean;
+}) {
   const { open, on } = useFeedback();
   if (!on) return null;
+  if (link) {
+    return (
+      <button type="button" className="k-link" onClick={() => open({ error })}>
+        {label}
+      </button>
+    );
+  }
   return (
     <Button size="sm" variant="ghost" onClick={() => open({ error })}>
-      Tell Pavlo
+      {label}
     </Button>
   );
 }
@@ -949,45 +1084,44 @@ function setFeedbackTab(on: boolean): void {
   window.dispatchEvent(new Event(TAB_EVENT));
 }
 
-/** Settings → Data: the name that goes with feedback, and Send feedback. */
-export function FeedbackSettings() {
+/** Settings → This app: Send feedback with the number of new answers, and the tab in test builds. */
+export function FeedbackRow() {
   const { open, on, unread } = useFeedback();
-  const [name, setName] = useState(feedbackName);
   const [tab, setTab] = useState(readTab);
   if (!on) return null;
   return (
-    <section className="stack" aria-labelledby="feedback-h" style={{ gap: 8 }}>
-      <h3 className="settings-h3" id="feedback-h">
-        Feedback
-      </h3>
-      <label className="stack" style={{ gap: 4 }}>
-        <span className="fb-hint">Your name (optional)</span>
-        <input
-          className="k-input"
-          style={{ maxWidth: 320 }}
-          value={name}
-          maxLength={60}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => setFeedbackName(name)}
-          autoComplete="given-name"
+    <>
+      <li>
+        <RowLink
+          label="Send feedback"
+          {...(unread
+            ? {
+                end: (
+                  <span className="fb-count" aria-label={`${unread} new`}>
+                    {unread}
+                  </span>
+                ),
+              }
+            : {})}
+          onOpen={() => open()}
         />
-      </label>
+      </li>
       {testBuild() && currentDevice().kind === "android" ? (
-        <label className="row" style={{ gap: 8 }}>
-          <input
-            type="checkbox"
-            checked={tab}
-            onChange={(e) => {
-              setTab(e.target.checked);
-              setFeedbackTab(e.target.checked);
-            }}
-          />
-          Show the Feedback tab on the side of the screen
-        </label>
+        <li>
+          <label className="k-row">
+            <span className="k-row-main k-control-label">
+              Show the Feedback tab on the side of the screen
+            </span>
+            <Switch
+              checked={tab}
+              onCheckedChange={(on) => {
+                setTab(on);
+                setFeedbackTab(on);
+              }}
+            />
+          </label>
+        </li>
       ) : null}
-      <div className="row">
-        <Button onClick={() => open()}>Send feedback{unread ? ` (${unread} new)` : ""}</Button>
-      </div>
-    </section>
+    </>
   );
 }

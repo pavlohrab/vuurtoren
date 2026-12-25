@@ -8,6 +8,7 @@ import {
   metMeaningEntry,
   senseEntry,
   textDifficulty,
+  studyDayStart,
 } from "@app/core";
 import { type SqlDriver, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
 import { createNodeDriver } from "@app/db/node";
@@ -38,6 +39,7 @@ import {
   reviewText,
   toggleHeading,
 } from "./ocrReview.js";
+import { type ImportRun, createTextImports } from "./textImports.js";
 import { titleFrom } from "./textTitle.js";
 import { asOldest } from "./liveStories.js";
 import { loadStories } from "./stories.js";
@@ -462,6 +464,83 @@ describe("live textWords", () => {
     expect(backend.glossRequests[0]).toEqual(["gracht", "schuur", "brug", "tuin", "zijn"]);
   });
 
+  it("gives the place of a separable verb's other part", async () => {
+    const { repo, services } = await setup(fakeBackend({}));
+    repoToClose = repo;
+    const content = "Ik zie het huis. Ik geef het op.";
+    await repo.append({
+      type: "TextImported",
+      textId: "g",
+      title: "Opgeven",
+      lang: "nl",
+      source: { kind: "paste" },
+      content,
+    });
+    const tokens = tokenize(content);
+    const verb = tokens.find((t) => t.text === "geef")!;
+    Object.assign(verb, { lemma: "opgeven", pos: "VERB" });
+    Object.assign(
+      tokens.find((t) => t.text === "op")!,
+      { pos: "ADP", particle_of: verb.i },
+    );
+    await repo.append({
+      type: "TextAnalyzed",
+      textId: "g",
+      contentHash: contentHash(content),
+      tokens,
+    });
+    const rows = await services.textWords("g");
+    const row = rows.find((r) => r.key === "opgeven")!;
+    expect(row.sentence.slice(...row.sentenceHighlight)).toBe("geef");
+    expect(row.sentence.slice(...row.sentenceParticle!)).toBe("op");
+    for (const r of rows) if (r !== row) expect(r.sentenceParticle).toBeUndefined();
+  });
+
+  it("words below the chosen level are marked, and are not the next ones to learn", async () => {
+    const { repo, services } = await setup(fakeBackend({}));
+    repoToClose = repo;
+    const content = "De vrouw ziet een molen. De stad heeft een toren.";
+    const add = async (textId: string) => {
+      await repo.append({
+        type: "TextImported",
+        textId,
+        title: textId,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId,
+        contentHash: contentHash(content),
+        tokens: tokenize(content).map((t) => {
+          const lemma = { heeft: "hebben", ziet: "zien" }[t.text];
+          return lemma ? { ...t, lemma, pos: "VERB" } : t;
+        }),
+      });
+    };
+    const next = async (textId: string) =>
+      (await services.textWords(textId)).filter((w) => w.source === "introduce").map((w) => w.key);
+    await add("before");
+    expect((await services.textWords("before")).some((w) => w.belowLevel)).toBe(false);
+    const first = await next("before");
+
+    const profile = (await services.languageProfile())!;
+    await services.saveLanguageProfile({ ...profile, starterFrom: 3 });
+    await add("after");
+    const rows = await services.textWords("after");
+    const below = rows.filter((w) => w.belowLevel).map((w) => w.key);
+    expect(below).toEqual(expect.arrayContaining(["vrouw", "stad"]));
+    expect(below).not.toContain("molen");
+    expect(below).not.toContain("toren");
+    // Before, it was one of the common words.
+    expect(first.length).toBeGreaterThan(0);
+    for (const key of first) expect(below).toContain(key);
+    const chosen = await next("after");
+    expect(chosen.length).toBeGreaterThan(0);
+    for (const key of chosen) expect(below).not.toContain(key);
+  });
+
   it("lists the text's new words once; looked-up ones are marked, studied ones left out", async () => {
     const backend = fakeBackend({ notes: NOTES });
     const { repo, services, textId } = await setup(backend, KNOWN, ANKI_WORDS);
@@ -732,6 +811,24 @@ describe("live finishing a page", () => {
     const types = (await repo.events()).map((e) => e.event.type);
     expect(types.filter((t) => t === "ReadingProgress")).toHaveLength(1);
     expect(types.filter((t) => t === "StaircaseUpdated")).toHaveLength(1);
+  });
+});
+
+describe("the hook of the speed test", () => {
+  it("is there with its flag only", async () => {
+    const page = globalThis as { __vuurtorenTiming?: boolean; __vuurtoren?: unknown };
+    const repo = await createRepository(await createNodeDriver());
+    repoToClose = repo;
+    createLiveServices(repo);
+    expect(page.__vuurtoren).toBeUndefined();
+    try {
+      page.__vuurtorenTiming = true;
+      const services = createLiveServices(repo);
+      expect(page.__vuurtoren).toEqual({ services });
+    } finally {
+      delete page.__vuurtorenTiming;
+      delete page.__vuurtoren;
+    }
   });
 });
 
@@ -1710,6 +1807,49 @@ describe("live scan import", () => {
     expect(scanner.keepText.mock.calls[0]?.slice(0, 2)).toEqual(["s1", "Het huis is klein."]);
     expect(scanner.discard).not.toHaveBeenCalled();
   });
+
+  it.each(["scan", "pdf", "image"] as const)(
+    "Try again after a failed save uses the checked text of a %s and reads nothing again",
+    async (kind) => {
+      const flags = [{ ...FLAG, start: 4, end: 8 }];
+      const { repo, scanner, services } = await scanSetup({
+        scanEngine: true,
+        analyzeFails: 500,
+        ocrPage: { flags: [FLAG] },
+        ocrResult: { review: { pages: [], flags } },
+      });
+      const file = new File(["x"], "blad.pdf");
+      const jobs = createTextImports({ owners: null });
+      const review = vi.fn<(doc: OcrReviewDoc) => void>();
+      const run: ImportRun = (input, { onProgress, ...hooks }) => {
+        const wait = (doc: OcrReviewDoc) => {
+          review(doc);
+          const checked = hooks.review(doc);
+          jobs.answer(id, {
+            text: "De zee\n\nHet huis is klein.",
+            outline: [{ level: 1, text: "De zee", char: 0 }],
+          });
+          return checked;
+        };
+        return services.importText(input, onProgress, { ...hooks, review: wait });
+      };
+      let id = "";
+      const first = jobs.start(kind === "scan" ? SCAN : { kind, file }, run);
+      id = first.id;
+      await expect(first.done).rejects.toThrow();
+      expect(review).toHaveBeenCalledTimes(1);
+      const photos = scanner.photo.mock.calls.length;
+      const again = fakeBackend({ analyze: true, scanEngine: true });
+      vi.stubGlobal("fetch", again.fetchFn);
+      const text = await repo.getText(await jobs.retry(id, run));
+      expect(text?.content).toBe("De zee\n\nHet huis is klein.");
+      expect(text?.outline).toEqual([{ level: 1, text: "De zee", char: 0 }]);
+      expect(review).toHaveBeenCalledTimes(1);
+      expect(scanner.photo.mock.calls.length).toBe(photos);
+      expect(again.nlpCalls.filter((c) => /ocr|extract/.test(c))).toEqual([]);
+      expect(jobs.list()).toEqual([]);
+    },
+  );
 
   it("the server's title is kept with the checked text", async () => {
     const { scanner, services } = await scanSetup({
@@ -3497,7 +3637,7 @@ describe("a phone paired with its computer", () => {
       settings: async () => DEFAULT_SETTINGS,
       // The phone's own language calls: there is none.
       nlp: async () => {
-        throw new Error("no language server on this phone");
+        throw new Error("no language server on this device");
       },
       importNlp,
       learner: createLearnerCache(repo, lang),
@@ -3812,7 +3952,7 @@ describe("a phone paired with its computer", () => {
     const client = new NlpClient({
       url: "/nlp",
       fetch: (() =>
-        Promise.reject(new Error("no language server on this phone"))) as typeof globalThis.fetch,
+        Promise.reject(new Error("no language server on this device"))) as typeof globalThis.fetch,
     });
     const scanner = {
       available: vi.fn(async () => ({ ok: true as const })),
@@ -3968,5 +4108,102 @@ describe("live plans and a text's extras", () => {
     // Planned with the new extras: kept.
     await texts.view("t1");
     expect(seed).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the start day on the first open (S29b)", () => {
+  const open = async (stored: Record<string, string> = {}) => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "d" });
+    const m = new Map(Object.entries(stored));
+    const services = createLiveServices(repo, {
+      platform: {
+        fetch: () => Promise.reject(new TypeError("offline")),
+        storage: {
+          getItem: (k) => m.get(k) ?? null,
+          setItem: (k, v) => void m.set(k, v),
+          removeItem: (k) => void m.delete(k),
+        },
+      },
+    });
+    return { repo, services };
+  };
+
+  it("writes today's study day when the app opens", async () => {
+    const { repo, services } = await open();
+    const before = studyDayStart(Date.now());
+    await services.autoSync!("start");
+    expect(await repo.startDay("nl")).toBeGreaterThanOrEqual(before);
+    expect(await repo.startDay("nl")).toBeLessThanOrEqual(studyDayStart(Date.now()));
+  });
+
+  it("waits while the first sync of a joining device has not finished", async () => {
+    const saved = {
+      place: { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" },
+      deviceName: "Phone",
+      last: null,
+      error: null,
+      devices: [],
+    };
+    const { repo, services } = await open({ "vuurtoren.sync": JSON.stringify(saved) });
+    await services.autoSync!("start");
+    expect(await repo.startDay("nl")).toBeNull();
+  });
+});
+
+describe("0.4.x's settings, carried over at the first open", () => {
+  const open = async (
+    stored: Record<string, string> = {},
+    mode: "native" | "connected" = "native",
+  ) => {
+    const repo = await createRepository(await createNodeDriver(), { deviceId: "d" });
+    repoToClose = repo;
+    await repo.append({ type: "SettingChanged", key: "settings", value: { newWordsPerDay: 20 } });
+    await repo.append({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], mode),
+    });
+    const m = new Map(Object.entries({ "vuurtoren.practice.options": '{"size":15}', ...stored }));
+    const services = createLiveServices(repo, {
+      platform: {
+        fetch: () => Promise.reject(new TypeError("offline")),
+        storage: {
+          getItem: (k) => m.get(k) ?? null,
+          setItem: (k, v) => void m.set(k, v),
+          removeItem: (k) => void m.delete(k),
+        },
+      },
+    });
+    return { repo, services };
+  };
+
+  it("writes them once, and says the data changed", async () => {
+    const { repo, services } = await open();
+    expect(await services.autoSync!("start")).toBe(true);
+    expect(await services.getSettings()).toMatchObject({ minutesPerDay: 45, lessonSize: 15 });
+    expect(await services.minutesNotice()).toBe(45);
+    expect(await services.autoSync!("timer")).toBe(false);
+    expect(await repo.setting("settings")).toEqual({ newWordsPerDay: 20 });
+  });
+
+  // With words in Anki there are no minutes, and no row the note could point to.
+  it("has no note about the minutes with words in Anki", async () => {
+    const { repo, services } = await open({}, "connected");
+    await services.autoSync!("start");
+    expect(await repo.setting("settings050.minutesNotice")).toBe("open");
+    expect(await services.minutesNotice()).toBeNull();
+  });
+
+  it("waits for a sync of this run, also on a device that synced before", async () => {
+    const saved = {
+      place: { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" },
+      deviceName: "Phone",
+      last: { at: 1000, sent: 0, received: 0 },
+      error: null,
+      devices: [],
+    };
+    const { repo, services } = await open({ "vuurtoren.sync": JSON.stringify(saved) });
+    await services.autoSync!("start");
+    for (const key of ["lessonSize", "minutesPerDay", "minutesNotice"])
+      expect(await repo.setting(`settings050.${key}`)).toBeUndefined();
   });
 });

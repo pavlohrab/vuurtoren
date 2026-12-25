@@ -11,7 +11,7 @@ import { createMockServices } from "../../services/mock.js";
 import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
-import { practiceOffer } from "./GrammarCommon.js";
+import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
 
 // The routes are code-split: load the screens once up front, so the first test of the file
@@ -48,10 +48,37 @@ function setup(path: string, wrap?: (s: AppServices) => AppServices) {
   return { history, services };
 }
 
+describe("a grammar topic", () => {
+  it("is the part used last when it opens", async () => {
+    localStorage.removeItem("vuurtoren.lastPart");
+    setup("/grammar/negation");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("vuurtoren.lastPart") ?? "null")).toMatchObject({
+        kind: "grammar",
+        topic: "negation",
+      }),
+    );
+  });
+});
+
+describe("a row's line", () => {
+  it("goes on with a small letter after a comma", () => {
+    const line = (state: string) => render(topicLine({ level: "A2", state })).container.textContent;
+    expect(line("Not practiced yet")).toBe("A2, not practiced yet");
+    expect(line("Next for you, seen 4 times")).toBe("A2, next for you, seen 4 times");
+  });
+
+  it("says Next for you, seen so many times", async () => {
+    setup("/grammar");
+    const both = await screen.findByText(/^Next for you, /);
+    expect(both).toHaveTextContent(/^Next for you, seen \d+ times?$/);
+  });
+});
+
 describe("Grammar index", () => {
   const nextRows = () =>
-    [...document.querySelectorAll(".grammar-row")].filter((r) =>
-      within(r as HTMLElement).queryByText("Next"),
+    [...document.querySelectorAll(".k-rowlink")].filter((r) =>
+      within(r as HTMLElement).queryByText(/^Next for you/),
     );
   const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
 
@@ -97,30 +124,30 @@ describe("Grammar index", () => {
 
   it("groups topics by level with hit counts from Your texts", async () => {
     setup("/grammar");
-    const a1 = await shelf(/A1\s+Beginner/);
+    const a1 = await shelf(/^A1$/);
     // The learning path: curriculum order within the level, a line on what the level covers.
     expect(rowTitles(a1)[0]).toBe("Spelling rules (one vowel or two)");
     expect(rowTitles(a1)).toHaveLength(grammarTopics().filter((t) => t.level === "A1").length);
     expect(a1.querySelector(".grammar-level-line")?.textContent).toMatch(/present tense/);
-    expect(await shelf(/B1\s+Intermediate/)).toBeInTheDocument();
+    expect(await shelf(/^B1$/)).toBeInTheDocument();
     const row = screen.getByText("Separable verbs").closest("a") as HTMLElement;
     expect(row).toHaveAttribute("href", "/grammar/separable-verbs");
     // The level heading says A2; the row does not repeat it.
     expect(within(row).queryByText("A2")).toBeNull();
     // Three separable verbs in "Een dag in Utrecht", one in "Een regenachtige dag".
-    expect(await within(row).findByText("seen 4× in your texts")).toBeInTheDocument();
+    expect(await within(row).findByText("Seen 4 times")).toBeInTheDocument();
   });
 
   it("switches to topic shelves, remembers the view and filters by search", async () => {
     setup("/grammar");
-    await shelf(/A1\s+Beginner/);
+    await shelf(/^A1$/);
     await userEvent.click(screen.getByRole("tab", { name: "By topic" }));
     const order = await shelf("Word order");
     expect(rowTitles(order)).toContain("Inversion");
     // Topic shelves mix levels, so each row shows its own.
     const inversion = within(order).getByText("Inversion").closest("a") as HTMLElement;
     expect(within(inversion).getByText(grammarTopic("inversion")!.level)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /A1\s+Beginner/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^A1$/ })).toBeNull();
     expect(localStorage.getItem("vuurtoren.grammar.view")).toBe("topic");
 
     await userEvent.type(screen.getByRole("searchbox", { name: "Search topics" }), "passive");
@@ -194,7 +221,9 @@ describe("Grammar topic page", () => {
       (_, el) => el?.textContent === "Hij belt zijn moeder elke dag op." && el.tagName === "P",
     );
     expect(own.compareDocumentPosition(tatoeba) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Practice" })).toHaveAttribute(
+    // In the page: the tab bar has a link Practice too.
+    const page = within(document.querySelector("#content") as HTMLElement);
+    expect(page.getByRole("link", { name: "Practice" })).toHaveAttribute(
       "href",
       "/grammar/separable-verbs/practice",
     );
@@ -387,6 +416,13 @@ describe("Topic exercises", () => {
     expect(screen.queryByRole("button", { name: /Another example/ })).toBeNull();
   });
 
+  /** A missed exercise comes back at the end of the session. */
+  async function secondGo(word: string, key: string) {
+    await screen.findByText(word);
+    await userEvent.keyboard(key);
+    await userEvent.keyboard("{Enter}");
+  }
+
   it("ends without the missed line for the topic it practised", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
@@ -398,12 +434,34 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/missed\./)).toBeNull();
     expect(screen.queryByRole("link", { name: "Read about it" })).toBeNull();
   });
 
-  it("ends a topic session with Practice done, the topic under it and its word lists", async () => {
+  it("puts the filled button first for the keys when the two stand under each other", async () => {
+    // jsdom lays nothing out: each element stands under the one before it.
+    const spy = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 50;
+    });
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    const back = await screen.findByRole("link", { name: /^Back to/ });
+    const again = screen.getByRole("button", { name: "Practice again" });
+    expect(back.compareDocumentPosition(again)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    spy.mockRestore();
+  });
+
+  it("ends a topic session with Practice done, the topic under it and its two numbers", async () => {
     setup("/grammar/de-het/practice", (s) => ({
       ...s,
       startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
@@ -415,38 +473,35 @@ describe("Topic exercises", () => {
     // schuur takes de (missed), boek takes het (right).
     await userEvent.keyboard("h");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
     const head = await screen.findByRole("heading", { level: 1, name: "Practice done" });
-    expect(head.parentElement!.querySelector(".done-book")).toHaveTextContent(
-      grammarTopic("de-het")!.title,
-    );
-    expect(screen.getByRole("heading", { level: 2, name: "Words you missed" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Words you got right" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Lesson done" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Practice again" })).toBeInTheDocument();
+    expect(head).toHaveFocus();
+    expect(screen.getByText(grammarTopic("de-het")!.title, { selector: "p" })).toBeVisible();
+    // The one that came back after a miss is not a third exercise.
+    expect(screen.getByText("exercises done").previousSibling).toHaveTextContent("2");
+    expect(screen.getByText("right").previousSibling).toHaveTextContent("1");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(head.parentElement).not.toHaveTextContent(/today/i);
+    expect(screen.getByRole("button", { name: "Practice again" })).toHaveClass("k-btn--secondary");
+    expect(screen.getByRole("link", { name: /^Back to/ })).toHaveClass("k-btn--primary");
   });
 
-  it("a topic session left early says how many exercises were left", async () => {
-    const boek2 = { ...topicGender("boek"), id: "boek-again" };
-    for (const [list, line] of [
-      [[topicGender("schuur"), topicGender("boek")], "You stopped with 1 exercise left."],
-      [[topicGender("schuur"), topicGender("boek"), boek2], "You stopped with 2 exercises left."],
-    ] as const) {
-      setup("/grammar/de-het/practice", (s) => ({
-        ...s,
-        startTopicPractice: async () => [...list],
-      }));
-      await screen.findByText("schuur");
-      await userEvent.keyboard("h");
-      await userEvent.keyboard("{Enter}");
-      await screen.findByText("boek");
-      await userEvent.keyboard("{Escape}");
-      await userEvent.keyboard("{Enter}");
-      expect(await screen.findByText(line)).toBeInTheDocument();
-      expect(screen.queryByText(/left in this lesson/)).toBeNull();
-      cleanup();
-    }
+  it("a topic session left early goes back to its topic, without a summary", async () => {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur"), topicGender("boek")],
+    }));
+    await screen.findByText("schuur");
+    // Right, so no second go is added.
+    await userEvent.keyboard("d");
+    await userEvent.keyboard("{Enter}");
+    await screen.findByText("boek");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
+    expect(
+      await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
+    ).toBeVisible();
+    expect(screen.queryByText(/You stopped with|Practice done/)).toBeNull();
   });
 
   it("ends a topic session without the word-practice lines and the lesson count", async () => {
@@ -460,12 +515,13 @@ describe("Topic exercises", () => {
     await screen.findByText("boek");
     await userEvent.keyboard("d");
     await userEvent.keyboard("{Enter}");
+    await secondGo("schuur", "d");
+    await secondGo("boek", "h");
     await screen.findByRole("link", { name: /Back to/ });
     expect(screen.queryByText(/to practice again/)).toBeNull();
     expect(screen.queryByText(/lessons? today/)).toBeNull();
-    // The words it asked are still listed.
-    expect(screen.getByRole("button", { name: "schuur" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "boek" })).toBeInTheDocument();
+    // Two numbers and no word lists, as in the mock.
+    expect(screen.queryByRole("button", { name: "schuur" })).toBeNull();
   });
 
   const NEEDS = "This topic needs more sentences before you can practice it.";
@@ -476,7 +532,7 @@ describe("Topic exercises", () => {
   /** The lede of an empty topic session. */
   const emptyLede = async () => {
     await screen.findByRole("link", { name: /^Back to / });
-    return document.querySelector(".page-lede") as HTMLElement;
+    return document.querySelector(".k-pagehead-line") as HTMLElement;
   };
 
   it("explains when there is nothing to practise", async () => {
@@ -556,8 +612,8 @@ describe("Practice shows only with 5 items", () => {
       .queryAllByRole("link", { name: "Practice" })
       .find((a) => a.getAttribute("href") === `/grammar/${id}/practice`) ?? null;
   const nextTitle = () =>
-    [...document.querySelectorAll(".grammar-row")]
-      .find((r) => within(r as HTMLElement).queryByText("Next"))
+    [...document.querySelectorAll(".k-rowlink")]
+      .find((r) => within(r as HTMLElement).queryByText(/^Next for you/))
       ?.querySelector(".grammar-row-title")?.textContent;
 
   it("no Practice button below 5 items", async () => {
@@ -777,11 +833,11 @@ describe("Practice shows only with 5 items", () => {
 
   it("Practise grammar is not shown when no topic is ready", async () => {
     setup("/grammar", (s) => ({ ...s, topicPracticeReady: async () => false }));
-    await shelf(/A1\s+Beginner/);
+    await shelf(/^A1$/);
     await waitFor(() =>
       expect(screen.queryByRole("link", { name: "Practice grammar" })).toBeNull(),
     );
-    expect(screen.queryByText("Next")).toBeNull();
+    expect(screen.queryByText(/^Next for you/)).toBeNull();
   });
 
   it("Practise grammar keeps its place when no topic is ready", async () => {
@@ -793,11 +849,11 @@ describe("Practice shows only with 5 items", () => {
         return false;
       },
     }));
-    await shelf(/A1\s+Beginner/);
+    await shelf(/^A1$/);
     // Every topic answered no (each answer is shared by the two scans).
     await waitFor(() => expect(answers).toBe(practisable().length));
     await act(async () => undefined);
-    const header = document.querySelector(".page-actions") as HTMLElement;
+    const header = document.querySelector(".grammar-practise") as HTMLElement;
     expect(header.querySelector(".grammar-practice-wait")).not.toBeNull();
     expect(within(header).queryByRole("link", { name: "Practice grammar" })).toBeNull();
   });
@@ -838,8 +894,6 @@ describe("Practice shows only with 5 items", () => {
       (s: AppServices): AppServices => ({
         ...s,
         lessonSources: async () => ({
-          page: null,
-          mistakes: [],
           weak: { topic: "de-het", misses: 3 },
           tomorrow: [],
         }),
@@ -847,19 +901,25 @@ describe("Practice shows only with 5 items", () => {
       });
     setup("/practice", weak(true));
     // The card itself, not the invisible copy that holds its place while the check runs.
-    const card = { name: /Grammar · 3 misses this week/ };
-    expect(await screen.findByRole("button", card)).toBeVisible();
+    const card = { name: /3 misses this week/ };
+    expect(await screen.findByRole("link", card, { timeout: 5000 })).toBeVisible();
     cleanup();
     const ready = vi.fn(async () => false);
     setup("/practice", (s) => ({ ...weak(false)(s), topicPracticeReady: ready }));
-    await screen.findByRole("link", { name: /Progress/ });
+    // The row in the page: the tab bar has a link Progress too.
+    await waitFor(() =>
+      expect(
+        within(document.querySelector("#content") as HTMLElement).getByRole("link", {
+          name: /Progress/,
+        }),
+      ).toBeInTheDocument(),
+    );
     await waitFor(() => expect(ready).toHaveBeenCalled());
     // The check has answered and the page has rendered that answer.
     await act(async () => {
       await ready.mock.results[0]!.value;
     });
-    expect(screen.queryByText("Grammar · 3 misses this week")).toBeNull();
-    expect(screen.queryByRole("button", card)).toBeNull();
+    expect(screen.queryByRole("link", card)).toBeNull();
   });
 });
 
@@ -868,24 +928,25 @@ describe("Practice: the weak-topic card", () => {
     setup("/practice", (s) => ({
       ...s,
       lessonSources: async () => ({
-        page: null,
-        mistakes: [],
         weak: { topic: "de-het", misses: 3 },
         tomorrow: [],
       }),
       topicPracticeReady: () => new Promise<boolean>(() => undefined),
     }));
-    const also = await screen.findByRole("group", { name: "Also" });
-    const wait = await waitFor(() => {
-      const w = also.querySelector(".lesson-card-wait");
-      expect(w).not.toBeNull();
-      return w as HTMLElement;
-    });
-    // An invisible copy of the card, out of reach for keyboard and screen reader.
+    const group = await screen.findByRole("region", { name: "Grammar" });
+    const wait = await waitFor(
+      () => {
+        const w = group.querySelector<HTMLElement>(".pg-wait");
+        expect(w).not.toBeNull();
+        return w!;
+      },
+      { timeout: 5000 },
+    );
+    // An invisible copy of the slip, out of reach for keyboard and screen reader.
     expect(wait).toHaveAttribute("aria-hidden", "true");
     expect(wait.style.visibility).toBe("hidden");
-    expect(wait.querySelector(".lesson-card")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: /Grammar · 3 misses this week/ })).toBeNull();
+    expect(wait.querySelector(".k-slip")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /3 misses this week/ })).toBeNull();
   });
 });
 
@@ -949,7 +1010,10 @@ describe("Reader grammar", () => {
     await userEvent.click(tok("staat"));
     // Explain sits in the word sheet's Sentence tab, which lists the grammar found as well.
     await userEvent.click(await screen.findByRole("tab", { name: "Sentence" }));
-    expect(await screen.findByText(/«Vandaag» comes first/)).toBeInTheDocument();
+    const grammar = (await screen.findByRole("heading", { name: "Grammar in this sentence" }))
+      .parentElement!;
+    // The note's Dutch stands in italics, so the sentence is in pieces.
+    await waitFor(() => expect(grammar).toHaveTextContent(/Vandaag comes first/));
     await userEvent.click(await screen.findByRole("button", { name: "Explain this sentence" }));
     expect(await screen.findByText(/a mock explanation/)).toBeInTheDocument();
     // The answer's grammar list arrives formatted: an item, not a "- " line.
@@ -960,5 +1024,79 @@ describe("Reader grammar", () => {
         ),
       ).toBe(true),
     );
+  });
+});
+
+describe("Grammar in the new look", () => {
+  const everyHit = (s: AppServices): AppServices => {
+    const counts = Object.fromEntries(grammarTopics().flatMap((t) => t.detects.map((d) => [d, 3])));
+    return {
+      ...s,
+      grammarOverview: async () => ({ counts, textCounts: counts, texts: 1, missing: 0 }),
+    };
+  };
+  const rowOf = (id: string) =>
+    document.querySelector<HTMLElement>(`#content a[href="/grammar/${id}"]`)!;
+
+  it("the four frequent topics have no count, and a fifth has one", async () => {
+    setup("/grammar", everyHit);
+    await waitFor(() => expect(rowOf("de-het")).toHaveTextContent(/Seen \d+ times/));
+    for (const id of ["personal-pronouns", "present-tense", "prepositions", "adverbs"])
+      expect(rowOf(id), id).not.toHaveTextContent("Seen");
+  });
+
+  it("one Practice button with AI and without", async () => {
+    for (const configured of [false, true]) {
+      setup("/grammar/inversion", (s) => ({
+        ...allReady(s),
+        aiStatus: async () => ({ ...(await s.aiStatus()), configured }),
+      }));
+      await screen.findByRole("heading", { level: 1, name: "Inversion" });
+      const page = within(document.querySelector("#content") as HTMLElement);
+      await waitFor(() => expect(page.getAllByRole("link", { name: /^Practice/ })).toHaveLength(1));
+      expect(page.getByRole("link", { name: /^Practice/ })).toHaveAccessibleName("Practice");
+      cleanup();
+    }
+  });
+
+  it("the level stands first and no dot stands between facts", async () => {
+    setup("/grammar/separable-verbs");
+    await screen.findByRole("heading", { level: 1, name: "Separable verbs" });
+    await waitFor(() =>
+      expect(document.querySelector(".k-pagehead-line")).toHaveTextContent(/^A2, Verbs, mastered$/),
+    );
+    expect(document.querySelector(".k-pagehead-line b")).toHaveTextContent("A2");
+    await screen.findByRole("heading", { name: "Examples from your reading" });
+    expect(document.querySelector("#content")!.textContent).not.toContain("·");
+  });
+
+  it("the button's place keeps its height from checking to not ready", async () => {
+    let answer: (ready: false) => void = () => {};
+    setup("/grammar/inversion", (s) => ({
+      ...s,
+      topicPracticeReady: () => new Promise<false>((done) => (answer = done)),
+    }));
+    await screen.findByRole("heading", { level: 1, name: "Inversion" });
+    const slot = document.querySelector(".grammar-practice-slot")!;
+    expect(slot.querySelector(".grammar-practice-wait")).not.toBeNull();
+    await act(async () => answer(false));
+    await waitFor(() => expect(slot.querySelector(".topic-practice-note")).not.toBeNull());
+    expect(document.querySelector(".grammar-practice-slot")).toBe(slot);
+  });
+
+  it("Back from a topic stands at the same place in the list, with its search", async () => {
+    const { history } = setup("/grammar");
+    await shelf(/^A1$/);
+    const main = document.querySelector("main")!;
+    let top = 0;
+    Object.defineProperty(main, "scrollTop", { get: () => top, set: (v: number) => (top = v) });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search topics" }), "pro");
+    top = 640;
+    await userEvent.click(document.querySelector<HTMLElement>(".k-rowlink")!);
+    await screen.findByRole("navigation", { name: "Learning path" });
+    top = 0;
+    act(() => history.back());
+    await waitFor(() => expect(top).toBe(640));
+    expect(screen.getByRole("searchbox", { name: "Search topics" })).toHaveValue("pro");
   });
 });

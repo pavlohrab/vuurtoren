@@ -158,12 +158,12 @@ describe("OcrReview pages", () => {
         actions={null}
       />,
     );
-    expect(screen.getByText("Page 3 · 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 3, 2 of 3")).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "The scanned page" })).toBeNull();
     expect(screen.getByText("The photo of this page could not be loaded.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous page" }));
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute("src", "p2");
-    expect(screen.getByText("Page 2 · 1 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 2, 1 of 3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
   });
 
@@ -177,7 +177,7 @@ describe("OcrReview pages", () => {
         actions={null}
       />,
     );
-    expect(screen.getByText("Page 12 · 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Page 12, 1 of 2")).toBeInTheDocument();
   });
 
   it("paging chooses the first word on that page, and shows no scan of a word on another page", async () => {
@@ -1026,5 +1026,42 @@ describe("OcrReview careful changes", () => {
     expect(
       await screen.findByRole("menuitem", { name: "Edit the whole text" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("the menu of the text", () => {
+  it.each([
+    [412, "dialog"],
+    [1440, "menu"],
+  ])("the menu of a window of %i px is a %s", async (width, role) => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      ...real(q),
+      matches: width <= Number(/max-width: ([\d.]+)px/.exec(q)?.[1] ?? -1),
+    })) as typeof window.matchMedia;
+    try {
+      const user = userEvent.setup();
+      const { text, blocks } = pagesOf([DAY]);
+      render(<Check text={text} allowTextEdit layout={{ blocks }} />);
+      await user.click(screen.getByRole("button", { name: "Menu of this text" }));
+      const menu = await screen.findByRole(role, { name: "Menu of this text" });
+      expect(menu).toHaveClass(role === "dialog" ? "k-sheet--menu" : "k-menu");
+      await user.click(within(menu).getByRole("menuitem", { name: "Edit the whole text" }));
+      expect(screen.getByRole("textbox")).toHaveValue(text);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+});
+
+describe("the keys and a field", () => {
+  it("do nothing while the word is typed", async () => {
+    const { user } = await toReview();
+    await user.keyboard("e");
+    const box = screen.getByLabelText("Correct word");
+    await user.clear(box);
+    await user.type(box, "1k{ArrowLeft}2e");
+    expect(box).toHaveValue("12ek");
+    expect(screen.getByRole("status")).toHaveTextContent("4 words to check");
   });
 });

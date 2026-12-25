@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import type { Exercise, ExerciseItem } from "@app/core";
 import { LOW_CONFIDENCE } from "@app/core";
 import { Info, Pencil } from "lucide-react";
-import { Button, Chip, Textarea, Tooltip } from "@app/ui";
+import { Button, Chip, Mark, Textarea, Tooltip, cn } from "@app/ui";
+import { buzz, play as playSound, useHere, useSoundUnlock } from "../../practice/feel.js";
+import { errorText } from "../../services/errors.js";
 import { useServices } from "../../services/context.js";
 import type { BookCheckResult, BookExerciseView } from "../../services/courseTypes.js";
 import { GeneratedSession } from "./GeneratedSession.js";
@@ -30,6 +32,15 @@ interface Props {
   generated?: boolean;
 }
 
+/** One sound for a check, also of many items: right when all that have an answer to compare are. */
+function soundOf(verdicts: readonly (boolean | null)[]): void {
+  const known = verdicts.filter((v) => v !== null);
+  if (!known.length) return;
+  const right = known.every(Boolean);
+  playSound(right ? "right" : "wrong");
+  if (!right) buzz();
+}
+
 /** Remembered notes of an open task; storage may be unavailable (private window). */
 function useNotes(key: string): [string, (v: string) => void] {
   const [value, setValue] = useState(() => readLocal(key) ?? "");
@@ -51,7 +62,7 @@ function SourceNote({ item }: { item: ExerciseItem }) {
   const text = "This answer comes from the book and may be wrong. Fix it if it is.";
   return (
     <Tooltip content={text}>
-      <button type="button" className="cs-info" aria-label={text}>
+      <button type="button" className="cs-info k-press" lang="en" aria-label={text}>
         <Info size={14} aria-hidden />
       </button>
     </Tooltip>
@@ -63,11 +74,14 @@ function Item({
   props: { courseId, unitN, exercise, onChanged },
   index,
   register,
+  here,
 }: {
   props: Props;
   index: number;
   /** Hands the exercise this item's check (answers only when something was entered). */
-  register: (index: number, check: () => Promise<void>) => void;
+  register: (index: number, check: () => Promise<boolean | null>) => void;
+  /** False once the page is left: a check that comes in then is silent. */
+  here: { readonly current: boolean };
 }) {
   const services = useServices();
   const item = exercise.items[index]!;
@@ -79,21 +93,25 @@ function Item({
   );
   const [used, setUsed] = useState<number[]>([]);
   const pieces = used.map((i) => item.chunks?.[i] ?? "");
-  const [result, setResult] = useState<BookCheckResult | null>(null);
+  const [result, setResult] = useState<(BookCheckResult & { answer: string }) | null>(null);
   const [fixing, setFixing] = useState(false);
   const [fix, setFix] = useState("");
   const [error, setError] = useState<string | null>(null);
   const building = exercise.type === "sentence-building";
   const answer = building ? pieces.join(" ") : values.join("|");
 
-  const check = async (refresh = true) => {
-    if (!answer.replace(/\|/g, "").trim()) return;
+  /** Whether it is right, or null: nothing filled in, or nothing to compare with. */
+  const check = async (refresh = true): Promise<boolean | null> => {
+    if (!answer.replace(/\|/g, "").trim()) return null;
     setError(null);
     try {
-      setResult(await services.checkBookItem(courseId, unitN, exercise.number, index, answer));
+      const r = await services.checkBookItem(courseId, unitN, exercise.number, index, answer);
+      setResult({ ...r, answer });
       if (refresh) onChanged();
+      return r.correct;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not check the answer.");
+      setError(errorText(e, "The answer could not be checked."));
+      return null;
     }
   };
   // The exercise's Check calls the latest version of this item's check.
@@ -102,38 +120,62 @@ function Item({
     checkRef.current = check;
   });
   useEffect(() => register(index, () => checkRef.current(false)), [register, index]);
+  // The fix takes the focus, and gives it back to the item's menu.
+  const row = useRef<HTMLLIElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!fixing) return;
+    // After the menu has put the focus back on its button.
+    const at = setTimeout(() => field.current?.focus(), 50);
+    return () => clearTimeout(at);
+  }, [fixing]);
+  const closeFix = () => {
+    setFixing(false);
+    row.current?.querySelector<HTMLElement>(".cs-item-menu")?.focus();
+  };
   const saveFix = async () => {
     await services.setBookAnswer(courseId, unitN, exercise.number, index, fix);
-    setFixing(false);
+    closeFix();
     setResult(null);
     onChanged();
   };
-  const verdict =
+  const verdict: (Pick<BookCheckResult, "note"> & { correct: boolean | null }) | null =
     result ?? (prior?.answer !== undefined ? { correct: prior.correct ?? null } : null);
+  // The mark stands on what was checked, not on what is typed or chosen since.
+  const right = answer === (result?.answer ?? prior?.answer) ? verdict?.correct : undefined;
+  // The note stays on the line of the sentence's last word. A sentence that ends in its blank, one
+  // to build and one with choices have it after them.
+  const gaps = !building && !(exercise.type === "choice" && item.options);
+  const from = gaps ? blanks.at(-1)!.search(/\S+\s*$/) : -1;
+  const lastWord = { at: from < 0 ? -1 : blanks.length - 1, from };
+  const mark = right === true ? "right" : right === false ? "wrong" : undefined;
 
   return (
-    <li className="cs-item" style={{ listStyle: "none" }}>
+    <li ref={row} className="cs-item" style={{ listStyle: "none" }}>
       {building ? (
-        <div style={{ width: "100%" }}>
-          <div className="cs-pieces" aria-label="Words to place">
+        <div className="ex-scramble cs-build">
+          <p className="ex-built ex-dutch" lang="nl">
+            {pieces.length ? (
+              pieces.join(" ")
+            ) : (
+              <span className="cs-hint" lang="en">
+                Tap the words in order.
+              </span>
+            )}
+          </p>
+          <div className="ex-pieces ex-dutch" lang="nl" role="group" aria-label="Words to place">
             {(item.chunks ?? []).map((c, i) => (
-              <Button
+              <button
                 key={`${c}-${i}`}
-                size="sm"
+                type="button"
+                className={cn("ex-piece", used.includes(i) && "ex-piece--gone")}
                 disabled={used.includes(i)}
                 onClick={() => setUsed((u) => [...u, i])}
               >
                 {c}
-              </Button>
+              </button>
             ))}
           </div>
-          <p lang="nl">
-            {pieces.length ? (
-              pieces.join(" ")
-            ) : (
-              <span className="cs-hint">Tap the words in order.</span>
-            )}
-          </p>
           <Button
             size="sm"
             variant="ghost"
@@ -146,25 +188,49 @@ function Item({
       ) : exercise.type === "choice" && item.options ? (
         <>
           <span lang="nl">{item.prompt}</span>
-          {item.options.map((o) => (
-            <label key={o} className="tw-check">
-              <input
-                type="radio"
-                name={`ex-${exercise.number}-${index}`}
-                checked={values[0] === o}
-                onChange={() => setValues([o])}
-              />
-              {o}
-            </label>
-          ))}
+          <div className="ex-choices" role="radiogroup" aria-label={item.prompt}>
+            {item.options.map((o) => {
+              const state = values[0] === o ? mark : undefined;
+              return (
+                <label
+                  key={o}
+                  className={cn("ex-choice cs-option", state && `ex-choice--${state}`)}
+                  data-chosen={values[0] === o || undefined}
+                >
+                  <input
+                    type="radio"
+                    name={`ex-${exercise.number}-${index}`}
+                    checked={values[0] === o}
+                    onChange={() => setValues([o])}
+                  />
+                  <span className="ex-dutch" lang="nl">
+                    {o}
+                  </span>
+                  {state ? (
+                    <span className="ex-mark-place">
+                      <Mark right={state === "right"} />
+                    </span>
+                  ) : null}
+                </label>
+              );
+            })}
+          </div>
         </>
       ) : (
         blanks.map((part, i) => (
           <span key={i} lang="nl">
-            {part}
+            {i === lastWord.at ? part.slice(0, lastWord.from) : part}
+            {i === lastWord.at ? (
+              <span className="cs-last">
+                {part.slice(lastWord.from)}
+                <SourceNote item={item} />
+              </span>
+            ) : null}
             {i < blanks.length - 1 ? (
               <input
-                className="k-input"
+                className="k-input ex-input ex-blank-field ex-dutch"
+                style={{ "--typed": `${(values[i] ?? "").length}ch` } as CSSProperties}
+                data-s={mark}
                 aria-label={`Answer ${index + 1}${count > 1 ? `, blank ${i + 1}` : ""}`}
                 value={values[i] ?? ""}
                 autoCapitalize="off"
@@ -172,7 +238,8 @@ function Item({
                 spellCheck={false}
                 onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void check();
+                  if (e.key !== "Enter" || e.repeat) return;
+                  void check().then((right) => here.current && soundOf([right]));
                 }}
               />
             ) : null}
@@ -181,11 +248,13 @@ function Item({
       )}
       {verdict?.correct === true ? (
         <span className="cs-ok" role="status">
+          <Mark right />
           Correct{verdict.note ? `. ${verdict.note}` : ""}
         </span>
       ) : null}
       {verdict?.correct === false ? (
         <span className="cs-bad" role="status">
+          <Mark right={false} />
           Not quite{result?.expected ? `. Expected: ${result.expected}` : ""}
         </span>
       ) : null}
@@ -204,7 +273,7 @@ function Item({
           </button>
         </span>
       ) : null}
-      <SourceNote item={item} />
+      {lastWord.at < 0 ? <SourceNote item={item} /> : null}
       <MenuButton
         className="cs-item-menu"
         label={`Menu of item ${index + 1}`}
@@ -222,7 +291,9 @@ function Item({
       {fixing ? (
         <span className="row">
           <input
-            className="k-input"
+            ref={field}
+            className="k-input ex-input ex-dutch"
+            lang="nl"
             aria-label="Correct answer"
             value={fix}
             onChange={(e) => setFix(e.target.value)}
@@ -230,7 +301,7 @@ function Item({
           <Button size="sm" variant="primary" disabled={!fix.trim()} onClick={() => void saveFix()}>
             Save
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setFixing(false)}>
+          <Button size="sm" variant="ghost" onClick={closeFix}>
             Cancel
           </Button>
         </span>
@@ -248,22 +319,27 @@ function Item({
 export function BookExercise(props: Props) {
   const { courseId, unitN, exercise, generated: made = false } = props;
   const services = useServices();
+  useSoundUnlock();
+  const here = useHere();
   const [notes, setNotes] = useNotes(`vuurtoren.course.${courseId}.${unitN}.${exercise.number}`);
   const [generated, setGenerated] = useState<Exercise[] | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const article = useRef<HTMLElement>(null);
   const interactive = INTERACTIVE.has(exercise.type) && exercise.items.length > 0;
   // One Check for the whole exercise: every item hands over its check.
-  const checks = useRef(new Map<number, () => Promise<void>>());
-  const register = useCallback((i: number, fn: () => Promise<void>) => {
+  const checks = useRef(new Map<number, () => Promise<boolean | null>>());
+  const register = useCallback((i: number, fn: () => Promise<boolean | null>) => {
     checks.current.set(i, fn);
   }, []);
   const [checking, setChecking] = useState(false);
   const checkAll = async () => {
+    if (checking) return;
     setChecking(true);
     try {
-      await Promise.all([...checks.current.values()].map((fn) => fn()));
+      const verdicts = await Promise.all([...checks.current.values()].map((fn) => fn()));
+      if (here.current) soundOf(verdicts);
       props.onChanged();
     } finally {
       setChecking(false);
@@ -279,17 +355,17 @@ export function BookExercise(props: Props) {
     setSummary(null);
     try {
       const list = await services.moreLikeThis(courseId, unitN, exercise.number);
-      if (list.length === 0) setError("No new items could be made from this unit's words yet.");
+      if (list.length === 0) setError("No new exercises could be made from this unit's words yet.");
       else setGenerated(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not make new items.");
+      setError(errorText(e, "The new exercises could not be made."));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <article className="cs-ex" aria-label={`Exercise ${exercise.number}`}>
+    <article ref={article} className="cs-ex ex-look" aria-label={`Exercise ${exercise.number}`}>
       <div className="cs-ex-head">
         <h3>{made ? TYPE_LABEL[exercise.type] : `Exercise ${exercise.number}`}</h3>
         <Chip>{made ? "AI, checked" : TYPE_LABEL[exercise.type]}</Chip>
@@ -315,7 +391,7 @@ export function BookExercise(props: Props) {
       {interactive ? (
         <ol style={{ padding: 0, margin: 0 }}>
           {exercise.items.map((_, i) => (
-            <Item key={i} props={props} index={i} register={register} />
+            <Item key={i} props={props} index={i} register={register} here={here} />
           ))}
         </ol>
       ) : exercise.type === "open-task" || exercise.type === "listening" ? (
@@ -333,12 +409,20 @@ export function BookExercise(props: Props) {
       {interactive || canMore ? (
         <div className="row" style={{ marginTop: 8 }}>
           {interactive ? (
-            <Button size="sm" disabled={checking} onClick={() => void checkAll()}>
+            <Button
+              size="sm"
+              busy={checking}
+              onClick={() => void checkAll()}
+              // A held Enter would check again with each repeat.
+              onKeyDown={(e) => {
+                if (e.repeat && e.key === "Enter") e.preventDefault();
+              }}
+            >
               {checking ? "Checking…" : "Check answers"}
             </Button>
           ) : null}
           {canMore ? (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void more()}>
+            <Button size="sm" variant="ghost" data-more="" busy={busy} onClick={() => void more()}>
               {busy ? "Preparing…" : "More practice like this"}
             </Button>
           ) : null}
@@ -351,10 +435,15 @@ export function BookExercise(props: Props) {
       ) : null}
       {generated ? (
         <GeneratedSession
+          label={`Exercise ${exercise.number}`}
           exercises={generated}
           onDone={(c, t) => {
             setGenerated(null);
             setSummary(`${c} of ${t} correct.`);
+            // Back where the lesson was started, once the page takes the focus again.
+            requestAnimationFrame(() =>
+              article.current?.querySelector<HTMLElement>("[data-more]")?.focus(),
+            );
           }}
         />
       ) : null}

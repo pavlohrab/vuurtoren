@@ -1,0 +1,467 @@
+import { describe, expect, it } from "vitest";
+import { studyDayStart } from "../native/text.js";
+import { ALL_SKILLS } from "../practice/types.js";
+import { daySize, MINUTES } from "./minutes.js";
+import {
+  answerRefs,
+  buildDayPlan,
+  choosePlan,
+  readablePlan,
+  reviewRefs,
+  type DayPlanInput,
+  type DueEntry,
+} from "./plan.js";
+import { lessonSlots } from "./progress.js";
+import { ref } from "./refs.js";
+import type { DayPlan, ItemRef } from "./types.js";
+
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+// A Thursday; local time.
+const DAY0 = studyDayStart(new Date(2026, 5, 18, 12).getTime());
+
+/** n cards due one after another, all before DAY0; card ids start at `from`. */
+const due = (n: number, from = 0): DueEntry[] =>
+  Array.from({ length: n }, (_, i) => ({
+    ref: ref.card(from + i),
+    key: `c${from + i}`,
+    due: DAY0 - DAY + i,
+  }));
+const named = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+const keysOf = (n: number) => named("w", n);
+const savedKeys = (n: number) => named("saved", n);
+const levelRefs = (n: number) => named("level", n).map(ref.newWord);
+const topics = (...fresh: number[]) => ({
+  topics: fresh.map((n, i) => ({ topic: `topic${i}`, fresh: n })),
+  allMastered: false,
+  saved: 0,
+});
+
+/** 20 minutes at 30 seconds an item, 500 words of the level and nothing else. */
+const day = (o: Partial<DayPlanInput> = {}): DayPlanInput => ({
+  day: DAY0,
+  dayEnd: DAY0 + DAY,
+  stop: "A2",
+  first: false,
+  minutes: 20,
+  pace: 30,
+  lessonSize: 10,
+  cardKeys: new Set(),
+  cards: [],
+  items: [],
+  knownChecks: [],
+  savedLevel: [],
+  saved: [],
+  level: named("level", 500),
+  early: [],
+  tapped: [],
+  grammar: topics(),
+  away: null,
+  ...o,
+});
+const words = (p: DayPlan) => p.steps.find((s) => s.kind === "words")?.items ?? [];
+const ofKind = (p: DayPlan, kind: string) => words(p).filter((r) => r.startsWith(`${kind}:`));
+/** Cards, new words and known checks of the words step. */
+const kinds = (p: DayPlan) => ["c", "n", "k"].map((k) => ofKind(p, k).length);
+const newKeys = (p: DayPlan) => ofKind(p, "n").map((r) => r.slice(2));
+
+describe("buildDayPlan", () => {
+  it("the first day is 10 new words at every setting", () => {
+    for (const minutes of MINUTES) {
+      const p = buildDayPlan(day({ first: true, minutes, grammar: { ...topics(90), saved: 4 } }));
+      expect(p).toEqual({
+        day: DAY0,
+        dayEnd: DAY0 + DAY,
+        stop: "A2",
+        minutes,
+        pace: 30,
+        steps: [{ kind: "words", items: levelRefs(10) }],
+        spread: 0,
+        grammarSaved: 0,
+      });
+    }
+  });
+  it("the first day takes saved words when the level has too few", () => {
+    const p = buildDayPlan(day({ first: true, level: named("level", 4), saved: savedKeys(30) }));
+    expect(newKeys(p)).toEqual([...named("level", 4), ...savedKeys(6)]);
+    expect(buildDayPlan(day({ first: true, level: [] })).steps).toEqual([]);
+    // Then the words that come last, then cards that are no word.
+    const last = { first: true, level: named("level", 2), saved: savedKeys(3), cards: due(4) };
+    const full = buildDayPlan(day({ ...last, tapped: named("deck", 2) }));
+    expect(newKeys(full)).toEqual([...named("level", 2), ...savedKeys(3), ...named("deck", 2)]);
+    expect(kinds(full)).toEqual([3, 7, 0]);
+  });
+  it("a normal day at 20 minutes: 22 cards, 10 new words, 8 grammar", () => {
+    const p = buildDayPlan(day({ cards: due(22), grammar: topics(90) }));
+    expect([p.steps.map((s) => s.items.length), kinds(p), p.spread, p.grammarSaved]).toEqual([
+      [32, 8],
+      [22, 10, 0],
+      0,
+      2,
+    ]);
+    expect(p.steps[1]).toEqual({
+      kind: "grammar",
+      topic: "topic0",
+      items: Array.from({ length: 8 }, (_, i) => ref.grammar("topic0", i)),
+    });
+    expect([p.minutes, p.pace]).toEqual([20, 30]);
+  });
+  it("grammar saved from the last plan makes a second lesson on another topic", () => {
+    const p = buildDayPlan(day({ cards: due(300), grammar: { ...topics(90, 90), saved: 4 } }));
+    expect(p.steps.map((s) => [s.topic, s.items.length])).toEqual([
+      [undefined, 26],
+      ["topic0", 8],
+      ["topic1", 6],
+    ]);
+    expect(p.grammarSaved).toBe(0);
+  });
+  it("with every topic Mastered grammar is about 1 item in 12", () => {
+    const g = { ...topics(90), allMastered: true };
+    const first = buildDayPlan(day({ cards: due(300), grammar: g }));
+    expect([first.steps.length, first.grammarSaved]).toEqual([1, 3]);
+    const next = buildDayPlan(day({ cards: due(300), grammar: { ...g, saved: 3 } }));
+    expect(next.steps.map((s) => s.items.length)).toEqual([34, 6]);
+  });
+  it("300 due after a break: 28 old and 4 new", () => {
+    const p = buildDayPlan(day({ cards: due(300), grammar: topics(90), away: { days: 16 } }));
+    expect([kinds(p), p.spread, p.away]).toEqual([[28, 4, 0], 272, { days: 16 }]);
+    expect(words(p)).toContain(ref.card(0));
+    expect(words(p)).not.toContain(ref.card(28));
+  });
+  it("away 2 days is no day back", () => {
+    const o = { cards: due(300), grammar: topics(90) };
+    const p = buildDayPlan(day({ ...o, away: { days: 2 } }));
+    expect(p).toEqual(buildDayPlan(day(o)));
+    expect(p).not.toHaveProperty("away");
+  });
+  it("the list never passes its size", () => {
+    for (const minutes of MINUTES) {
+      for (const pace of [15, 30, 60]) {
+        for (const n of [0, 5, 40, 500]) {
+          for (const saved of [0, 4]) {
+            const p = buildDayPlan(
+              day({
+                minutes,
+                pace,
+                cards: due(n),
+                knownChecks: keysOf(300),
+                grammar: { ...topics(90, 90, 90, 90, 90, 90, 90), saved },
+              }),
+            );
+            const all = p.steps.flatMap((s) => s.items);
+            expect(all.length).toBeLessThanOrEqual(daySize(minutes, pace));
+            expect(new Set(all).size).toBe(all.length);
+          }
+        }
+      }
+    }
+  });
+  it("a grammar lesson that fills the smallest day leaves the words for later days", () => {
+    const p = buildDayPlan(
+      day({
+        minutes: 5,
+        pace: 60,
+        cards: due(9),
+        knownChecks: keysOf(3),
+        grammar: { ...topics(90), saved: 4 },
+      }),
+    );
+    expect(p.steps.map((s) => [s.kind, s.items.length])).toEqual([["grammar", 5]]);
+    expect([p.spread, p.grammarSaved]).toEqual([9, 0]);
+  });
+  it("with no word due, new words fill the list", () => {
+    expect(kinds(buildDayPlan(day({ grammar: topics(90) })))).toEqual([0, 32, 0]);
+  });
+  it("with one word due, new words take at most half of the minutes", () => {
+    expect(kinds(buildDayPlan(day({ cards: due(1), grammar: topics(90) })))).toEqual([1, 10, 0]);
+  });
+  it("between few and half of the minutes, new words take the room the due words leave", () => {
+    expect(kinds(buildDayPlan(day({ cards: due(25), grammar: topics(90) })))).toEqual([25, 7, 0]);
+    const long = day({ minutes: 45, cards: due(50), grammar: topics(90, 90, 90) });
+    expect(kinds(buildDayPlan(long))).toEqual([50, 17, 0]);
+  });
+  it("no sentences: the time goes to words and nothing is saved", () => {
+    const p = buildDayPlan(day({ cards: due(300), grammar: topics(4) }));
+    expect([p.steps.map((s) => s.kind), kinds(p), p.grammarSaved]).toEqual([
+      ["words"],
+      [36, 4, 0],
+      0,
+    ]);
+  });
+  it("only grammar left: the list is the grammar lesson", () => {
+    const p = buildDayPlan(day({ level: [], grammar: topics(90) }));
+    expect(p.steps.map((s) => [s.kind, s.items.length])).toEqual([["grammar", 8]]);
+  });
+  it("nothing left gives a plan without steps", () => {
+    expect(buildDayPlan(day({ level: [] })).steps).toEqual([]);
+  });
+  it("due words take the places when there are no new words", () => {
+    expect(kinds(buildDayPlan(day({ cards: due(300), level: [] })))).toEqual([40, 0, 0]);
+  });
+  it("saved words of the level come first and fill the level's 3 places", () => {
+    const o = { cards: due(22), saved: savedKeys(80), grammar: topics(90) };
+    const mine = (n: number) => newKeys(buildDayPlan(day({ ...o, savedLevel: named("mine", n) })));
+    expect(mine(0)).toEqual([...savedKeys(7), ...named("level", 3)]);
+    expect(mine(2)).toEqual([...named("mine", 2), ...savedKeys(7), "level0"]);
+    expect(mine(5)).toEqual([...named("mine", 5), ...savedKeys(5)]);
+    expect(mine(40)).toEqual(named("mine", 10));
+    const alone = buildDayPlan(day({ ...o, saved: [], savedLevel: named("mine", 2) }));
+    expect(newKeys(alone)).toEqual([...named("mine", 2), ...named("level", 8)]);
+  });
+
+  it("saved words of the level come first on the first day too", () => {
+    const p = buildDayPlan(day({ first: true, savedLevel: named("mine", 2), saved: savedKeys(9) }));
+    expect(newKeys(p)).toEqual([...named("mine", 2), ...named("level", 8)]);
+  });
+
+  it("7 saved and 3 of the level, and an empty place goes to the other side", () => {
+    const p = buildDayPlan(day({ cards: due(22), saved: savedKeys(80), grammar: topics(90) }));
+    expect(newKeys(p)).toEqual([...savedKeys(7), ...named("level", 3)]);
+    const few = buildDayPlan(day({ cards: due(22), saved: savedKeys(2), grammar: topics(90) }));
+    expect(newKeys(few)).toEqual([...savedKeys(2), ...named("level", 8)]);
+    const none = buildDayPlan(
+      day({ cards: due(22), saved: savedKeys(80), level: ["level0"], grammar: topics(90) }),
+    );
+    expect(newKeys(none)).toEqual([...savedKeys(9), "level0"]);
+  });
+  it("tapped words come last, when both sides are used up", () => {
+    const o = { cards: due(22), level: ["level0"], tapped: named("tapped", 50) };
+    const p = buildDayPlan(day({ ...o, saved: savedKeys(2), grammar: topics(90) }));
+    expect(newKeys(p)).toEqual([...savedKeys(2), "level0", ...named("tapped", 7)]);
+  });
+  it("early words keep their card ref and take new places", () => {
+    const p = buildDayPlan(
+      day({ cards: due(22), level: [], early: due(50, 1000), grammar: topics(90) }),
+    );
+    expect(ofKind(p, "c")).toHaveLength(32);
+    expect(words(p).slice(22)).toEqual(due(10, 1000).map((e) => e.ref));
+    expect(p.spread).toBe(0);
+  });
+  it("a word that is checked today is on the list once, and waits with its card or exercise", () => {
+    const cards = [{ ref: ref.card(1), key: "w0", due: DAY0 - DAY }, ...due(3, 10)];
+    const items = ["recall" as const, "recognition" as const].map((skill) => ({
+      ref: ref.item("w1", skill),
+      key: "w1",
+      due: DAY0 - DAY,
+    }));
+    const p = buildDayPlan(day({ cards, items, knownChecks: keysOf(2) }));
+    expect(ofKind(p, "k")).toEqual([ref.known("w0"), ref.known("w1")]);
+    expect(ofKind(p, "c")).toEqual([10, 11, 12].map(ref.card));
+    expect(ofKind(p, "x")).toEqual([]);
+    expect(p.spread).toBe(3);
+    // A check that has to wait for another day keeps no due word off the list.
+    const full = buildDayPlan(day({ minutes: 5, cards, knownChecks: ["a", "b", "w0"] }));
+    expect(ofKind(full, "k")).toEqual([ref.known("a"), ref.known("b")]);
+    expect(ofKind(full, "c")).toContain(ref.card(1));
+  });
+  it("300 checks: 10 today, 3 of them first", () => {
+    const items = words(buildDayPlan(day({ cards: due(100), knownChecks: keysOf(300) })));
+    expect(items.slice(0, 4)).toEqual([...keysOf(3).map(ref.known), ref.card(0)]);
+    expect(items.filter((r) => r.startsWith("k:"))).toEqual(keysOf(10).map(ref.known));
+    expect(items.at(-1)).toBe(ref.known("w9"));
+  });
+  it("checks take at most a quarter of a small day", () => {
+    const p = buildDayPlan(day({ minutes: 5, cards: due(100), knownChecks: keysOf(300) }));
+    expect(kinds(p)).toEqual([7, 1, 2]);
+  });
+  it("items of card words are retired", () => {
+    const p = buildDayPlan(
+      day({
+        level: [],
+        cardKeys: new Set(["fiets"]),
+        items: [{ ref: ref.item("fiets", "recall"), key: "fiets", due: DAY0 - 9 * DAY }],
+      }),
+    );
+    expect([p.steps, p.spread]).toEqual([[], 0]);
+  });
+  it("an item of a word without a card joins Your words", () => {
+    const item = { ref: ref.item("oud", "recall"), key: "oud", due: DAY0 };
+    const p = buildDayPlan(day({ level: [], cards: due(2), items: [item] }));
+    expect(p.steps.map((s) => s.kind)).toEqual(["words"]);
+    expect(words(p)).toContain(item.ref);
+  });
+  it("orders cards and items by due date, then by ref", () => {
+    const at = (r: string, key: string, days: number) => ({ ref: r, key, due: DAY0 - days * DAY });
+    const p = buildDayPlan(
+      day({
+        level: [],
+        cards: [at(ref.card(2), "b", 1), at(ref.card(1), "a", 1)],
+        items: [at(ref.item("oud", "recall"), "oud", 3)],
+      }),
+    );
+    expect(words(p)).toEqual([ref.item("oud", "recall"), ref.card(1), ref.card(2)]);
+  });
+});
+
+describe("the first lesson of a day back", () => {
+  // Recall 0 to 0.99 in no order of due dates. Cards after the 28 of today have the highest.
+  const cards = due(300).map((e, i) => ({ ...e, recall: i < 28 ? ((i * 37) % 100) / 100 : 0.995 }));
+  const back = { grammar: topics(90), away: { days: 90 } };
+  const best = (n: number) =>
+    cards
+      .slice(0, 28)
+      .sort((a, b) => b.recall - a.recall)
+      .slice(0, n)
+      .map((e) => e.ref);
+
+  it("holds the cards of today the learner most likely still knows, and the list stays the same", () => {
+    const p = buildDayPlan(day({ ...back, cards }));
+    const first = lessonSlots(p, 10)[0]!.refs;
+    expect(first).toEqual(best(10));
+    const others = due(28).map((e) => e.ref);
+    expect(ofKind(p, "c").slice(10)).toEqual(others.filter((r) => !first.includes(r)));
+    const byDue = buildDayPlan(day({ ...back, cards: due(300) }));
+    expect(words(byDue).slice(0, 28)).toEqual(others);
+    expect([...words(p)].sort()).toEqual([...words(byDue)].sort());
+  });
+  it("follows the lesson size, and the checks keep their 3 places", () => {
+    const five = buildDayPlan(day({ ...back, cards, lessonSize: 5 }));
+    expect(lessonSlots(five, 5)[0]!.refs).toEqual(best(5));
+    expect(words(five)[5]).toBe(due(28).find((e) => !best(5).includes(e.ref))!.ref);
+    const checked = buildDayPlan(day({ ...back, cards, knownChecks: keysOf(3) }));
+    const first = lessonSlots(checked, 10)[0]!.refs;
+    expect(first.slice(0, 3)).toEqual(keysOf(3).map(ref.known));
+    const today = new Set(ofKind(checked, "c"));
+    const known = cards.filter((e) => today.has(e.ref)).sort((a, b) => b.recall - a.recall);
+    expect(first.slice(3)).toEqual(known.slice(0, 7).map((e) => e.ref));
+  });
+  it("a card without a recall comes after those with one", () => {
+    const some = due(300).map((e, i) => (i === 20 ? { ...e, recall: 0.1 } : e));
+    const p = buildDayPlan(day({ ...back, cards: some }));
+    expect(words(p).slice(0, 3)).toEqual([ref.card(20), ref.card(0), ref.card(1)]);
+  });
+  it("is the same for every order of the input, with equal recalls too", () => {
+    const equal = cards.map((e) => ({ ...e, recall: 0.5 }));
+    for (const list of [cards, equal]) {
+      expect(buildDayPlan(day({ ...back, cards: [...list].reverse() }))).toEqual(
+        buildDayPlan(day({ ...back, cards: list })),
+      );
+    }
+  });
+  it("a normal day keeps the order of the due dates", () => {
+    const p = buildDayPlan(day({ grammar: topics(90), cards }));
+    expect(p).toEqual(buildDayPlan(day({ grammar: topics(90), cards: due(300) })));
+  });
+});
+
+describe("choosePlan", () => {
+  const plan = (hlc: string, items: ItemRef[], day = DAY0) => ({
+    hlc,
+    plan: {
+      day,
+      dayEnd: day + DAY,
+      stop: "A2",
+      minutes: 20,
+      pace: 30,
+      steps: [{ kind: "words", items }],
+      spread: 0,
+      grammarSaved: 0,
+    } as DayPlan,
+  });
+  const answer = (hlc: string, refs: ItemRef[], at = DAY0 + HOUR) => ({ hlc, at, refs });
+  const [k1, k2, k3] = [ref.card(1), ref.card(2), ref.card(3)];
+  const A = plan("1", [k1]);
+  const B = plan("3", [k1, k2]);
+
+  const orders = <T>(list: readonly T[]): T[][] =>
+    list.length < 2
+      ? [[...list]]
+      : list.flatMap((x, i) =>
+          orders([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]),
+        );
+  type Plan = ReturnType<typeof plan>;
+  /** The hlc of the plan chosen, the same for every order of the plans and answers. */
+  const chosen = (plans: Plan[], answers: ReturnType<typeof answer>[] = []) => {
+    const all = orders(plans).flatMap((p) => orders(answers).map((a) => choosePlan(p, a)?.hlc));
+    expect(new Set(all).size).toBe(1);
+    return all[0];
+  };
+
+  it("the newest plan wins while nothing is answered", () => {
+    expect(chosen([A, B])).toBe("3");
+  });
+  it("a late plan that holds a word answered before the day's plan was made changes nothing", () => {
+    const late = plan("5", [k3]);
+    expect(chosen([B, late], [answer("2", [k3]), answer("4", [k2])])).toBe("3");
+    expect(chosen([A, B, late], [answer("2", [k3]), answer("4", [k2])])).toBe("3");
+  });
+  it("a plan without the answer's ref does not replace the plan the answer belongs to", () => {
+    expect(chosen([A, plan("2", [k3])], [answer("4", [k1])])).toBe("1");
+  });
+  it("of two plans that hold the answer's ref, the newer one older than the answer wins", () => {
+    expect(chosen([A, B], [answer("4", [k1])])).toBe("3");
+    expect(chosen([A, B, plan("5", [k1])], [answer("4", [k1])])).toBe("3");
+  });
+  it("an answer older than every plan leaves the newest plan", () => {
+    expect(chosen([A, B], [answer("0", [k1, k2])])).toBe("3");
+  });
+  it("of two answers to two plans, the earlier one decides", () => {
+    const other = plan("2", [k3]);
+    expect(chosen([A, other], [answer("4", [k1]), answer("5", [k3])])).toBe("1");
+    expect(chosen([A, other], [answer("5", [k1]), answer("4", [k3])])).toBe("2");
+  });
+  it("an answer to nothing planned, or outside the plan's day, changes nothing", () => {
+    expect(chosen([A, B], [answer("2", [k3])])).toBe("3");
+    expect(chosen([A, B], [answer("2", [k1], DAY0 - 1)])).toBe("3");
+    expect(chosen([A, B], [answer("2", [k1], DAY0 + DAY)])).toBe("3");
+  });
+  it("of plans for windows that start at other times, one with an answer goes first", () => {
+    // Two time zones: the west's day starts 6 hours later. Made offline, on two devices.
+    const east = plan("1", [k1, k3], DAY0 - 6 * HOUR);
+    const west = plan("2", [k2, k3], DAY0);
+    const lateEast = plan("3", [k1, k3], DAY0 - 6 * HOUR);
+    expect(chosen([east, west])).toBe("2");
+    expect(chosen([lateEast, west])).toBe("2");
+    expect(chosen([east, west], [answer("4", [k1])])).toBe("1");
+    expect(chosen([east, west], [answer("4", [k1]), answer("5", [k2])])).toBe("1");
+    expect(chosen([east, west], [answer("4", [k2]), answer("5", [k1])])).toBe("2");
+    // An answer to what both have speaks for the latest day.
+    expect(chosen([lateEast, west], [answer("4", [k3])])).toBe("2");
+  });
+  it("no plan stored gives none", () => expect(choosePlan([], [])).toBeNull());
+});
+
+describe("readablePlan", () => {
+  it("leaves out refs this app cannot read, and a step with none left", () => {
+    const p: DayPlan = {
+      day: DAY0,
+      dayEnd: DAY0 + DAY,
+      stop: "A2",
+      minutes: 20,
+      pace: 30,
+      steps: [
+        { kind: "words", items: [ref.card(1), "q:new-kind", "c:x"] },
+        { kind: "grammar", items: ["q:1"], topic: "prepositions" },
+      ],
+      spread: 0,
+      grammarSaved: 0,
+    };
+    expect(readablePlan(p)).toEqual({ ...p, steps: [{ kind: "words", items: [ref.card(1)] }] });
+  });
+});
+
+describe("refs an answer or a review does", () => {
+  it("an answer does its item, its word's refs and the refs it carries", () => {
+    expect(answerRefs({ key: "kat", skill: "recall", planRefs: ["g:prepositions:0"] })).toEqual([
+      ref.item("kat", "recall"),
+      ref.newWord("kat"),
+      ref.known("kat"),
+      "g:prepositions:0",
+    ]);
+  });
+  it("a grammar topic answer does only the refs it carries", () => {
+    const topic = { key: "kat", skill: "recall", fromTopic: true } as const;
+    expect(answerRefs({ ...topic, planRefs: ["g:prepositions:0"] })).toEqual(["g:prepositions:0"]);
+    expect(answerRefs(topic)).toEqual([]);
+  });
+  it("a review does its card and its word's items, and the new word when it was new", () => {
+    const items = ALL_SKILLS.map((s) => ref.item("kat", s));
+    expect(reviewRefs({ cardId: 1, key: "kat", first: false })).toEqual([ref.card(1), ...items]);
+    expect(reviewRefs({ cardId: 1, key: "kat", first: true })).toEqual([
+      ref.card(1),
+      ...items,
+      ref.newWord("kat"),
+    ]);
+    expect(reviewRefs({ cardId: 1, key: null, first: true })).toEqual([ref.card(1)]);
+  });
+});

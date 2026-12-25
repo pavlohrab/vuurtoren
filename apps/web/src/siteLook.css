@@ -28,13 +28,8 @@
     U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-/* What a phone expects stays round: the word sheet's top, the tab bar's pill, switches. */
-@media (max-width: 899px) {
-  :root .inspector-panel {
-    border-radius: 16px 16px 0 0;
-  }
-}
-@media (max-width: 699px) {
+/* What a phone expects stays round: the tab bar's pill, switches. */
+@media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
   :root .nav-link .nav-icon::before,
   :root .nav-more .nav-icon::before,
   :root .nav-link .nav-badge {
@@ -46,19 +41,19 @@
 }
 
 /* ---------- Shell (the sidebar; the phone's tab bar keeps its own look) ---------- */
-@media (min-width: 700px) {
-  :root .nav-link[data-status="active"],
-  :root .nav-link[data-active] {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-    font-weight: 600;
-  }
-  :root .nav-badge {
-    border: 1.5px solid var(--line-strong);
-    border-radius: 0;
-    background: transparent;
-    font-weight: 600;
-  }
+:root :where(.shell[data-frame="computer"]) .nav-link[data-status="active"],
+:root :where(.shell[data-frame="computer"]) .nav-link[data-active] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  font-weight: 600;
+}
+:root :where(.shell[data-frame="computer"]) .nav-badge {
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
 }
 :root .beta-tag {
   border-radius: 0;
@@ -66,6 +61,27 @@
 }
 :root .k-chip {
   border-width: 1.5px;
+}
+
+:root :where(.shell[data-frame="computer"]) .sidebar .nav-link {
+  font-size: 15px;
+}
+/* The foot's two buttons look alike: a ruled box, with the key bare inside it. */
+:root .side-foot .k-btn.side-collapse {
+  border: 1px solid var(--line-strong);
+}
+@media (pointer: fine) {
+  :root .side-foot .k-btn.side-collapse {
+    width: 34px;
+    min-height: 30px;
+    height: 30px;
+  }
+}
+:root .side-foot .topbar-kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
 }
 
 /* ---------- Buttons: square, the secondary one ruled in ink ---------- */
@@ -93,122 +109,7 @@
   }
 }
 
-/* ---------- The page title: a title strip with a tower rule under it ---------- */
-:root .page .page-head {
-  align-items: end;
-  padding-bottom: var(--s-4);
-  border-bottom: 2px solid var(--tower);
-}
-:root .page .page-head .page-title {
-  font-family: var(--font-title);
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 0.95;
-  letter-spacing: -0.02em;
-}
-@media (max-width: 699px) {
-  :root .page .page-head .page-title {
-    font-size: 34px;
-  }
-}
-
-/* ---------- Read: Continue is the one mounted sheet, today's work in a ruled band ---------- */
-:root .today-continue {
-  max-width: 44rem;
-  border: 2px solid var(--tower);
-  border-radius: 0;
-  background: var(--sheet);
-  box-shadow: var(--chart-rule);
-}
-:root .today-cover,
-:root .today-cover > .k-cover,
-:root .today-icon {
-  border-radius: 0;
-}
-/* The cover keeps a book's shape (4:5) instead of stretching to the card's height. */
-:root .today-continue {
-  grid-template-columns: 112px minmax(0, 1fr);
-  padding: 20px;
-}
-:root .today-cover {
-  width: 112px;
-  align-self: center;
-}
-:root .today-cover > .k-cover {
-  height: auto;
-  min-height: 0;
-  aspect-ratio: 4 / 5;
-}
-@media (max-width: 699px) {
-  :root .today-continue {
-    grid-template-columns: 84px minmax(0, 1fr);
-    padding: 14px;
-  }
-  :root .today-cover {
-    width: 84px;
-  }
-}
-:root .today-progress {
-  height: 4px;
-  border-radius: 0;
-}
-:root .today-line {
-  max-width: 44rem;
-  gap: 0;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
-}
-:root .today-tile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 10px 14px 10px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-:root .today-tile + .today-tile {
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
-}
-@media (hover: hover) {
-  :root .today-tile:hover .today-tile-l {
-    color: var(--accent);
-  }
-}
-:root .today-tile-n {
-  font: 800 26px/1 var(--font-title);
-}
-:root .today-tile[data-due] .today-tile-n {
-  color: var(--accent);
-}
-:root .today-tile-l {
-  font-size: 14px;
-}
-/* On a wide screen the two sit beside Continue, so the right side isn't empty. */
-@media (min-width: 1100px) {
-  :root .today {
-    display: grid;
-    grid-template-columns: minmax(0, 44rem) minmax(200px, 1fr);
-    column-gap: var(--s-6);
-    align-items: start;
-  }
-  :root .today-line {
-    grid-template-columns: 1fr;
-    margin-top: 0;
-  }
-  :root .today-tile + .today-tile {
-    padding-left: 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
-  :root .today-line-limit {
-    padding: 8px 0;
-  }
-}
-:root .today-setup,
-:root .support-card,
+/* ---------- Notes of Today and Library ---------- */
 :root .ios-install,
 :root .banner {
   border-radius: 0;
@@ -222,15 +123,13 @@
 :root .k-cover .k-cover-kind,
 :root .lib-shelf,
 :root .lib-open,
-:root .lib-bulk,
 :root .lib-check,
 :root .lib-cover-stage,
 :root .lib-crop,
 :root .lib-move-pick {
   border-radius: 0;
 }
-:root .lib-stories-title,
-:root .lib-own-title {
+:root .lib-stories-title {
   font-family: var(--font-title);
   font-size: 28px;
   font-weight: 800;
@@ -240,20 +139,13 @@
 :root .lib-row {
   border-radius: 0;
 }
-:root .lib-level,
 :root .lib-chip,
-:root .lib-seg,
-:root .lib-seg-btn,
 :root .lib-search input,
-:root .lib-menu-btn,
-:root .lib-menu {
+:root .lib-menu-btn {
   border-radius: 0;
 }
-@media (max-width: 699px) {
-  :root .lib-stories-title,
-  :root .lib-own-title {
-    font-size: 24px;
-  }
+:root :where(.shell[data-frame="phone"]) .lib-stories-title {
+  font-size: 24px;
 }
 
 /* ---------- The reader: the book stays two pages, mounted like the site's sheets ---------- */
@@ -278,26 +170,6 @@
   box-shadow: inset 0 1px 0 var(--line-strong);
 }
 
-/* The reader's bar on a computer: a plain bar on the page's edge, not a floating panel. The
-   phone keeps its own bar, which hides and comes back and holds the status bar. */
-@media (min-width: 700px) {
-  :root:root[data-book] .topbar {
-    margin: 0;
-    height: 52px;
-    border-radius: 0;
-    box-shadow: inset 0 -1px 0 var(--hairline);
-  }
-  :root:root[data-book] .topbar::before {
-    border-radius: 0;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background: var(--bg);
-  }
-}
-:root:root[data-book] .rbar-mode,
-:root .rbar-mode {
-  border-radius: 0;
-}
 /* The modes: square, the one in use framed in tower brown. */
 :root .k-tabs-list {
   border-radius: 0;
@@ -310,14 +182,8 @@
   box-shadow: inset 0 0 0 1.5px var(--tower);
   font-weight: 600;
 }
-:root .reader-hard {
-  border-radius: 0;
-  border: 1px solid var(--line-strong);
-  background: var(--sheet);
-}
 /* The modes as one ruled row of cells: a line between them, the one in use framed. */
-:root .k-tabs-list,
-:root:root[data-book] .topbar .k-tabs-list {
+:root .k-tabs-list {
   gap: 0;
   padding: 0;
   border: 1.5px solid var(--line-strong);
@@ -349,18 +215,7 @@
 :root .k-tok[data-selected="true"][data-partner]:focus {
   border-radius: 0;
 }
-/* Cloze's note is ruled like the help box, not a soft panel. */
-:root .reader-cloze-empty {
-  border-radius: 0;
-  background: transparent;
-  border: 1px solid var(--line-strong);
-}
-/* The word sheet: the headword is Dutch, so Literata; the play button a small ruled square. */
-:root h2.k-inspector-surface {
-  font-family: var(--font-reading);
-  font-weight: 600;
-  letter-spacing: 0;
-}
+/* The play button on the panel is a small ruled square. */
 :root .inspector-panel .play-btn,
 :root .inspector .play-btn {
   border: 1px solid var(--line-strong);

@@ -370,6 +370,8 @@ function runsOf(m: PairMark): { c: HighlightColor; first: number; last: number }
 
 export function HighlightLayer(props: {
   highlights: readonly PlacedHighlight[];
+  /** The highlight whose bar is open (its id): it has an edge. */
+  held?: string | null;
   /** Translate's colored pairs: drawn over the highlights, never saved. */
   pairs?: readonly PairMark[];
   /** The search's other matches: their words, faintly tinted, never saved. */
@@ -403,12 +405,14 @@ export function HighlightLayer(props: {
       last: number;
       note?: string;
       onHl?: boolean;
+      held?: boolean;
     }[] = [
       ...latest.current.highlights.map((h) => ({
         c: h.a.color ?? "yellow",
         first: h.first,
         last: h.last,
         ...(h.a.note ? { note: h.a.annId } : {}),
+        held: h.a.annId === latest.current.held,
       })),
       ...(latest.current.pairs ?? []).flatMap(runsOf),
       ...(latest.current.found ?? []).flatMap((f) => apart(f, colored, "found")),
@@ -441,6 +445,7 @@ export function HighlightLayer(props: {
     const boxes: {
       c: string;
       onHl?: boolean;
+      held?: boolean;
       left: number;
       top: number;
       width: number;
@@ -461,6 +466,7 @@ export function HighlightLayer(props: {
           boxes.push({
             c: h.c,
             ...(h.onHl ? { onHl: true } : {}),
+            ...(h.held ? { held: true } : {}),
             left: l.left - origin.left,
             top: l.top - origin.top,
             width: l.right - l.left,
@@ -514,6 +520,7 @@ export function HighlightLayer(props: {
       const box = layer.children[k] as HTMLElement;
       box.dataset["c"] = b.c;
       box.toggleAttribute("data-on-hl", !!b.onHl);
+      box.toggleAttribute("data-held", !!b.held);
       Object.assign(box.style, {
         left: `${b.left}px`,
         top: `${b.top}px`,
@@ -529,7 +536,7 @@ export function HighlightLayer(props: {
 
   useLayoutEffect(() => {
     drawRef.current();
-  }, [props.highlights, props.pairs, props.found, props.match, props.layoutKey]);
+  }, [props.highlights, props.held, props.pairs, props.found, props.match, props.layoutKey]);
 
   // The text changes under the boxes on its own too: a resize, a font that loads, the English
   // that arrives in Gloss, a blank answered. Drawn again on the next frame.

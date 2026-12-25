@@ -1,6 +1,5 @@
-import { SUPPORT_URL, recordUse } from "../support.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
   BookText,
@@ -13,23 +12,28 @@ import {
   Monitor,
   Moon,
   PanelLeft,
-  Compass,
   Settings as SettingsIcon,
   Sun,
   TrendingUp,
   Dumbbell,
   GraduationCap,
-  Heart,
+  Lighthouse,
   Plus,
-  X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { splitMeaningKey, nextStudyDayStart } from "@app/core";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Chip,
-  INSPECTOR_EXPAND,
   NativeModeContext,
   NativeModeKnownContext,
   CommandPalette,
@@ -37,28 +41,36 @@ import {
   type CommandGroup,
   type ReaderMode,
 } from "@app/ui";
-import { usePracticeOverview } from "../screens/practiceOverview.js";
 import { useServices } from "../services/context.js";
-import { cardsToday } from "../today.js";
+import { readerColumns, roomForBoth } from "../screens/reader/columns.js";
+import { startNext } from "../screens/today/startNext.js";
 import { useTheme, type ThemeChoice } from "../theme.js";
 import { useAppInfo } from "./AppInfo.js";
 import { DesktopSetup } from "../desktop/DesktopSetup.js";
 import { DegradedIndicator, SyncStoppedLine } from "./DegradedIndicator.js";
-import { SyncIndicator } from "./SyncIndicator.js";
+import { SyncIndicator, useSyncToast } from "./SyncIndicator.js";
 import { AnkiSyncLine } from "./AnkiSyncLine.js";
 import { useAnkiAutoSync } from "./ankiSync.js";
 import { useAutoTune } from "./autoTune.js";
+import { useFinishWords } from "./useFinishWords.js";
 import { ShellContext, type PageHeader, type ShellState } from "./ShellContext.js";
-import { useBottomSheet } from "./useBottomSheet.js";
-import { Tour, startTour } from "./Tour.js";
+import { Tour } from "./Tour.js";
 import { PhoneAsking } from "./PhoneAsking.js";
-import { FeedbackMoreItem, FeedbackProvider } from "../feedback/FeedbackSheet.js";
+import { FeedbackProvider } from "../feedback/FeedbackSheet.js";
 import { DictionaryPackKeeper } from "../screens/settings/DictionaryPack.js";
 import { useAutoSync } from "./useAutoSync.js";
+import { useSidebarOver } from "./useSidebarOver.js";
 import { useLanguageRecheck } from "./useLanguageRecheck.js";
 import { useResumeImports } from "./useResumeImports.js";
 import { useBackClose } from "./backStack.js";
-import { SidebarNav, type FixedRoute } from "./SidebarNav.js";
+import { useIsComputer, useNarrow } from "./isComputer.js";
+import { useKeepPlace } from "./keepPlace.js";
+import { useOpenAtTop } from "./openAtTop.js";
+import { SidebarNav } from "./SidebarNav.js";
+import { TabBar } from "./TabBar.js";
+import { MoreSheet } from "./MoreSheet.js";
+import { hasNewLook, NO_MENUS, OPENED, OWN_SYNC_LINE, pageOf, READER, tabOf } from "./pages.js";
+import { refreshToday, useTodayLeft } from "./todayBadge.js";
 import { ResizeHandle, usePanelWidth } from "./PanelResize.js";
 import { useDebounced } from "../useDebounced.js";
 import { useAddTextOffered } from "../platform/canAddTexts.js";
@@ -66,10 +78,12 @@ import { useAddTextOffered } from "../platform/canAddTexts.js";
 /** The demo is slow in Firefox (its book pages and effects), so its bar says so there. */
 
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Read",
+  "/": "Today",
+  "/library": "Library",
+  "/lesson": "Practice",
   "/import": "Add text",
   "/words": "Words",
-  "/words/all": "Words",
+  "/words/sort": "Sort new words",
   "/practice": "Practice",
   "/review": "Review",
   "/courses": "Courses",
@@ -91,30 +105,26 @@ const THEME_ICON: Record<ThemeChoice, ReactNode> = {
   dark: <Moon size={16} />,
 };
 
-/** The phone's More sheet: short enough for two columns at 360 px, nothing cut off. */
-const THEME_LABEL: Record<ThemeChoice, string> = {
-  system: "Theme: device",
-  light: "Theme: light",
-  dark: "Theme: dark",
-};
-
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-/** The two rooms: which one a path belongs to (the nav marks it), or null for the others. */
-function roomOf(pathname: string): "read" | "words" | null {
-  if (pathname === "/" || pathname === "/import" || pathname.startsWith("/read/")) return "read";
-  if (/^\/(words|review)(\/|$)/.test(pathname)) return "words";
-  return null;
-}
-
-/** A text in the reader (`header.reader` comes a frame later, so the route decides first). */
-const READER_PATH = /^\/read\/[^/]+\/?$/;
+/** The screens that say what today holds. */
+const SHOWS_TODAY = /^\/(?:$|(?:words|practice|review)(?:\/|$))/;
 
 /** The three-column app frame: sidebar, top bar with content, and the inspector panel. */
 export function AppShell() {
   const services = useServices();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const from = useRouterState({ select: (s) => (s.location.search as { from?: unknown }).from });
+  // `pathname` is the page to come while it loads. The frame goes with the page that is drawn, as
+  // in Root, so the menus never leave Today before Today does. An address without a page has only
+  // the root's match.
+  const shown = useRouterState({
+    select: (s) => (s.matches.length > 1 ? s.matches.at(-1)!.pathname : s.location.pathname),
+  });
+  const inReader = pageOf(shown) === READER;
+  const phone = !useIsComputer(inReader);
+  const narrow = useNarrow();
   const [theme, setTheme] = useTheme();
   const canAdd = useAddTextOffered();
   const { notice, demo, onLeaveDemo, desktop } = useAppInfo();
@@ -123,20 +133,32 @@ export function AppShell() {
   useLanguageRecheck(services);
   useAnkiAutoSync(services, qc, !demo);
   useResumeImports(services, qc);
+  useSyncToast();
+  // Lessons that run on a page with menus (useNoMenus).
+  const [menuHolds, setMenuHolds] = useState(0);
+  const holdMenusOff = useCallback(() => {
+    setMenuHolds((n) => n + 1);
+    return () => setMenuHolds((n) => n - 1);
+  }, []);
+  // A page that no list can name takes the top bar off itself (useNoTopBar).
+  const [barHolds, setBarHolds] = useState(0);
+  const holdTopBarOff = useCallback(() => {
+    setBarHolds((n) => n + 1);
+    return () => setBarHolds((n) => n - 1);
+  }, []);
+  const [menuShows, setMenuShows] = useState(0);
+  const showMenus = useCallback(() => {
+    setMenuShows((n) => n + 1);
+    return () => setMenuShows((n) => n - 1);
+  }, []);
+  const left = useTodayLeft(menuHolds === 0);
 
   const [header, setHeader] = useState<PageHeader | null>(null);
   const [mode, setMode] = useState<ReaderMode>("read");
   const [inspectorEl, setInspectorEl] = useState<HTMLElement | null>(null);
   // Resizable panels on a computer: widths kept per device.
-  const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 220, 180, 360);
+  const sidebarSize = usePanelWidth("vuurtoren.sidebar-w", 232, 180, 360);
   const inspectorSize = usePanelWidth("vuurtoren.inspector-w", 340, 300, 640);
-  // The full entry has its own width: about 0.7 of the old fixed one, draggable too.
-  const inspectorWideSize = usePanelWidth(
-    "vuurtoren.inspector-wide-w",
-    typeof window === "undefined" ? 620 : Math.round(Math.min(window.innerWidth * 0.44, 690)),
-    480,
-    1400,
-  );
   // usePanelWidth returns a new object at each render; the memo'd sidebar needs a stable one.
   const {
     width: sidebarW,
@@ -156,42 +178,28 @@ export function AppShell() {
     [sidebarW, sidebarSet, sidebarReset, sidebarMin, sidebarMax],
   );
   const [resizing, setResizing] = useState(false);
-  /** A word's full entry widens the panel; closing the panel ends it. */
-  const [inspectorWide, setInspectorWide] = useState(false);
-  const [toolbarEl, setToolbarEl] = useState<HTMLElement | null>(null);
+  /** The reader's Contents stands open as a column. */
+  const [contentsColumn, setContentsColumn] = useState(false);
   const [contentEl, setContentEl] = useState<HTMLElement | null>(null);
   const pageTitleInView = usePageTitleInView(contentEl);
+  useKeepPlace(contentEl, phone && !inReader);
+  useOpenAtTop(contentEl);
   const [inspectorAvailable, setInspectorAvailable] = useState(false);
-  // Closed until a word is chosen: it then slides in (a bottom sheet on a phone).
+  // Closed until a word is chosen: it then slides in. On a phone it stays away: the card is a sheet.
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const toggleSidebar = useCallback(() => setSidebarCollapsed((c) => !c), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // Phone tab bar: the "More" sheet with the secondary destinations. Transient: choosing an
+  // Phone tab bar: the "More" sheet with the places without a tab. Transient: choosing an
   // item or any change of page closes it, and going back never brings it back.
-  const [moreOpen, setMoreOpenState] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [morePath, setMorePath] = useState(pathname);
-  if (morePath !== pathname) {
+  if (morePath !== pathname || (moreOpen && !phone)) {
     setMorePath(pathname);
-    if (moreOpen) setMoreOpenState(false);
+    if (moreOpen) setMoreOpen(false);
   }
   const moreButton = useRef<HTMLButtonElement>(null);
-  // A day of use, for the support card's timing (counted on this device only).
-  useEffect(() => recordUse(), []);
-  const setMoreOpen = useCallback((open: boolean) => setMoreOpenState(open), []);
-  /** Dismissed without choosing (Esc, Back, the scrim): focus goes back to the More button. */
-  const dismissMore = useCallback(() => {
-    setMoreOpenState(false);
-    moreButton.current?.focus();
-  }, []);
-  useBackClose(moreOpen, dismissMore);
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismissMore();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [moreOpen, dismissMore]);
+  const toggleMore = useCallback(() => setMoreOpen((open) => !open), []);
 
   // The palette's Texts group: read when the palette opens, not at every start.
   const texts = useQuery({
@@ -208,17 +216,15 @@ export function AppShell() {
     enabled: paletteOpen && wordQuery.length >= 2,
     staleTime: 30_000,
   });
-  // Native mode: today's cards (the badge, the same count as Read and Words), and tuning by
-  // itself when it is time.
+  // Native mode: Vuurtoren's own cards, and tuning by itself when it is time.
   const review = useQuery({
     queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
+    // Another screen reads what it shows first: there the count is only in the menu.
+    queryFn: () => services.reviewOverview({ later: !SHOWS_TODAY.test(pathname) }),
     staleTime: 60_000,
   });
   const native = review.data?.native === true;
-  // Practice's badge, with Anki only; failures just hide it. Not asked in native mode: it read
-  // every card at each start and word action.
-  const practice = usePracticeOverview({ enabled: review.isSuccess && !native });
+  const ankiKnown = review.data?.native === false;
   useEffect(() => {
     let timer: number;
     const refreshAtDayStart = () => {
@@ -226,22 +232,27 @@ export function AppShell() {
         () => {
           void qc.invalidateQueries({ queryKey: ["review", "overview"] });
           void qc.invalidateQueries({ queryKey: ["practice", "overview"] });
+          refreshToday(qc);
           refreshAtDayStart();
         },
         nextStudyDayStart(Date.now()) - Date.now() + 100,
       );
     };
     refreshAtDayStart();
-    return () => window.clearTimeout(timer);
+    const onBack = () => {
+      if (document.visibilityState === "visible") refreshToday(qc);
+    };
+    document.addEventListener("visibilitychange", onBack);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onBack);
+    };
   }, [qc]);
   useAutoTune(services, qc, native && !demo);
+  useFinishWords(services, qc, native && !demo);
   // Talk needs an AI provider: without one it stays out of the navigation.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() });
   const talk = ai.data?.configured === true;
-  const room = roomOf(pathname);
-  // Progress is reached from Practice (or More), so the tab bar lights Practice there.
-  const onPractice = /^\/(practice|progress)(\/|$)/.test(pathname);
-
   // ⌘K / Ctrl+K opens the palette from anywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -254,44 +265,66 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const showInspector = inspectorAvailable && inspectorOpen;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const room = useRoom(bodyRef, contentsColumn || showInspector);
+  const bothFit = roomForBoth(room.page);
+  const columnsWith = (card: boolean) =>
+    readerColumns({ ...room, contents: contentsColumn, card, cardWidth: inspectorSize.width });
+  const contentsWidth = columnsWith(showInspector).contents;
+  // The card's own width also while it slides out.
+  const { card: cardWidth, cardMax } = columnsWith(true);
+  const cardSize = {
+    ...inspectorSize,
+    width: cardWidth,
+    max: Math.min(inspectorSize.max, cardMax),
+    set: (w: number) => inspectorSize.set(Math.min(w, cardMax)),
+  };
+
   const shell = useMemo<ShellState>(
     () => ({
       setHeader,
+      holdMenusOff,
+      holdTopBarOff,
+      showMenus,
       mode,
       setMode,
-      toolbarEl,
+      sidebarCollapsed,
+      toggleSidebar,
       inspectorEl,
       setInspectorAvailable,
       inspectorOpen,
       setInspectorOpen,
-      inspectorWide: inspectorWide && inspectorOpen,
-      setInspectorWide,
+      contentsWidth,
+      setContentsColumn,
+      bothFit,
     }),
-    [mode, toolbarEl, inspectorEl, inspectorOpen, inspectorWide],
+    [
+      holdMenusOff,
+      holdTopBarOff,
+      showMenus,
+      mode,
+      sidebarCollapsed,
+      toggleSidebar,
+      inspectorEl,
+      inspectorOpen,
+      contentsWidth,
+      bothFit,
+    ],
   );
 
   const title =
     header?.title ??
-    PAGE_TITLES[pathname] ??
-    (pathname.startsWith("/courses/") ? "Courses" : "Vuurtoren");
-  const showInspector = inspectorAvailable && inspectorOpen;
-  // Only while the panel is open: closed, the next word opens at the normal width.
-  const wideNow = inspectorWide && showInspector;
-  const sheetRef = useRef<HTMLElement>(null);
-  const closeSheet = useCallback(() => setInspectorOpen(false), []);
-  const sheet = useBottomSheet(sheetRef, showInspector, closeSheet);
-  // The peek's "Word details" button opens the sheet all the way.
-  const expandSheet = sheet.expand;
-  useEffect(() => {
-    const el = sheetRef.current;
-    if (!el) return;
-    el.addEventListener(INSPECTOR_EXPAND, expandSheet);
-    return () => el.removeEventListener(INSPECTOR_EXPAND, expandSheet);
-  }, [expandSheet]);
-  useBackClose(showInspector, closeSheet);
-  const titleClass = header?.reader ? "topbar-title topbar-title--quiet" : "topbar-title";
+    PAGE_TITLES[shown] ??
+    (shown.startsWith("/courses/") ? "Courses" : "Vuurtoren");
+  const closeCard = useCallback(() => setInspectorOpen(false), []);
+  // The reader has the card in its own order (useReaderLayers.ts).
+  useBackClose(showInspector && !inReader, closeCard);
   // The page's h1 already says it: the top bar shows the title once the h1 has scrolled away.
-  const headingHidden = pageTitleInView && !header?.always && !header?.reader;
+  const headingHidden = pageTitleInView && !header?.always;
+
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const nextTheme = useCallback(() => setTheme(THEME_NEXT[theme]), [setTheme, theme]);
 
   const onPaletteOpenChange = useCallback((o: boolean) => {
     setPaletteOpen(o);
@@ -305,7 +338,8 @@ export function AppShell() {
 
   const groups: CommandGroup[] = useMemo(() => {
     const pages: [string, string, ReactNode][] = [
-      ["/", "Read", <BookOpen key="h" size={16} />],
+      ["/", "Today", <Lighthouse key="t" size={16} />],
+      ["/library", "Library", <BookOpen key="h" size={16} />],
       ["/words", "Words", <Languages key="w" size={16} />],
       ...(native
         ? [["/review", "Review", <Layers key="r" size={16} />] as [string, string, ReactNode]]
@@ -338,10 +372,10 @@ export function AppShell() {
             : []),
           {
             id: "action:practice",
-            label: "Start practice",
+            label: "Start lesson",
             keywords: ["practise", "exercises"],
             icon: <Dumbbell size={16} />,
-            onSelect: () => void navigate({ to: "/practice", search: { start: "1" } }),
+            onSelect: () => void startNext(qc, navigate, ankiKnown),
           },
         ],
       },
@@ -356,10 +390,10 @@ export function AppShell() {
             w.gloss,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           keywords: [w.key],
           icon: <Languages size={16} />,
-          onSelect: () => void navigate({ to: "/words/all", search: { word: w.key } }),
+          onSelect: () => void navigate({ to: "/words", search: { word: w.key }, state: OPENED }),
         })),
       },
       {
@@ -382,7 +416,36 @@ export function AppShell() {
         })),
       },
     ].filter((g) => g.entries.length > 0);
-  }, [texts.data, goto, navigate, native, talk, wordQuery, paletteWords.data, canAdd]);
+  }, [
+    texts.data,
+    goto,
+    navigate,
+    native,
+    ankiKnown,
+    qc,
+    talk,
+    wordQuery,
+    paletteWords.data,
+    canAdd,
+  ]);
+
+  // The page without a trailing slash, as the lists of pages have it.
+  const path = pageOf(shown);
+  // A tab is marked as it is pressed. A lesson has no tab: the one before it stays marked.
+  const marked = NO_MENUS.includes(pageOf(pathname)) ? path : pageOf(pathname);
+  const menus = menuHolds === 0 && (menuShows > 0 || !NO_MENUS.includes(path));
+  const bare = barHolds > 0 || hasNewLook(path);
+  // The column of signs, which opens over the page. The reader keeps its own frame.
+  const signs = menus && !phone && narrow && !inReader;
+  const sidebar = useRef<HTMLElement>(null);
+  const {
+    over,
+    close: closeOver,
+    toggle: toggleOver,
+  } = useSidebarOver(signs && !paletteOpen, sidebar);
+  const covered = over === "open";
+  // The browser's Back changes the page under the open sidebar: it closes.
+  useEffect(() => closeOver(), [pathname, closeOver]);
 
   return (
     <NativeModeContext.Provider value={native}>
@@ -392,128 +455,83 @@ export function AppShell() {
           <FeedbackProvider>
             <div
               className="shell"
+              data-frame={phone ? "phone" : "computer"}
               data-sidebar={sidebarCollapsed ? "collapsed" : "expanded"}
               data-inspector={showInspector ? "open" : "closed"}
+              {...(over === "closed" ? {} : { "data-over": over })}
+              {...(menus ? {} : { "data-menus": "off" })}
               {...(resizing ? { "data-resizing": "" } : {})}
               style={
                 {
                   "--sidebar-w": `${sidebarSize.width}px`,
-                  "--inspector-w": wideNow
-                    ? `min(${Math.max(inspectorWideSize.width, inspectorSize.width)}px, calc(100vw - 360px))`
-                    : `${inspectorSize.width}px`,
+                  "--inspector-w": `${cardWidth}px`,
+                  "--contents-w": `${contentsWidth || 330}px`,
                 } as CSSProperties
               }
             >
               {/* The first Tab stop: past the sidebar to the page. */}
-              <a className="skip-link" href="#content">
+              <a className="skip-link" href="#content" inert={covered}>
                 Skip to the page
               </a>
-              <SidebarNav
-                collapsed={sidebarCollapsed}
-                size={sidebarPanel}
-                onResizing={setResizing}
-                room={room}
-                onPractice={onPractice}
-                native={native}
-                reviewDue={review.data ? cardsToday(review.data) : undefined}
-                practiceDue={practice.data?.due}
-                talk={talk}
-                moreButton={moreButton}
-                moreOpen={moreOpen}
-                setMoreOpen={setMoreOpen}
-              />
-              {/* Always in the page, so a second tap can turn it round mid-way (index.css). */}
-              <>
-                <div
-                  className="nav-more-scrim"
-                  onClick={dismissMore}
-                  aria-hidden
-                  data-open={moreOpen || undefined}
-                  data-rm-fade=""
+              {!menus ? null : phone ? (
+                <>
+                  <TabBar
+                    here={tabOf(marked, from)}
+                    waiting={left !== null}
+                    moreButton={moreButton}
+                    moreOpen={moreOpen}
+                    onMore={toggleMore}
+                  />
+                  <MoreSheet
+                    open={moreOpen}
+                    onOpenChange={setMoreOpen}
+                    talk={talk}
+                    onPalette={openPalette}
+                  />
+                </>
+              ) : (
+                <SidebarNav
+                  collapsed={sidebarCollapsed}
+                  size={sidebarPanel}
+                  onResizing={setResizing}
+                  // Progress has its own link here, and Your route opens from it.
+                  here={marked === "/progress" || marked === "/route" ? "progress" : tabOf(marked)}
+                  talk={talk}
+                  // Not while Today is open: its lesson card says it.
+                  left={path === "/" ? null : left}
+                  foot={bare}
+                  onCollapse={toggleSidebar}
+                  signs={signs}
+                  over={covered}
+                  onOver={toggleOver}
+                  onChoice={closeOver}
+                  sidebar={sidebar}
+                  onPalette={openPalette}
+                  theme={theme}
+                  themeIcon={THEME_ICON[theme]}
+                  onTheme={nextTheme}
                 />
-                <div
-                  className="nav-more-sheet"
-                  id="nav-more-sheet"
-                  // A menu only while open: code that asks "is a menu open?" must not find it.
-                  role={moreOpen ? "menu" : undefined}
-                  aria-label="More"
-                  data-open={moreOpen || undefined}
-                  data-rm-fade=""
-                  inert={!moreOpen}
-                  aria-hidden={moreOpen ? undefined : "true"}
-                >
-                  {(
-                    [
-                      ["/grammar", "Grammar", <BookText key="g" size={18} />],
-                      ["/exam", "Exam", <ClipboardCheck key="e" size={18} />],
-                      ["/courses", "Courses", <GraduationCap key="c" size={18} />],
-                      ...(talk
-                        ? [["/talk", "Talk", <MessagesSquare key="t" size={18} />] as const]
-                        : []),
-                      ["/progress", "Progress", <TrendingUp key="p" size={18} />],
-                      ["/settings", "Settings", <SettingsIcon key="s" size={18} />],
-                    ] as const
-                  ).map(([to, label, icon]) => (
-                    <MoreLink
-                      key={to}
-                      to={to}
-                      label={label}
-                      icon={icon}
-                      onSelect={() => setMoreOpen(false)}
-                    />
-                  ))}
-                  <a
-                    href={SUPPORT_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setMoreOpen(false)}
-                  >
-                    <Heart size={18} />
-                    <span>Support</span>
-                  </a>
-                  <FeedbackMoreItem onSelect={() => setMoreOpen(false)} />
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      startTour();
-                    }}
-                  >
-                    <Compass size={18} />
-                    <span>Show the tour</span>
-                  </button>
-                  {/* On phones the theme lives here: the top bar keeps its room for the page. */}
-                  <button
-                    type="button"
-                    className="nav-more-item"
-                    role="menuitem"
-                    onClick={() => setTheme(THEME_NEXT[theme])}
-                  >
-                    {THEME_ICON[theme]}
-                    <span>{THEME_LABEL[theme]}</span>
-                  </button>
-                </div>
-              </>
+              )}
 
-              <div className="main">
+              {over === "closed" ? null : <div className="side-scrim" onClick={closeOver} />}
+
+              <div className="main" inert={covered} {...(bare ? { "data-bare": "" } : {})}>
                 {desktop ? <DesktopSetup /> : null}
                 <AnkiSyncLine />
                 {/* Never on a reader page: the text must not move under the reader. */}
-                {header?.reader || READER_PATH.test(pathname) ? null : <SyncStoppedLine />}
+                {inReader || OWN_SYNC_LINE.includes(path) ? null : <SyncStoppedLine />}
                 {notice || demo ? (
                   <div className="shell-notices">
                     {demo ? (
                       <div className="shell-notice shell-notice--demo" role="note">
                         <Chip tone="accent">Demo data</Chip>
-                        <span className="shell-notice-text">
-                          Nothing here is saved to your account.
-                        </span>
+                        <span className="shell-notice-text">Nothing here is saved.</span>
                         {onLeaveDemo ? (
-                          <button type="button" className="link-button" onClick={onLeaveDemo}>
+                          <button
+                            type="button"
+                            className="link-button k-press"
+                            onClick={onLeaveDemo}
+                          >
                             Use my data
                           </button>
                         ) : null}
@@ -526,124 +544,91 @@ export function AppShell() {
                     ) : null}
                   </div>
                 ) : null}
-                <header
-                  className="topbar"
-                  {...(header?.reader ? { "data-reader": "" } : {})}
-                  {...(headingHidden ? { "data-bare": "" } : {})}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon
-                    className="topbar-sidebar-toggle"
-                    aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                    onClick={() => setSidebarCollapsed((c) => !c)}
-                  >
-                    <PanelLeft size={16} />
-                  </Button>
-                  <div className="topbar-heading" data-hidden={headingHidden || undefined}>
-                    {header?.parent ? (
-                      <>
-                        <a
-                          className="topbar-crumb"
-                          href={header.parent.to}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            goto(header.parent!.to);
-                          }}
-                        >
-                          {header.parent.label}
-                        </a>
-                        <span className="topbar-crumb-sep" aria-hidden>
-                          /
-                        </span>
-                      </>
-                    ) : null}
-                    {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
-                    {header?.heading ? (
-                      <h1 className={titleClass}>{title}</h1>
-                    ) : (
-                      <span className={titleClass}>{title}</span>
-                    )}
-                  </div>
-                  {/* A reader page fills this with its own controls (the top bar is its reader bar). */}
-                  <div className="topbar-page" ref={setToolbarEl} hidden={!header?.reader} />
-                  {header?.reader ? null : <div className="topbar-spacer" />}
-                  <div className="topbar-group">
-                    <SyncIndicator />
-                    <DegradedIndicator />
+                {!menus || bare ? null : (
+                  <header className="topbar" {...(headingHidden ? { "data-bare": "" } : {})}>
                     <Button
-                      variant="secondary"
+                      variant="ghost"
                       size="sm"
-                      className="topbar-palette"
-                      aria-label="Open command palette"
-                      onClick={() => setPaletteOpen(true)}
+                      icon
+                      className="topbar-sidebar-toggle"
+                      aria-label={sidebarCollapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+                      onClick={toggleSidebar}
                     >
-                      <CommandIcon size={14} />
-                      <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+                      <PanelLeft size={16} />
                     </Button>
-                    <Tooltip content={`Theme: ${theme}`}>
+                    <div className="topbar-heading" data-hidden={headingHidden || undefined}>
+                      {header?.parent ? (
+                        <>
+                          <a
+                            className="topbar-crumb"
+                            href={header.parent.to}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              goto(header.parent!.to);
+                            }}
+                          >
+                            {header.parent.label}
+                          </a>
+                          <span className="topbar-crumb-sep" aria-hidden>
+                            /
+                          </span>
+                        </>
+                      ) : null}
+                      {/* One h1 per page: the page's own heading, unless it asks the top bar for it. */}
+                      {header?.heading ? (
+                        <h1 className="topbar-title">{title}</h1>
+                      ) : (
+                        <span className="topbar-title">{title}</span>
+                      )}
+                    </div>
+                    <div className="topbar-spacer" />
+                    <div className="topbar-group">
+                      <SyncIndicator />
+                      <DegradedIndicator />
                       <Button
-                        variant="ghost"
+                        variant="secondary"
                         size="sm"
-                        icon
-                        className="topbar-theme"
-                        aria-label={`Theme: ${theme}. Switch theme`}
-                        onClick={() => setTheme(THEME_NEXT[theme])}
+                        className="topbar-palette"
+                        aria-label="Open the command menu"
+                        onClick={openPalette}
                       >
-                        {THEME_ICON[theme]}
+                        <CommandIcon size={14} />
+                        <kbd className="topbar-kbd">{isMac ? "⌘K" : "Ctrl K"}</kbd>
                       </Button>
-                    </Tooltip>
-                  </div>
-                </header>
-                <div className="main-body">
+                      <Tooltip content={`Theme: ${theme}`}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon
+                          className="topbar-theme"
+                          aria-label={`Theme: ${theme}. Switch theme`}
+                          onClick={nextTheme}
+                        >
+                          {THEME_ICON[theme]}
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  </header>
+                )}
+                <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
                     <Outlet />
                   </main>
-                  {/* Over the content, not beside it: closed it takes no space, open it slides in and
-                the reader column moves aside (transform only, no reflow). */}
+                  {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside
-                    ref={sheetRef}
                     className="inspector-panel"
                     aria-label="Inspector"
                     hidden={!inspectorAvailable}
                     inert={!showInspector}
-                    data-sheet={sheet.size}
                   >
-                    {showInspector ? (
+                    {showInspector && cardMax > 0 ? (
                       <ResizeHandle
-                        size={wideNow ? inspectorWideSize : inspectorSize}
+                        size={cardSize}
                         grows="left"
-                        label={wideNow ? "Full entry width" : "Word panel width"}
+                        label="Word panel width"
                         onResizing={setResizing}
                       />
                     ) : null}
-                    {/* Phones and tablets: the grab handle of the bottom sheet (also a button). */}
-                    <button
-                      type="button"
-                      className="sheet-grip"
-                      aria-label={
-                        sheet.size === "peek"
-                          ? "Show all of the word panel"
-                          : "Show less of the word panel"
-                      }
-                      aria-expanded={sheet.size === "full"}
-                      onClick={sheet.toggle}
-                    >
-                      <span className="sheet-grip-bar" aria-hidden />
-                    </button>
-                    <div className="inspector-head">
-                      <span className="k-overline">Word</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon
-                        aria-label="Close the word panel (Esc)"
-                        onClick={() => setInspectorOpen(false)}
-                      >
-                        <X size={16} />
-                      </Button>
-                    </div>
                     <div className="inspector-scroll">
                       <div className="inspector-body" ref={setInspectorEl} />
                     </div>
@@ -669,6 +654,25 @@ export function AppShell() {
   );
 }
 
+/** The window's width and the room beside the sidebar, followed while `on`. */
+function useRoom(ref: RefObject<HTMLElement | null>, on: boolean) {
+  const [room, setRoom] = useState({ window: 0, page: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const look = () => {
+      const now = { window: window.innerWidth, page: el.clientWidth };
+      setRoom((was) => (was.window === now.window && was.page === now.page ? was : now));
+    };
+    look();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, on]);
+  return room;
+}
+
 /**
  * Whether the page's own title (the PageHeader h1) is visible in the scrolling content. Pages
  * render their header late (after loading), so the observed element is looked up again
@@ -687,7 +691,7 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
       { root: contentEl },
     );
     const attach = () => {
-      const h = contentEl.querySelector(".page-title");
+      const h = contentEl.querySelector(".page-title, .k-pagehead-title");
       if (h === watched) return;
       if (watched) io.unobserve(watched);
       watched = h;
@@ -703,38 +707,6 @@ function usePageTitleInView(contentEl: HTMLElement | null): boolean {
     };
   }, [contentEl]);
   return inView;
-}
-
-function MoreLink({
-  to,
-  label,
-  icon,
-  onSelect,
-}: {
-  to: FixedRoute;
-  label: string;
-  icon: ReactNode;
-  onSelect: () => void;
-}) {
-  return (
-    <Link
-      to={to}
-      // Progress remembers that it was opened from here, so its back link leads back.
-      {...(to === "/progress" ? { search: { from: "more" } } : {})}
-      className="nav-more-item"
-      viewTransition={false}
-      role="menuitem"
-      onClick={onSelect}
-    >
-      {icon}
-      <span>{label}</span>
-      {to === "/courses" ? (
-        <span className="beta-tag" aria-hidden>
-          Beta
-        </span>
-      ) : null}
-    </Link>
-  );
 }
 
 /**

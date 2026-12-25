@@ -1,0 +1,200 @@
+/** Review without a card: the page when nothing is due, and the end after the last card. */
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
+import { studyDayStart } from "@app/core";
+import { Button, PageHead } from "@app/ui";
+import { plural } from "../../format.js";
+import { play as playSound } from "../../practice/feel.js";
+import { useServices } from "../../services/context.js";
+import { UpLink } from "../../shell/UpLink.js";
+import { NEW_TEXTS } from "../../texts050.js";
+
+/** Where the × and the end go: back to Today, else to Words. */
+export function reviewHome(from: string | undefined) {
+  return from === "today"
+    ? ({ to: "/", label: "Back to Today", short: "Today" } as const)
+    : ({ to: "/words", label: "Back to Words", short: "Words" } as const);
+}
+
+/** When the next card comes, said from `now`; nothing when none is to come. */
+export function dueLine(at: number | null, now: number): string | null {
+  if (at === null || at <= now) return null;
+  // Whole study days apart: a day of 23 or 25 hours rounds to one.
+  const days = Math.round((studyDayStart(at) - studyDayStart(now)) / 86_400_000);
+  if (days === 0) {
+    const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return `The next one is due at ${time}.`;
+  }
+  // A card of 2:00 on Friday belongs to Thursday's study day.
+  const day = new Date(studyDayStart(at));
+  return NEW_TEXTS.nextDueOn(
+    days < 7
+      ? day.toLocaleDateString("en-GB", { weekday: "long" })
+      : day.toLocaleDateString("en-GB", { day: "numeric", month: "long" }),
+  );
+}
+
+interface Ways {
+  from: string | undefined;
+  /** Changes with every reading of the queue, so the due words are asked again. */
+  readAt: number;
+  onDue: (ids: number[]) => void;
+  onNew: () => void;
+  onLearning: () => void;
+}
+
+/** The words that are due after Today's list, as cards. The page does not wait for them. */
+function useMoreDue(readAt: number) {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["review", "moreDue", readAt],
+    queryFn: () => services.moreDueCards(),
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+/**
+ * The way back, then more cards: words that are due after Today's list, and only when none is left
+ * new words. With `dueFirst` the due words lead, as on Today.
+ */
+function Actions({
+  from,
+  onDue,
+  onNew,
+  onLearning,
+  due,
+  dueFirst,
+}: Ways & { due: ReturnType<typeof useMoreDue>; dueFirst?: boolean }) {
+  const home = reviewHome(from);
+  const search = (more: "new" | "learning" | "due") => ({ more, ...(from ? { from } : {}) });
+  const ids = due.data ?? [];
+  const lead = dueFirst && ids.length > 0;
+  const back = (
+    <Link to={home.to} className={`k-btn k-btn--${lead ? "secondary" : "primary"} k-btn--lg`}>
+      {home.label}
+    </Link>
+  );
+  return (
+    <div className="review-end-actions">
+      {lead ? null : back}
+      {ids.length > 0 ? (
+        <>
+          <Link
+            to="/review"
+            search={search("due")}
+            className={`k-btn k-btn--${lead ? "primary" : "secondary"} k-btn--lg`}
+            onClick={() => onDue(ids)}
+          >
+            {NEW_TEXTS.moreDue(ids.length)}
+          </Link>
+          <p className="review-end-hint">{NEW_TEXTS.moreDueHint}</p>
+          {lead ? back : null}
+        </>
+      ) : due.isPending ? null : (
+        <Link
+          to="/review"
+          search={search("new")}
+          className="k-btn k-btn--secondary k-btn--lg"
+          onClick={onNew}
+        >
+          Continue with new words
+        </Link>
+      )}
+      <Link
+        to="/review"
+        search={search("learning")}
+        className="k-btn k-btn--secondary k-btn--lg"
+        onClick={onLearning}
+      >
+        Continue with words you are learning
+      </Link>
+    </div>
+  );
+}
+
+/** An undo that could not be saved, with no card to show it under. */
+type UndoFailed = { text: string; onRetry: () => void } | undefined;
+
+function UndoNotice({ failed }: { failed: UndoFailed }) {
+  return failed ? (
+    <>
+      <p className="error-text review-error" role="alert">
+        {failed.text}
+      </p>
+      <Button variant="secondary" onClick={failed.onRetry}>
+        Try again
+      </Button>
+    </>
+  ) : null;
+}
+
+/** Nothing due: a page of its own, with the app around it. */
+export function EmptyReview({
+  nextDue,
+  onUndo,
+  undoFailed,
+  ...ways
+}: Ways & { nextDue: number | null; onUndo: (() => void) | undefined; undoFailed: UndoFailed }) {
+  const home = reviewHome(ways.from);
+  const next = dueLine(nextDue, ways.readAt);
+  const due = useMoreDue(ways.readAt);
+  // With due words left the line would not be true, so it waits for them.
+  const none = !due.isPending && !due.data?.length;
+  return (
+    <div className="page review-none" data-look="0.5">
+      <PageHead
+        title="Review"
+        back={
+          <UpLink to={home.to}>
+            <ArrowLeft size={14} aria-hidden /> {home.short}
+          </UpLink>
+        }
+        action={
+          onUndo ? (
+            <Button variant="ghost" onClick={onUndo}>
+              Undo
+            </Button>
+          ) : undefined
+        }
+      />
+      {none ? (
+        <p className="review-none-line">No cards are due now.{next ? ` ${next}` : ""}</p>
+      ) : null}
+      <UndoNotice failed={undoFailed} />
+      <Actions {...ways} due={due} dueFirst />
+    </div>
+  );
+}
+
+/** After the last card. */
+export function ReviewEnd({
+  answers,
+  waiting,
+  undoFailed,
+  ...ways
+}: Ways & { answers: number; waiting: number; undoFailed?: UndoFailed }) {
+  const due = useMoreDue(ways.readAt);
+  useEffect(() => {
+    if (answers > 0 && waiting === 0) playSound("done");
+    // Once, when the end comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <section className="review-end" aria-labelledby="review-end-title">
+      <h1 id="review-end-title" className="review-end-title">
+        {waiting > 0 ? "Almost done" : "Done for today"}
+      </h1>
+      <p className="review-end-lede">
+        {answers ? `${plural(answers, "answer")} in this review. ` : null}
+        {waiting > 0
+          ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
+          : "More cards are optional."}
+      </p>
+      <UndoNotice failed={undoFailed} />
+      <Actions {...ways} due={due} />
+    </section>
+  );
+}

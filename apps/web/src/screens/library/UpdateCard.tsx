@@ -1,50 +1,48 @@
 /**
- * A quiet card on Read when a newer Android app is on GitHub (`updates.ts`). Download opens the
- * release page; Not now hides it until the next version.
+ * The card for a newer Android app on GitHub (`updates.ts`). Download opens the release page; Not
+ * now hides it until the next version.
  */
-import { useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@app/ui";
-import { availableUpdate, checksForUpdates, readUpdates, writeUpdates } from "../../updates.js";
+import {
+  type AvailableUpdate,
+  checksForUpdates,
+  readUpdates,
+  writeUpdates,
+} from "../../updates.js";
 import { APP_VERSION } from "../../version.js";
-import "./today.css";
+import "./libraryNotes.css";
 
-export function UpdateCard() {
-  const [hidden, setHidden] = useState(false);
-  const check = checksForUpdates();
-  const latest = useQuery({
-    queryKey: ["app-update"],
-    queryFn: () => availableUpdate(),
-    enabled: check,
-    staleTime: Infinity,
-  });
-  const update = latest.data;
-  if (!check || hidden || !update) return null;
-  const { version, url, notes } = update;
-
+export function UpdateCard({
+  update: { version, url, notes },
+  onDone,
+}: {
+  update: AvailableUpdate;
+  onDone: () => void;
+}) {
   const notNow = () => {
     writeUpdates({ ...readUpdates(), dismissed: version });
-    setHidden(true);
+    onDone();
   };
 
   return (
-    <aside className="support-card" aria-labelledby="update-card-h">
-      <ArrowDownToLine size={18} className="support-card-icon" aria-hidden />
-      <div className="support-card-text">
-        <h2 id="update-card-h" className="support-card-title">
+    <aside className="lib-card" aria-labelledby="update-card-h">
+      <ArrowDownToLine size={18} className="lib-card-icon" aria-hidden />
+      <div className="lib-card-text">
+        <h2 id="update-card-h" className="lib-card-title">
           Vuurtoren {version} is out.
         </h2>
-        <p className="support-card-hint">You have {APP_VERSION}.</p>
+        <p className="lib-card-hint">You have {APP_VERSION}.</p>
         {notes.length > 0 ? (
-          <ul className="update-card-notes" aria-label="What’s new">
+          <ul className="lib-card-news" aria-label="What’s new">
             {notes.map((note, index) => (
               <li key={index}>{note}</li>
             ))}
           </ul>
         ) : null}
       </div>
-      <div className="support-card-actions">
+      <div className="lib-card-actions">
         <a
           className="k-btn k-btn--primary"
           href={url}

@@ -1,16 +1,19 @@
 import {
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  type CardSchedule,
   type NativeNotetype,
   answerCard,
   defaultProfile,
+  knownSchedule,
+  nextStudyDayStart,
   studyDayStart,
 } from "@app/core";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mixIn } from "./cards.js";
 import { createNodeDriver } from "./node.js";
 import { createRepository } from "./repository.js";
-import type { AppEvent, SqlValue } from "./types.js";
+import { type AppEvent, type SqlValue, eventVersion } from "./types.js";
 
 type Row = Record<string, SqlValue>;
 
@@ -41,7 +44,7 @@ const ctx = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: 
 const mature = answerCard(answerCard(undefined, 4, T0 - 90 * DAY, ctx), 4, T0 - 40 * DAY, ctx);
 
 /** Two imported notes (one mature, one new) and their history. */
-const imported: AppEvent = {
+const imported: Extract<AppEvent, { type: "NativeNotesAdded" }> = {
   type: "NativeNotesAdded",
   lang: "nl",
   origin: "apkg",
@@ -70,6 +73,60 @@ const imported: AppEvent = {
   ],
   media: { "huis.jpg": "a".repeat(64) },
 };
+
+/** The same with one new card. */
+const oneNew = { ...imported, cards: imported.cards.filter((c) => c.id !== 103) };
+
+describe("when a review card is due", () => {
+  const zone = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "Europe/Amsterdam";
+  });
+  afterAll(() => {
+    process.env.TZ = zone;
+  });
+
+  async function dueText(due: Date, now: Date) {
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    const [status] = await repo.nativeNoteStatus("nl", [11], now.getTime());
+    return status?.cards[0]?.dueText;
+  }
+
+  it("counts study days, which begin at 4:00 in the morning", async () => {
+    const due = new Date(2026, 11, 25, 14);
+    expect(await dueText(due, new Date(2026, 11, 23, 9))).toBe("due in 2 days");
+    expect(await dueText(due, new Date(2026, 11, 24, 23, 59))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 1))).toBe("due tomorrow");
+    expect(await dueText(due, new Date(2026, 11, 25, 4))).toBe("due today");
+    expect(await dueText(due, new Date(2026, 11, 26, 1))).toBe("due today");
+  });
+
+  it.each([
+    // The study day of 27 March has 23 hours, the one of 30 October 25.
+    // The dates are made inside the test, because a table is read before the zone is set.
+    ["starts", () => new Date(2027, 2, 27, 4), () => new Date(2027, 2, 28, 4, 30), 1],
+    ["ends", () => new Date(2027, 9, 30, 4), () => new Date(2027, 9, 31, 3, 30), 0],
+  ])("counts tomorrow's cards when summer time %s", async (_how, from, at, count) => {
+    const today = from();
+    const due = at();
+    const { repo } = await newRepo();
+    const [first, ...rest] = imported.cards;
+    const schedule = { ...mature, due: due.getTime() };
+    await repo.append({ ...imported, cards: [{ ...first!, schedule }, ...rest] });
+    expect(await repo.nativeDueTomorrow("nl", today.getTime())).toBe(count);
+  });
+
+  it("counts study days across a change of the clock", async () => {
+    // Summer time starts on 28 March 2027 and ends on 31 October 2027.
+    const spring = new Date(2027, 2, 29, 0, 30);
+    expect(await dueText(spring, new Date(2027, 2, 27, 12))).toBe("due tomorrow");
+    const autumn = new Date(2027, 10, 1, 23, 30);
+    expect(await dueText(autumn, new Date(2027, 9, 31, 0, 30))).toBe("due in 2 days");
+  });
+});
 
 describe("native card store", () => {
   it("Undo after Add: a removed note takes its card and reviews with it, the rest stays", async () => {
@@ -155,9 +212,9 @@ describe("native card store", () => {
     expect(await repo.nativeStats("nl")).toEqual({ notes: 3, cards: 3, reviews: 2 });
   });
 
-  it("queues due cards, then new cards within the daily limit; undo restores", async () => {
+  it("queues due cards, then new cards; undo restores", async () => {
     const { repo } = await newRepo();
-    await repo.append(imported);
+    await repo.append(oneNew);
     const q = await repo.nativeQueue("nl", T0, T0 - 3600_000, 50);
     expect(q.cards.map((c) => c.card.id)).toEqual([102]);
     expect(q.fresh).toBe(1);
@@ -173,7 +230,7 @@ describe("native card store", () => {
       durationMs: 4000,
       schedule,
     });
-    // The daily limit of one new card is used up; the learning card is due in 10 minutes.
+    // No new card is left; the learning card is due in 10 minutes.
     expect(
       (await repo.nativeQueue("nl", T0 + 1000, T0 - 3600_000, 50)).cards.map((c) => c.card.id),
     ).toEqual([102]);
@@ -191,8 +248,8 @@ describe("native card store", () => {
     const evening = dayStart + 16 * 3600_000;
     const morning = dayStart + 5 * 3600_000;
     await repo.append({
-      ...imported,
-      cards: imported.cards.map((c) =>
+      ...oneNew,
+      cards: oneNew.cards.map((c) =>
         c.id === 101 ? { ...c, schedule: { ...mature, due: evening } } : c,
       ),
     });
@@ -221,7 +278,7 @@ describe("native card store", () => {
     expect(deck?.due).toBe(1);
   });
 
-  it("caps reviews a day, mixes new cards in, and keeps one order all day", async () => {
+  it("mixes new cards in and keeps one order all day", async () => {
     const { repo } = await newRepo();
     const dayStart = studyDayStart(T0);
     const n = 12;
@@ -249,9 +306,9 @@ describe("native card store", () => {
       })),
     });
     const at = dayStart + 3600_000;
-    const q = await repo.nativeQueue("nl", at, dayStart, 100, undefined, 10, 8);
+    const q = await repo.nativeQueue("nl", at, dayStart, 100);
     const ids = q.cards.map((c) => c.card.id);
-    expect(q.due).toBe(8);
+    expect(q.due).toBe(12);
     expect(q.fresh).toBe(3);
     // New cards spread through the reviews, not all at the end.
     const fresh = ids.map((id, i) => (id >= 900 + n ? i : -1)).filter((i) => i >= 0);
@@ -260,9 +317,9 @@ describe("native card store", () => {
     // The most overdue day first; the same order on the next call.
     const days = q.cards.filter((c) => c.card.id < 900 + n).map((c) => c.card.schedule!.due);
     expect([...days].sort((a, b) => a - b)).toEqual(days);
-    const again = await repo.nativeQueue("nl", at + 60_000, dayStart, 100, undefined, 10, 8);
+    const again = await repo.nativeQueue("nl", at + 60_000, dayStart, 100);
     expect(again.cards.map((c) => c.card.id)).toEqual(ids);
-    expect((await repo.nativeQueueCounts("nl", at, dayStart, 10, 8)).due).toBe(8);
+    expect((await repo.nativeQueueCounts("nl", at, dayStart)).due).toBe(12);
   });
 
   it("mixIn spreads new cards evenly", () => {
@@ -271,66 +328,81 @@ describe("native card store", () => {
     expect(mixIn([1], [])).toEqual([1]);
   });
 
+  it("takes the due words' cards by their ids, and says when a later day has a card", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const day = T0 - 3600_000;
+    const due = await repo.nativePlannedQueue("nl", T0, day, { ids: [] }, 50, [], {
+      kind: "due",
+      count: 1,
+      ids: [102],
+    });
+    expect(due.cards.map((c) => c.card.id)).toEqual([102]);
+    const none = await repo.nativePlannedQueue("nl", T0, day, { ids: [] }, 50);
+    expect(none.cards).toEqual([]);
+    expect(none.nextDue).toBeGreaterThanOrEqual(nextStudyDayStart(T0));
+  });
+
   it("continues past today's cards: more new cards, or learned cards ahead of time", async () => {
     const { repo } = await newRepo();
     await repo.append(imported);
     const day = T0 - 3600_000;
-    // Today: one new card (the deck's limit). Two more new cards on request, no repeats.
-    const more = await repo.nativeQueue("nl", T0, day, 50, { kind: "new", count: 5 });
+    // Today's plan holds one new card. Two more new cards on request, no repeats.
+    const plan = { ids: [102] };
+    const more = await repo.nativePlannedQueue("nl", T0, day, plan, 50, [], {
+      kind: "new",
+      count: 5,
+    });
     expect(more.cards.map((c) => c.card.id)).toEqual([102, 103]);
     expect(more.fresh).toBe(1);
     // The mature card is not due: it comes forward only when asked for learned cards.
-    const ahead = await repo.nativeQueue("nl", T0, day, 50, { kind: "learning", count: 5 });
+    const ahead = await repo.nativePlannedQueue("nl", T0, day, plan, 50, [], {
+      kind: "learning",
+      count: 5,
+    });
     expect(ahead.cards.map((c) => c.card.id)).toEqual([102, 101]);
   });
 
-  it("keeps new cards of all decks together under one daily limit, lowest position first", async () => {
+  it("continues with the overdue cards first, the longest overdue one ahead", async () => {
     const { repo } = await newRepo();
+    // Cards 1 to 24 are overdue, 25 to 54 are not due yet.
+    const ids = Array.from({ length: 54 }, (_, i) => i + 1);
     await repo.append({
       ...imported,
-      decks: [
-        { name: "Starter", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 20 } },
-        { name: "Reading", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 20 } },
-      ],
-      cards: [
-        { id: 101, noteId: 11, ord: 0, deck: "Starter", position: 5 },
-        { id: 102, noteId: 12, ord: 0, deck: "Starter", position: 6 },
-        { id: 103, noteId: 13, ord: 0, deck: "Reading", position: -1 },
-      ],
+      notes: ids.map((id) => ({ id, notetypeId: WORD.id, fields: [`w${id}`, "", ""], tags: [] })),
+      cards: ids.map((id) => ({
+        id,
+        noteId: id,
+        ord: 0,
+        deck: "Dutch",
+        position: id,
+        schedule: { ...mature, due: id <= 24 ? T0 - (25 - id) * DAY : T0 + id * DAY },
+      })),
       reviews: [],
     });
-    const day = T0 - 3600_000;
-    // Each deck alone would give all three; one limit of two keeps the reading word and rank 5.
-    expect((await repo.nativeQueue("nl", T0, day, 50)).fresh).toBe(3);
-    const q = await repo.nativeQueue("nl", T0, day, 50, undefined, 2);
-    expect(q.cards.map((c) => c.card.id)).toEqual([103, 101]);
-    expect((await repo.nativeQueueCounts("nl", T0, day, 2)).fresh).toBe(2);
+    const more = await repo.nativePlannedQueue("nl", T0, T0 - 3600_000, { ids: [] }, 50, [], {
+      kind: "learning",
+      count: 20,
+    });
+    expect(more.cards.map((c) => c.card.id)).toEqual(ids.slice(0, 20));
   });
 
-  it("a card put first comes today even when its level has no new cards yet (Learn next)", async () => {
+  it("takes every new card by position, whatever the deck's stored new per day", async () => {
     const { repo } = await newRepo();
-    await repo.append({
-      ...imported,
-      decks: [
-        { name: "Woorden 1–500", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 10 } },
-        { name: "Woorden 4001–4500", options: { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 } },
-      ],
-      cards: [
-        { id: 101, noteId: 11, ord: 0, deck: "Woorden 1–500", position: 1 },
-        { id: 102, noteId: 12, ord: 0, deck: "Woorden 4001–4500", position: 4340 },
-      ],
-      reviews: [],
-    });
+    await repo.append(imported);
     const day = T0 - 3600_000;
-    expect((await repo.nativeQueue("nl", T0, day, 50)).cards.map((c) => c.card.id)).toEqual([101]);
-    await repo.append({
-      type: "NativeCardsChanged",
-      lang: "nl",
-      reason: "first",
-      changes: [{ cardId: 102, position: -T0, suspended: false }],
-    });
-    const q = await repo.nativeQueue("nl", T0, day, 50, undefined, 10);
-    expect(q.cards.map((c) => c.card.id)).toEqual([102, 101]);
+    const q = await repo.nativeQueue("nl", T0, day, 50);
+    expect(q.cards.map((c) => c.card.id)).toEqual([102, 103]);
+    expect(q.fresh).toBe(2);
+    expect((await repo.nativeQueueCounts("nl", T0, day)).fresh).toBe(2);
+    // The stored value stays for 0.4.x and the .apkg export.
+    expect((await repo.nativeDecks("nl", T0))[0]!.options.newPerDay).toBe(1);
+  });
+
+  it("the day plan holds the due cards only: the new ones come from the stop", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    expect(await repo.nativeDayPlan("nl", mature.due, mature.due)).toEqual({ ids: [101] });
   });
 
   it("gives more new cards by position across decks (frequency rank), not by deck name", async () => {
@@ -348,7 +420,10 @@ describe("native card store", () => {
       ],
       reviews: [],
     });
-    const q = await repo.nativeQueue("nl", T0, T0 - 3600_000, 50, { kind: "new", count: 3 });
+    const q = await repo.nativePlannedQueue("nl", T0, T0 - 3600_000, { ids: [] }, 50, [], {
+      kind: "new",
+      count: 3,
+    });
     expect(q.cards.map((c) => c.card.id)).toEqual([102, 103, 101]);
   });
 
@@ -494,6 +569,58 @@ describe("native card store", () => {
     expect(states.map((w) => [w.key, w.state, w.pKnown])).toEqual(
       full.map((w) => [w.key, w.state, w.pKnown]),
     );
+  });
+
+  it("gets the full word list and the new cards without a row for each", async () => {
+    const driver = await createNodeDriver();
+    const answers: { sql: string; rows: number }[] = [];
+    const repo = await createRepository(
+      {
+        ...driver,
+        exec: async (sql, params) => {
+          const rows = await driver.exec(sql, params);
+          answers.push({ sql, rows: rows.length });
+          return rows;
+        },
+      },
+      { deviceId: "dev1", now: () => T0 },
+    );
+    const [huis, fiets, boom] = imported.notes;
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    await repo.append({
+      ...imported,
+      notes: [
+        { ...huis!, aliases: ["huizen"], article: "het", sentence: "Het huis is groot." },
+        { ...fiets!, gloss: "bike", sentence: "Mijn fiets.", sentenceTranslation: "My bike." },
+        boom!,
+        // A second note of the word, whose English comes after the first one's.
+        { ...huis!, id: 14, gloss: "home" },
+      ],
+      cards: [
+        ...imported.cards,
+        { id: 104, noteId: 14, ord: 0, deck: "Second", position: 3, suspended: true },
+      ],
+    });
+    answers.length = 0;
+    const all = await repo.words("nl");
+    expect(answers.filter((a) => a.rows > 1)).toEqual([]);
+    const fresh = await repo.nativeFresh("nl");
+    expect(fresh.map((c) => [c.id, c.key, c.deck, c.position])).toEqual([
+      [102, "fiets", "Dutch", 1],
+      [103, "boom", "Dutch", 2],
+    ]);
+    expect(answers.filter((a) => a.rows > 1)).toEqual([]);
+    // The same words as when they are asked for by name, which reads the rows themselves.
+    const named = await repo.wordsByKeys("nl", ["huis", "huizen", "fiets", "boom"]);
+    const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : 1);
+    expect([...all].sort(byKey)).toEqual([...named].sort(byKey));
+    expect(all.find((w) => w.key === "huis")).toMatchObject({
+      gloss: "house",
+      article: "het",
+      sentence: "Het huis is groot.",
+      noteIds: [11, 14],
+      decks: ["Dutch", "Second"],
+    });
   });
 
   it("a word added in Vuurtoren is learning until its first answer", async () => {
@@ -794,6 +921,52 @@ describe("native card store", () => {
     expect((await repo.nativeCard("nl", 61))?.notetype.templates).toHaveLength(2);
   });
 
+  it("English → Dutch: says which cards the setting put on hold", async () => {
+    const { repo } = await newRepo();
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "anki",
+      notetypes: [WORD],
+      notes: [5, 6].map((id) => ({
+        id,
+        notetypeId: WORD.id,
+        fields: ["kat"],
+        tags: [],
+        key: "kat",
+      })),
+      cards: [
+        { id: 51, noteId: 5, ord: 1, deck: "D", position: 0 },
+        { id: 61, noteId: 6, ord: 1, deck: "D", position: 0, suspended: true },
+      ],
+    });
+    const change = (reason: "reverse" | "known" | "undo", suspended: boolean, cardIds = [51, 61]) =>
+      repo.append({
+        type: "NativeCardsChanged",
+        lang: "nl",
+        reason,
+        changes: cardIds.map((cardId) => ({ cardId, suspended })),
+      });
+    const cards = async () => (await repo.nativeReverse("nl")).cards;
+    const both = [
+      { id: 51, suspended: true, held: true },
+      { id: 61, suspended: true },
+    ];
+    // Another device can write the change for a card that is on hold already.
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    await change("reverse", true);
+    expect(await cards()).toEqual(both);
+    // "I know it" and its Undo leave it as it was.
+    await change("known", false);
+    await change("undo", true);
+    expect(await cards()).toEqual(both);
+    await repo.rebuild();
+    expect(await cards()).toEqual(both);
+    await change("reverse", false, [51]);
+    expect(await cards()).toEqual([{ id: 51, suspended: false }, both[1]]);
+  });
+
   it("rebuilds to the same tables", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
@@ -894,7 +1067,6 @@ describe("native card store", () => {
         due: full.due,
         fresh: full.fresh,
         nextDue: full.nextDue,
-        deferred: full.deferred,
       });
     }
     // The relearning card answered at T0 is the next to come due, within the hour.
@@ -909,6 +1081,25 @@ describe("native card store", () => {
     const counts = await repo.nativeDueCounts("nl", T0, dueDay + 2);
     expect(counts.reduce((a, b) => a + b, 0)).toBe(1);
     expect(counts[dueDay]).toBe(1);
+  });
+
+  it("counts a learning card that waits for a coming day, not one due today", async () => {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    const step = answerCard(undefined, 1, T0, ctx);
+    const reviewed = (cardId: number, due: number): AppEvent => ({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId,
+      rating: 1,
+      at: T0,
+      durationMs: 1000,
+      schedule: { ...step, due },
+    });
+    await repo.append(reviewed(102, T0 + DAY));
+    expect((await repo.nativeDueCounts("nl", T0, 2))[1]).toBe(1);
+    await repo.append(reviewed(103, T0 + 60_000));
+    expect((await repo.nativeDueCounts("nl", T0, 2))[0]).toBe(0);
   });
 
   it("lists due words, a card's history and the last answer to undo; reviews count as activity", async () => {
@@ -1132,6 +1323,195 @@ describe("native cards on two devices", () => {
     expect((await schedule(a, 102))?.stability).toBe(22);
   });
 
+  /** Run `fn` as on a device in `zone`. */
+  async function inZone<T>(zone: string, fn: () => Promise<T>): Promise<T> {
+    const before = process.env["TZ"];
+    process.env["TZ"] = zone;
+    try {
+      return await fn();
+    } finally {
+      if (before === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = before;
+    }
+  }
+
+  /** An answer as 0.5.0 writes it on a device in `zone`; `shift` days as the workload spreads. */
+  const answerIn = (
+    d: Device,
+    zone: string,
+    cardId: number,
+    rating: 1 | 3,
+    when: number,
+    shift = 0,
+  ) =>
+    inZone(zone, async () => {
+      d.at(when);
+      const previous = await schedule(d, cardId);
+      const notBefore = nextStudyDayStart(when);
+      const next = answerCard(previous, rating, when, ctx);
+      return d.repo.append({
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating,
+        at: when,
+        durationMs: 1000,
+        schedule: { ...next, due: Math.max(next.due + shift * DAY, notBefore) },
+        notBefore,
+        ...(previous ? { previous } : {}),
+      });
+    });
+  const AMS = "Europe/Amsterdam";
+  const NYC = "America/New_York";
+  /** Each device receives what the other wrote, in its own zone. */
+  async function exchangeIn(a: Device, za: string, b: Device, zb: string) {
+    await inZone(zb, async () => b.repo.importEvents(await a.repo.exportEvents()));
+    await inZone(za, async () => a.repo.importEvents(await b.repo.exportEvents()));
+  }
+
+  it.each([
+    { za: AMS, zb: NYC },
+    { za: NYC, zb: AMS },
+    { za: AMS, zb: "Pacific/Auckland" },
+    { za: AMS, zb: AMS },
+  ])("two devices in $za and $zb keep one due time for a card", async ({ za, zb }) => {
+    const { a, b } = await pair();
+    /** Both sync at `now` and show the same cards. */
+    const same = async (now: number) => {
+      a.at(now);
+      b.at(now);
+      await exchangeIn(a, za, b, zb);
+      await expectSame(a, b);
+    };
+    // Both miss the card before they sync: the second answer is scheduled again on replay, to
+    // the next study day of the device that gave it.
+    await answerIn(a, za, 101, 1, T0 + 1000);
+    await answerIn(b, zb, 101, 1, T0 + 2000);
+    await same(T0 + 3000);
+    const morning = await inZone(zb, async () => nextStudyDayStart(T0 + 2000));
+    expect((await schedule(a, 101))?.due).toBe(morning);
+    // Later answers, spread by the workload, stay as the app showed them.
+    let when = T0 + DAY;
+    for (const [d, zone, shift] of [
+      [a, za, 0],
+      [b, zb, 2],
+      [a, za, -1],
+    ] as const) {
+      await answerIn(d, zone, 101, 3, when, shift);
+      const shown = await schedule(d, 101);
+      await same(when + 500);
+      expect(await schedule(a, 101)).toEqual(shown);
+      when = shown!.due + 3_600_000;
+    }
+    // A takes an answer back that B has already answered after.
+    const first = await answerIn(a, za, 102, 3, when);
+    await same(when + 500);
+    await answerIn(b, zb, 102, 1, when + 1000);
+    a.at(when + 2000);
+    await a.repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 102, reviewId: first.id });
+    await same(when + 3000);
+    expect((await schedule(a, 102))?.due).toBe(
+      await inZone(zb, async () => nextStudyDayStart(when + 1000)),
+    );
+    // A rebuild on either, also after the device traveled, moves nothing.
+    const kept = [await schedule(a, 101), await schedule(a, 102)];
+    for (const [d, zone] of [
+      [a, za],
+      [b, zb],
+      [a, zb],
+      [b, za],
+      [a, "Pacific/Honolulu"],
+    ] as const) {
+      await inZone(zone, () => d.repo.rebuild());
+      expect([await schedule(d, 101), await schedule(d, 102)]).toEqual(kept);
+    }
+  });
+
+  it("keeps every due date of a 0.4.8 log with merged and undone answers", async () => {
+    const driver = await createNodeDriver();
+    let t = T0;
+    const open = () => createRepository(driver, { deviceId: "A", now: () => t++ });
+    const repo = await open();
+    await repo.append(cards);
+    const shown = new Map<number, unknown>();
+    const review = (cardId: number, rating: 1 | 3, when: number, previous: CardSchedule, d = 0) => {
+      const next = answerCard(previous, rating, when, ctx);
+      const event: AppEvent = {
+        type: "CardReviewed",
+        lang: "nl",
+        cardId,
+        rating,
+        at: when,
+        durationMs: 1000,
+        schedule: { ...next, scheduledDays: next.scheduledDays + d, due: next.due + d * DAY },
+        previous,
+      };
+      t = when;
+      return { event, after: event.schedule };
+    };
+    /** The card as 0.4.8 shows it: answered again from `current`, with no floor. */
+    const merged = (current: CardSchedule, rating: 1 | 3, when: number) =>
+      answerCard(current, rating, when, ctx);
+
+    // Card 101: two devices answered the card as it was, then three answers spread by days.
+    const good = review(101, 3, T0 + 1000, due);
+    await repo.append(good.event);
+    await repo.append(review(101, 1, T0 + 2000, due).event);
+    let now101 = merged(good.after, 1, T0 + 2000);
+    expect(now101.due).toBeLessThan(T0 + DAY / 24);
+    expect((await repo.nativeCard("nl", 101))?.card.schedule).toEqual(now101);
+    let when = now101.due + 60_000;
+    for (const shift of [1, 2, 4]) {
+      const next = review(101, 3, when, now101, shift);
+      await repo.append(next.event);
+      now101 = next.after;
+      when = now101.due + 3_600_000;
+    }
+    shown.set(101, now101);
+
+    // Card 102: an answer taken back after another device's, then one more.
+    const first = review(102, 3, when, notYet);
+    const { id } = await repo.append(first.event);
+    await repo.append(review(102, 1, when + 1000, first.after).event);
+    t = when + 2000;
+    await repo.append({ type: "CardReviewUndone", lang: "nl", cardId: 102, reviewId: id });
+    const missed = merged(notYet, 1, when + 1000);
+    expect((await repo.nativeCard("nl", 102))?.card.schedule).toEqual(missed);
+    const last = review(102, 3, missed.due + 60_000, missed, 3);
+    await repo.append(last.event);
+    shown.set(102, last.after);
+
+    const check = async (r: typeof repo) => {
+      for (const [cardId, schedule] of shown)
+        expect((await r.nativeCard("nl", cardId))?.card.schedule).toEqual(schedule);
+    };
+    await check(repo);
+    // The first start of the new version makes the projections again.
+    await driver.exec("UPDATE meta SET value = '18' WHERE key = 'projection_version'");
+    await check(await open());
+  });
+
+  it("holds the day in an optional field that 0.4.8 may ignore; imports have none", async () => {
+    const { a } = await pair();
+    const { event } = await answerIn(a, AMS, 101, 1, T0 + 1000);
+    expect(event).toMatchObject({ notBefore: Date.UTC(2026, 2, 2, 3) });
+    // The version 0.4.8 applies.
+    expect(eventVersion(event)).toBe(1);
+
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "C", now: () => T0 });
+    await repo.append(imported);
+    await repo.append(event);
+    const rows = await driver.exec("SELECT source, not_before FROM native_reviews ORDER BY rowid");
+    expect(rows).toEqual([
+      ...(imported as Extract<AppEvent, { type: "NativeNotesAdded" }>).reviews!.map(() => ({
+        source: "apkg",
+        not_before: null,
+      })),
+      { source: "vuurtoren", not_before: Date.UTC(2026, 2, 2, 3) },
+    ]);
+  });
+
   it("an undo on one device keeps a later answer from the other", async () => {
     const { a, b } = await pair();
     const first = await answer(a, 101, 1, T0 + 1000);
@@ -1215,6 +1595,42 @@ describe("native cards on two devices", () => {
     expect(left).toEqual([{ c: 3 }]);
     // Replaying what is left gives the same notes.
     expect(await driver.exec("SELECT count(*) AS c FROM native_notes")).toEqual(before);
+  });
+
+  it("compaction keeps the English to Dutch card of a word removed and added again", async () => {
+    const driver = await createNodeDriver();
+    const repo = await createRepository(driver, { deviceId: "dev1" });
+    const add = (cardId: number, ord: number): AppEvent => ({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [WORD],
+      notes: [{ id: 1, notetypeId: WORD.id, fields: ["w1", "", ""], tags: [], key: "w1" }],
+      cards: [{ id: cardId, noteId: 1, ord, deck: "Dutch", position: ord }],
+    });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    await repo.append({ type: "NativeNotesRemoved", lang: "nl", noteIds: [1] });
+    await repo.append(add(101, 0));
+    await repo.append(add(1011, 1));
+    const at = Date.UTC(2026, 11, 1);
+    await repo.append({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId: 1011,
+      rating: 3,
+      at,
+      durationMs: 1000,
+      schedule: answerCard(undefined, 3, at, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+      }),
+    });
+    const before = await repo.nativeCollection("nl", []);
+    expect(before.cards).toHaveLength(2);
+    await repo.compact();
+    await repo.rebuild();
+    expect(await repo.nativeCollection("nl", [])).toEqual(before);
   });
 
   it("compaction drops starter revisions written again, keeps one that applies over a change", async () => {
@@ -1368,5 +1784,96 @@ describe("native cards on two devices", () => {
     expect((await repo.compact()).removed).toBe(0);
     await repo.rebuild();
     expect(await tables()).toEqual(live);
+  });
+});
+
+describe("making imported words Vuurtoren words", () => {
+  /**
+   * With the index on `lang` first, SQLite read the whole list of the event again for each note and
+   * card of the language.
+   */
+  it("finds each note and card by its id", async () => {
+    const driver = await createNodeDriver();
+    const plans: string[] = [];
+    const repo = await createRepository({
+      ...driver,
+      exec: async (sql, params) => {
+        if (/^UPDATE native_(notes SET notetype_id|cards SET deck)/.test(sql))
+          for (const r of await driver.exec(`EXPLAIN QUERY PLAN ${sql}`, params))
+            plans.push(String(r["detail"]));
+        return driver.exec(sql, params);
+      },
+    });
+    await repo.append(imported);
+    await repo.append({
+      type: "NativeNotesConverted",
+      lang: "nl",
+      notetypes: [],
+      decks: [],
+      notes: imported.notes,
+      cards: [{ id: 101, deck: "Dutch", position: 1 }],
+    });
+    expect(plans.filter((p) => p.includes("native_"))).toEqual([
+      "SEARCH native_notes USING INTEGER PRIMARY KEY (rowid=?)",
+      "SEARCH native_cards USING INTEGER PRIMARY KEY (rowid=?)",
+    ]);
+  });
+});
+
+describe("I know it never brings a card back sooner", () => {
+  const later: CardSchedule = {
+    ...mature,
+    due: T0 + 365 * DAY,
+    stability: 400,
+    scheduledDays: 405,
+  };
+  const mark = knownSchedule(undefined, T0, () => 0.5);
+  const known = (notSooner: boolean): AppEvent => ({
+    type: "NativeCardsChanged",
+    lang: "nl",
+    reason: "known",
+    ...(notSooner ? { notSooner: true as const } : {}),
+    changes: [101, 102].map((cardId) => ({ cardId, schedule: mark, suspended: false })),
+  });
+  /** Card 101 due in a year, card 102 new; then the mark, worked out from neither. */
+  async function marked(notSooner: boolean) {
+    const { repo } = await newRepo();
+    await repo.append(imported);
+    await repo.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "undo",
+      changes: [{ cardId: 101, schedule: later }],
+    });
+    await repo.append(known(notSooner));
+    const cards = async () =>
+      Promise.all([101, 102].map(async (id) => (await repo.nativeCard("nl", id))!.card.schedule));
+    return { repo, cards };
+  }
+
+  it("keeps the later date of the card as it is, also after a rebuild", async () => {
+    const { repo, cards } = await marked(true);
+    const expected = [
+      {
+        ...mark,
+        due: later.due,
+        stability: 400,
+        scheduledDays: 365,
+        difficulty: later.difficulty,
+        reps: later.reps + 1,
+        lapses: later.lapses,
+      },
+      mark,
+    ];
+    expect(await cards()).toEqual(expected);
+    await repo.rebuild();
+    expect(await cards()).toEqual(expected);
+  });
+
+  it("applies an event of 0.4.9 as it was written", async () => {
+    const { repo, cards } = await marked(false);
+    expect(await cards()).toEqual([mark, mark]);
+    await repo.rebuild();
+    expect(await cards()).toEqual([mark, mark]);
   });
 });

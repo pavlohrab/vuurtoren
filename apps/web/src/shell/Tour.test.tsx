@@ -3,8 +3,10 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
+import { closeTopmost } from "./backStack.js";
+import { layout } from "./testLayout.js";
 import { createMockServices } from "../services/mock.js";
-import { NEW_CONTENT_WORD, startTour, visible } from "./Tour.js";
+import { NEW_CONTENT_WORD, startTour, visible, waitForTour } from "./Tour.js";
 
 // jsdom has no layout: every element gets a small box, so the tour finds its targets.
 beforeEach(() => {
@@ -33,21 +35,21 @@ vi.setConfig({ testTimeout: 40_000 });
 describe("the walkthrough", () => {
   it("is not shown unless asked; once started it steps through and ends for good", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => startTour());
     const user = userEvent.setup();
-    // It starts in the story (opened for it), then goes on to Read and Words.
+    // It starts in the story (opened for it), then goes on to Today and Words.
     expect(
       await screen.findByRole("dialog", { name: /^Tap (a word|“kerk”)$/ }, { timeout: 20000 }),
     ).toBeVisible();
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+    expect(screen.getByText("1 of 5")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next" }));
     // The next step whose target is on screen (one that is not is passed over).
     expect(
       await screen.findByRole(
         "dialog",
-        { name: /Word details|The sentence|Aa|Four ways|Read|Words/ },
+        { name: /Word details|The sentence|Aa|Four ways/ },
         { timeout: 9000 },
       ),
     ).toBeVisible();
@@ -56,9 +58,24 @@ describe("the walkthrough", () => {
     expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 20_000);
 
+  it("stays when Esc closes the command menu over it, and ends at the next Esc", async () => {
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+    const user = userEvent.setup();
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).not.toBeNull());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector("[cmdk-root]")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).not.toBe("done");
+    await user.keyboard("{Escape}");
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 20_000);
+
   it("takes taps outside the bubble: the page under it never sees them", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     // Past the first step (it takes a tap on the word): a step that takes none.
     const first = await screen.findByRole(
@@ -69,7 +86,7 @@ describe("the walkthrough", () => {
     await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
     const plain = await screen.findByRole(
       "dialog",
-      { name: /Word details|The sentence|Aa|Four ways|Read/ },
+      { name: /Word details|The sentence|Aa|Four ways/ },
       { timeout: 9000 },
     );
     const name = document.getElementById("tour-title")?.textContent ?? "";
@@ -107,7 +124,7 @@ describe("the walkthrough", () => {
       { timeout: 20000 },
     );
     await waitFor(() => expect(tap).toHaveFocus());
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+    expect(screen.getByText("1 of 5")).toBeInTheDocument();
   }, 20_000);
 
   it("waits for a story that loads slowly, then starts on its first step", async () => {
@@ -121,7 +138,7 @@ describe("the walkthrough", () => {
       .mockImplementation((id) => slow.then(() => getReading(id)));
     const history = createMemoryHistory({ initialEntries: ["/"] });
     render(<App services={services} history={history} />);
-    await screen.findByRole("heading", { level: 1, name: "Read" });
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     act(() => startTour());
     await waitFor(() => expect(asked).toHaveBeenCalled(), { timeout: 9000 });
     // A step without its target is passed over after 3 s. The story's are not missing yet.
@@ -129,51 +146,40 @@ describe("the walkthrough", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     loaded();
     await screen.findByRole("dialog", {}, { timeout: 9000 });
-    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+    expect(screen.getByText("1 of 5")).toBeInTheDocument();
     expect(history.location.pathname).toMatch(/^\/read\//);
   }, 30_000);
 
-  it("goes through the reader to Read and Words and ends on Practice; Read is the mode again", async () => {
+  it("has the five reader steps and ends in the text with the card closed", async () => {
     const history = createMemoryHistory({ initialEntries: ["/"] });
-    render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    render(<App services={createMockServices({ latencyMs: 0 })} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Today" });
     act(() => startTour());
     const user = userEvent.setup();
-    await screen.findByRole("dialog", {}, { timeout: 9000 });
-    // Next until the last step (the reader steps open the current story on the way).
-    let story = "";
     const titles: string[] = [];
-    for (let i = 0; i < 10 && !screen.queryByRole("dialog", { name: "Words" }); i++) {
-      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
-      if (!story && history.location.pathname.startsWith("/read/"))
-        story = history.location.pathname;
+    let story = "";
+    for (let n = 1; n <= 5; n++) {
+      await screen.findByText(`${n} of 5`, {}, { timeout: 20000 });
+      story ||= history.location.pathname;
       titles.push(document.getElementById("tour-title")?.textContent ?? "");
-      if (document.getElementById("tour-title")?.textContent === "Side by side")
-        expect(step).toHaveTextContent("The English sentence is under the Dutch sentence.");
-      await user.click(within(step).getByRole("button", { name: "Next" }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
+      const step = document.querySelector<HTMLElement>(".tour-card")!;
+      await user.click(within(step).getByRole("button", { name: n === 5 ? "Done" : "Next" }));
     }
-    expect(titles).toContain("Side by side");
-    expect(titles).not.toContain("Cloze");
-    expect(story).toMatch(/^\/read\//);
-    const words = await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
-    expect(history.location.pathname).toBe("/words");
-    expect(words).toHaveTextContent(/and your approximate level below them/);
-    await user.click(within(words).getByRole("button", { name: "Next" }));
-    const practice = await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
-    expect(practice).toHaveTextContent(
-      "A short lesson every day with the words you read or study. It starts after you study a few words.",
-    );
-    expect(history.location.pathname).toBe("/practice");
-    // The last step takes the learner back to the story the tour started in.
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Back to the story" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(history.location.pathname).toBe(story));
+    expect(titles.slice(1)).toEqual([
+      "Word details",
+      "The sentence and its grammar",
+      "Aa: how the page looks",
+      "Four ways to read",
+    ]);
+    await waitFor(() => expect(document.querySelector(".tour-card")).toBeNull());
+    expect(history.location.pathname).toBe(story);
+    expect(document.querySelector('.shell[data-inspector="open"]')).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
   }, 60_000);
+
   it("step texts: the word comes from the tapped token, and the modes step counts four", async () => {
     renderApp();
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
@@ -194,73 +200,11 @@ describe("the walkthrough", () => {
     );
   }, 60_000);
 
-  // On a computer Words redirects to /words/all, which has no phone `.due-today`.
-  const wideWindow = () =>
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("min-width: 1100px"),
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  const toWords = async (history: ReturnType<typeof createMemoryHistory>) => {
-    render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
-    act(() => startTour());
-    const user = userEvent.setup();
-    await screen.findByRole("dialog", {}, { timeout: 9000 });
-    // Next to the last reader step, then the Read step's Next opens Words.
-    for (let i = 0; i < 10; i++) {
-      const step = await screen.findByRole("dialog", {}, { timeout: 9000 });
-      const last = document.getElementById("tour-title")?.textContent === "Read";
-      await user.click(within(step).getByRole("button", { name: "Next" }));
-      if (last) return;
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeNull(), { timeout: 9000 });
-    }
-  };
-
-  it("the Words step finds its target on a computer", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    wideWindow();
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    await toWords(history);
-    await screen.findByRole("dialog", { name: "Words" }, { timeout: 9000 });
-    expect(history.location.pathname).toBe("/words/all");
-    // "Review" leaves the screens: the cards are Today's, and Anki's when it holds them.
-    const step = screen.getByRole("dialog", { name: "Words" });
-    expect(step).toHaveTextContent(
-      "Here you can find word flashcards to study, and your approximate level below them.",
-    );
-    expect(step).not.toHaveTextContent(/Review/);
-    // The spot is on the computer's due box, not passed over: still Words after 4 s.
-    await act(() => vi.advanceTimersByTimeAsync(4000));
-    expect(screen.getByRole("dialog", { name: "Words" })).toBeVisible();
-  }, 60_000);
-
-  it("a step whose target never comes moves on after its route opened", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    wideWindow();
-    // Nothing on the Words screen has a box: its target never shows.
-    const box = DOMRect.fromRect({ x: 10, y: 10, width: 40, height: 20 });
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      return this.closest(".wd-a, .words-home, .due-today")
-        ? DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
-        : box;
-    });
-    const history = createMemoryHistory({ initialEntries: ["/"] });
-    await toWords(history);
-    // The target never comes: after the 11 ticks (about 3 s) the tour goes on.
-    await act(() => vi.advanceTimersByTimeAsync(3000));
-    await screen.findByRole("dialog", { name: "Practice" }, { timeout: 9000 });
-    expect(history.location.pathname).toBe("/practice");
-  }, 60_000);
-
   it("does not count the tour's own tap on a word as the learner's lookup (R8-17)", async () => {
     const services = createMockServices({ latencyMs: 0 });
     const recorded = vi.spyOn(services, "recordLookup");
     render(<App services={services} history={createMemoryHistory({ initialEntries: ["/"] })} />);
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeVisible();
     act(() => startTour());
     const user = userEvent.setup();
     const first = await screen.findByRole(
@@ -292,6 +236,169 @@ describe("the walkthrough", () => {
   }, 30_000);
 });
 
+describe("the tour after the first visit", () => {
+  const app = async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    const id = (await services.listTexts())[0]!.id;
+    const open = () => act(() => history.push(`/read/${id}`));
+    return { history, open };
+  };
+  const later = () => act(() => new Promise<void>((r) => setTimeout(r, 1200)));
+
+  it("waits on Today, and starts in the first text that is opened", async () => {
+    const { history, open } = await app();
+    act(() => waitForTour());
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/");
+    open();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 30_000);
+
+  it("starts after the app was closed; a stored old tour does not cover Today", async () => {
+    localStorage.setItem("vuurtoren.tour", "pending");
+    const { history, open } = await app();
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/");
+    open();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 30_000);
+
+  it("is not shown again to a person who saw or skipped it", async () => {
+    localStorage.setItem("vuurtoren.tour", "done");
+    const { open } = await app();
+    act(() => waitForTour());
+    open();
+    await screen.findByRole("button", { name: "Reading settings" }, { timeout: 20000 });
+    await later();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 30_000);
+});
+
+describe("ways out of the tour", () => {
+  const start = async (services = createMockServices({ latencyMs: 0 })) => {
+    const history = createMemoryHistory({ initialEntries: ["/"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    return history;
+  };
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+
+  it("waits when the page is left, and starts again in the next text", async () => {
+    const history = await start();
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+    const story = history.location.pathname;
+    act(() => history.push("/grammar"));
+    await screen.findByRole("heading", { level: 1, name: "Grammar" });
+    await wait(5000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toBe("/grammar");
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
+    act(() => history.push(story));
+    await screen.findByText("1 of 5", {}, { timeout: 20000 });
+  }, 40_000);
+
+  it("waits, unseen, when the text does not load", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    vi.spyOn(services, "getReading").mockRejectedValue(new Error("no"));
+    const history = await start(services);
+    await wait(6000);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(history.location.pathname).toMatch(/^\/read\//);
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("pending");
+    // It is not on screen, so Back is not its to take.
+    expect(closeTopmost()).toBe(false);
+  }, 40_000);
+
+  it("ends on a phone's Back with the card open, and closes the card", async () => {
+    layout("phone");
+    await start();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    await userEvent.setup().click(within(first).getByRole("button", { name: "Next" }));
+    await screen.findByRole("dialog", { name: "Word details" }, { timeout: 9000 });
+    act(() => void closeTopmost());
+    await waitFor(() => expect(document.querySelector(".tour-card")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+    await waitFor(() =>
+      expect(document.querySelector('.k-sheet[data-live="page"][data-state="open"]')).toBeNull(),
+    );
+  }, 40_000);
+});
+
+describe("Esc with the card open", () => {
+  it("ends the tour from its own focus, on a phone", async () => {
+    layout("phone");
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    const user = userEvent.setup();
+    const first = await screen.findByRole("dialog", { name: /^Tap / }, { timeout: 20000 });
+    await user.click(within(first).getByRole("button", { name: "Next" }));
+    const card = await screen.findByRole("group", { name: "Word details" }, { timeout: 9000 });
+    await waitFor(() => expect(card).toHaveFocus());
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.querySelector(".tour-card")).toBeNull());
+    expect(localStorage.getItem("vuurtoren.tour")).toBe("done");
+  }, 40_000);
+});
+
+describe("the bubble and a tall target", () => {
+  it("stays out of the lit part when one side of it has room for the buttons", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains("tour-safe")
+        ? DOMRect.fromRect({ x: 0, y: 0, width: 1024, height: 768 })
+        : DOMRect.fromRect({ x: 10, y: 430, width: 340, height: 320 });
+    });
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    const card = await screen.findByRole("group", { name: /^Tap / }, { timeout: 20000 });
+    // 430 less the spot's edge (6), the gap (12) and the screen's edge (16).
+    await waitFor(() => expect(card.style.maxHeight).toBe("396px"));
+  }, 40_000);
+
+  it("keeps the whole ring on the screen for a target at its edge", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.classList.contains("tour-safe")
+        ? DOMRect.fromRect({ x: 0, y: 0, width: 1024, height: 768 })
+        : DOMRect.fromRect({ x: 980, y: 0, width: 44, height: 44 });
+    });
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0 })}
+        history={createMemoryHistory({ initialEntries: ["/"] })}
+      />,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Today" });
+    act(() => startTour());
+    await screen.findByRole("group", { name: /^Tap / }, { timeout: 20000 });
+    const { style } = document.querySelector<HTMLElement>(".tour-spot")!;
+    // The ring is a line of 2 px around it.
+    expect(parseFloat(style.top)).toBe(2);
+    expect(parseFloat(style.left) + parseFloat(style.width)).toBe(window.innerWidth - 2);
+  }, 40_000);
+});
+
 describe("the word the tour taps first", () => {
   afterEach(() => {
     document.body.innerHTML = "";
@@ -303,6 +410,15 @@ describe("the word the tour taps first", () => {
     return visible(NEW_CONTENT_WORD)?.textContent;
   };
 
+  it("takes a word on screen before scrolling to a better one that is not", () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const y = this.getAttribute("data-label") === "introduce" ? 5000 : 10;
+      return DOMRect.fromRect({ x: 10, y, width: 40, height: 20 });
+    });
+    expect(first(word("introduce") + word("gloss"))).toBe("gloss");
+  });
   it("prefers an introduce word over an earlier new or gloss word", () => {
     expect(first(word("gloss") + word("new") + word("introduce"))).toBe("introduce");
   });

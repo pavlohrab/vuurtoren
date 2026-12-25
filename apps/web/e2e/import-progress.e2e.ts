@@ -54,7 +54,7 @@ test("a text being prepared shows on Add text and in Your texts, also after a re
   await expect(status).toContainText("Analyzing the text…");
   await still(page, "import-preparing");
 
-  await page.getByRole("link", { name: "Read", exact: true }).first().click();
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
   const adding = page.getByRole("list", { name: "Texts being added" });
   await expect(adding).toContainText("Analyzing the text…");
   await adding.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -78,7 +78,7 @@ test("a text that could not be prepared says so in Your texts", async ({ page })
   const analysis = await slowAnalysis(page, true);
   await addSample(page);
   await expect(page.getByRole("status", { name: "Preparing your text" })).toBeVisible();
-  await page.getByRole("link", { name: "Read", exact: true }).first().click();
+  await page.getByRole("link", { name: "Library", exact: true }).first().click();
   analysis.open();
   const adding = page.getByRole("list", { name: "Texts being added" });
   await expect(adding).toContainText("This text could not be added.");
@@ -88,6 +88,6 @@ test("a text that could not be prepared says so in Your texts", async ({ page })
   await expect(page.getByRole("alert")).toContainText("could not be added");
   await still(page, "import-failed");
   await page.getByRole("button", { name: "Remove" }).click();
-  await page.goto("/");
+  await page.goto("/library");
   await expect(adding).toBeHidden();
 });

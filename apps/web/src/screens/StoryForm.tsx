@@ -3,15 +3,16 @@
  * The form is the last tab of Add text; a grammar topic page and a course unit link to it with
  * their topic or words preset. Shown only when an AI provider is configured (`useAIReady`).
  */
-import { pct } from "../format.js";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { ChevronRight, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowRight, ChevronRight, Sparkles } from "lucide-react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { STORY_WORDS, estimateStoryTokens } from "@app/ai";
 import { grammarTopic, grammarTopics } from "@app/content";
-import { Button, Input, Spinner, useToast } from "@app/ui";
+import { Button, Input, knownPercent, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
+import { useAIWaits } from "./useAIWaits.js";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
+import { useAddTextHidden } from "../platform/canAddTexts.js";
 import { useServices } from "../services/context.js";
 import { errorText, STORY_NOT_WRITTEN } from "../services/errors.js";
 
@@ -69,16 +70,24 @@ export function storySearch(preset: StoryPreset = {}) {
   };
 }
 
-/** A link to "Write a story" with a preset. Renders nothing without a configured provider. */
+/** A link to "Write a story" with a preset. Renders nothing without a configured provider, or where
+ *  Add text is hidden. */
 export function WriteStoryLink({
   preset = {},
   variant = "secondary",
 }: {
   preset?: StoryPreset;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "link";
 }) {
   const ready = useAIReady();
-  if (!ready) return null;
+  const hidden = useAddTextHidden();
+  if (!ready || hidden) return null;
+  if (variant === "link")
+    return (
+      <Link to="/import" search={storySearch(preset)} className="k-link">
+        Write a story <ArrowRight size={16} aria-hidden />
+      </Link>
+    );
   return (
     <Link to="/import" search={storySearch(preset)} className={`k-btn k-btn--${variant}`}>
       <Sparkles size={16} aria-hidden /> Write a story
@@ -117,38 +126,58 @@ const FRESH_SUGGESTED = 3;
 
 type Focus = "learning" | "unit" | "grammar";
 
-export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
+/** What is chosen and typed in the form; Add text keeps it while another tab is open. */
+export interface StoryFields {
+  topic: string;
+  length: StoryLength;
+  style: StoryStyle;
+  focus: Focus;
+  grammarId: string;
+  notes: string;
+  checkDutch: boolean;
+  /** Percentages of the story's words; known words are the rest. */
+  learning: number;
+  fresh: number;
+}
+
+/** The form as it opens from `preset`. */
+export const storyFields = (preset: StoryPreset): StoryFields => ({
+  topic: preset.topic ?? "",
+  length: "medium",
+  style: "story",
+  focus: preset.unit ? "unit" : preset.grammarTopic ? "grammar" : "learning",
+  grammarId: preset.grammarTopic ?? "",
+  notes: "",
+  // On by default: the extra call fixed real mistakes in nearly every story, from every model.
+  checkDutch: true,
+  learning: 15,
+  // A few per page; each is used twice or more (story.ts).
+  fresh: FRESH_SUGGESTED,
+});
+
+interface StoryFormProps {
+  preset: StoryPreset;
+  fields: StoryFields;
+  onFields: (next: Partial<StoryFields>) => void;
+  /** The story is saved. */
+  onWritten: () => void;
+}
+
+export function StoryForm({ preset, fields, onFields, onWritten }: StoryFormProps) {
   const services = useServices();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
-  const [length, setLength] = useState<StoryLength>("medium");
-  const [style, setStyle] = useState<StoryStyle>("story");
-  const [focus, setFocus] = useState<Focus>(
-    preset.unit ? "unit" : preset.grammarTopic ? "grammar" : "learning",
-  );
-  const [grammarId, setGrammarId] = useState(preset.grammarTopic ?? "");
-  const [topic, setTopic] = useState(preset.topic ?? "");
+  const { topic, length, style, focus, grammarId, notes, checkDutch, learning, fresh } = fields;
   // An empty topic lets the AI choose (one field, no switch).
   const ownTopic = topic.trim() !== "";
-  const [notes, setNotes] = useState("");
-  // Off until the comparison shows the extra call improves the Dutch. On by default: it fixed real
-  // mistakes in nearly every story, from every model.
-  const [checkDutch, setCheckDutch] = useState(true);
-  // Percentages of the story's words; known words are the rest.
-  const [learning, setLearning] = useState(15);
-  // New words: a few per page; each is used twice or more (story.ts).
-  const [fresh, setFresh] = useState(FRESH_SUGGESTED);
+  const waits = useAIWaits();
   const progress = useSyncExternalStore(subscribeStep, () => writingStep);
   // Two linked sliders: moving one past the 50% cap takes the room from the other.
-  const setLearningPct = (v: number) => {
-    setLearning(v);
-    if (v + fresh > MIX_MAX) setFresh(MIX_MAX - v);
-  };
-  const setFreshPct = (v: number) => {
-    setFresh(v);
-    if (learning + v > MIX_MAX) setLearning(MIX_MAX - v);
-  };
+  const setLearningPct = (v: number) =>
+    onFields({ learning: v, fresh: Math.min(fresh, MIX_MAX - v) });
+  const setFreshPct = (v: number) =>
+    onFields({ fresh: v, learning: Math.min(learning, MIX_MAX - v) });
   const known = 100 - learning - fresh;
 
   const storyWords = STORY_WORDS[length];
@@ -202,12 +231,13 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
         setWritingStep,
       ),
     onSuccess: async (r) => {
+      onWritten();
       await qc.invalidateQueries({ queryKey: ["texts"] });
       const open = () => void navigate({ to: "/read/$textId", params: { textId: r.textId } });
       const detail = r.missingTargets.length
         ? `It does not use: ${r.missingTargets.join(", ")}.`
         : r.coverage !== null
-          ? `You know about ${pct(r.coverage)} of its words.`
+          ? `You know about ${knownPercent(r.coverage)}% of its words.`
           : undefined;
       // Still on the form: the story opens. Gone to another screen meanwhile: it stays there,
       // and the toast offers the story. The form's own address, not only mounted: a lazily loaded
@@ -239,6 +269,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
       : practiseWords.length
         ? `Words to practice: ${practiseWords.slice(0, 3).join(", ")}${practiseWords.length > 3 ? ` + ${practiseWords.length - 3} more` : ""}`
         : "Words to practice, grammar, notes";
+  const setFocus = (next: Focus) => onFields({ focus: next });
   const option = <T extends string>(value: T, current: T, set: (v: T) => void, label: string) => (
     <button
       key={value}
@@ -256,9 +287,10 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
     <>
       <form
         className="stack story-form"
+        data-look="0.5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (writing) return;
+          if (writing || waits) return;
           create.mutate();
           toast(
             "Writing your story",
@@ -266,48 +298,45 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           );
         }}
       >
-        <fieldset className="practice-group">
-          <legend className="k-label">Format</legend>
-          <div className="practice-options">
-            {STYLES.map((st) => option(st.value, style, setStyle, st.label))}
-          </div>
-        </fieldset>
-
+        {waits ? (
+          <NoticeLine>
+            Write with AI needs a connection to your AI provider. Your earlier stories are saved in
+            Library.
+          </NoticeLine>
+        ) : null}
         <Input
           label="Topic (optional)"
           value={topic}
           placeholder="Leave blank to let the AI choose."
           disabled={writing}
-          onChange={(e) => setTopic(e.target.value)}
+          onChange={(e) => onFields({ topic: e.target.value })}
         />
 
-        {/* Length as stops on one line: the chosen one in full above. */}
-        <label className="story-length">
-          <span className="k-label">Length</span>
-          <b className="story-length-now">
-            {LENGTHS[lengthAt]!.label} · about {STORY_WORDS[length].toLocaleString("en")} words
-            {STORY_WORDS[length] > 1000 ? (
-              <span className="k-hint story-length-slow"> · takes a few minutes</span>
-            ) : null}
-          </b>
-          <input
-            type="range"
-            min={0}
-            max={LENGTHS.length - 1}
-            step={1}
-            value={lengthAt}
-            disabled={writing}
-            aria-valuetext={`${LENGTHS[lengthAt]!.label}, about ${STORY_WORDS[length].toLocaleString("en")} words`}
-            onChange={(e) => setLength(LENGTHS[Number(e.target.value)]!.value)}
+        <fieldset className="story-choice" disabled={writing}>
+          <legend className="k-label">Format</legend>
+          <Tabs
+            aria-label="Format"
+            items={STYLES}
+            value={style}
+            onValueChange={(v) => onFields({ style: v as StoryStyle })}
           />
-          <span className="story-length-stops" aria-hidden>
-            {LENGTHS.map((l, i) => (
-              <span key={l.value} data-on={i === lengthAt ? "" : undefined}>
-                {l.label}
-              </span>
-            ))}
-          </span>
-        </label>
+        </fieldset>
+
+        <fieldset className="story-choice story-length" disabled={writing}>
+          <legend className="k-label">Length</legend>
+          <Tabs
+            aria-label="Length"
+            items={LENGTHS}
+            value={length}
+            onValueChange={(v) => onFields({ length: v as StoryLength })}
+          />
+          <p className="k-hint story-length-now">
+            {LENGTHS[lengthAt]!.label}, about {STORY_WORDS[length].toLocaleString("en")} words
+          </p>
+          {STORY_WORDS[length] > 1000 ? (
+            <p className="k-hint story-length-slow">takes a few minutes</p>
+          ) : null}
+        </fieldset>
 
         {/* The rest folds away: the words to practice, grammar, the mix and notes. */}
         <details className="k-disclosure story-options">
@@ -340,7 +369,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                     className="k-input"
                     value={grammarId}
                     disabled={writing}
-                    onChange={(e) => setGrammarId(e.target.value)}
+                    onChange={(e) => onFields({ grammarId: e.target.value })}
                   >
                     <option value="">Choose a topic</option>
                     {grammarTopics().map((t) => (
@@ -427,7 +456,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 value={notes}
                 placeholder="Make it funny, set it in Amsterdam, …"
                 disabled={writing}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => onFields({ notes: e.target.value })}
               />
             </label>
             {/* An editor reads the draft and fixes what reads wrong. */}
@@ -436,7 +465,7 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
                 type="checkbox"
                 checked={checkDutch}
                 disabled={writing}
-                onChange={(e) => setCheckDutch(e.target.checked)}
+                onChange={(e) => onFields({ checkDutch: e.target.checked })}
               />
               <span>
                 Check the Dutch
@@ -448,19 +477,21 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
           </div>
         </details>
 
-        <p className="k-hint" style={{ margin: 0 }}>
-          Your AI provider gets the request, up to {PROMPT_LEMMAS} of your words and your practice
-          words.
-        </p>
         <details className="k-disclosure story-usage">
           <summary>
             <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
             Usage details
           </summary>
-          <p className="k-hint k-disclosure-body">
-            About {tokensText(est.input)} tokens in and {tokensText(est.output)} out. Your AI
-            provider sets the price.
-          </p>
+          <div className="k-disclosure-body">
+            <p className="k-hint">
+              Your AI provider gets the request, up to {PROMPT_LEMMAS} of your words and your
+              practice words.
+            </p>
+            <p className="k-hint">
+              About {tokensText(est.input)} tokens in and {tokensText(est.output)} out. Your AI
+              provider sets the price.
+            </p>
+          </div>
         </details>
         {/* What happened, and the way on beside it; the form keeps what was chosen. */}
         {create.isError ? (
@@ -468,16 +499,18 @@ export function StoryForm({ preset = {} }: { preset?: StoryPreset }) {
             <p className="error-text" style={{ margin: 0 }}>
               {writeError(create.error)}
             </p>
-            <Button type="submit" variant="secondary" size="sm">
+            <Button type="submit" variant="secondary" size="sm" disabled={waits}>
               Try again
             </Button>
           </div>
         ) : null}
-        <div className="row">
+        <div className="story-write">
           <Button
             type="submit"
             variant="primary"
-            disabled={writing || (focus === "grammar" && !topicPage)}
+            size="lg"
+            busy={writing}
+            disabled={waits || (focus === "grammar" && !topicPage)}
           >
             {writing ? <Spinner label="Writing" /> : null}
             Write the {WRITE_WHAT[style]}

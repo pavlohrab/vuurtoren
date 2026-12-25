@@ -43,20 +43,32 @@ export function applyUpdate(): void {
   else location.reload();
 }
 
+/** The browser app on an iPhone or iPad, also from the Home Screen. */
+function onIos(): boolean {
+  if (typeof navigator === "undefined" || "__TAURI_INTERNALS__" in window) return false;
+  return (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+/** The browser app on a phone or tablet, where AnkiConnect can't run. */
+export function onMobileBrowser(): boolean {
+  if (typeof navigator === "undefined" || "__TAURI_INTERNALS__" in window) return false;
+  return onIos() || /Android/.test(navigator.userAgent);
+}
+
 /**
  * Safari on an iPhone or iPad, not opened from the Home Screen. Safari has no install prompt (Share
  * → Add to Home Screen), and it may clear a site's data after seven days without
  * a visit unless the site is on the Home Screen.
  */
 export function iosBrowser(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ios =
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (!onIos()) return false;
   const standalone =
     (navigator as Navigator & { standalone?: boolean }).standalone === true ||
     (typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches);
-  return ios && !standalone && !("__TAURI_INTERNALS__" in window);
+  return !standalone;
 }
 
 /** Show the browser's install dialog (only after `beforeinstallprompt`). */

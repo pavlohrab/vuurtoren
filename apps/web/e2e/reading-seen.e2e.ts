@@ -147,14 +147,17 @@ async function endCard(page: Page): Promise<void> {
 }
 
 /**
- * Pages read on Progress, once its count has stopped moving. A new learner with nothing done is
- * on day one: Progress shows one line instead of the week, and only when no day has a page read.
+ * Pages read this week on Progress, once the count has stopped moving: the last row of the table
+ * of "Reading per week". A new learner with nothing done is on day one, which has no table, and
+ * only when no day has a page read.
  */
 async function pagesRead(page: Page): Promise<number> {
   await page.goto("/progress");
-  const stat = page.locator(".stat", { hasText: "Pages read" }).locator(".stat-value");
-  const dayOne = page.getByText("Your weeks show here after your first lesson.");
-  await expect(stat.or(dayOne)).toBeVisible();
+  const stat = page
+    .getByRole("table", { name: "Reading per week" })
+    .locator("tbody tr:last-child td:last-child");
+  const dayOne = page.getByText("Your first week shows here as you study.").first();
+  await expect(stat.or(dayOne).first()).toBeAttached();
   if (await dayOne.isVisible()) return 0;
   let last = "";
   await expect
@@ -185,11 +188,11 @@ async function expectFinished(page: Page, finished: boolean): Promise<void> {
 /** The minutes left on Read's Continue reading, for this text. */
 async function continueMinutes(page: Page): Promise<number> {
   await page.goto("/");
-  const cont = page.locator(".today-continue");
-  await expect(cont.locator(".today-text-title")).toHaveText(TITLE);
-  await expect(cont.locator(".today-kicker")).toHaveText("Continue reading");
-  const text = (await cont.locator(".today-meta").textContent()) ?? "";
-  const m = /(\d+) min left/.exec(text);
+  const cont = page.locator(".td-reading");
+  await expect(cont.locator(".cr-t")).toHaveText(TITLE);
+  await expect(cont.getByRole("heading", { level: 2 })).toHaveText("Continue reading");
+  const text = (await cont.locator(".cr-meta").textContent()) ?? "";
+  const m = /(\d+) minutes? left/.exec(text);
   expect(m, text).not.toBeNull();
   return Number(m![1]);
 }
@@ -211,7 +214,7 @@ for (const width of [412, 1440]) {
     // Past the last screen: the end of the text.
     await page.keyboard.press("ArrowRight");
     await endCard(page);
-    await expect(page.getByText(/You read all [\d,]+ words\./)).toBeVisible();
+    await expect(page.getByText("You finished the text.")).toBeVisible();
     await expectFinished(page, true);
     expect(await pagesRead(page)).toBeGreaterThan(0);
   });
@@ -255,7 +258,7 @@ for (const width of [412, 1440]) {
     }
     await page.getByRole("button", { name: "Finish", exact: true }).click();
     await endCard(page);
-    await expect(page.getByText(/You read all [\d,]+ words\./)).toBeVisible();
+    await expect(page.getByText("You finished the text.")).toBeVisible();
     await expectFinished(page, true);
     expect(await pagesRead(page)).toBeGreaterThan(0);
   });
@@ -294,7 +297,7 @@ for (const width of [412, 1440]) {
     // Read's bar: the share seen is the second screen's, about one screen of the text.
     expect(await continueMinutes(page)).toBeGreaterThan(0);
     const done = await page
-      .locator(".today-continue .today-progress")
+      .locator(".td-reading .cr-line")
       .evaluate((el) => parseFloat((el as HTMLElement).style.getPropertyValue("--done")) / 100);
     expect(done).toBeGreaterThan(0.5 / screens);
     expect(done).toBeLessThan(1.5 / screens);

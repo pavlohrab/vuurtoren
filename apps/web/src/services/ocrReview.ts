@@ -105,6 +105,14 @@ export interface CheckedText {
   outline: OutlineEntry[];
 }
 
+/** A checked text ready to be added: Try again goes on from it, and nothing is read again. */
+export interface CheckedRead {
+  text: string;
+  /** Absent: the outline is unknown. */
+  outline?: OutlineEntry[];
+  title: string;
+}
+
 /** The text and headings of `state` with every decision applied. */
 export const checkedText = (state: ReviewState): CheckedText => ({
   text: reviewText(state),
@@ -114,7 +122,7 @@ export const checkedText = (state: ReviewState): CheckedText => ({
 /** Shows the review and resolves with the checked text, or null when the learner backs out. */
 export type OcrReviewHandler = (doc: OcrReviewDoc) => Promise<CheckedText | null>;
 
-/** One flagged page of a course book. `image` loads its picture (null: there is none). */
+/** One flagged page of a textbook. `image` loads its picture (null: there is none). */
 export interface CourseReviewPage {
   n: number;
   text: string;

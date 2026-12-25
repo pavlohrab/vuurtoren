@@ -43,7 +43,7 @@ import {
 } from "@app/ai";
 import { AILockedError } from "./errors.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
-import { AnkiConnectClient, addWord, highlightSentence } from "@app/anki";
+import { AnkiConnectClient, addWord, heldWords, highlightSentence } from "@app/anki";
 import { grammarTopic } from "@app/content";
 import {
   DEFAULT_PLANNER,
@@ -52,6 +52,7 @@ import {
   type LearnerModel,
   migratedProfile,
   normalizeKey,
+  splitMeaningKey,
 } from "@app/core";
 import {
   type AppEvent,
@@ -76,6 +77,7 @@ import { toConversationView } from "./conversationView.js";
 import type { ExamServices } from "./examTypes.js";
 import type { GenerateUnitResult, UnitGrammarTopic } from "./courseTypes.js";
 import type { Settings } from "./types.js";
+import { TALK_SOURCE } from "./profileTypes.js";
 
 export interface LiveAIDeps {
   repo: VuurtorenRepository;
@@ -236,6 +238,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       encrypted: k.encrypted,
       needsKey: preset.needsKey,
       label: preset.label,
+      local: /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(s.baseUrl),
     };
   };
 
@@ -616,10 +619,9 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const learning = all
         .filter((w) => w.state === "learning" && !w.prioritized)
         .sort((a, b) => a.pKnown - b.pKnown);
-      return [...new Set([...prioritized, ...seen, ...learning].map((w) => w.key))].slice(
-        0,
-        source.limit ?? 6,
-      );
+      // A meaning (`houden~love`) stands for its word: the names are shown and go to the AI.
+      const words = [...prioritized, ...seen, ...learning].map((w) => splitMeaningKey(w.key).lemma);
+      return [...new Set(words)].slice(0, source.limit ?? 6);
     },
     async createStory(input, onProgress) {
       const { lang } = await deps.settings();
@@ -713,7 +715,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       );
       if (!r.item) {
         throw new AIError(
-          "The provider did not return a usable practice item. Try again.",
+          "Your AI provider did not return a usable exercise. Try again.",
           "unusable",
         );
       }
@@ -862,11 +864,11 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     async suggestTargetWords() {
       const { lang } = await deps.settings();
       const learning = await repo.words(lang, { state: "learning" });
-      return learning
+      const words = learning
         .filter((w) => !/\s/.test(w.key))
         .sort((a, b) => a.pKnown - b.pKnown)
-        .slice(0, 5)
-        .map((w) => w.key);
+        .map((w) => splitMeaningKey(w.key).lemma);
+      return [...new Set(words)].slice(0, 5);
     },
     async addConversationWord(word, opts) {
       const s = await deps.settings();
@@ -874,6 +876,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const at = example.toLowerCase().indexOf(word.lemma.toLowerCase());
       const { deck } = await addWord(deps.anki, (e) => repo.append(e), {
         profile: deps.profile ? await deps.profile() : migratedProfile(s.lang, s.targetDeck, []),
+        held: heldWords(repo),
         context: { source: "converse", ...(opts?.deck ? { deck: opts.deck } : {}) },
         word: word.lemma,
         ...(word.gloss ? { gloss: word.gloss } : {}),
@@ -882,7 +885,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
               sentence: at >= 0 ? highlightSentence(example, at, at + word.lemma.length) : example,
             }
           : {}),
-        source: "Vuurtoren conversation",
+        source: TALK_SOURCE,
       });
       deps.changed();
       return { deck };

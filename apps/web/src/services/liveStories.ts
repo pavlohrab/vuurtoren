@@ -6,7 +6,7 @@
  * the same way, from the cached day files, and go on the Daily shelf.
  */
 import type { AnalyzedToken, GrammarHit, LearnerModel } from "@app/core";
-import { type TextBundle, type VuurtorenRepository, contentHash } from "@app/db";
+import { type TextBundle, type VuurtorenRepository, contentHash, takeTurn } from "@app/db";
 import type { TextAnalysis } from "@app/nlp-client";
 import type { AlignedMeaning } from "./liveDictionary.js";
 import {
@@ -33,9 +33,12 @@ import {
   storyEnglish,
   storyGrammar,
   storyPairs,
+  storyCoverage,
   storyNewWords,
   storyRef,
   storySlugOf,
+  type StoryLevel,
+  setProfileStart,
 } from "./stories.js";
 
 /** A text in Your texts, as far as finding its story goes. */
@@ -47,6 +50,8 @@ export interface LiveStoriesDeps {
   model: () => Promise<LearnerModel>;
   /** The learner's language. */
   lang: () => Promise<string>;
+  /** The start level of the profile, which a device that joined has from the sync. */
+  startLevel?: () => Promise<StoryLevel | null>;
   /** Bundled stories; the app's chunk by default (tests pass their own). */
   stories?: () => Promise<BundledStory[]>;
   /** The cached daily news; without it there is none. */
@@ -119,6 +124,8 @@ export function createLiveStories(deps: LiveStoriesDeps) {
       textsOnePerStory(),
       starterRanks().catch(() => null),
     ]);
+    // Last, so that a level saved while the rest was read is not set back.
+    setProfileStart((await deps.startLevel?.()) ?? null);
     // The shelf's small summary; the full stories load when one opens. Tests that pass their own
     // stories get covers from those.
     if (deps.stories) return storyCovers(await deps.stories(), model, texts, rank);
@@ -227,16 +234,18 @@ export function createLiveStories(deps: LiveStoriesDeps) {
 
   /**
    * The cached days, newest first, each split into its news and its stories, with what the
-   * learner opened (Dutch only). Nothing, and no request, with the Daily switch off.
+   * learner opened (Dutch only). Nothing, and no request, with the Daily switch off. With
+   * `later` nobody waits for it: the texts are read after what the open screen needs.
    */
-  async function newsShelf(): Promise<NewsDay[]> {
+  async function newsShelf(opts?: { later?: boolean }): Promise<NewsDay[]> {
     if (deps.daily && !deps.daily()) return [];
     const lang = await deps.lang();
     if (lang !== "nl" || !deps.news) return [];
+    const repo = opts?.later ? takeTurn(deps.repo, () => "later") : deps.repo;
     const [days, model, texts] = await Promise.all([
       deps.news.days(),
       deps.model(),
-      deps.repo.listTexts(),
+      repo.listTexts(),
     ]);
     const ids = new Set(texts.map((t) => t.id));
     const card = (i: NewsItem): DailyCard => ({
@@ -267,6 +276,12 @@ export function createLiveStories(deps: LiveStoriesDeps) {
         news: items.filter((i) => i.kind === "news").map(card),
         stories: items.filter((i) => i.kind === "story").map(card),
       }));
+  }
+
+  /** The share of a cached news item or story of the day that is known; 0 when it is gone. */
+  async function newsKnown(date: string, slug: string): Promise<number> {
+    const item = await deps.news?.item(date, slug);
+    return item ? storyCoverage(item, await deps.model()) : 0;
   }
 
   async function addNews(date: string, slug: string): Promise<string> {
@@ -355,6 +370,7 @@ export function createLiveStories(deps: LiveStoriesDeps) {
     services: { storyShelf, openStory, newsShelf, openNews, newsItem },
     bundledFor,
     bundledAnalysis,
+    newsKnown,
     storyLines,
     storyPairs: storySentencePairs,
     storyAlign,

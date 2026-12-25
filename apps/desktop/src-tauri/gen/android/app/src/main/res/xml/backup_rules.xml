@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 11 and older: no backups (allowBackup="false" in the manifest). A reinstall starts
-     clean; your data comes back through sync or Settings → Data & backup. -->
+     clean; your data comes back through sync or Settings → Data. -->
 <full-backup-content>
   <exclude domain="root" path="." />
   <exclude domain="file" path="." />

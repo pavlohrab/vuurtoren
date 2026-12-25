@@ -22,7 +22,7 @@ import {
   isLanguageProfile,
   profileMode,
 } from "@app/core";
-import type { VuurtorenRepository } from "@app/db";
+import { type VuurtorenRepository, takeTurn } from "@app/db";
 import type { NlpClient } from "@app/nlp-client";
 import type { DeckOption } from "@app/ui";
 import { placementBands } from "./placementWords.js";
@@ -32,8 +32,11 @@ import type {
   DeckSuggestion,
   ProfileServices,
 } from "./profileTypes.js";
+import { type Asked, keepsNothing } from "./asked.js";
 import { DecksNotChosenError } from "./profileErrors.js";
 import type { Settings } from "./types.js";
+import { storyStart } from "./startStop.js";
+import { setProfileStart } from "./stories.js";
 
 export interface LiveProfileDeps {
   repo: VuurtorenRepository;
@@ -41,6 +44,7 @@ export interface LiveProfileDeps {
   anki: (timeoutMs?: number) => Promise<AnkiConnectClient>;
   nlp: () => Promise<NlpClient>;
   changed: () => void;
+  asked?: Asked;
 }
 
 /** How long the picker waits for Anki's deck list before offering only Vuurtoren's decks. */
@@ -57,12 +61,14 @@ const DEST_HINT: Record<string, string> = {
 export function createLiveProfile(deps: LiveProfileDeps) {
   const { repo } = deps;
   let cache: { lang: string; profile: LanguageProfile | null } | null = null;
+  // Every screen waits for the profile.
+  const first = takeTurn(repo, () => "first");
 
   /** Stored profile, or one migrated from the old target deck and last sync (saved once). */
   async function load(): Promise<LanguageProfile | null> {
     const { lang } = await deps.settings();
     if (cache?.lang === lang) return cache.profile;
-    let profile = await repo.languageProfile(lang);
+    let profile = await first.languageProfile(lang);
     if (profile && !isLanguageProfile(profile)) profile = null;
     if (!profile) {
       const saved = await repo.setting<Partial<Settings>>("settings");
@@ -73,6 +79,7 @@ export function createLiveProfile(deps: LiveProfileDeps) {
       }
     }
     cache = { lang, profile };
+    setProfileStart(storyStart(profile));
     return profile;
   }
 
@@ -104,14 +111,47 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     };
   }
 
+  /** Save what `change` makes of the stored profile when the turn of this write comes. */
+  async function save(
+    given: LanguageProfile,
+    change: (now: LanguageProfile | null) => LanguageProfile,
+  ): Promise<void> {
+    const write = (known: LanguageProfile | null) => repo.changeProfile(given.lang, known, change);
+    // What is kept has all that the data has, so a profile that was not read yet is read first.
+    const { event } =
+      cache?.lang === given.lang
+        ? await write(cache.profile)
+        : await (deps.asked ?? keepsNothing).keep("profile", [given], async (kept) => {
+            const saving = write(await first.languageProfile(given.lang));
+            kept.done();
+            return saving;
+          });
+    const profile = event.type === "LanguageProfileSet" ? event.profile : given;
+    cache = { lang: profile.lang, profile };
+    setProfileStart(storyStart(profile));
+    deps.changed();
+  }
+
+  /**
+   * Save the start level that the app found by itself, as `found` has it. A level that is there by
+   * now, such as the learner's answer, stays.
+   */
+  const saveFoundStart = (found: LanguageProfile): Promise<void> =>
+    save(found, (now) => {
+      if (!now) return found;
+      return now.starterFrom === undefined && found.starterFrom !== undefined
+        ? { ...now, starterFrom: found.starterFrom }
+        : now;
+    });
+
   const services: ProfileServices = {
     languageProfile: load,
 
-    async saveLanguageProfile(profile) {
-      await repo.append({ type: "LanguageProfileSet", profile });
-      cache = { lang: profile.lang, profile };
-      deps.changed();
-    },
+    saveLanguageProfile: (given) =>
+      // The start level is decided once: a form that was open meanwhile does not take it away.
+      save(given, (now) =>
+        now?.starterFrom === undefined ? given : { starterFrom: now.starterFrom, ...given },
+      ),
 
     async suggestDecks(): Promise<DeckSuggestion[]> {
       const profile = await load();
@@ -192,7 +232,7 @@ export function createLiveProfile(deps: LiveProfileDeps) {
     return buildSnapshot(d, sources);
   }
 
-  return { services, current, snapshot, invalidate: () => (cache = null) };
+  return { services, current, snapshot, saveFoundStart, invalidate: () => (cache = null) };
 }
 
 export type LiveProfile = ReturnType<typeof createLiveProfile>;

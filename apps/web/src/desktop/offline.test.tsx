@@ -133,6 +133,11 @@ function nodeDb(file: string): DesktopBridge["db"] {
   return {
     open: vi.fn(() => Promise.resolve({ path: file, created: true, conflicts: [], locked: null })),
     exec: (sql, params) => Promise.resolve(db.exec(sql, params as never[]) as unknown[]),
+    execMany: (list) => {
+      let rows: unknown[] = [];
+      for (const [sql, params] of list) rows = db.exec(sql, params as never[]);
+      return Promise.resolve(rows);
+    },
     close: () => Promise.resolve(db.close()),
     exportFile: () => Promise.resolve(new Uint8Array(readFileSync(file))),
     importFile: () => Promise.resolve(),
@@ -245,8 +250,10 @@ describe("offline app screens", () => {
         },
       },
     });
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeVisible();
-    expect(await screen.findByText(/Could not download the translation model/)).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    const card = await screen.findByText(/Could not download the translation model/);
+    expect(card).toBeVisible();
+    expect(card.closest(".k-noteline")).toHaveAttribute("data-tone", "problem");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(nlp.retryPacks).toHaveBeenCalled();
   });
@@ -265,7 +272,7 @@ describe("offline app screens", () => {
     expect(await screen.findByRole("tab", { name: "PDF" })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Photo" })).toBeNull());
     expect(screen.getByRole("tab", { name: "Paste" })).toBeVisible();
-    expect(screen.getByRole("tab", { name: "Web link" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Link" })).toBeVisible();
     await userEvent.click(screen.getByRole("tab", { name: "PDF" }));
     expect(await screen.findByRole("note")).toHaveTextContent(/can't read scanned pages/);
   });

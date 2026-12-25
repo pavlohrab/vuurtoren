@@ -2,7 +2,7 @@
  * The Contents panel: a column on the left on a computer, a sheet on a phone. Search on top (when
  * there is one), then the tabs, which take the arrow keys. Closed, it is hidden and out of reach.
  * Opening it puts the focus on the row where the reader is, or on the search field when asked;
- * Escape closes it from anywhere (a filled search field is emptied first), and closing gives the
+ * Escape and Back close it in the reader's order (useReaderLayers.ts), and closing gives the
  * focus back. On a phone the sheet is a modal dialog: what is behind it is inert.
  */
 import { Button, Tabs } from "@app/ui";
@@ -35,9 +35,8 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input, [tabindex]:not([tabin
 /** The longest the phone's sheet takes to slide down (--dur, with room to spare). */
 const CLOSE_MS = 600;
 
-/** Menus, lists and other dialogs over the reader keep their own Escape. */
-const OWN_ESCAPE =
-  "[role=menu],[role=listbox],[role=option],[role=combobox],[role=dialog],[role=alertdialog]";
+/** More than a browser's own bars take, less than any keyboard. */
+const KEYBOARD_MIN = 150;
 
 export interface ContentsPanelTab {
   id: "contents" | "highlights";
@@ -84,7 +83,6 @@ export function ContentsPanel({
   useLayoutEffect(() => {
     startRef.current = startAt;
   });
-  const close = useStableHandler(onClose);
   const back = useStableHandler(returnFocus);
 
   useEffect(() => {
@@ -114,36 +112,34 @@ export function ContentsPanel({
     const onKey = (e: KeyboardEvent) => {
       // The modal sheet keeps the focus: Tab from its last control goes to its first.
       if (modal && e.key === "Tab") {
-        const all = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-          (el) => !el.closest("[hidden]"),
-        );
+        const stops = (box: HTMLElement) =>
+          [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest("[hidden]"));
+        const all = stops(panel);
         const [first, last] = [all[0], all.at(-1)];
         const at = document.activeElement;
+        // In the toast (F8 goes there) Tab moves on as usual, and past its end into the panel.
+        const toast = at?.closest<HTMLElement>(KEEP);
+        const out = toast
+          ? e.shiftKey
+            ? at === toast || at === stops(toast)[0]
+            : at === (stops(toast).at(-1) ?? toast)
+          : !panel.contains(at);
         const to = e.shiftKey
-          ? at === first || !panel.contains(at)
+          ? out || at === first
             ? last
             : null
-          : at === last || !panel.contains(at)
+          : out || at === last
             ? first
             : null;
         if (to) {
           e.preventDefault();
+          // The toast has its own Tab, which would move the focus again.
+          e.stopPropagation();
           to.focus();
         }
         return;
       }
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const t = e.target instanceof Element ? e.target : null;
-      const own = t?.closest(OWN_ESCAPE);
-      if (own && own !== panel) return;
-      // A filled search field empties itself first (SearchField).
-      if (t instanceof HTMLInputElement && t.type === "search" && t.value && panel.contains(t))
-        return;
-      e.preventDefault();
-      e.stopPropagation();
-      close();
     };
-    // Before the reader's and the shell's own Escape.
     window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
@@ -154,7 +150,7 @@ export function ContentsPanel({
       const at = document.activeElement;
       if (!openRef.current && (!at || at === document.body || panel.contains(at))) back();
     };
-  }, [open, modal, close, back]);
+  }, [open, modal, back]);
 
   // The phone's sheet ends above the keyboard. A WebView that does not resize for the keyboard
   // still shrinks its visual viewport: the sheet takes that room, and sits on the keyboard. Closed,
@@ -166,7 +162,15 @@ export function ContentsPanel({
     const vv = window.visualViewport;
     if (!open || !modal || !panel || !vv) return;
     unsize.current?.();
+    // The most room seen at this width: the keyboard takes a good part of it, over the page or by
+    // shrinking the window.
+    let width = 0;
+    let room = 0;
     const fit = () => {
+      if (width !== window.innerWidth) [width, room] = [window.innerWidth, 0];
+      room = Math.max(room, window.innerHeight, vv.height);
+      const upright = room > width;
+      panel.toggleAttribute("data-kb", upright && room - vv.height > KEYBOARD_MIN);
       const kb = Math.max(0, window.innerHeight - vv.offsetTop - vv.height);
       panel.style.setProperty("--contents-vv-h", `${vv.height}px`);
       panel.style.setProperty("--contents-kb", `${kb}px`);
@@ -185,6 +189,7 @@ export function ContentsPanel({
       window.clearTimeout(timer);
       panel.style.removeProperty("--contents-vv-h");
       panel.style.removeProperty("--contents-kb");
+      panel.removeAttribute("data-kb");
       if (unsize.current === stop) unsize.current = null;
     };
     unsize.current = stop;
@@ -203,6 +208,7 @@ export function ContentsPanel({
       ref={ref}
       id="reader-contents"
       className="contents-panel"
+      data-look="0.5"
       aria-label="Contents"
       inert={!open}
       aria-hidden={!open}
@@ -215,8 +221,8 @@ export function ContentsPanel({
         </div>
         <div className="contents-head">
           {search ?? <span className="contents-head-space" />}
-          <Button variant="ghost" size="sm" icon aria-label="Close Contents" onClick={onClose}>
-            <X size={16} aria-hidden />
+          <Button variant="ghost" icon aria-label="Close Contents" onClick={onClose}>
+            <X size={20} aria-hidden />
           </Button>
         </div>
         {/* One status, there all along, so its changes are read out. */}
@@ -229,6 +235,7 @@ export function ContentsPanel({
         <div className="contents-tabs" hidden={!!results}>
           <Tabs
             aria-label="Contents"
+            ruled
             items={tabs.map((t) => ({
               value: t.id,
               label: t.label,

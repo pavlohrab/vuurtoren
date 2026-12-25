@@ -1,0 +1,538 @@
+/* The exercises in the lesson's frame. All kinds share the first part: the task, the question, its
+   English and the column. `:root .k-lesson` makes these rules win over styles.css, which still
+   draws a card outside the frame (the first steps, a course). */
+
+/* ---------- The column, the task and the question ---------- */
+:root .k-lesson .ex-card {
+  position: relative;
+  gap: 14px;
+}
+:root .k-lesson .ex-ask {
+  font: 600 17px/1.3 var(--font-display);
+}
+/* In the room above the task, which stays 228 px under the frame's top. */
+:root .k-lesson .ex-again {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  margin: 0;
+  font-size: 13px;
+}
+/* 24 px, which grows with the text, so the line does not reach the counts. */
+.k-lesson-head:has(+ .k-lesson-body .ex-again) {
+  padding-bottom: 1.5em;
+}
+:root .k-lesson .ex-prompt-row {
+  gap: 12px;
+}
+:root .k-lesson .ex-prompt {
+  min-width: 0;
+  font-size: 20px;
+  line-height: 1.45;
+}
+:root .k-lesson .ex-prompt.ex-dutch {
+  font-style: italic;
+}
+:root .k-lesson .ex-prompt--word.ex-dutch {
+  font: 500 24px/1.2 var(--font-reading);
+}
+:root .k-lesson .ex-card > .ex-en {
+  margin-top: -12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+:root .k-lesson .ex-card .ex-say {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+}
+:root .k-lesson .ex-card .ex-say > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The blank is a line. Only a choice says how wide (--blank). */
+:root .k-lesson .ex-blank {
+  width: auto;
+  min-width: calc(var(--blank, 8ch) + 12px);
+  max-width: 100%;
+  height: auto;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px solid var(--ink-muted);
+  border-radius: 0;
+  background: none;
+  font-style: normal;
+  line-height: 1.25;
+  text-align: center;
+  vertical-align: baseline;
+}
+:root .k-lesson .ex-blank:empty::before {
+  content: "\200b";
+}
+:root .k-lesson .ex-blank[data-s="right"] {
+  border-bottom-color: var(--known);
+  color: var(--known-ink);
+}
+:root .k-lesson .ex-blank[data-s="wrong"] {
+  border-bottom-color: var(--danger);
+  color: var(--danger);
+}
+.ex-filled {
+  display: inline-block;
+}
+
+/* ---------- Choices, de or het, and the pairs ---------- */
+:root :is(.k-lesson, .ex-look) .ex-choices {
+  gap: 10px;
+  margin-top: 4px;
+}
+:root :is(.k-lesson, .ex-look) .ex-choice-with-audio {
+  gap: 10px;
+}
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .ex-pair) {
+  position: relative;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .ex-pair) :is(.ex-dutch, .ex-gender),
+:root .k-lesson .ex-pair.ex-dutch {
+  font: 500 17px/1.3 var(--font-reading);
+}
+:root :is(.k-lesson, .ex-look) .ex-choices--gender .ex-choice {
+  justify-content: flex-start;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root :is(.k-lesson, .ex-look) .ex-choice:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
+:root .k-lesson .ex-pair--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+:root :is(.k-lesson, .ex-look) :is(.ex-choice--right, .ex-pair--match) {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--known) 14%, var(--sheet));
+  opacity: 1;
+}
+:root :is(.k-lesson, .ex-look) :is(.ex-choice--wrong, .ex-pair--miss) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
+}
+:root :is(.k-lesson, .ex-look) .ex-choice--idle {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+:root :is(.k-lesson, .ex-look) :is(.ex-choice, .k-lesson-pinned) .ex-key {
+  padding: 1px 6px;
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 11px/1.5 var(--font-ui);
+}
+.ex-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* At the end of its answer. The sparks leave from its middle. */
+.ex-mark-place {
+  position: relative;
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.ex-sparks {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+.ex-sparks i {
+  position: absolute;
+  top: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--known);
+  opacity: 0;
+}
+.ex-sparks i:nth-child(even) {
+  background: var(--accent);
+}
+.ex-mark--right {
+  color: var(--known-ink);
+}
+.ex-mark--wrong {
+  color: var(--danger);
+}
+/* Both columns are equally high, so equal rows keep the pairs level when a word takes two lines. */
+:root .k-lesson .ex-pairs,
+:root .k-lesson .ex-pairs > div {
+  gap: 10px;
+}
+:root .k-lesson .ex-pairs {
+  margin-top: 2px;
+}
+:root .k-lesson .ex-pairs > div {
+  min-width: 0;
+  grid-auto-rows: 1fr;
+}
+/* A matched pair leaves, and its places stay empty: nothing moves under the finger, and the sheet
+   keeps its height. It is green for as long as it goes. */
+:root :is(.k-lesson, .ex-look) .ex-pair--done {
+  visibility: hidden;
+}
+:root :is(.k-lesson, .ex-look) .ex-pair--match {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The pop ends with nothing to see, also when its class goes a moment later. */
+  :root .practice-move .ex-pair--match {
+    opacity: 0;
+  }
+}
+/* All pairs are matched: the tick in the middle of the empty board. */
+.ex-pairs-right {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.ex-pairs-right .ex-tick {
+  width: 56px;
+  height: 56px;
+}
+/* Out past the larger tick. */
+.ex-pairs-right .ex-sparks {
+  transform: scale(2);
+}
+/* In the corner, so that the word stays where it is. */
+.ex-pair .ex-mark {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- A new word ---------- */
+:root .k-lesson .ex-meet {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+:root .k-lesson .ex-meet-word {
+  min-width: 0;
+  font: 500 24px/1.2 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+:root .k-lesson .ex-meet-meaning {
+  margin-top: 18px;
+  color: var(--ink);
+  font-size: 20px;
+}
+:root .k-lesson .ex-meet-sentence {
+  margin-top: 16px;
+  font: italic 400 16px/1.45 var(--font-reading);
+}
+:root .k-lesson .ex-meet .ex-en {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ---------- Word tiles ---------- */
+:root :is(.k-lesson, .ex-look) .ex-scramble {
+  gap: 14px;
+  margin-top: 4px;
+}
+:root :is(.k-lesson, .ex-look) .ex-built,
+:root :is(.k-lesson, .ex-look) .ex-pieces {
+  justify-content: flex-start;
+  gap: 8px;
+}
+:root :is(.k-lesson, .ex-look) .ex-built {
+  /* Two rows of tiles, so the words below do not move with the first one. */
+  min-height: 108px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line-strong);
+}
+:root :is(.k-lesson, .ex-look) .ex-piece {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  font: 500 17px/1.3 var(--font-reading);
+}
+:root :is(.k-lesson, .ex-look) .ex-piece--gone {
+  border-style: dashed;
+  background: var(--surface-2);
+}
+:root :is(.k-lesson, .ex-look) .ex-piece--now-right {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, var(--sheet));
+}
+/* A dashed line is a second sign beside the color. */
+:root :is(.k-lesson, .ex-look) .ex-piece--wrong-place {
+  border-style: dashed;
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, var(--sheet));
+}
+:root .k-lesson .ex-tile-n {
+  border-radius: 0;
+}
+
+/* ---------- Typed answers, hearing and the own sentence ---------- */
+:root .k-lesson .ex-typed {
+  max-width: none;
+}
+:root .k-lesson .ex-typed:empty {
+  display: none;
+}
+:root :is(.k-lesson, .ex-look) .ex-input.ex-input {
+  height: auto;
+  min-height: 48px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  font-size: 17px;
+}
+/* In its sentence the field is the blank: 44 px to tap, of which the middle 32 are drawn, so its
+   frame does not reach the line above and the lines stay as close as in the mock. */
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field {
+  display: inline-block;
+  width: max(96px + 12px, var(--typed) + 24px);
+  max-width: 100%;
+  min-height: 44px;
+  margin: -7px -6px;
+  padding: 0 6px;
+  border: solid transparent;
+  border-width: 6px;
+  background: linear-gradient(var(--blank-line), var(--blank-line)) padding-box bottom / 100% 2px
+    no-repeat;
+  --blank-line: var(--accent);
+  color: var(--accent);
+  font: 500 20px/1.25 var(--font-reading);
+  text-align: center;
+  vertical-align: baseline;
+}
+/* With the focus, a 2 px frame stands in place of the line. */
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field:focus {
+  --blank-line: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -7px;
+}
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field[data-s="right"] {
+  --blank-line: var(--known);
+  color: var(--known-ink);
+}
+:root :is(.k-lesson, .ex-look) .ex-input.ex-blank-field[data-s="wrong"] {
+  --blank-line: var(--danger);
+  color: var(--danger);
+}
+/* A whole sentence has to fit. */
+.ex-input.ex-input--tall {
+  width: 100%;
+  resize: none;
+}
+:root :is(.k-lesson, .ex-look) .ex-input.ex-input--tall {
+  min-height: 132px;
+  padding: 12px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+:root .k-lesson .ex-letters {
+  font-size: 17px;
+}
+:root .k-lesson .ex-block {
+  border-radius: 0;
+}
+/* Its 32 px grow to 44 for a finger (look050.css), with room for that around it. */
+.ex-help {
+  align-self: flex-start;
+}
+:root .k-lesson .ex-card > .ex-help {
+  margin-top: -6px;
+  margin-bottom: 6px;
+}
+.ex-hear-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--ink-muted);
+}
+/* Marked as Dutch for a screen reader, in the title's own letters. */
+:root .k-lesson .ex-ask [lang="nl"] {
+  font-family: inherit;
+}
+.ex-slot {
+  width: 74px;
+  min-height: 44px;
+  border: 1.5px dashed var(--line-strong);
+}
+:root .k-lesson .ex-hear .ex-say {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+}
+
+/* ---------- The main button in the bottom bar ---------- */
+/* A new word has two, under each other where large text leaves them no room. */
+:root .k-lesson .k-lesson-pinned .ex-foot {
+  margin: 0;
+  font-size: 16px;
+}
+:root .k-lesson .k-lesson-pinned .ex-foot :is(.ex-check, .ex-known) {
+  min-height: 48px;
+  font-size: 16px;
+}
+:root .k-lesson .k-lesson-pinned .ex-foot--meet:has(.ex-known) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+:root .k-lesson .k-lesson-pinned .ex-foot--meet:has(.ex-known) > .k-btn {
+  flex: 1 1 9em;
+}
+
+/* Check is as wide as the bar, beside the line on the keys on a computer. */
+:root .k-lesson .k-lesson-pinned .ex-foot--answer {
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+:root .k-lesson .k-lesson-pinned .ex-foot--answer .ex-check {
+  flex: 1 1 9em;
+}
+:root .k-lesson .k-lesson-pinned .ex-foot .k-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+}
+@media (min-width: 1100px) {
+  :root .k-lesson .k-lesson-pinned .ex-foot-keys {
+    display: block;
+    flex: 1;
+    align-self: center;
+    margin: 0 0 0 6px;
+    color: var(--ink-muted);
+    font-size: 13px;
+  }
+  :root .k-lesson .k-lesson-pinned .ex-foot--answer:has(.ex-foot-keys) .ex-check {
+    flex: 0 0 220px;
+  }
+}
+
+/* ---------- Movement ---------- */
+/* A right answer turns green in --dur, its tick draws, one ring leaves the answer, and the sparks
+   leave the tick as it finishes. After a miss the chosen answer shakes (the app's index.css), and
+   the right one turns green 200 ms later, with its tick and nothing else. */
+@media (prefers-reduced-motion: no-preference) {
+  .practice-move .ex-mark--right path {
+    stroke-dasharray: 1;
+    animation: ex-mark-draw var(--dur) var(--ease-out) var(--mark-delay, 150ms) backwards;
+  }
+  .practice-move .ex-card--missed .ex-choice--right {
+    --mark-delay: 200ms;
+    transition-delay: 200ms;
+  }
+  .practice-move .ex-card:not(.ex-card--missed) .ex-choice--right {
+    position: relative;
+  }
+  .practice-move .ex-card:not(.ex-card--missed) .ex-choice--right::after {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: ex-ring var(--dur-slow) var(--ease-out) 150ms;
+  }
+  .practice-move .ex-sparks i {
+    animation:
+      ex-spark-fly var(--dur-slow) var(--ease-out) calc(300ms + var(--d)) both,
+      ex-spark-fade var(--dur-slow) linear calc(300ms + var(--d)) both;
+  }
+  /* As the tick in the panel (styles.css). */
+  .practice-move .ex-pairs-right .ex-tick circle {
+    transform-origin: 20px 20px;
+    animation: ex-tick-grow 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  .practice-move .ex-pairs-right .ex-tick path {
+    stroke-dasharray: 30;
+    animation: ex-tick-draw 0.25s 0.2s ease-out both;
+  }
+  .practice-move .ex-filled {
+    animation: ex-fill var(--dur-fast) var(--ease-out);
+  }
+}
+@keyframes ex-mark-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes ex-ring {
+  from {
+    box-shadow: 0 0 0 0 var(--known);
+    opacity: 0.7;
+  }
+  to {
+    box-shadow: 0 0 0 3px var(--known);
+    opacity: 0;
+  }
+}
+@keyframes ex-spark-fly {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: translate(var(--x), var(--y));
+  }
+}
+@keyframes ex-spark-fade {
+  0% {
+    opacity: 0;
+  }
+  1%,
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ex-fill {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

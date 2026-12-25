@@ -71,6 +71,16 @@ const DROPPED = new Set([
 ]);
 const ATTRS = new Set(["class", "colspan", "rowspan", "title", "alt", "id"]);
 
+/** A name as the card writes it: Anki may encode it, and a bare % in it cannot be decoded. */
+function mediaUrl(src: string, media: Readonly<Record<string, string>>): string | undefined {
+  if (media[src]) return media[src];
+  try {
+    return media[decodeURIComponent(src)];
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * @param html card HTML
  * @param media media file name → object URL; other image sources are removed
@@ -98,7 +108,7 @@ export function sanitizeCardHtml(
         if (!ATTRS.has(a.name.toLowerCase())) child.removeAttribute(a.name);
       }
       if (tag === "img") {
-        const url = src ? (media[decodeURIComponent(src)] ?? media[src]) : undefined;
+        const url = src ? mediaUrl(src, media) : undefined;
         if (url) child.setAttribute("src", url);
         else child.remove();
       }

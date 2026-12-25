@@ -47,7 +47,9 @@ describe("checkAnswer", () => {
   });
 
   it("accepts listed alternatives", () => {
-    expect(checkAnswer(ex({ answer: "heb", accept: ["ben"] }), "Ben").correct).toBe(true);
+    expect(
+      checkAnswer(ex({ kind: "perfect", answer: "heb", accept: ["ben"] }), "Ben").correct,
+    ).toBe(true);
   });
 
   it("accepts missing accents with a note", () => {
@@ -133,6 +135,9 @@ describe("gradeAttempt", () => {
   it("wrong -> again", () => {
     expect(gradeAttempt(typed, attempt({ correct: false }))).toBe("again");
     expect(gradeAttempt(choice, attempt({ correct: false, hintsUsed: 1 }))).toBe("again");
+  });
+  it("a sentence said fast is good, never easy: it stands on the screen", () => {
+    expect(gradeAttempt({ ...typed, kind: "say" }, attempt({ ms: 500 }))).toBe("good");
   });
   it("hints -> hard", () => {
     expect(gradeAttempt(typed, attempt({ hintsUsed: 1, ms: 500 }))).toBe("hard");

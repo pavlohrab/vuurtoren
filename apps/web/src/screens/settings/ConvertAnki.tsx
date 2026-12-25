@@ -1,8 +1,9 @@
 /**
  * Make my Anki words Vuurtoren words: what converts, one of the learner's own words before and
- * after, and Convert. Settings → Your words saves a backup
+ * after, and Convert. Settings → Cards and new words saves a backup
  * first; the welcome (right after the move from Anki, which keeps Anki as it was) does not.
  */
+import { plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Volume2 } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { AnkiConversion, ConvertExample } from "../../services/nativeTypes.js";
 import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
+import { useStopOnLeave } from "./useStopOnLeave.js";
 
 const AFFECTED = ["learner", "review", "words", "home", "practice", "anki-conversion"];
 const LATER = "vuurtoren.convert.later";
@@ -31,11 +33,12 @@ export function useConvert(backup: boolean) {
   const services = useServices();
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
+  const stop = useStopOnLeave();
   const run = useMutation({
     mutationFn: async () => {
       if (backup) {
         setProgress("Saving a backup");
-        const r = await services.exportPackage([]);
+        const r = await services.exportPackage([], setProgress, stop());
         saveFile(r.bytes, r.fileName, "application/octet-stream");
       }
       return services.convertAnkiWords((done, total) =>
@@ -77,7 +80,7 @@ function ConvertExampleCards({ example }: { example: ConvertExample }) {
         </span>
         {before.gloss ? <span className="convert-gloss">{before.gloss}</span> : null}
         <span className="convert-note">
-          {before.picture ? "your picture · " : ""}
+          {before.picture ? "your picture, " : ""}
           {fmt(before.reviews)} {before.reviews === 1 ? "review" : "reviews"}
         </span>
       </div>
@@ -88,9 +91,9 @@ function ConvertExampleCards({ example }: { example: ConvertExample }) {
         <Headword text={after.headword} />
         {after.gloss ? <span className="convert-gloss">{after.gloss}</span> : null}
         <span className="convert-note">
-          {after.sentence ? "a sentence · " : ""}
+          {after.sentence ? "a sentence, " : ""}
           <Volume2 size={13} aria-label="recordings" />
-          {after.picture ? " · your picture" : ""}
+          {after.picture ? ", your picture" : ""}
         </span>
       </div>
     </div>
@@ -125,7 +128,7 @@ function Counts({ c }: { c: AnkiConversion }) {
   );
 }
 
-/** Settings → Your words: shown while there are Anki words to convert. */
+/** Settings → Cards and new words: shown while there are Anki words to convert. */
 export function ConvertAnki() {
   const conversion = useAnkiConversion();
   const { run, progress } = useConvert(true);
@@ -183,9 +186,9 @@ export function ConvertAnki() {
             <li>A backup of your decks is saved first.</li>
           </ul>
           <div className="convert-actions">
-            <Button variant="primary" onClick={() => run.mutate()} disabled={run.isPending}>
+            <Button variant="primary" onClick={() => run.mutate()} busy={run.isPending}>
               {run.isPending ? <Spinner label="Converting" /> : null}
-              {run.isPending && progress ? progress : `Convert ${fmt(c.words)} words`}
+              {run.isPending && progress ? progress : `Convert ${plural(c.words, "word")}`}
             </Button>
             <Button
               disabled={run.isPending}

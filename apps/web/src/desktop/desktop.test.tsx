@@ -18,6 +18,7 @@ function fakeBridge(over: Partial<DesktopBridge> = {}): DesktopBridge {
         }),
       ),
       exec: vi.fn(() => Promise.resolve([])),
+      execMany: vi.fn(() => Promise.resolve([])),
       close: vi.fn(() => Promise.resolve()),
       exportFile: vi.fn(() => Promise.resolve(new Uint8Array())),
       importFile: vi.fn(() => Promise.resolve()),

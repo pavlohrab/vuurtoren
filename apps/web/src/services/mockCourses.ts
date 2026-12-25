@@ -360,7 +360,7 @@ export function createMockCourses(opts: { latencyMs?: number } = {}): CourseServ
     },
     async importCoursePack(pack, opts = {}) {
       if (pack.mode === "structure" && !opts.files?.length)
-        throw new Error("Choose your copy of the book: a structure pack has no text.");
+        throw new Error("Choose your own copy of the book, because this course pack has no text.");
       opts.onProgress?.({ stage: "outline", done: 1, total: 1, message: "Creating the course" });
       await wait(latency);
       course = {

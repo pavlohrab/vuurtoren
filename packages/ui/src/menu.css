@@ -1,4 +1,4 @@
-/* A menu of actions (DropdownMenu.tsx, element 18): the popover's box with rows in it. */
+/* A menu of actions (DropdownMenu.tsx): the popover's box with rows in it. */
 .k-popover.k-menu {
   min-width: 200px;
   padding: 4px;
@@ -36,6 +36,11 @@
   color: var(--ink);
   cursor: pointer;
 }
+.k-menu-line {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 .k-menu-item svg {
   color: var(--ink-muted);
 }
@@ -61,4 +66,23 @@
 .k-menu-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+.k-menu-item[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The label over the choices of a value row. */
+.k-menu-label {
+  padding: 8px 10px 2px;
+  font-size: var(--fs-12);
+  color: var(--ink-muted);
+}
+.k-menu-tick,
+.k-menu-switch {
+  margin-left: auto;
+  flex: none;
+}
+.k-menu-switch {
+  display: inline-flex;
+  pointer-events: none;
 }

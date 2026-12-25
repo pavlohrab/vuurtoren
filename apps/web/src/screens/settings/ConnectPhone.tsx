@@ -6,7 +6,7 @@
  * joins at once. The connected phones are listed with Remove. Plain words, nothing more.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Spinner } from "@app/ui";
+import { Button, Dialog, SectionHead, Spinner } from "@app/ui";
 import { useEffect, useState } from "react";
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
@@ -15,7 +15,18 @@ import { lanLink, typedComputer } from "../../sync/connect.js";
 import { PHONE_REFUSED } from "../../shell/PhoneAsking.js";
 import { QrCode } from "./QrCode.js";
 
-export function ConnectPhone() {
+export function ConnectPhone({
+  under = false,
+  waits = false,
+  onRecovery,
+}: {
+  /** Under Connect another device, which is the section's head. */
+  under?: boolean;
+  /** The computer's place is away or sync is stopped: no code can be made. */
+  waits?: boolean;
+  /** The first code turned sync on: the new recovery key, for the page to show until saved. */
+  onRecovery: (key: string) => void;
+}) {
   const lan = currentDevice().bridge?.lan;
   const services = useServices();
   const qc = useQueryClient();
@@ -38,7 +49,7 @@ export function ConnectPhone() {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [shown]);
-  const [recovery, setRecovery] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ hash: string; name: string } | null>(null);
   const phones = useQuery({
     queryKey: ["lan-phones"],
     queryFn: () => lan!.phones(),
@@ -51,7 +62,7 @@ export function ConnectPhone() {
       // Starts sync here when there is none (a recovery key, shown once); explains when the
       // computer syncs through another place.
       const made = await services.startForPhones!(info.placeDir, "");
-      if (made.recoveryKey) setRecovery(made.recoveryKey);
+      if (made.recoveryKey) onRecovery(made.recoveryKey);
       // A computer on Syncthing or Dropbox: its phone joins that same folder.
       if (made.folder !== info.placeDir) await lan!.start(made.folder);
       const key = await services.phoneHandover!();
@@ -83,7 +94,7 @@ export function ConnectPhone() {
       setShown((s) => (s ? { ...s, ...fresh } : s));
     },
   });
-  // Linux with firewalld keeps the phone out unless the port is open (Pavlo's case): ask, and
+  // Linux with firewalld keeps the phone out unless the port is open: ask, and
   // offer to open it.
   const firewall = useQuery({
     queryKey: ["lan-firewall", shown?.at.port],
@@ -118,9 +129,13 @@ export function ConnectPhone() {
 
   return (
     <section className="stack connect-phone" aria-labelledby="connect-phone-h" style={{ gap: 10 }}>
-      <h3 className="settings-h3" id="connect-phone-h">
-        Connect a phone
-      </h3>
+      {under ? (
+        <h3 className="settings-h4" id="connect-phone-h">
+          Connect a phone
+        </h3>
+      ) : (
+        <SectionHead id="connect-phone-h" title="Connect a phone" />
+      )}
       {shown && arrived ? (
         <div className="stack" style={{ gap: 8 }} role="status">
           <p style={{ margin: 0 }}>
@@ -161,11 +176,11 @@ export function ConnectPhone() {
             <div className="row" style={{ alignItems: "center" }}>
               <span className="k-hint">
                 {refused
-                  ? "That phone got nothing. Show a new code to try again."
+                  ? "That phone was not connected. Press Show a new QR code to try again."
                   : "This code expired."}
               </span>
-              <Button onClick={() => again.mutate()} disabled={again.isPending}>
-                New code
+              <Button onClick={() => again.mutate()} busy={again.isPending} disabled={waits}>
+                Show a new QR code
               </Button>
             </div>
           )}
@@ -183,7 +198,7 @@ export function ConnectPhone() {
                   : "This computer's firewall is blocking your phone. Allow Vuurtoren in the firewall?"}
               </p>
               <div className="row">
-                <Button onClick={() => allow.mutate()} disabled={allow.isPending}>
+                <Button onClick={() => allow.mutate()} busy={allow.isPending}>
                   Allow Vuurtoren
                 </Button>
               </div>
@@ -210,37 +225,48 @@ export function ConnectPhone() {
             Your phone gets your words and texts from this computer when both are on the same Wi-Fi.
           </p>
           <div className="row">
-            <Button onClick={() => show.mutate()} disabled={show.isPending}>
+            <Button onClick={() => show.mutate()} busy={show.isPending} disabled={waits}>
               Show the QR code
             </Button>
           </div>
         </>
       )}
-      {recovery ? (
-        <div role="note" className="stack" style={{ gap: 4 }}>
-          <p style={{ margin: 0 }}>
-            Your recovery key. Keep it somewhere safe, because it opens your data if this computer
-            is lost.
-          </p>
-          <code style={{ userSelect: "all" }}>{recovery}</code>
-        </div>
-      ) : null}
       {show.isError ? (
         <p role="alert" className="error-text" style={{ margin: 0 }}>
           {errorText(show.error)}
         </p>
       ) : null}
       {phones.data?.length ? (
-        <ul className="stack" style={{ gap: 6, margin: 0, padding: 0, listStyle: "none" }}>
+        <ul className="k-list">
           {phones.data.map((p) => (
-            <li key={p.hash} className="row" style={{ justifyContent: "space-between" }}>
-              <span>{p.name}</span>
-              <Button variant="ghost" onClick={() => remove.mutate(p.hash)}>
+            <li key={p.hash} className="k-row">
+              <span className="k-row-main">{p.name}</span>
+              <Button variant="ghost" onClick={() => setRemoving(p)}>
                 Remove
               </Button>
             </li>
           ))}
         </ul>
+      ) : null}
+      {removing ? (
+        <Dialog
+          open
+          onOpenChange={(open) => (open ? undefined : setRemoving(null))}
+          title={`Remove “${removing.name}”?`}
+        >
+          <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
+            <Button onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                remove.mutate(removing.hash);
+                setRemoving(null);
+              }}
+            >
+              Remove
+            </Button>
+          </div>
+        </Dialog>
       ) : null}
     </section>
   );

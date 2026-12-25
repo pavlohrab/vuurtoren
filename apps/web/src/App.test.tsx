@@ -11,10 +11,9 @@ function renderApp(path: string) {
 }
 
 describe("App with mock services", () => {
-  it("opens Read at /, with Today and your texts; /library and /home lead there", async () => {
+  it("opens Library with your texts at /library, and Today from the brand", async () => {
     renderApp("/library");
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeInTheDocument();
-    expect(await screen.findByRole("region", { name: "Today" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
     await userEvent.click(
       within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
         name: /^Words/,
@@ -22,9 +21,11 @@ describe("App with mock services", () => {
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
     await userEvent.click(
-      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Read" }),
+      within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+        name: "Library",
+      }),
     );
-    expect(await screen.findByRole("heading", { level: 1, name: "Read" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeInTheDocument();
     expect(
       (await screen.findAllByRole("link", { name: "Een dag in Utrecht" }))[0],
     ).toBeInTheDocument();
@@ -32,6 +33,10 @@ describe("App with mock services", () => {
     // The mock's Anki is open and its decks are confirmed, so the app imports them by itself.
     await waitFor(() => expect(screen.queryByRole("button", { name: "Connect Anki" })).toBeNull());
     expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Vuurtoren, Today" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeInTheDocument();
+    // None of the demo's texts is begun. "Continue reading" is only the title of the loading card.
+    expect(await screen.findByRole("region", { name: "Next to read" })).toBeInTheDocument();
   });
 
   it("one Words entry, opening the Words home with either kind of cards", async () => {
@@ -63,24 +68,24 @@ describe("App with mock services", () => {
     renderApp("/read/t-utrecht");
     const word = await screen.findByText("zus");
     await userEvent.click(word);
-    expect(await screen.findByText("In review · due in 41 days")).toBeInTheDocument();
+    const state = await screen.findByText("Known", { selector: ".k-card-word" });
+    expect(state.parentElement).toHaveTextContent("Known, due in 41 days");
     expect(screen.getByText("sister")).toBeInTheDocument();
   });
 
-  it("shows Due today on the Words home, and Start opens the review alone", async () => {
+  it("Review on Words opens the review alone, and its close comes back", async () => {
     const history = createMemoryHistory({ initialEntries: ["/words"] });
     render(<App services={createMockServices({ latencyMs: 0, native: true })} history={history} />);
-    expect(await screen.findByRole("heading", { name: /^Today · / })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("link", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("link", { name: /^Review \d+ cards?/ }));
     await waitFor(() => expect(history.location.pathname).toBe("/review"));
     await waitFor(() => expect(document.documentElement).toHaveAttribute("data-focus"));
-    await userEvent.click(await screen.findByRole("link", { name: "Close the review" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Close Review" }));
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
     expect(document.documentElement).not.toHaveAttribute("data-focus");
   });
 
-  it("shows the words table", async () => {
+  it("shows the list of words", async () => {
     renderApp("/words/all?layout=search");
-    await waitFor(() => expect(screen.getByText("gracht")).toBeInTheDocument());
+    expect(await screen.findByRole("list", { name: "All words" })).toBeVisible();
   });
 });

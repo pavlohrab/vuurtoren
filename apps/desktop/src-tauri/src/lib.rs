@@ -69,6 +69,8 @@ struct OpenDb {
     conn: rusqlite::Connection,
     path: PathBuf,
     me: db::LockInfo,
+    /// The load of the page that has the data (`db::page_takes`).
+    page: String,
 }
 
 struct State {
@@ -489,9 +491,14 @@ fn audio_remove(app: AppHandle, state: tauri::State<'_, State>) -> Result<(), St
 /// Open (or create) the database file. With `force`, a lock held by another computer is taken
 /// over (the user chose "Open anyway").
 #[tauri::command]
-async fn db_open(force: bool, state: tauri::State<'_, State>) -> Result<DbOpened, String> {
+async fn db_open(
+    force: bool,
+    page: String,
+    state: tauri::State<'_, State>,
+) -> Result<DbOpened, String> {
     let mut guard = state.db.lock().unwrap();
-    if let Some(open) = guard.as_ref() {
+    if let Some(open) = guard.as_mut() {
+        db::page_takes(&open.conn, &mut open.page, &page)?;
         return Ok(DbOpened {
             path: open.path.to_string_lossy().into(),
             created: false,
@@ -527,6 +534,7 @@ async fn db_open(force: bool, state: tauri::State<'_, State>) -> Result<DbOpened
         conn,
         path: path.clone(),
         me,
+        page,
     });
     Ok(DbOpened {
         path: path.to_string_lossy().into(),
@@ -555,12 +563,20 @@ async fn db_exec(
 }
 
 #[tauri::command]
+async fn db_exec_many(
+    list: Vec<(String, Vec<Json>)>,
+    state: tauri::State<'_, State>,
+) -> Result<Vec<Json>, String> {
+    with_db(&state, |open| db::page_exec_many(&open.conn, &list))
+}
+
+#[tauri::command]
 async fn db_close(state: tauri::State<'_, State>) -> Result<(), String> {
     close_db(&state);
     Ok(())
 }
 
-/// The whole database as a SQLite file (raw bytes; Settings → Data → Download backup).
+/// The whole database as a SQLite file (raw bytes; Settings → Data → Make a backup).
 #[tauri::command]
 async fn db_export(
     app: AppHandle,
@@ -1001,6 +1017,7 @@ pub fn run() {
             sync_key_forget,
             db_open,
             db_exec,
+            db_exec_many,
             db_close,
             db_export,
             db_import,

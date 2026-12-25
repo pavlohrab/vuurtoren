@@ -9,6 +9,8 @@ export type { CardRating, NativeDeckSummary };
 /** One card ready for the review screen. */
 export interface ReviewCard {
   cardId: number;
+  /** When the card was last answered, as this reading found it; absent for a new card. */
+  lastReview?: number;
   deck: string;
   /** The card came from Anki (an imported deck or a move from Anki), not made by the app. */
   fromAnki?: boolean;
@@ -24,6 +26,8 @@ export interface ReviewCard {
   article?: string;
   gloss?: string;
   sentence?: string;
+  /** Where the word starts and ends in `sentence`, when the card marks it. */
+  sentenceHighlight?: [number, number];
   sentenceTranslation?: string;
   /**
    * What the word's clip says ("het huis"), for the system voice too: vocabulary notes, and
@@ -66,7 +70,7 @@ export interface ConvertExample {
   after: { headword: string; gloss: string; sentence: string; picture: boolean; deck: string };
 }
 
-/** What Make my Anki words Vuurtoren words would do (Settings → Your words). */
+/** What Make my Anki words Vuurtoren words would do (Settings → Cards and new words). */
 export interface AnkiConversion {
   /** Anki word notes Vuurtoren knows: they convert. */
   words: number;
@@ -89,8 +93,24 @@ export interface ImportSummary {
   skippedMedia: number;
   /** Cards of the file this collection already had (they stay as they were). */
   alreadyHad?: number;
-  /** Words held twice after it (Vuurtoren's copy and the file's) that are one card again. */
+  /** Reviews from Anki that were new, for cards that were here. */
+  newReviews?: number;
+  /** Cards that were here and are on hold now, because Anki suspended them. */
+  onHold?: number;
+  /** Cards that came back, because Anki no longer suspends them. */
+  back?: number;
+  /** Words that were held twice or more, and are one card now. */
   merged?: number;
+  /** The file saved before words were joined, for this result to name. */
+  backup?: string;
+  /** Cards or words changed, or the words live here since the import. */
+  changed?: boolean;
+  /** Words of the import that are ordinary Vuurtoren words now. */
+  words: number;
+  /** Its other notes, which stay as they were: sentences, clozes, words no one knows (yet). */
+  other: number;
+  /** Cards due on a day of the next two weeks, on average, late ones included. */
+  dueADay: number;
 }
 
 /** A deck, with about how many reviews a day each target recall would mean. */
@@ -105,6 +125,8 @@ interface MoveToAnkiSummary {
   skipped: number;
   scheduled: number;
   reviews: number;
+  /** Pictures and sounds that could not be sent to Anki; absent when all went. */
+  mediaLeft?: number;
 }
 
 /** What an export holds. */
@@ -154,8 +176,11 @@ interface StarterAdded {
 }
 
 export interface NativeServices {
-  /** Native mode and today's counts (the sidebar badge, Words and Practice); `native` false: connected. */
-  reviewOverview(): Promise<{
+  /**
+   * Native mode and today's counts (the sidebar badge, Words and Practice); `native` false:
+   * connected. `later`: the open screen does not show them, so its own reads go first.
+   */
+  reviewOverview(opts?: { later?: boolean }): Promise<{
     native: boolean;
     due: number;
     fresh: number;
@@ -172,13 +197,29 @@ export interface NativeServices {
     extra?: QueueExtra,
     retries?: { day: number; ids: readonly number[] },
   ): Promise<ReviewSession>;
-  /** Answer a card; returns the id that `undoReview` takes back. */
+  /**
+   * Answer a card; returns the id that `undoReview` takes back. `answeredAt` is when the answer
+   * was given, which can be before it is saved; now when left out. `seen` is the card's
+   * `lastReview` as it was shown (0 for none): when the card has a later answer by now, from
+   * another device, nothing is stored and `elsewhere` says so.
+   */
   answerReview(
     cardId: number,
     rating: CardRating,
     durationMs: number,
-  ): Promise<{ reviewId: string }>;
+    answeredAt?: number,
+    seen?: number,
+  ): Promise<{ reviewId: string; elsewhere?: true }>;
+  /** `answerReview` for a press that waits its turn: kept from now, saved when the result is called. */
+  keepReview?(
+    ...answer: Parameters<NativeServices["answerReview"]>
+  ): () => ReturnType<NativeServices["answerReview"]>;
   undoReview(cardId: number, reviewId: string): Promise<void>;
+  /**
+   * `undoReview`, kept from now as `keepReview`. An answer that is not saved yet has no id: it is
+   * named by the time it was given, and nothing is written when it was never saved.
+   */
+  keepUndo?(cardId: number, answer: string | number): () => Promise<void>;
   /** An image or sound of a card. */
   mediaFile(blobId: string): Promise<Blob | null>;
   /** Decks with their options, counts and the reviews a day each target recall would mean. */
@@ -190,8 +231,8 @@ export interface NativeServices {
    * One card per word: merge the words held twice by themselves, and list the near matches for
    * the learner.
    */
-  mergeWords(): Promise<{ merged: number; pairs: NearPair[] }>;
-  /** Merge one near match: the note with more answers stays and gets what it lacked. */
+  mergeWords(): Promise<{ merged: number; pairs: NearPair[]; backup?: string }>;
+  /** Merge one near match: the note with more answers stays, with everything both had. */
   mergePair(pair: NearPair): Promise<void>;
   /** Keep a near match as two words; it is not asked again on this device. */
   keepPairApart(pair: NearPair): void;
@@ -199,30 +240,55 @@ export interface NativeServices {
   ankiConversion(): Promise<AnkiConversion>;
   /**
    * Make the Anki word notes Vuurtoren words: Vuurtoren's meaning, article, sentence and
-   * recordings, the pictures kept; the same cards, so reviews and schedule
-   * stay, moved into the levels (or Rarer words). The starter card of the same word goes.
-   * Returns how many converted.
+   * recordings, with what the note said kept beside it; the same cards, so reviews and schedule
+   * stay, moved into the levels (or Rarer words). A word held twice becomes one card. For words that
+   * moved in with 0.4.x: a move does this itself. Returns how many converted.
    */
   convertAnkiWords(onProgress?: (done: number, total: number) => void): Promise<number>;
+  /**
+   * At the start: go on with a move that stopped and with words that waited for the language server,
+   * and merge words that are there twice since a sync.
+   * `waiting`: some still do.
+   * `backup`: a file was saved before words were joined, and this has not been said yet: its name
+   * and how many words were joined. It is returned once.
+   */
+  finishWords(): Promise<{
+    done: number;
+    merged: number;
+    waiting: boolean;
+    backup?: { file: string; words: number };
+  }>;
   /** Words that came from Anki, and the rarer words with their Zipf frequency (Words' levels). */
   wordSources(): Promise<{ fromAnki: string[]; rarer: { key: string; zipf: number }[] }>;
-  /** Import the chosen decks of an opened package. */
+  /**
+   * Import the chosen decks of an opened package: their words become Vuurtoren words with one card
+   * each. With words in Anki this moves them here, as `moveFromAnki` does.
+   */
   importPackage(
     token: string,
     decks: string[],
     onProgress?: (msg: string) => void,
   ): Promise<ImportSummary>;
   /**
-   * Move from Anki to Vuurtoren: import the confirmed decks from Anki (notes, cards, review
-   * history), then switch the profile to native. Nothing is written to Anki.
+   * Move from Anki to Vuurtoren in one step: import the confirmed decks from Anki (notes, cards,
+   * review history), make their words Vuurtoren words with one card each, find the start level, and
+   * switch the profile to native last. Nothing is written to Anki.
+   * `stop` is asked before anything is stored and again before the profile: on true it throws
+   * `MoveStopped`. What was copied by then shows nowhere while the words live in Anki.
    */
-  moveFromAnki(onProgress?: (msg: string) => void): Promise<ImportSummary>;
+  moveFromAnki(
+    onProgress?: (msg: string) => void,
+    stop?: () => Promise<boolean>,
+  ): Promise<ImportSummary>;
   /**
    * Export decks and their subdecks (every deck when `decks` is empty) as an Anki package:
    * notes, cards with their schedule and memory, deck options, the review history and media.
    */
   exportPackage(
     decks: string[],
+    /** "300 of 1,240": a server gives the recordings one by one. */
+    onProgress?: (msg: string) => void,
+    stop?: AbortSignal,
   ): Promise<{ bytes: Uint8Array; fileName: string; summary: ExportSummary }>;
   /**
    * Move to Anki, once: words become notes of Vuurtoren's type in Anki (cards that came from Anki

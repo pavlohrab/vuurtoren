@@ -7,6 +7,7 @@
 import { compactNowAndThen, mark, named, probe, timed } from "../perf/speed.js";
 import type { DataControls, DesktopLocal } from "../shell/AppInfo.js";
 import type { AppServices } from "../services/types.js";
+import { keptSaves } from "../storage/keptSaves.js";
 import { type DbLock, type DesktopBridge, routeNlpTo } from "./bridge.js";
 
 export type LocalBoot =
@@ -66,7 +67,14 @@ export async function bootDesktopLocal(
   const driver = createNativeDriver(timed(bridge.db, "db"));
   let repo;
   try {
-    repo = named(await createRepository(driver, { probe }), "repo");
+    repo = named(
+      await createRepository(driver, {
+        probe,
+        timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        kept: keptSaves,
+      }),
+      "repo",
+    );
     mark("database open (and caught up)");
     compactNowAndThen(repo);
   } catch (e) {
@@ -75,10 +83,12 @@ export async function bootDesktopLocal(
     }
     throw e;
   }
+  const services = createLiveServices(repo);
+  await services.askAgain?.();
   const notice = conflictNotice(opened.path, opened.conflicts);
   return {
     kind: "app",
-    services: timed(createLiveServices(repo), "services"),
+    services: timed(services, "services"),
     ...(notice ? { notice } : {}),
     data: {
       mode: phone ? "phone" : "desktop",

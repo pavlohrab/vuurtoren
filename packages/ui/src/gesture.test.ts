@@ -33,7 +33,6 @@ describe("gesture", () => {
       stillATap: 24,
       sheetAhead: 150,
       sheetCloseSpeed: 0.9,
-      sheetFlickFrom: 0.6,
       sheetCloseAt: 0.45,
       pullShare: 1 / 3,
       pullMax: 140,
@@ -132,7 +131,8 @@ describe("gesture", () => {
     expect(sheetRelease({ y: 150, v: 0, rests })).toBe("full");
     expect(sheetRelease({ y: 400, v: -0.6, rests })).toBe("peek"); // no flick-up rule: 310 is below the midpoint
     expect(sheetRelease({ y: 100, v: -1, rests })).toBe("full");
-    expect(sheetRelease({ y: 300, v: 1, rests })).toBe("closed"); // past 60% of the way to the peek
+    expect(sheetRelease({ y: 300, v: 1, rests })).toBe("peek"); // not past the peek yet
+    expect(sheetRelease({ y: 420, v: 1, rests })).toBe("closed"); // past the peek and flicking
     expect(sheetRelease({ y: 200, v: 1, rests })).toBe("peek"); // a flick down from near full goes to the peek
     expect(sheetRelease({ y: 560, v: 0.2, rests })).toBe("closed");
     // no peek: full stands in for the peek and the result is reported as "full"
@@ -141,12 +141,29 @@ describe("gesture", () => {
   });
   it("a let-go sheet measures from full when full is not at 0", () => {
     const rests = { full: 100, peek: 500, closed: 900 };
-    // 60% of the way from full to the peek is 340, not 300
-    expect(sheetRelease({ y: 330, v: 1, rests })).toBe("peek");
-    expect(sheetRelease({ y: 350, v: 1, rests })).toBe("closed");
+    expect(sheetRelease({ y: 480, v: 1, rests })).toBe("peek");
+    expect(sheetRelease({ y: 520, v: 1, rests })).toBe("closed");
     // the midpoint between full and the peek is 300, not 250
     expect(sheetRelease({ y: 280, v: 0, rests })).toBe("full");
     expect(sheetRelease({ y: 320, v: 0, rests })).toBe("peek");
+  });
+  it("from full, a person's flick or pull goes to the peek before the card is lost", () => {
+    const rests = { full: 0, peek: 360, closed: 760 };
+    // quick and short, quick and long, and a fast 160 px: all let go above the peek
+    expect(sheetRelease({ y: 90, v: 1.5, rests })).toBe("peek");
+    expect(sheetRelease({ y: 280, v: 2, rests })).toBe("peek");
+    expect(sheetRelease({ y: 160, v: 5, rests })).toBe("peek");
+    // slow
+    expect(sheetRelease({ y: 160, v: 0, rests })).toBe("full");
+    expect(sheetRelease({ y: 300, v: 0, rests })).toBe("peek");
+    // far below the peek
+    expect(sheetRelease({ y: 560, v: 0, rests })).toBe("closed");
+  });
+  it("from the peek, a flick down or a long pull closes", () => {
+    const rests = { full: 0, peek: 360, closed: 760 };
+    expect(sheetRelease({ y: 420, v: 1.5, rests })).toBe("closed");
+    expect(sheetRelease({ y: 400, v: 0.1, rests })).toBe("peek");
+    expect(sheetRelease({ y: 560, v: 0, rests })).toBe("closed");
   });
   it("a pull past an end gives a third, up to 140 px of travel", () => {
     expect(pullPast(30)).toBe(10);

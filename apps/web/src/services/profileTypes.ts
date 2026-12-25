@@ -47,7 +47,12 @@ export interface PlacementBand {
 /** The add-to-Anki methods take an explicit picker choice. */
 export interface AddOptions {
   deck?: string;
+  /** The word comes from Talk's card: it keeps Talk's source and tag. */
+  from?: "converse";
 }
+
+/** The source on a card that was added from Talk. */
+export const TALK_SOURCE = "Vuurtoren conversation";
 
 export interface ProfileServices {
   /**

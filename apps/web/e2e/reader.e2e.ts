@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { CARD } from "./reader.js";
 
 test("the clicked word has its outline while its sheet is open", async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 });
@@ -10,7 +11,7 @@ test("the clicked word has its outline while its sheet is open", async ({ page }
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -31,7 +32,7 @@ test("a grammar topic opened from the reader goes back to the text, the word sti
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -60,7 +61,7 @@ test("the word panel and the sidebar can be made wider or narrower", async ({ pa
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -81,7 +82,7 @@ test("the word panel and the sidebar can be made wider or narrower", async ({ pa
   const side = page.getByRole("separator", { name: "Sidebar width" });
   await side.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".sidebar")).toHaveCSS("width", "236px");
+  await expect(page.locator(".sidebar")).toHaveCSS("width", "248px");
   // Kept for the next visit.
   await page.reload();
   await page.locator(".k-reader .k-tok[data-i]").nth(3).click();
@@ -94,7 +95,7 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -102,16 +103,16 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   const word = page.locator(".k-reader .k-tok", { hasText: /^staat$/ }).first();
   await word.click();
   const panel = page.locator(".inspector-panel");
-  const head = panel.locator(".k-inspector-surface");
+  const head = panel.locator(".k-wc-pane:not([inert]) h2");
   // The dictionary word on top, the page's form and what it is under it.
   await expect(head).toHaveText("staan");
-  await expect(panel.locator(".k-inspector-lemma")).toHaveText(/^staat · present, /);
+  await expect(panel.locator(".wc-form").first()).toHaveText(/^staat \(present, .+\), verb$/);
   await panel.getByRole("button", { name: "opstaan" }).click();
   await expect(head).toHaveText("opstaan");
   // Never a second panel: the same one, with the way back on top; the text's word stays outlined.
   await expect(page.locator(".inspector-panel")).toHaveCount(1);
   await expect(word).toHaveAttribute("data-selected", "true");
-  await panel.getByRole("button", { name: "← staan" }).click();
+  await panel.locator(".k-wc-pane:not([inert])").getByRole("button", { name: "← staan" }).click();
   await expect(head).toHaveText("staan");
   // Esc goes back one word first, then closes the card.
   await panel.getByRole("button", { name: "toestaan" }).click();
@@ -120,19 +121,18 @@ test("a word opened from the card replaces it, and Back goes back one word", asy
   await expect(head).toHaveText("staan");
 });
 
-test("Words on a computer: the Inbox (folders, the words, the chosen word)", async ({ page }) => {
+test("Words on a computer: Review, the words, and the card of the chosen one", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fakeNlp(page);
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
   await page.getByRole("link", { name: "Words" }).first().click();
-  await expect(page).toHaveURL(/\/words\/all\?layout=list/);
-  const rail = page.getByRole("navigation", { name: "Your words" });
-  await expect(rail.getByRole("link", { name: "Start" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "All words" })).toBeVisible();
-  const pane = page.getByRole("complementary", { name: "The chosen word" });
-  await expect(pane.getByRole("button", { name: "Open word details" })).toBeVisible();
+  await expect(page).toHaveURL(/\/words$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Words" })).toBeVisible();
+  await expect(page.locator("#content").getByRole("link", { name: /^Review / })).toBeVisible();
+  await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
+  await expect(page.locator(".wp-card").getByRole("tab", { name: "Your card" })).toBeVisible();
   // The three columns fit: nothing wider than the window.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
@@ -145,7 +145,7 @@ test("one entry: every meaning on the card, words open inside it, Esc steps back
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -161,15 +161,15 @@ test("one entry: every meaning on the card, words open inside it, Esc steps back
   await expect(panel.locator(".card-senses")).toContainText("to stand");
   // A word clicked in the card opens in the card.
   await panel.getByRole("button", { name: "opstaan" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("opstaan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("opstaan");
   // Esc: back one word; the card stays.
   await page.keyboard.press("Escape");
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
   await expect(panel).toHaveCSS("width", "340px");
   // A grammar topic from the card, and back: the same word again.
   await panel.getByRole("link", { name: "The present tense" }).first().click();
   await page.getByRole("link", { name: "Back to the text" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
 });
 
 test("on a phone, a word tapped in the card opens its card in the same sheet", async ({ page }) => {
@@ -178,7 +178,7 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })
@@ -187,14 +187,14 @@ test("on a phone, a word tapped in the card opens its card in the same sheet", a
     .locator(".k-reader .k-tok", { hasText: /^staat$/ })
     .first()
     .click();
-  const panel = page.locator(".inspector-panel");
-  await page.getByRole("button", { name: "Show all of the word panel" }).click();
+  const panel = page.locator(CARD);
+  await page.getByRole("button", { name: "Word details" }).click();
   await panel.getByRole("button", { name: "opstaan" }).click();
   // The sheet stays open with the new word; it used to close (the tap counted as outside).
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("opstaan");
-  await expect(panel).toHaveAttribute("data-sheet", /peek|full/);
-  await panel.getByRole("button", { name: "← staan" }).click();
-  await expect(panel.locator(".k-inspector-surface")).toHaveText("staan");
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("opstaan");
+  await expect(panel).toHaveAttribute("data-size", /peek|full/);
+  await panel.locator(".k-wc-pane:not([inert])").getByRole("button", { name: "← staan" }).click();
+  await expect(panel.locator(".k-wc-pane:not([inert]) h2")).toHaveText("staan");
 });
 
 test("only new words are underlined in Read mode; Gloss words keep their dotted line in Gloss mode", async ({
@@ -205,7 +205,7 @@ test("only new words are underlined in Read mode; Gloss words keep their dotted 
   await fakeAnki(page);
   await page.goto("/");
   await finishOnboarding(page);
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("region", { name: /^A1/ })
     .getByRole("button", { name: "De koe op de toren" })

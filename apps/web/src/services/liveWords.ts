@@ -7,6 +7,7 @@ import {
   type AnkiConnectClient,
   type NoteCardStatus,
   addWord,
+  heldWords,
   removeNativeWord,
   cardStatus,
   highlightSentence,
@@ -28,7 +29,11 @@ import {
   hasDetachedParticle,
   senseInSentence,
   separableInSentence,
+  furtherSentences,
   type InspectorReview,
+  type NativeNote,
+  notYet,
+  sameText,
   meaningInSentence,
   meaningKey,
   splitMeaningKey,
@@ -36,12 +41,21 @@ import {
   profileMode,
   reviewHistory,
   splitVerbs,
+  studyDayStart,
   tokenKey,
   type WordState,
 } from "@app/core";
+import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import type { AppEvent, VuurtorenRepository, WordInfo } from "@app/db";
 import type { NlpClient, NlpLang } from "@app/nlp-client";
-import { activitySince, groupActivity, knownByWeek, knownLemmaCards } from "./activity.js";
+import {
+  activitySince,
+  groupActivity,
+  groupStudyDays,
+  knownByWeek,
+  knownLemmaCards,
+} from "./activity.js";
+import { CHART_WEEKS, addedAndKnown, weeksFromMonday } from "./progressData.js";
 import { absentAnki, ankiFromStatus, unavailableAnki } from "./ankiState.js";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
 import {
@@ -50,20 +64,24 @@ import {
   IN_SENTENCE,
   type LiveDictionary,
   composeGlosses,
+  mainSenses,
   sameMeaning,
 } from "./liveDictionary.js";
 import type { LearnerCache } from "./liveLearner.js";
 import type { LiveProfile } from "./liveProfile.js";
 import type { LiveTexts } from "./liveTexts.js";
-import type { AddOptions } from "./profileTypes.js";
+import { type AddOptions, TALK_SOURCE } from "./profileTypes.js";
 import { suggestionEntry } from "./suggestions.js";
+import { sentenceSpans } from "../sentence.js";
 import { newsRefOf } from "./news.js";
 import { storySlugOf } from "./stories.js";
-import { pickTextWords } from "./textWordSet.js";
+import { particlePlace, pickTextWords } from "./textWordSet.js";
 import type {
   AppServices,
   InspectorEntry,
   KnownUndo,
+  LearnUndo,
+  WrittenCard,
   LearnerSummary,
   ReadingView,
   TextWordItem,
@@ -73,17 +91,6 @@ import type {
 const INSPECT_TIMEOUT_MS = 3000;
 /** The review asks for many notes at once, so it waits a little longer than one word does. */
 const REVIEW_TIMEOUT_MS = 5000;
-
-/** Character range [start, end) of every sentence, by sentence number. */
-function sentenceSpans(tokens: AnalyzedToken[]): Map<number, [number, number]> {
-  const spans = new Map<number, [number, number]>();
-  for (const t of tokens) {
-    const s = spans.get(t.sent);
-    if (s) s[1] = t.end;
-    else spans.set(t.sent, [t.start, t.end]);
-  }
-  return spans;
-}
 
 /**
  * The keys of the meanings a word's own card holds: every dictionary sense that a part of the
@@ -99,10 +106,7 @@ function mainKeys(
   const glosses = [info?.noteIds.length ? info.gloss : undefined, starter?.gloss].filter(
     (g): g is string => !!g,
   );
-  const own = senses.filter((s) =>
-    glosses.some((g) => g.split(/[,;]/).some((part) => senseInSentence(part, [s]) !== null)),
-  );
-  return new Set((own.length ? own : senses.slice(0, 1)).map((s) => meaningKey(word, s)));
+  return new Set(mainSenses(senses, glosses).map((s) => meaningKey(word, s)));
 }
 
 /** A new word's occurrence worth a look for its meaning: its lemma, its text and token. */
@@ -193,6 +197,8 @@ function describeWord(
 export interface LiveWordsDeps {
   repo: VuurtorenRepository;
   lang: () => Promise<string>;
+  /** Keeps "I know it" while the word is read (asked.ts). */
+  asked?: Asked;
   anki: (timeoutMs?: number) => Promise<AnkiConnectClient>;
   learner: LearnerCache;
   dictionary: LiveDictionary;
@@ -226,12 +232,17 @@ export interface LiveWordsDeps {
   todayWords: () => Promise<{ key: string; due: number }[]>;
   /** The starter word list, for the second meanings it gives a card of their own. */
   starterWords?: () => Promise<StarterWord[]>;
+  /** The common words below the level the learner chose. */
+  belowLevel?: () => Promise<ReadonlySet<string>>;
   /** A bundled story's English per sentence (empty for other texts): works offline. */
   storyLines?: (
     text: { content: string; sourceRef?: string | undefined },
     tokens: AnalyzedToken[],
   ) => Promise<Map<number, string>>;
 }
+
+/** What a card change says about the cards merged into it (NativeCardChange.merged). */
+const mergedField = (merged: number[] | undefined) => (merged?.length ? { merged } : {});
 
 export function createLiveWords(deps: LiveWordsDeps) {
   const { repo, lang, anki, learner, dictionary, texts } = deps;
@@ -257,9 +268,11 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return {
       profile,
       ...(note ? { note } : {}),
+      held: heldWords(repo),
       // Words from an AI story go to the profile's AI deck, other texts to the reading deck.
       context: {
-        source: v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const),
+        source:
+          opts?.from ?? (v?.text.sourceKind === "ai" ? ("ai" as const) : ("reading" as const)),
         ...(opts?.deck ? { deck: opts.deck } : {}),
       },
       word,
@@ -270,7 +283,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
         ? { gloss: entry.meaning?.gloss ?? entry.glosses[0] }
         : {}),
       ...(entry.sentenceTranslation ? { sentenceTranslation: entry.sentenceTranslation } : {}),
-      ...(v ? { source: v.text.title } : {}),
+      ...(opts?.from ? { source: TALK_SOURCE } : v ? { source: v.text.title } : {}),
     };
   };
 
@@ -294,11 +307,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
   }
 
   /** Native mode: a word's latest answers with the interval each gave (the inspector). */
-  async function nativeHistory(cardIds: number[]): Promise<InspectorReview[]> {
-    if (cardIds.length === 0) return [];
+  async function nativeHistory(
+    cardIds: number[],
+  ): Promise<{ reviews: InspectorReview[]; since?: number }> {
+    if (cardIds.length === 0) return { reviews: [] };
     const l = await lang();
     const all = await repo.nativeCardReviews(l, cardIds);
-    if (all.length === 0) return [];
+    if (all.length === 0) return { reviews: [] };
     const params = (await repo.fsrsParams(l))?.params ?? [...DEFAULT_FSRS_PARAMS];
     const cards: CardHistory[] = [];
     for (const id of cardIds) {
@@ -310,15 +325,57 @@ export function createLiveWords(deps: LiveWordsDeps) {
         options: v.options,
       });
     }
-    return reviewHistory(cards, params);
+    // A manual change (rating 0) is not an answer.
+    const answered = all.filter((r) => r.rating !== 0).map((r) => r.at);
+    return {
+      reviews: reviewHistory(cards, params, 10),
+      ...(answered.length ? { since: Math.min(...answered) } : {}),
+    };
+  }
+
+  /** Native mode: what the word's cards keep beside the meaning and sentence they show. */
+  async function furtherOf(cardIds: number[]): Promise<InspectorEntry["anki"]["further"]> {
+    const l = await lang();
+    const notes = new Map<number, NativeNote>();
+    for (const id of cardIds) {
+      const note = (await repo.nativeCard(l, id))?.note;
+      if (note?.more) notes.set(note.id, note);
+    }
+    const held = [...notes.values()];
+    const sentences = held.map(furtherSentences);
+    const before = sentences.flatMap((s) => s.before);
+    const after = sentences.flatMap((s) => s.after);
+    const texts = notYet(
+      [],
+      held.flatMap((n) => [...(n.more?.glosses ?? []), ...(n.more?.fields ?? [])]),
+      sameText,
+    );
+    return before.length || after.length || texts.length ? { before, after, texts } : undefined;
+  }
+
+  /** Native mode: the last thing done with this known word was "I know it", not an answer. */
+  async function knownByYou(info: WordInfo): Promise<boolean> {
+    const l = await lang();
+    const [marks, now] = await Promise.all([repo.knownMarks(l), repo.nativeWordsNow(l)]);
+    const word = now.get(info.key) ?? info.key;
+    const at = marks.find((m) => m.key === word)?.at;
+    if (at === undefined || at <= (info.evidence?.lastAt ?? 0)) return false;
+    const notes = await repo.nativeNoteStatus(l, info.noteIds, Date.now());
+    const cardIds = notes.flatMap((n) => n.cards.map((c) => c.cardId));
+    const reviews = await repo.nativeCardReviews(l, cardIds);
+    // A manual change (rating 0) is not an answer.
+    return !reviews.some((r) => r.rating !== 0 && r.at >= at);
   }
 
   /** Live Anki state of a word; "unavailable" (with the reason) if Anki cannot answer in time. */
   async function liveAnki(info: WordInfo | null): Promise<InspectorEntry["anki"]> {
     if (await native()) {
       const state = (await nativeCards([info]))[0]!;
-      const reviews = await nativeHistory(state.cardIds);
-      return reviews.length ? { ...state, reviews } : state;
+      if (info?.state === "known" && (await knownByYou(info))) state.knownByYou = true;
+      const further = await furtherOf(state.cardIds);
+      if (further) state.further = further;
+      const { reviews, since } = await nativeHistory(state.cardIds);
+      return reviews.length ? { ...state, reviews, ...(since ? { since } : {}) } : state;
     }
     if (!info || info.noteIds.length === 0) return absentAnki(info);
     try {
@@ -519,6 +576,22 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return text;
   }
 
+  /** The learner has this word: with a card, as a meaning's card, or with a state of its own. */
+  async function isOwn(l: string, key: string): Promise<boolean> {
+    if ((await repo.word(l, key))?.noteIds.length) return true;
+    const state = (await learner.model()).get(key)?.state ?? "unknown";
+    return state !== "unknown" && state !== "seen";
+  }
+
+  const serverThere = async (l: NlpLang, form: string): Promise<boolean> => {
+    try {
+      await (await deps.nlp()).analyzeText(l, [form]);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   async function inspectWord(key: string): Promise<InspectorEntry> {
     const info = await repo.word(await lang(), key);
     // A meaning key (`bank~bench`): the word's dictionary, the meaning's own card.
@@ -598,9 +671,145 @@ export function createLiveWords(deps: LiveWordsDeps) {
     return { noteId, deck };
   }
 
-  async function removeWord(noteId: number) {
-    await removeNativeWord(record, { lang: await lang(), noteId });
+  /** The cards as they are now, for an Undo that may come long after. */
+  async function written(l: string, cardIds: number[], withNote = false): Promise<WrittenCard[]> {
+    const views = await Promise.all(cardIds.map((id) => repo.nativeCard(l, id)));
+    return views.flatMap((v) =>
+      v
+        ? [
+            {
+              cardId: v.card.id,
+              schedule: v.card.schedule ?? null,
+              suspended: !!v.card.suspended,
+              position: v.card.position,
+              ...(v.again !== undefined ? { again: v.again } : {}),
+              ...(withNote ? { note: JSON.stringify(v.note) } : {}),
+            },
+          ]
+        : [],
+    );
+  }
+  const cardsOfNote = async (l: string, noteId: number) =>
+    (await repo.nativeNoteStatus(l, [noteId], Date.now())).flatMap((n) =>
+      n.cards.map((c) => c.cardId),
+    );
+  /**
+   * Whether an answer, a sync or another page changed these cards since. New FSRS parameters
+   * change only a card's memory, which is no change of the learner's.
+   */
+  async function changedSince(l: string, after: WrittenCard[]): Promise<boolean> {
+    const now = await written(
+      l,
+      after.map((c) => c.cardId),
+      after.some((c) => c.note !== undefined),
+    );
+    const facts = (c: WrittenCard) => [
+      c.cardId,
+      c.suspended,
+      c.position,
+      c.again,
+      c.note,
+      c.schedule && [c.schedule.due, c.schedule.lastReview, c.schedule.reps, c.schedule.lapses],
+    ];
+    return JSON.stringify(now.map(facts)) !== JSON.stringify(after.map(facts));
+  }
+
+  /** For the other devices: an Undo leaves a card alone that one of them changed meanwhile. */
+  const wasOf = ({ cardId, schedule, suspended, position }: WrittenCard) => ({
+    cardId,
+    schedule,
+    suspended,
+    position,
+  });
+
+  async function removeWord(noteId: number, after?: WrittenCard[]): Promise<boolean> {
+    const l = await lang();
+    if (after && (await changedSince(l, after))) return false;
+    const merged = (await repo.nativeMerged(l)).notes.get(noteId) ?? [];
+    await removeNativeWord(record, {
+      lang: l,
+      noteId,
+      merged,
+      ...(after ? { was: after.map(wasOf) } : {}),
+    });
     learner.changed();
+    return true;
+  }
+
+  /** The first card of each known word. */
+  async function knownFirstCards(): Promise<(number | null)[]> {
+    const l = await lang();
+    const [all, moved] = await Promise.all([repo.words(l), repo.nativeWordsNow(l)]);
+    return knownLemmaCards(all.filter((w) => !moved.has(w.key)));
+  }
+
+  async function saveKnown(
+    kept: Kept,
+    word: InspectorEntry | string,
+    opts?: AddOptions,
+  ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
+    const entry = typeof word === "string" ? await services.inspectWord(word) : word;
+    // Marked meanwhile. A second mark would lose the time of the first with its Undo.
+    if (typeof word === "string" && entry.anki.native && entry.anki.knownByYou) return {};
+    if (entry.anki.status === "unavailable") {
+      throw new Error(entry.anki.detail ?? "Anki is not reachable");
+    }
+    const isNative = await native();
+    // Anki is another app: what was asked of it is not asked again.
+    if (!isNative) kept.done();
+    const l = await lang();
+    // Native mode keeps the cards' state as it was, so Undo can put it back.
+    const before = isNative
+      ? await Promise.all(entry.anki.cardIds.map((id) => repo.nativeCard(l, id)))
+      : [];
+    const mergedCards = isNative ? (await repo.nativeMerged(l)).cards : null;
+    const last: typeof record = (e) => {
+      const saving = repo.append(e, kept.press);
+      kept.done();
+      return saving;
+    };
+    const { addedToDeck, addedNoteId } = await markKnown(
+      isNative,
+      anki,
+      last,
+      {
+        lang: l,
+        key: entry.key,
+        noteIds: entry.anki.noteIds,
+        cardIds: entry.anki.cardIds,
+        add: await addRequest(entry, opts),
+        schedules: new Map(
+          before.flatMap((v) => (v?.card.schedule ? [[v.card.id, v.card.schedule]] : [])),
+        ),
+      },
+      kept.press?.at,
+    );
+    learner.changed();
+    const cards = before.flatMap((v) =>
+      v
+        ? [
+            {
+              cardId: v.card.id,
+              schedule: v.card.schedule ?? null,
+              suspended: !!v.card.suspended,
+              ...mergedField(mergedCards?.get(v.card.id)),
+            },
+          ]
+        : [],
+    );
+    const undo: KnownUndo | undefined = !isNative
+      ? undefined
+      : addedNoteId !== undefined
+        ? { noteId: addedNoteId }
+        : cards.length
+          ? { cards }
+          : undefined;
+    if (!undo) return addedToDeck ? { addedToDeck } : {};
+    const after =
+      "noteId" in undo
+        ? await written(l, await cardsOfNote(l, undo.noteId), true)
+        : await written(l, entry.anki.cardIds);
+    return { ...(addedToDeck ? { addedToDeck } : {}), undo: { ...undo, after } };
   }
 
   const services: Pick<
@@ -614,7 +823,9 @@ export function createLiveWords(deps: LiveWordsDeps) {
     | "addToAnki"
     | "removeWord"
     | "learnNext"
+    | "undoLearnNext"
     | "markKnown"
+    | "keepKnown"
     | "undoKnown"
     | "resetWordState"
     | "relearnWord"
@@ -626,6 +837,8 @@ export function createLiveWords(deps: LiveWordsDeps) {
     | "nextReviews"
     | "activity"
     | "knownOverTime"
+    | "activityWeeks"
+    | "addedOverTime"
     | "suggestedWords"
     | "addSuggestedToAnki"
     | "dismissSuggestion"
@@ -749,12 +962,13 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     inspectWord,
 
-    async inspectForm(form: string, sentence?: string): Promise<InspectorEntry> {
+    async inspectForm(form, sentence, word): Promise<InspectorEntry> {
       const wanted = normalizeKey(form);
       let key = wanted;
+      const l = await lang();
+      let away = false;
       if (sentence) {
         try {
-          const l = await lang();
           const [analysis] = await (await deps.nlp()).analyzeText(l as NlpLang, [sentence]);
           const tok = analysis?.tokens.find((t) => t.is_word && normalizeKey(t.text) === wanted);
           if (tok) {
@@ -762,8 +976,15 @@ export function createLiveWords(deps: LiveWordsDeps) {
             key = tokenKey(tok, await learner.model(), split);
           }
         } catch {
-          // No language server: look the form itself up (the reader shows the same).
+          away = true;
         }
+      }
+      // No language server: the exercise says which word the form is of, else the dictionary on the
+      // device, unless the form is a word of the learner's own.
+      if (away && word) key = word;
+      else if ((away || !sentence) && !(await isOwn(l, wanted))) {
+        const base = await dictionary.baseHere(wanted, sentence);
+        if (base && (away || !(await serverThere(l as NlpLang, form)))) key = base;
       }
       const entry = await inspectWord(key);
       if (!sentence) return { ...entry, surface: form };
@@ -795,6 +1016,7 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const dict = await dictionary.dictionaryFor([...new Set(chosen.map((c) => c.t.lemma))]);
       const ankis = await liveAnkiBatch(infos);
       const spans = sentenceSpans(v.tokens);
+      const below = await deps.belowLevel?.();
       const rows = chosen.map((c, n) => {
         const key = c.key;
         const entry = describeWord(v, c.t, spans, {
@@ -812,8 +1034,10 @@ export function createLiveWords(deps: LiveWordsDeps) {
           glosses: entry.glosses,
           sentence: entry.sentence,
           sentenceHighlight: entry.sentenceHighlight,
+          ...particlePlace(v.tokens, c.tokenIndex, entry.sentenceHighlight),
           tokenIndex: entry.tokenIndex,
           source: c.source,
+          ...(below?.has(key) ? { belowLevel: true as const } : {}),
           entry,
         };
       });
@@ -931,68 +1155,80 @@ export function createLiveWords(deps: LiveWordsDeps) {
     addToAnki,
     removeWord,
 
-    async learnNext(entry: InspectorEntry): Promise<{ deck: string }> {
+    async learnNext(entry: InspectorEntry): Promise<{ deck: string; undo?: LearnUndo }> {
       const noteId = entry.anki.noteIds[0];
       if (noteId === undefined) {
         throw new Error(
           (await native()) ? "This word has no card yet" : "This word has no card in Anki",
         );
       }
-      await studyFirst(await native(), anki, record, {
-        lang: await lang(),
-        key: entry.key,
-        noteId,
-        cardIds: entry.anki.cardIds,
-      });
-      learner.changed();
-      return { deck: entry.anki.deck ?? "" };
-    },
-
-    async markKnown(
-      entry: InspectorEntry,
-      opts?: AddOptions,
-    ): Promise<{ addedToDeck?: string; undo?: KnownUndo }> {
-      if (entry.anki.status === "unavailable") {
-        throw new Error(entry.anki.detail ?? "Anki is not reachable");
-      }
       const isNative = await native();
       const l = await lang();
-      // Native mode keeps the cards' state as it was, so Undo can put it back.
-      const before = isNative
-        ? await Promise.all(entry.anki.cardIds.map((id) => repo.nativeCard(l, id)))
-        : [];
-      const { addedToDeck, addedNoteId } = await markKnown(isNative, anki, record, {
+      const { cardIds } = entry.anki;
+      const before = isNative ? await written(l, cardIds) : [];
+      await studyFirst(isNative, anki, record, {
         lang: l,
         key: entry.key,
-        noteIds: entry.anki.noteIds,
-        cardIds: entry.anki.cardIds,
-        add: await addRequest(entry, opts),
+        noteId,
+        cardIds,
       });
       learner.changed();
-      const cards = before.flatMap((v) =>
-        v
-          ? [
-              {
-                cardId: v.card.id,
-                schedule: v.card.schedule ?? null,
-                suspended: !!v.card.suspended,
-              },
-            ]
-          : [],
-      );
-      const undo: KnownUndo | undefined = !isNative
-        ? undefined
-        : addedNoteId !== undefined
-          ? { noteId: addedNoteId }
-          : cards.length
-            ? { cards }
-            : undefined;
-      return { ...(addedToDeck ? { addedToDeck } : {}), ...(undo ? { undo } : {}) };
+      const deck = entry.anki.deck ?? "";
+      if (!isNative) return { deck };
+      const cards = before.map(({ cardId, position, suspended }) => ({
+        cardId,
+        position,
+        suspended,
+      }));
+      return { deck, undo: { cards, after: await written(l, cardIds, true) } };
     },
 
-    async undoKnown(undo: KnownUndo): Promise<void> {
+    async undoLearnNext(undo: LearnUndo): Promise<boolean> {
       const l = await lang();
-      if ("noteId" in undo) await removeNativeWord(record, { lang: l, noteId: undo.noteId });
+      // By the cards alone: a text that was edited since does not keep them in front.
+      const after = undo.after.map((c) => ({
+        ...wasOf(c),
+        ...(c.again !== undefined ? { again: c.again } : {}),
+      }));
+      if (await changedSince(l, after)) return false;
+      await record({
+        type: "NativeCardsChanged",
+        lang: l,
+        // "undo" would take away an "I know it" that another device gave meanwhile.
+        reason: "first",
+        changes: undo.cards.map(({ cardId, position, suspended }) => {
+          const was = undo.after.find((c) => c.cardId === cardId);
+          return {
+            cardId,
+            position,
+            ...(suspended ? { suspended } : {}),
+            ...(was ? { was: wasOf(was) } : {}),
+          };
+        }),
+      });
+      learner.changed();
+      return true;
+    },
+
+    markKnown: (entry: InspectorEntry, opts?: AddOptions) => services.keepKnown!(entry, opts)(),
+
+    keepKnown: (word: InspectorEntry | string, opts?: AddOptions) =>
+      (deps.asked ?? keepsNothing).hold("known", opts ? [word, opts] : [word], (kept) =>
+        saveKnown(kept, word, opts),
+      ),
+
+    async undoKnown(undo: KnownUndo, opts?: { unlessChanged?: boolean }): Promise<boolean> {
+      const l = await lang();
+      const changed = !!undo.after && (await changedSince(l, undo.after));
+      if (opts?.unlessChanged && changed) return false;
+      // Pressed on a word card after a change on this device, it puts back everything.
+      const was = changed ? undefined : undo.after?.map(wasOf);
+      if ("noteId" in undo)
+        await removeNativeWord(record, {
+          lang: l,
+          noteId: undo.noteId,
+          ...(was ? { was } : {}),
+        });
       else
         await record({
           type: "NativeCardsChanged",
@@ -1002,9 +1238,12 @@ export function createLiveWords(deps: LiveWordsDeps) {
             cardId: c.cardId,
             schedule: c.schedule,
             suspended: c.suspended,
+            ...mergedField(c.merged),
+            ...(was ? { was: was.find((w) => w.cardId === c.cardId)! } : {}),
           })),
         });
       learner.changed();
+      return true;
     },
 
     async resetWordState(key: string): Promise<void> {
@@ -1015,16 +1254,19 @@ export function createLiveWords(deps: LiveWordsDeps) {
     async relearnWord(entry: InspectorEntry): Promise<void> {
       if (!(await native())) throw new Error("In Anki mode, change the card in Anki.");
       const l = await lang();
+      const merged = (await repo.nativeMerged(l)).cards;
       if (entry.anki.cardIds.length)
         await record({
           type: "NativeCardsChanged",
           lang: l,
           reason: "undo",
+          again: true,
           // null: the card is new again.
           changes: entry.anki.cardIds.map((cardId) => ({
             cardId,
             schedule: null,
             suspended: false,
+            ...mergedField(merged.get(cardId)),
           })),
         });
       await resetToAnkiState(record, l, entry.key);
@@ -1057,16 +1299,40 @@ export function createLiveWords(deps: LiveWordsDeps) {
 
     async words(opts = {}) {
       const l = await lang();
-      if (!opts.keys) return repo.words(l, opts);
+      // A merged word is one row, under the name that stayed.
+      const moved = await repo.nativeWordsNow(l);
+      if (!opts.keys) {
+        if (!moved.size) return repo.words(l, opts);
+        const { limit, offset = 0, ...q } = opts;
+        const all = (await repo.words(l, q)).filter((w) => !moved.has(w.key));
+        return all.slice(offset, limit === undefined ? undefined : offset + limit);
+      }
       // Read only these words, not the whole table (Words' level progress asked for ~5,000 starter
       // keys this way), then the same filters as `repo.words`.
       const { keys, limit, offset = 0, state, query } = opts;
       const prefix = query?.toLowerCase();
-      const found = await repo.wordsByKeys(l, keys);
-      if (opts.withMeanings) found.push(...(await repo.meaningWords(l, keys)));
-      const rows = found.filter(
-        (w) => (!state || w.state === state) && (!prefix || w.key.toLowerCase().startsWith(prefix)),
-      );
+      const wanted = new Set(keys);
+      /** The words that stayed, with the names that ask for them. */
+      const asked = new Map<string, Set<string>>();
+      for (const [from, to] of moved) {
+        const word = opts.withMeanings ? splitMeaningKey(from).lemma : from;
+        const name = wanted.has(from) ? from : word;
+        if (wanted.has(name) && name !== to) asked.set(to, (asked.get(to) ?? new Set()).add(name));
+      }
+      const read = moved.size ? [...new Set([...keys, ...asked.keys()])] : keys;
+      const found = await repo.wordsByKeys(l, read);
+      if (opts.withMeanings) {
+        const have = new Set(found.map((w) => w.key));
+        found.push(...(await repo.meaningWords(l, keys)).filter((w) => !have.has(w.key)));
+      }
+      const rows = found
+        .filter(
+          (w) =>
+            !moved.has(w.key) &&
+            (!state || w.state === state) &&
+            (!prefix || w.key.toLowerCase().startsWith(prefix)),
+        )
+        .map((w) => (asked.has(w.key) ? { ...w, asked: [...asked.get(w.key)!] } : w));
       return rows.slice(offset, limit === undefined ? undefined : offset + limit);
     },
 
@@ -1099,8 +1365,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
     },
 
     async knownOverTime(weeks = 12) {
-      const rows = await repo.words(await lang());
-      return knownByWeek(knownLemmaCards(rows), Date.now(), weeks);
+      return knownByWeek(await knownFirstCards(), Date.now(), weeks);
+    },
+
+    async activityWeeks(weeks = CHART_WEEKS) {
+      const now = Date.now();
+      const days = weeks * 7;
+      const entries = await repo.activity(activitySince(studyDayStart(now), days));
+      return weeksFromMonday(groupStudyDays(entries, now, days), now, weeks);
+    },
+
+    async addedOverTime(weeks = CHART_WEEKS) {
+      return addedAndKnown(await knownFirstCards(), Date.now(), weeks);
     },
 
     async suggestedWords() {
@@ -1114,13 +1390,18 @@ export function createLiveWords(deps: LiveWordsDeps) {
       const entry = suggestionEntry(await inspectWord(key), s);
       // The word and the dismissal in one write: a dismissal that fails to save leaves the
       // suggestion open, and adding it again would add a second note in native mode.
-      const events: AppEvent[] = [];
+      const dismissed: AppEvent = { type: "WordSuggestionDismissed", lang: l, key };
+      let written = false;
       const { noteId, deck } = await addWord(
         anki,
-        async (e) => void events.push(e),
+        async (e) => {
+          await repo.appendAll([e, dismissed]);
+          written = true;
+        },
         await addRequest(entry, opts),
       );
-      await repo.appendAll([...events, { type: "WordSuggestionDismissed", lang: l, key }]);
+      // The word was there already.
+      if (!written) await repo.append(dismissed);
       learner.changed();
       return { noteId, deck };
     },

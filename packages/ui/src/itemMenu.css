@@ -1,0 +1,64 @@
+/* The rows of a menu as a sheet (ItemMenu.tsx), and the bar of a selection. */
+.k-item-row {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 2px;
+  font-size: var(--fs-16);
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.k-item-list > * + * {
+  border-top: 1px solid var(--hairline);
+}
+.k-item-row svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.k-item-row[data-danger],
+.k-item-row[data-danger] svg {
+  color: var(--danger);
+}
+.k-item-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.k-item-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.k-item-list .k-menu-label {
+  padding-inline: 2px;
+}
+
+.k-selectbar {
+  position: sticky;
+  /* The page's scroller ends at the tabs already. */
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.k-selectbar-count {
+  font-size: var(--fs-15);
+}
+.k-selectbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}

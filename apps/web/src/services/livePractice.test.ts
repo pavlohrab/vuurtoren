@@ -2,18 +2,27 @@ import {
   type AnalyzedToken,
   DEFAULT_FSRS_PARAMS,
   nextStudyDayStart,
+  notBefore,
   practiceParamsKey,
   review,
   studyDayStart,
+  type Exercise,
   type WordState,
+  levelKnown,
+  rungCounts,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, contentHash, createRepository } from "@app/db";
-import type { PracticeData } from "@app/nlp-client";
+import { NlpError, type NlpClient, type PracticeData } from "@app/nlp-client";
 import { createNodeDriver } from "@app/db/node";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createLiveGrammar } from "./liveGrammar.js";
+import { chunkText } from "./liveTexts.js";
 import { createLiveServices } from "./live.js";
 import { KNOWN_KINDS, createLivePractice, locateWord } from "./livePractice.js";
 import { toEloAnswers } from "./lessonSignals.js";
+import { GRAMMAR_LEVELS } from "./grammarLevels.js";
+import type { RunOptimizer } from "../native/optimizer.js";
+import * as todayKit from "./todayTestKit.js";
 
 const WORDS: [string, string, string, WordState][] = [
   ["huis", "house", "het", "known"],
@@ -161,11 +170,7 @@ describe("live practice", () => {
         at,
         state: { key, skill: "gender" } as never,
       });
-    const sources = await services.lessonSources!(text.id);
-    expect(sources.page).toMatchObject({ textId: text.id, title: "De brug", keys: ["huis"] });
-    expect(sources.mistakes.sort()).toEqual(["fiets", "huis"]);
-    expect(sources.weak).toEqual({ topic: "de-het", misses: 2 });
-    expect((await services.lessonSources!(null)).page).toBeNull();
+    expect((await services.lessonSources!()).weak).toEqual({ topic: "de-het", misses: 2 });
   });
 
   it("gives a missed word a second go of another kind (algorithms.md 5.7.8)", async () => {
@@ -205,6 +210,23 @@ describe("live practice", () => {
     expect(be.paths.filter((p) => p === "/sentences")).toHaveLength(1);
   });
 
+  it("asks the server for sentences while the dictionary has not answered yet", async () => {
+    const be = backend();
+    const { services } = await setup();
+    const answer = be.fetchFn.getMockImplementation() as typeof fetch;
+    let askedByThen: string[] = [];
+    be.fetchFn.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
+      const answered = await answer(url, init);
+      if (String(url).endsWith("/gloss")) {
+        await new Promise((done) => setTimeout(done, 200));
+        askedByThen = [...be.paths];
+      }
+      return answered;
+    });
+    expect((await services.startPractice({ size: 20 })).length).toBeGreaterThan(3);
+    expect(askedByThen).toEqual(["/gloss", "/sentences"]);
+  });
+
   it("restricts to the chosen skills", async () => {
     backend();
     const { services } = await setup();
@@ -218,6 +240,28 @@ describe("live practice", () => {
     const { services } = await setup();
     const session = await services.startPractice({ size: 10 });
     expect(session.length).toBeGreaterThan(0);
+  });
+
+  it("does not count a sentence as shown when its answer could not be saved", async () => {
+    backend();
+    const { repo } = await setup();
+    const data = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => void data.set(key, value),
+      removeItem: (key: string) => void data.delete(key),
+    };
+    const services = createLiveServices(repo, { platform: { fetch, storage } });
+    const lesson = await services.startPractice({ size: 8, skills: ["recall"] });
+    const ex = lesson.find((x) => x.prompt.sentence)!;
+    const kept = () => JSON.stringify([...data].filter(([, v]) => v.includes(ex.prompt.sentence!)));
+    const before = kept();
+    vi.spyOn(repo, "append").mockRejectedValueOnce(new Error("disk full"));
+    const attempt = { exerciseId: ex.id, answer: ex.answer, hintsUsed: 0, ms: 1500 };
+    await expect(services.answerExercise(ex, attempt)).rejects.toThrow("disk full");
+    expect(kept()).toBe(before);
+    await services.answerExercise(ex, attempt);
+    expect(kept()).not.toBe(before);
   });
 
   it("schedules a pair with its skill's own parameters once the skill is tuned", async () => {
@@ -239,11 +283,153 @@ describe("live practice", () => {
       ms: 1500,
     });
     const at = right.next!.lastReview!;
-    expect(right.next).toEqual(review(undefined, first!.key, "gender", right.grade, at, tuned));
+    // The tuned schedule, and never before tomorrow (S3).
+    const own = review(undefined, first!.key, "gender", right.grade, at, tuned);
+    expect(right.next).toEqual(notBefore(own, nextStudyDayStart(at)));
     expect(right.next!.stability).not.toBeCloseTo(
       review(undefined, first!.key, "gender", right.grade, at).stability,
       3,
     );
+  });
+
+  it("reads the tuned values again after a read that failed at the start of the lesson", async () => {
+    backend();
+    const { repo, services } = await setup();
+    const tuned = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 9 : w));
+    const tune = (params: number[]) =>
+      repo.append({
+        type: "FsrsParamsSet",
+        lang: practiceParamsKey("nl", "gender"),
+        params,
+        reviews: 400,
+        historySize: 400,
+      });
+    await tune(tuned);
+    const read = vi.spyOn(repo, "fsrsParams").mockRejectedValue(new Error("busy"));
+    const lesson = await services.startPractice({ size: 5, skills: ["gender"] });
+    const answered = (ex: Exercise) =>
+      services.answerExercise(ex, {
+        exerciseId: ex.id,
+        answer: ex.answer,
+        hintsUsed: 0,
+        ms: 1500,
+      });
+    await expect(answered(lesson[0]!)).rejects.toThrow("busy");
+    read.mockRestore();
+    // The next answers have them, and keep them when a tuning ends during the lesson.
+    for (const ex of lesson.slice(0, 2)) {
+      const { next, grade } = await answered(ex);
+      const own = review(undefined, ex.key, "gender", grade, next!.lastReview!, tuned);
+      expect(next!.stability).toBe(own.stability);
+      await tune(DEFAULT_FSRS_PARAMS.map((w, i) => (i === 2 ? 5 : w)));
+    }
+  });
+
+  describe("tuning the skills by itself", () => {
+    const TUNED = DEFAULT_FSRS_PARAMS.map((w, i) => (i === 8 ? w + 0.5 : w));
+    /** 400 answers in one skill, so it is due, and an optimizer that waits for `finish`. */
+    async function withDueSkill() {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      onTestFinished(() => void vi.useRealTimers());
+      const { repo } = await setup();
+      const start = Date.now() - 200 * 86_400_000;
+      await repo.appendAll(
+        Array.from({ length: 400 }, (_, i): AppEvent => {
+          const [key, at] = [`w${i % 80}`, start + i * 86_400_000 * 0.4];
+          return {
+            type: "ExerciseAnswered",
+            lang: "nl",
+            key,
+            skill: "gender",
+            kind: "gender",
+            grade: "good",
+            correct: true,
+            ms: 1000,
+            at,
+            state: review(undefined, key, "gender", "good", at),
+          };
+        }),
+      );
+      let finish = () => {};
+      const optimizer = vi.fn(
+        () =>
+          new Promise<Awaited<ReturnType<RunOptimizer>>>((done) => {
+            finish = () =>
+              done({
+                params: TUNED,
+                reviews: 400,
+                logLoss: 0.3,
+                rmse: 0.05,
+                previousLogLoss: 0.4,
+                previousRmse: 0.05,
+                improved: true,
+              });
+          }),
+      );
+      const before = new Map((await repo.practiceItems("nl")).map((i) => [i.key, i]));
+      const log = vi.spyOn(repo, "practiceLog");
+      const practice = createLivePractice({
+        repo,
+        lang: async () => "nl",
+        model: async () => repo.learnerModel("nl"),
+        dictionary: async (lemmas) =>
+          Object.fromEntries(
+            lemmas.map((w) => [w, [{ pos: "noun", glosses: [w], article: "de" }]]),
+          ),
+        composeGlosses: (info) => ({ glosses: info?.gloss ? [info.gloss] : [], article: "de" }),
+        data: {
+          forms: async () => ({}),
+          sentences: async () => ({}),
+          similar: async () => ({}),
+          degraded: () => false,
+        } as unknown as PracticeData,
+        optimizer,
+      });
+      /** Reads of the whole answer log. */
+      const reads = () => log.mock.calls.filter(([, n]) => n !== 1).length;
+      /** Answers right; true when the word is scheduled with the tuned parameters. */
+      const tunedFor = async (ex: Exercise) => {
+        const attempt = { exerciseId: ex.id, answer: ex.answer, hintsUsed: 0, ms: 1500 };
+        const { next, grade } = await practice.answerExercise(ex, attempt);
+        const was = before.get(ex.key);
+        const by = (params?: readonly number[]) =>
+          review(was, ex.key, "gender", grade, next!.lastReview!, params).stability;
+        expect(by(TUNED)).not.toBeCloseTo(by(), 1);
+        expect([by(TUNED), by()]).toContain(next!.stability);
+        return next!.stability === by(TUNED);
+      };
+      return { practice, optimizer, reads, tunedFor, finish: () => finish() };
+    }
+
+    it("waits 20 s after the start, however often the overview is read", async () => {
+      const t = await withDueSkill();
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(t.reads()).toBe(0);
+      await vi.advanceTimersByTimeAsync(200);
+      await vi.waitFor(() => expect(t.optimizer).toHaveBeenCalledTimes(1));
+      await t.practice.practiceOverview();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(t.reads()).toBe(1);
+    });
+
+    it("starts when a lesson opens, and that lesson keeps the values it began with", async () => {
+      const t = await withDueSkill();
+      await t.practice.practiceOverview();
+      const lesson = await t.practice.startPractice({ size: 5, skills: ["gender"] });
+      expect(lesson.length).toBeGreaterThan(1);
+      await vi.waitFor(() => expect(t.optimizer).toHaveBeenCalledTimes(1));
+      expect(await t.tunedFor(lesson[0]!)).toBe(false);
+      t.finish();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(t.optimizer).toHaveBeenCalledTimes(1);
+      expect(await t.tunedFor(lesson[1]!)).toBe(false);
+      const next = await t.practice.startPractice({ size: 5, skills: ["gender"] });
+      const other = next.find((e) => e.key !== lesson[0]!.key && e.key !== lesson[1]!.key)!;
+      expect(await t.tunedFor(other)).toBe(true);
+    });
   });
 
   it("is empty when no word is being learned or known", async () => {
@@ -492,11 +678,8 @@ describe("live practice: a tapped word comes back on its schedule", () => {
       const services = createLiveServices(repo);
       const o = await services.practiceOverview();
       expect(o.due).toBe(2);
-      // New words, the text lesson and the mistakes are as before.
+      // New words are as before.
       expect(o.newAvailable).toBe(2);
-      const sources = await services.lessonSources!("t1");
-      expect(sources.page?.keys).toEqual(["kat"]);
-      expect(sources.mistakes).toEqual([]);
       expect(lessonKeys(await services.startPractice({ dueOnly: true }))).toEqual(["fiets", "kat"]);
       // The session with fewer skills takes it too.
       const one = await services.startPractice({ dueOnly: true, skills: ["recognition"] });
@@ -515,7 +698,7 @@ describe("live practice: a tapped word comes back on its schedule", () => {
       expect(o.due).toBe(0);
       expect(o.tomorrow).toBe(1);
       expect(await services.startPractice({ dueOnly: true })).toEqual([]);
-      expect((await services.lessonSources!("t1")).tomorrow).toEqual(["kat"]);
+      expect((await services.lessonSources!()).tomorrow).toEqual(["kat"]);
     } finally {
       clock.mockRestore();
     }
@@ -668,7 +851,7 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
         ],
         words: [],
       }),
-      evidence: () => ({ exercise }),
+      evidence: () => ({ exercise, introduce: exercise, correct: exercise }),
     });
     const exs = await practice.startTopicPractice({
       detects: ["inversion"],
@@ -709,14 +892,37 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     ]);
   });
 
+  it("a topic answer that was misheard counts once in the score, as right", async () => {
+    const { repo, practice, ex, exercise } = await topicSetup();
+    expect((await practice.answerExercise(ex, attempt("fout"))).correct).toBe(false);
+    const fixed = await practice.answerExercise(ex, { ...attempt(ex.answer), saidRight: true });
+    expect(fixed.correct).toBe(true);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toMatchObject({
+      answers: 1,
+      right: 1,
+    });
+    expect(exercise).not.toHaveBeenCalled();
+  });
+
+  it("a second go of a topic that was misheard still counts for no score", async () => {
+    const { repo, practice, ex } = await topicSetup();
+    const again = { ...ex, id: `${ex.id}-again`, repeat: true as const };
+    await practice.answerExercise(again, attempt("fout"));
+    await practice.answerExercise(again, { ...attempt(ex.answer), saidRight: true });
+    expect((await repo.practiceAnswers("nl")).map((a) => [a.result, a.topic])).toEqual([
+      [1, undefined],
+    ]);
+    expect((await repo.topicScores("nl", Date.now()))["inversion"]).toBeUndefined();
+  });
+
   it("a topic miss is not in the mistakes pile", async () => {
     const { practice, ex } = await topicSetup();
     const wrong = ex.pieces!.slice().reverse().join(" ");
     expect((await practice.answerExercise(ex, attempt(wrong))).correct).toBe(false);
-    expect((await practice.lessonSources(null)).mistakes).toEqual([]);
+    expect((await practice.lessonSources()).weak).toBeNull();
   });
 
-  it("a missed topic exercise does not come back as a lesson word", async () => {
+  it("a missed topic exercise comes back in its topic, never as a lesson word", async () => {
     const { practice, ex } = await topicSetup();
     const lesson = await practice.startPractice({ size: 20 });
     expect(lesson.some((e) => e.key === "fiets")).toBe(true);
@@ -728,8 +934,20 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     delete plain.fromTopic;
     expect(await practice.comeBack(plain)).not.toBeNull();
     expect(await practice.anotherExample(plain)).not.toBeNull();
-    expect(await practice.comeBack(shown)).toBeNull();
+    const back = (await practice.comeBack(shown))!;
+    expect(back).toMatchObject({ topic: "inversion", fromTopic: true, repeat: true });
+    expect(back.id.endsWith("-again")).toBe(true);
     expect(await practice.anotherExample(shown)).toBeNull();
+    // After the app starts again the session is not known any more: the same sentence.
+    const later = await topicSetup();
+    const other = { ...later.ex, topic: "negation" };
+    expect(await later.practice.comeBack(other)).toMatchObject({ answer: other.answer });
+    // A word of a lesson that is not known any more: the same exercise too.
+    expect(await later.practice.comeBack(plain)).toMatchObject({
+      key: plain.key,
+      id: `${plain.id}-again`,
+      repeat: true,
+    });
   });
 
   it("a word answered only in a topic session keeps your own reading sentence first", async () => {
@@ -1213,3 +1431,529 @@ function tokenize(text: string): AnalyzedToken[] {
   }
   return out;
 }
+
+describe("topic sentences (400 a topic, none twice within 60 days)", () => {
+  const DAY = 86_400_000;
+  const NOW = Date.UTC(2026, 11, 22, 12);
+  const READY_KEY = "vuurtoren.topicReady";
+  const USED_KEY = "vuurtoren.topicUsed";
+
+  function memory(seed: Record<string, string> = {}) {
+    const m = new Map(Object.entries(seed));
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  }
+
+  const topicAnswersAt = (topic: string, n: number, at: number): AppEvent[] =>
+    Array.from({ length: n }, (_, i) => ({
+      type: "ExerciseAnswered",
+      lang: "nl",
+      key: `k${i}`,
+      skill: "recognition",
+      kind: "scramble",
+      grade: "good",
+      correct: true,
+      ms: 1000,
+      at: at + i,
+      topic,
+      fromTopic: true,
+    })) as AppEvent[];
+
+  /** A sentence of its own for every `i`, short enough for a scramble. */
+  const line = (topic: string, i: number) => `Wij zien ${topic} nummer ${i} niet.`;
+
+  async function practiceSetup(
+    o: {
+      libraryHits?: Record<string, number>;
+      serverExamples?: Record<string, number>;
+      storage?: Record<string, string> | ReturnType<typeof memory>;
+      events?: AppEvent[];
+    } = {},
+  ) {
+    const repo = await createRepository(await createNodeDriver(":memory:"));
+    repoToClose = repo;
+    for (const [topic, n] of Object.entries(o.libraryHits ?? {})) {
+      const lines = Array.from({ length: n }, (_, i) => line(`tekst${topic}`, i));
+      const content = lines.join(" ");
+      const textId = `t-${topic}`;
+      await repo.append({
+        type: "TextImported",
+        textId,
+        title: textId,
+        lang: "nl",
+        source: { kind: "paste" },
+        content,
+      });
+      await repo.append({
+        type: "TextAnalyzed",
+        textId,
+        contentHash: contentHash(content),
+        tokens: tokenize(content),
+      });
+      await repo.saveTextGrammar({
+        textId,
+        contentHash: contentHash(content),
+        version: 2,
+        hits: lines.map((l, i) => {
+          const start = content.indexOf(l);
+          return { topic, tokens: [i * 6], sent: i, start, end: start + l.length, note: "" };
+        }),
+      });
+    }
+    // Together: one by one each answer counts its topic and its day again.
+    await repo.appendAll(o.events ?? []);
+    const server = { examples: o.serverExamples ?? {}, down: false, asked: 0 };
+    const client = {
+      url: "http://nlp",
+      grammarExamples: async (topic: string, limit: number) => {
+        server.asked++;
+        if (server.down) throw new NlpError("unreachable", null);
+        return Array.from({ length: Math.min(limit, server.examples[topic] ?? 0) }, (_, i) => ({
+          text: line(topic, i),
+          translation: `no ${i}`,
+          marks: [[0, 3]] as [number, number][],
+          note: "",
+          source: "tatoeba" as const,
+        }));
+      },
+      grammar: async () => {
+        throw new Error("no grammar requests here");
+      },
+    } as unknown as NlpClient;
+    const storage =
+      o.storage && "getItem" in o.storage
+        ? (o.storage as ReturnType<typeof memory>)
+        : memory(o.storage as Record<string, string> | undefined);
+    const clock = { now: NOW };
+    const grammar = createLiveGrammar({
+      repo,
+      nlp: async () => client,
+      view: async () => null,
+      model: async () => new Map(),
+      chunkText,
+      translate: async () => new Map(),
+    });
+    const practice = createLivePractice({
+      repo,
+      storage,
+      now: () => clock.now,
+      lang: async () => "nl",
+      model: async () => new Map(),
+      dictionary: async () => ({}),
+      composeGlosses: () => ({ glosses: [], article: undefined }),
+      data: { forms: async () => ({}) } as unknown as PracticeData,
+      topicMaterial: grammar.topicMaterial,
+    });
+    return { repo, practice, storage, server, clock };
+  }
+
+  const topicOpts = (topicId: string, size = 8) => ({
+    detects: [topicId],
+    kinds: ["scramble" as const],
+    topicId,
+    size,
+  });
+  const sentencesOf = (xs: { answer: string }[]) => xs.map((x) => x.answer);
+  const stored = (storage: ReturnType<typeof memory>, key: string) =>
+    JSON.parse(storage.getItem(key)!) as Record<string, Record<string, number>>;
+
+  it("fresh is what is there minus 60 days of answers", async () => {
+    const { practice, server } = await practiceSetup({
+      libraryHits: { negation: 3 },
+      storage: { [READY_KEY]: JSON.stringify({ negation: { examples: 30, at: NOW } }) },
+      events: [
+        ...topicAnswersAt("negation", 8, NOW - 5 * DAY),
+        ...topicAnswersAt("negation", 8, NOW - 70 * DAY),
+      ],
+    });
+    expect(await practice.freshCount("negation")).toBe(25);
+    expect(server.asked).toBe(0);
+  });
+
+  it("fresh is never under 0, and a topic nothing is known about has 0", async () => {
+    const { practice } = await practiceSetup({
+      events: topicAnswersAt("negation", 8, NOW - DAY),
+    });
+    expect(await practice.freshCount("negation")).toBe(0);
+    expect(await practice.freshCount("modal-verbs")).toBe(0);
+    expect(await practice.freshCount("no-such-topic")).toBe(0);
+  });
+
+  it("many topics at once read the answers once", async () => {
+    const { repo, practice } = await practiceSetup({
+      libraryHits: { negation: 3 },
+      events: topicAnswersAt("negation", 1, NOW - DAY),
+    });
+    const answers = vi.spyOn(repo, "topicAnswers");
+    const counts = await Promise.all(
+      ["negation", "modal-verbs", "negation"].map((t) => practice.freshCount(t)),
+    );
+    expect(counts).toEqual([2, 0, 2]);
+    expect(answers).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts 54 topics over a log of 20,000 answers with one read", async () => {
+    const topics = Object.keys(GRAMMAR_LEVELS).slice(0, 54);
+    const { repo, practice } = await practiceSetup({
+      libraryHits: Object.fromEntries(topics.map((t) => [t, 100])),
+      events: Array.from({ length: 20_000 }, (_, i) =>
+        topicAnswersAt(topics[i % 54]!, 1, NOW - (i % 120) * DAY - i),
+      ).flat(),
+    });
+    const answers = vi.spyOn(repo, "topicAnswers");
+    const counts = await Promise.all(topics.map((t) => practice.freshCount(t)));
+    expect(counts).toHaveLength(54);
+    expect(answers).toHaveBeenCalledTimes(1);
+  }, 120_000);
+
+  it("two lessons on one topic share no sentence", async () => {
+    const { practice } = await practiceSetup({ serverExamples: { negation: 40 } });
+    const a = sentencesOf(await practice.startTopicPractice(topicOpts("negation")));
+    const b = sentencesOf(await practice.startTopicPractice(topicOpts("negation")));
+    expect([a.length, b.length]).toEqual([8, 8]);
+    expect(a.filter((x) => b.includes(x))).toEqual([]);
+  });
+
+  it("uses old sentences again when fewer than 5 unused are left", async () => {
+    const { practice } = await practiceSetup({ serverExamples: { negation: 12 } });
+    await practice.startTopicPractice(topicOpts("negation"));
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+  });
+
+  it("a sentence is free again after 60 days, and older days are dropped", async () => {
+    const { practice, storage, clock } = await practiceSetup({
+      serverExamples: { negation: 8, "modal-verbs": 8 },
+    });
+    await practice.startTopicPractice(topicOpts("negation"));
+    clock.now = NOW + 61 * DAY;
+    await practice.startTopicPractice(topicOpts("modal-verbs"));
+    expect(Object.keys(stored(storage, USED_KEY))).toEqual(["modal-verbs"]);
+  });
+
+  it("the ready check records no sentence as used", async () => {
+    const { practice, storage } = await practiceSetup({ serverExamples: { negation: 6 } });
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(storage.getItem(USED_KEY)).toBeNull();
+  });
+
+  it("a topic with word exercises only counts no server examples: it cannot use them", async () => {
+    const { practice, storage } = await practiceSetup({
+      libraryHits: { "perfect-tense": 2 },
+      serverExamples: { "perfect-tense": 40 },
+    });
+    const opts = { ...topicOpts("perfect-tense"), kinds: ["perfect" as const] };
+    expect(await practice.topicPracticeReady(opts)).toBe(false);
+    expect(await practice.startTopicPractice(opts)).toEqual([]);
+    expect(stored(storage, READY_KEY)["perfect-tense"]).toEqual({ examples: 0, at: NOW });
+    expect(await practice.freshCount("perfect-tense")).toBe(2);
+  });
+
+  it("about half of a lesson comes from the learner's own texts, also beside 400 server examples", async () => {
+    const { practice } = await practiceSetup({
+      libraryHits: { negation: 40 },
+      serverExamples: { negation: 400 },
+    });
+    for (let i = 0; i < 3; i++) {
+      const had = sentencesOf(await practice.startTopicPractice(topicOpts("negation", 10)));
+      expect(had).toHaveLength(10);
+      expect(had.filter((x) => x.includes("tekst"))).toHaveLength(5);
+    }
+  });
+
+  it("a readiness check stores its server examples for the topic", async () => {
+    const { practice, storage } = await practiceSetup({ serverExamples: { negation: 6 } });
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]).toEqual({ examples: 6, at: NOW });
+  });
+
+  it("a lesson stores all the server has, and a later check of 10 does not lower it", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      serverExamples: { negation: 120 },
+    });
+    await practice.startTopicPractice(topicOpts("negation"));
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(120);
+    // A server with fewer than asked for says how many it has.
+    server.examples = { negation: 7 };
+    await practice.topicPracticeReady(topicOpts("negation"));
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(7);
+  });
+
+  it("an offline check keeps the stored count", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      storage: { [READY_KEY]: JSON.stringify({ negation: { examples: 30, at: NOW } }) },
+    });
+    server.down = true;
+    await expect(practice.topicPracticeReady(topicOpts("negation"))).rejects.toMatchObject({
+      unreachable: true,
+    });
+    expect(stored(storage, READY_KEY)["negation"]!["examples"]).toBe(30);
+  });
+
+  it("starts the lesson with broken storage", async () => {
+    const { practice } = await practiceSetup({
+      serverExamples: { negation: 8 },
+      storage: { [READY_KEY]: "{nope", [USED_KEY]: JSON.stringify({ negation: 5 }) },
+    });
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+    expect(await practice.freshCount("negation")).toBe(8);
+  });
+
+  it("starts the lesson with blocked or full storage", async () => {
+    const refuse = () => {
+      throw new Error("blocked");
+    };
+    const { practice } = await practiceSetup({
+      serverExamples: { negation: 8 },
+      storage: { getItem: refuse, setItem: refuse, removeItem: refuse },
+    });
+    expect(await practice.startTopicPractice(topicOpts("negation"))).toHaveLength(8);
+    expect(await practice.freshCount("negation")).toBe(0);
+  });
+
+  it("counts the first 4 topics without a lately stored count, past the ones that cannot use them", async () => {
+    const { practice, storage, server } = await practiceSetup({
+      serverExamples: { negation: 12, "modal-verbs": 9 },
+      storage: {
+        [READY_KEY]: JSON.stringify({
+          questions: { examples: 0, at: NOW - 5 * DAY },
+          negation: { examples: 1, at: NOW - 31 * DAY },
+        }),
+      },
+    });
+    const order = ["de-het", "questions", "negation", "modal-verbs", "numbers", "imperative"];
+    expect(await practice.countTopics([...order, "present-tense"])).toBe(true);
+    const counts = stored(storage, READY_KEY);
+    expect(counts["negation"]).toEqual({ examples: 10, at: NOW });
+    expect(counts["modal-verbs"]).toEqual({ examples: 9, at: NOW });
+    expect(Object.keys(counts).sort()).toEqual(
+      ["imperative", "modal-verbs", "negation", "numbers", "questions"].sort(),
+    );
+    // The next day only the one that is left is asked.
+    server.asked = 0;
+    await practice.countTopics([...order, "present-tense"]);
+    expect(server.asked).toBe(1);
+  });
+
+  it("stops counting at the first topic without an answer", async () => {
+    const { practice, storage, server } = await practiceSetup();
+    server.down = true;
+    const count = practice.countTopics(["negation", "modal-verbs", "questions"]);
+    expect(await count.catch(() => false)).toBe(false);
+    expect(server.asked).toBe(1);
+    expect(storage.getItem(READY_KEY)).toBeNull();
+  });
+});
+
+describe("one credit rung for every word count", () => {
+  afterEach(todayKit.closeAll);
+
+  const { DAY0, DAY, MIN } = todayKit;
+  /** A learner who started today, with "huis" and "brug" among the starter words. */
+  const started: AppEvent = { type: "SettingChanged", key: "start:nl", value: DAY0 };
+  const starter = todayKit.starterList(1, 20, { 3: "huis", 4: "brug" });
+  const setup = (events: AppEvent[]) =>
+    todayKit.todaySetup({
+      events: [started, ...events],
+      starter,
+      practice: { starter: { words: async () => starter, stop: async () => "A1" } },
+    });
+  const mark = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "known",
+  });
+  /** A card that Anki-like review holds as known, as one moved in from a deck does. */
+  const knownCard = (key: string, id: number) =>
+    todayKit.cards([{ key, id, due: DAY0 + 40 * DAY, lastReview: DAY0 - DAY, stability: 60 }]);
+  const right = (key: string, at: number, kind = "meaning-choice") =>
+    todayKit.answered(key, at, { kind });
+  const rowOf = async (kit: todayKit.TodayKit, key: string) =>
+    (await kit.services.wordRungs()).find((r) => r.key === key);
+
+  it("counts a word taught here after 2 days right at Understand", async () => {
+    const kit = await setup([]);
+    await kit.repo.append(right("huis", kit.clock.now()));
+    expect(levelKnown(await kit.services.wordRungs(), "A1")).toBe(0);
+    kit.clock.set(kit.clock.now() + DAY);
+    await kit.repo.append(right("huis", kit.clock.now()));
+    expect(levelKnown(await kit.services.wordRungs(), "A1")).toBe(1);
+  });
+
+  it("counts a word whose card is known for Understand, and not for Build", async () => {
+    const kit = await setup([knownCard("huis", 7000)]);
+    const { pKnown } = (await kit.repo.word("nl", "huis"))!;
+    expect(pKnown).toBeGreaterThan(0.5);
+    expect(await rowOf(kit, "huis")).toEqual({
+      key: "huis",
+      rank: 3,
+      credit: 1,
+      use: false,
+      pKnown,
+    });
+    expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
+  });
+
+  it("gives the word card what Progress counts", async () => {
+    const kit = await setup([
+      // Reached before the start day.
+      right("w1", DAY0 - DAY, "cloze-typed"),
+      mark("w2"),
+      knownCard("brug", 7000),
+      right("huis", DAY0 + MIN),
+      right("huis", DAY0 + DAY + MIN),
+      right("w5", DAY0 + MIN, "use"),
+      right("w6", DAY0 + MIN),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    const rows = await kit.services.wordRungs();
+    expect(Object.fromEntries(rows.map((r) => [r.key, [r.credit, r.use]]))).toEqual({
+      w1: [3, false],
+      w2: [1, false],
+      brug: [1, false],
+      huis: [1, false],
+      w5: [0, true],
+      w6: [0, false],
+    });
+    for (const r of rows) expect(await kit.services.creditRung(r.key)).toBe(r.credit);
+    expect(await kit.services.creditRung("w9")).toBe(0);
+  });
+
+  it("gives a word the best credit of its meanings", async () => {
+    const kit = await setup([
+      todayKit.cards([{ key: "bank", id: 7000 }]),
+      knownCard("bank~bench", 7001),
+    ]);
+    expect(await kit.services.creditRung("bank")).toBe(1);
+    expect(await kit.services.creditRung("bank~bench")).toBe(1);
+    expect(rungCounts(await kit.services.wordRungs())).toEqual([1, 0, 0, 0]);
+  });
+
+  it("counts an answer to a word that was merged away for the word that stayed", async () => {
+    const kit = await setup([
+      todayKit.cards([
+        { key: "fiets", id: 7000 },
+        { key: "fietsen", id: 7001 },
+      ]),
+      right("fietsen", DAY0 + MIN),
+      right("fietsen", DAY0 + DAY + MIN),
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    const [stayed, went] = (await kit.repo.nativeWordsNow("nl")).has("fietsen")
+      ? ["fiets", "fietsen"]
+      : ["fietsen", "fiets"];
+    expect((await kit.services.wordRungs()).map((r) => r.key)).not.toContain(went);
+    expect(await rowOf(kit, stayed)).toMatchObject({ credit: 1 });
+    expect(await kit.services.creditRung(went)).toBe(1);
+  });
+
+  it("counts a merged word once, also when its note answers to both names", async () => {
+    const kit = await setup([
+      todayKit.cards([
+        { key: "fiets", id: 7000, due: DAY0 + 40 * DAY, lastReview: DAY0 - DAY, stability: 60 },
+        { key: "fietsen", id: 7001 },
+      ]),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.credit])).toEqual([["fiets", 1]]);
+  });
+
+  it("leaves an ignored word out of every count", async () => {
+    const kit = await setup([
+      right("huis", DAY0 + MIN),
+      right("huis", DAY0 + DAY + MIN),
+      knownCard("brug", 7000),
+      { type: "WordStateSet", lang: "nl", key: "huis", state: "ignored" },
+      { type: "WordStateSet", lang: "nl", key: "brug", state: "ignored" },
+    ]);
+    kit.clock.set(DAY0 + 2 * DAY);
+    expect(await kit.services.wordRungs()).toEqual([]);
+    expect(await kit.services.creditRung("huis")).toBe(0);
+  });
+
+  const ignore = (key: string): AppEvent => ({
+    type: "WordStateSet",
+    lang: "nl",
+    key,
+    state: "ignored",
+  });
+
+  it("leaves out the known meanings of an ignored word", async () => {
+    const kit = await setup([knownCard("huis~home", 7000), ignore("huis")]);
+    const rows = await kit.services.wordRungs();
+    expect(levelKnown(rows, "A1")).toBe(0);
+    expect(rows).toEqual([]);
+    expect(await kit.services.creditRung("huis")).toBe(0);
+    expect(await kit.services.creditRung("huis~home")).toBe(0);
+  });
+
+  it("counts a word that was ignored and taken back at the rung it had", async () => {
+    const kit = await setup([
+      right("w1", DAY0 - DAY, "cloze-typed"),
+      knownCard("brug", 7000),
+      ignore("w1"),
+      ignore("brug"),
+    ]);
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["w1", "brug"])
+      await kit.repo.append({ type: "WordStateCleared", lang: "nl", key });
+    expect(await rowOf(kit, "w1")).toMatchObject({ credit: 3 });
+    expect(await rowOf(kit, "brug")).toMatchObject({ credit: 1 });
+    expect(await kit.services.creditRung("w1")).toBe(3);
+  });
+
+  /** "fiets" and "fietsen" with a known meaning each, made one word: "fietsen" goes. */
+  async function joined() {
+    const kit = await setup([
+      knownCard("fiets", 7000),
+      todayKit.cards([{ key: "fietsen", id: 7001 }]),
+      knownCard("fiets~bike", 7002),
+      knownCard("fietsen~cycle", 7003),
+    ]);
+    await todayKit.joinWords(kit.repo, "fiets", "fietsen");
+    expect((await kit.repo.nativeWordsNow("nl")).get("fietsen")).toBe("fiets");
+    return kit;
+  }
+
+  it("leaves out a merged word that is ignored, under all its names", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fiets"));
+    expect(await kit.services.wordRungs()).toEqual([]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(0);
+  });
+
+  it("counts a merged word whose other name was ignored", async () => {
+    const kit = await joined();
+    await kit.repo.append(ignore("fietsen"));
+    expect((await kit.services.wordRungs()).map((r) => r.key).sort()).toEqual([
+      "fiets",
+      "fietsen~cycle",
+      "fiets~bike",
+    ]);
+    for (const key of ["fiets", "fietsen", "fiets~bike", "fietsen~cycle"])
+      expect(await kit.services.creditRung(key)).toBe(1);
+  });
+
+  it("gives a merged word the best rank of its names, and so each of its meanings", async () => {
+    const card = (key: string, id: number) => knownCard(key, id);
+    const kit = await setup([
+      card("zijn huis", 7000),
+      card("huis", 7001),
+      card("zijn huis~x", 7002),
+    ]);
+    await todayKit.joinWords(kit.repo, "zijn huis", "huis");
+    const rows = await kit.services.wordRungs();
+    expect(rows.map((r) => [r.key, r.rank])).toEqual([
+      ["zijn huis", 3],
+      ["zijn huis~x", 3],
+    ]);
+    expect(levelKnown(rows, "A1")).toBe(1);
+  });
+});

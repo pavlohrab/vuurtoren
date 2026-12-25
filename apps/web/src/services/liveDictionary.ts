@@ -7,21 +7,32 @@
  * translation of its sentence. Order: derivation ("from woord + -loos"), a confident alignment
  * ("in this sentence"), compound, then a less confident alignment.
  */
-import { unlessStopped } from "./timeLimit.js";
 import {
   formOfTarget,
   meaningSenses,
   PARTICLE_GLOSSES,
   shortGloss,
+  senseInSentence,
   usualMeaning,
   withoutArticle,
 } from "@app/core";
 import type { VuurtorenRepository, WordInfo } from "@app/db";
 import type { EntryResult, NlpClient } from "@app/nlp-client";
 import { DEGRADED_MESSAGES, clearDegraded, reportDegraded } from "./degraded.js";
+import { formBase } from "./formBase.js";
 import { nlpOutage } from "./liveSettings.js";
 
 export type Dictionary = Awaited<ReturnType<NlpClient["gloss"]>>;
+
+/** What was found without the server, because the question to it failed. */
+const serverFailed = new WeakSet<object>();
+/** Whether the server answered, if it was asked. Its failure gives a dictionary too. */
+export const serverAnswered = (got: object | null): boolean =>
+  got !== null && !serverFailed.has(got);
+function withoutServer<T extends object>(found: T): T {
+  serverFailed.add(found);
+  return found;
+}
 
 // spaCy universal POS -> Wiktionary (kaikki) part of speech, to pick the sense that fits.
 const KAIKKI_POS: Record<string, string[]> = {
@@ -159,6 +170,17 @@ export function composeGlosses(
   };
 }
 
+/**
+ * The senses a word's own card is for: every one that a part of `glosses` (the card's English, the
+ * starter word's) says, by the same match the reader uses, else the first.
+ */
+export function mainSenses(senses: readonly string[], glosses: readonly string[]): string[] {
+  const own = senses.filter((s) =>
+    glosses.some((g) => g.split(/[,;]/).some((part) => senseInSentence(part, [s]) !== null)),
+  );
+  return own.length ? own : senses.slice(0, 1);
+}
+
 /** Same meaning, ignoring case and punctuation ("Wordless." = "wordless"). */
 export function sameMeaning(a: string, b: string): boolean {
   const norm = (s: string) =>
@@ -247,15 +269,15 @@ export function createLiveDictionary({
    * Dictionary entries: from the pack on the device when it is there (words it does not know,
    * such as compounds, from the server when it can be reached), else from the server.
    */
-  async function gloss(words: string[], stop?: AbortSignal): Promise<Dictionary> {
+  async function gloss(words: string[]): Promise<Dictionary> {
     const local = localGloss ? await localGloss(words).catch(() => null) : null;
     if (!local) {
       try {
-        return await unlessStopped(stop, async () => (await nlp()).gloss("nl", words), {});
+        return await (await nlp()).gloss("nl", words);
       } catch (e) {
         // No server: a text's bundle may still have brought the meanings built from parts.
         const seeded = fromSeeded(words);
-        if (Object.keys(seeded).length) return seeded;
+        if (Object.keys(seeded).length) return withoutServer(seeded);
         throw e;
       }
     }
@@ -264,10 +286,10 @@ export function createLiveDictionary({
     const unknown = words.filter((w) => !local[w]?.length);
     if (unknown.length) {
       try {
-        const more = async () => (await nlp()).gloss("nl", unknown);
-        Object.assign(local, await unlessStopped(stop, more, {}));
+        Object.assign(local, await (await nlp()).gloss("nl", unknown));
       } catch {
         // The pack answered; the server would only have added the words it does not know.
+        withoutServer(local);
       }
     }
     return local;
@@ -491,44 +513,84 @@ export function createLiveDictionary({
     return out;
   }
 
-  /**
-   * Dictionary entries for lemmas in one request; empty when the dictionary is unavailable. After
-   * `stop` only what the device knows.
-   */
-  async function dictionaryFor(lemmas: string[], stop?: AbortSignal): Promise<Dictionary> {
+  /** Dictionary entries for lemmas in one request; empty when the dictionary is unavailable. */
+  async function dictionaryFor(lemmas: string[]): Promise<Dictionary> {
     if (lemmas.length === 0) return {};
     try {
-      const dict = await gloss(lemmas, stop);
-      if (!stop?.aborted) clearDegraded("translate");
+      const dict = await gloss(lemmas);
+      clearDegraded("translate");
       return dict;
     } catch (e) {
       // The dictionary is optional (503 when not built): words show without meanings.
       await translationFailed(e);
-      return {};
+      return withoutServer({});
     }
   }
 
   /**
-   * Entries for the Words lists: once per lemma for the session, from the pack on the device only
-   * (a word it lacks, a compound, is never sent to the server). With no pack, the
-   * server answers once per lemma, and a failure is not kept.
+   * Entries for the Words lists and the search for wrong choices: once per lemma for the session,
+   * from the pack on the device only (a word it lacks, a compound, is never sent to the server).
+   * With no pack, the server answers once per lemma, and a failure is not kept. A device that can
+   * hold a pack and has none yet asks the server only with `orServer`; what the server said is then
+   * there for the Words lists too, for those words only.
    */
   const listed = new Map<string, Dictionary[string]>();
-  async function dictionaryOnDevice(lemmas: string[]): Promise<Dictionary> {
+  /** The words in `listed` that the pack answered for. */
+  const fromPack = new Set<string>();
+  async function dictionaryOnDevice(
+    lemmas: string[],
+    { orServer = false } = {},
+  ): Promise<Dictionary> {
     const todo = [...new Set(lemmas)].filter((w) => !listed.has(w));
-    if (todo.length) {
-      const got = localGloss
-        ? await localGloss(todo).catch(() => null)
-        : await dictionaryFor(todo).then((d) => (Object.keys(d).length ? d : null));
-      if (got) for (const w of todo) listed.set(w, got[w] ?? []);
-    }
     const out: Dictionary = {};
+    if (todo.length) {
+      const got = localGloss ? await localGloss(todo).catch(() => null) : null;
+      if (!got && (!localGloss || orServer)) {
+        const d = await dictionaryFor(todo);
+        if (!serverAnswered(d)) withoutServer(out);
+        // Only the words it names (a server names all): when the server is away, the meanings a
+        // text brought still answer for a few, and the rest must stay open for a later pack.
+        for (const w of todo) if (Object.hasOwn(d, w)) listed.set(w, d[w]!);
+      }
+      if (got)
+        for (const w of todo) {
+          listed.set(w, got[w] ?? []);
+          fromPack.add(w);
+        }
+    }
     for (const w of lemmas) {
       const e = listed.get(w);
       if (e?.length) out[w] = e;
     }
     return out;
   }
+
+  /**
+   * The entries that are on the device: the pack's, those a text brought, and what the server said
+   * before for the search. The server is never asked. `pack` is false without one: then the words
+   * that are not here may still have an entry.
+   */
+  async function dictionaryHere(lemmas: string[]): Promise<{ found: Dictionary; pack: boolean }> {
+    const got = localGloss && lemmas.length ? await localGloss(lemmas).catch(() => null) : null;
+    const found: Dictionary = {};
+    for (const w of lemmas) {
+      const entries = [got?.[w], listed.get(w), seededGlosses.get(w)].find((e) => e?.length);
+      if (entries) found[w] = entries;
+    }
+    return { found, pack: got !== null };
+  }
+
+  /**
+   * The word that a form belongs to, from the pack on the device (formBase.ts). Null without a
+   * pack: with no dictionary "grachten" may be a word of its own.
+   */
+  const baseHere = (form: string, sentence?: string): Promise<string | null> =>
+    formBase(
+      form,
+      sentence,
+      async (words) => (await localGloss?.(words)) ?? {},
+      async (word) => (await localEntry?.(word))?.word ?? null,
+    ).catch(() => null);
 
   /**
    * Sentence translations and in-context meanings already known (a text's stored extras): the
@@ -580,10 +642,17 @@ export function createLiveDictionary({
     alignKey,
     dictionaryFor,
     dictionaryOnDevice,
-    /** Card glosses changed (Anki sync, another device): look them up again. */
+    dictionaryHere,
+    baseHere,
+    /**
+     * Card glosses changed (Anki sync, another device): look them up again. The server's English for a
+     * word stays, one entry a word: the numbers of Today count on it, and no card changes it.
+     */
     clearGlosses: () => {
       glossCache.clear();
-      listed.clear();
+      for (const [w, entries] of listed)
+        if (fromPack.has(w) || entries.length === 0) listed.delete(w);
+      fromPack.clear();
     },
   };
 }

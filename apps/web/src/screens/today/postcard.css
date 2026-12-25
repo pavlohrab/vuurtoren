@@ -1,0 +1,184 @@
+/* The postcard about last week (Postcard.tsx). Sizes and times are the mock's (.pc, motion R15). */
+.pc {
+  position: relative;
+  max-width: 704px;
+  margin: 0 0 20px;
+  perspective: 1000px;
+}
+/* Both sides share one place, so the card is as high as the higher of them. */
+.pc-card {
+  display: grid;
+  transform: rotate(-1deg);
+  transform-style: preserve-3d;
+}
+.pc-face {
+  position: relative;
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 226px;
+  padding: 18px 20px 12px;
+  background: var(--sheet);
+  border: 2px solid var(--tower);
+  box-shadow: var(--chart-rule);
+  backface-visibility: hidden;
+}
+.pc-face:only-child {
+  min-height: 0;
+  padding-bottom: 18px;
+}
+.pc[data-motion="on"] .pc-card {
+  transition: transform 600ms var(--ease-in-out);
+}
+.pc[data-motion="on"] :is(.pc-back, .pc-card[data-turned]) {
+  transform: rotateY(180deg);
+}
+.pc[data-motion="on"] .pc-card[data-turned] {
+  transform: rotate(-1deg) rotateY(180deg);
+}
+/* With less motion one side fades into the other. */
+.pc[data-motion="off"] .pc-face {
+  transition: opacity var(--dur) var(--ease-out) !important;
+}
+.pc[data-motion="off"] :is(.pc-card:not([data-turned]) .pc-back, [data-turned] .pc-front) {
+  opacity: 0;
+}
+
+:root .td-page .pc-title {
+  margin: 0;
+  padding-right: 40px;
+  font: 800 24px/1.05 var(--font-title);
+  letter-spacing: -0.02em;
+}
+.pc-meta {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pc-back > .pc-meta:first-of-type {
+  padding-right: 40px;
+}
+.pc-from {
+  font-family: var(--font-reading);
+  font-style: italic;
+}
+:root .td-page[data-look="0.5"] .k-btn.k-btn--icon.k-btn--ghost.pc-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+}
+.pc-week {
+  max-width: 100%;
+  margin: 8px 0 2px;
+  overflow: visible;
+}
+.pc-ground {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.pc-sun {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  fill: var(--accent);
+}
+.pc-sun[data-mark="free"] {
+  fill: var(--tower);
+}
+.pc-sun[data-mark="missed"] {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.pc-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 4px 0 2px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pc-numbers b {
+  display: block;
+  color: var(--ink);
+  font: 800 22px/1.1 var(--font-title);
+}
+.pc-sentence {
+  max-width: 26ch;
+  margin: 6px 0 2px;
+  font: italic 400 19px/1.4 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.pc-face > .k-link {
+  justify-self: start;
+  align-self: end;
+}
+.pc-stamp {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  transform: rotate(6deg);
+}
+.pc-stamp small {
+  font: 600 12px/1 var(--font-ui);
+  letter-spacing: 0.03em;
+}
+.pc-stamp .td-lh {
+  position: static;
+  width: 16px;
+  height: 28.8px;
+}
+.pc-stamp :is(.td-lh-body, .td-lh-rock) {
+  fill: none;
+  stroke: var(--accent);
+}
+
+/* It comes in once, and its suns rise in a wave. */
+.pc[data-enters][data-motion="on"] {
+  animation: pc-in var(--dur) var(--ease-out) backwards;
+}
+.pc[data-enters][data-motion="on"] .pc-sun {
+  animation: pc-rise var(--dur-reward) var(--ease-fill) backwards;
+}
+.pc[data-enters][data-motion="off"] {
+  animation: pc-fade var(--dur) var(--ease-out) backwards !important;
+}
+@keyframes pc-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes pc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pc-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (forced-colors: active) {
+  .pc-sun {
+    fill: CanvasText;
+  }
+  .pc-sun[data-mark="missed"] {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+}

@@ -1,6 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  Link,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { ToastProvider } from "@app/ui";
+import { RowLink, Slip, ToastProvider } from "@app/ui";
 import { Elements } from "./Elements.js";
 import { elementsEnabled } from "./elementsEnabled.js";
 
@@ -11,7 +18,7 @@ const HEADINGS = [
   "Menu sheet",
   "Drag sheet",
   "Menu",
-  "Switch and Checkbox",
+  "Switch, Checkbox and Radio",
   "Page head",
   "Count",
   "Buttons",
@@ -25,6 +32,8 @@ const HEADINGS = [
   "Slider",
   "Dialog",
   "Notices",
+  "Word card footer",
+  "Word card",
 ];
 const draw = () =>
   render(
@@ -114,4 +123,26 @@ it.each([
   send("pointerMove", dx / 3, dy / 3);
   expect(edge()).toBe("var(--tower)");
   expect(card.style.border).toContain("var(--edge)");
+});
+
+it("a slip and a row take the router's own Link: a click goes there, a click for a new tab does not", async () => {
+  const history = createMemoryHistory({ initialEntries: ["/start"] });
+  const routeTree = createRootRoute({
+    notFoundComponent: () => (
+      <>
+        <Slip title="More new words" link={<Link to="/practice" search={{ start: "1" }} />} />
+        <RowLink label="Exam" link={<Link to="/exam" />} />
+      </>
+    ),
+  });
+  render(<RouterProvider router={createRouter({ routeTree, history }) as never} />);
+  const slip = await screen.findByRole("link", { name: "More new words" });
+  expect(slip).toHaveAttribute("href", expect.stringMatching(/^\/practice\?start=/));
+  fireEvent.click(slip, { ctrlKey: true });
+  fireEvent.click(slip, { button: 1 });
+  expect(history.location.pathname).toBe("/start");
+  fireEvent.click(slip);
+  await waitFor(() => expect(history.location.pathname).toBe("/practice"));
+  fireEvent.click(screen.getByRole("link", { name: "Exam" }));
+  await waitFor(() => expect(history.location.pathname).toBe("/exam"));
 });

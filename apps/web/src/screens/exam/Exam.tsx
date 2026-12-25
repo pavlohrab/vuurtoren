@@ -1,26 +1,33 @@
 /**
- * /exam: the A2 inburgeringsexamen at a glance (parts, formats, durations, pass rules, with the
- * date the facts were checked and links to the official site), and your progress per part.
+ * /exam: the five parts of the A2 inburgeringsexamen with your best mock exam of each. The
+ * official facts, the date they were checked and the links are folded under "About the exam".
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ChevronRight, ExternalLink } from "lucide-react";
 import { A2_EXAM, type ExamPart } from "@app/content";
-import { Chip, Skeleton } from "@app/ui";
+import { NoticeLine, PageHead, RowLink, Skeleton } from "@app/ui";
+import { useEffect } from "react";
 import { currentDevice } from "../../platform/index.js";
-import { useDutchVoice } from "../../practice/speech.js";
+import { NO_VOICE_BROWSER, useDutchVoice } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
+import { rememberPart } from "../../services/todayFacts.js";
 import type { ExamAttemptRecord } from "../../services/examTypes.js";
-import { PageHeader } from "../../shell/PageHeader.js";
+import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { pct, plural } from "../../format.js";
+import { recordKept } from "../../exam/openExam.js";
 import "./exam.css";
 
 export function useExamAttempts() {
   const services = useServices();
   return useQuery({
     queryKey: ["exam", "attempts"],
-    queryFn: () => services.examAttempts(),
+    queryFn: async () => {
+      // One handed in as the app closed counts too. If it can't be saved now, it waits.
+      await recordKept(services).catch(() => undefined);
+      return services.examAttempts();
+    },
     staleTime: 30_000,
   });
 }
@@ -60,89 +67,89 @@ export function NoDutchVoice() {
   );
 }
 
+/** The results could not be read: said once, with a way to try again. */
+export function ResultsError({ attempts }: { attempts: ReturnType<typeof useExamAttempts> }) {
+  if (!attempts.isError) return null;
+  return (
+    <NoticeLine
+      tone="problem"
+      action={{ label: "Try again", onAct: () => void attempts.refetch() }}
+    >
+      {errorText(attempts.error)}
+    </NoticeLine>
+  );
+}
+
+/** How a part went: the best mock exam, else how often it was practiced. */
+function partState({ bestExam, attempts }: PartProgress): string {
+  if (bestExam !== null) return `Best mock ${pct(bestExam)}`;
+  return attempts ? `Practiced ${plural(attempts, "time")}` : "Not started";
+}
+
 export function Exam() {
   usePageHeader("Exam");
+  useEffect(() => rememberPart({ kind: "exam", part: null }), []);
   const attempts = useExamAttempts();
   const noVoice = useDutchVoice() === false;
   const inBrowser = currentDevice().kind === "browser";
   return (
-    <div className="page page--narrow exam">
-      <PageHeader
+    <div className="page page--list exam" data-look="0.5">
+      <PageHead
         title="Exam"
-        lede="Practice each part of the A2 civic integration exam (inburgeringsexamen), then take a timed mock exam."
-        actions={
-          <a
-            href={A2_EXAM.practiceUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="k-btn k-btn--secondary"
-          >
-            Official practice exams <ExternalLink size={14} aria-hidden />
-          </a>
-        }
+        line="Practice for the A2 civic integration exam (inburgeringsexamen) with questions like the official ones."
       />
+      <ResultsError attempts={attempts} />
 
-      <section aria-labelledby="exam-parts-h">
-        {/* The parts speak for themselves; the Listening card says if it needs a voice. */}
-        <h2 id="exam-parts-h" className="k-sr">
-          The five parts
-        </h2>
-        <ul className="exam-parts">
-          {A2_EXAM.parts.map((p) => {
-            const prog = attempts.data ? partProgress(attempts.data, p.part) : null;
-            return (
-              <li key={p.part}>
-                <Link to="/exam/$part" params={{ part: p.part }} className="exam-part">
-                  <span className="exam-part-name">
-                    <span lang="nl">{p.nl}</span>
-                    <span className="exam-muted"> · {p.en}</span>
-                  </span>
-                  <span className="exam-part-format">{p.format}</span>
-                  <span className="exam-part-meta">
-                    <Chip>{p.minutes} min</Chip>
-                    <Chip>{p.items}</Chip>
-                    <span className="exam-muted">Pass: {p.passRule}</span>
-                  </span>
+      <ul className="k-list exam-parts">
+        {A2_EXAM.parts.map((p) => (
+          <li key={p.part}>
+            <RowLink
+              link={<Link to="/exam/$part" params={{ part: p.part }} />}
+              label={
+                <span lang="nl">
+                  {p.part === "knm" ? "Kennis van de Nederlandse Maatschappij" : p.nl}
+                </span>
+              }
+              line={
+                <>
+                  {p.minutes} minutes, {p.items}
                   {noVoice && p.part === "luisteren" ? (
-                    <span className="k-hint exam-part-voice">
-                      {inBrowser
-                        ? "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app."
-                        : "Needs a Dutch voice"}
+                    <span className="exam-voice">
+                      {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
                     </span>
                   ) : null}
-                  <span className="exam-part-progress">
-                    {attempts.isPending ? (
-                      <Skeleton style={{ height: 16, width: 120 }} />
-                    ) : prog && prog.attempts > 0 ? (
-                      <>
-                        {prog.bestExam !== null ? (
-                          <Chip tone={prog.bestExam >= p.passEstimate ? "success" : "neutral"}>
-                            Best mock {pct(prog.bestExam)}
-                          </Chip>
-                        ) : null}
-                        <span className="exam-muted">{plural(prog.attempts, "session")}</span>
-                      </>
-                    ) : (
-                      <span className="exam-muted">Not started</span>
-                    )}
-                  </span>
-                  <ArrowRight size={16} className="exam-part-go" aria-hidden />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                </>
+              }
+              end={
+                <span className="exam-state">
+                  {attempts.isPending ? (
+                    <Skeleton style={{ height: 14, width: 72 }} />
+                  ) : attempts.data ? (
+                    partState(partProgress(attempts.data, p.part))
+                  ) : null}
+                  <ArrowRight size={16} className="k-row-go" aria-hidden />
+                </span>
+              }
+            />
+          </li>
+        ))}
+      </ul>
 
-      <section aria-labelledby="exam-about-h" className="exam-about">
-        <h2 id="exam-about-h" className="exam-h2">
+      <details className="k-disclosure exam-about">
+        <summary>
+          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
           About the exam
-        </h2>
+        </summary>
         <ul className="exam-facts">
           {A2_EXAM.facts.map((f) => (
             <li key={f}>{f}</li>
           ))}
         </ul>
+        <p>
+          <a className="k-press" href={A2_EXAM.practiceUrl} target="_blank" rel="noreferrer">
+            Official practice exams <ExternalLink size={12} aria-hidden />
+          </a>
+        </p>
         <p className="exam-muted">
           Vuurtoren's practice items are original, written in the official formats; they are not
           official exam items. Pass marks are estimates. Always check{" "}
@@ -161,7 +168,7 @@ export function Exam() {
             </li>
           ))}
         </ul>
-      </section>
+      </details>
     </div>
   );
 }

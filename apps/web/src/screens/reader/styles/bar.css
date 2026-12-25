@@ -1,0 +1,326 @@
+/* Reader toolbar chips, grammar marks popover, focus picker, "Aa" settings and focus mode
+   (docs/dev/design-system.md, Reader annotations). */
+
+/* A reading theme paints the whole reading surface (its tokens are inline on .reader-page). */
+.reader-page[data-reading-theme] {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.reader-plain {
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+.reader-plain-content {
+  margin-block-start: var(--s-5);
+  font-family: var(--font-reading);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.aa-opt[data-font="literata"] {
+  font-family: "Literata Variable", Georgia, serif;
+}
+.aa-opt[data-font="inter"] {
+  font-family: var(--font-ui);
+}
+.aa-opt[data-font="atkinson"] {
+  font-family: "Atkinson Hyperlegible Next Variable", var(--font-ui);
+}
+
+/* ---------- The reader's bar (ReaderBar.tsx) ---------- */
+/* It stands over the reader's page and is not in it, so it keeps the app's theme. Its own width
+   decides what it holds, because Contents and the word card take room from it. On a computer it has
+   a row of 52 px, on a phone it lies over the page (phoneBars.css). */
+.rbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  container: rbar / inline-size;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 4px 16px 4px 8px;
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--hairline);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.content:has(> .reader-page[data-book]) {
+  display: flex;
+  flex-direction: column;
+}
+.content > .reader-page[data-book] {
+  min-height: 0;
+}
+/* On a computer the page goes on under the bar's row, so its paper is there when the bar is not.
+   The text starts under the row either way, also in focus mode, which has its two buttons in it. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .rbar--text + .reader-page[data-book] {
+    margin-top: -52px;
+    padding-top: calc(52px + 14px);
+  }
+  :root[data-reading-focus] .rbar--text + .reader-page[data-book] {
+    margin-top: 0;
+  }
+}
+/* The bar's button folds the sidebar, so the sidebar's own steps back. Under 1200 px the sidebar
+   is always icons. */
+.shell:has(.rbar) .side-collapse {
+  display: none;
+}
+@media (max-width: 1199px), (max-height: 559px) {
+  .rbar .rbar-sidebar {
+    display: none;
+  }
+}
+.rbar-head {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+}
+.rbar-back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rbar-chevron {
+  display: none;
+  flex: none;
+}
+@media (hover: hover) {
+  .rbar-back:hover {
+    color: var(--accent);
+  }
+}
+/* Inside, as on a phone the bar stands at the top edge of the screen. */
+.rbar :is(.rbar-back, .rbar-btn, .rbar-mode, .ribbon, .k-btn):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* One line of 44 px: the share known wraps out of it when it does not fit beside the whole title,
+   and only then the title is cut. */
+.rbar-names {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 12px;
+  height: 44px;
+  overflow: hidden;
+}
+.rbar-title {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font: 600 13px/44px var(--font-ui);
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rbar-known {
+  font-size: 13px;
+  line-height: 44px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: default;
+}
+.rbar-modes {
+  flex: none;
+  margin-inline: 8px;
+}
+:root .rbar .k-tabs-list {
+  flex-wrap: nowrap;
+}
+:root .rbar .k-tabs-trigger {
+  white-space: nowrap;
+}
+.rbar-tools {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.rbar-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+/* Each target has its own 44 px, also with a mouse, where look050.css draws an icon button
+   smaller and with an edge. */
+:root .rbar[data-look] .k-btn.k-btn--icon.k-btn--ghost {
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+}
+@media (hover: hover) {
+  .rbar :is(.rbar-btn, .rbar-mode):hover {
+    color: var(--ink);
+  }
+}
+/* What is open: Contents, the modes, Aa or the menu. */
+:root .rbar :is(.rbar-btn, .rbar-mode, .rbar-contents)[aria-expanded="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--ink);
+}
+/* The mode as one button (ModeMenu.tsx), where the four do not fit. */
+.rbar-mode {
+  display: none;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rbar-mode-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rbar-mode-short {
+  display: none;
+}
+.rbar-mode svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+@container rbar (max-width: 899px) {
+  :root .rbar .k-tabs-trigger {
+    padding: 0 8px;
+  }
+  .rbar-modes {
+    margin-inline: 4px;
+  }
+}
+/* Contents and the word card both open at 1200 and at 1024 px: the title keeps its first words, so
+   the way back is its sign and the modes stand closer. */
+@container rbar (min-width: 600px) and (max-width: 659px) {
+  .rbar-library {
+    display: none;
+  }
+  .rbar-chevron {
+    display: block;
+  }
+  .rbar-modes {
+    margin-inline: 0;
+  }
+  :root .rbar .k-tabs-trigger {
+    padding: 0 5px;
+  }
+}
+@container rbar (max-width: 599px) {
+  .rbar-modes {
+    display: none;
+  }
+  .rbar-mode {
+    display: inline-flex;
+  }
+}
+/* The word card drawn wide on a small computer leaves the bar a phone's width. F and the menu
+   still have focus mode. */
+@container rbar (max-width: 419px) {
+  .rbar-library,
+  .rbar .rbar-focus {
+    display: none;
+  }
+  .rbar-chevron {
+    display: block;
+  }
+}
+@container rbar (max-width: 359px) {
+  /* Room for a few letters of the title in large text. In em, so at the usual text size it is
+     less than the title has anyway. */
+  .rbar-head {
+    min-width: calc(24px + 2.3em);
+    font-size: 13px;
+  }
+  .rbar-mode-long {
+    display: none;
+  }
+  .rbar-mode-short {
+    display: inline;
+  }
+}
+.mode-pop {
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--s-2);
+}
+.mode-list {
+  display: grid;
+  gap: var(--s-1);
+}
+.mode-opt {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--s-2) 40px var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mode-opt[aria-checked="true"] {
+  background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .mode-opt:hover {
+    background: var(--accent-soft);
+  }
+}
+.mode-opt-title {
+  font-weight: 600;
+}
+.mode-opt-sub {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.mode-opt-check {
+  position: absolute;
+  right: var(--s-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+}

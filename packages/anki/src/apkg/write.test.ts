@@ -11,9 +11,11 @@ import {
   type NativeNote,
   answerCard,
 } from "@app/core";
-import { VUURTOREN_NOTETYPE } from "../native.js";
+import { convertWordNote } from "../convert.js";
+import { VUURTOREN_NOTETYPE, VUURTOREN_NOTETYPE_ANKI_ID } from "../native.js";
+import { buildNativeImport } from "./convert.js";
 import { type OpenSqlite, readAnkiPackage } from "./read.js";
-import { type CreateSqlite, VUURTOREN_NOTETYPE_ANKI_ID, writeAnkiPackage } from "./write.js";
+import { type CreateSqlite, writeAnkiPackage } from "./write.js";
 
 const create: CreateSqlite = async () => {
   const db = new DatabaseSync(":memory:");
@@ -134,6 +136,140 @@ describe("writeAnkiPackage", () => {
     ]);
     expect(await col.media[0]!.bytes()).toEqual(new Uint8Array([1, 2, 3]));
   });
+
+  it("takes along the pictures and sounds a note keeps from merged words", async () => {
+    const inp = input();
+    inp.notes[1]!.more = {
+      pictures: ['<img src="unused.png">'],
+      audio: ["[sound:huis.mp3]", "word-huis"],
+    };
+    inp.media.push({ name: "huis.mp3", bytes: async () => new Uint8Array([7]) });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const media = JSON.parse(new TextDecoder().decode(unzipSync(bytes)["media"]));
+    expect(Object.values(media).sort()).toEqual(["fiets.png", "huis.mp3", "unused.png"]);
+  });
+
+  it("gives back the sentences, meanings, notes, pictures and sounds a note keeps beside ours", async () => {
+    const inp = input();
+    Object.assign(inp.notes[1]!, {
+      fields: ["het huis", "house", "Het <b>huis</b> is groot.", "The house is big.", "", ""],
+      sentence: "Het huis is groot.",
+      sentenceTranslation: "The house is big.",
+      sentenceAudio: "sentence-huis",
+      more: {
+        glosses: ["home"],
+        sentences: [{ text: "Oma's huis < 3 & klein.", translation: "Gran's house." }],
+        pictures: ['<img src="huis.png">'],
+        audio: ["[sound:huis.mp3]", "word-huis"],
+        fields: ["van oma"],
+      },
+    });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const note = (await readAnkiPackage(bytes, open)).notes.find((n) => n.id === 102)!;
+    expect(note.fields).toEqual([
+      "het huis",
+      "house",
+      "Oma's huis &lt; 3 &amp; klein.<br>Het <b>huis</b> is groot.",
+      "Gran's house.<br>The house is big.",
+      "home<br>van oma",
+      '<img src="huis.png"> [sound:huis.mp3]',
+    ]);
+  });
+
+  it("further sentences come back as sentences, each with its own English, and texts as texts", async () => {
+    const starter = { rank: 100, word: "huis", pos: "noun", article: "het", gloss: "house" };
+    const more = {
+      sentences: [
+        { text: "Mijn huis." },
+        { text: "Ons huis. Het is oud.", translation: "Our house. It is old." },
+        { text: "Een ander huis.", translation: "Another house." },
+      ],
+      fields: ["home", "van oma", "kapot"],
+    };
+    let kept: NativeNote = {
+      ...input().notes[1]!,
+      fields: ["het huis", "house", "Het huis is groot.", "The house is big.", "", ""],
+      sentence: "Het huis is groot.",
+      sentenceTranslation: "The house is big.",
+      sentenceAudio: "sentence-huis",
+      more,
+    };
+    for (let round = 0; round < 4; round++) {
+      const inp = input();
+      inp.notes[1] = kept;
+      const { bytes } = await writeAnkiPackage(inp, create);
+      const col = await readAnkiPackage(bytes, open);
+      const { events } = await buildNativeImport(
+        col,
+        col.decks.map((d) => d.name),
+        { lang: "nl", origin: "apkg" },
+      );
+      const back = events.flatMap((e) => e.notes).find((n) => n.id === 102)!;
+      const { note } = (await convertWordNote(back, starter, undefined))!;
+      expect(note.more).toEqual({
+        ...more,
+        sentences: [
+          ...more.sentences,
+          { text: "Het huis is groot.", translation: "The house is big." },
+        ],
+      });
+      // The starter's own sentence is ours again.
+      kept = { ...kept, more: { ...note.more!, sentences: note.more!.sentences!.slice(0, 3) } };
+    }
+  });
+
+  it("puts the learner's own sentence of a card first, also when ours is the further one", async () => {
+    const inp = input();
+    Object.assign(inp.notes[1]!, {
+      fields: ["huis", "house", "Mijn huis.", "", "", ""],
+      sentence: "Mijn huis.",
+      more: { sentences: [{ text: "Het huis is groot." }] },
+    });
+    const { bytes } = await writeAnkiPackage(inp, create);
+    const note = (await readAnkiPackage(bytes, open)).notes.find((n) => n.id === 102)!;
+    expect(note.fields[2]).toBe("Mijn huis.<br>Het huis is groot.");
+  });
+
+  it.each([
+    [
+      ["Betekenis", "Woord"],
+      ["my shed", "schuurtje"],
+    ],
+    [
+      ["Zin", "Betekenis", "Woord"],
+      ["Mijn schuurtje.", "my shed", "schuurtje"],
+    ],
+    [["Woord"], ["schuurtje"]],
+  ])(
+    "a word has the same key after its file comes in elsewhere, fields %j",
+    async (names, fields) => {
+      const inp = input();
+      const type = {
+        ...VUURTOREN_NOTETYPE,
+        id: "anki:77",
+        name: "Mine",
+        fields: names,
+        vocab: { word: "Woord", ...(names.length > 1 ? { gloss: "Betekenis" } : {}) },
+      };
+      inp.notetypes.push(type);
+      Object.assign(inp.notes[1]!, {
+        notetypeId: type.id,
+        fields,
+        key: "schuurtje",
+        more: { glosses: ["small shed"], sentences: [{ text: "Ons schuurtje." }], fields: ["oma"] },
+      });
+      const { bytes } = await writeAnkiPackage(inp, create);
+      const col = await readAnkiPackage(bytes, open);
+      const { events } = await buildNativeImport(
+        col,
+        col.decks.map((d) => d.name),
+        { lang: "nl", origin: "apkg" },
+      );
+      const note = events.flatMap((e) => e.notes).find((n) => n.id === 102)!;
+      expect(note.key).toBe("schuurtje");
+      expect(note.fields[names.indexOf("Woord")]).toBe("schuurtje");
+    },
+  );
 
   it("keeps the FSRS memory in the card's data and the parameters in the deck preset", async () => {
     const inp = input();

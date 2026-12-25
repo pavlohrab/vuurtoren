@@ -8,6 +8,7 @@ import {
   requestAnkiPermission,
   type AnkiConnectionState,
 } from "@app/anki";
+import { LESSON_SIZE, MINUTES_DEFAULT } from "@app/core";
 import type { VuurtorenRepository } from "@app/db";
 import { NlpClient, NlpError } from "@app/nlp-client";
 import { DEMO_SITE } from "../platform/demoSite.js";
@@ -25,6 +26,7 @@ import {
   SCAN_WORDS_NO_SCANS_COMPUTER,
 } from "./errors.js";
 import type { Platform } from "./platform.js";
+import { minutesOf } from "./todayInput.js";
 import type {
   AnkiStatus,
   AppServices,
@@ -38,6 +40,14 @@ import type {
 import { COMPUTER_CHECK_SECS, IMPORT_TIMEOUT_SECS, type ComputerLink } from "./liveSync.js";
 
 const ANKI_KEY_STORAGE = "vuurtoren.ankiKey";
+
+/**
+ * The settings 0.5.0 added have a key each, outside the `settings` object: 0.4.x writes that
+ * object whole from the copy it holds, which would take them away. In one object of their own, a
+ * change of one setting on a device would remove the others.
+ */
+const KEYS_050 = ["lessonSize", "minutesPerDay", "daysInARow", "minutesNotice"] as const;
+const key050 = (name: string) => `settings050.${name}`;
 
 /**
  * The Photo tab's note for a server (or the paired computer, `computer`) whose `/health` says it
@@ -57,6 +67,13 @@ export function scanNoteFor(
 
 export const DEFAULT_NLP_URL = (import.meta.env["VITE_NLP_URL"] as string | undefined) ?? "/nlp";
 
+/**
+ * The browser app with no usable address of a server. A cleared field, or an address without http,
+ * is a part of the app's own site to a browser, and no word goes there.
+ */
+export const standsAloneAt = (url: string): boolean =>
+  DEMO_SITE && (url === DEFAULT_NLP_URL || !/^https?:\/\//i.test(url));
+
 export const DEFAULT_SETTINGS: Settings = {
   // Dev server proxies /anki and /nlp (vite.config.ts); nginx proxies /nlp in production.
   ankiUrl: import.meta.env.DEV ? "/anki" : "http://127.0.0.1:8765",
@@ -70,7 +87,9 @@ export const DEFAULT_SETTINGS: Settings = {
   grammarMarks: true,
   reviewWeek: [1, 1, 1, 1, 1, 1, 1],
   newWordsPerDay: 10,
-  reviewsPerDay: 200,
+  minutesPerDay: MINUTES_DEFAULT,
+  lessonSize: LESSON_SIZE,
+  daysInARow: true,
   voice: "female",
   autoplayWord: true,
   autoplaySentence: true,
@@ -184,13 +203,15 @@ export interface LiveSettingsDeps {
   computerLanguageServer?: () => Promise<ComputerLink | null>;
   /** A recorded clip kept on this device (a phone's recordings pack), else null. */
   localClip?: ((voice: string, id: string) => Promise<Blob | null>) | undefined;
+  /** Whether that pack is on the phone. */
+  clipsInstalled?: (() => Promise<boolean>) | undefined;
 }
 
 /** The top bar on a phone whose computer or server isn't reachable (reading still works). */
 const PHONE_AWAY = "Your phone needs a computer or a server to read new texts.";
 
-/** What a phone's language-server calls fail with before it is connected to a server. */
-const NO_LANGUAGE_SERVER = "no language server on this phone";
+/** What language-server calls fail with where there is none: a phone or a browser on its own. */
+const NO_LANGUAGE_SERVER = "no language server on this device";
 
 /**
  * `fetch` that sends `token` as a bearer token to `base` and its paths only (the sync token
@@ -233,6 +254,9 @@ function withFallback(
   }) as typeof globalThis.fetch;
 }
 
+/** How long an export waits for one recording. */
+const EXPORT_CLIP_MS = 10_000;
+
 export function createLiveSettings({
   repo,
   platform,
@@ -242,21 +266,35 @@ export function createLiveSettings({
   computerLanguageServer,
   noOwnLanguageServer = false,
   localClip,
+  clipsInstalled,
 }: LiveSettingsDeps) {
   let cache: Settings | null = null;
+  /** The `settings` object as `cache` was read from it, without defaults. */
+  let saved: Partial<Settings> | undefined;
+  /** Counts what makes a copy that is being read an old one. */
+  let version = 0;
+
+  type Lay = <T extends Partial<Settings>>(over: T) => T;
+  /** The changes of the saves that are under way, oldest first. */
+  const underWay: Lay[] = [];
+  const withUnderWay: Lay = (over) => underWay.reduce((all, lay) => lay(all), over);
 
   async function settings(): Promise<Settings> {
-    if (!cache) {
-      const saved = await repo.setting<Partial<Settings>>("settings");
+    while (!cache) {
+      const reading = version;
+      const read = await repo.setting<Partial<Settings>>("settings");
       // Older versions stored the key in the event log; ignore it there.
-      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...saved };
+      const rest: Partial<Settings> & { grammarSpotlights?: boolean } = { ...read };
       delete rest.ankiKey;
       // The all-topics spotlight toggle became margin marks (on by default): whoever had the
       // spotlights on keeps grammar in the reader; the old default (off) is not a choice.
       if (rest.grammarMarks === undefined && rest.grammarSpotlights === true)
         rest.grammarMarks = true;
       delete rest.grammarSpotlights;
-      cache = { ...DEFAULT_SETTINGS, ...rest };
+      const own = await read050();
+      if (reading !== version) continue;
+      saved = read;
+      cache = { ...DEFAULT_SETTINGS, ...rest, ...own };
       const key = platform.storage.getItem(ANKI_KEY_STORAGE);
       if (key) cache.ankiKey = key;
     }
@@ -264,6 +302,115 @@ export function createLiveSettings({
   }
 
   const lang = async () => (await settings()).lang;
+
+  /** The settings as the data holds them, without defaults. */
+  const stored = async (): Promise<Partial<Settings>> => ({
+    ...(await repo.setting<Partial<Settings>>("settings")),
+    ...(await read050()),
+  });
+
+  /** 0.5.0's own settings that are in the data. */
+  async function read050(): Promise<Partial<Settings>> {
+    const found = await Promise.all(
+      KEYS_050.map(async (name) => [name, await repo.setting(key050(name))] as const),
+    );
+    return Object.fromEntries(found.filter(([, value]) => value !== undefined));
+  }
+
+  /** Writes these of 0.5.0's own settings, all of them or none. */
+  async function keep050(patch: Partial<Settings>): Promise<void> {
+    await repo.appendAll(
+      Object.entries(patch).map(([name, value]) => ({
+        type: "SettingChanged" as const,
+        key: key050(name),
+        value,
+      })),
+    );
+    version++;
+    if (cache) cache = { ...cache, ...patch };
+  }
+
+  async function write(given: Partial<Settings>): Promise<void> {
+    // The note about the minutes is not a setting to choose: the carry-over opens it and
+    // `minutesNoticeSeen` closes it. A copy that a screen holds would open it again.
+    const patch = { ...given };
+    delete patch.minutesNotice;
+    // The writes are asked for before anything is waited for, where the settings were read before: a
+    // page that goes in the next moment has them kept (kept.ts in the database package).
+    if (alone050) await alone050;
+    const before = withUnderWay(cache ?? (await settings()));
+    // A screen may save the whole object: only what changed is a choice.
+    for (const k of Object.keys(patch) as (keyof Settings)[])
+      if (patch[k] === before[k]) delete patch[k];
+    // English from AI is for texts added from the moment it is turned on.
+    const since =
+      patch.translationSource === "ai" ? { translationSourceSince: Date.now() } : undefined;
+    const lay: Lay = (over) => {
+      const next = { ...over, ...patch, ...since };
+      if ("translationSource" in patch && !since) delete next.translationSourceSince;
+      return next;
+    };
+    // Secrets never go into the append-only (later: synced) event log.
+    if ("ankiKey" in patch) {
+      try {
+        if (patch.ankiKey) platform.storage.setItem(ANKI_KEY_STORAGE, patch.ankiKey);
+        else platform.storage.removeItem(ANKI_KEY_STORAGE);
+      } catch {
+        // storage full or blocked: the key lasts for this session only
+      }
+    }
+    const known = withUnderWay(saved ?? {});
+    const writes: Promise<unknown>[] = [];
+    const own = KEYS_050.filter((k) => k in patch);
+    if (own.length) writes.push(keep050(Object.fromEntries(own.map((k) => [k, patch[k]]))));
+    const isOwn = (k: string) => k === "ankiKey" || (KEYS_050 as readonly string[]).includes(k);
+    if (Object.keys(patch).some((k) => !isOwn(k)))
+      writes.push(
+        // Laid over what is in the data then: a sync may have brought other settings since `before`.
+        repo
+          .changeSetting<Partial<Settings>>("settings", known, (now) =>
+            Object.fromEntries(Object.entries(lay(now ?? {})).filter(([k]) => !isOwn(k))),
+          )
+          .then(({ event }) => {
+            if (event.type === "SettingChanged") saved = event.value as Partial<Settings>;
+          }),
+      );
+    underWay.push(lay);
+    const failed = (await Promise.allSettled(writes)).find((w) => w.status === "rejected");
+    underWay.splice(underWay.indexOf(lay), 1);
+    version++;
+    if (failed) {
+      // One of the two can be in the data: read again what is.
+      cache = null;
+      throw failed.reason;
+    }
+    // What a sync or another save brought meanwhile stays: only this change is laid over it.
+    if (cache) cache = lay(cache);
+    if ("newWords" in patch || "lang" in patch) changed();
+  }
+
+  /** The saves that are under way. */
+  const saves = new Set<Promise<unknown>>();
+  function save(given: Partial<Settings>): Promise<void> {
+    const saving = write(given);
+    const ended = saving.catch(() => undefined).finally(() => saves.delete(ended));
+    saves.add(ended);
+    return saving;
+  }
+
+  /** The carry-over while it runs: it reads what is there and writes what is not. */
+  let alone050: Promise<unknown> | undefined;
+  /** Runs `work` after the saves before it; the ones after it wait. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = Promise.all([...saves, alone050]).then(work);
+    const ended = turn
+      .catch(() => undefined)
+      .finally(() => {
+        if (alone050 === ended) alone050 = undefined;
+      });
+    alone050 = ended;
+    return turn;
+  }
 
   /** The language server for this call: where it is, its address and the fetch that reaches it. */
   const connection = async (): Promise<LanguageConnection> => {
@@ -283,27 +430,31 @@ export function createLiveSettings({
     }
     // A synced Settings event can carry the computer's custom URL (including localhost).
     // On a paired phone the server connection and its token belong to this device.
+    const demo = standsAloneAt(url);
     const theirs =
-      noOwnLanguageServer || url === DEFAULT_SETTINGS.nlpUrl ? await languageServer?.() : null;
+      noOwnLanguageServer || demo || url === DEFAULT_SETTINGS.nlpUrl
+        ? await languageServer?.()
+        : null;
     if (theirs)
       return {
         where: "paired",
         url: theirs.url,
         fetch: withBearer(theirs.fetch ?? platform.fetch, theirs.url, theirs.token),
       };
+    // The browser app has no language server of its own: nothing is asked, and that is not a
+    // fault to report. Nor has a phone that isn't connected to a server.
+    const none = noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl;
     const fetch =
-      noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl
+      demo || none
         ? ((() => Promise.reject(new Error(NO_LANGUAGE_SERVER))) as typeof globalThis.fetch)
         : platform.fetch;
-    // The browser app has no language server of its own: that is not a fault to report.
-    if (DEMO_SITE && url === DEFAULT_NLP_URL) return { where: "alone", url, fetch };
-    if (noOwnLanguageServer && url === DEFAULT_SETTINGS.nlpUrl)
-      return { where: "none", url, fetch };
+    if (demo) return { where: "alone", url, fetch };
+    if (none) return { where: "none", url, fetch };
     const here = serverLanguageServer !== undefined || url === DEFAULT_SETTINGS.nlpUrl;
     return { where: here ? "here" : "own", url, fetch };
   };
 
-  /** The browser app with no server: requests still go out, a missing server is not reported. */
+  /** The browser app with no server: nothing is asked, a missing server is not reported. */
   const alone = async () => (await connection()).where === "alone";
 
   /** One server's `/health`, or why it could not be asked. */
@@ -452,6 +603,43 @@ export function createLiveSettings({
   // would otherwise stay silent (or in the phone's own voice) until the app restarts.
   const clips = new Map<string, Promise<Blob | null>>();
 
+  /**
+   * A recording that is on this device, or null: the phone's pack, or the language server inside
+   * the computer app. A server elsewhere is not asked: an export wants thousands of them.
+   */
+  const clipHere = async (id: string): Promise<Blob | null> => {
+    const { voice = DEFAULT_SETTINGS.voice, nlpUrl } = await settings();
+    const kept = await localClip?.(voice, id).catch(() => null);
+    if (kept) return kept;
+    const own = serverLanguageServer && (nlpUrl === DEFAULT_SETTINGS.nlpUrl || isLoopback(nlpUrl));
+    return own ? new NlpClient({ url: nlpUrl, fetch: platform.fetch }).audioClip(voice, id) : null;
+  };
+
+  /**
+   * Where one export gets its recordings: this device when it has them, else the server. A clip that
+   * can't be had is left out, and a server that fails three times in a row is not asked again.
+   */
+  const exportClips = async (stop?: AbortSignal): Promise<(id: string) => Promise<Blob | null>> => {
+    if (serverLanguageServer || (await clipsInstalled?.().catch(() => false)) || (await alone()))
+      return clipHere;
+    const { voice = DEFAULT_SETTINGS.voice } = await settings();
+    const server = await nlp();
+    let failed = 0;
+    return async (id) => {
+      if (failed === 3) return null;
+      try {
+        const limit = AbortSignal.timeout(EXPORT_CLIP_MS);
+        const signal = stop ? AbortSignal.any([limit, stop]) : limit;
+        const clip = await server.audioClip(voice, id, { signal });
+        failed = 0;
+        return clip;
+      } catch {
+        failed++;
+        return null;
+      }
+    };
+  };
+
   const services: Pick<
     AppServices,
     | "getSettings"
@@ -468,8 +656,18 @@ export function createLiveSettings({
     | "audioClip"
     | "ownVoice"
     | "listening"
+    | "minutesNotice"
+    | "minutesNoticeSeen"
   > = {
     getSettings: settings,
+
+    async minutesNotice() {
+      const s = await settings();
+      return s.minutesNotice === "open" ? minutesOf(s) : null;
+    },
+    async minutesNoticeSeen() {
+      if ((await settings()).minutesNotice === "open") await keep050({ minutesNotice: "seen" });
+    },
 
     async analysisPlace() {
       const c = await connection();
@@ -485,26 +683,8 @@ export function createLiveSettings({
 
     languageHealth,
 
-    async saveSettings(patch: Partial<Settings>): Promise<void> {
-      const before = await settings();
-      const next = { ...before, ...patch };
-      // English from AI is for texts added from the moment it is turned on.
-      if (next.translationSource !== "ai") delete next.translationSourceSince;
-      else if (before.translationSource !== "ai") next.translationSourceSince = Date.now();
-      // Secrets never go into the append-only (later: synced) event log.
-      if ("ankiKey" in patch) {
-        try {
-          if (patch.ankiKey) platform.storage.setItem(ANKI_KEY_STORAGE, patch.ankiKey);
-          else platform.storage.removeItem(ANKI_KEY_STORAGE);
-        } catch {
-          // storage full or blocked: the key lasts for this session only
-        }
-      }
-      const persisted: Partial<Settings> = { ...next };
-      delete persisted.ankiKey;
-      await repo.append({ type: "SettingChanged", key: "settings", value: persisted });
-      cache = next;
-      if ("newWords" in patch || "lang" in patch) changed();
+    async saveSettings(given: Partial<Settings>): Promise<void> {
+      return save(given);
     },
 
     async ankiStatus(): Promise<AnkiStatus> {
@@ -600,10 +780,16 @@ export function createLiveSettings({
     connection,
     alone,
     anki,
+    clipHere,
+    exportClips,
     /** Another device changed the settings: read them again. */
     invalidate: () => {
+      version++;
       cache = null;
     },
+    stored,
+    keep050,
+    inTurn,
     services,
   };
 }

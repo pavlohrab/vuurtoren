@@ -16,7 +16,7 @@ export function AnkiSyncLine() {
         <span className="shell-notice-text">
           {sync.running
             ? (sync.message ?? "Reading your Anki decks…")
-            : `Your Anki decks could not be read: ${sync.error}`}
+            : `Your Anki decks could not be read. ${sync.error}`}
         </span>
         {sync.error ? (
           <>

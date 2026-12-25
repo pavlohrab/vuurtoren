@@ -1,0 +1,69 @@
+/** What the day does today with due words that this device has no English for. */
+import { nextStudyDayStart } from "@app/core";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  AT_9,
+  DAY,
+  DAY0,
+  HOUR,
+  answer,
+  bare,
+  closeAll,
+  dueItems,
+  refsOf,
+  todaySetup,
+  usedApp,
+  withoutEnglish,
+} from "./todayTestKit.js";
+
+afterEach(closeAll);
+
+const list = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name}${i}`);
+
+describe("due words without English on this device", () => {
+  it("practiced words without a card take places of the list each day, and stay due", async () => {
+    const none = list("leeg", 6);
+    const kit = await todaySetup({
+      starter: [],
+      settings: { minutesPerDay: 5 },
+      events: [
+        ...usedApp(),
+        ...dueItems(6, DAY0 - 2 * DAY, none),
+        ...dueItems(40, DAY0 - DAY, list("woord", 40)),
+      ],
+      practice: bare(none),
+    });
+    const days: unknown[] = [];
+    for (let day = AT_9, n = 0; n < 2; day = nextStudyDayStart(day) + 5 * HOUR, n++) {
+      kit.clock.set(day);
+      const { plan, progress } = (await kit.services.today())!;
+      for (let next; (next = await kit.services.startToday());)
+        for (const e of next.exercises) await answer(kit, e);
+      days.push({
+        none: refsOf(plan, "x").filter((k) => none.includes(k)).length,
+        listed: refsOf(plan, "x").length,
+        asked: progress.total,
+        finished: (await kit.services.today())!.progress.finished,
+      });
+    }
+    expect(days).toEqual([
+      { none: 6, listed: 20, asked: 14, finished: true },
+      { none: 6, listed: 20, asked: 14, finished: true },
+    ]);
+    const due = await kit.repo.practiceDue("nl");
+    expect(due.filter((i) => none.includes(i.key) && i.due < DAY0)).toHaveLength(6);
+  });
+
+  it("cards are left to Review, and count in the day", async () => {
+    const keys = list("kaart", 3);
+    const kit = await todaySetup({
+      starter: [],
+      settings: { minutesPerDay: 5 },
+      events: [...usedApp(), withoutEnglish(keys, 100)],
+      practice: bare(keys),
+    });
+    const { progress, next } = (await kit.services.today())!;
+    expect(progress).toMatchObject({ total: 3, left: 3, finished: false });
+    expect(next).toEqual({ review: 3 });
+  });
+});

@@ -1,4 +1,5 @@
 /** Sync as a device sees it: set up, a second device joins, sync by itself, leave, stop. */
+import { markRestored } from "./restored.js";
 import { describe, expect, it, vi } from "vitest";
 import type { KeyValueStorage } from "@app/ai";
 import { contentHash, createRepository } from "@app/db";
@@ -246,6 +247,31 @@ describe("sync on a device", () => {
     expect(laptop.keys.raw).toBeNull();
   });
 
+  it("remembers that the sync began here, also when its first run fails", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      // The vault is written, everything after it fails.
+      if (init?.method === "PUT" && !String(input).includes("vault"))
+        throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    const first = await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
+    expect(first).toMatchObject({ began: true, last: null });
+    // 0.4.7 to 0.4.9 did not write that down, only that the first sync still has to send all.
+    const saved = JSON.parse(phone.storage.m.get("vuurtoren.sync")!) as Record<string, unknown>;
+    expect(saved).toMatchObject({ fill: true, began: true });
+    delete saved.began;
+    phone.storage.m.set("vuurtoren.sync", JSON.stringify(saved));
+    expect(await phone.reopen().services.syncStatus()).toMatchObject({ began: true, last: null });
+    const laptop = await device("aaaaaaaaaaaa", server as typeof globalThis.fetch, clock);
+    const joined = await laptop.sync.services.setUpSync(place, "join", PASS, "Laptop");
+    expect(joined.began).toBeUndefined();
+  });
+
   it("keeps why a sync failed, and stops without touching the data", async () => {
     const clock = { t: Date.UTC(2026, 10, 20, 9) };
     let up = true;
@@ -264,6 +290,7 @@ describe("sync on a device", () => {
     expect(String(failed.error)).toMatch(/Cannot reach your server/);
     expect(failed.place).toBe("server");
     expect((await laptop.sync.services.syncStatus()).error).toMatch(/Cannot reach your server/);
+    expect((await laptop.sync.services.syncStatus()).unreachable).toBe(true);
     // After a failure nothing runs by itself for a while.
     clock.t += 6_000;
     expect(await laptop.sync.auto("focus")).toMatchObject({ ran: false });
@@ -272,6 +299,23 @@ describe("sync on a device", () => {
     await laptop.sync.services.stopSync();
     expect((await laptop.sync.services.syncStatus()).place).toBeNull();
     expect(await laptop.sync.auto("start")).toMatchObject({ ran: false });
+  });
+
+  it("a place that answered with an error is not one that cannot be reached", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    let broken = false;
+    const server = fakeServer(new Map(), "ksync_t");
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      broken ? new Response("", { status: 500 }) : server(input, init)) as typeof globalThis.fetch;
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    broken = true;
+    clock.t += 16_000;
+    await laptop.sync.auto("timer");
+    const status = await laptop.sync.services.syncStatus();
+    expect(status.error).not.toBeNull();
+    expect(status.unreachable).toBeUndefined();
   });
 
   it("a folder and WebDAV need the desktop app", async () => {
@@ -322,6 +366,51 @@ describe("starting sync again", () => {
     await expect(late.sync.services.setUpSync(place, "join", PASS, "Late")).rejects.toThrow(
       /passphrase/,
     );
+  });
+
+  it("a failed try that put the old data back no longer says the sync began here", async () => {
+    // The server lets a device fill other folders only in data it made, and forgets that when the
+    // data moves, also when it comes back.
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const line = { cut: false };
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (line.cut && init?.method === "PUT" && url.includes("devices"))
+        throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", fetch, clock);
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "fiets", state: "known" });
+    const first = await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(first.began).toBe(true);
+    const { began, ...rest } = JSON.parse(laptop.storage.m.get("vuurtoren.sync")!) as Record<
+      string,
+      unknown
+    >;
+    expect(began).toBe(true);
+
+    line.cut = true;
+    await expect(
+      laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Laptop"),
+    ).rejects.toThrow(/Your earlier sync data is back as it was/);
+    // Nothing else of what is saved changes, and sync goes on.
+    expect(JSON.parse(laptop.storage.m.get("vuurtoren.sync")!)).toEqual(rest);
+    line.cut = false;
+    await laptop.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    const after = await laptop.sync.services.syncNow();
+    expect(after.error).toBeNull();
+    expect(after.began).toBeUndefined();
+    expect((await laptop.reopen().services.syncStatus()).began).toBeUndefined();
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect((await phone.repo.word("nl", "fiets"))?.state).toBe("known");
+    expect((await phone.repo.word("nl", "huis"))?.state).toBe("known");
+
+    // A new sync that works began here again.
+    const again = await laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen", "Laptop");
+    expect(again).toMatchObject({ error: null, began: true });
   });
 });
 
@@ -629,7 +718,9 @@ describe("starting sync again fails halfway", () => {
     failPuts = true;
     await expect(
       laptop.sync.services.replaceSyncData!(place, "nieuwe zinnen lezen", "Laptop"),
-    ).rejects.toThrow(/back as it was/);
+    ).rejects.toThrow(
+      "Sync didn't start again. Your server returned an error (500). Try again later. Your earlier sync data is back as it was.",
+    );
     failPuts = false;
     expect(files.get("vuurtoren/vault.json")).toEqual(vault);
     // The old key still opens it: syncing goes on as before.
@@ -1075,6 +1166,8 @@ describe("connecting to a server with a pairing code", () => {
     );
     expect(joined).toMatchObject({ error: null, paired: null, last: { received: 1 } });
     expect((await phone.repo.word("nl", "fiets"))?.state).toBe("known");
+    // Settings → Data asks differently before a restore on a device connected with a code.
+    expect(joined.place).toMatchObject({ code: true });
     expect([...phone.storage.m.values()].join()).not.toContain("ksync_phone");
 
     // Opened again: the token comes from the key store.
@@ -1215,6 +1308,21 @@ describe("connecting to a server with a pairing code", () => {
       "Phone B",
     );
     expect(second).toMatchObject({ paired: SERVER, pairedEmpty: false });
+  });
+
+  it("a server that could not be read when pairing is neither empty nor full", async () => {
+    const clock = { t: Date.UTC(2026, 10, 20, 9) };
+    const server = pairingServer(new Map(), "ksync_a", "ABCDE-FGHJK");
+    const fetch: typeof server.fetch = async (input, init) => {
+      if (init?.method !== "POST") throw new TypeError("offline");
+      return server.fetch(input, init);
+    };
+    const a = await device("aaaaaaaaaaaa", fetch, clock, { tokens: memTokens() });
+    const paired = await a.sync.services.connectServer(
+      { server: SERVER, code: "ABCDE-FGHJK" },
+      "Computer A",
+    );
+    expect(paired).toMatchObject({ paired: SERVER, pairedEmpty: null });
   });
 
   it("the pairing sends the name the app shows", async () => {
@@ -2402,5 +2510,205 @@ describe("secrets in the key store, not in plain storage", () => {
     expect((await again.services.syncNow()).error).toBeNull();
     expect([...first.storage.m.values()].join()).not.toContain("ksync_t");
     expect(tokens.token).toBe("ksync_t");
+  });
+});
+
+describe("what Your devices says about a sync that fails", () => {
+  const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+  const start = async () => {
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const answer: { with?: (method: string) => Response | null } = {};
+    const fetch = (async (url: RequestInfo | URL, init: RequestInit = {}) =>
+      answer.with?.(init.method ?? "GET") ?? server(url, init)) as typeof globalThis.fetch;
+    const phone = await device("aaaaaaaaaaaa", fetch, clock);
+    await phone.sync.services.setUpSync(place, "start", PASS, "Phone");
+    const again = async () => {
+      clock.t += 60_000;
+      const at = clock.t;
+      await phone.sync.services.syncNow().catch(() => undefined);
+      return { at, status: await phone.sync.services.syncStatus() };
+    };
+    return { phone, answer, again, clock };
+  };
+  const lost = () => {
+    throw new TypeError("offline");
+  };
+  const forbidden = (method: string) =>
+    method === "PUT" ? Response.json({ ok: false, error: "Not yours." }, { status: 403 }) : null;
+
+  it("keeps since when the same reason stands, and another reason has its own time", async () => {
+    const { answer, again } = await start();
+    answer.with = lost;
+    const first = await again();
+    expect(first.status.errorSince).toBeGreaterThanOrEqual(first.at);
+    expect((await again()).status.errorSince).toBe(first.status.errorSince);
+    // Another reason has a time of its own: the log-out did not come when the Wi-Fi went.
+    answer.with = () => new Response("", { status: 401 });
+    const out = await again();
+    expect(out.status.stopped).toBe("loggedOut");
+    expect(out.status.errorSince).toBeGreaterThanOrEqual(out.at);
+  });
+
+  it("an error kept by a version without the time gets none when it comes again", async () => {
+    const { phone, answer, again } = await start();
+    answer.with = lost;
+    await again();
+    const saved = JSON.parse(phone.storage.getItem("vuurtoren.sync")!) as { errorSince?: number };
+    delete saved.errorSince;
+    phone.storage.setItem("vuurtoren.sync", JSON.stringify(saved));
+    expect((await again()).status.errorSince ?? null).toBeNull();
+  });
+
+  it("a sync that works again has no time of a failure", async () => {
+    const { answer, again } = await start();
+    answer.with = lost;
+    await again();
+    delete answer.with;
+    expect((await again()).status.errorSince ?? null).toBeNull();
+  });
+
+  it("a restored backup is told once the server turns the device away, not before", async () => {
+    const { phone, answer, again, clock } = await start();
+    markRestored(phone.storage);
+    expect((await phone.sync.services.syncStatus()).restored ?? false).toBe(false);
+    answer.with = lost;
+    expect((await again()).status.restored ?? false).toBe(false);
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    answer.with = forbidden;
+    expect((await again()).status.restored).toBe(true);
+    // The line in the shell is told too, so that it can name the restore.
+    clock.t += 3_600_000;
+    expect((await phone.sync.auto("start")).restored).toBe(true);
+    // Also while the server is out of reach after that.
+    answer.with = lost;
+    expect((await again()).status.restored).toBe(true);
+  });
+
+  it("a restored device that syncs all the same loses the mark", async () => {
+    const { phone, answer, again } = await start();
+    markRestored(phone.storage);
+    await again();
+    await phone.repo.append({ type: "WordStateSet", lang: "nl", key: "huis", state: "known" });
+    answer.with = forbidden;
+    expect((await again()).status.restored ?? false).toBe(false);
+  });
+
+  it("the mark needs a sync, and changes nothing else that is saved", async () => {
+    const { phone } = await start();
+    const before = JSON.parse(phone.storage.m.get("vuurtoren.sync")!) as object;
+    markRestored(phone.storage);
+    expect(JSON.parse(phone.storage.m.get("vuurtoren.sync")!)).toEqual({
+      ...before,
+      restored: "marked",
+    });
+    await phone.sync.services.stopSync();
+    markRestored(phone.storage);
+    expect(phone.storage.m.has("vuurtoren.sync")).toBe(false);
+  });
+});
+
+describe("the names of the other devices", () => {
+  /** A laptop and a phone that synced in one place, and what the phone asks of it. */
+  async function two() {
+    const clock = { t: Date.UTC(2026, 11, 24, 9) };
+    const server = fakeServer(new Map(), "ksync_t");
+    const asked: string[] = [];
+    const line = { cut: false };
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).searchParams.get("path") ?? "";
+      asked.push(`${init?.method ?? "GET"} ${path}`);
+      if (line.cut && path !== "vuurtoren/vault.json") throw new TypeError("offline");
+      return server(input, init);
+    }) as typeof globalThis.fetch;
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const laptop = await device("aaaaaaaaaaaa", server as typeof globalThis.fetch, clock);
+    const phone = await device("bbbbbbbbbbbb", fetch, clock);
+    await laptop.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    await phone.sync.services.syncNow();
+    return { phone, place, asked, line };
+  }
+  const NAMES = ["Phone", "Laptop"];
+
+  it("are there at once after connecting again, with nothing to send or receive", async () => {
+    const { phone, place, asked } = await two();
+    asked.length = 0;
+    await phone.sync.services.syncNow();
+    const quiet = [...asked];
+
+    await phone.sync.services.stopSync();
+    const again = await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect(again.last).toMatchObject({ sent: 0, received: 0 });
+    expect(again.devices.map((d) => d.name)).toEqual(NAMES);
+
+    // Read once: the next sync asks what it asked before.
+    asked.length = 0;
+    expect((await phone.sync.services.syncNow()).devices.map((d) => d.name)).toEqual(NAMES);
+    expect(asked).toEqual(quiet);
+  });
+
+  it("come with the first sync that finishes, also after the app was closed", async () => {
+    const { phone, place, line } = await two();
+    await phone.sync.services.stopSync();
+    line.cut = true;
+    const again = await phone.sync.services.setUpSync(place, "join", PASS, "Phone");
+    expect(again).toMatchObject({ last: null, devices: [] });
+    line.cut = false;
+    const later = await phone.reopen().services.syncNow();
+    expect(later.error).toBeNull();
+    expect(later.devices.map((d) => d.name)).toEqual(NAMES);
+  });
+});
+
+describe("only a place connected with a pairing code says so", () => {
+  // The code's own case: "the link from the camera pairs the phone" above.
+  const never = (async () => new Response("{}", { status: 500 })) as typeof globalThis.fetch;
+
+  it("not a sync token that was typed", async () => {
+    const fetch = fakeServer(new Map(), "ksync_t");
+    const a = await device("aaaaaaaaaaaa", fetch, { t: Date.UTC(2026, 11, 14, 9) });
+    const place: SyncPlace = { kind: "server", url: "https://vuurtoren.example", token: "ksync_t" };
+    const status = await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(status.error).toBeNull();
+    expect(status.place).toMatchObject({ kind: "server" });
+    expect(status.place?.code).toBeUndefined();
+    expect((await a.reopen().services.syncStatus()).place?.code).toBeUndefined();
+  });
+
+  it("a typed token that a server takes from one device only is told apart", async () => {
+    const place = (token: string): SyncPlace => ({
+      kind: "server",
+      url: "https://vuurtoren.example",
+      token,
+    });
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const started = async (token: string, id: string) => {
+      const d = await device(id, fakeServer(new Map(), token), clock, { tokens: memTokens() });
+      await d.sync.services.setUpSync(place(token), "start", PASS, "Laptop");
+      return [
+        (await d.sync.services.syncStatus()).place?.syncToken,
+        // Opened again, the token is only in the key store.
+        (await d.reopen().services.syncStatus()).place?.syncToken,
+      ];
+    };
+    expect(await started("ksync_t", "aaaaaaaaaaaa")).toEqual([true, true]);
+    expect(await started("the-server-token", "bbbbbbbbbbbb")).toEqual([undefined, undefined]);
+  });
+
+  it("not WebDAV, whose password is in the key store too", async () => {
+    const desktop = davBridge(fakeDav(new Map(), new Set()));
+    const clock = { t: Date.UTC(2026, 11, 14, 9) };
+    const a = await device("aaaaaaaaaaaa", never, clock, { desktop, tokens: memTokens() });
+    const place: SyncPlace = {
+      kind: "webdav",
+      url: "https://dav.example/files/anna",
+      user: "anna",
+      password: "pw",
+    };
+    const status = await a.sync.services.setUpSync(place, "start", PASS, "Laptop");
+    expect(status.error).toBeNull();
+    expect(status.place).toMatchObject({ kind: "webdav" });
+    expect(status.place?.code).toBeUndefined();
   });
 });

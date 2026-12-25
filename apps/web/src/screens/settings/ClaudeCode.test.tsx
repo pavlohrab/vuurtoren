@@ -52,6 +52,7 @@ describe("Use with Claude", () => {
     expect(screen.getByLabelText("Claude Code: run in a terminal").textContent).toContain(
       'VUURTOREN_DB="/home/anna/Documents/Vuurtoren/vuurtoren.sqlite"',
     );
+    screen.getByText("Use with Claude on your computer").closest("details")!.open = true;
     expect(screen.getByLabelText("Claude Desktop: claude_desktop_config.json")).toBeVisible();
   });
 
@@ -97,7 +98,7 @@ describe("ModelPicker", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["gpt-5-miniRecommended", "gpt-5", "o4-mini"]);
-    expect(await screen.findByText(/3 models from your provider/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 models from your AI provider/)).toBeInTheDocument();
     await user.type(box, "o4");
     expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
     await user.keyboard("{Enter}");

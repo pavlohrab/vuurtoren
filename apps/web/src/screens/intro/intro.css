@@ -1,0 +1,979 @@
+/*
+ * The intro (stage.ts). It stays in the page after the intro is gone, so every rule begins with
+ * .intro and every keyframe with intro-. The names of the towns are Literata italic, which the app
+ * has not: a file with only their letters.
+ */
+@font-face {
+  font-family: "Intro Italic";
+  font-style: italic;
+  font-weight: 400 500;
+  font-display: block;
+  src: url("./literata-italic-latin-intro.woff2") format("woff2");
+}
+
+/* The two tones are fixed sets, so night falls by fading one drawing over the other and nothing
+   has to be colored again on every frame. */
+.intro {
+  --ink: #2e2721;
+  --ink-muted: #62584b;
+  --sheet: #f7f2ea;
+  --tower: #5b4636;
+  --accent: #8f5a1f;
+  --accent-ink: #f6f0e6;
+  --surface-2: #e5ddcf;
+  --line-strong: #cbbfac;
+  --paper: #ece5d9;
+}
+.intro[data-tone="night"],
+.intro[data-dark] {
+  --ink: #ece2d1;
+  --ink-muted: #b3a797;
+  --accent: #d9a55f;
+  --accent-ink: #1a140e;
+  --line-strong: #5a4d41;
+}
+.intro[data-dark] {
+  --paper: #151210;
+  --surface-2: #221d19;
+  --sheet: #211c18;
+  --tower: #cbb9a2;
+}
+.intro {
+  --sea: var(--sheet);
+  --sea-line: color-mix(in srgb, var(--tower) 38%, var(--sheet));
+  --land: color-mix(in srgb, var(--tower) 11%, var(--sheet));
+  --abroad: color-mix(in srgb, var(--tower) 4%, var(--sheet));
+  --amber: #ffcc76;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  isolation: isolate;
+  font: 400 calc(16px * var(--fs, 1)) / 1.45 var(--font-ui);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+/* The tower at night is the same building with less light on it. */
+.intro .tw-n,
+.intro[data-dark] .tw-d {
+  --sheet: #d3c3a9;
+  --tower: #735744;
+  --surface-2: #a8947b;
+  --accent: #b9783a;
+  --moss: #6d8a62;
+  --moss-d: #4f6b4c;
+  --ivy: #58764f;
+  --rust: #a8662f;
+  --fog: #cdbda4;
+  --glass: #6b594a;
+  --glass-dark: #453830;
+  --pane: #8d7a66;
+  --wall: #b9a78d;
+  --stripe: #8d725e;
+}
+.intro .tw-d {
+  --glass: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+}
+.intro,
+.intro * {
+  box-sizing: border-box;
+}
+.intro canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Its padding is what the phone keeps for itself, for stage.ts to read. */
+.intro .st-probe {
+  padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+}
+/* A line of 100 px. On Android it is higher when the phone has larger letters. */
+.intro .st-line {
+  position: absolute;
+  visibility: hidden;
+  font: 400 100px / 1 var(--font-ui);
+}
+/* It has the focus at the start, for the keys and the screen reader. The ring is for its buttons. */
+.intro:focus {
+  outline: none;
+}
+.intro .sr,
+.intro .st-say {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- The lighthouses ---------- */
+.intro .lh-rock {
+  fill: var(--surface-2);
+  stroke: var(--tower);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.intro .lh-hatch {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 0.8;
+  opacity: 0.55;
+  stroke-linecap: round;
+}
+.intro .lh-body {
+  fill: var(--sheet);
+  stroke: var(--tower);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.intro .lh-band,
+.intro .lh-ink {
+  fill: var(--tower);
+}
+.intro .lh-line {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.intro .lh-rail {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1;
+  stroke-linecap: square;
+}
+.intro .lh-core {
+  fill: color-mix(in srgb, var(--accent) 35%, #fff6df);
+}
+
+.intro .st-tower,
+.intro .st-boat,
+.intro .st-halo,
+.intro .st-map {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  pointer-events: none;
+}
+.intro .st-tower {
+  width: 300px;
+  height: 540px;
+  transition: opacity 120ms linear;
+}
+.intro[data-landed] .st-tower {
+  will-change: auto;
+}
+.intro .st-tower svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  /* The box is not always 300 x 540 (stage.ts, placeTower). */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  overflow: visible;
+}
+.intro .tw-n {
+  will-change: opacity;
+}
+
+/* The lamp, and the light behind the door and the window. */
+.intro .st-tower .lh-fire {
+  fill: var(--glass);
+  transition: fill 450ms;
+}
+.intro .st-tower .tw-n .lh-fire {
+  fill: var(--glass-dark);
+}
+.intro .st-tower .lh-core {
+  opacity: 0;
+  transition: opacity 260ms;
+}
+.intro .st-tower[data-lit] .lh-fire {
+  fill: #f0a848;
+}
+.intro .st-tower[data-lit] .lh-core {
+  fill: #fff3d4;
+  opacity: 1;
+}
+.intro .rm-l {
+  fill: #ffcc76;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+.intro .st-tower[data-door] .rm-door,
+.intro .st-tower[data-window] .rm-win {
+  opacity: 1;
+}
+
+/* ---------- The weather on the tower ----------
+   A piece (.wxp) shows while data-off does not name its layer. Hidden, it has left the way its
+   kind leaves. */
+.intro .wx-edge {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.intro .wx-moss-d,
+.intro .wx-ivy-d {
+  fill: var(--moss-d);
+}
+.intro .wx-moss-m {
+  fill: var(--moss);
+}
+.intro .wx-ivy-m,
+.intro .wx-ivy-l {
+  fill: var(--ivy);
+}
+.intro .wx-stem {
+  fill: none;
+  stroke: var(--moss-d);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+.intro .wx-chip {
+  fill: var(--wall);
+}
+.intro .wx-rust {
+  fill: var(--rust);
+  --o: 0.75;
+}
+.intro .wx-fog {
+  fill: var(--fog);
+  --o: 0.2;
+}
+.intro .wx-pane {
+  fill: var(--pane);
+}
+.intro .wx-crack {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+.intro .wx-ember {
+  fill: var(--accent);
+  --o: 0.7;
+}
+.intro .wxp {
+  opacity: 0;
+  transform-box: fill-box;
+}
+.intro .k-grow {
+  transform: scale(0.3);
+  transform-origin: 50% 100%;
+}
+.intro .k-drip {
+  transform: scaleY(0.05);
+  transform-origin: 50% 0;
+}
+.intro .st-tower:not([data-off~="ivy"]) .L-ivy,
+.intro .st-tower:not([data-off~="moss"]) .L-moss,
+.intro .st-tower:not([data-off~="rust"]) .L-rust,
+.intro .st-tower:not([data-off~="glass"]) .L-glass {
+  opacity: var(--o, 1);
+  transform: none;
+}
+/* The stripes are faded and the wall is dusty until the rust goes. */
+.intro .st-tower:not([data-off~="rust"]) .tw-n .lh-band {
+  fill: var(--stripe);
+}
+.intro .st-tower:not([data-off~="rust"]) .tw-n .lh-body {
+  fill: var(--wall);
+}
+.intro .st-tower :is(.lh-band, .lh-body) {
+  transition: fill 700ms var(--ease-fill);
+}
+.intro .st-tower .wxp {
+  transition:
+    opacity 800ms var(--ease-fill) calc(var(--d, 0ms) * 3),
+    transform 800ms var(--ease-fill) calc(var(--d, 0ms) * 3);
+}
+.intro .st-tower:not([data-off="mist"]) .wxp {
+  transition-duration: 1700ms;
+  transition-delay: var(--d, 0ms);
+}
+.intro[data-scene="3"]:not([data-rm]) .st-tower .wxp {
+  transition-duration: 500ms !important;
+  transition-delay: 0ms !important;
+}
+
+/* ---------- The logo draws itself: first the lines, then the fills ---------- */
+.intro[data-draw] .tw-d .ln {
+  stroke-dasharray: 1;
+  animation:
+    intro-line 720ms cubic-bezier(0.5, 0, 0.2, 1) both,
+    intro-fill 400ms var(--ease-fill) both;
+  animation-delay: var(--a), calc(var(--a) + 430ms);
+}
+.intro[data-draw] .tw-d .fl {
+  animation: intro-wipe 400ms var(--ease-fill) var(--a) both;
+}
+.intro[data-draw] .tw-d .up {
+  animation: intro-up 400ms var(--ease-fill) var(--a) both;
+}
+@keyframes intro-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes intro-fill {
+  from {
+    fill-opacity: 0;
+  }
+}
+@keyframes intro-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes intro-up {
+  from {
+    opacity: 0;
+    transform: translateY(1.6px);
+  }
+}
+.intro .st-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font: 400 12px / normal var(--font-reading);
+  letter-spacing: normal;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 100ms,
+    transform 100ms;
+  pointer-events: none;
+}
+.intro .st-name b {
+  display: block;
+  font: 700 2.5em/1 var(--font-title);
+  letter-spacing: -0.02em;
+}
+.intro .st-name i {
+  display: block;
+  margin-top: 10px;
+  font: 600 1em/1.2 var(--font-ui);
+  color: var(--accent);
+}
+.intro[data-scene="0"] .st-name {
+  opacity: 1;
+  transform: none;
+}
+.intro[data-draw] .st-name b {
+  animation: intro-show 500ms var(--ease-out) 600ms both;
+}
+.intro[data-draw] .st-name i {
+  animation: intro-show 500ms var(--ease-out) 1150ms both;
+}
+@keyframes intro-show {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* ---------- The ship. On the map it sails to its own place and becomes the dot. ---------- */
+.intro .st-boat {
+  width: 44px;
+  height: 32px;
+  transition: opacity 160ms linear;
+}
+.intro .st-boat svg {
+  display: block;
+  overflow: visible;
+}
+.intro[data-landed] .st-boat {
+  transition-duration: 300ms;
+}
+.intro[data-landed] .st-boat svg {
+  transform: translate(var(--dx, 0), 0) scale(0.4);
+  transform-origin: 50% 80%;
+  transition: transform 300ms var(--ease-fill);
+}
+.intro .bt-hull {
+  fill: #d3c3a9;
+  stroke: #735744;
+}
+.intro .bt-line {
+  stroke: #a08a72;
+}
+.intro .bt-sail {
+  fill: #cbb9a2;
+}
+.intro .bt-sail2 {
+  fill: #8c7059;
+}
+.intro .bt-lamp {
+  fill: #ffcc76;
+  opacity: var(--bl, 1);
+}
+.intro :is(.bt-hull, .bt-sail, .bt-sail2) {
+  transition: fill 200ms;
+}
+/* Dark on the light map, so that it can be seen on paper. */
+.intro[data-dawn]:not([data-dark]) :is(.bt-hull, .bt-sail2) {
+  fill: #5b4636;
+}
+.intro[data-dawn]:not([data-dark]) .bt-sail {
+  fill: #8f5a1f;
+}
+.intro[data-dawn]:not([data-dark]) .bt-line {
+  stroke: #5b4636;
+}
+
+/* ---------- The light ---------- */
+.intro .st-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.intro .st-glow[data-on] {
+  -webkit-mask: var(--shade);
+  mask: var(--shade);
+}
+.intro .st-halo {
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+.intro .st-halo::before {
+  content: "";
+  position: absolute;
+  left: -100px;
+  top: -100px;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 226 170 / 0.95),
+    rgb(255 206 122 / 0.5) 22%,
+    rgb(255 196 106 / 0.16) 55%,
+    transparent
+  );
+}
+.intro .st-flare {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  background: radial-gradient(
+    circle farthest-corner at var(--x, 50%) var(--y, 50%),
+    rgb(255 247 226 / 0.89),
+    rgb(255 229 178 / 0.84) 18%,
+    rgb(255 208 132 / 0.74) 50%,
+    rgb(250 188 106 / 0.66)
+  );
+}
+
+/* ---------- The route. It draws over the coast on the canvas and never moves with the camera. */
+.intro .st-map {
+  will-change: auto;
+  width: 0;
+  height: 0;
+  --lv: 16px;
+  --nm: 13.5px;
+}
+.intro[data-wide] .st-map {
+  --lv: 21px;
+  --nm: 17px;
+}
+.intro .st-map svg {
+  display: block;
+  overflow: visible;
+  height: auto;
+  transform-origin: 0 0;
+}
+.intro .cm-lane {
+  fill: none;
+  stroke: var(--tower);
+  stroke-width: 2;
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.intro .lane-m {
+  stroke-dashoffset: 1;
+}
+.intro[data-near] .lane-m {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset var(--run) linear;
+}
+/* As the line reaches a lighthouse (--sd) it rises, turns its light once and gets its name. */
+.intro :is(.mp-stop, .mp-beam, .mp-lab, .mp-you) {
+  opacity: 0;
+}
+.intro .mp-t {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.intro .mp-beam {
+  fill: #f0b04e;
+}
+.intro .mp-stop .lh-fire {
+  fill: #f0a848;
+  opacity: 0.18;
+}
+.intro .mp-stop .lh-core {
+  opacity: 0;
+}
+.intro[data-near] .mp-stop {
+  opacity: 1;
+  transition: opacity 120ms var(--sd);
+}
+.intro[data-near] .mp-t {
+  animation: intro-raise 650ms cubic-bezier(0.2, 0.9, 0.3, 1) var(--sd) both;
+}
+.intro[data-near] .mp-beam {
+  animation: intro-flash 1100ms ease-in-out calc(var(--sd) + 220ms) both;
+}
+.intro[data-near] .mp-stop .lh-fire {
+  animation: intro-fire 1100ms ease-in-out calc(var(--sd) + 220ms) both;
+}
+@keyframes intro-raise {
+  from {
+    transform: scaleY(0.25);
+  }
+}
+@keyframes intro-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  35%,
+  60% {
+    opacity: 0.8;
+  }
+}
+@keyframes intro-fire {
+  35%,
+  60% {
+    opacity: 1;
+  }
+}
+.intro[data-near] .mp-lab {
+  opacity: 1;
+  transition: opacity 420ms calc(var(--sd) + 150ms);
+}
+/* The names keep their size on the screen: --k is the map's scale, --tz Android's letter size. */
+.intro :is(.mp-lab text, .mp-you text, .mp-w) {
+  stroke: var(--sea);
+  stroke-width: calc(4px / var(--k));
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.intro .mp-lv {
+  font: 700 calc(var(--lv) / var(--k) / var(--tz, 1)) / 1 var(--font-ui);
+  fill: var(--accent);
+  transform: translateY(calc(-1.12 * var(--nm) / var(--k)));
+}
+.intro .mp-nm {
+  font:
+    italic 500 calc(var(--nm) / var(--k) / var(--tz, 1)) / 1 "Intro Italic",
+    var(--font-reading);
+  fill: var(--ink);
+}
+.intro:not([data-names]) .mp-nm {
+  display: none;
+}
+.intro:not([data-names]) .mp-lv {
+  transform: none;
+}
+.intro .mp-w {
+  font:
+    italic 400 calc(13px / var(--tz, 1)) / 1 "Intro Italic",
+    var(--font-reading);
+  fill: var(--ink-muted);
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.intro[data-near] .mp-w {
+  opacity: 1;
+  transition: opacity 400ms;
+}
+.intro .mp-sea {
+  letter-spacing: 0.4em;
+}
+.intro[data-wide] .mp-w {
+  font-size: calc(11.5px / var(--tz, 1));
+}
+/* The lamp that was lit stays lit, with the route's own light. */
+.intro .mp-on {
+  fill: #f0b04e;
+  opacity: 0;
+}
+.intro[data-near] .mp-on {
+  opacity: 0.5;
+  transition: opacity 400ms;
+}
+.intro[data-landed] .mp-you {
+  opacity: 1;
+  transition: opacity 300ms;
+}
+.intro .mp-you circle {
+  fill: var(--accent);
+  stroke: var(--sheet);
+  stroke-width: 2;
+}
+.intro .mp-you .r {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.intro[data-landed] .mp-you .r {
+  animation: intro-you 2.6s ease-out infinite;
+}
+@keyframes intro-you {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.intro .mp-you text {
+  font: 600 calc(0.95 * var(--nm) / var(--k) / var(--tz, 1)) / 1 var(--font-ui);
+  fill: var(--accent);
+}
+
+/* ---------- The Dutch sentence: faint in the dark, and lit by the light (--lit) ---------- */
+.intro .st-words {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  white-space: nowrap;
+  font: 500 30px/1.3 var(--font-reading);
+  letter-spacing: -0.01em;
+  color: #fff7e6;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms,
+    visibility 0s 160ms;
+}
+.intro .st-words span {
+  position: relative;
+  display: inline-block;
+  color: rgb(255 247 230 / calc(0.3 + 0.7 * var(--lit, 0)));
+}
+.intro .st-words::after {
+  content: "";
+  position: absolute;
+  inset: -14px -8px -30px;
+}
+.intro .st-words i {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  translate: -50% 0;
+  font: 600 max(0.5em, calc(13px / var(--tz, 1))) / 1.1 var(--font-ui);
+  letter-spacing: 0;
+  color: #ffdc9c;
+  opacity: 0;
+}
+.intro[data-scene="2"] .st-words {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 450ms 620ms,
+    visibility 0s 620ms;
+}
+.intro[data-lamp="on"] .st-words {
+  transition-delay: 0ms;
+}
+.intro[data-back][data-scene="2"] .st-words {
+  transition:
+    opacity 320ms 900ms,
+    visibility 0s 900ms;
+}
+.intro[data-lamp="on"] .st-words {
+  pointer-events: none;
+}
+/* While the light is in the viewer's face, the words beside the lamp are dark. */
+.intro[data-flare] .st-words span {
+  color: rgb(58 36 16 / calc(0.35 + 0.65 * var(--lit, 0)));
+}
+.intro[data-flare] .st-words i {
+  color: #5c350c;
+}
+
+/* ---------- The texts. The old one goes in 160 ms, the new one can be read after 500 ms. */
+.intro .st-txt {
+  position: absolute;
+  z-index: 2;
+  left: var(--m, 24px);
+  margin: 0;
+  overflow: auto;
+  /* As on the page: a swipe to the side is the story's, and the browser only scrolls up and down. */
+  touch-action: pan-y;
+  scrollbar-width: none;
+  font: 600 calc(1.75em * var(--tk, 1)) / 1.25 var(--font-title);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: #ece2d1;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition:
+    opacity 160ms,
+    visibility 0s 160ms,
+    transform 0s 160ms;
+}
+.intro[data-wide] .st-txt {
+  font-size: calc(2.25em * var(--tk, 1));
+  line-height: 1.2;
+}
+/* The last text has a second copy in the day's color, cut to the circle of daylight, so it can be
+   read while the day passes over it. */
+.intro[data-full] .st-txt[data-t="3"],
+.intro .st-txt.st-day {
+  color: #2e2721;
+}
+.intro[data-dark] .st-txt[data-t="3"] {
+  color: #ece2d1;
+}
+.intro .st-day {
+  pointer-events: none;
+}
+.intro .st-txt[data-more] {
+  -webkit-mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+  mask: linear-gradient(#000 calc(100% - 1.6em), transparent);
+}
+/* With reduced motion a night picture fades in from nothing, so night is behind it too. */
+.intro[data-rm][data-tone="night"] {
+  background: #17120f;
+}
+.intro[data-scene="1"] .st-txt[data-t="1"],
+.intro[data-scene="2"]:not([data-lamp="on"]) .st-txt[data-t="2"],
+.intro[data-lamp="on"] .st-txt[data-t="2b"],
+.intro[data-scene="3"] .st-txt[data-t="3"] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 320ms 180ms,
+    transform 420ms var(--ease-out) 180ms,
+    color 90ms,
+    visibility 0s 180ms;
+}
+
+/* ---------- The controls ---------- */
+/* The last step stays night until the day opens; its controls turn with it. */
+.intro[data-scene="3"]:not([data-morning]) {
+  --ink: #ece2d1;
+  --ink-muted: #b3a797;
+  --accent: #d9a55f;
+  --accent-ink: #1a140e;
+  --line-strong: #5a4d41;
+}
+.intro .st-top {
+  position: absolute;
+  left: var(--m, 24px);
+  right: var(--m, 24px);
+  top: calc(14px + var(--safe-top, 0px));
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 3;
+}
+.intro .st-top b {
+  flex: 0 0 34px;
+  height: 4px;
+  background: var(--line-strong);
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color 320ms,
+    opacity 300ms;
+}
+.intro[data-scene="0"] .st-top b {
+  opacity: 0;
+}
+.intro .st-top b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition:
+    transform 700ms var(--ease-fill),
+    background-color 320ms;
+}
+.intro:is([data-scene="1"], [data-scene="2"], [data-scene="3"]) .st-top b:nth-child(1)::after,
+.intro:is([data-scene="2"], [data-scene="3"]) .st-top b:nth-child(2)::after,
+.intro[data-scene="3"] .st-top b:nth-child(3)::after {
+  transform: none;
+}
+.intro .st-skip {
+  margin: 0 -12px 0 auto;
+  padding: 0 12px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: 600 0.9375em/1 var(--font-ui);
+  cursor: pointer;
+  transition: color 320ms;
+}
+.intro[data-lamp="on"][data-scene="2"] .st-skip {
+  color: #fff7e6;
+}
+.intro[data-scene="3"]:not([data-high]) .st-skip {
+  color: #b3a797;
+}
+.intro[data-high] .st-skip {
+  transition-duration: 0s;
+}
+/* The button changes its tone slowly and its word at once, halfway, so the word can always be
+   read. */
+.intro .st-btn {
+  position: absolute;
+  left: var(--m, 24px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  min-height: 54px;
+  min-width: 200px;
+  padding: 10px 28px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: 600 1.0625em/1.2 var(--font-ui);
+  cursor: pointer;
+  transition:
+    opacity 250ms,
+    scale 150ms var(--ease-out),
+    background-color 320ms linear,
+    color 0s 110ms;
+}
+.intro[data-morning] .st-btn {
+  transition-delay: 0s, 0s, 0s, 205ms;
+}
+.intro .st-btn span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms,
+    visibility 0s 160ms;
+}
+.intro .st-btn span[data-on] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 260ms 180ms,
+    visibility 0s 180ms;
+}
+.intro .st-btn:active {
+  scale: 0.98;
+}
+.intro[data-scene="0"] .st-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .intro .st-btn:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--ink));
+    transition-duration: 250ms, 150ms, 150ms, 150ms;
+  }
+  .intro .st-skip:hover {
+    color: var(--ink);
+    transition-duration: 150ms;
+  }
+}
+.intro :is(.st-btn, .st-skip):focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 3px;
+}
+.intro .st-lamp {
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  z-index: 2;
+  width: 88px;
+  height: 88px;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 50%;
+  cursor: pointer;
+  visibility: hidden;
+}
+.intro .st-lamp::before,
+.intro .st-lamp::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--amber);
+  opacity: 0;
+}
+.intro[data-scene="2"]:not([data-lamp="on"]) .st-lamp {
+  visibility: visible;
+}
+.intro[data-scene="2"]:not([data-lamp="on"]) .st-lamp::before {
+  animation: intro-call 3s ease-out 900ms infinite;
+}
+.intro[data-scene="2"]:not([data-lamp="on"]) .st-lamp::after {
+  animation: intro-call 3s ease-out 2400ms infinite;
+}
+@keyframes intro-call {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* ---------- Reduced motion: nothing travels, the steps change with a short fade ----------
+   The attribute stands twice so these win over the app's own rule for reduced motion. */
+.intro[data-rm][data-rm] *,
+.intro[data-rm][data-rm] *::before,
+.intro[data-rm][data-rm] *::after {
+  transition-property: opacity, color, background-color !important;
+  transition-duration: 200ms !important;
+  transition-delay: 0ms !important;
+  animation: none !important;
+}
+.intro[data-rm] :is(.st-txt, .st-name, .wxp) {
+  transform: none !important;
+}
+.intro[data-rm][data-scene="2"]:not([data-lamp="on"]) .st-lamp::before {
+  opacity: 0.8;
+  transform: scale(0.75);
+}
+.intro[data-rm][data-rm] :is(.st-tower, .st-boat) {
+  transition: none !important;
+}

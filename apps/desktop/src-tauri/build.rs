@@ -23,6 +23,7 @@ fn main() {
             "sync_key_forget",
             "db_open",
             "db_exec",
+            "db_exec_many",
             "db_close",
             "db_export",
             "db_import",

@@ -1,0 +1,59 @@
+/* The sheet when the three goals of a level are done: a sheet on a phone, a dialog on a computer. */
+.gd {
+  display: grid;
+}
+.gd-title,
+:root .k-dialog:has(> .gd--dialog) .k-dialog-title {
+  margin: 0;
+  /* Beside the ×. */
+  padding-right: 48px;
+  font: 800 24px/1.15 var(--font-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+:root .gd .k-btn.k-btn--icon.k-btn--ghost.gd-x {
+  position: absolute;
+  top: 28px;
+  right: calc(8px + var(--safe-right));
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+}
+:root .gd--dialog .k-btn.k-btn--icon.k-btn--ghost.gd-x {
+  top: 8px;
+  right: 8px;
+}
+.gd-goals {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--hairline);
+}
+.gd-goals li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.gd-goals svg {
+  flex: none;
+  color: var(--known-ink);
+}
+.gd-goals span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.gd-goals small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.gd-go {
+  margin-top: 18px;
+}
+.gd--dialog .gd-go {
+  justify-self: end;
+}

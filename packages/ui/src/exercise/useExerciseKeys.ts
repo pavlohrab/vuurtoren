@@ -1,0 +1,178 @@
+import { type RefObject, type SetStateAction, useEffect } from "react";
+import type { Exercise } from "@app/core";
+import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { type Mode, shortcutBlocked, useTabbed } from "./shared.js";
+
+interface ExerciseKeys {
+  on: boolean;
+  e: Exercise;
+  mode: Mode;
+  answered: boolean;
+  checking: boolean;
+  cardRef: RefObject<HTMLElement | null>;
+  onContinue: () => void;
+  onSpeak: ExerciseCardProps["onSpeak"];
+  onSkipSpeaking: ExerciseCardProps["onSkipSpeaking"];
+  resultSpeech: string;
+  text: string;
+  submit: (answer: string) => void;
+  choices: readonly string[];
+  pieces: readonly string[];
+  picked: number[];
+  moveTiles: (next: SetStateAction<number[]>) => void;
+  nextTile: () => void;
+  takeBack: (at: number | "last") => void;
+  scrambleAnswer: () => string;
+}
+
+/** The card's keys (ExerciseCard says which). */
+const isField = (at: EventTarget | null) =>
+  at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
+
+export function useExerciseKeys({
+  on,
+  e,
+  mode,
+  answered,
+  checking,
+  cardRef,
+  onContinue,
+  onSpeak,
+  onSkipSpeaking,
+  resultSpeech,
+  text,
+  submit,
+  choices,
+  pieces,
+  picked,
+  moveTiles,
+  nextTile,
+  takeBack,
+  scrambleAnswer,
+}: ExerciseKeys) {
+  const ownsEnter = useTabbed();
+  // Keyboard: window-level so it works without focusing a control first.
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      // A held Enter would click the button that gets the focus: Continue after an answer, and
+      // after "I know it" or Undo.
+      if (
+        ev.repeat &&
+        ev.key === "Enter" &&
+        (mode === "meet" || answered) &&
+        // The buttons of a new word and of the result stand under the card in a lesson.
+        (cardRef.current?.contains(ev.target as Node) ||
+          (ev.target instanceof Element && ev.target.closest(".k-lesson-pinned, .k-result")))
+      )
+        ev.preventDefault();
+      if (ev.repeat || !on) return;
+      if (shortcutBlocked(ev, cardRef.current)) return;
+      // In a lesson: a button outside its frame (a toast, the word panel) has its own keys.
+      const frame = cardRef.current?.closest(".k-lesson");
+      const at = ev.target;
+      if (frame && at instanceof HTMLElement && at !== document.body && !frame.contains(at)) return;
+      if (checking) return;
+      if (mode === "meet") {
+        if (ev.key === "Enter" && !ownsEnter(ev)) {
+          ev.preventDefault();
+          onContinue();
+        }
+        return;
+      }
+      if (mode === "pairs") {
+        if (!/^[1-9]$/.test(ev.key)) return;
+        const words = cardRef.current?.querySelectorAll<HTMLButtonElement>("[data-turn] button");
+        const word = words?.[Number(ev.key) - 1];
+        if (!word) return;
+        ev.preventDefault();
+        word.click();
+        return;
+      }
+      const typingNow = isField(ev.target);
+      // Space hears the Dutch again: the sentence after answering, the word or sentence before.
+      // (A focused button keeps Space as its click. Continue gets the focus by itself after an
+      // answer, so there Space still plays, unless it was reached with Tab.)
+      const pressed =
+        ev.target instanceof HTMLButtonElement &&
+        (!ev.target.matches(".ex-continue") || ownsEnter(ev));
+      if (ev.key === " " && !typingNow && onSpeak && !pressed) {
+        const before =
+          e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say"
+            ? e.prompt.text
+            : e.kind === "listen-build" || e.kind === "dictation"
+              ? (e.prompt.speak ?? e.answer)
+              : null;
+        const text = answered ? resultSpeech : before;
+        if (text) {
+          ev.preventDefault();
+          // Firefox presses the button when the key comes up.
+          window.addEventListener("keyup", (up) => up.preventDefault(), {
+            capture: true,
+            once: true,
+          });
+          onSpeak(text);
+          return;
+        }
+      }
+      if (mode === "say" && !answered && /^s$/i.test(ev.key) && onSkipSpeaking) {
+        ev.preventDefault();
+        onSkipSpeaking();
+        return;
+      }
+      if (answered) {
+        // A button or word reached with Tab handles Enter itself (its click would otherwise
+        // fire a second time, or a word would open and the card move on at once). One that
+        // only kept focus after a click, or went disabled, leaves Enter to Continue.
+        if (ev.key === "Enter" && !ownsEnter(ev)) {
+          ev.preventDefault();
+          onContinue();
+        }
+        return;
+      }
+      // Enter checks a typed answer from anywhere, not only from the field (after Hint, say).
+      if (
+        (mode === "typed" || mode === "dictation") &&
+        ev.key === "Enter" &&
+        !isField(ev.target) &&
+        !ownsEnter(ev)
+      ) {
+        if (text.trim()) {
+          ev.preventDefault();
+          submit(text.trim());
+        }
+        return;
+      }
+      const typing = isField(ev.target);
+      if ((mode === "choice" || mode === "gender") && /^[1-9]$/.test(ev.key)) {
+        const c = choices[Number(ev.key) - 1];
+        if (c !== undefined) {
+          ev.preventDefault();
+          submit(c);
+        }
+      } else if (mode === "gender" && !typing && /^[dh]$/i.test(ev.key)) {
+        ev.preventDefault();
+        submit(ev.key.toLowerCase() === "d" ? "de" : "het");
+      } else if (mode === "scramble") {
+        if (/^[1-9]$/.test(ev.key)) {
+          const i = Number(ev.key) - 1;
+          if (i < pieces.length && !picked.includes(i)) {
+            ev.preventDefault();
+            moveTiles((p) => [...p, i]);
+          }
+        } else if (ev.key === "?") {
+          ev.preventDefault();
+          nextTile();
+        } else if (ev.key === "Backspace") {
+          ev.preventDefault();
+          takeBack("last");
+        } else if (ev.key === "Enter" && picked.length > 0 && !ownsEnter(ev)) {
+          ev.preventDefault();
+          submit(scrambleAnswer());
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+}

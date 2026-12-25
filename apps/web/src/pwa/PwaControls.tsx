@@ -1,4 +1,4 @@
-import { Button } from "@app/ui";
+import { Button, NoticeLine } from "@app/ui";
 import { applyUpdate, iosBrowser, promptInstall, usePwa } from "./pwa.js";
 
 /** "A new version is ready — Reload", shown once a new service worker is waiting. */
@@ -6,11 +6,10 @@ export function UpdateBanner() {
   const { updateReady } = usePwa();
   if (!updateReady) return null;
   return (
-    <div role="status" className="k-toast pwa-update">
-      <span>A new version is ready</span>
-      <Button variant="primary" size="sm" onClick={applyUpdate}>
-        Reload
-      </Button>
+    <div className="pwa-update">
+      <NoticeLine action={{ label: "Reload", onAct: applyUpdate }}>
+        A new version is ready
+      </NoticeLine>
     </div>
   );
 }
@@ -32,20 +31,13 @@ export function InstallApp() {
 }
 
 /** Safari has no install button; the steps, and why it matters for your data. */
-export function IosInstall({ onDismiss }: { onDismiss?: () => void }) {
+function IosInstall() {
   return (
     <div className="settings-field ios-install">
       <span className="k-label">Add Vuurtoren to your Home Screen</span>
       <p className="k-hint">
         Tap Share, then Add to Home Screen, so Safari keeps your words and texts.
       </p>
-      {onDismiss ? (
-        <div>
-          <Button size="sm" variant="ghost" onClick={onDismiss}>
-            Not now
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }

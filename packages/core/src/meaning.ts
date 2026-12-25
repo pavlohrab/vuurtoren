@@ -36,6 +36,13 @@ export function splitMeaningKey(key: string): { lemma: string; sense: string | n
     : { lemma: key.slice(0, at), sense: key.slice(at + 1) };
 }
 
+/**
+ * Whether a word is ignored, by its key or by the word before the `~`: a word ignored as a whole
+ * is ignored in its meanings too. `ignored` answers for one key.
+ */
+export const isIgnored = (key: string, ignored: (key: string) => boolean): boolean =>
+  ignored(key) || ignored(splitMeaningKey(key).lemma);
+
 /** True for a meaning key (not a plain word key). */
 export const isMeaningKey = (key: string): boolean => key.includes(SEP);
 

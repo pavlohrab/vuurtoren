@@ -7,6 +7,10 @@ import { AnkiConnectError, type AnkiConnectClient } from "./client.js";
 
 export const NOTE_TYPE = "Vuurtoren Word";
 export const NOTE_FIELDS = ["Word", "Gloss", "Sentence", "SentenceTranslation", "Source"] as const;
+/** The learner's own pictures and sounds. A note type made in Anki by 0.4 does not have this field. */
+export const PICTURE_FIELD = "Picture";
+/** Tag on every note that Move to Anki adds. */
+export const TAG_MOVED = "vuurtoren::moved";
 
 export const NOTE_CSS = `.card { font-family: "Literata", Georgia, serif; font-size: 22px; line-height: 1.5;
   color: #1F1B16; background: #F8F5EF; text-align: center; padding: 24px; }
@@ -19,7 +23,9 @@ export const NOTE_FRONT = `<div class="word">{{Word}}</div>{{#Sentence}}<div cla
 export const NOTE_BACK = `{{FrontSide}}<hr id="answer"><div class="gloss">{{Gloss}}</div>
 {{#SentenceTranslation}}<div class="sentence">{{SentenceTranslation}}</div>{{/SentenceTranslation}}
 {{#Source}}<div class="source">{{Source}}</div>{{/Source}}`;
-/** The English → Dutch card (Settings → Your words): the meaning first, then the word. */
+/** Pictures and sounds, on the back of the card. */
+export const PICTURE_BACK = '{{#Picture}}<div class="picture">{{Picture}}</div>{{/Picture}}';
+/** The English → Dutch card (Settings → Cards and new words): the meaning first, then the word. */
 export const NOTE_PRODUCTION_FRONT = `<div class="gloss">{{Gloss}}</div>`;
 export const NOTE_PRODUCTION_BACK = `{{FrontSide}}<hr id="answer"><div class="word">{{Word}}</div>
 {{#Sentence}}<div class="sentence">{{Sentence}}</div>{{/Sentence}}`;
@@ -29,9 +35,9 @@ export async function ensureNoteType(anki: AnkiConnectClient): Promise<void> {
   if (models.includes(NOTE_TYPE)) return;
   await anki.invoke("createModel", {
     modelName: NOTE_TYPE,
-    inOrderFields: [...NOTE_FIELDS],
+    inOrderFields: [...NOTE_FIELDS, PICTURE_FIELD],
     css: NOTE_CSS,
-    cardTemplates: [{ Name: "Recognition", Front: NOTE_FRONT, Back: NOTE_BACK }],
+    cardTemplates: [{ Name: "Recognition", Front: NOTE_FRONT, Back: NOTE_BACK + PICTURE_BACK }],
   });
 }
 

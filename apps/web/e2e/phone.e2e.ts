@@ -5,15 +5,11 @@
  * screenshot of each screen there.
  */
 import { type Locator, type Page, expect, test } from "@playwright/test";
-import { finishOnboarding } from "./onboarding.js";
+import { finishOnboarding, openFirstStory, passIntro } from "./onboarding.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
-import { openDemoStory, shot, swipe } from "./reader.js";
-
-const SIZES = [
-  { width: 360, height: 800 },
-  { width: 412, height: 915 },
-] as const;
+import { CARD, openDemoStory, shot, swipe } from "./reader.js";
+import { SIZES, withControls, withInsets } from "./phoneSupport.js";
 const SHOTS = process.env["PHONE_SHOTS"];
 
 /** Elements (by selector) whose right edge is past the viewport, with their widths. */
@@ -76,15 +72,6 @@ async function rowEnds(row: Locator): Promise<{ last: number; inner: number; scr
   });
 }
 
-/** The insets the Android app reports: a 32px status bar and a 34px gesture line. */
-async function withInsets(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
-      get: () => '{"top":32,"right":0,"bottom":34,"left":0}',
-    };
-  });
-}
-
 /** A touch drag on an element, as pointer events (vertical by `dy`, or sideways by `dx`). */
 async function drag(page: Page, target: Locator, dy: number, dx = 0): Promise<void> {
   await target.evaluate(
@@ -111,22 +98,6 @@ async function drag(page: Page, target: Locator, dy: number, dx = 0): Promise<vo
     },
     [dy, dx] as const,
   );
-}
-
-/**
- * Do `act` with the reading controls shown. The reader hides them 4 s after the last touch on
- * them, and a slow machine can take that long between two steps. Then the controls are shown
- * again and `act` is done again, as a person would. `act` gives its own steps short timeouts.
- */
-async function withControls(page: Page, act: () => Promise<void>): Promise<void> {
-  await expect(async () => {
-    const more = page.getByRole("button", { name: "Reading controls" });
-    if (await more.isVisible()) await more.click({ timeout: 2000 });
-    await expect(page.locator("html")).not.toHaveAttribute("data-book-bare", "", {
-      timeout: 2000,
-    });
-    await act();
-  }).toPass({ timeout: 30_000 });
 }
 
 for (const size of SIZES) {
@@ -181,19 +152,19 @@ for (const size of SIZES) {
       expect(inner - last).toBeLessThanOrEqual(1);
     });
 
-    test("Add text: with Photo and AI the row of five sources scrolls on a narrow phone, and stays on the screen", async ({
+    test("Add text: with Photo and AI the row of five sources fits a phone, and stays on the screen", async ({
       page,
     }) => {
       const row = await sourcesRow(page, { ocr: true, ai: true });
       await expect(row.getByRole("tab")).toHaveCount(5);
       expect(await overflowing(page, '[role="tablist"]')).toEqual([]);
+      // Both widths fit five.
       const before = await rowEnds(row);
-      // 360 px is too narrow for five; 412 px fits them.
-      if (size.width === 360) expect(before.scroll).toBeGreaterThan(0);
-      // Scrolled to its end, the last source ends at the row's edge: nothing cut, no empty cell.
+      expect(before.scroll).toBe(0);
+      // At its end, the last source ends at the row's edge: nothing cut, no empty cell.
       await row.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
-      await row.getByRole("tab", { name: "Write with AI" }).click();
-      await expect(row.getByRole("tab", { name: "Write with AI" })).toHaveAttribute(
+      await row.getByRole("tab", { name: "AI", exact: true }).click();
+      await expect(row.getByRole("tab", { name: "AI", exact: true })).toHaveAttribute(
         "aria-selected",
         "true",
       );
@@ -205,7 +176,8 @@ for (const size of SIZES) {
       page,
     }) => {
       await page.goto("/settings?section=devices&demo");
-      const choices = page.getByRole("radiogroup", { name: "Connect with" }).getByRole("radio");
+      // The boxes on screen are the labels; the radios in them are for keyboard and screen reader.
+      const choices = page.getByRole("radiogroup", { name: "Connect with" }).locator("label");
       await expect(choices).toHaveCount(2);
       const places = () =>
         choices.evaluateAll((els) =>
@@ -227,8 +199,8 @@ for (const size of SIZES) {
       await page.goto("/settings?section=devices&demo");
       await expect(page.locator("#sync-h")).toBeVisible();
       const m = await page.evaluate(() => {
-        const head = document.querySelector(".settings-panel-head")!.getBoundingClientRect();
-        const stack = document.querySelector(".settings-panel-head + *")!;
+        const head = document.querySelector(".k-pagehead")!.getBoundingClientRect();
+        const stack = document.querySelector(".k-pagehead + *")!;
         const first = stack.querySelector("details, #sync-h")!.getBoundingClientRect();
         return {
           section: stack.getBoundingClientRect().top - head.bottom,
@@ -241,68 +213,66 @@ for (const size of SIZES) {
       ).toBeLessThanOrEqual(m.section + 1);
     });
 
-    test("Read: the Continue reading card does not push the page down as it comes", async ({
-      page,
-    }) => {
-      // Where the row under the card stands, from its first frame (a placeholder) on.
-      await page.addInitScript(() => {
-        const tops: number[] = [];
-        (window as { rowTops?: number[] }).rowTops = tops;
-        const look = () => {
-          const row = document.querySelector(".today-line");
-          if (!row) return;
-          const top = Math.round(row.getBoundingClientRect().top + window.scrollY);
-          if (tops.at(-1) !== top) tops.push(top);
-        };
-        new MutationObserver(look).observe(document, {
-          subtree: true,
-          childList: true,
-          attributes: true,
-        });
-      });
-      await page.goto("/?demo");
-      await expect(page.getByText("Continue reading")).toBeVisible();
-      await expect(page.getByRole("group", { name: "Today" })).toBeVisible();
-      const tops = await page.evaluate(() => (window as { rowTops?: number[] }).rowTops ?? []);
-      expect(tops.length).toBeGreaterThan(0);
-      expect(new Set(tops).size, `the row moved: ${tops.join(" → ")}`).toBe(1);
-    });
-
     test("Exam: the voice line under Listening fits the screen", async ({ page }) => {
       await page.goto("/exam?demo");
       const line = page.getByText(
-        "No Dutch voice in this browser. Try Chrome or Edge, or the desktop app.",
+        "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app.",
       );
       await expect(line).toBeVisible({ timeout: 20_000 });
-      expect(await overflowing(page, ".exam-part, .exam-part *")).toEqual([]);
+      expect(await overflowing(page, ".exam-parts, .exam-parts *")).toEqual([]);
     });
 
-    test("Read, the reader bar and the word sheet fit the screen", async ({ page }) => {
+    test("Library, the reader bar and the word sheet fit the screen", async ({ page }) => {
       // The scroll reader; book mode is tested in book.e2e.ts.
       await page.addInitScript(() =>
         localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify({ pages: "scroll" })),
       );
-      await page.goto("/?demo");
+      // The top bar on the gallery of a test build: the pages of the menu have none.
+      await page.goto("/elements?demo");
+      await expect(page.locator(".topbar")).toBeVisible();
+      expect(await overflowing(page, ".topbar *")).toEqual([]);
+      await page.goto("/practice?demo");
+      await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      await expect(page.locator(".topbar")).toHaveCount(0);
+      expect(await overflowing(page, ".k-pagehead *")).toEqual([]);
+      await page.goto("/library?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
-      // The level's separator has room on both sides ("A1 · Start here").
-      await expect(page.locator(".lib-story-sep").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar *, .page-header *")).toEqual([]);
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+      // The away line and Connect Anki leave 20px under them, against the shared notice's margin
+      // (look050.css). Neither shows in the demo, so one is put there.
+      expect(
+        await page.evaluate(() => {
+          const line = document.createElement("div");
+          line.className = "k-notice k-noteline";
+          document.querySelector(".library")!.append(line);
+          const room = getComputedStyle(line).marginBottom;
+          line.remove();
+          return room;
+        }),
+      ).toBe("20px");
+      // The levels stand in the head of Stories for you, inside the screen.
+      await expect(
+        page.locator(".stories-head").getByRole("tab", { selected: true }),
+      ).toBeVisible();
+      expect(await overflowing(page, ".k-pagehead *, .stories-head *, .lib-card *")).toEqual([]);
       await shot(page, SHOTS, `read-${size.width}`);
 
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await expect(page).toHaveURL(/\/read\//);
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-${size.width}`);
 
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      const sheet = page.locator(".inspector-panel");
+      const sheet = page.locator(CARD);
       await expect(sheet).toContainText("bel");
       await page.waitForTimeout(400);
-      expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
+      expect(
+        await overflowing(
+          page,
+          ".k-sheet, .k-sheet .k-wc-head *, .k-sheet .k-card-cell:not(.k-card-held) button",
+        ),
+      ).toEqual([]);
       await shot(page, SHOTS, `word-${size.width}`);
     });
 
@@ -313,23 +283,42 @@ for (const size of SIZES) {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
+      await passIntro(page);
       // The first start sets up the database in the browser first: allow for it.
       await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible({
         timeout: 40_000,
       });
-      await page.getByRole("button", { name: "No" }).click();
+      const fits = async (name: string) => {
+        expect(await overflowing(page, ".ob-card *:not(.k-sr)")).toEqual([]);
+        await shot(page, SHOTS, `welcome-${name}-${size.width}`);
+      };
+      await fits("uses");
+      await page.getByRole("button", { name: "No", exact: true }).click();
       await expect(
-        page.getByRole("heading", { name: "You start with the 500 most common words" }),
+        page.getByRole("heading", { name: "How much Dutch do you know?" }),
       ).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-words-${size.width}`);
-      await page.getByRole("button", { name: "Next" }).click();
-      // The first story comes first; a lesson and Check your level from there.
-      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible({
+      await fits("level");
+      await page.getByRole("button", { name: "Check my level with 20 words" }).click();
+      await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Not yet" })).toBeVisible();
+      await fits("check");
+      for (let i = 0; i < 20; i++)
+        await page.getByRole("button", { name: i % 3 === 0 ? "Not yet" : "I know it" }).click();
+      await expect(page.getByRole("heading", { name: /^You know about/ })).toBeVisible();
+      await fits("result");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(page.getByRole("slider")).toBeVisible();
+      await fits("minutes");
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(
+        page.getByRole("heading", { name: /^Start with the most common/ }),
+      ).toBeVisible();
+      await fits("words");
+      await page.getByRole("button", { name: "Yes" }).click();
+      await expect(page.getByRole("heading", { name: "You are ready" })).toBeVisible({
         timeout: 60_000,
       });
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-first-${size.width}`);
+      await fits("ready");
       await page.getByRole("button", { name: "Try a lesson" }).click();
       await expect(page.getByRole("heading", { name: "Try a lesson" })).toBeVisible();
       await expect(page.locator(".ex-choices")).toBeVisible();
@@ -339,22 +328,11 @@ for (const size of SIZES) {
         .evaluate((el) =>
           Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
         );
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-practice-${size.width}`);
-      await page.getByRole("button", { name: "Back to your story" }).click();
-      await expect(page.getByRole("heading", { name: "Your first story is ready" })).toBeVisible();
-      await page.getByRole("button", { name: "Check your level" }).click();
-      await expect(page.getByRole("heading", { name: "Check your level" })).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-level-${size.width}`);
-      for (let i = 0; i < 20; i++)
-        await page.getByRole("button", { name: i % 3 === 0 ? "Not yet" : "I know it" }).click();
-      await expect(page.getByRole("heading", { name: /^You know about/ })).toBeVisible();
-      expect(await overflowing(page, ".ob-card *")).toEqual([]);
-      await shot(page, SHOTS, `welcome-ready-${size.width}`);
-      await page.getByRole("button", { name: "Start reading" }).click();
-      // The words go in first (about 5,000, a few seconds on a slow phone), then the story
-      // opens and the walkthrough starts in it: its first word, the help, then Read.
+      await fits("practice");
+      await page.getByRole("button", { name: "Back" }).click();
+      await page.getByRole("button", { name: "Open Today" }).click();
+      await openFirstStory(page);
+      // The tour starts in the story: its first word, its card, then how the page reads.
       await expect(page.getByRole("dialog", { name: /^Tap (a word|“kerk”)$/ })).toBeVisible({
         timeout: 60_000,
       });
@@ -370,9 +348,7 @@ for (const size of SIZES) {
       await shot(page, SHOTS, `tour-word-${size.width}`);
       await page.getByRole("button", { name: "Skip the tour" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      expect(await overflowing(page, ".topbar button, .topbar [role=tab], .topbar span")).toEqual(
-        [],
-      );
+      expect(await overflowing(page, ".rbar button, .rbar [role=tab], .rbar span")).toEqual([]);
       await shot(page, SHOTS, `reader-native-${size.width}`);
 
       // The mode is one button on a phone, with the four modes in a menu.
@@ -392,10 +368,15 @@ for (const size of SIZES) {
 
       // The word sheet opens at a peek, the handle shows everything, a tap outside closes it.
       await page.locator(".k-reader .k-tok").nth(1).click();
-      const sheet = page.locator(".inspector-panel");
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      const sheet = page.locator(CARD);
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await page.waitForTimeout(400);
-      expect(await overflowing(page, ".inspector-panel, .inspector-panel button")).toEqual([]);
+      expect(
+        await overflowing(
+          page,
+          ".k-sheet, .k-sheet .k-wc-head *, .k-sheet .k-card-cell:not(.k-card-held) button",
+        ),
+      ).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
@@ -403,19 +384,15 @@ for (const size of SIZES) {
       // A quiet "Word details" under the example opens the whole entry; the close button stays in
       // the same corner.
       await sheet.getByRole("button", { name: "Word details" }).click();
-      await expect(sheet).toHaveAttribute("data-sheet", "full");
-      await expect(sheet.getByRole("button", { name: /Close the word panel/ })).toBeVisible();
+      await expect(sheet).toHaveAttribute("data-size", "full");
+      await expect(sheet.getByRole("button", { name: "Close" })).toBeVisible();
       await expect(sheet.getByRole("button", { name: "Word details" })).toBeHidden();
       await page.waitForTimeout(400);
       await shot(page, SHOTS, `sheet-full-${size.width}`);
-      await page.getByRole("button", { name: "Show less of the word panel" }).click();
-      // A tap on the bar's title closes the sheet.
-      await withControls(page, async () => {
-        await page.locator(".topbar .rbar-title").click({ timeout: 2000 });
-        await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed", {
-          timeout: 2000,
-        });
-      });
+      await page.getByRole("button", { name: "Show less" }).click();
+      // A tap on plain text above the peek closes the sheet.
+      await page.locator(".book-vp").click({ position: { x: 3, y: 3 } });
+      await expect(sheet).toHaveCount(0);
     });
 
     test("a long word on the card: the speaker and the close button stay off the forms", async ({
@@ -427,7 +404,7 @@ for (const size of SIZES) {
       await fakeAnki(page);
       await page.goto("/");
       await finishOnboarding(page);
-      await page.goto("/");
+      await page.goto("/library");
       await page
         .getByRole("region", { name: /^A1/ })
         .getByRole("button", { name: "De koe op de toren" })
@@ -436,15 +413,16 @@ for (const size of SIZES) {
       // In book mode the word may sit on another screen: focus brings that screen.
       await word.focus();
       await word.click();
-      const sheet = page.locator(".inspector-panel");
+      const sheet = page.locator(CARD);
+      await sheet.getByRole("button", { name: "Word details" }).click();
       const forms = sheet.locator(".card-forms");
       await expect(forms).toBeVisible();
       await page.waitForTimeout(400);
       const clashes = await sheet.evaluate((el) => {
         const formsBox = el.querySelector(".card-forms")!.getBoundingClientRect();
         const others = [
-          ...el.querySelectorAll<HTMLElement>(".k-card-top header button"),
-          el.querySelector<HTMLElement>('[aria-label="Close the word panel (Esc)"]')!,
+          ...el.querySelectorAll<HTMLElement>(".k-wc-pane:not([inert]) .k-wc-head button"),
+          el.querySelector<HTMLElement>('[aria-label="Close"]')!,
         ];
         return others
           .map((o) => [o.getAttribute("aria-label") ?? "", o.getBoundingClientRect()] as const)
@@ -465,13 +443,11 @@ for (const size of SIZES) {
       // From feedback: in Learning, a long list of translations widened the whole screen.
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await page.goto("/words/all?state=learning&layout=list");
-      const gloss = page
-        .locator(".words-table td.words-gloss, .words-table td:nth-child(3)")
-        .first();
+      await page.goto("/words?state=learning");
+      const gloss = page.locator(".wl-row .wl-text > span").first();
       await expect(gloss).toBeVisible();
-      await gloss.evaluate((td) => {
-        td.textContent =
+      await gloss.evaluate((el) => {
+        el.textContent =
           "to look up; to be surprised, to be taken aback; to look up to someone; " +
           "verwonderingsuitdrukkingsmogelijkheden";
       });
@@ -479,76 +455,82 @@ for (const size of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
-      // The phone shows the word and its meaning; the other columns are hidden.
-      const lastCell = page.locator(".words-table tbody tr").first().locator("td:visible").last();
-      const box = (await lastCell.boundingBox())!;
+      const box = (await page.locator(".wl-row .wl-state").first().boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);
     });
 
     test("Words and Practice are tabs: the day's cards and your level; today's lesson", async ({
       page,
     }) => {
-      await page.goto("/?demo");
+      await page.goto("/?demo&day=anki");
       await expect(page.getByText("Demo data")).toBeVisible();
       const nav = page.getByRole("navigation", { name: "Main" });
       await nav.getByRole("link", { name: /^Words/ }).click();
-      // The day's cards and the level ring only; the lists stay on the computer.
-      await expect(page.locator(".due-today")).toBeVisible();
-      const ring = page.getByRole("link", { name: /^Your level/ });
-      await expect(ring).toBeVisible();
-      await expect(ring).toContainText(/\d+ met while reading/);
-      await expect(page.getByRole("heading", { name: "Your words" })).toHaveCount(0);
-      await expect(page.getByRole("radio", { name: /^(Learning|Known)/ })).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
+      // This demo's words are in Anki: the head says so, and the list is under it.
+      await expect(page.getByText(/^You study your cards in Anki\./)).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Check your level/ })).toBeVisible();
+      await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
       await shot(page, SHOTS, `words-home-${size.width}`);
       await nav.getByRole("link", { name: /^Practice/ }).click();
-      await expect(page.locator(".lesson-hero, .k-empty").first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Practice" })).toBeVisible();
+      // Today's lesson has its card here with Vuurtoren's own cards, as `?day=` has them.
+      await page.goto("/practice?demo&day=normal");
+      await expect(page.getByRole("link", { name: /to practice today.*Open Today/ })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
       await shot(page, SHOTS, `practice-home-${size.width}`);
     });
 
-    test("a lesson's End session and count are not under the top bar", async ({ page }) => {
-      test.setTimeout(120_000);
-      await fakeNlp(page);
-      await fakeAnki(page);
-      await page.goto("/");
-      await finishOnboarding(page);
-      // A word studied while reading gives the first lesson something to ask.
-      await page
-        .locator(".k-reader .k-tok", { hasText: /^straat$/ })
-        .first()
-        .click();
-      await page
-        .locator(".inspector-panel")
-        .getByRole("button", { name: /^Learn “/ })
-        .last()
-        .click();
-      await page.getByRole("button", { name: /Close the word panel/ }).click();
-      await page.goto("/practice");
-      await page.getByRole("button", { name: "Start" }).first().click();
-      const end = page.getByRole("button", { name: "End session" });
-      await expect(end).toBeVisible();
-      await expect(page.locator(".practice-count")).toBeVisible();
-      // A new route fades in through a view transition, and while it runs the page takes no tap.
-      // Start changes the route twice, and the lesson can show before the second fade ends.
+    test("insets that change after the start move the page and More with the bar", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        (window as { VuurtorenInsets?: { get(): string } }).VuurtorenInsets = {
+          get: () => '{"top":32,"right":0,"bottom":0,"left":0}',
+        };
+      });
+      await page.goto("/library?demo");
+      const bar = page.getByRole("navigation", { name: "Main" });
+      await expect(bar).toBeVisible();
+      await page.evaluate(() =>
+        (window as unknown as { __vuurtorenInsets(i: object): void }).__vuurtorenInsets({
+          bottom: 48,
+        }),
+      );
+      await page.getByRole("button", { name: "More" }).click();
+      const sheet = page.getByRole("dialog", { name: "More" });
+      // How far More reaches into the bar, in px.
       await expect
-        .poll(() =>
-          page.evaluate(() => document.documentElement.matches(":active-view-transition")),
-        )
-        .toBe(false);
-      for (const loc of [end, page.locator(".practice-count")]) {
-        const hit = await loc.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return top !== null && el.contains(top);
+        .poll(async () => {
+          const [s, b] = [await sheet.boundingBox(), await bar.boundingBox()];
+          return Math.max(0, Math.round(s!.y + s!.height - b!.y));
+        })
+        .toBe(0);
+      const room = await page.locator(".main").evaluate((el) => getComputedStyle(el).paddingBottom);
+      expect(parseFloat(room)).toBeCloseTo((await bar.boundingBox())!.height, 0);
+    });
+
+    test("with More open only More is lit", async ({ page }) => {
+      await page.goto("/library?demo");
+      const bar = page.getByRole("navigation", { name: "Main" });
+      await bar.getByRole("button", { name: "More" }).click();
+      await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+      const look = (name: string) =>
+        bar.locator(".nav-link", { hasText: name }).evaluate((el) => {
+          const own = getComputedStyle(el);
+          const pill = getComputedStyle(el.querySelector(".nav-icon")!, "::before");
+          return { color: own.color, weight: own.fontWeight, pill: pill.opacity };
         });
-        expect(hit).toBe(true);
-      }
+      await expect.poll(async () => (await look("More")).pill).toBe("1");
+      // Library, the page under the sheet, looks like any other tab.
+      await expect.poll(() => look("Library")).toEqual(await look("Words"));
+      await bar.getByRole("link", { name: "Library" }).click();
+      await expect(page.getByRole("dialog", { name: "More" })).toHaveCount(0);
+      await expect.poll(async () => (await look("Library")).pill).toBe("1");
     });
 
     test("safe areas from the app keep the bars clear of the system bars", async ({ page }) => {
@@ -564,10 +546,10 @@ for (const size of SIZES) {
         return first.getBoundingClientRect().top;
       });
       expect(notices).toBeGreaterThanOrEqual(32);
-      // Four thumb-sized tabs, all of them 8px or more above the gesture handle (34px here).
+      // Five thumb-sized tabs, all of them 8px or more above the gesture handle (34px here).
       const nav = page.getByRole("navigation", { name: "Main" });
-      const tabs = nav.locator(".nav-link:visible, .nav-more");
-      await expect(tabs).toHaveCount(4);
+      const tabs = nav.locator(".nav-link:visible");
+      await expect(tabs).toHaveCount(5);
       for (const box of await tabs.evaluateAll((els) =>
         els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
       )) {
@@ -593,7 +575,7 @@ for (const size of SIZES) {
       );
       await page.goto("/");
       await finishOnboarding(page);
-      await page.goto("/");
+      await page.goto("/library");
       await page
         .getByRole("button", { name: /De koe op de toren/ })
         .first()
@@ -647,17 +629,14 @@ for (const size of SIZES) {
       await expect(page.getByText("Demo data")).toBeVisible();
       await page.goto("/words/all?layout=cards");
       const card = page.getByRole("group", { name: /Swipe right/ });
-      const shell = page.locator(".shell");
+      const sheet = page.locator(CARD);
       for (let i = 0; i < 2; i++) {
         await card.tap();
-        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await expect(sheet, `tap ${i + 1}`).toBeVisible();
         await page.waitForTimeout(300);
-        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
-          "data-inspector",
-          "open",
-        );
-        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
-        await expect(shell).toHaveAttribute("data-inspector", "closed");
+        await expect(sheet, `tap ${i + 1}, a moment later`).toBeVisible();
+        await sheet.getByRole("button", { name: "Close" }).tap();
+        await expect(sheet).toHaveCount(0);
       }
     });
 
@@ -672,14 +651,14 @@ for (const size of SIZES) {
       const card = page.getByRole("group", { name: /Swipe right/ });
       await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
       const word = await card.locator("h2").textContent();
-      const shell = page.locator(".shell");
+      const sheet = page.locator(CARD);
       const box = (await card.boundingBox())!;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       await swipe(page, [x, y], [x + 20, y], { steps: 4 });
-      await expect(shell).toHaveAttribute("data-inspector", "open");
+      await expect(sheet).toBeVisible();
       await page.waitForTimeout(300);
-      await expect(shell, "a moment later").toHaveAttribute("data-inspector", "open");
+      await expect(sheet, "a moment later").toBeVisible();
       // Nothing was answered.
       await expect(page.getByRole("status").filter({ hasText: /Marked|Kept/ })).toHaveCount(0);
       await expect(card.locator("h2")).toHaveText(word!);
@@ -690,23 +669,16 @@ for (const size of SIZES) {
     }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
-      await page.goto("/words/all?layout=search");
-      const row = page
-        .locator(".words-table tbody tr:not(.words-group)")
-        .first()
-        .locator("td:visible")
-        .last();
-      const shell = page.locator(".shell");
+      await page.goto("/words");
+      const row = page.locator(".wl-row .wl-open").first();
+      const sheet = page.locator(".k-sheet");
       for (let i = 0; i < 2; i++) {
         await row.tap();
-        await expect(shell, `tap ${i + 1}`).toHaveAttribute("data-inspector", "open");
+        await expect(sheet, `tap ${i + 1}`).toBeVisible();
         await page.waitForTimeout(300);
-        await expect(shell, `tap ${i + 1}, a moment later`).toHaveAttribute(
-          "data-inspector",
-          "open",
-        );
-        await page.getByRole("button", { name: "Close the word panel (Esc)" }).tap();
-        await expect(shell).toHaveAttribute("data-inspector", "closed");
+        await expect(sheet, `tap ${i + 1}, a moment later`).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveCount(0);
       }
     });
 
@@ -720,7 +692,7 @@ for (const size of SIZES) {
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: /^Words/ })
         .click();
-      await page.getByRole("link", { name: /Your level/ }).click();
+      await page.getByRole("link", { name: /^Check your level/ }).click();
       const card = page.getByRole("group", { name: /Swipe right/ });
       await expect(card).toBeVisible();
       await expect(card.locator(".word-stack-meaning")).not.toBeEmpty();
@@ -740,7 +712,8 @@ for (const size of SIZES) {
       // Let the page transition end: during it the page itself takes every touch.
       await page.waitForTimeout(600);
       const box = (await card.boundingBox())!;
-      const y = box.y + box.height / 2;
+      // Under the word, clear of the play button, which takes no swipe.
+      const y = box.y + box.height * 0.8;
       const [left, right] = [box.x + box.width * 0.25, box.x + box.width * 0.85];
 
       await swipe(page, [left, y], [right, y + 6]);
@@ -770,20 +743,17 @@ for (const size of SIZES) {
       expect(await word()).toBe(second);
     });
 
-    test("the level ring opens Check your level on its level, its chip in view", async ({
-      page,
-    }) => {
+    test("Check your level opens the cards on its level, its chip in view", async ({ page }) => {
       await page.goto("/?demo");
       await expect(page.getByText("Demo data")).toBeVisible();
       await page
         .getByRole("navigation", { name: "Main" })
         .getByRole("link", { name: /^Words/ })
         .click();
-      await page.getByRole("link", { name: /^Your level/ }).click();
+      await page.getByRole("link", { name: /^Check your level/ }).click();
       const chips = page.getByRole("radiogroup", { name: "Which words" });
       const level = chips.locator('[aria-checked="true"]');
-      await expect(level).toHaveText(/^(A1|A2|B1|B2) · \d+–\d+$/);
-      const name = (await level.textContent())!;
+      await expect(level).toHaveText(/^(A1|A2|B1|B2) [\d,]+ to [\d,]+$/);
       // Met while reading has words, and the other sets stay as chips.
       for (const other of ["Met while reading", "Learning", "New"])
         await expect(chips.getByRole("radio", { name: other })).toHaveAttribute(
@@ -791,10 +761,10 @@ for (const size of SIZES) {
           "false",
         );
       await expect(
-        chips.getByRole("radio", { name: /^(A1|A2|B1|B2) · /, checked: false }),
+        chips.getByRole("radio", { name: /^(A1|A2|B1|B2) [\d,]+ to /, checked: false }),
       ).not.toHaveCount(0);
       // Read once, from the line's screen-reader text; the rolling digits never match it.
-      await expect(page.getByText(new RegExp(`^\\d+ words? left in ${name}$`))).toHaveCount(1);
+      await expect(page.getByText(/^[\d,]+ words? to go$/)).toHaveCount(1);
       // The chosen chip is inside its row, not cut off at the right edge.
       await expect
         .poll(async () => {
@@ -803,33 +773,27 @@ for (const size of SIZES) {
           return chip.x >= row.x - 1 && chip.x + chip.width <= row.x + row.width + 1;
         })
         .toBe(true);
-      // Cards only on the phone: no Cards/List switch.
-      await expect(page.getByRole("group", { name: "Show your words as" })).toHaveCount(0);
-      await page.goto("/words/all?layout=list");
-      await expect(page.getByRole("group", { name: /Swipe right/ })).toBeVisible();
-      await expect(page.locator(".words-table")).toHaveCount(0);
-      // Find a word still opens the list with its search.
+      // Find a word opens the list with its search.
       await page.getByRole("button", { name: "Find a word" }).click();
-      await expect(page.getByLabel("Search")).toBeFocused();
+      await expect(page.getByRole("searchbox", { name: "Search your words" })).toBeFocused();
     });
 
-    test("with Vuurtoren's own cards, Words is Today's cards and the ring", async ({ page }) => {
+    test("with Vuurtoren's own cards, Words has Review and Check your level", async ({ page }) => {
       await fakeNlp(page);
       await fakeAnki(page);
       await page.goto("/");
       await finishOnboarding(page);
       // Onboarding ends in the reader, which has no tab bar.
       await page.goto("/words");
-      await expect(page.locator(".due-today").getByRole("link", { name: "Start" })).toBeVisible();
-      await expect(page.getByRole("link", { name: /^Your level/ })).toBeVisible();
-      await expect(page.getByRole("link", { name: "All words →" })).toHaveCount(0);
+      await expect(page.locator("#content").getByRole("link", { name: /^Review / })).toBeVisible();
+      await expect(page.getByRole("link", { name: /^Check your level/ })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
       await shot(page, SHOTS, `words-home-native-${size.width}`);
-      await page.getByRole("link", { name: /^Your level/ }).click();
-      await expect(page.getByText(/^\d+ words? left in A1 · 1–500$/)).toBeVisible();
-      await expect(page.getByRole("radio", { name: "A1 · 1–500", checked: true })).toBeInViewport({
+      await page.getByRole("link", { name: /^Check your level/ }).click();
+      await expect(page.getByText(/^[\d,]+ words? to go$/)).toHaveCount(1);
+      await expect(page.getByRole("radio", { name: "A1 1 to 500", checked: true })).toBeInViewport({
         ratio: 1,
       });
       await shot(page, SHOTS, `words-level-native-${size.width}`);
@@ -839,11 +803,11 @@ for (const size of SIZES) {
       page,
     }) => {
       await withInsets(page);
-      await page.goto("/?demo");
+      await page.goto("/library?demo");
       await page.getByRole("link", { name: "Een dag in Utrecht" }).first().click();
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      const sheet = page.locator(".inspector-panel");
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      const sheet = page.locator(CARD);
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await page.waitForTimeout(500);
       const seen = await sheet.evaluate((el) => el.getBoundingClientRect().top);
       // Under half the screen: the word, its meaning, the sentence with its translation, buttons.
@@ -856,19 +820,19 @@ for (const size of SIZES) {
       expect(box!.y + box!.height).toBeLessThanOrEqual(size.height - 34);
       expect(box!.y).toBeGreaterThan(seen);
       // The sentence shows at once; the Word and Sentence tabs come when the sheet is pulled up.
-      await expect(sheet.locator(".k-inspector-context")).toBeInViewport();
-      await expect(sheet.locator(".k-inspector-tabs")).toBeHidden();
+      await expect(sheet.locator(".k-wc-sentence")).toBeInViewport();
+      await expect(sheet.locator(".k-wc-tabs")).toBeHidden();
       await shot(page, SHOTS, `sheet-small-peek-${size.width}`);
 
       // A drag up shows the details; a drag down goes back, and once more closes it.
-      const grip = sheet.locator(".sheet-grip");
+      const grip = sheet.locator(".k-sheet-strip");
       await drag(page, grip, -160);
-      await expect(sheet).toHaveAttribute("data-sheet", "full");
+      await expect(sheet).toHaveAttribute("data-size", "full");
       await expect(sheet.getByRole("tab", { name: "Sentence" })).toBeInViewport();
       await drag(page, grip, 160);
-      await expect(sheet).toHaveAttribute("data-sheet", "peek");
+      await expect(sheet).toHaveAttribute("data-size", "peek");
       await drag(page, grip, 160);
-      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "closed");
+      await expect(sheet).toHaveCount(0);
     });
 
     test("text fields are 16px or more, so Safari on an iPhone doesn't zoom in", async ({
@@ -933,7 +897,7 @@ for (const size of SIZES) {
           },
           [selector, min, which] as const,
         );
-      await page.goto("/?demo");
+      await page.goto("/library?demo");
       // Your texts: the "…" of each cover.
       await expect(page.locator(".lib-menu-btn").first()).toBeVisible();
       expect(await small(".lib-menu-btn", 44)).toEqual([]);
@@ -941,8 +905,8 @@ for (const size of SIZES) {
       await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
       // The reader bar's buttons.
       await withControls(page, async () => {
-        expect(await small(".topbar-page button", 44, "height")).toEqual([]);
-        expect(await small(".topbar-page .rbar-btn", 44)).toEqual([]);
+        expect(await small(".rbar button", 44, "height")).toEqual([]);
+        expect(await small(".rbar .rbar-btn", 44)).toEqual([]);
         // The reader's menu rows.
         await page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 });
       });
@@ -952,40 +916,28 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
       // The word sheet's close button.
       await page.locator(".k-reader .k-tok", { hasText: /^bel$/ }).first().click();
-      await expect(page.locator(".shell")).toHaveAttribute("data-inspector", "open");
-      expect(await small(".inspector-head button", 44)).toEqual([]);
-    });
-
-    test("keyboard hints wait for a hardware keyboard; touch hints show instead", async ({
-      page,
-    }) => {
-      await page.goto("/?demo");
-      await page.goto("/read/t-regen");
-      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
-      await withControls(page, () =>
-        page.getByRole("button", { name: "More reading options" }).click({ timeout: 2000 }),
-      );
-      await expect(page.getByRole("menuitem", { name: /Focus mode/ })).toBeVisible();
-      await expect(page.locator(".rmenu-kbd").first()).toBeHidden();
-      await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeHidden();
-      // A key from a hardware keyboard: the caps and the shortcuts come back.
-      await page.keyboard.press("Shift");
-      await expect(page.locator(".rmenu-kbd").first()).toBeVisible();
-      await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/ })).toBeVisible();
+      await expect(page.locator(CARD)).toBeVisible();
+      await page.waitForTimeout(500);
+      // The handle and Close.
+      await expect(page.locator(".k-sheet .k-sheet-strip button").first()).toBeVisible();
+      expect(await small(".k-sheet .k-sheet-strip button", 44)).toEqual([]);
     });
 
     test("phone type: 16px text, 14px supporting lines, nothing wider than the screen", async ({
       page,
     }) => {
-      await page.goto("/?demo");
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+      await page.goto("/library?demo");
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       const fontOf = (sel: string) =>
         page
           .locator(sel)
           .first()
           .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
       expect(await fontOf("body")).toBe(16);
-      expect(await fontOf(".lib-item-meta")).toBe(14);
+      // The one exception: the line under a cover is 13px, as in the mock.
+      // Of the covers that came, not of the empty ones that keep their room and then go.
+      await expect(page.getByRole("region", { name: "A2", exact: true })).toBeVisible();
+      expect(await fontOf(".lib-item-meta")).toBe(13);
       for (const path of [
         "/",
         "/settings?section=reading",
@@ -996,7 +948,8 @@ for (const size of SIZES) {
       ]) {
         await page.goto(path);
         await page.waitForTimeout(300);
-        if (path.startsWith("/settings")) expect(await fontOf(".k-hint")).toBe(14);
+        // The new look has its lines at 13 px.
+        if (path.startsWith("/settings")) expect(await fontOf(".k-setting-line")).toBe(13);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           size.width,
         );
@@ -1008,9 +961,12 @@ for (const size of SIZES) {
           }),
         ).toBeLessThanOrEqual(0);
         // Shelves scroll sideways on purpose; headings, hints and fields must not.
-        expect(await overflowing(page, ".content h1, .content .k-hint, .content label")).toEqual(
-          [],
-        );
+        expect(
+          await overflowing(
+            page,
+            ".content h1, .content .k-hint, .content .k-setting-line, .content label",
+          ),
+        ).toEqual([]);
       }
     });
 
@@ -1046,84 +1002,14 @@ for (const size of SIZES) {
       expect(line).toBe(32);
       expect(lines, "one line").toBeLessThan(line * 1.5);
       await shot(page, SHOTS, `book-row-${size.width}`);
-      // Focus mode hides the row.
+      // A phone has no focus mode: F leaves the row as it is.
       await page.keyboard.press("f");
-      await expect(page.locator(".reader-page")).toHaveAttribute("data-focus", "");
-      await expect(back).toBeHidden();
-      await expect(title).toBeHidden();
+      await expect(page.locator(".reader-page")).not.toHaveAttribute("data-focus", "");
+      await expect(back).toBeVisible();
+      await expect(title).toBeVisible();
     });
   });
 }
-
-test.describe("Review on a phone 412x915", () => {
-  test.use({
-    viewport: { width: 412, height: 915 },
-    hasTouch: true,
-    isMobile: true,
-    deviceScaleFactor: 2,
-  });
-
-  test("a swipe down answers Hard; the top edge, a short drag and a long card's scroll do not", async ({
-    page,
-  }) => {
-    await withInsets(page);
-    await page.goto("/?demo");
-    await expect(page.getByText("Demo data")).toBeVisible();
-    await page.goto("/review");
-    // Not the thrown copy, which keeps the card's classes while it flies.
-    const card = page.locator(".review-card:not(.k-swipe-copy)");
-    const word = card.locator(".review-word");
-    const answered = page.getByRole("status").filter({ hasText: "answered" });
-    await expect(answered).toHaveText(/^0 answered/);
-    // No help line: the answer buttons carry the arrows of their swipes.
-    await expect(page.getByText(/^Swipe:/)).toHaveCount(0);
-    const first = await word.textContent();
-    // Let the page transition end: during it the page itself takes every touch.
-    await page.waitForTimeout(600);
-    const box = (await card.boundingBox())!;
-    const x = box.x + box.width / 2;
-    const y = box.y + box.height / 2;
-
-    // From the top edge, just under the 32 px status bar: the system's (the notification shade).
-    await swipe(page, [x, 40], [x, 400]);
-    // A short slow drag springs back.
-    await swipe(page, [x, y], [x, y + 40], { pause: 80 });
-    await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^0 answered/);
-    await expect(word).toHaveText(first!);
-
-    // Held down past the threshold, the card shows Hard; let go, it flies down.
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", ty?: number) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints:
-          ty === undefined ? [] : [{ x, y: ty, id: 1, radiusX: 4, radiusY: 4, force: 1 }],
-      });
-    await touch("touchStart", y);
-    for (let i = 1; i <= 6; i++) await touch("touchMove", y + 25 * i);
-    await expect(card).toHaveAttribute("data-swipe", "down");
-    await touch("touchEnd");
-    await cdp.detach();
-    await expect(answered).toHaveText(/^1 answered/);
-    await expect(word).not.toHaveText(first!);
-
-    // A card longer than the screen scrolls up and down inside itself and answers nothing.
-    await card.locator(".review-sentence").evaluate((el) => {
-      el.textContent = "Ik ga met de fiets naar mijn werk. ".repeat(80);
-    });
-    await expect(card).toHaveAttribute("data-long", "");
-    const top = () => card.evaluate((el) => el.scrollTop);
-    await swipe(page, [x, y + 200], [x, y - 200], { pause: 30 });
-    await expect.poll(top).toBeGreaterThan(100);
-    const scrolled = await top();
-    await swipe(page, [x, y - 200], [x, y + 100], { pause: 30 });
-    await expect.poll(top).toBeLessThan(scrolled);
-    await page.waitForTimeout(400);
-    await expect(answered).toHaveText(/^1 answered/);
-    await expect(card).not.toHaveAttribute("data-swipe");
-  });
-});
 
 test.describe("phone landscape 844x390", () => {
   test.use({
@@ -1146,10 +1032,468 @@ test.describe("phone landscape 844x390", () => {
 
 test.describe("computer width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
-  test("Your devices: Set up sync keeps its hairline above the heading", async ({ page }) => {
+  test("Your devices: one line stands above Set up sync, the head's", async ({ page }) => {
     await page.goto("/settings?section=devices&demo");
     const h = page.locator("#sync-h");
     await expect(h).toBeVisible();
-    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("1px");
+    expect(await h.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+    const head = page.locator(".settings-panel .k-pagehead");
+    expect(await head.evaluate((el) => getComputedStyle(el).borderBottomWidth)).not.toBe("0px");
+  });
+});
+
+test.describe("a new word in a lesson at 412px", () => {
+  test.use({ viewport: SIZES[1], hasTouch: true, isMobile: true });
+
+  /** Nothing lies on top of the button: its corners and middle are its own. */
+  const uncovered = (button: Locator) =>
+    button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [
+        [r.left + 3, r.top + 3],
+        [r.right - 3, r.top + 3],
+        [r.left + r.width / 2, r.top + r.height / 2],
+        [r.left + 3, r.bottom - 3],
+        [r.right - 3, r.bottom - 3],
+      ].every(([x, y]) => el.contains(document.elementFromPoint(x!, y!)));
+    });
+
+  test("I know it, Undo, I know it, Continue, twice in a row", async ({ page }) => {
+    test.setTimeout(120_000);
+    await fakeNlp(page);
+    await fakeAnki(page);
+    await page.goto("/");
+    await finishOnboarding(page);
+    // Three words studied in the story: two to mark, and one that keeps the lesson going.
+    const panel = page.locator('.k-sheet[data-live="page"]');
+    for (const studied of [/^straat$/, /^kat$/, /^deur$/]) {
+      await page.locator(".k-reader .k-tok", { hasText: studied }).first().click();
+      await panel.getByRole("button", { name: /^Learn( “|$)/ }).click();
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(panel).toHaveCount(0);
+    }
+    // The three words are in the day's lesson.
+    await page.goto("/");
+    await page.getByRole("link", { name: "Start lesson" }).click();
+    const know = page.getByRole("button", { name: "I know it" });
+    const got = page.getByRole("button", { name: /^Got it/ });
+    const undo = page.getByRole("button", { name: "Undo" });
+    const next = page.getByRole("button", { name: /^Continue/ });
+    const word = page.locator(".ex-meet-word");
+    const marked = page.getByRole("status").filter({ hasText: "marked just now" });
+    const bar = page.getByRole("progressbar", { name: "This lesson" });
+    /** "1 of 5": the count and what the bar says. */
+    const place = () => bar.getAttribute("aria-valuetext");
+    for (const card of ["first", "second"]) {
+      await expect(know).toBeVisible();
+      // The card slides in, and a new route takes no tap while it fades.
+      await expect.poll(() => uncovered(know)).toBe(true);
+      expect(await uncovered(got)).toBe(true);
+      for (const button of [know, got]) {
+        const box = (await button.boundingBox())!;
+        expect([Math.round(box.width), Math.round(box.height)]).toEqual([185, 48]);
+      }
+      const shown = (await word.textContent())!;
+      const before = (await place())!;
+      await shot(page, SHOTS, `meet-${card}`);
+      // The next question takes no tap in the first 300 ms after it came.
+      await page.waitForTimeout(300);
+      await know.tap();
+      await expect(marked).toHaveText("Known, marked just now");
+      await expect(next).toBeFocused();
+      expect(await uncovered(next)).toBe(true);
+      expect(await uncovered(undo)).toBe(true);
+      await shot(page, SHOTS, `meet-${card}-known`);
+      await undo.tap();
+      await expect(got).toBeVisible();
+      await expect(know).toBeFocused();
+      await know.tap();
+      await expect(marked).toBeVisible();
+      await expect(word).toHaveText(shown);
+      // The marked word is out of the counts at once, and its card stays until Continue.
+      const [at, of] = before.split(" of ").map(Number) as [number, number];
+      expect(await place()).toBe(`${at} of ${of - 1}`);
+      // Continue takes no press in the first 300 ms after the mark.
+      await page.waitForTimeout(300);
+      await next.tap();
+      await expect(word.filter({ hasText: shown })).toHaveCount(0);
+      await expect.poll(place).not.toBe(before);
+    }
+  });
+});
+
+test.describe("phone 412px: the reader's bar", () => {
+  test.use({ viewport: SIZES[1], hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+
+  test("after a menu closed by touch the bars go again", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      await page.getByRole("button", { name: /^Reading mode:/ }).tap({ timeout: 2000 });
+      await page.getByRole("radio", { name: /^Gloss/ }).tap({ timeout: 2000 });
+    });
+    await expect(page.locator(".mode-pop")).toHaveCount(0);
+    // 4 s without a touch, and some room for a busy machine.
+    await expect(page.locator("html")).toHaveAttribute("data-book-bare", "", { timeout: 8000 });
+  });
+
+  test("a tap on the title while a menu is open only closes the menu", async ({ page }) => {
+    await openDemoStory(page);
+    for (const [button, menu] of [
+      [/^Reading settings/, "[role=dialog]"],
+      [/^Reading mode:/, ".mode-pop"],
+    ] as const) {
+      await withControls(page, async () => {
+        await page.getByRole("button", { name: button }).tap({ timeout: 2000 });
+        await expect(page.locator(menu)).toBeVisible({ timeout: 2000 });
+      });
+      // Left of where the menus reach.
+      const title = (await page.locator(".rbar-title").boundingBox())!;
+      await page.touchscreen.tap(title.x + 8, title.y + title.height / 2);
+      await expect(page.locator(menu)).toHaveCount(0);
+      // A way to Library would have left by now.
+      await page.waitForTimeout(600);
+      await expect(page).toHaveURL(/\/read\//);
+    }
+  });
+});
+
+test.describe("phone 320px with large text: the reader's bar", () => {
+  test.use({ viewport: { width: 320, height: 720 }, hasTouch: true, isMobile: true });
+
+  test("the title has room for a few letters", async ({ page }) => {
+    await openDemoStory(page);
+    await withControls(page, async () => {
+      const width = await page.evaluate(() => {
+        // Text at 200%, as a phone's font setting draws it.
+        const all = [...document.querySelectorAll<HTMLElement>(".rbar, .rbar *")];
+        const px = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+        all.forEach((el, k) => (el.style.fontSize = `${px[k]! * 2}px`));
+        return document.querySelector(".rbar-title")!.getBoundingClientRect().width;
+      });
+      // Three letters of 26 px and the "…".
+      expect(width).toBeGreaterThanOrEqual(50);
+      expect(await overflowing(page, ".rbar, .rbar button, .rbar a")).toEqual([]);
+    });
+  });
+});
+
+test.describe("a phone on its side, 915 x 412", () => {
+  test.use({
+    viewport: { width: 915, height: 412 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+
+  const turn = (page: Page, side: boolean) =>
+    page.setViewportSize(side ? { width: 915, height: 412 } : { width: 412, height: 915 });
+  const sideways = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  test("keeps the tabs and the phone's layout", async ({ page }) => {
+    await page.goto("/?demo");
+    const bar = page.getByRole("navigation", { name: "Main" });
+    for (const [url, tab] of [
+      ["/", "Today"],
+      ["/library", "Library"],
+      ["/words", "Words"],
+      ["/practice", "Practice"],
+    ] as const) {
+      await page.goto(url);
+      await expect(page.locator("#content h1").first()).toBeVisible();
+      await expect(bar.locator(".nav-link")).toHaveCount(5);
+      await expect(bar.getByRole("link", { name: tab })).toHaveAttribute("aria-current", "page");
+      const b = (await bar.boundingBox())!;
+      expect(b).toMatchObject({ x: 0, width: 915 });
+      expect(b.y + b.height).toBeCloseTo(412, 0);
+      for (const link of await bar.locator(".nav-link").all())
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+      expect(await sideways(page)).toBe(0);
+      // The page's own edge and title, as on the upright phone.
+      expect((await page.locator("#content h1").first().boundingBox())!.x).toBeCloseTo(16, 0);
+      await expect(page.locator("#content h1").first()).toHaveCSS("font-size", "34px");
+    }
+  });
+
+  test("the reader keeps its own layout: one page and no tabs", async ({ page }) => {
+    await page.goto("/?demo");
+    await page.goto("/read/t-regen");
+    await expect(page.locator(".reader-page[data-book]")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".sidebar")).toBeHidden();
+    await expect(page.locator(".book[data-spread]")).toHaveCount(0);
+  });
+
+  test("a phone that turns keeps More open", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    await page.getByRole("button", { name: "More" }).click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await expect(more).toBeVisible();
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(page.getByRole("button", { name: "More" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(more).toBeVisible();
+      await expect(more.getByRole("link", { name: "Settings" })).toBeInViewport();
+    }
+  });
+
+  test("a phone that turns keeps the place on the page", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    for (const side of [true, false]) {
+      await turn(page, side);
+      await expect(title).toBeInViewport();
+    }
+  });
+
+  test("a lesson is 640 px wide in the middle, and turning keeps the answer", async ({ page }) => {
+    await turn(page, false);
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "The missing word" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await field.fill("bru");
+    await turn(page, true);
+    await expect(field).toHaveValue("bru");
+    await expect(field).toBeFocused();
+    const column = (await page.locator(".k-lesson-column").boundingBox())!;
+    expect(column.width).toBe(640);
+    expect(column.x).toBeCloseTo((915 - 640) / 2, 0);
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Check/ })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a lesson's answers stand two by two, all four in view", async ({ page }) => {
+    await page.goto("/practice?words=gracht&start=1&demo");
+    const answers = page.locator(".practice-card .ex-choice");
+    await expect(answers).toHaveCount(4, { timeout: 20_000 });
+    const [a, b, c] = await answers.evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(b!.y).toBe(a!.y);
+    expect(c!.x).toBe(a!.x);
+    expect(b!.x - (a!.x + a!.width)).toBeGreaterThanOrEqual(8);
+    for (const answer of await answers.all()) await expect(answer).toBeInViewport({ ratio: 1 });
+  });
+
+  test("with the keyboard open the sentence, the field and Check are in view", async ({ page }) => {
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "The missing word" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(400);
+    await field.tap();
+    await field.fill("bru");
+    // The keyboard of the mock's CP-08b is 196 px high.
+    await page.setViewportSize({ width: 915, height: 216 });
+    for (const part of [
+      page.locator(".ex-prompt").first(),
+      field,
+      page.getByRole("button", { name: /^Check/ }),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() =>
+          part.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.top + 2, r.bottom - 2].every((y) =>
+              el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+            );
+          }),
+        )
+        .toBe(true);
+    }
+    await expect(field).toHaveValue("bru");
+    await expect(field).toBeFocused();
+  });
+
+  // The keyboard of the mock's CP-08b is 196 px high; the lower window is a smaller phone's.
+  for (const [width, high, low] of [
+    [915, 412, 216],
+    [740, 360, 175],
+  ] as const) {
+    for (const [word, task] of [
+      ["brug", ".ex-prompt"],
+      ["huis", ".ex-ask"],
+    ] as const) {
+      test(`keyboard at ${width} x ${low}, ${word}: × is in sight and covers no text`, async ({
+        page,
+      }) => {
+        // Headless Chromium has no voice, and dictation is left out without a Dutch one.
+        await page.addInitScript(() => {
+          const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+          window.speechSynthesis.getVoices = () => [nl as SpeechSynthesisVoice];
+        });
+        await page.setViewportSize({ width, height: high });
+        await page.goto(`/practice?words=${word}&start=1&demo`);
+        const field = page.locator(".practice-card").getByRole("textbox");
+        await expect(field).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(400);
+        await field.tap();
+        await page.setViewportSize({ width, height: low });
+        const close = page.getByRole("button", { name: "Close the lesson" });
+        // The smaller phone has no room for dictation's instruction above what there is to hear.
+        const shown = word === "huis" && low < 200 ? ".ex-hear button" : task;
+        const check = page.getByRole("button", { name: /^Check/ });
+        const parts = [close, page.locator(shown).first(), field, check];
+        for (const part of parts) {
+          await expect(part).toBeInViewport({ ratio: 1 });
+          await expect
+            .poll(() =>
+              part.evaluate((el) => {
+                const r = el.getBoundingClientRect();
+                return [r.top + 2, r.bottom - 2].every((y) =>
+                  el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+                );
+              }),
+            )
+            .toBe(true);
+        }
+        // No line of text of the lesson is under ×.
+        const covered = await close.evaluate((x) => {
+          const b = x.getBoundingClientRect();
+          const walk = document.createTreeWalker(x.closest(".k-lesson")!, NodeFilter.SHOW_TEXT);
+          const under: string[] = [];
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (!n.textContent!.trim() || n.parentElement!.closest(".k-sr")) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            for (const r of range.getClientRects())
+              if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+                under.push(n.textContent!);
+          }
+          return under;
+        });
+        expect(covered).toEqual([]);
+        await close.tap();
+        await expect(close).toBeHidden();
+      });
+    }
+  }
+
+  // Every kind of exercise: the whole question is over the bar or scrolls clear of it, and with the
+  // keyboard ×, what is asked, the field and Check are in sight. The answers are given to go on.
+  for (const [width, high, low] of [
+    [915, 412, 216],
+    [740, 360, 175],
+  ] as const) {
+    test(`every kind of exercise at ${width} x ${high}, and with the keyboard`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        const nl = { lang: "nl-NL", name: "Dutch", default: false, localService: true };
+        window.speechSynthesis.getVoices = () => [nl as SpeechSynthesisVoice];
+      });
+      await page.setViewportSize({ width, height: high });
+      await page.goto("/lesson?demo&day=kinds");
+      const card = page.locator(".practice-card");
+      const foot = page.getByTestId("lesson-foot");
+      const field = card.getByRole("textbox");
+      const press = (name: string) => card.getByRole("button", { name, exact: true }).click();
+      const tiles = async (...words: string[]) => {
+        for (const w of words)
+          await card.getByRole("group", { name: "Words" }).getByRole("button", { name: w }).click();
+        await foot.getByRole("button", { name: /^Check/ }).click();
+      };
+      const pairs = async () => {
+        for (const name of ["het huis", "house", "de tuin", "garden", "de trein", "train"])
+          await press(name);
+        await foot.getByRole("button", { name: /^Continue/ }).click();
+      };
+      const typed = (asked: string, text: string) => async () => {
+        await expect(field).toBeFocused();
+        await field.fill(text);
+        await page.setViewportSize({ width, height: low });
+        await expect(page.locator("html")).toHaveAttribute("data-screen-keyboard", "");
+        for (const part of [
+          page.getByRole("button", { name: "Close the lesson" }),
+          card.locator(asked).first(),
+          field,
+          foot.getByRole("button", { name: /^Check/ }),
+        ])
+          await expect(part).toBeInViewport({ ratio: 1 });
+        // Upright and back, with the keyboard up: the answer, the focus and the sight stay.
+        await page.setViewportSize({ width: high, height: 520 });
+        await page.setViewportSize({ width, height: low });
+        await expect(field).toHaveValue(text);
+        await expect(field).toBeFocused();
+        await expect(field).toBeInViewport({ ratio: 1 });
+        await foot.getByRole("button", { name: /^Check/ }).click();
+        await page.setViewportSize({ width, height: high });
+      };
+      const steps: [task: string, answer: (() => Promise<unknown>) | null, goesOn?: true][] = [
+        ["A new word", () => foot.getByRole("button", { name: /Got it/ }).click(), true],
+        ["Choose the meaning", () => card.getByRole("button", { name: /bridge/ }).click()],
+        ["de or het?", () => card.getByRole("button", { name: /^(1 )?de$/ }).click()],
+        ["Match the pairs", pairs, true],
+        ["Put the words in order", () => tiles("De", "fiets", "is", "rood")],
+        ["Type the missing word", typed(".ex-prompt", "brug")],
+        ["Write what you hear", typed(".ex-hear button", "het huis")],
+        ["Put what you hear in order", () => tiles("De", "trein", "komt", "zo.")],
+        ["Write your own sentence", typed(".ex-prompt", "Mijn reis was lang.")],
+        ["Say this sentence", null],
+      ];
+      for (const [task, answer, goesOn] of steps) {
+        await expect(card.locator(".ex-ask")).toHaveText(task);
+        await page.waitForTimeout(400);
+        await expect(card.locator(".ex-ask")).toBeInViewport({ ratio: 1 });
+        const main = foot.locator(".k-btn--primary");
+        if ((await main.count()) > 0) await expect(main).toBeInViewport({ ratio: 1 });
+        const last = card.locator(".ex-card > :not(form:empty)").last();
+        if (width === 740) await last.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+        await expect(last, task).toBeInViewport({ ratio: 0.98 });
+        if (!answer) break;
+        await answer();
+        if (goesOn) continue;
+        await expect(page.locator(".k-lesson > .ex-strip")).toBeVisible();
+        // The panel takes no press in its first 400 ms.
+        await page.waitForTimeout(450);
+        await page.locator(".ex-continue").click();
+      }
+    });
+  }
+
+  test("on a low phone on its side the field is not under Check", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto("/practice?words=brug&start=1&demo");
+    const field = page.getByRole("textbox", { name: "The missing word" });
+    await expect(field).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => {
+        const f = (await field.boundingBox())!;
+        return (await page.getByTestId("lesson-foot").boundingBox())!.y - (f.y + f.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+
+  test("turning goes to the place as it is, also after the page grew above it", async ({
+    page,
+  }) => {
+    await turn(page, false);
+    await page.goto("/library?demo");
+    const title = page.locator("#lib-own-h");
+    await expect(title).toBeVisible();
+    await title.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    // Something comes in above and no scroll says so, as in Safari, which has no scroll anchoring.
+    await title.evaluate((el) => {
+      const content = document.getElementById("content")!;
+      content.style.overflowAnchor = "none";
+      const more = document.createElement("div");
+      more.style.height = "300px";
+      el.closest("#content > *")!.prepend(more);
+    });
+    await page.waitForTimeout(300);
+    await turn(page, true);
+    await page.waitForTimeout(300);
+    const below = await title.evaluate(
+      (el) => el.getBoundingClientRect().top - el.closest("#content")!.getBoundingClientRect().top,
+    );
+    expect(below).toBeGreaterThan(100);
   });
 });

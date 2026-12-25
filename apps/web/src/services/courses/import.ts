@@ -1,8 +1,8 @@
 /** Course import: OCR job (resumable), outline, analysis of exercises, words and texts. */
+import { plural } from "../../format.js";
 import { deviceStorage } from "../../storage/local.js";
 import {
   type Block,
-  type BookExercise,
   type Course,
   type CoursePack,
   type OcrPage,
@@ -35,11 +35,11 @@ import { OurError } from "../errors.js";
 
 const PENDING_KEY = "vuurtoren.course.pendingImport";
 
-/** "about 3 min left" from seconds. */
+/** ", about 3 minutes left" from seconds. */
 function etaText(eta: number | null | undefined): string {
   if (eta === null || eta === undefined) return "";
-  if (eta < 60) return " · less than a minute left";
-  return ` · about ${Math.round(eta / 60)} min left`;
+  if (eta < 60) return ", less than a minute left";
+  return `, about ${plural(Math.round(eta / 60), "minute")} left`;
 }
 
 /** Marker in the source reference of a text in Your texts: `course:<courseId>:<unit>`. */
@@ -96,7 +96,8 @@ export function createCourseImport(ctx: CourseContext) {
             ? `Read all ${all} pages`
             : `Reading page ${Math.min(st.done + 1, all)} of ${all}${etaText(st.eta)}`,
       });
-      if (st.status === "error") throw new Error(st.error ?? "OCR failed.");
+      if (st.status === "error")
+        throw new Error(st.error ?? "The text on the pages could not be read. Try again.");
       if (st.status === "done" && pages.length >= st.total) return pages;
       await new Promise((r) => setTimeout(r, deps.pollMs ?? POLL_MS));
     }
@@ -302,18 +303,81 @@ export function createCourseImport(ctx: CourseContext) {
     const course = await courseOrThrow(courseId);
     const problem = validateOutline(rows, course.pageCount);
     if (problem) throw new Error(problem);
-    const units: Unit[] = rows.map((r, i) => ({
-      courseId,
-      n: i + 1,
-      title: r.title.trim() || `Unit ${i + 1}`,
-      pages: r.pages,
-      kind: r.kind,
-      // Keep the deck mapping of a unit that stays in place.
-      ankiDecks: course.units.find((u) => u.title === r.title)?.ankiDecks ?? [],
-    }));
-    await repo.append({ type: "UnitDefined", courseId, units });
-    const blocks = assignKinds(await repo.courseBlocks(courseId), units);
-    await repo.append({ type: "BlocksExtracted", courseId, blocks });
+    const titles = rows.map((r, i) => r.title.trim() || `Unit ${i + 1}`);
+    const renamed = course.units.filter((u) => !titles.includes(u.title));
+    const units: Unit[] = rows.map((r, i) => {
+      const title = titles[i]!;
+      // A unit keeps its decks by its title, and when the title is new, by its pages.
+      const before =
+        course.units.find((u) => u.title === title) ??
+        renamed.find((u) => u.pages[0] === r.pages[0] && u.pages[1] === r.pages[1]);
+      return {
+        courseId,
+        n: i + 1,
+        title,
+        pages: r.pages,
+        kind: r.kind,
+        ankiDecks: before?.ankiDecks ?? [],
+      };
+    });
+    const read = await repo.courseBlocks(courseId);
+    const blocks = assignKinds(read, units);
+    // One write, so a save that fails halfway leaves no exercises with another unit's number.
+    await repo.appendAll([
+      { type: "UnitDefined", courseId, units },
+      { type: "BlocksExtracted", courseId, blocks },
+      ...(await carryContent(course.units, units, read, blocks)),
+    ]);
+  }
+
+  /**
+   * The exercises and words the course has, moved to the units of a new outline: exercises by their
+   * pages, words with their unit. A pack's or the user's own corrections are in no other place.
+   */
+  async function carryContent(
+    from: readonly Unit[],
+    to: readonly Unit[],
+    blocksBefore: readonly Block[],
+    blocksNow: readonly Block[],
+  ): Promise<AppEvent[]> {
+    const had = await Promise.all(
+      from.map(async (unit) => ({
+        unit,
+        exercises: await repo.unitExercises(unit.courseId, unit.n),
+        words: await repo.unitWords(unit.courseId, unit.n),
+      })),
+    );
+    const listsBefore = unitWordLists(blocksBefore, from);
+    const listsNow = unitWordLists(blocksNow, to);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const events: AppEvent[] = [];
+    for (const { courseId, n: unitN, title, pages } of to) {
+      const samePages = had.filter((h) => same(h.unit.pages, pages));
+      const before =
+        samePages.find((h) => h.unit.title === title) ??
+        had.find((h) => h.unit.title === title) ??
+        samePages[0];
+      const exercises =
+        samePages[0]?.exercises ??
+        had.flatMap((h) => h.exercises).filter((e) => e.page >= pages[0] && e.page <= pages[1]);
+      // Of the words, only what the new outline reads differently from the old one changes.
+      let words = before?.words ?? [];
+      if (before && words.length > 0) {
+        const was = new Set(listsBefore.get(before.unit.n)?.map((w) => w.lemma));
+        const now = listsNow.get(unitN) ?? [];
+        const kept = words.filter((w) => !was.has(w.lemma) || now.some((x) => x.lemma === w.lemma));
+        const added = now.filter(
+          (w) => !was.has(w.lemma) && !kept.some((x) => x.lemma === w.lemma),
+        );
+        words = [...kept, ...added];
+      }
+      const old = had.find((h) => h.unit.n === unitN);
+      if (!same(old?.exercises ?? [], exercises))
+        events.push({ type: "BookExerciseExtracted", courseId, unitN, exercises });
+      if (!same(old?.words ?? [], words))
+        events.push({ type: "UnitWordsSet", courseId, unitN, words });
+    }
+    return events;
   }
 
   // ------------------------------------------------------------------ analysis
@@ -352,8 +416,21 @@ export function createCourseImport(ctx: CourseContext) {
       });
       const inUnit = blocks.filter((b) => b.page >= unit.pages[0] && b.page <= unit.pages[1]);
       const previous = await repo.unitExercises(courseId, unit.n);
-      let exercises = recognizeExercises(inUnit);
-      exercises = await deriveAnswers(exercises, derive);
+      // What the unit has stays as it is, so only an exercise or an answer it lacks is added.
+      const fresh = recognizeExercises(inUnit).filter(
+        (e) => !previous.some((p) => p.number === e.number),
+      );
+      let exercises = fresh.length
+        ? [...previous, ...fresh].sort((a, b) => a.page - b.page || a.number - b.number)
+        : previous;
+      const own = exercises;
+      exercises = (await deriveAnswers(own, derive)).map((e, i) => ({
+        ...e,
+        items: e.items.map((it, k) => {
+          const mine = own[i]?.items[k];
+          return mine && (mine.answer || !it.answer) ? mine : it;
+        }),
+      }));
       const packUnit = overlay?.units.find((u) => u.n === unit.n);
       if (packUnit) {
         const applied = applyStructure(exercises, packUnit.exercises);
@@ -361,15 +438,11 @@ export function createCourseImport(ctx: CourseContext) {
         matched += applied.matched;
         missing += applied.missing;
       }
-      exercises = exercises.map((e) =>
-        keepUserEdits(
-          e,
-          previous.find((p) => p.number === e.number),
-        ),
-      );
       events.push({ type: "BookExerciseExtracted", courseId, unitN: unit.n, exercises });
       const words = packUnit?.words.length ? packUnit.words : wordLists.get(unit.n);
-      if (words && words.length > 0) {
+      // Words from Anki only stand in for a word list, so the book's own list replaces them.
+      const listed = (await repo.unitWords(courseId, unit.n)).some((w) => w.source !== "anki");
+      if (words && words.length > 0 && !listed) {
         events.push({ type: "UnitWordsSet", courseId, unitN: unit.n, words });
       }
     }
@@ -406,7 +479,7 @@ export function createCourseImport(ctx: CourseContext) {
     for (const unit of units) {
       onProgress?.({ stage: "texts", done: step++, total, message: `Texts of ${unit.title}` });
       for (const t of readingTexts(blocks, unit)) {
-        if (library.some((x) => x.title === t.title)) {
+        if (library.some((x) => x.title === t.title || x.title === t.oldTitle)) {
           texts++;
           continue;
         }
@@ -428,16 +501,6 @@ export function createCourseImport(ctx: CourseContext) {
     }
     if (texts === 0 && firstError) throw firstError;
     return { texts, textsFailed };
-  }
-
-  /** Corrections the user made survive a re-analysis (same prompt, answer set by the user). */
-  function keepUserEdits(fresh: BookExercise, old: BookExercise | undefined): BookExercise {
-    if (!old) return fresh;
-    const items = fresh.items.map((it) => {
-      const prior = old.items.find((p) => p.prompt === it.prompt && p.answerSource === "user");
-      return prior ?? it;
-    });
-    return { ...fresh, items };
   }
 
   // ------------------------------------------------------------------ outline editor

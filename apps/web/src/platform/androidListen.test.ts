@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { micCause } from "@app/ui";
 import { androidListen, androidListenAvailable, androidStopListening } from "./androidListen.js";
 
 function bridge(available = true) {
@@ -49,6 +50,39 @@ describe("androidListen", () => {
     await expect(odd).rejects.toThrow("Speech recognition didn't work. Try again.");
   });
 
+  /** What a listen rejects with for one of the phone's codes. */
+  const failed = async (code: string): Promise<unknown> => {
+    const b = bridge();
+    const heard = androidListen();
+    window.__vuurtorenListenDone?.(lastId(b), "", code);
+    return heard.then(
+      () => null,
+      (e: unknown) => e,
+    );
+  };
+
+  it("no permission and no recognizer are causes", async () => {
+    expect(micCause(await failed("permission"))).toBe("denied");
+    expect(micCause(await failed("unavailable"))).toBe("stt");
+    expect(micCause(await failed("language"))).toBe("dutch");
+    delete window.VuurtorenListen;
+    expect(micCause(await androidListen().catch((e: unknown) => e))).toBe("stt");
+  });
+
+  it.each([
+    [
+      "network",
+      "Your phone could not reach its speech service. Check your internet connection, then try again.",
+    ],
+    ["busy", "Speech recognition is busy. Try again."],
+    ["audio", "The microphone didn't work."],
+    ["other", "Speech recognition didn't work. Try again."],
+  ])("%s keeps its line, because another try can help", async (code, line) => {
+    const err = await failed(code);
+    expect(micCause(err)).toBeNull();
+    expect((err as Error).message).toBe(line);
+  });
+
   it("stops early through the bridge, and answers only the listen it belongs to", async () => {
     const b = bridge();
     const first = androidListen();
@@ -61,5 +95,17 @@ describe("androidListen", () => {
     window.__vuurtorenListenDone?.(firstId, "", "");
     expect(await second).toBe("hallo");
     expect(await first).toBe("");
+  });
+
+  it("says what to do when the speech service or Dutch is missing", async () => {
+    const b = bridge();
+    const offline = androidListen();
+    window.__vuurtorenListenDone?.(lastId(b), "", "network");
+    await expect(offline).rejects.toThrow(
+      "Your phone could not reach its speech service. Check your internet connection, then try again.",
+    );
+    const dutch = androidListen().catch((e: unknown) => micCause(e));
+    window.__vuurtorenListenDone?.(lastId(b), "", "language");
+    expect(await dutch).toBe("dutch");
   });
 });

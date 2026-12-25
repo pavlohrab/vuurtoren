@@ -20,12 +20,16 @@ const LEVELS = ["", "A1", "A2", "B1", "B2", "C1", "C2"];
 export function TextDetailsDialog({
   text,
   onClose,
+  look,
 }: {
   text: EditableText | null;
   onClose: () => void;
+  /** Library's dialog has the new look; the reader's keeps its own. */
+  look?: "0.5";
 }) {
   return (
     <Dialog
+      {...(look ? { look } : {})}
       open={text !== null}
       onOpenChange={(o) => {
         if (!o) onClose();
@@ -76,9 +80,8 @@ function DetailsForm({ text, onClose }: { text: EditableText; onClose: () => voi
         lang="nl"
         value={title}
         maxLength={300}
-        autoFocus
         onChange={(e) => setTitle(e.target.value)}
-        {...(text.importedTitle ? { hint: `Imported as "${text.importedTitle}"` } : {})}
+        {...(text.importedTitle ? { hint: `Imported as “${text.importedTitle}”` } : {})}
       />
       <Input
         label="Author (optional)"
@@ -113,7 +116,7 @@ function DetailsForm({ text, onClose }: { text: EditableText; onClose: () => voi
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={save.isPending}>
+        <Button variant="primary" type="submit" busy={save.isPending}>
           Save
         </Button>
       </div>

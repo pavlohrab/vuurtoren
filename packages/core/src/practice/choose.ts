@@ -3,12 +3,15 @@
  * the one the learner gets right about 85% of the time by the Elo model, inside a guard rail:
  * never more than one step above the hardest kind this word was answered right in. A word with a
  * card skips the step-1 kinds (its meaning is the card's job); a word marked known starts at
- * building. Also: misses per grammar point, for the next lessons and the end of a lesson.
+ * building. On a day with a plan every lesson also has the rung gate: a word is asked one rung above the one it
+ * passed with right answers on 2 study days.
+ * Also here: the rung a word counts at, the grade it gives a card, and the misses per grammar point.
  * Pure.
  */
 import { chance, difficultyOf, gripOf, guessOf, type EloAnswer, type EloState } from "./elo.js";
 import type { GripStart } from "./elo.js";
 import type { WordState } from "../memory.js";
+import { studyDayStart } from "../native/text.js";
 import type { Exercise, ExerciseKind } from "./types.js";
 
 /**
@@ -77,10 +80,168 @@ export function hardestRight(answers: readonly EloAnswer[], key: string): number
   return best;
 }
 
-/** The highest step a word may get now: one above its hardest right answer, with the floors. */
-export function maxStep(info: { hardest: number; hasCard: boolean; state: WordState }): number {
+/** A rung is passed after right answers on this many study days. */
+export const OPEN_DAYS = 2;
+
+/** A rung of the ladder: 0 none, 1 Understand, 2 Build, 3 Write. Use is never passed or counted. */
+export type Rung = 0 | 1 | 2 | 3;
+
+const asRung = (step: number) => Math.min(3, stageOf(step)) as Rung;
+
+/** The rung a right answer of each kind reaches; Use counts as Write. */
+export const RUNG_OF_KIND = Object.fromEntries(
+  Object.entries(STEP_OF).map(([kind, step]) => [kind, asRung(step)]),
+) as Readonly<Record<ExerciseKind, Rung>>;
+
+/**
+ * The highest rung with right answers on 2 study days, whatever the rungs below. Half credit and
+ * grammar topic answers do not count. With floor 1 (a word marked known or with a known card), the
+ * rung is at least Understand.
+ */
+export function passedRung(answers: readonly EloAnswer[], key: string, floor: 0 | 1 = 0): Rung {
+  const right = answers.filter((a) => a.key === key && !a.fromTopic && a.result === 1);
+  const passed = rungsReached(right).filter((r) => r.reachedAt !== null);
+  return Math.max(floor, ...passed.map((r) => r.rung)) as Rung;
+}
+
+/** The study days a word was answered right on at one rung. */
+export interface RungDays {
+  rung: 1 | 2 | 3;
+  rightDays: number;
+  /** The newest of them. */
+  lastDay: number;
+  /** The time of the answer that brought it to `OPEN_DAYS` days; null before that. */
+  reachedAt: number | null;
+}
+
+/**
+ * The right answers of one word (`result` 1, no grammar topic answers) by rung, lowest first, in
+ * whatever order they are given. A kind this app does not know counts for no rung.
+ */
+export function rungsReached(right: readonly Pick<EloAnswer, "kind" | "at">[]): RungDays[] {
+  const byRung = new Map<
+    number,
+    { days: Set<number>; lastDay: number; reachedAt: number | null }
+  >();
+  for (const a of [...right].sort((x, y) => x.at - y.at)) {
+    const rung = stageOf(STEP_OF[a.kind] ?? 0);
+    const day = studyDayStart(a.at);
+    if (rung < 1 || rung > 3 || !Number.isFinite(day)) continue;
+    let r = byRung.get(rung);
+    if (!r) byRung.set(rung, (r = { days: new Set(), lastDay: day, reachedAt: null }));
+    r.days.add(day);
+    r.lastDay = day;
+    if (r.days.size >= OPEN_DAYS) r.reachedAt ??= a.at;
+  }
+  return [...byRung]
+    .sort(([a], [b]) => a - b)
+    .map(([rung, { days, lastDay, reachedAt }]) => ({
+      rung: rung as RungDays["rung"],
+      rightDays: days.size,
+      lastDay,
+      reachedAt,
+    }));
+}
+
+/**
+ * The rung reached before the start day: that of the hardest right answer then, so a learner keeps
+ * what they had. With no start day yet (null), every answer is from before it.
+ */
+function rungBeforeStart(
+  answers: readonly EloAnswer[],
+  key: string,
+  startDay: number | null,
+): Rung {
+  const before = startDay === null ? answers : answers.filter((a) => a.at < startDay);
+  return asRung(hardestRight(before, key));
+}
+
+/** The rung a word is asked at: one above the passed one, or the one reached before the start day. */
+export function openRung(
+  answers: readonly EloAnswer[],
+  key: string,
+  startDay: number | null,
+  floor: 0 | 1 = 0,
+): 1 | 2 | 3 {
+  return Math.max(
+    Math.min(3, passedRung(answers, key, floor) + 1),
+    rungBeforeStart(answers, key, startDay),
+  ) as 1 | 2 | 3;
+}
+
+/**
+ * The rung a word counts at, everywhere it is counted: the passed one (at least Understand for
+ * a word marked known or with a known card), or the one reached before the start day.
+ */
+export function creditRung(
+  answers: readonly EloAnswer[],
+  key: string,
+  startDay: number | null,
+  floor: { marked: boolean; cardKnown: boolean },
+): Rung {
+  return creditOf({
+    passed: passedRung(answers, key),
+    before: rungBeforeStart(answers, key, startDay),
+    ...floor,
+  });
+}
+
+/** `creditRung` when the passed rung and the one reached before the start day are known. */
+export const creditOf = (o: {
+  passed: Rung;
+  before: Rung;
+  marked: boolean;
+  cardKnown: boolean;
+}): Rung => Math.max(o.marked || o.cardKnown ? 1 : 0, o.passed, o.before) as Rung;
+
+/**
+ * The grade an answer gives the word's card: a miss on a rung not passed yet is Hard, so the card
+ * is not reset for something new.
+ */
+export function cardGrade(o: {
+  correct: boolean;
+  asked: 1 | 2 | 3;
+  passed: Rung;
+}): "good" | "hard" | "again" {
+  if (o.correct) return "good";
+  return o.asked > o.passed ? "hard" : "again";
+}
+
+/**
+ * The highest step a word may get now: one above its hardest right answer, with the floors, and
+ * no higher than the open rung. A known word may always build.
+ */
+export function maxStep(info: {
+  hardest: number;
+  hasCard: boolean;
+  state: WordState;
+  open?: 1 | 2 | 3 | undefined;
+}): number {
   const floor = info.state === "known" ? 3 : info.hasCard ? 2 : 1;
-  return Math.min(6, Math.max(floor, info.hardest + 1));
+  const top = Math.min(6, Math.max(floor, info.hardest + 1));
+  if (info.open === undefined) return top;
+  return Math.min(top, Math.max(info.open * 2, info.state === "known" ? 3 : 0));
+}
+
+/**
+ * The kinds to leave out for a word, the widest set first (S23): all it had on the newest study
+ * day with an answer before the one starting at `today`, and today; then only the last one. From
+ * any device. Topic answers do not count.
+ */
+export function recentKinds(
+  answers: readonly EloAnswer[],
+  key: string,
+  today: number,
+): [Set<ExerciseKind>, Set<ExerciseKind>] {
+  const mine = answers.filter((a) => a.key === key && !a.fromTopic);
+  const before = mine.reduce((at, a) => (a.at < today && a.at > at ? a.at : at), 0);
+  const from = before ? studyDayStart(before) : today;
+  let last: EloAnswer | undefined;
+  for (const a of mine) if (a.at >= (last?.at ?? 0)) last = a;
+  return [
+    new Set(mine.filter((a) => a.at >= from).map((a) => a.kind)),
+    new Set(last ? [last.kind] : []),
+  ];
 }
 
 export interface ChooseInput {
@@ -96,6 +257,13 @@ export interface ChooseInput {
   cap?: number;
   /** Kinds not to use (the one just missed, when a word comes back). */
   avoid?: ReadonlySet<ExerciseKind>;
+  /** The word's open rung: no step above it. */
+  open?: 1 | 2 | 3;
+  /**
+   * Ask at this rung, or the next one down when no kind fits, whatever the word was answered
+   * before. A card word with only step 1 kinds gives null here; `askAt` (lesson.ts) takes one.
+   */
+  atRung?: 1 | 2 | 3;
   /** Grammar points the learner often misses: their kinds win close calls (5.7.3). */
   favour?: ReadonlySet<GrammarPoint>;
 }
@@ -109,15 +277,13 @@ export function chanceFor(input: Pick<ChooseInput, "elo" | "key" | "start">, ex:
   );
 }
 
-/**
- * The exercise for a word, or null when no candidate fits. Ties go to the harder step (more
- * learning for the same chance), then the kind name, so the choice is stable.
- */
-export function chooseExercise(input: ChooseInput): Exercise | null {
+/** The candidates up to the step the word may get now. */
+function stepPool(input: ChooseInput): readonly Exercise[] {
   let top = maxStep({
     hardest: hardestRight(input.answers, input.key),
     hasCard: input.hasCard,
     state: input.state,
+    open: input.open,
   });
   if (input.cap !== undefined) top = Math.min(top, Math.max(1, input.cap));
   const fit = input.candidates.filter(
@@ -127,11 +293,35 @@ export function chooseExercise(input: ChooseInput): Exercise | null {
       !input.avoid?.has(ex.kind),
   );
   // A card word capped below 2 (a miss at step 2) stays at step 2 with another kind.
-  const pool = fit.length
+  return fit.length
     ? fit
     : input.candidates.filter(
         (ex) => STEP_OF[ex.kind] <= Math.max(top, 2) && !input.avoid?.has(ex.kind),
       );
+}
+
+/** The candidates of one rung, else of the next one down that has any. */
+function rungPool(input: ChooseInput, atRung: 1 | 2 | 3): readonly Exercise[] {
+  const cap = input.cap === undefined ? 6 : Math.max(1, input.cap);
+  for (let rung = atRung; rung >= 1; rung--) {
+    const pool = input.candidates.filter(
+      (ex) =>
+        stageOf(STEP_OF[ex.kind]) === rung &&
+        STEP_OF[ex.kind] <= cap &&
+        !(input.hasCard && STEP_OF[ex.kind] === 1) &&
+        !input.avoid?.has(ex.kind),
+    );
+    if (pool.length) return pool;
+  }
+  return [];
+}
+
+/**
+ * The exercise for a word, or null when no candidate fits. Ties go to the harder step (more
+ * learning for the same chance), then the kind name, so the choice is stable.
+ */
+export function chooseExercise(input: ChooseInput): Exercise | null {
+  const pool = input.atRung ? rungPool(input, input.atRung) : stepPool(input);
   let best: Exercise | null = null;
   let bestGap = Infinity;
   for (const ex of pool) {

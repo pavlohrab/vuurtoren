@@ -1,141 +1,119 @@
-/* Review screen (native mode): one calm card, the answer buttons under it. */
-.review {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  align-items: stretch;
-  max-width: 720px;
-}
-.review {
-  margin-inline: auto;
-  width: 100%;
-  padding-top: calc(var(--s-3) + var(--safe-top, 0px));
-}
-.review-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  min-height: 48px;
-}
-.review-close {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  color: var(--ink-muted);
-}
-@media (hover: hover) {
-  .review-close:hover {
-    color: var(--ink);
-    background: var(--surface-2);
-  }
-}
-.review-progress {
-  font-size: 14px;
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-.review-top-spacer {
-  width: 44px;
+/* Review (native mode), in the frame of a lesson (@app/ui LessonFrame): one card in the middle,
+   the answers at the bottom. */
+/* Read by useSwipe: the frame starts under the status bar. */
+.k-lesson:has(.review-card) {
+  scroll-margin-top: var(--safe-top);
 }
 .review-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: var(--s-6) var(--s-5);
-  min-height: 240px;
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
-  align-items: center;
-  text-align: center;
+  gap: 12px;
+  padding: 26px 22px;
+  border: 2px solid var(--tower);
+  background: var(--sheet);
+  box-shadow: var(--chart-rule);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  cursor: grab;
+  user-select: none;
+}
+/* The card takes the focus so that Tab starts at it. It is no control, so it has no ring. */
+.review-card:focus {
+  outline: none;
+}
+/* The drag, the spring back and the rise after an answer are all drawn in the card's own
+   transform (useSwipeCard), so no transition or animation here may hold it. While a swipe points
+   at an answer, the card's edge takes that answer's color. */
+.review-card[data-swipe] {
+  border-color: var(--swipe);
+  box-shadow:
+    var(--chart-rule),
+    0 0 0 4px color-mix(in srgb, var(--swipe) 20%, transparent);
+}
+.review-card[data-swipe="left"] {
+  --swipe: var(--rate-again);
+}
+.review-card[data-swipe="down"] {
+  --swipe: var(--rate-hard);
+}
+.review-card[data-swipe="right"] {
+  --swipe: var(--rate-good);
+}
+.review-card[data-swipe="up"] {
+  --swipe: var(--rate-easy);
 }
 .review-meta {
+  display: flex;
+  flex-direction: column;
   color: var(--ink-muted);
-  align-self: stretch;
-  text-align: left;
+  font-size: 13px;
 }
+/* A speaker and what it plays. */
 .review-said {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: 12px;
+  min-width: 0;
 }
-.review-said:has(> p) {
-  width: 100%;
-  grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+.review-said > button {
+  flex: none;
 }
-.review-said > p {
-  grid-column: 2;
-  justify-self: center;
-  overflow-wrap: anywhere;
-}
-.review-said > button:only-child {
-  grid-column: 2;
-}
-.review-said:has(.review-word) {
-  margin-top: var(--s-4);
+.review-said > :not(button) {
+  min-width: 0;
 }
 .review-word {
   margin: 0;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: 30px;
-  line-height: 1.2;
-  color: var(--ink);
+  font: 500 28px/1.2 var(--font-reading);
 }
-.review-article {
-  color: var(--ink-muted);
-  font-weight: 400;
+.review-word--long {
+  font-size: 22px;
 }
 .review-sentence,
 .review-own blockquote {
   margin: 0;
-  font-family: var(--font-reading);
-  font-size: 19px;
-  line-height: 1.6;
-  color: var(--ink);
-  max-width: 56ch;
+  font: italic 400 16px/1.45 var(--font-reading);
 }
-.review-back {
+.review-back,
+.review-own {
+  margin: 0;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
-  padding: var(--s-4) calc(2rem + var(--s-2)) 0;
-  align-self: stretch;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  align-items: center;
-  overflow-wrap: anywhere;
 }
 .review-gloss {
   margin: 0;
   font-size: 20px;
-  color: var(--accent);
 }
 .review-translation {
   margin: 0;
   color: var(--ink-muted);
+  font-size: 13px;
 }
 .review-own {
-  margin: var(--s-2) 0 0;
-  align-self: stretch;
-  border-top: 1px solid var(--line);
-  padding-top: var(--s-3);
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
-  align-items: center;
+  gap: 6px;
 }
 .review-own figcaption {
   color: var(--ink-muted);
+  font-size: 13px;
 }
+.review-own figcaption > span {
+  font-family: var(--font-reading);
+}
+.review-sentence mark,
 .review-own mark {
-  background: var(--learn-soft);
+  background: none;
   color: inherit;
-  border-radius: 3px;
-  padding: 0 2px;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+/* A card with its own template keeps Anki's middle. */
+.review-card:not([data-layout="vocab"]) {
+  text-align: center;
+}
+.review-card:not([data-layout="vocab"]) .review-said {
+  justify-content: center;
 }
 .review-html {
   font-size: 20px;
@@ -157,172 +135,38 @@
   font-weight: 600;
   color: var(--accent);
 }
-/* The hint above the button, like the hint above the answers. */
-.review-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.review-ratings {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s-2);
-  width: 100%;
-}
-.review-rating {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: var(--s-2) var(--s-1);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  .review-rating:hover:not(:disabled) {
-    background: var(--accent-soft);
-  }
-}
-.review-rating:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* One colour per answer, on its button and on the card's edge while a swipe points at it:
-   Again red, Hard amber, Good green, Easy blue. */
-.review {
-  --rate-1: var(--danger);
-  --rate-2: #b7791f;
-  --rate-3: var(--success);
-  --rate-4: #2f6fa8;
-}
-.review-rating[data-rating] {
-  border-color: color-mix(in srgb, var(--rate) 55%, var(--line-strong));
-  border-width: 1.5px;
-}
-.review-rating[data-rating] .review-rating-label {
-  color: var(--rate);
-}
-@media (hover: hover) {
-  .review-rating[data-rating]:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--rate) 12%, var(--surface));
-  }
-}
-.review-rating[data-rating="1"] {
-  --rate: var(--rate-1);
-}
-.review-rating[data-rating="2"] {
-  --rate: var(--rate-2);
-}
-.review-rating[data-rating="3"] {
-  --rate: var(--rate-3);
-}
-.review-rating[data-rating="4"] {
-  --rate: var(--rate-4);
-}
-.review-rating-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.review-rating-ivl {
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
 .review-audio {
   justify-content: center;
 }
-@media (max-width: 560px) {
-  .review-card {
-    padding: var(--s-5) var(--s-4);
-  }
-  .review-word {
-    font-size: 26px;
-  }
-  .review-rating .ex-key {
-    display: none;
-  }
+.review-error {
+  margin: 0 0 12px;
+  text-align: center;
 }
-
-/* Swiping: the card follows the finger; the answer it would give tints its edge. A drag anywhere
-   on the screen is a swipe, never a scroll: without this Android scrolls and cancels the
-   pointer, so a swipe off the card, or on the front, did nothing. The card is set too: it is a
-   scroll area of its own on phones, and the rule does not reach through one. A long card
-   scrolls up and down inside, so a drag up or down on it is a scroll and answers nothing. */
-.review,
-.review-card {
-  touch-action: none;
-}
-.review-card[data-long] {
-  touch-action: pan-y;
-}
-/* The drag, the spring back and the rise after an answer are all drawn in the card's own
-   transform (useSwipeCard), so no transition or animation here may hold it. */
-.review-card {
-  user-select: none;
-}
-.review-card[data-swipe] {
-  border-width: 2px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--swipe) 18%, transparent);
-  border-color: var(--swipe);
-}
-.review-card[data-swipe="left"] {
-  --swipe: var(--rate-1);
-}
-.review-card[data-swipe="right"] {
-  --swipe: var(--rate-3);
-}
-.review-card[data-swipe="up"] {
-  --swipe: var(--rate-4);
-}
-.review-card[data-swipe="down"] {
-  --swipe: var(--rate-2);
-}
-/* The card takes the room between the top row and the answers, and a long card scrolls inside
-   itself, so the answers stay on screen. A screen too short for the smallest card scrolls as a
-   whole. */
-.review:has(.review-card) {
-  box-sizing: border-box;
-  height: 100%;
-  padding-bottom: var(--s-4);
-}
-.review-card {
-  flex: 0 1 auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-/* Phones: the screen fits exactly and never moves. */
-@media (max-width: 699px) {
-  .content:has(.review-card) {
-    overflow: hidden;
-    overscroll-behavior: none;
-  }
-  /* The close button and the counter right under the status bar (the app's frame already
-     keeps the status bar's space; counting it again put them a row lower). */
-  .review {
-    padding-top: 4px;
-  }
-}
+/* The mock's bare page at the end: 56px above, 16px at the sides, 40px under. */
 .review-end {
   display: grid;
   gap: var(--s-3);
   justify-items: start;
-  padding: var(--s-6) 0;
+  width: 100%;
+  padding: 56px 16px 40px;
 }
 .review-end-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 30px;
-  font-weight: 600;
+  font: 800 34px/0.95 var(--font-title);
+  letter-spacing: -0.02em;
 }
-.review-end-lede {
+.review-end-lede,
+.review-end-hint,
+.review-none-line {
   margin: 0;
+}
+.review-end-lede,
+.review-end-hint {
   color: var(--ink-muted);
+}
+.review-none-line {
+  max-width: 46ch;
+  margin-bottom: 20px;
 }
 .review-end-actions {
   display: flex;
@@ -330,31 +174,21 @@
   gap: var(--s-2);
   margin-top: var(--s-3);
 }
-@media (max-width: 699px) {
+.review-none .review-end-actions {
+  margin-top: 0;
+}
+.review-end-hint {
+  flex-basis: 100%;
+}
+:where(.shell[data-frame="phone"]) {
   .review-end-actions > * {
     flex: 1 1 100%;
     min-height: 48px;
   }
 }
-/* Phones: the card in the middle of the screen, the answer buttons at the bottom where the
-   thumb is; a swipe can start anywhere on the screen. */
-@media (max-width: 699px) {
-  .review {
-    min-height: calc(100dvh - var(--safe-bottom, 0px));
-    padding-bottom: calc(var(--s-4) + var(--safe-bottom, 0px));
-  }
-  .review[data-answering] {
-    touch-action: none;
-  }
-  .review > .review-card {
-    margin-block: auto;
-  }
-  /* The bar has the page's background, and its shadow fills the gap under it, so no card text
-     shows through when the screen scrolls. */
-  .review .review-actions {
-    position: sticky;
-    bottom: calc(var(--s-3) + var(--safe-bottom, 0px));
-    background: var(--bg);
-    box-shadow: 0 calc(var(--s-3) + var(--safe-bottom, 0px)) 0 var(--bg);
+/* A phone on its side: the buttons of the empty page are as wide as their words. */
+@media (orientation: landscape) and (max-height: 559px) {
+  .review-none .review-end-actions > a {
+    flex: 0 0 auto;
   }
 }

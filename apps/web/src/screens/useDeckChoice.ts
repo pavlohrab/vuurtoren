@@ -16,7 +16,7 @@ interface DeckChoice {
   deck: string | undefined;
   /** Explicit picker choice to pass to the add call (undefined = profile's rule). */
   chosen: string | undefined;
-  /** Props for AddToAnki / WordInspector `addDeck` (undefined while loading). */
+  /** Props for AddToAnki and the word card (undefined while loading). */
   addDeck: AddDeckChoice | undefined;
 }
 

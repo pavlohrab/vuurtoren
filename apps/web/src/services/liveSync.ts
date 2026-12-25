@@ -55,15 +55,16 @@ import {
   saveSyncToken,
 } from "../sync/keyStore.js";
 import { placeLabel } from "../sync/labels.js";
-import { LoggedOutError, SyncPlaceError } from "../sync/errors.js";
+import { LoggedOutError, SyncPlaceError, cannotReach } from "../sync/errors.js";
 import { serverStore } from "../sync/serverStore.js";
 import { webdavStore } from "../sync/webdavStore.js";
 import type { AutoSync, SetUpHow, SyncPlace, SyncServices, SyncStatus } from "./syncTypes.js";
-import { COMPUTER_NO_TOKEN, OurError } from "./errors.js";
+import { COMPUTER_NO_TOKEN, OurError, describeError } from "./errors.js";
 import { syncFailed } from "./degraded.js";
 import { GRAMMAR_VERSION } from "./liveGrammar.js";
+import { SYNC_KEY } from "./restored.js";
 
-const STORAGE_KEY = "vuurtoren.sync";
+const STORAGE_KEY = SYNC_KEY;
 /**
  * The server connected with a pairing code, until sync is set up with it: its address, the name
  * this device paired with, and whether the server held no sync data then.
@@ -143,6 +144,13 @@ interface Saved {
   deviceName: string;
   last: SyncStatus["last"];
   error: string | null;
+  /** Since when `error` stands (ms); the same reason again keeps it. */
+  errorSince?: number;
+  /**
+   * A backup was restored here (`markRestored`), and "refused" once the place turned the restored
+   * device away (`SyncStatus.restored`). Your devices and the line in the shell read it.
+   */
+  restored?: "marked" | "refused";
   /** The key store had no key for this place. */
   needsKey?: boolean;
   devices: SyncStatus["devices"];
@@ -154,6 +162,14 @@ interface Saved {
    * the other devices' events too, so a device that joins later gets them. Kept until done.
    */
   fill?: true;
+  /**
+   * The sync data was started on this device, not taken over (`SyncStatus.began`). It goes when
+   * the data moved aside and came back (`replaceSyncData`): the server no longer counts it as made
+   * here.
+   */
+  began?: true;
+  /** It joined, and the others have no language profile (`SyncStatus.noProfile`). */
+  noProfile?: true;
   /**
    * Why this device no longer syncs by itself (`SyncStatus.stopped`). After a refused sign-in each
    * try would count as a failed sign-in there. Stop syncing ends it. With `otherData` the app also
@@ -446,7 +462,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
       places: [...places],
       scan: !!deps.scanQr,
       paired: pairing?.url ?? null,
-      pairedEmpty: pairing?.empty ?? false,
+      pairedEmpty: pairing ? (pairing.empty ?? null) : false,
       place: s
         ? {
             kind: s.place.kind,
@@ -454,15 +470,25 @@ export function createLiveSync(deps: LiveSyncDeps) {
             ...(s.place.kind === "server" && s.place.pinned
               ? { computer: true, pinned: s.place.pinned }
               : {}),
+            ...(s.place.kind === "server" && s.place.kept && !s.place.typed ? { code: true } : {}),
           }
         : null,
       deviceName: s?.deviceName ?? pairing?.name ?? deps.storage.getItem(NAME_KEY) ?? defaultName(),
       last: s?.last ?? null,
       error: s?.error ?? null,
+      ...(s?.place.kind === "server" &&
+      s.error === cannotReach(s.place.pinned ? "computer" : "server")
+        ? { unreachable: true }
+        : {}),
       needsKey: s?.needsKey ?? false,
       stopped: s?.stopped ?? null,
       devices: s?.devices ?? [],
       problems: s?.problems ?? [],
+      // 0.4.7 to 0.4.9 kept only `fill`, until the first sync was done.
+      ...(s?.began || s?.fill ? { began: true } : {}),
+      ...(s?.noProfile ? { noProfile: true } : {}),
+      ...(s?.error && s.errorSince ? { errorSince: s.errorSince } : {}),
+      ...(s?.restored === "refused" ? { restored: true } : {}),
     };
   }
 
@@ -478,13 +504,40 @@ export function createLiveSync(deps: LiveSyncDeps) {
     let applied = 0;
     // Also counts texts that became readable (an analysis bundle came in, no new events).
     let received = 0;
+    /** Profiles of this device that the account's took the place of (its first sync). */
+    let replaced = 0;
+    /** Another device's profile came in, or a join looked for one: did it find one? */
+    let theirProfile: boolean | null = null;
+    /** `s` with what this sync learned of it, once the join has read every file. */
+    const withProfile = async (s: Saved): Promise<Saved> => {
+      if (theirProfile === null) return s;
+      const next = { ...s };
+      delete next.noProfile;
+      // A state that can't be read says nothing, and must not hide the error of the sync.
+      const state = (await repo.syncState().catch(() => ({ joining: true }))) as {
+        joining?: true;
+      } | null;
+      if (!theirProfile && !s.began && !state?.joining) next.noProfile = true;
+      return next;
+    };
     // Count what is imported as it happens: a sync can fail after some files came in.
     const counting = new Proxy(repo, {
       get(target, prop, receiver) {
+        if (prop === "takeJoinedProfiles")
+          return async (...args: Parameters<VuurtorenRepository["takeJoinedProfiles"]>) => {
+            const r = await target.takeJoinedProfiles(...args);
+            replaced += r.replaced;
+            theirProfile = r.found > 0;
+            // At once, not after the sending: a screen that saves the profile it has cached would
+            // bring the old one back, and one that cached "no profile" would save its own.
+            if (r.replaced > 0 || r.found > 0) deps.changed();
+            return r;
+          };
         if (prop !== "importEvents") return Reflect.get(target, prop, receiver) as unknown;
         return async (...args: Parameters<VuurtorenRepository["importEvents"]>) => {
           const r = await target.importEvents(...args);
           applied += r.added;
+          if (args[0].some((e) => e.event.type === "LanguageProfileSet")) theirProfile = true;
           return r;
         };
       },
@@ -507,13 +560,18 @@ export function createLiveSync(deps: LiveSyncDeps) {
         deviceName: saved.deviceName,
         grammarVersion: GRAMMAR_VERSION,
         ...(saved.replaces?.length ? { replaces: saved.replaces } : {}),
+        // Connected again, the database still knows that it read the names within the hour, but
+        // Stop syncing took them.
+        ...(saved.last ? {} : { withDevices: true }),
         ...(deps.newerBundle ? { newerBundle: deps.newerBundle } : {}),
         now,
         ...(onProgress ? { onProgress } : {}),
       });
       received = r.received;
-      const kept: Saved = { ...saved };
+      const kept: Saved = { ...(await withProfile(saved)) };
       delete kept.stopped;
+      delete kept.errorSince;
+      delete kept.restored;
       const next: Saved = {
         ...kept,
         last: { at: now(), sent: filled + r.sent, received: r.received },
@@ -525,10 +583,11 @@ export function createLiveSync(deps: LiveSyncDeps) {
       save(next);
       // What came in moved the head too; a change made during the sync may not have gone out.
       const after = (await repo.head()).seq;
-      syncedAt = after === before + applied ? after : before;
+      // An event that left the log can lower the head: then the next look sends again.
+      syncedAt = replaced > 0 ? null : after === before + applied ? after : before;
       lastFailed = false;
       waitUntil = 0;
-      return { status: status(next), applied, changed: applied > 0 || received > 0 };
+      return { status: status(next), applied, changed: applied + replaced > 0 || received > 0 };
     } catch (caught) {
       lastFailed = true;
       waitUntil = now() + ((caught as { retryAfterMs?: number }).retryAfterMs ?? 0);
@@ -536,11 +595,21 @@ export function createLiveSync(deps: LiveSyncDeps) {
       startSkipsWait = (caught as { startSkipsWait?: boolean }).startSkipsWait === true;
       const stopped = stoppedBy(saved, caught);
       const e = stopped === "loggedOut" ? new LoggedOutError() : caught;
-      const next: Saved = { ...saved, error: messageOf(e), ...(stopped ? { stopped } : {}) };
+      const error = messageOf(e);
+      const next: Saved = {
+        ...(await withProfile(saved)),
+        error,
+        ...(stopped ? { stopped } : {}),
+        ...(saved.restored && isForbidden(caught) ? { restored: "refused" as const } : {}),
+      };
+      // An error kept by 0.4.10 has no time, and gets none: it began before now.
+      if (saved.error !== error) next.errorSince = now();
       // The place did not say again that its data is another: it is only out of reach for now.
       if (!stopped && saved.stopped === "otherData") delete next.stopped;
       save(next);
-      throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), { applied });
+      throw Object.assign(e instanceof Error ? e : new Error(messageOf(e)), {
+        applied: applied + replaced,
+      });
     } finally {
       if (applied > 0 || received > 0) deps.changed();
     }
@@ -635,7 +704,17 @@ export function createLiveSync(deps: LiveSyncDeps) {
 
   const services: SyncServices = {
     async syncStatus() {
-      return status(read());
+      const saved = read();
+      const now = status(saved);
+      const place = saved?.place;
+      if (!now.place || place?.kind !== "server" || now.place.code) return now;
+      const token = place.kept
+        ? (keptToken ?? (await tokens.load().catch(() => null)))
+        : place.token;
+      // The server's own token takes any device, and starts otherwise.
+      return token?.startsWith("ksync_")
+        ? { ...now, place: { ...now.place, syncToken: true } }
+        : now;
     },
 
     // Asks the database, so it can wait behind an import. `syncStatus` must not.
@@ -661,7 +740,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
-          ...(how === "start" ? { fill: true as const } : {}),
+          ...(how === "start" ? { fill: true as const, began: true as const } : {}),
         };
         write(saved);
         writePaired(null);
@@ -700,7 +779,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Without them the devices are called "A device" until they join again.
           }
         }
-        onProgress?.("Keeping the old sync data as a backup");
+        onProgress?.("Moving the earlier sync data aside");
         const backup = await store.archive();
         onProgress?.("Setting up sync");
         let started: Awaited<ReturnType<typeof connect>>;
@@ -718,6 +797,14 @@ export function createLiveSync(deps: LiveSyncDeps) {
             try {
               await store.restore(backup);
               back = true;
+              // A server lets this device fill other folders only in data it made, and forgets
+              // that when the data moves. A restored backup may be refused from here on.
+              const saved = read();
+              if (saved?.began && placeLabel(saved.place) === placeLabel(kept)) {
+                const next = { ...saved };
+                delete next.began;
+                write(next);
+              }
             } catch {
               // The backup stays where it is, under its name.
             }
@@ -725,8 +812,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
           if (oldKey) await keys.save(oldKey.raw).catch(() => undefined);
           throw new Error(
             back
-              ? `Sync didn't start again (${messageOf(e)}). Your old sync data is back as it was.`
-              : `Sync didn't start again (${messageOf(e)}). Your old sync data is kept as ${backup ?? "it was"}.`,
+              ? `Sync didn't start again. ${describeError(e).message} Your earlier sync data is back as it was.`
+              : `Sync didn't start again. ${describeError(e).message} Your earlier sync data is kept as ${backup ?? "it was"}.`,
             { cause: e },
           );
         }
@@ -737,6 +824,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           last: null,
           error: null,
           devices: [],
+          began: true,
         };
         write(saved);
         writePaired(null);
@@ -856,6 +944,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
           error: null,
           devices: [],
           fill: true,
+          began: true,
         };
         write(saved);
         try {
@@ -954,8 +1043,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
         if (pendingLink === handling) spend(handling);
         if (!pinned || !paired.key) {
           // A server that holds no sync data yet (new, or after Start new sync): this device
-          // starts it. Unknown when the check fails: joining stays the first choice.
-          let empty = false;
+          // starts it. Unknown when the check fails: the first visit still offers joining.
+          let empty: boolean | undefined;
           try {
             // Your computer answers only with its certificate pinned.
             const place: SyncPlace = {
@@ -970,7 +1059,7 @@ export function createLiveSync(deps: LiveSyncDeps) {
             // Ignored here: setting up reads the server again (`connect`) and shows the error.
           }
           if (repairing) write(null);
-          writePaired({ url: paired.url, name, empty });
+          writePaired({ url: paired.url, name, ...(empty === undefined ? {} : { empty }) });
           return status(null);
         }
         // "Connect a phone": the computer handed over the key, so the phone joins at once.
@@ -1115,6 +1204,8 @@ export function createLiveSync(deps: LiveSyncDeps) {
     place: PlaceKind | null;
     /** Sync stopped by itself (`SyncStatus.stopped`). */
     stopped: SyncStatus["stopped"];
+    /** A restored backup is why the place turned this device away (`SyncStatus.restored`). */
+    restored?: true;
   }> {
     const saved = read();
     const place = saved ? placeKind(saved.place) : null;
@@ -1125,7 +1216,9 @@ export function createLiveSync(deps: LiveSyncDeps) {
         saved.stopped === "loggedOut"
           ? new LoggedOutError()
           : new SyncPlaceError(saved.error ?? "", { refused: saved.stopped === "refused" });
-      return { ran: false, changed: false, applied: 0, error, place, stopped: saved.stopped };
+      const restored = saved.restored === "refused" ? { restored: true as const } : {};
+      const idle = { ran: false, changed: false, applied: 0 };
+      return { ...idle, error, place, stopped: saved.stopped, ...restored };
     }
     // The place asked to wait: Try again gets the reason again and nothing is sent, unless the wait
     // lets a start go first.
@@ -1148,8 +1241,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
       };
     } catch (e) {
       const applied = (e as { applied?: number }).applied ?? 0;
-      const stopped = read()?.stopped ?? null;
-      return { ran: true, changed: applied > 0, applied, error: e, place, stopped };
+      const after = read();
+      const stopped = after?.stopped ?? null;
+      const restored = after?.restored === "refused" ? { restored: true as const } : {};
+      return { ran: true, changed: applied > 0, applied, error: e, place, stopped, ...restored };
     }
   }
 
@@ -1223,5 +1318,10 @@ export function createLiveSync(deps: LiveSyncDeps) {
     languageServer,
     computerLanguageServer,
     configured: () => read() !== null,
+    /** Sync is set up and no sync has finished yet, so what the others wrote is not here. */
+    firstSyncPending: () => {
+      const saved = read();
+      return saved !== null && !saved.last;
+    },
   };
 }

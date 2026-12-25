@@ -2,7 +2,7 @@
  * Helpers for the motion pass: stills at the two widths we check, frozen mid-animation, and
  * the view transitions the app starts.
  */
-import type { Page, TestInfo } from "@playwright/test";
+import { type Locator, type Page, type TestInfo, expect } from "@playwright/test";
 
 /** A phone and a computer. */
 export const WIDTHS = [412, 1440] as const;
@@ -119,3 +119,98 @@ export async function holdNext(
   await act();
   await held;
 }
+
+/**
+ * Does `act`, waits for the view transition it starts, then holds every animation `ms` in, in the same
+ * frame (a 200 ms transition can end between two round trips on a busy machine). Returns the
+ * names of the transition's animations.
+ */
+export async function holdTransition(
+  page: Page,
+  ms: number,
+  act: () => Promise<void>,
+): Promise<string[]> {
+  // A transition still running from the last step would be the one held.
+  await page.waitForFunction(() => !document.documentElement.matches(":active-view-transition"));
+  const held = page.evaluate(
+    (t) =>
+      new Promise<string[]>((done) => {
+        const look = () => {
+          const all = document.getAnimations();
+          const vt = all.some((a) =>
+            (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition-new"),
+          );
+          if (!vt) return void requestAnimationFrame(look);
+          for (const a of all) {
+            a.pause();
+            a.currentTime = t;
+          }
+          done(
+            all
+              .filter((a) =>
+                (a.effect as KeyframeEffect | null)?.pseudoElement?.startsWith("::view-transition"),
+              )
+              .map((a) => (a as CSSAnimation).animationName),
+          );
+        };
+        look();
+      }),
+    ms,
+  );
+  await act();
+  return held;
+}
+export const types = (page: Page) => page.evaluate(() => window.__vt ?? []);
+
+/** Starts the demo lesson; its first exercise is "de gracht", and "1 the canal" is right. */
+export async function demoLesson(page: Page): Promise<Locator> {
+  await page.goto("/?demo");
+  await page.goto("/practice?start=1&demo");
+  const choice = page.getByRole("button", { name: "1 the canal" });
+  await takesTaps(page, choice);
+  return choice;
+}
+
+/** A lesson's question takes no tap in the first 300 ms after it came. */
+export async function takesTaps(page: Page, choice: Locator): Promise<void> {
+  await expect(choice).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(300);
+}
+
+/**
+ * Does `act`, then holds the roll of the NumberFlow inside `selector` (its animations live in
+ * its shadow root) and every other running animation `ms` in.
+ */
+export async function holdRoll(page: Page, selector: string, ms: number, act: () => Promise<void>) {
+  const held = page.evaluate(
+    ([sel, t]) =>
+      new Promise<void>((done, fail) => {
+        const t0 = performance.now();
+        const look = () => {
+          const host = document.querySelector(`${sel} number-flow-react`);
+          const rolls = host?.shadowRoot?.getAnimations() ?? [];
+          if (!rolls.length) {
+            // A throw here would land in the frame callback, not the promise: the test hung.
+            if (performance.now() - t0 > 5000) return fail(new Error("no roll"));
+            return void requestAnimationFrame(look);
+          }
+          for (const a of [...document.getAnimations(), ...rolls]) {
+            if (!Number.isFinite(a.effect?.getComputedTiming().endTime)) continue;
+            a.pause();
+            a.currentTime = t;
+          }
+          done();
+        };
+        look();
+      }),
+    [selector, ms] as const,
+  );
+  await act();
+  await held;
+}
+
+export const cardTransform = (card: Locator) =>
+  card.evaluate((el) => (el as HTMLElement).style.transform);
+
+/** Grade buttons take a press 300 ms after Show answer (the arming rule). */
+export const PAST_ARMING = 320;

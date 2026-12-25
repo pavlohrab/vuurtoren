@@ -48,8 +48,8 @@ import {
   wordStart,
 } from "./flowAnchor.js";
 import { clipOf, clipOutside, constrain, fold, paintFold, type Pt } from "./paperFold.js";
-import grainLight from "./paper-grain.png";
-import grainNight from "./paper-grain-night.png";
+import grainLight from "./styles/paper-grain.png";
+import grainNight from "./styles/paper-grain-night.png";
 import { MEASURES, type ReaderPrefs, SPREAD_PAGES, TEXT_SIZES } from "./readerPrefs.js";
 
 /** The fold between the two pages of a spread, in px. */

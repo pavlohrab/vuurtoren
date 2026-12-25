@@ -1,0 +1,59 @@
+/* Progress and the route. Inlined after library.css (README: an area's CSS). */
+
+/* The weekly charts: the bars are an ink tint, since green means known words and
+   mastered grammar on the same page. This week so far is a dashed outline, the mock's mark for what
+   is not finished, so the one short bar does not read as a fall. */
+.chart-b i { background: color-mix(in srgb, var(--ink-muted) 34%, var(--sheet)); }
+.chart-b i[data-now] { background: none; border: 1.5px dashed var(--ink-muted); border-bottom: 0; }
+
+/* The first day: an empty chart keeps its title and a dashed plot with no bars, so
+   nothing grows (I1 plays only with data, motion I15). Dashed, as every place that waits in the
+   mock (a stamp slot, a grammar square not met, a slip that waits). Its one line is the
+   section's, said once (one full sentence in --ink, at most 40ch). */
+.chart--empty .chart-b { height: 56px; border: 1.5px dashed var(--line-strong); }
+.chart-none { margin: 8px 0 0 !important; max-width: 40ch; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.sec > .chart-none { margin: 0 0 16px !important; }
+.chart--empty .chart-none + .chart-b { margin-top: 12px; }
+
+/* The goals' bars on one line however their "of" lines wrap (review M11, 360 px). */
+.goals { align-items: stretch; }
+.goal { display: flex; flex-direction: column; }
+.goal .bar { margin-top: auto; }
+.goal > span:nth-of-type(2) { margin-bottom: 6px; }
+
+/* On a computer Days in a row heads the right column in every state. */
+.dk-flow .sec--days { break-before: column; }
+
+/* Last week's postcard as a sheet. It is mounted in the page, closed, and
+   opens over it where it is. The sheet is the card itself: no paper behind it, so the postcard
+   keeps its one frame and its tilt and floats as an overlay. */
+.pc-scrim:not([data-on]), .pc-sheet:not([data-on]) { display: none; }
+.pc-sheet { position: absolute; z-index: 41; inset: auto 0 0 0; padding: 0 16px 20px; }
+.pc-sheet .pc { margin: 0; }
+.pc-sheet .pc-face { box-shadow: var(--chart-rule), var(--shadow-pop); }
+
+/* Your route. A stamped stop carries its stamp at the row's end. On a computer the map
+   and the stops sit side by side, the stops as wide as a list. */
+.stop-st { display: block; margin: -4px 0; }
+.stop-st .m-stamp { display: block; transform: rotate(-6deg); }
+.route-dk { display: grid; grid-template-columns: minmax(0, 560px) minmax(300px, 420px); gap: 48px; align-items: start; }
+.route-dk .rows { border-top: 1px solid var(--hairline); }
+
+/* The check's Reading part: the check's own line over the bar, the text in Literata,
+   then the five questions; a chosen answer is marked, never graded, until the check ends. */
+.lvc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px !important; }
+.lvc-head b { font: 700 15px/1.3 var(--font-display); }
+.lvc-body, .app--bare .lvc-body { justify-content: flex-start; padding-top: 20px; padding-bottom: 160px; }
+.fb.lvc-foot { background: var(--bg) !important; }
+.lvc-text { margin: 12px 0 8px !important; font: 400 17px/1.6 var(--font-reading); max-width: 62ch; }
+.lvc-q { margin-top: 22px; }
+.lvc-qt { margin-bottom: 10px; font: 600 16px/1.35 var(--font-display); }
+.lvc .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+/* The check, not yet: the two buttons stack when "Back to your route" and "Practice
+   listening" do not fit side by side. */
+.ld-acts.lvc-acts > .k-btn { flex: 1 1 12rem; }
+
+/* The calendar's today: a dashed outline, the mock's mark for what is still to come,
+   so it never reads as the postcard's missed day. */
+.cal-today { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2.6 1.8; }

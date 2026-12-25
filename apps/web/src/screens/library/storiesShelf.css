@@ -1,0 +1,94 @@
+/* Stories for you (StoriesShelf.tsx), and the fold of the earlier days (TodaySection.tsx).
+   The covers and their row are those of your shelves. */
+.lib-stories {
+  --lib-cover-w: 128px;
+  --lib-cover-gap: 16px;
+}
+.stories-head {
+  display: flex;
+  /* With large text the level buttons stand together under the heading. */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.stories-head > h2 {
+  margin: 0;
+}
+/* The height of the level buttons, while the stories load. */
+.stories-levels-room {
+  height: 38px;
+}
+.stories-skeleton {
+  flex: none;
+  width: var(--lib-cover-w);
+  aspect-ratio: 4 / 5;
+}
+/* On a computer the ten stories of a level take two rows, each a cover and its line. */
+:where(.shell:not([data-frame="phone"])) .lib-stories .lib-row[aria-busy] {
+  align-content: flex-start;
+  box-sizing: border-box;
+  min-height: calc(
+    2 * (var(--lib-cover-w) * 1.25 + 4px + 1.3 * var(--fs-13)) + var(--lib-cover-gap) + 2px
+  );
+}
+.stories-room {
+  display: none;
+}
+/* The same from one level to the next: the room lies under the stories in one cell. */
+:where(.shell:not([data-frame="phone"])) .lib-stories {
+  .stories-stack {
+    display: grid;
+  }
+  .stories-stack > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .stories-room {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: var(--lib-cover-gap);
+    margin: 0;
+    padding: 0 0 2px;
+    list-style: none;
+    visibility: hidden;
+  }
+}
+.lib-stories .lib-item-meta b {
+  font-weight: 600;
+  color: var(--ink);
+}
+:where(.shell[data-frame="phone"]) {
+  .lib-stories {
+    --lib-cover-w: 112px;
+    --lib-cover-gap: 12px;
+  }
+}
+
+.lib-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.lib-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.lib-fold > summary > svg {
+  flex: none;
+  transition: transform var(--dur) var(--ease);
+}
+.lib-fold[open] > summary > svg {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-fold > summary > svg {
+    transition: none;
+  }
+}

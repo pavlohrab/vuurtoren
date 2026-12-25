@@ -26,7 +26,8 @@ const SHOTS: Shot[] = [
     name: "read",
     height: 900,
     open: async (page) => {
-      await expect(page.getByRole("heading", { level: 1, name: "Read" })).toBeVisible();
+      await page.goto("/library");
+      await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Stories for you" })).toBeVisible();
     },
   },
@@ -45,7 +46,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Words");
-      await expect(page.getByRole("table")).toBeVisible();
+      await expect(page.getByRole("list", { name: "All words" })).toBeVisible();
     },
   },
   {
@@ -66,7 +67,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Courses");
-      await page.getByRole("link", { name: "Continue" }).click();
+      await page.getByRole("link", { name: /^Continue with/ }).click();
       await page.getByRole("tab", { name: /^Exercises/ }).click();
       await expect(page.getByText("Exercise 1").first()).toBeVisible();
     },
@@ -84,7 +85,7 @@ const SHOTS: Shot[] = [
     height: 900,
     open: async (page) => {
       await nav(page, "Exam");
-      await expect(page.getByText("The five parts")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Exam" })).toBeVisible();
     },
   },
   {

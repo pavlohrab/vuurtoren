@@ -6,6 +6,32 @@
  */
 import type { SqlDriver } from "./types.js";
 
+const PRACTICE_ITEMS_DUE = `CREATE INDEX practice_items_due
+       ON practice_items (lang, key, skill, due, last_review, stability)`;
+
+/** What was read in texts that are deleted or marked as not read (counted.ts). */
+const COUNTED = [
+  `CREATE TABLE counted_texts (
+       text_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       level TEXT,
+       source_ref TEXT,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL
+     )`,
+  `CREATE TABLE counted_ranges (
+       text_id TEXT NOT NULL,
+       lang TEXT NOT NULL,
+       start INTEGER NOT NULL,
+       "end" INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       words INTEGER NOT NULL,
+       chars INTEGER NOT NULL,
+       goal INTEGER NOT NULL
+     )`,
+  `CREATE INDEX counted_ranges_text ON counted_ranges (text_id)`,
+];
+
 /** Each migration is a list of single statements; index + 1 is the schema version it produces. */
 export const MIGRATIONS: readonly (readonly string[])[] = [
   [
@@ -378,6 +404,167 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
     `ALTER TABLE practice_answers ADD COLUMN topic TEXT`,
     `ALTER TABLE practice_answers ADD COLUMN from_topic INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    // Today (TodayPlanned): every plan made for a day, and the refs of the plan an answer stands
+    // for (a JSON array).
+    `CREATE TABLE today_plans (
+       lang TEXT NOT NULL,
+       day INTEGER NOT NULL,
+       plan TEXT NOT NULL,
+       hlc TEXT NOT NULL,
+       PRIMARY KEY (lang, day, hlc)
+     )`,
+    `ALTER TABLE practice_answers ADD COLUMN plan_refs TEXT`,
+    // Words marked "I know it", with the time of the newest mark.
+    `CREATE TABLE known_marks (
+       lang TEXT NOT NULL,
+       key TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, key)
+     )`,
+    // The last activity in every quarter of an hour, per language, so that the last one before a
+    // study day can be read in any time zone. A table of its own, since a deleted text takes its
+    // seen ranges with it. `talk_langs` gives a Talk message its language.
+    `CREATE TABLE last_active (
+       lang TEXT NOT NULL,
+       quarter INTEGER NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, quarter)
+     )`,
+    `CREATE TABLE talk_langs (
+       conversation_id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL
+     )`,
+    // The next study day of the device that gave the answer, empty for answers from before 0.5.0.
+    `ALTER TABLE native_reviews ADD COLUMN not_before INTEGER`,
+    // The study day of the first 0.5.0 open per language (SettingChanged `start:<lang>`).
+    `CREATE TABLE start_days (
+       lang TEXT PRIMARY KEY,
+       day INTEGER NOT NULL
+     )`,
+  ],
+  [
+    // Notes and cards that were merged into others (NativeCardsMerged), each with the one that
+    // stayed, so that later events about them reach it.
+    `CREATE TABLE native_note_moves (
+       lang TEXT NOT NULL,
+       note INTEGER NOT NULL,
+       to_note INTEGER NOT NULL,
+       -- The word of the note that went, for what is kept by word (exercises, marks, the day's plan).
+       key TEXT,
+       PRIMARY KEY (lang, note)
+     )`,
+    `CREATE INDEX native_note_moves_key ON native_note_moves (lang, key)`,
+    `CREATE INDEX native_note_moves_to ON native_note_moves (lang, to_note)`,
+    `CREATE TABLE native_card_moves (
+       lang TEXT NOT NULL,
+       card INTEGER NOT NULL,
+       to_card INTEGER NOT NULL,
+       PRIMARY KEY (lang, card)
+     )`,
+    `CREATE INDEX native_card_moves_to ON native_card_moves (lang, to_card)`,
+    // The English to Dutch setting put the card on hold, so the setting may take it off again. A
+    // card suspended in Anki has 0.
+    `ALTER TABLE native_cards ADD COLUMN held INTEGER NOT NULL DEFAULT 0`,
+    // The cards that became this one, when their answers do not tell all of it (JSON, JoinedPart in
+    // cards-merge.ts): an Undo of an answer from before the merge starts from them.
+    `ALTER TABLE native_cards ADD COLUMN joined TEXT`,
+    // When the card was last made new again ("Learn it again"): answers from before that do not
+    // count, also when an import brings them later.
+    `ALTER TABLE native_cards ADD COLUMN again_at INTEGER`,
+    // Whether Anki had the card on hold at the last import, and what was done with it here since
+    // (JSON, InAnki in cards-hold.ts).
+    `ALTER TABLE native_cards ADD COLUMN in_anki TEXT`,
+  ],
+  [
+    // What Today reads instead of every answer (studyTables.ts): the study days a word was right on
+    // at a rung, with the time it had enough of them, the score of a grammar topic, and what each
+    // study day held. `ms` and `items` are the answer times and items of its lessons, for the pace.
+    `CREATE TABLE word_rung (
+       lang TEXT NOT NULL,
+       key TEXT NOT NULL,
+       rung INTEGER NOT NULL,
+       right_days INTEGER NOT NULL,
+       last_day INTEGER NOT NULL,
+       reached_at INTEGER,
+       PRIMARY KEY (lang, key, rung)
+     )`,
+    `CREATE TABLE topic_score (
+       lang TEXT NOT NULL,
+       topic TEXT NOT NULL,
+       state TEXT NOT NULL,
+       answers INTEGER NOT NULL,
+       "window" INTEGER NOT NULL,
+       "right" INTEGER NOT NULL,
+       last_at INTEGER,
+       refresh_on INTEGER,
+       in_progress_since INTEGER,
+       PRIMARY KEY (lang, topic)
+     )`,
+    `CREATE TABLE study_day (
+       lang TEXT NOT NULL,
+       day INTEGER NOT NULL,
+       answers INTEGER NOT NULL,
+       reviews INTEGER NOT NULL,
+       pages INTEGER NOT NULL,
+       ms INTEGER NOT NULL DEFAULT 0,
+       items INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY (lang, day)
+     )`,
+    // The day's plan reads when all words come back: from columns, not from thousands of JSON texts.
+    "ALTER TABLE practice_items ADD COLUMN due INTEGER",
+    "ALTER TABLE practice_items ADD COLUMN last_review INTEGER",
+    "ALTER TABLE practice_items ADD COLUMN stability REAL",
+    // Everything that read needs: the row itself has a text of some 200 characters in it.
+    PRACTICE_ITEMS_DUE,
+    // An answer reads the other answers of its word and its topic again.
+    `CREATE INDEX practice_answers_key
+       ON practice_answers (lang, key, at, kind, result, from_topic)`,
+    `CREATE INDEX practice_answers_topic ON practice_answers (lang, topic, at)
+       WHERE topic IS NOT NULL`,
+    // The app looks for a few kinds of events in a log of years.
+    `CREATE INDEX events_type ON events (type, id)`,
+    ...COUNTED,
+    // A file of a development build can have the projection version already, with these empty.
+    `DELETE FROM meta WHERE key = 'projection_version'`,
+  ],
+  [
+    // The route: the moves on, the first time each lighthouse was reached, and the lighthouses
+    // whose sheet was shown.
+    `CREATE TABLE route_moves (
+       id TEXT PRIMARY KEY,
+       lang TEXT NOT NULL,
+       from_stop TEXT NOT NULL,
+       to_stop TEXT NOT NULL,
+       at INTEGER NOT NULL
+     )`,
+    `CREATE TABLE route_reached (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       at INTEGER NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
+    `CREATE TABLE route_sheets (
+       lang TEXT NOT NULL,
+       stop TEXT NOT NULL,
+       PRIMARY KEY (lang, stop)
+     )`,
+  ],
+  [
+    // The Undos that left a word as another device had decided.
+    `CREATE TABLE undos_left (id TEXT PRIMARY KEY)`,
+    // Where the log has the changes of a card (undo.ts): the event, and which of its changes.
+    `CREATE TABLE card_changes (
+       card INTEGER NOT NULL,
+       event TEXT NOT NULL,
+       ord INTEGER NOT NULL,
+       PRIMARY KEY (card, event, ord)
+     ) WITHOUT ROWID`,
+    // Filled by the replay after the migrations. A development build has the projection version of
+    // this one already, so the note asks for it.
+    `INSERT OR REPLACE INTO meta (key, value)
+       SELECT 'replay_pending', 'true' WHERE EXISTS (SELECT 1 FROM events)`,
+  ],
 ];
 
 /** Latest schema version. */
@@ -398,12 +585,27 @@ export const PROJECTION_TABLES = [
   "prioritized",
   "practice_items",
   "practice_answers",
+  "today_plans",
+  "route_moves",
+  "route_reached",
+  "route_sheets",
+  "known_marks",
+  "undos_left",
+  "card_changes",
+  "last_active",
+  "talk_langs",
+  "start_days",
+  "word_rung",
+  "topic_score",
+  "study_day",
   "word_evidence",
   "reading_progress",
   "read_pages",
   "reading_place",
   "seen_ranges",
   "text_seen",
+  "counted_texts",
+  "counted_ranges",
   "annotations",
   "staircase",
   "settings",
@@ -420,6 +622,8 @@ export const PROJECTION_TABLES = [
   "native_cards",
   "native_reviews",
   "native_media",
+  "native_note_moves",
+  "native_card_moves",
   "fsrs_params",
 ] as const;
 
@@ -444,6 +648,41 @@ export function isSchemaTooNew(err: unknown): err is SchemaTooNewError {
 }
 
 /**
+ * The schema of 0.4.9, and the first of 0.5.0 that no development build changes any more. No
+ * release has a schema between them.
+ */
+const V049 = 23;
+const V050 = 26;
+
+/**
+ * A database between the two is of a development build, whose migrations 24 and 25 can have been
+ * others, or of an update that stopped halfway. All they add is made from the log, so it goes back
+ * to 0.4.9's schema, and the replay after the last migration fills it again.
+ */
+async function backToRelease(driver: SqlDriver, version: number): Promise<number> {
+  if (version <= V049 || version >= V050) return version;
+  const added = MIGRATIONS.slice(V049, V050).flat();
+  await driver.transaction(async () => {
+    // The indexes first: a column in one cannot go.
+    for (const sql of added) {
+      const index = /^CREATE INDEX (\w+)/.exec(sql)?.[1];
+      if (index) await driver.exec(`DROP INDEX IF EXISTS ${index}`);
+    }
+    for (const sql of added) {
+      const table = /^CREATE TABLE (\w+)/.exec(sql)?.[1];
+      if (table) await driver.exec(`DROP TABLE IF EXISTS ${table}`);
+      const [, of, column] = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(sql) ?? [];
+      if (!of || !column) continue;
+      const columns = await driver.exec(`PRAGMA table_info(${of})`);
+      if (columns.some((c) => c["name"] === column))
+        await driver.exec(`ALTER TABLE ${of} DROP COLUMN ${column}`);
+    }
+    await driver.exec(`PRAGMA user_version = ${V049}`);
+  });
+  return V049;
+}
+
+/**
  * Bring the database to the latest schema. Idempotent: already-applied migrations are
  * skipped, so it is safe to call on every open. Throws if the DB is from a newer version.
  */
@@ -453,7 +692,7 @@ export async function migrate(driver: SqlDriver): Promise<void> {
   if (current > SCHEMA_VERSION) {
     throw new SchemaTooNewError(current);
   }
-  for (let v = current; v < SCHEMA_VERSION; v++) {
+  for (let v = await backToRelease(driver, current); v < SCHEMA_VERSION; v++) {
     await driver.transaction(async () => {
       for (const stmt of MIGRATIONS[v] ?? []) await driver.exec(stmt);
       // PRAGMA cannot be parameterised; v is an integer we control.

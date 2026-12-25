@@ -8,9 +8,13 @@ import type {
   CardRating,
   CardReview,
   CardSchedule,
+  DayPlan,
   DeckOptions,
   NativeCard,
   OutlineEntry,
+  Rung,
+  TopicScore,
+  WordSteps,
   NativeDeck,
   NativeNote,
   NativeNoteRevision,
@@ -22,6 +26,7 @@ import type {
   GrammarHit,
   GrammarPoint,
   Grade,
+  ItemRef,
   ItemState,
   LanguageProfile,
   LearnerModel,
@@ -30,7 +35,9 @@ import type {
   Unit,
   UnitWord,
   WordState,
+  StopLevel,
 } from "@app/core";
+import type { HoldState } from "./cards-hold.js";
 
 /** Minimal SQL driver so the same schema runs on sqlite-wasm (web), node:sqlite (tests), Tauri (later). */
 export interface SqlDriver {
@@ -38,6 +45,26 @@ export interface SqlDriver {
   /** Run `fn` in a transaction (BEGIN/COMMIT, ROLLBACK on throw). */
   transaction<T>(fn: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
+  /**
+   * Several statements in one message, one after the other; the rows of the last one. The first
+   * that fails ends it, and those before it stay done. Of a driver that has to send each statement
+   * to another process.
+   */
+  execMany?(list: readonly SqlStatement[]): Promise<Record<string, SqlValue>[]>;
+  /**
+   * Make the projections again from the log, inside the open transaction (`replayLog`). Of a driver
+   * that can do it where the database is.
+   */
+  replay?(counted: boolean): Promise<Replayed>;
+}
+export type SqlStatement = readonly [sql: string, params: readonly SqlValue[]];
+
+/** What a replay of the log did. */
+export interface Replayed {
+  /** Events that a projection could not apply, with the reason. */
+  failed: { id: string; error: string }[];
+  /** Per event its type and the statements it took, when they were counted. */
+  counts: [type: string, statements: number][];
 }
 export type SqlValue = string | number | bigint | Uint8Array | null;
 
@@ -145,6 +172,9 @@ export type AppEvent =
        * headings, never guess.
        */
       outline?: OutlineEntry[];
+      /** The words and characters of a deleted text whose content `compact` emptied. */
+      words?: number;
+      chars?: number;
     }
   | {
       /**
@@ -308,13 +338,65 @@ export type AppEvent =
       state?: ItemState;
       /** The grammar page the exercise was about. */
       topic?: string;
-      /** Answered in a grammar topic session: counts for the topic only (event version 2). */
+      /**
+       * Answered in a grammar topic session: counts for the topic only (event version 2). The
+       * second go of a missed one has no `topic`, so it counts for no score.
+       */
       fromTopic?: true;
+      /**
+       * The refs of the day's plan this answer stands for: a grammar lesson's `g:` refs, or the
+       * word's own ref in a lesson of more due words.
+       */
+      planRefs?: ItemRef[];
       /** "Use it": the grammar point the AI saw missed in the sentence. */
       point?: GrammarPoint;
       /** "Use it": other words of yours the sentence used right, and ones it used wrong. */
       used?: string[];
       misused?: string[];
+      /**
+       * "I said it right": the ids of the misses this answer stands in for, the first one and those
+       * of Try again. They count nowhere any more. `at` is the time of the first one. An older app
+       * counts all of them.
+       */
+      corrects?: string[];
+    }
+  | {
+      /**
+       * The list of one study day, made at the first look at Today. Several plans of one `lang`
+       * and `day` can be in the log; `choosePlan` says which one holds on every device.
+       */
+      type: "TodayPlanned";
+      lang: string;
+      /** Start of the study day, ms. */
+      day: number;
+      /** Start of the next study day, ms. */
+      dayEnd: number;
+      plan: DayPlan;
+    }
+  | {
+      /** The learner went on to the next lighthouse of the route (spec S38). It never goes back. */
+      type: "RouteMovedOn";
+      lang: string;
+      from: StopLevel;
+      to: StopLevel;
+      at: number;
+    }
+  | {
+      /**
+       * The goals of a lighthouse were seen done (S37). The earliest of a lighthouse holds, so
+       * a goal that drops later does not take it away.
+       */
+      type: "RouteStopReached";
+      lang: string;
+      stop: StopLevel;
+      at: number;
+    }
+  | {
+      /** The sheet of a lighthouse whose goals are done was shown; it shows once (S38). */
+      type: "RouteStopSheetSeen";
+      lang: string;
+      stop: StopLevel;
+      at: number;
     }
   | {
       /** A conversation with the AI partner began. Never contains API keys. */
@@ -443,8 +525,39 @@ export type AppEvent =
   /**
    * Native mode: notes taken back out, with their cards and reviews: Undo right after Add to my
    * words. An older app skips it (canApply).
+   *
+   * A note that took in others stays, unless `merged` names all of them: an older app does not
+   * know of the merge and may remove what it sees as a copy. Those notes are in `noteIds` too, so
+   * the word also goes from an app that still shows them.
    */
-  | { type: "NativeNotesRemoved"; lang: string; noteIds: number[] }
+  | {
+      type: "NativeNotesRemoved";
+      lang: string;
+      noteIds: number[];
+      merged?: number[];
+      /** An Undo: the cards as its answer left them. Changed since, on any device, they stay. */
+      was?: CardWas[];
+    }
+  /**
+   * Native mode: notes of the same word made one, with the answers and the content of all of them.
+   * It holds the result worked out on one device. An older app skips it (canApply) and keeps the
+   * cards apart.
+   */
+  | { type: "NativeCardsMerged"; lang: string; merges: WordMerge[] }
+  /**
+   * Native mode: answers given in Anki since the cards came in, from a second import. It holds only
+   * the answers that the importing device did not have. A card that went into another one passes
+   * them on, and one that is gone stays gone. An older app skips it (canApply).
+   */
+  | {
+      type: "NativeReviewsAdded";
+      lang: string;
+      origin: "apkg" | "anki";
+      reviews: CardReview[];
+      schedules: ImportedSchedule[];
+      /** Whether these cards are on hold in Anki. Without it, or for a card not in it, nothing changes. */
+      holds?: ImportedHold[];
+    }
   /**
    * Native mode: what a note lacked, taken from a copy of the same word before the copy goes
    * (merging words held twice). Only empty parts are filled, as the note is when it applies;
@@ -473,9 +586,9 @@ export type AppEvent =
       sentenceTranslation?: string;
     }
   /**
-   * Native mode: Anki word notes made Vuurtoren word notes (Settings → Your words). Each note
-   * keeps its id, so its cards and their reviews stay; the note's type and fields are replaced,
-   * and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
+   * Native mode: Anki word notes made Vuurtoren word notes (Settings → Cards and new words). Each
+   * note keeps its id, so its cards and their reviews stay; the note's type and fields are
+   * replaced, and its cards move to `deck` (a level, or Rarer words) at `position` in the new queue
    * (the word's rank, so new words come in order of how common they are).
    */
   | {
@@ -507,6 +620,17 @@ export type AppEvent =
        * Practice exercise or a reader blank answered the word's due card.
        */
       via?: "practice" | "cloze";
+      /**
+       * When the next study day starts on the device that answered: the card is not due before
+       * it. A replay on another device uses this time, not its own. Absent before 0.5.0.
+       */
+      notBefore?: number;
+      /**
+       * "I said it right": the id of the lesson's review this one replaces, in its place and at its
+       * time. Answers given to the card since then count after it. Only a review with `via`
+       * "practice" is replaced. An older app counts both.
+       */
+      corrects?: string;
     }
   /**
    * Native mode: the answer recorded by CardReviewed `reviewId` was taken back. When the card
@@ -517,18 +641,29 @@ export type AppEvent =
   /**
    * Native mode: cards changed outside a review: marked known, studied first, their memory
    * recomputed with new FSRS parameters, or a due date moved by reading (a word met without a
-   * lookup, or looked up). Memory and reading changes say what to do (`memory`, `due`) and are
-   * applied to the card as it is then, so they never undo an answer from another device.
+   * lookup, or looked up) or by a missed check of "I know it" (reason "reading" too). These two say
+   * what to do (`memory`, `due`) and are applied to the card as it is then, so they never undo an
+   * answer from another device.
    */
   | {
       type: "NativeCardsChanged";
       lang: string;
       /** "undo": an "I know it" taken back (the earlier schedules restored). */
-      /** "reverse": English → Dutch cards suspended or back (Settings → Your words). */
+      /** "reverse": English → Dutch cards suspended or back (Settings → Cards and new words). */
       reason: "known" | "first" | "memory" | "reading" | "undo" | "reverse";
       changes: NativeCardChange[];
+      /**
+       * Reason "undo": "Learn it again". Its answers up to now say nothing about the card any more,
+       * also those that an import brings later. An older app ignores it.
+       */
+      again?: true;
       /** Reason "memory": the FSRS parameters the memory was replayed with. */
       params?: number[];
+      /**
+       * Reason "known": the mark is applied to the card as it is then and never brings it back
+       * sooner. Events without it (0.4.9) are applied as written.
+       */
+      notSooner?: true;
     }
   /**
    * Native mode: FSRS parameters trained on the learner's reviews (or the defaults). Log loss
@@ -582,9 +717,10 @@ export interface NativeCardChange {
   /** New place in the new queue. */
   position?: number;
   /**
-   * Reading moves a review card's due date, judged on the card as it is when applied, and only
-   * while its last answer is still `lastReview` (an answer given since wins): "later" moves a
-   * card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd` due at `at`.
+   * Reading or a missed check moves a review card's due date, judged on the card as it is when
+   * applied, and only while its last answer is still `lastReview` (an answer given since wins):
+   * "later" moves a card due before `dayEnd` to `at` + `days`; "now" makes a card due after `dayEnd`
+   * due at `at`.
    */
   due?: { to: "later" | "now"; at: number; days: number; dayEnd: number; lastReview: number };
   /**
@@ -593,6 +729,23 @@ export interface NativeCardChange {
    * `lastReview` and those parameters are in use.
    */
   memory?: { stability: number; difficulty: number; lastReview: number };
+  /**
+   * The cards merged into this one that `memory` or an undo's `schedule` counts in. On a card that
+   * took in others too (or without this, from an older app), such a change is from before the
+   * merge and does not replace what the merge made.
+   */
+  merged?: number[];
+  /** An Undo: the card as its answer left it. Changed since, on any device, it stays. */
+  was?: CardWas;
+}
+
+/** What an Undo compares, on the device that writes it and on each one that reads it. */
+export interface CardWas {
+  cardId: number;
+  schedule: CardSchedule | null;
+  suspended: boolean;
+  /** Compared only on a card without a schedule. */
+  position: number;
 }
 
 /** An open word suggestion (see `suggestedWords`). */
@@ -653,6 +806,10 @@ export const EVENT_VERSIONS = {
   WordSuggested: 1,
   WordSuggestionDismissed: 1,
   LanguageProfileSet: 1,
+  TodayPlanned: 1,
+  RouteMovedOn: 1,
+  RouteStopReached: 1,
+  RouteStopSheetSeen: 1,
   CourseImported: 1,
   CourseDeleted: 1,
   UnitDefined: 1,
@@ -669,6 +826,8 @@ export const EVENT_VERSIONS = {
   NativeNotesFilled: 1,
   NativeNotesRevised: 1,
   NativeNotesConverted: 1,
+  NativeCardsMerged: 1,
+  NativeReviewsAdded: 1,
   NativeDeckOptionsSet: 1,
   CardReviewed: 1,
   CardReviewUndone: 1,
@@ -784,6 +943,26 @@ export interface SeenRange {
   at: number;
 }
 
+/** A range that was read, with the words and characters its text had. */
+export interface ReadRange extends SeenRange {
+  words: number;
+  chars: number;
+}
+
+/** A text with seen ranges, from every device. It can be deleted since. */
+export interface TextSeen {
+  textId: string;
+  level: string | null;
+  sourceRef: string | null;
+  words: number;
+  /** UTF-16 units, as the ranges count them. */
+  chars: number;
+  /** The share of its characters that was seen, since the last Mark as not read. */
+  share: number;
+  /** When its ranges first covered 90% of its characters. */
+  finishedAt: number | null;
+}
+
 /** A highlight or bookmark, as projected from the Annotation events. */
 export interface Annotation {
   annId: string;
@@ -820,11 +999,75 @@ export interface NativeNoteFill {
   aliases?: string[];
 }
 
+/** Cards of one direction that become one (NativeCardsMerged). */
+export interface CardMerge {
+  card: number;
+  /** The cards whose answers go to `card`. */
+  from: number[];
+  /**
+   * `card` and then each of `from` as they were when this was worked out; null for a new card. When
+   * one of them is different by the time the event applies (an answer, an Undo, a mark, a tuning),
+   * `schedule` is worked out again.
+   */
+  before: ({ lastReview: number; due: number; stability: number } | null)[];
+  /** The schedule of `card` after it; null when it is new. */
+  schedule: CardSchedule | null;
+  /** On hold after it: only when all of the studied cards were, or all when none was studied. */
+  suspended: boolean;
+}
+
+/** What Anki has for a card with new answers (NativeReviewsAdded). */
+export interface ImportedSchedule {
+  card: number;
+  /** The memory from its answers in Anki, and the due date that Anki gave it. */
+  schedule: CardSchedule;
+  /**
+   * Set when Anki has every answer that the card here had: the card as it was, null for a new one,
+   * and its number of answers. While it is still so, `schedule` holds as it is. Otherwise the
+   * schedule is worked out from the answers of both.
+   */
+  before?: { lastReview: number; due: number; stability: number; answers: number } | null;
+}
+
+/** The hold of a card in Anki (NativeReviewsAdded). */
+export interface ImportedHold {
+  card: number;
+  suspended: boolean;
+  /** Its newest answer in Anki; absent for a new card. What an older file says is not applied. */
+  last?: number;
+}
+
+/** A card that goes to the note that stays, which has no card of that direction. */
+export interface CardMove {
+  card: number;
+  note: number;
+}
+
+/** One word held by two or more notes: the note that stays, and what it gets. */
+export interface WordMerge {
+  keep: number;
+  from: number[];
+  fill: NativeNoteFill;
+  /** What the others say differently and `keep` does not have yet, to add to its own `more`. */
+  more: NonNullable<NativeNote["more"]>;
+  /** Tags of the others that `keep` does not have. */
+  tags?: string[];
+  cards: CardMerge[];
+  moves: CardMove[];
+}
+
+/** The notes and cards that took in others: which ones went into each. */
+export interface NativeMerged {
+  notes: Map<number, number[]>;
+  cards: Map<number, number[]>;
+}
+
 /** English → Dutch cards: the words that could get one, and the ones there are. */
 export interface NativeReverse {
   /** A learned word of Vuurtoren's own type without its English → Dutch card, and its first card. */
   missing: { note: NativeNote; cardId: number; deck: string; position: number }[];
-  cards: { id: number; suspended: boolean }[];
+  /** `held`: the setting put it on hold, not the learner in Anki. */
+  cards: { id: number; suspended: boolean; held?: true }[];
 }
 
 /** A word's note with how it came in and its answers (nativeWordNotes, for merging). */
@@ -1011,6 +1254,8 @@ export interface NativeCardView {
   /** Where the note came from: "vuurtoren" (made here), "apkg" or "anki". */
   origin: string;
   options: DeckOptions;
+  /** When the card was last made new again (`nativeCard` only). */
+  again?: number;
 }
 
 /** Native mode: a card of a word (`nativeKeyCards`). */
@@ -1040,8 +1285,10 @@ export interface NativeCollection {
  * limits (in deck order), or `learning` cards already learned, reviewed ahead of their date.
  */
 export interface QueueExtra {
-  kind: "new" | "learning";
+  kind: "new" | "learning" | "due";
   count: number;
+  /** `due`: the cards of the words that are due after Today's list. */
+  ids?: readonly number[];
 }
 
 export interface NativeQueue {
@@ -1051,8 +1298,6 @@ export interface NativeQueue {
   remaining?: number;
   /** Near-term learning steps that wait until the current pass clears. */
   waiting?: number;
-  /** Reviews held back by the daily cap. */
-  deferred?: number;
   /** Reviewed cards due now. */
   due: number;
   /** New cards still allowed today. */
@@ -1064,10 +1309,99 @@ export interface NativeQueue {
 /** Native mode: the queue's counts without its cards (the Words badge). */
 export type NativeQueueCounts = Omit<NativeQueue, "cards" | "remaining">;
 
+/** A plan that holds, and what came in after it was made. */
+export interface HeldPlan {
+  plan: DayPlan;
+  /** Which plan it is: another one when it was made again. */
+  id: string;
+  /**
+   * The place in this device's log of the newest event from before the plan's day that arrived
+   * after the plan, or null: the plan was made without it.
+   */
+  late: number | null;
+}
+
+/** An answer given to a card in Vuurtoren. */
+export interface CardAnswer {
+  cardId: number;
+  at: number;
+  rating: number;
+  ms: number;
+  via?: "practice" | "cloze";
+}
+
+/** An answer to an exercise, with what it is about. */
+export interface GivenAnswer {
+  key: string;
+  skill: Skill;
+  at: number;
+  ms: number;
+  /** The answer was wrong. */
+  wrong?: true;
+  fromTopic?: true;
+  topic?: string;
+  planRefs?: ItemRef[];
+}
+
+/** What one study day held. A day with only other activity (a Talk message) has zeros. */
+export interface StudyDay {
+  /** Start of the study day (4:00 local), ms. */
+  day: number;
+  /** Graded answers: exercises, grammar, exam questions and course exercises. */
+  answers: number;
+  /** Answers on the Review screen, without the ones taken back. */
+  reviews: number;
+  /** Pages read. */
+  pages: number;
+}
+
+/** When something is due, and its last answer. */
+export interface Due {
+  due: number;
+  lastReview: number;
+}
+
+/** What was practiced of some cards and words, oldest first. */
+export interface PracticeHistory {
+  /**
+   * `own`: given in Vuurtoren. `before`: the schedule the answer found, absent for a new card, an
+   * answer from Anki and one from before a merge.
+   */
+  reviews: { cardId: number; at: number; own: boolean; before?: Due }[];
+  /** Exercise answers, not those of grammar topics. `after`: the schedule the answer left. */
+  answers: { key: string; skill: Skill; at: number; after?: Due }[];
+  /** The plan refs that answers carried. */
+  planRefs: { at: number; refs: ItemRef[] }[];
+  /**
+   * When each word was marked "I know it" (`known`), and when that mark went: by Undo, a missed
+   * check or another state. The newest mark a word still has comes before all of these, as the one
+   * entry of a word added as known.
+   */
+  marks: { key: string; at: number; known: boolean }[];
+}
+
+/** The newest use of each part that the learner opens by choice, on any device. */
+export interface LastUsed {
+  /** `part` as in `ExamAttempt`: "lezen" and so on. */
+  exam: { part: string; at: number } | null;
+  /** When the last conversation began. */
+  talk: number | null;
+  /** The last answer in a topic session that was not the day's own grammar. */
+  topic: { topic: string; at: number } | null;
+}
+
+/** A card without its text. No `schedule`: never answered. */
+export interface NativeCardFacts {
+  id: number;
+  key: string | null;
+  deck: string;
+  suspended: boolean;
+  schedule?: CardSchedule;
+}
+
 export interface NativeDayPlan {
   /** Today's card ids, in study order. */
   ids: number[];
-  deferred: number;
 }
 
 /** Native mode: the live state of a note's cards, shaped like @app/anki NoteCardStatus. */
@@ -1079,6 +1413,8 @@ export interface NativeNoteStatus {
     type: "new" | "learning" | "review" | "relearning";
     suspended: boolean;
     buried: boolean;
+    /** A new card that stands before the others: put first with Learn, or of a saved word. */
+    front?: boolean;
     intervalDays: number;
     dueText?: string;
   }[];
@@ -1097,6 +1433,12 @@ export interface FsrsParamsRecord {
   previousRmse?: number;
 }
 
+/** When something was asked for: the clock of the log then, and the time in ms. */
+export interface Press {
+  hlc: string;
+  at: number;
+}
+
 /** Repository API used by apps (web/desktop/extension). */
 export interface Repository {
   /**
@@ -1104,15 +1446,22 @@ export interface Repository {
    * understands every event.
    */
   hasNewerEvents(): Promise<boolean>;
-  append(event: AppEvent): Promise<StoredEvent>;
+  /**
+   * With `press`, the event has the time of a press on an earlier page. When the log has later ones,
+   * a replay is noted: `importEvents([])` does it, once for all of them.
+   */
+  append(event: AppEvent, press?: Press): Promise<StoredEvent>;
   /** Append the events in order, in one transaction: all of them go in, or none. */
   appendAll(events: readonly AppEvent[]): Promise<StoredEvent[]>;
   listTexts(options?: {
     includeCoverSample?: boolean;
   }): Promise<(TextSummary & { coverSample?: string })[]>;
   getText(id: string): Promise<StoredText | null>;
-  /** Merged learner model for a language: Anki snapshot overlaid with app word-state events. */
-  learnerModel(lang: string): Promise<LearnerModel>;
+  /**
+   * Merged learner model for a language: Anki snapshot overlaid with app word-state events. With
+   * `own`, from Vuurtoren's own cards whatever the profile says, for words that are moving in.
+   */
+  learnerModel(lang: string, opts?: { own?: boolean }): Promise<LearnerModel>;
   word(lang: string, key: string): Promise<WordInfo | null>;
   words(
     lang: string,
@@ -1133,8 +1482,14 @@ export interface Repository {
    * until the next day (algorithms.md 5.7.2).
    */
   cardReviewedKeys(lang: string, since: number): Promise<string[]>;
-  /** Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3). */
-  practiceAnswers(lang: string): Promise<
+  /**
+   * Every practice answer, oldest first (the Elo replay, algorithms.md 5.7.3); with `key`, those
+   * of that word only.
+   */
+  practiceAnswers(
+    lang: string,
+    key?: string,
+  ): Promise<
     {
       key: string;
       kind: string;
@@ -1145,13 +1500,141 @@ export interface Repository {
       fromTopic?: true;
     }[]
   >;
-  practiceItems(lang: string): Promise<ItemState[]>;
+  /** When each word and skill comes back, for the day's plan: `practiceItems` with less to read. */
+  practiceDue(
+    lang: string,
+  ): Promise<Pick<ItemState, "key" | "skill" | "due" | "lastReview" | "stability">[]>;
+  /** The practice schedule of every word and skill, or of `keys` only. */
+  practiceItems(lang: string, keys?: readonly string[]): Promise<ItemState[]>;
+  /**
+   * The plan that holds for the study day starting at `day`, or null. In every plan read here,
+   * refs this app cannot read are left out.
+   */
+  todayPlan(lang: string, day: number): Promise<DayPlan | null>;
+  /** The plan whose window holds `now`; of two, the one with an answer, then the latest day. */
+  planAt(lang: string, now: number): Promise<HeldPlan | null>;
+  /**
+   * The plans that hold for the days from `sinceDay` on, oldest first. With `days`, only those of
+   * these days, also when the day began in another time zone (at most 12 hours apart).
+   */
+  todayPlans(lang: string, sinceDay: number, days?: readonly number[]): Promise<DayPlan[]>;
+  /** The moves on along the route, oldest first, in the same order on every device. */
+  routeMoves(lang: string): Promise<{ from: StopLevel; to: StopLevel; at: number }[]>;
+  /** The lighthouses reached, each with the first time its goals were seen done. */
+  routeReached(lang: string): Promise<Partial<Record<StopLevel, number>>>;
+  /** The lighthouses whose sheet was shown, on any device. */
+  routeSheetsSeen(lang: string): Promise<Set<StopLevel>>;
+  /** How cards and words were practiced, to tell how they stood on a day that is over. */
+  practiceHistory(
+    lang: string,
+    of: {
+      cards: readonly number[];
+      keys: readonly string[];
+      /** For `planRefs`; the reviews and answers are all there. */
+      since: number;
+    },
+  ): Promise<PracticeHistory>;
+  /** The plans of the `n` newest planned days before `day`, oldest first. */
+  lastPlansBefore(lang: string, day: number, n: number): Promise<DayPlan[]>;
+  /**
+   * The study day the learner started on 0.5.0, the earliest one any device wrote, or null.
+   * Rules about what came before go by it, with a day plan or without one.
+   */
+  startDay(lang: string): Promise<number | null>;
+  /**
+   * Answers with a grammar topic, by time and then event id: topic session answers, and word
+   * answers whose exercise is about a grammar page. A right answer with a hint is right. With
+   * `after`, only those later than it, and with `before` those earlier.
+   */
+  topicAnswers(
+    lang: string,
+    after?: number,
+    before?: number,
+  ): Promise<{ topic: string; correct: boolean; at: number }[]>;
+  /**
+   * The last exam attempt, conversation and grammar topic, each with its time. With `until`, the
+   * last by that time.
+   */
+  lastUsed(lang: string, until?: number): Promise<LastUsed>;
+  /** Words marked "I know it" and not taken back, with the time of the newest mark, oldest first. */
+  knownMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * Words whose mark or card was moved from `since` up to `until`: "I know it" and what takes it
+   * back, ignored or not any more, and a card that got another date without an answer.
+   */
+  wordsMoved(lang: string, since: number, until: number): Promise<Set<string>>;
+  /** Words that are ignored, with the time they were. */
+  ignoredMarks(lang: string): Promise<{ key: string; at: number }[]>;
+  /**
+   * The days whose list was seen finished on any device (SettingChanged `done:<lang>:<day>`), by
+   * the start each had there, oldest first.
+   */
+  doneDays(lang: string): Promise<number[]>;
+  /** Cards reviewed from `since` up to `until`, on the Review screen or in a lesson. */
+  reviewedCardIds(lang: string, since: number, until: number): Promise<number[]>;
+  /**
+   * The answers given to cards in Vuurtoren from `since` up to `until`, oldest first. `via` says
+   * that a lesson or a reader blank gave it, not the Review screen.
+   */
+  cardAnswers(lang: string, since: number, until: number): Promise<CardAnswer[]>;
+  /** The plan refs carried by answers given from `since` up to `until`. */
+  planRefsAnswered(lang: string, since: number, until: number): Promise<Set<ItemRef>>;
+  /**
+   * When the learner was last active in Vuurtoren on any device (before `before`, when given): a
+   * graded answer, a card review, reading (a seen range or page), an exam attempt, a course
+   * exercise or their own Talk message.
+   */
+  lastActiveAt(lang: string, before?: number): Promise<number | null>;
+  /** The answers given from `since` up to `until`, by time and then event id. */
+  answersBetween(lang: string, since: number, until: number): Promise<GivenAnswer[]>;
+  /**
+   * The words with a graded answer or a card review in Vuurtoren from `since` up to `until`, in
+   * order. A meaning (`bank~bench`) is its word, and answers in grammar topics are left out.
+   */
+  wordsPracticed(lang: string, since: number, until: number): Promise<string[]>;
+  /** The time of the last exercise answered; null when there is none. */
+  lastAnswerAt(lang: string): Promise<number | null>;
+  /** The study days with an answer before `before`, newest first, at most `n`. */
+  answerDays(lang: string, before: number, n: number): Promise<number[]>;
+  /**
+   * The highest rung each word has passed (`passedRung`), of `keys` when given; a word that passed
+   * none is left out. Here and in `rungsBefore`, a word has the answers of the words merged into
+   * it, and is asked by the name it has now.
+   */
+  passedRungs(lang: string, keys?: readonly string[]): Promise<Map<string, Rung>>;
+  /**
+   * Each word with an answer, by key: when it was first answered, right or wrong, and when it
+   * passed each rung. As in `passedRungs`, a word has the answers of the words merged into it.
+   */
+  wordSteps(lang: string): Promise<WordSteps[]>;
+  /**
+   * The rung of the hardest right answer of each of `keys` before `before` (null: of all), as a learner
+   * keeps from before the start day. Answers with a hint count, grammar topic answers do not.
+   */
+  rungsBefore(
+    lang: string,
+    before: number | null,
+    keys: readonly string[],
+  ): Promise<Map<string, Rung>>;
+  /** The score of each topic with an answer, as `topicScore` gives it at `now`. */
+  topicScores(lang: string, now: number): Promise<Record<string, TopicScore>>;
+  /** The study days with any activity from `sinceDay` on, oldest first. */
+  studyDays(lang: string, sinceDay: number): Promise<StudyDay[]>;
+  /**
+   * For `paceOf`: the answer times (each at most 60 s) and the items done on the study days with
+   * lesson items before `before`, newest first, at most `n`.
+   */
+  paceDays(lang: string, before: number, n: number): Promise<{ ms: number; items: number }[]>;
+  /** How many answers each skill has, without those of grammar topics. */
+  skillAnswers(lang: string): Promise<Map<Skill, number>>;
   /** Newest-first answers (ExerciseAnswered events), at most `limit`. */
   practiceLog(lang: string, limit: number): Promise<PracticeLogEntry[]>;
   /** Pages read, exercises answered and words added since `sinceMs` (any language), oldest first. */
   activity(sinceMs: number): Promise<ActivityEntry[]>;
   /** Stored grammar hits of a text (null when none are stored for its current content). */
   textGrammar(textId: string): Promise<TextGrammar | null>;
+  /** Where the grammar found in the analyzed texts is: the start of each hit. */
+  grammarPlaces(): Promise<{ textId: string; topic: string; start: number }[]>;
   /** The topic of each stored grammar hit, for every text that has them, newest text first. */
   allTextGrammarTopics(): Promise<{ textId: string; topics: string[] }[]>;
   /**
@@ -1217,9 +1700,8 @@ export interface Repository {
   nativeDecks(lang: string, now: number): Promise<NativeDeckSummary[]>;
   /**
    * Native mode: the cards to review at `now`: learning cards whose step is due, then today's
-   * reviews (at most `reviewCap` a day) with the new cards mixed in, within each deck's daily
-   * limit and `newCap` for all decks together (counted from `dayStart`, the start of the
-   * learner's study day), at most `limit`.
+   * reviews with every new card mixed in (`dayStart` is the start of the learner's study day),
+   * at most `limit`.
    */
   nativeQueue(
     lang: string,
@@ -1227,24 +1709,21 @@ export interface Repository {
     dayStart: number,
     limit: number,
     extra?: QueueExtra,
-    newCap?: number,
-    reviewCap?: number,
   ): Promise<NativeQueue>;
   /** Native mode: the counts of `nativeQueue` (same rules), without reading the cards. */
-  nativeQueueCounts(
+  nativeQueueCounts(lang: string, now: number, dayStart: number): Promise<NativeQueueCounts>;
+  /** Native mode: the due cards of the day, related cards apart. */
+  nativeDayPlan(lang: string, now: number, dayStart: number): Promise<NativeDayPlan>;
+  /** Native mode: every card never answered and not suspended, by position. */
+  nativeFresh(
     lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeQueueCounts>;
-  nativeDayPlan(
-    lang: string,
-    now: number,
-    dayStart: number,
-    newCap?: number,
-    reviewCap?: number,
-  ): Promise<NativeDayPlan>;
+  ): Promise<{ id: number; key: string | null; deck: string; position: number }[]>;
+  /** Native mode: the words that went in a merge, each with the word that stayed. */
+  nativeWordsNow(lang: string): Promise<ReadonlyMap<string, string>>;
+  /** Native mode: the card itself, or the one it was merged into. */
+  nativeCardNow(lang: string, cardId: number): Promise<number>;
+  /** Native mode: the cards `ids` that are still there, or every card that was answered. */
+  nativeCardFacts(lang: string, ids?: readonly number[]): Promise<NativeCardFacts[]>;
   nativePlannedQueue(
     lang: string,
     now: number,
@@ -1256,9 +1735,11 @@ export interface Repository {
   ): Promise<NativeQueue>;
   /**
    * Native mode: review cards due on each of `days` study days from `from` (the start of a
-   * study day), for spreading new due dates.
+   * study day), for spreading new due dates. Learning cards count from the second day on.
    */
   nativeDueCounts(lang: string, from: number, days: number): Promise<number[]>;
+  /** How many cards are due in the study day after the one of `now`, to show it. */
+  nativeDueTomorrow(lang: string, now: number): Promise<number>;
   /**
    * Native mode: words with a card due at `now` (reviewed cards, not suspended), each with its
    * earliest due time, earliest first.
@@ -1268,17 +1749,31 @@ export interface Repository {
   nativeCardReviews(lang: string, cardIds: number[]): Promise<CardReview[]>;
   /** Native mode: the latest answer given in Vuurtoren (the one Undo takes back), or null. */
   nativeLastReview(lang: string): Promise<{ cardId: number; reviewId: string; at: number } | null>;
+  /** The id of the answer that a card got at `at`, also under the card it was merged into. */
+  nativeReviewAt(lang: string, cardId: number, at: number): Promise<string | null>;
   /** Native mode: one card with its note, note type and deck options. */
   nativeCard(lang: string, cardId: number): Promise<NativeCardView | null>;
   /** Native mode: the whole review history (imported and answered in Vuurtoren), oldest first. */
   nativeReviews(lang: string): Promise<CardReview[]>;
   /**
    * Native mode: the note types, notes, cards, review history and media of some decks (and
-   * their subdecks); every deck when `decks` is empty. For an export.
+   * their subdecks); every deck when `decks` is empty. `reviews: false` leaves the history out.
    */
-  nativeCollection(lang: string, decks: string[]): Promise<NativeCollection>;
+  nativeCollection(
+    lang: string,
+    decks: string[],
+    opts?: { reviews?: boolean },
+  ): Promise<NativeCollection>;
+  /** Native mode: the word notes of an Anki note type that can still become Vuurtoren words. */
+  nativeUnconverted(lang: string): Promise<{ id: number; key: string }[]>;
+  /** Native mode: the notes whose key another note has too. `ordinary`: of Vuurtoren's own type. */
+  nativeSameKey(lang: string): Promise<{ id: number; key: string; ordinary: boolean }[]>;
   /** Native mode: notes, cards and answers held, for Settings. */
   nativeStats(lang: string): Promise<{ notes: number; cards: number; reviews: number }>;
+  /** Native mode: which notes and cards were merged into the ones there are. */
+  nativeMerged(lang: string): Promise<NativeMerged>;
+  /** Native mode: which cards are on hold, and what the last import and the learner did to that. */
+  nativeHolds(lang: string): Promise<ReadonlyMap<number, HoldState>>;
   /** How many notes the language has and the highest note id: changes when notes come or go. */
   nativeNotesMark(lang: string): Promise<{ count: number; maxId: number }>;
   /** Native mode: English → Dutch cards there are, and learned words that could get one. */

@@ -45,9 +45,13 @@ function fakeApp(): NativeDb & { file: string; calls: number } {
     file,
     calls: 0,
     exec(sql: string, params: unknown[]) {
+      return app.execMany([[sql, params]]);
+    },
+    execMany(list: [string, unknown[]][]) {
       app.calls++;
-      const wire = JSON.parse(JSON.stringify(params)) as unknown[];
-      const rows = db.exec(sql, wire.map(rustParam));
+      let rows: Record<string, SqlValue>[] = [];
+      for (const [sql, params] of JSON.parse(JSON.stringify(list)) as typeof list)
+        rows = db.exec(sql, params.map(rustParam));
       return Promise.resolve(JSON.parse(JSON.stringify(rows.map(rustJson))) as unknown[]);
     },
     close() {
@@ -106,6 +110,21 @@ describe("native driver with the shared repository", () => {
     await again.close();
   });
 
+  it("sends several statements in one message, values both ways", async () => {
+    const app = fakeApp();
+    const driver = createNativeDriver(app);
+    await driver.exec("CREATE TABLE t (b, n)");
+    const calls = app.calls;
+    const rows = await driver.execMany!([
+      ["INSERT INTO t VALUES (?, ?)", [new Uint8Array([7, 8]), 5n]],
+      ["SELECT * FROM t", []],
+    ]);
+    expect(rows).toEqual([{ b: new Uint8Array([7, 8]), n: 5 }]);
+    expect(app.calls).toBe(calls + 1);
+    const failing = { ...app, execMany: () => Promise.reject("no such table: nope") };
+    await expect(createNativeDriver(failing).execMany!([])).rejects.toThrow("no such table: nope");
+  });
+
   it("rolls back a failed transaction", async () => {
     const driver = createNativeDriver(fakeApp());
     await driver.exec("CREATE TABLE t (x)");
@@ -128,7 +147,7 @@ describe("native driver with the shared repository", () => {
     await driver.importFile(bytes);
     const [row] = await driver.exec("SELECT value FROM meta WHERE key = 'device_id'");
     expect(JSON.parse(String(row?.["value"]))).not.toBe(repo.deviceId);
-    await expect(driver.importFile(new Uint8Array(200))).rejects.toThrow(/not a SQLite/);
+    await expect(driver.importFile(new Uint8Array(200))).rejects.toThrow(/not a Vuurtoren backup/);
   });
 
   it("turns app errors (strings) into Errors", async () => {
@@ -149,6 +168,7 @@ function fakeAppOn(file: string): NativeDb {
           JSON.stringify(db.exec(sql, (params as unknown[]).map(rustParam)).map(rustJson)),
         ) as unknown[],
       ),
+    execMany: () => Promise.reject(new Error("not used")),
     close: () => Promise.resolve(db.close()),
     exportFile: () => Promise.resolve(new Uint8Array(readFileSync(file))),
     importFile: () => Promise.reject(new Error("not used")),

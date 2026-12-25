@@ -1,0 +1,438 @@
+/* What a lesson and Review share: the frame, the line with ×
+   and the bar, the counts, the pinned bar, the result sheet and the four answers. */
+
+/* The colors of the four answers, for the buttons and for the edge of a swiped card. Hard and
+   Easy are a little darker in light and lighter in dark than Review's old ones, so their words
+   have 4.5:1. */
+:root {
+  --rate-again: var(--danger);
+  --rate-hard: #8f5c0c;
+  --rate-good: var(--known-ink);
+  --rate-easy: #29639a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rate-hard: #cf9440;
+    --rate-easy: #6ea6d8;
+  }
+}
+:root[data-theme="dark"] {
+  --rate-hard: #cf9440;
+  --rate-easy: #6ea6d8;
+}
+
+/* ---------- The frame ---------- */
+/* Over the page and its menus, under a sheet, a dialog and a menu (50 and up). It ends at the
+   keyboard's top where the keyboard lies over the page. */
+.k-lesson {
+  --lesson-top: 20px;
+  --lesson-side-l: calc(16px + var(--safe-left));
+  --lesson-side-r: calc(16px + var(--safe-right));
+  position: fixed;
+  inset: 0 0 env(keyboard-inset-height, 0px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 16px;
+}
+.k-lesson-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* As wide as the window, so a card dragged out of the column still shows. */
+.k-lesson-room {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.k-lesson-column {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-side-r) 24px var(--lesson-side-l);
+}
+/* The room that keeps the task 228 px under the frame's top. Larger text takes from it first. */
+.k-lesson-head {
+  flex: none;
+  box-sizing: border-box;
+  min-height: calc(228px - var(--lesson-top));
+  padding-bottom: 24px;
+}
+.k-lesson[data-place="center"] .k-lesson-head {
+  min-height: 0;
+}
+.k-lesson-body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.k-lesson[data-place="center"] .k-lesson-body {
+  justify-content: center;
+}
+/* The answer is in: LessonFrame.tsx sets the card's top. */
+.k-lesson[data-held] .k-lesson-body {
+  justify-content: flex-start;
+}
+/* Review's card follows the finger, so nothing pans under it, and a card on its way out gives the
+   page nothing to scroll. A card longer than the room scrolls up and down, and still swipes left
+   and right. A scroll area takes its own touch-action, so both have it. */
+.k-lesson[data-place="center"] .k-lesson-room {
+  overflow: clip;
+}
+.k-lesson[data-place="center"],
+.k-lesson[data-place="center"] .k-lesson-scroll {
+  touch-action: none;
+}
+.k-lesson[data-place="center"] .k-lesson-scroll[data-long],
+.k-lesson .k-lesson-scroll[data-long] [data-swipe-card="xy"] {
+  touch-action: pan-y;
+}
+
+/* The answered card flies off over the frame and under a sheet. Its copy is outside the frame.
+   With no frame on the page it keeps its own place, under the tabs. */
+body:has(.k-lesson) .k-swipe-copy {
+  z-index: 45;
+}
+
+/* ---------- ×, the bar and Undo ---------- */
+.k-lesson-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* 44 px and no edge with a mouse too, where other icon buttons are smaller and boxed. */
+:root [data-look="0.5"] .k-lesson-line .k-btn.k-btn--icon.k-btn--ghost.k-lesson-close {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  border-color: transparent;
+  margin-left: -12px;
+}
+.k-lesson-bar {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  background: var(--line-strong);
+}
+.k-lesson-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+}
+.k-lesson-bar[data-motion="on"]::before {
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+/* Forced colors paint both fills over. */
+@media (forced-colors: active) {
+  .k-lesson-bar {
+    outline: 1px solid CanvasText;
+  }
+  .k-lesson-bar::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+:root [data-look="0.5"] .k-link.k-link--sm.k-lesson-undo {
+  flex: none;
+  gap: 5px;
+  min-height: 44px;
+}
+:root [data-look="0.5"] .k-link.k-link--sm.k-lesson-undo[aria-disabled="true"] {
+  color: var(--accent);
+  opacity: 0.45;
+}
+
+:root [data-look="0.5"] .k-lesson-undo:hover svg {
+  transform: none;
+}
+
+/* ---------- The counts ---------- */
+.k-lesson-counts {
+  container-type: inline-size;
+  /* A rolling digit reaches 1 px past its number. */
+  overflow-x: clip;
+  padding-top: 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.k-lesson-nums {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.k-lesson-nums > :last-child {
+  text-align: right;
+}
+.k-lesson-num {
+  color: var(--ink);
+  font-size: calc(17em / 13);
+  font-weight: 600;
+}
+/* Text so large that three counts do not fit beside each other: to retry goes under them. */
+@container (max-width: 17em) {
+  .k-lesson-nums {
+    grid-template-columns: 1fr 1fr;
+  }
+  .k-lesson-nums > :nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+
+/* ---------- The bar that stays, and the result sheet ---------- */
+.k-lesson-pinned,
+.k-result {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: 18px var(--lesson-side-r) calc(20px + var(--safe-bottom)) var(--lesson-side-l);
+}
+/* Its words scroll when they do not fit, and Continue stays. */
+.k-result {
+  display: flex;
+  flex-direction: column;
+  max-height: 70%;
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface-2);
+}
+.k-result-text {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+/* More words under the edge: the last lines fade. */
+.k-result-text[data-more] {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 32px);
+  mask-image: linear-gradient(to top, transparent, #000 32px);
+}
+.k-result-text p {
+  margin: 0;
+}
+.k-result-title {
+  font: 600 17px/1.3 var(--font-display);
+}
+.k-result-actions {
+  flex: none;
+  padding-top: 14px;
+}
+/* After a right answer the sheet is light green. On it the muted ink has under 4.5:1. */
+.k-result[data-tone="right"] {
+  --ink-muted: var(--ink);
+  border-top-color: color-mix(in srgb, var(--success) 45%, var(--line-strong));
+  background: color-mix(in srgb, var(--success) 14%, var(--surface-2));
+}
+/* Continue is green after a right answer, in the green of the answer's own mark. */
+.k-result[data-tone="right"] .k-btn--primary {
+  background: var(--success);
+  color: var(--sheet);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-result[data-tone="right"] .k-btn--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--success) 88%, var(--ink));
+  }
+}
+
+@keyframes k-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.k-result[data-motion="on"] {
+  animation: k-result-in var(--dur) var(--ease-out) 100ms backwards;
+}
+/* Reduced motion, or the screen's own Movement setting: a 150 ms fade and nothing moves. */
+.k-result[data-motion="off"] {
+  animation: k-appear var(--dur-fast) var(--ease-out);
+}
+
+/* ---------- Review's four answers ---------- */
+/* One row of four, or two rows of two where four buttons of 4.75em do not fit: at 320 px and at
+   large text. Never three and one. */
+.k-rates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+}
+:root [data-look="0.5"] .k-btn.k-rate {
+  --rate: var(--rate-again);
+  flex: 1 1 clamp(0px, (4.75em * 4 + 24px - 100%) * 999, calc(50% - 4px));
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 4px;
+  border-color: var(--rate);
+  background: transparent;
+  color: var(--rate);
+  line-height: 1.45;
+}
+:root [data-look="0.5"] .k-rate[data-rate="hard"] {
+  --rate: var(--rate-hard);
+}
+:root [data-look="0.5"] .k-rate[data-rate="good"] {
+  --rate: var(--rate-good);
+}
+:root [data-look="0.5"] .k-rate[data-rate="easy"] {
+  --rate: var(--rate-easy);
+}
+:root [data-look="0.5"] .k-btn.k-rate[data-lean] {
+  background: color-mix(in srgb, var(--rate) 8%, var(--sheet));
+  box-shadow: inset 0 0 0 1px var(--rate);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root [data-look="0.5"] .k-btn.k-rate:hover {
+    background: var(--sheet);
+    color: var(--rate);
+  }
+}
+.k-rate-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.k-rate-name > svg {
+  flex: none;
+}
+/* The arrow points right, so it stands after the word. */
+.k-rate[data-rate="good"] .k-rate-name > svg {
+  order: 1;
+}
+.k-rate-interval {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Forced colors take the tint and the inner line away: the system's own colors mark it. */
+@media (forced-colors: active) {
+  :root [data-look="0.5"] .k-btn.k-rate[data-lean] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .k-rate[data-lean] .k-rate-interval.k-rate-interval {
+    color: inherit;
+  }
+}
+
+/* On the leaning answer's tint the muted ink has under 4.5:1 in dark. */
+.k-rate[data-lean] .k-rate-interval {
+  color: var(--ink);
+}
+
+/* A key on a button, in the button's own color. It shows with a mouse or a hardware keyboard
+   (styles.css), and there an answer's key stands in place of its arrow. */
+kbd.k-key {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: 500 11px/1.5 var(--font-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  .k-key + svg {
+    display: none;
+  }
+}
+:root[data-keyboard] .k-key + svg {
+  display: none;
+}
+
+/* ---------- On a computer ---------- */
+/* The frame's column is 640 px in the middle, and the sheet floats 40 px over the bottom. */
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .k-lesson {
+    --lesson-top: 40px;
+  }
+  .k-lesson-pinned,
+  .k-result {
+    margin-bottom: calc(40px + var(--safe-bottom));
+    padding-bottom: 20px;
+  }
+  .k-result {
+    border: 1px solid var(--line-strong);
+  }
+  .k-result[data-tone="right"] {
+    border-color: color-mix(in srgb, var(--success) 45%, var(--line-strong));
+  }
+}
+/* A phone on its side has no room to keep above the task. */
+@media (max-height: 559px) and (pointer: coarse) {
+  .k-lesson-head {
+    min-height: 0;
+  }
+}
+
+/* ---------- A low window ---------- */
+/* Under 560 px high an answer and the keyboard push the top of a lesson out of sight. The line with
+   × and the counts stays; where there is no height for both, the line with × alone. Review's card
+   stays in the middle and needs neither, and the computer's layout keeps its own. */
+@media (min-height: 440px) and (max-height: 559px) {
+  @media (max-width: 699px), (max-height: 559px) and (not (pointer: fine)) {
+    .k-lesson:not([data-place="center"]) {
+      .k-lesson-head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        min-height: 0;
+        margin-top: calc(-8px - var(--safe-top));
+        padding-block: calc(8px + var(--safe-top)) 8px;
+        background: var(--bg);
+      }
+      /* A field or a word reached by key is scrolled to under it. */
+      .k-lesson-scroll {
+        scroll-padding-top: calc(96px + var(--safe-top));
+      }
+    }
+  }
+}
+/* From 700 px wide on touch, × stands beside the column and stays on its own. */
+@media (max-height: 439px) and (max-width: 699px) {
+  .k-lesson:not([data-place="center"]) {
+    .k-lesson-head {
+      display: contents;
+    }
+    .k-lesson-line {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      margin-top: calc(-1 * var(--safe-top));
+      padding-top: var(--safe-top);
+      background: var(--bg);
+    }
+    .k-lesson-counts {
+      margin-bottom: 24px;
+    }
+    .k-lesson-scroll {
+      scroll-padding-top: calc(52px + var(--safe-top));
+    }
+  }
+}
+/* A panel with a reason to read (a sentence the AI could not check) may take more of a phone over its
+   keyboard, so that it is read whole. */
+@media (max-width: 559px), (min-height: 560px) {
+  :root .k-lesson > .ex-strip:has(.practice-unchecked) {
+    max-height: 70%;
+  }
+}

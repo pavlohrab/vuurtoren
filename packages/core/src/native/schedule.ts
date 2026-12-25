@@ -104,6 +104,29 @@ export function answerCard(
   return fromCard(f.next(toCard(schedule, now), new Date(now), rating as Grade).card, now);
 }
 
+/**
+ * A card answered in Vuurtoren is due at the earliest when the next study day starts (`earliest`),
+ * so a learning step of minutes does not bring it back the same day. The answer keeps that time,
+ * as the day starts at another moment in another time zone. Without one the due stays as it is.
+ */
+export function cardNotBefore(schedule: CardSchedule, earliest: number | undefined): CardSchedule {
+  return earliest === undefined || schedule.due >= earliest
+    ? schedule
+    : { ...schedule, due: earliest };
+}
+
+/**
+ * When the learning or relearning step of a missed card ends, for its one return in the same
+ * Review run. Undefined for a card with no step to wait for.
+ */
+export function retryDue(schedule: CardSchedule, options: DeckOptions): number | undefined {
+  if (schedule.state === 2) return undefined;
+  const steps = schedule.state === 3 ? options.relearningSteps : options.learningSteps;
+  const step = steps[schedule.learningSteps];
+  if (step === undefined) return undefined;
+  return schedule.lastReview + Math.max(1, Math.round(step)) * 60_000;
+}
+
 /** What each button would do now: the next schedule per rating. */
 export function previewCard(
   schedule: CardSchedule | undefined,
@@ -162,7 +185,8 @@ function isReset(entry: CardReview, sorted: readonly CardReview[]): boolean {
  * time of the last answer and the parameter set's decay.
  */
 export function scheduleMemory(
-  schedule: CardSchedule | undefined,
+  schedule:
+    Pick<CardSchedule, "state" | "scheduledDays" | "due" | "lastReview" | "stability"> | undefined,
   decay: number,
   suspended = false,
 ): CardMemory {
@@ -205,8 +229,28 @@ export function scheduleFromInterval(
 }
 
 /**
+ * The rule of "I know it": the mark beside the card as it is never brings the card back sooner
+ * than it was due, and never weakens its memory.
+ */
+export function neverSooner(prev: CardSchedule | undefined, mark: CardSchedule): CardSchedule {
+  if (!prev) return mark;
+  const due = Math.max(prev.due, mark.due);
+  const lastReview = Math.max(prev.lastReview, mark.lastReview);
+  return {
+    ...mark,
+    due,
+    lastReview,
+    scheduledDays: Math.round((due - lastReview) / DAY_MS),
+    stability: Math.max(prev.stability, mark.stability),
+    difficulty: prev.difficulty,
+    reps: prev.reps + 1,
+    lapses: prev.lapses,
+  };
+}
+
+/**
  * Give a card a mature interval (Mark known): due in 21–35 days, stability to match, as if it
- * had been answered Good now.
+ * had been answered Good now. A card due later than that keeps its date (`neverSooner`).
  */
 export function knownSchedule(
   prev: CardSchedule | undefined,
@@ -214,15 +258,15 @@ export function knownSchedule(
   random: () => number = Math.random,
 ): CardSchedule {
   const days = 21 + Math.floor(random() * 15);
-  return {
+  return neverSooner(prev, {
     due: now + days * DAY_MS,
-    stability: Math.max(days, prev?.stability ?? 0),
-    difficulty: prev?.difficulty ?? 5,
+    stability: days,
+    difficulty: 5,
     scheduledDays: days,
     learningSteps: 0,
-    reps: (prev?.reps ?? 0) + 1,
-    lapses: prev?.lapses ?? 0,
+    reps: 1,
+    lapses: 0,
     state: 2,
     lastReview: now,
-  };
+  });
 }

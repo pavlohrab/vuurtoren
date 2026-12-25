@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SPRING } from "./spring.js";
@@ -31,6 +31,19 @@ const frames = (n: string) =>
 const UI_TSX = ["Overlay.tsx", "Select.tsx", "AddToAnki.tsx", "CommandPalette.tsx"].map((f) =>
   read(`src/${f}`),
 );
+
+describe("the sweep of a loading placeholder", () => {
+  it("moves by its transform alone, as it runs all the while a page loads", () => {
+    expect(frames("k-shimmer")).toMatch(/^\s*transform: [^;]+;\s*$/);
+  });
+  it("stands still in the Android app, in the plain color of the shape", () => {
+    const still = cssRules(css).filter(
+      (r) => r.selector === ':root[data-app="android"] .k-skeleton::before',
+    );
+    expect(still.map((r) => r.body).join()).toMatch(/animation: none;/);
+    expect(still.map((r) => r.body).join()).toMatch(/background: var\(--sk, var\(--surface-2\)\);/);
+  });
+});
 
 describe("motion tokens", () => {
   it("--ease-out is the stronger curve; --ease-fill keeps the old one (D1)", () => {
@@ -180,14 +193,6 @@ describe("the command palette and the field shake (B8, D6)", () => {
   });
 });
 
-describe("inspector tabs (C7)", () => {
-  it("slide 16px in --dur", () => {
-    expect(css).toMatch(/animation:\s*k-tab-in var\(--dur\) var\(--ease-out\) both/);
-    expect(css).toMatch(/transform:\s*translateX\(var\(--tab-from, 16px\)\)/);
-    expect(css).toMatch(/--tab-from:\s*-16px/);
-  });
-});
-
 describe("toasts (D4, D5)", () => {
   it("enter by transition from below and swipe down", () => {
     const rules = cssRules(css);
@@ -241,23 +246,17 @@ describe("presses and hovers (E3, E4, E5, E7)", () => {
     );
     expect(loose.map((r) => r.selector)).toEqual([]);
   });
-  it("cards do not lift (E5)", () => {
-    expect(
-      cssRules(css)
-        .filter((r) => r.selector.includes(".k-card:hover"))
-        .map((r) => r.body)
-        .join(),
-    ).not.toMatch(/translateY|--shadow-lift/);
-  });
 });
 
 describe("the lesson's progress bar (G9, G10)", () => {
   it("draws its share by scale from the left, with no shine", () => {
-    const bar = cssRules(css).filter((r) => r.selector === ".ex-progress-bar" && r.at.length === 0);
+    const bar = cssRules(read("src/lessonFrame.css")).filter(
+      (r) => /^\.k-lesson-bar(\[data-motion="on"\])?::before$/.test(r.selector) && !r.at.length,
+    );
     const body = bar.map((r) => r.body).join("\n");
-    expect(body).toMatch(/transform:\s*scaleX\(var\(--p, 0\)\)/);
+    expect(body).toMatch(/transform:\s*scaleX\(var\(--share\)\)/);
     expect(body).toMatch(/transform-origin:\s*left/);
-    expect(body).toMatch(/transition:\s*transform var\(--dur\) var\(--ease-out\)/);
+    expect(body).toMatch(/transition:\s*transform var\(--dur-slow\) var\(--ease-out\)/);
     expect(body).not.toMatch(/width var/);
     expect(css).not.toMatch(/ex-shine|ex-progress-shine/);
   });
@@ -267,11 +266,74 @@ describe("pairs (G8)", () => {
   it("the line draws in --dur and the matched pair bounces on the pop spring", () => {
     const rules = cssRules(css);
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair-link line")!.body).toMatch(
-      /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both/,
+      /animation:\s*ex-draw-line var\(--dur\) var\(--ease-out\) both,\s*ex-line-out var\(--spring-pop-d\) both/,
     );
     expect(rules.find((r) => r.selector === ".practice-move .ex-pair--match")!.body).toMatch(
       /^animation:\s*ex-bounce var\(--spring-pop-d\) var\(--spring-pop\);$/,
     );
+  });
+  it("a pair that left is not there anymore, and its place stays", () => {
+    const rules = cssRules(read("src/exercise/exercise.css"));
+    const of = (state: string) =>
+      rules.filter((r) => r.selector.endsWith(` .ex-pair--${state}`) && !r.at.length);
+    expect(of("done").map((r) => r.body)).toEqual(["visibility: hidden;"]);
+    // Green while it leaves, also where nothing moves.
+    expect(of("match").at(-1)!.body).toMatch(/visibility:\s*visible/);
+  });
+});
+
+describe("the panel after an answer (G5)", () => {
+  it("rises in --dur, and only fades with Movement off", () => {
+    const rules = cssRules(read("src/lessonFrame.css"));
+    const way = (on: string) =>
+      rules.find((r) => r.selector === `.k-result[data-motion="${on}"]`)!.body;
+    expect(way("on")).toMatch(/animation:\s*k-result-in var\(--dur\) var\(--ease-out\)/);
+    expect(way("off")).toMatch(/animation:\s*k-appear var\(--dur-fast\)/);
+  });
+  it("the round tick grows and draws itself only where the panel moves", () => {
+    const tick = cssRules(css).filter((r) => /ex-tick-(grow|draw)/.test(r.body));
+    expect(tick.map((r) => r.selector)).toEqual([
+      '.k-result[data-motion="on"] .ex-tick circle',
+      '.k-result[data-motion="on"] .ex-tick path',
+    ]);
+  });
+});
+
+describe("the chosen answer (G12, G13, G15)", () => {
+  const rules = () => cssRules(read("src/exercise/exercise.css"));
+  const body = (selector: string) => rules().find((r) => r.selector === selector)!.body;
+
+  it("right: the tick draws at 150 ms, and one ring of 3 px leaves the answer in 300 ms", () => {
+    expect(body(".practice-move .ex-mark--right path")).toMatch(
+      /animation:\s*ex-mark-draw var\(--dur\) var\(--ease-out\) var\(--mark-delay, 150ms\) backwards/,
+    );
+    expect(body(".practice-move .ex-card:not(.ex-card--missed) .ex-choice--right::after")).toMatch(
+      /animation:\s*ex-ring var\(--dur-slow\) var\(--ease-out\) 150ms/,
+    );
+    const ring = rules().filter((r) => r.at.includes("@keyframes ex-ring"));
+    expect(ring.at(-1)!.body).toMatch(/0 0 0 3px/);
+  });
+  it("the sparks leave as the tick finishes, and end gone", () => {
+    expect(body(".practice-move .ex-sparks i")).toMatch(
+      /ex-spark-fly var\(--dur-slow\) var\(--ease-out\) calc\(300ms \+ var\(--d\)\) both/,
+    );
+    expect(
+      rules()
+        .filter((r) => r.at.includes("@keyframes ex-spark-fade"))
+        .at(-1)!.body,
+    ).toMatch(/opacity:\s*0/);
+  });
+  it("wrong: the right answer turns green after the shake has begun, and nothing leaves it", () => {
+    expect(body(".practice-move .ex-card--missed .ex-choice--right")).toMatch(
+      /transition-delay:\s*200ms/,
+    );
+    expect(css + read("src/exercise/exercise.css")).not.toMatch(
+      /ex-card--missed \.ex-choice--right[^{]*\{[^}]*animation/,
+    );
+  });
+  it("all of it waits for a system that allows movement", () => {
+    for (const r of rules().filter((r) => r.selector.includes(".practice-move")))
+      expect(r.at, r.selector).toContain("@media (prefers-reduced-motion: no-preference)");
   });
 });
 
@@ -514,11 +576,18 @@ describe("switches and checkboxes (R7)", () => {
   });
 });
 
+/** isComputer.ts in the app has the same words. */
+const COMPUTER = "@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine))";
+
 describe("the page head (R8)", () => {
   const rules = () => cssRules(read("src/pageHead.css"));
   const rule = (selector: string, wide = false) =>
     rules()
-      .filter((r) => r.selector === selector && r.at.includes("@media (min-width: 700px)") === wide)
+      // A computer's sizes hang on the app's frame, which holds when a tablet's keyboard opens.
+      .filter(
+        (r) =>
+          r.selector === (wide ? `:where(.shell[data-frame="computer"]) ${selector}` : selector),
+      )
       .map((r) => r.body)
       .join(" ");
   it("the back link lies over the title, whose letters reach up out of its short line", () => {
@@ -541,21 +610,30 @@ describe("the page head (R8)", () => {
     expect(title).toMatch(/(^|;)\s*width:\s*min-content/);
     expect(title).toMatch(/flex:\s*1 1 auto/);
     expect(title).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(/font-size:\s*44px/);
+    expect(rule(".k-pagehead .k-pagehead-title", true)).toMatch(
+      /font-size:\s*calc\(44px \* var\(--title-fit, 1\)\)/,
+    );
     const row = rule(".k-pagehead-row");
     expect(row).toMatch(/flex-wrap:\s*wrap/);
-    // As tall with no action as with one, so the title keeps its place.
-    expect(row).toMatch(/min-height:\s*44px/);
+    // No height of its own: with no action the title starts at the page's top padding.
+    expect(row).not.toMatch(/height/);
     expect(row).toMatch(/align-items:\s*flex-end/);
     const back = rule(".k-pagehead-back");
     expect(back).toMatch(/min-height:\s*44px/);
     expect(back).toMatch(/margin:\s*-14px 0 2px/);
-    expect(rule(".k-pagehead-back > a")).toMatch(/min-height:\s*44px/);
+    // A link, or the button of a page that goes back by hand (Talk).
+    const link = rules().find((r) => /^\.k-pagehead-back > a,/.test(r.selector));
+    expect(link?.selector).toMatch(/,\s*\.k-pagehead-back > \.k-back$/);
+    expect(link?.body).toMatch(/min-height:\s*44px/);
     const line = rule(".k-pagehead .k-pagehead-line");
     expect(line).toMatch(/font-size:\s*13px/);
     expect(line).toMatch(/max-width:\s*62ch/);
     expect(rule(".k-pagehead-title[data-focus-from-open]:focus")).toMatch(/outline:\s*none/);
   });
+  it("a … in the head ends at the page's edge with its dots", () =>
+    expect(rule(".k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn)")).toMatch(
+      /margin:\s*0 -10px -6px 0/,
+    ));
   it("no other stylesheet targets the head", () => {
     const web = files("../../apps/web/src", [".css"]);
     expect(web.length).toBeGreaterThan(5);
@@ -564,7 +642,7 @@ describe("the page head (R8)", () => {
   });
 });
 
-describe("the type scale (element 1)", () => {
+describe("the type scale", () => {
   it("has a token for each size of the scale", () => {
     const root = cssRules(css)
       .filter((r) => r.selector === ":root" && r.at.length === 0)
@@ -586,8 +664,14 @@ describe("reader word focus", () => {
   });
 });
 
-describe("the 0.5.0 look (Task 19)", () => {
-  const rules = () => cssRules(read("src/look050.css"));
+describe("the 0.5.0 look", () => {
+  // The buttons' rules leave out the reader's text and the book's page, at no specificity.
+  const NOT_THE_TEXT = /:not\( ?:where\(:is\(\.book-flow, \.scroll-flow\) \*\) ?\)/g;
+  const rules = () =>
+    cssRules(read("src/look050.css")).map((r) => ({
+      ...r,
+      selector: r.selector.replace(NOT_THE_TEXT, ""),
+    }));
   const IN = ':root [data-look="0.5"]';
   const HAS = ':root:has([data-look="0.5"])';
   const MOUSE = "@media (min-width: 700px) and (hover: hover) and (pointer: fine)";
@@ -597,6 +681,13 @@ describe("the 0.5.0 look (Task 19)", () => {
       .map((r) => r.body)
       .join(" ");
 
+  it("no button's rule reaches the reader's text or the book's page", () => {
+    const button = cssRules(read("src/look050.css")).filter((r) =>
+      r.selector.startsWith(`${IN} .k-btn`),
+    );
+    expect(button.length).toBeGreaterThan(10);
+    for (const r of button) expect(r.selector.search(NOT_THE_TEXT), r.selector).not.toBe(-1);
+  });
   it("every rule needs the attribute, so a screen without it cannot change", () => {
     expect(css).toMatch(/@import "\.\/look050\.css";/);
     expect(rules().length).toBeGreaterThan(40);
@@ -658,7 +749,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   });
   it("in forced colors a disabled field is dimmed once, by the system's own gray", () => {
     const forced = body(
-      `${IN} :is(.k-input, .k-textarea, .k-select-trigger):disabled`,
+      `${IN} :is(.k-input, .k-textarea, .k-select-trigger):is(:disabled, [aria-busy="true"])`,
       "@media (forced-colors: active)",
     );
     expect(forced).toContain("opacity: 1");
@@ -730,7 +821,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   it("on a computer the error box and the empty state are 15 px, as the text beside them", () => {
     const small = body(
       `${IN} :is(.k-btn, .k-row, .error-notice, .k-empty, .k-empty-title)`,
-      "@media (min-width: 700px)",
+      COMPUTER,
     );
     expect(small).toContain("font-size: 15px");
   });
@@ -742,7 +833,7 @@ describe("the 0.5.0 look (Task 19)", () => {
   });
 });
 
-describe("what wins inside the 0.5.0 look (Task 19)", () => {
+describe("what wins inside the 0.5.0 look", () => {
   /** Ids, classes and types of a selector as one number; :is, :not and :has count their first best. */
   function weight(selector: string): number {
     let inside = 0;
@@ -867,5 +958,57 @@ describe("the select's list in forced colors", () => {
       .join(" ");
     expect(forced).toMatch(/outline:\s*2px solid Highlight/);
     expect(forced).toMatch(/outline-offset:\s*-2px/);
+  });
+});
+
+describe("the shared parts are even", () => {
+  const all = (f: string) => cssRules(read(`src/${f}`));
+  const z = (f: string, selector: string) =>
+    /z-index:\s*(\d+)/.exec(all(f).find((r) => r.selector === selector)!.body)?.[1];
+  it("dialogs and sheets are on one level, so the last one opened dims what is under it", () => {
+    const level = z("sheet.css", ".k-sheet");
+    expect(z("sheet.css", ".k-sheet-scrim")).toBe(level);
+    expect(z("styles.css", ".k-overlay")).toBe(level);
+    expect(z("styles.css", ".k-dialog")).toBe(level);
+  });
+  it("folds and small quiet buttons are pressed on 44 px", () => {
+    const press = all("styles.css").find((r) => /\.k-press.*::before/.test(r.selector))!;
+    expect(press.selector).toContain(".k-disclosure > summary");
+    expect(press.body).toMatch(/height:\s*44px/);
+  });
+  it("Literata has its real italic, from the package, and nothing else brings the file", () => {
+    const faces = CSS_FILES.flatMap((f) => read(f).match(/@font-face \{[^}]*\}/g) ?? []);
+    const italic = faces.filter((f) => f.includes("literata-latin-wght-italic.woff2"));
+    expect(italic).toHaveLength(1);
+    expect(italic[0]).toContain('font-family: "Literata Variable"');
+    expect(italic[0]).toMatch(/font-style: italic/);
+    expect(italic[0]).toMatch(/unicode-range/);
+    // A package's name in url() is looked up from the app, which hasn't got it: the font is lost.
+    const file = /url\("(\.[^"]+)"\)/.exec(italic[0]!)?.[1] ?? "no relative path";
+    expect(existsSync(new URL(file, import.meta.url)), file).toBe(true);
+  });
+  it("small heads have more space between their words, said once", () => {
+    const heads = all("look050.css").filter((r) => /word-spacing:\s*0\.1em/.test(r.body));
+    expect(heads).toHaveLength(1);
+    for (const c of [".k-section-title", ".k-dialog-title"])
+      expect(heads[0]!.selector).toContain(c);
+    expect(all("sheet.css").find((r) => r.selector === ".k-sheet-title")!.body).toMatch(
+      /word-spacing:\s*0\.1em/,
+    );
+  });
+});
+
+describe("the word card's sheet moves on layers of its own", () => {
+  const HELD = ".k-sheet:is([data-held], [data-moving])";
+  const layer = (file: string, selector: string) =>
+    cssRules(read(file)).find((r) => r.selector.replace(/\s+/g, " ").trim() === selector)?.body;
+  it("the sheet, and the parts that keep their own place in it", () => {
+    expect(layer("src/sheet.css", HELD)).toMatch(/will-change: transform/);
+    expect(layer("src/wordCard.css", `${HELD} :is(.k-wc-in, .k-wc-foot)`)).toMatch(
+      /will-change: transform/,
+    );
+    expect(layer("src/wordCard.css", `${HELD} :is(.k-wc-tabs, button.k-card-details)`)).toMatch(
+      /will-change: opacity/,
+    );
   });
 });

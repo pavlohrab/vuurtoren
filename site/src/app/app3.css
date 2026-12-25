@@ -1,0 +1,163 @@
+/* Round 3: the app's word card with all its parts, the parts that were lost on other screens,
+   and the motion that needs CSS. The phone is 412 x 915, as the app's screenshots are. */
+.app--phone { height: 915px; }
+.only-anki { display: none; }
+.app[data-mode="anki"] .only-anki { display: revert; }
+.app[data-mode="anki"] .only-nat { display: none; }
+.row-t b span { color: inherit; font-size: inherit; }
+.key { font-size: 12px; }
+.icon-b { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line-strong); background: none; color: var(--ink-muted); flex: none; }
+.app--phone .icon-b { width: 44px; height: 44px; border: 0; margin-right: -12px; }
+.box { width: 18px; height: 18px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; flex: none; }
+.box[data-on] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.play--sm { flex: none; }
+
+/* ---------- The word card ---------- */
+.rd-w { padding: 0 1px; border: 0; background: none; font: inherit; color: inherit; box-shadow: inset 0 -2px 0 var(--accent); }
+.rd-w[data-sel] { outline: 1.5px solid var(--accent); outline-offset: 2px; }
+.rd { position: relative; }
+/* The whole card, unrolled, for the before and after rows */
+
+/* ---------- Words ---------- */
+.lvl .meta { margin-top: 2px; }
+.list-h { margin: 14px 0 0; align-items: center; }
+.list-acts { display: flex; align-items: center; gap: 14px; }
+.rows[data-select] .wrow { grid-template-columns: 18px 1fr auto; }
+.rows[data-select] .wrow .box { grid-column: 1; grid-row: 1 / span 2; }
+.rows[data-select] .wrow b, .rows[data-select] .wrow span:not(.box):not(.chip) { grid-column: 2; }
+.rows[data-select] .wrow .chip { grid-column: 3; }
+.selbar { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--surface-2); border-top: 1px solid var(--line-strong); }
+.selbar .k-btn--ghost { padding-inline: 8px; }
+.stack { height: 320px; }
+.stack-card { cursor: grab; user-select: none; padding: 18px; }
+.stack-card[data-drag] { cursor: grabbing; }
+.stack-w { display: flex; align-items: center; gap: 10px; }
+.stack-s { max-width: 28ch; text-align: center; margin: 6px 0 !important; }
+.stack-s u { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.stack-say { position: absolute; top: 12px; padding: 2px 8px; border: 1.5px solid; background: var(--sheet); font-size: 13px; font-weight: 600; opacity: 0; }
+.stack-say--l { right: 12px; color: var(--learn-ink); }
+.stack-say--r { left: 12px; color: var(--known-ink); }
+[data-undo] { opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+.view[data-sorted] [data-undo], [data-still] [data-undo] { opacity: 1; }
+.tw { display: grid; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+.tw-h { display: flex; align-items: center; gap: 10px; }
+.tw-h b { font: 500 18px var(--font-reading); }
+.tw .cr-q { margin: 2px 0 6px !important; font-size: 15px; }
+.tw u { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.tw-sel { justify-content: space-between; height: 40px; font-size: 15px; }
+/* Words on a computer */
+.app--desk .page.wd { max-width: none; }
+.wd-grid { display: grid; grid-template-columns: 250px minmax(0, 1fr) 372px; gap: 32px; align-items: start; }
+.wd-h { margin: 18px 0 6px !important; }
+.wd-f { display: flex; justify-content: space-between; align-items: center; width: 100%; height: 30px; padding: 0 8px; border: 0; background: none; font-size: 14px; }
+.wd-f span:last-child { color: var(--ink-muted); }
+.wd-f[data-on] { background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--tower); font-weight: 600; }
+.wd-band { display: grid; grid-template-columns: 112px 1fr 70px; white-space: nowrap; gap: 8px; align-items: center; height: 24px; font-size: 12px; }
+.wd-band span:last-child { text-align: right; color: var(--ink-muted); }
+.wd-top { display: flex; gap: 12px; }
+.wd-row { display: grid; grid-template-columns: 18px 1fr 28px 126px; gap: 12px; align-items: center; min-height: 48px; padding: 0 8px; border-bottom: 1px solid var(--hairline); }
+.wd-row[data-on] { background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--tower); }
+.wd-row .chip { justify-self: end; }
+.wd-w { display: grid; }
+.wd-w b { font: 500 16px var(--font-reading); }
+.wd-w span { font-size: 13px; color: var(--ink-muted); }
+.wd-card { padding-left: 24px; border-left: 1px solid var(--hairline); }
+.wd-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+
+/* ---------- Folds that open in place ---------- */
+.fold .m-ic { transition: transform var(--dur) var(--ease-out); }
+.fold[aria-expanded="true"] .m-ic { transform: rotate(90deg); }
+.folded { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--dur) var(--ease-out); }
+.folded > div { min-height: 0; overflow: hidden; opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+.folded[data-open] { grid-template-rows: 1fr; }
+.folded[data-open] > div { opacity: 1; }
+.daylist-in { opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+.daylist[data-open] .daylist-in { opacity: 1; }
+
+/* ---------- Progress: the charts ---------- */
+.lad small { display: block; font-size: 12px; color: var(--known-ink); }
+.ladder + .chart { margin-top: 22px; }
+.charts { display: grid; gap: 24px; }
+.chart-t { font: 600 15px/1.3 var(--font-display); }
+.chart-b { display: flex; align-items: end; gap: 6px; height: 84px; margin-top: 10px; border-bottom: 1px solid var(--line-strong); }
+.chart-b i { flex: 1; height: calc(var(--h) * 100%); background: color-mix(in srgb, var(--known) 42%, var(--sheet)); transform-origin: bottom; }
+.chart-b i[data-now] { background: var(--known); }
+.chart-x { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px !important; font-size: 12px; color: var(--ink-muted); }
+.chart-l { display: block; width: 100%; height: 92px; margin-top: 10px; border-bottom: 1px solid var(--line-strong); }
+.cl-a { fill: color-mix(in srgb, var(--known) 16%, transparent); }
+.cl-l { fill: none; stroke: var(--known); stroke-width: 2; stroke-dasharray: 1; }
+.gboard i[data-new] { will-change: clip-path; }
+
+/* ---------- Review, Grammar, Exam ---------- */
+.rv-from { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rv-fs { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.rv-fs .cr-q { margin: 0 !important; }
+.rv-fs u { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+.glv { margin: 24px 0 8px; }
+.exset-a { display: flex; gap: 16px; }
+
+/* ---------- A lesson: the tick in the answer, the ring and the sparks ---------- */
+.ls { position: relative; }
+.choice { position: relative; transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.c-tick { display: flex; margin-left: auto; color: var(--known-ink); }
+.c-tick path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.choice[data-s="right"] .c-tick path { stroke-dashoffset: 0; transition: stroke-dashoffset var(--dur) var(--ease-out) 150ms; }
+[data-still] .c-tick path, .app--desk .c-tick path { transition: none !important; }
+.c-ring { position: absolute; inset: -1.5px; border: 1.5px solid var(--known); pointer-events: none; }
+.fb[data-on] { transition: transform var(--dur) var(--ease-out) 100ms; }
+.spark { width: 4px; height: 4px; z-index: 7; }
+.spark--a { background: var(--accent); }
+.m-beam { position: relative; }
+.bm-glow { position: absolute; top: 14px; width: 18px; height: 18px; margin-left: -9px; border-radius: 999px; background: radial-gradient(circle, var(--beam-c) 0, transparent 70%); pointer-events: none; }
+.bm-cone { transform-origin: left center; }
+[data-stamp] { position: relative; }
+.stamp-ring { position: absolute; inset: 7%; border: 2px solid var(--accent); pointer-events: none; transform: rotate(-5deg); }
+
+/* ---------- The weekly postcard ---------- */
+.pc { position: absolute; inset: auto 14px calc(var(--tabbar-h) + 14px) 14px; z-index: 35; display: none; perspective: 1000px; }
+.pc[data-on] { display: block; }
+.pc-card { position: relative; transform: rotate(-1.5deg); transform-style: preserve-3d; transition: transform 600ms var(--ease-in-out); }
+.pc-card[data-flip] { transform: rotate(-1.5deg) rotateY(180deg); }
+.pc-face { display: grid; align-content: start; gap: 6px; min-height: 226px; padding: 18px 20px 12px; background: var(--sheet); border: 2px solid var(--tower); box-shadow: var(--chart-rule), var(--shadow-pop); backface-visibility: hidden; }
+.pc-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+.pc-t { font: 800 24px/1.05 var(--font-title); letter-spacing: -0.02em; }
+.pc-x { position: absolute; right: 6px; top: 6px; margin: 0; }
+.pc-week { margin: 8px 0 2px; overflow: visible; }
+.pc-sun { transform-box: fill-box; transform-origin: bottom; }
+.pc-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 2px !important; }
+.pc-nums li { font-size: 12px; color: var(--ink-muted); }
+.pc-nums b { display: block; font: 800 22px/1.1 var(--font-title); color: var(--ink); }
+.pc-q { margin: 6px 0 2px !important; max-width: 24ch; font: italic 400 19px/1.4 var(--font-reading); }
+.pc-mark { position: absolute; right: 18px; bottom: 14px; display: grid; justify-items: center; gap: 2px; padding: 6px 8px; border: 1.5px solid var(--accent); color: var(--accent); transform: rotate(6deg); }
+.pc-mark small { font: 600 12px/1 var(--font-ui); letter-spacing: 0.03em; }
+.pc-mark .lh-body, .pc-mark .lh-rock { fill: none; stroke: var(--accent); }
+.pc-face .k-link { justify-self: start; margin-top: auto; }
+:root[data-rm] .pc-card, :root[data-rm] .pc-card[data-flip] { transform: rotate(-1.5deg); transition: none; }
+:root[data-rm] .pc-face { backface-visibility: visible; transition: opacity var(--dur) var(--ease-out); }
+:root[data-rm] .pc-back { transform: none; opacity: 0; pointer-events: none; }
+:root[data-rm] .pc-card[data-flip] .pc-back { opacity: 1; pointer-events: auto; }
+:root[data-rm] .pc-card[data-flip] .pc-front { opacity: 0; }
+
+/* ---------- The tab bar's pill and the More sheet ---------- */
+.nav-link::before { content: ""; position: absolute; top: 5px; left: 50%; width: 52px; height: 28px; margin-left: -26px; border-radius: 999px; background: var(--accent-soft); opacity: 0; transform: scaleX(0.6); transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+.nav-link[data-active]::before { opacity: 1; transform: none; }
+.nav-link[data-active] svg { background: none; }
+.nav-link svg, .nav-link > span:not(.nav-badge) { position: relative; }
+.app[data-more] .more { transition: transform var(--spring-sheet-d) var(--spring-sheet), visibility 0s; }
+
+:root[data-rm] .wc-rule, :root[data-rm] .folded, :root[data-rm] .folded > div, :root[data-rm] .daylist-in, :root[data-rm] .nav-link::before, :root[data-rm] .fold .m-ic, :root[data-rm] [data-saved]::after, :root[data-rm] .c-tick path { transition-duration: 0s !important; transition-delay: 0s !important; }
+
+/* The lesson card keeps its height when its text changes, so nothing under it jumps. */
+.app--phone .plate-txt { min-height: 138px; }
+.stack-done { position: absolute; inset: 0; display: grid; place-items: center; border: 1.5px dashed var(--line-strong); color: var(--ink); }
+.stack-done[hidden] { display: none; }
+.view[data-empty] [data-stack-b] { opacity: 0.45; pointer-events: none; }
+.selbar { color: var(--ink); }
+/* A card you swipe is centered between the page head and its buttons. The buttons,
+   Undo and Review's footer stay at the bottom, within reach of the thumb. With no room to spare the
+   auto margins are 0 and the page scrolls, so the card never covers the head or the buttons. */
+.app--phone .page--stack { min-height: 100%; display: flex; flex-direction: column; padding-bottom: 20px; }
+.app--phone .stack-zone { flex: 1; display: flex; flex-direction: column; }
+.app--phone .stack-zone > .stack { margin-block: auto; }
+.app--phone .ls-body--low { justify-content: center; padding-top: 24px; padding-bottom: 124px; }
+.app--desk .ls-body--low { justify-content: center; }

@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { corsConfigLine } from "@app/anki";
 import { Button, Spinner } from "@app/ui";
@@ -9,10 +11,20 @@ import type { AnkiStatus } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { runAnkiSync, useAnkiSync } from "../../shell/ankiSync.js";
 import { relativeTime } from "../../format.js";
+import { useListCountsRead } from "../words/useWordRows.js";
 import { NoDecksHelp } from "../onboarding/NoDecksHelp.js";
 
 /** Advice for each state that is not "connected" (also used by onboarding). */
-export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; denied: boolean }) {
+export function AnkiConnectionHelp({
+  status,
+  denied,
+  allow = "Use Connect to Anki",
+}: {
+  status: AnkiStatus;
+  denied: boolean;
+  /** Names the button of the page it stands on. */
+  allow?: string;
+}) {
   const origin = window.location.origin;
   if (status.state === "connected") {
     return (
@@ -33,8 +45,11 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
   if (status.state === "needs-key") {
     return (
       <p role="alert" className="error-text" style={{ margin: 0 }}>
-        This site is allowed, but AnkiConnect has an API key set. Enter it in Settings → Data →
-        Advanced.
+        This site is allowed, but AnkiConnect has an API key set. Enter it in{" "}
+        <Link to="/settings" search={{ section: "words", fold: "advanced" }}>
+          Settings → Cards and new words → Advanced
+        </Link>
+        .
       </p>
     );
   }
@@ -49,8 +64,8 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
     <div role="alert" className="stack" style={{ gap: 8 }}>
       <p className="error-text" style={{ margin: 0 }}>
         {denied ? "Anki blocked this site." : "Anki is running, but this site is not allowed yet."}{" "}
-        Use Connect to Anki, or allow it by hand: in Anki open Tools, Add-ons, AnkiConnect, Config
-        and make sure it contains this line, then restart Anki:
+        {allow}, or allow it by hand: in Anki open Tools, Add-ons, AnkiConnect, Config and make sure
+        it contains this line, then restart Anki:
       </p>
       <code style={{ userSelect: "all", overflowWrap: "anywhere" }}>{corsConfigLine(origin)}</code>
     </div>
@@ -58,8 +73,8 @@ export function AnkiConnectionHelp({ status, denied }: { status: AnkiStatus; den
 }
 
 /**
- * Settings → Your words, top: is Anki reachable? Connect (Anki asks to allow this site),
- * check again, and sync the decks. The address and key are under Advanced.
+ * Settings → Cards and new words, top: is Anki reachable? Connect (Anki asks to allow this site),
+ * check again, and sync the decks. The address and key are under Advanced (AnkiAdvanced.tsx).
  */
 export function AnkiConnection() {
   const services = useServices();
@@ -71,6 +86,8 @@ export function AnkiConnection() {
     retry: false,
   });
   const summary = useQuery({ queryKey: ["learner"], queryFn: () => services.learnerSummary() });
+  // Counted as Words and Progress count them: a word can be known by its answers too.
+  const { counts: words, failed: uncounted } = useListCountsRead();
   const connect = useMutation({
     mutationFn: () => services.connectAnki(),
     onSuccess: (r) => {
@@ -94,41 +111,43 @@ export function AnkiConnection() {
     <div className="anki-conn" aria-label="Anki connection" role="group">
       <div className="anki-conn-head">
         <span className="anki-conn-dot" data-ok={connected || undefined} aria-hidden />
-        <div className="anki-conn-text">
-          <strong>
-            {status.isPending
-              ? "Checking Anki…"
-              : connected
-                ? `Anki is connected${st?.version ? ` (AnkiConnect ${st.version})` : ""}`
-                : "Anki is not connected"}
-          </strong>
-          <span className="k-hint">
-            {s?.lastSync
-              ? `Last synced ${relativeTime(s.lastSync)}: ${s.known.toLocaleString("en")} known, ${s.learning.toLocaleString("en")} learning.`
-              : "Not synced yet. Sync to read which words you know."}
-          </span>
-        </div>
-        <div className="anki-conn-actions">
-          {connected ? (
-            <Button variant="primary" onClick={() => sync.mutate()} disabled={syncing}>
-              {syncing ? <Spinner label="Syncing" /> : null}
-              Sync from Anki
-            </Button>
-          ) : (
-            <Button variant="primary" onClick={() => connect.mutate()} disabled={connect.isPending}>
-              {connect.isPending ? <Spinner label="Waiting for Anki" /> : null}
-              Connect to Anki
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            onClick={() => void status.refetch()}
-            disabled={status.isFetching}
-          >
-            Check again
+        <strong className="anki-conn-state">
+          {status.isPending
+            ? "Checking Anki…"
+            : connected
+              ? "Anki is connected"
+              : "Anki is not connected"}
+        </strong>
+        {connected ? (
+          <Button variant="primary" onClick={() => sync.mutate()} busy={syncing}>
+            {syncing ? <Spinner label="Syncing" /> : null}
+            Sync from Anki
           </Button>
-        </div>
+        ) : (
+          <Button variant="primary" onClick={() => connect.mutate()} busy={connect.isPending}>
+            {connect.isPending ? <Spinner label="Waiting for Anki" /> : null}
+            Connect to Anki
+          </Button>
+        )}
       </div>
+      <p
+        className="k-hint"
+        style={s?.lastSync && !words && !uncounted ? { visibility: "hidden" } : undefined}
+      >
+        {s?.lastSync && uncounted
+          ? `Last synced ${relativeTime(s.lastSync)}.`
+          : s?.lastSync
+            ? `Last synced ${relativeTime(s.lastSync)}: ${(words?.known ?? 0).toLocaleString("en")} known, ${(words?.learning ?? 0).toLocaleString("en")} learning.`
+            : "Not synced yet. Sync to read which words you know."}
+      </p>
+      <button
+        type="button"
+        className="k-link k-link--sm anki-check"
+        onClick={() => void status.refetch()}
+        disabled={status.isFetching}
+      >
+        Check the connection <ArrowRight size={14} aria-hidden />
+      </button>
       {connect.isPending ? (
         <p className="k-hint" style={{ margin: 0 }}>
           Switch to Anki: it asks whether to allow this site. Click Yes.
@@ -156,11 +175,15 @@ export function AnkiConnection() {
           settingsLink={false}
           onRetry={() => sync.mutate()}
         />
-      ) : sync.isSuccess ? (
+      ) : sync.isSuccess && words ? (
         <p role="status" style={{ margin: 0 }}>
-          Synced. {sync.data.known.toLocaleString("en")} words known,{" "}
-          {sync.data.learning.toLocaleString("en")} in progress, about{" "}
+          Synced. {words.known.toLocaleString("en")} words known,{" "}
+          {words.learning.toLocaleString("en")} in progress, about{" "}
           {sync.data.vocabEstimate.toLocaleString("en")} in your vocabulary.
+        </p>
+      ) : sync.isSuccess && uncounted ? (
+        <p role="status" style={{ margin: 0 }}>
+          Synced.
         </p>
       ) : null}
     </div>

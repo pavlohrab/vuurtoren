@@ -38,6 +38,7 @@ import {
   type TextSource,
   contentHash,
   createUlidGenerator,
+  takeTurn,
 } from "@app/db";
 import {
   type NlpClient,
@@ -129,6 +130,8 @@ interface Read {
   text: string;
   title?: string;
   outline?: OutlineEntry[];
+  /** The learner checked it. */
+  checked?: true;
 }
 
 /** Re-base chunk analyses into one token list for the whole text. */
@@ -200,7 +203,7 @@ export interface LiveTextsDeps {
   carefulImage?: (src: Blob | string) => Promise<CarefulPage["image"]>;
   /** Native mode: reading and blanks as evidence for the word's card (liveNative). */
   evidence?: () => ReadingEvidence;
-  /** Keys that may become clozes without evidence (assumedFamiliar.ts). */
+  /** Keys that may become clozes without evidence, and are not introduced (assumedFamiliar.ts). */
   assumedFamiliar?: () => Promise<ReadonlySet<string>>;
   /**
    * The bundled analysis of a story or news text whose content is the bundle's, else null
@@ -222,7 +225,8 @@ export interface LiveTextsDeps {
 
 /** What reading tells the native cards (see liveNative `evidence`). */
 interface ReadingEvidence {
-  cloze: (key: string, correct: boolean, hinted: boolean) => Promise<unknown>;
+  /** Kept from now, answered when the result is called. */
+  keepCloze: (key: string, correct: boolean, hinted: boolean) => () => Promise<unknown>;
 }
 
 /** Evidence is a side effect: a failure never stops reading. */
@@ -270,16 +274,18 @@ export function createLiveTexts({
   const changedAt = new Map<string, number>();
   const inFlight = new Map<string, Promise<ReadingView | null>>();
 
-  async function plannerOptions(m: LearnerModel): Promise<PlannerOptions> {
+  async function plannerOptions(): Promise<PlannerOptions> {
     const s = await settings();
     const st = (await learner.staircase(s.lang)) ?? DEFAULT_STAIRCASE;
+    // The starter words below the start level.
+    const below = await assumedFamiliar?.();
     return {
       ...DEFAULT_PLANNER,
       targetCoverage: st.targetCoverage,
       newWordBudget: s.newWords === "auto" ? st.newWordBudget : s.newWords,
-      vocabEstimate: estimateVocabulary(m),
+      vocabEstimate: estimateVocabulary(await learner.counted()),
       ...(st.blankCut !== undefined ? { clozeMinRecall: st.blankCut } : {}),
-      ...(assumedFamiliar ? { assumedFamiliar: await assumedFamiliar() } : {}),
+      ...(below ? { assumedFamiliar: below, belowLevel: below } : {}),
     };
   }
 
@@ -421,7 +427,9 @@ export function createLiveTexts({
     backlog = (async () => {
       for (let i = 0; i < texts.length; i += PLAN_FIRST) {
         const batch = texts.slice(i, i + PLAN_FIRST).filter((t) => !cachedView(t.id));
-        if (batch.length) await computeViews(await fetchTexts(repo, batch));
+        // After what the open screen reads.
+        const behind = takeTurn(repo, () => "later");
+        if (batch.length) await computeViews(await fetchTexts(behind, batch));
       }
     })()
       .catch(() => undefined)
@@ -459,7 +467,7 @@ export function createLiveTexts({
     const version = learner.version();
     const at = new Map(texts.map((t) => [t.id, changedAt.get(t.id) ?? 0]));
     const m = await learner.model();
-    const opts = await plannerOptions(m);
+    const opts = await plannerOptions();
     const staircase = { targetCoverage: opts.targetCoverage, newWordBudget: opts.newWordBudget };
     const views: ReadingView[] = [];
     const englishHere = new Map<string, ReadonlyMap<number, string>>();
@@ -651,6 +659,7 @@ export function createLiveTexts({
         text: c.text,
         ...(c.text === r.text && r.title ? { title: r.title } : {}),
         ...(outline ? { outline } : {}),
+        checked: true,
       };
     };
     /** OCR, then (when asked for and something looks misread) the learner's review. */
@@ -765,10 +774,7 @@ export function createLiveTexts({
         (h: unknown) => h instanceof HealthLate || nlpOutage(h),
       );
     };
-    const readScan = async (scan: {
-      id: string;
-      pages: number;
-    }): Promise<Read & { checked?: true }> => {
+    const readScan = async (scan: { id: string; pages: number }): Promise<Read> => {
       const scanner = pageScanner();
       if (!scanner) throw new OurError("Scanning pages needs the Android app.");
       let healthFailure: unknown;
@@ -859,7 +865,7 @@ export function createLiveTexts({
         ...changes,
       });
       if (checked === null) throw new ImportCancelledError();
-      return { ...fromCheck(r, checked), checked: true };
+      return fromCheck(r, checked);
     };
     let title: string;
     let content: string;
@@ -868,7 +874,15 @@ export function createLiveTexts({
     // when it sent them; a checked scan, photo or scanned PDF keeps the check screen's. A saved
     // scan finished with its kept text has none (the phone keeps only text and title).
     let outline: OutlineEntry[] | undefined;
-    if (input.kind === "paste") {
+    // The learner checked this text just now: kept, should adding it fail.
+    let wasChecked = false;
+    if ("checked" in input && input.checked) {
+      ({ text: content, outline, title } = input.checked);
+      if (input.kind === "scan") {
+        checked.text = content;
+        checked.title = title;
+      } else ref = input.file.name;
+    } else if (input.kind === "paste") {
       ({ content, outline } = pasteOutline(input.content));
       title = input.title?.trim() || titleFrom(content);
       ref = input.ref;
@@ -883,7 +897,10 @@ export function createLiveTexts({
       // The line endings are normalised below, so the server's offsets move with them.
       content = page.text.replace(/\r\n?/g, "\n");
       outline = shiftOutline(page.text, page.outline);
-      title = (page.title && pageTitle(page.title, page.url)) || titleFrom(content);
+      title =
+        input.title?.trim() ||
+        (page.title && pageTitle(page.title, page.url)) ||
+        titleFrom(content);
       ref = page.url;
     } else if (input.kind === "pdf") {
       onProgress?.("Reading the PDF…");
@@ -897,7 +914,9 @@ export function createLiveTexts({
         onProgress?.(
           "This PDF is scanned, so Vuurtoren is reading the text from the pages. This can take a while…",
         );
-        ({ text: content, outline } = await recognise(input.file));
+        const scanned = await recognise(input.file);
+        ({ text: content, outline } = scanned);
+        wasChecked = scanned.checked === true;
       } else {
         content = pdf.text;
         outline = shiftOutline(pdf.text, pdf.outline);
@@ -910,6 +929,7 @@ export function createLiveTexts({
       title = input.title?.trim() || input.textTitle || titleFrom(content);
     } else if (input.kind === "scan") {
       const scanned = await readScan(input.scan);
+      wasChecked = scanned.checked === true;
       content = scanned.text;
       outline = scanned.outline;
       title = input.title?.trim() || scanned.title || titleFrom(content);
@@ -920,11 +940,14 @@ export function createLiveTexts({
     } else {
       onProgress?.("Recognizing text in the photo…");
       const photo = await readPhoto(input.file);
+      wasChecked = photo.checked === true;
       content = photo.text;
       outline = photo.outline;
       title = input.title?.trim() || photo.title || titleFrom(content);
       ref = input.file.name;
     }
+    if (wasChecked && content.trim())
+      opts.onChecked?.({ text: content, ...(outline ? { outline } : {}), title });
     // Normalise line endings so paragraph detection ("\n\n") works for Windows text too.
     content = content.replace(/\r\n?/g, "\n");
     if (!content.trim()) throw new Error("No text found to import.");
@@ -1116,7 +1139,7 @@ export function createLiveTexts({
     ): Promise<string> {
       // A scan's layout is read on the phone first, so it is kept even when no server answers.
       const layouts =
-        input.kind === "scan" && input.text === undefined
+        input.kind === "scan" && input.text === undefined && !input.checked
           ? await readLayouts(input.scan, onProgress, opts)
           : [];
       let through: { client: NlpClient; computer: boolean };
@@ -1280,9 +1303,14 @@ export function createLiveTexts({
     },
 
     async recordClozeAnswer(key: string, correct: boolean, hinted: boolean): Promise<void> {
-      const { lang } = await settings();
-      await repo.append({ type: "ClozeAnswered", lang, key, correct, hinted, at: Date.now() });
-      await quietly(evidence?.().cloze(key, correct, hinted));
+      // Its card is answered after the blank is saved, also when that failed.
+      const card = evidence?.().keepCloze(key, correct, hinted);
+      try {
+        const { lang } = await settings();
+        await repo.append({ type: "ClozeAnswered", lang, key, correct, hinted, at: Date.now() });
+      } finally {
+        await quietly(card?.());
+      }
       // Like a lookup: update that word in the model, keep the current page's plan stable.
       learner.refreshWord(key);
     },

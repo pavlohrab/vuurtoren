@@ -65,7 +65,7 @@ export function createMockExam(
         ...input,
         missed: input.missed ?? [],
         words: input.words ?? [],
-        at: Date.now(),
+        at: input.at ?? Date.now(),
       });
     },
   };

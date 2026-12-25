@@ -412,7 +412,7 @@ export interface GrammarExample {
 }
 
 /** Server limit for `/grammar/examples?limit=`. */
-const GRAMMAR_EXAMPLES_MAX = 40;
+const GRAMMAR_EXAMPLES_MAX = 400;
 /** A sentence to pair word by word with its English (`/translate/pairs`). */
 export interface PairItem {
   text: string;
@@ -509,6 +509,9 @@ export class NlpError extends Error {
   }
 }
 
+/** A request that failed later than this is not sent again. */
+const RETRY_WITHIN_MS = 500;
+
 export class NlpClient {
   readonly url: string;
   private readonly fetchImpl: typeof fetch;
@@ -531,13 +534,17 @@ export class NlpClient {
         signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
       });
     };
+    const began = performance.now();
     try {
       try {
         res = await send();
       } catch (e) {
         // A kept-alive connection the server already closed fails once ("fetch failed"); every
-        // JSON endpoint is a pure function, so one retry is safe. Uploads are not retried.
+        // JSON endpoint is a pure function, so one retry is safe. Uploads are not retried. That
+        // failure comes at once: after a slow one the server is out of reach, and a second try
+        // would only double the wait.
         if (!(e instanceof TypeError) || init.body instanceof FormData) throw e;
+        if (performance.now() - began > RETRY_WITHIN_MS) throw e;
         res = await send();
       }
     } catch (e) {
@@ -669,13 +676,18 @@ export class NlpClient {
   /**
    * A spoken starter word or sentence from the audio pack (`/audio/<voice>/<id>.mp3`); null when
    * the server has no such clip (no audio pack, or a word without one).
+   * `signal` stops the request, in place of the client's own limit.
    */
-  async audioClip(voice: "female" | "male", id: string): Promise<Blob | null> {
+  async audioClip(
+    voice: "female" | "male",
+    id: string,
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<Blob | null> {
     const path = `/audio/${voice}/${encodeURIComponent(id)}.mp3`;
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.url}${path}`, {
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: opts.signal ?? AbortSignal.timeout(this.timeoutMs),
       });
     } catch (e) {
       throw new NlpError(`NLP service unreachable at ${this.url} (${String(e)})`, null);

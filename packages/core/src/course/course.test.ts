@@ -301,8 +301,8 @@ describe("word lists and texts", () => {
       unit,
     );
     expect(texts.map((t) => [t.title, t.kind, t.page])).toEqual([
-      ["Thema 1 Kennismaken · Tekst", "text", 1],
-      ["Thema 1 Kennismaken · luisterteksten", "transcript", 40],
+      ["Thema 1 Kennismaken: Tekst", "text", 1],
+      ["Thema 1 Kennismaken: luisterteksten", "transcript", 40],
     ]);
     expect(texts[0]?.text).toBe(prose);
 
@@ -321,7 +321,7 @@ describe("word lists and texts", () => {
     );
     expect(marked[1]?.kind).toBe("text");
     expect(readingTexts(marked, unit).map((t) => [t.title, t.text])).toEqual([
-      ["Thema 1 Kennismaken · Op de markt", "Anne gaat naar de markt.\n\nZe koopt fruit."],
+      ["Thema 1 Kennismaken: Op de markt", "Anne gaat naar de markt.\n\nZe koopt fruit."],
     ]);
 
     // A grammar appendix explains and drills: no reading texts are guessed there.

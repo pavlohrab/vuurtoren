@@ -77,7 +77,13 @@ describe("restoring a backup while a sync runs", () => {
     const syncing = syncOnce(repo, slow, key, { deviceName: "Laptop" }).catch(() => null);
     await new Promise((r) => setTimeout(r, 20));
 
+    localStorage.setItem("vuurtoren.sync", JSON.stringify({ deviceName: "Laptop" }));
     await createBrowserAdmin(repo, driver).importBackup(backup);
+    // Your devices can say why this device has to be connected again (D5).
+    expect(JSON.parse(localStorage.getItem("vuurtoren.sync")!)).toEqual({
+      deviceName: "Laptop",
+      restored: "marked",
+    });
     const restored = saved(file);
     release();
     await Promise.race([syncing, new Promise((r) => setTimeout(r, 200))]);

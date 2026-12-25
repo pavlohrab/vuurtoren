@@ -178,7 +178,7 @@ export function createMockAI(
         keySaved,
         encrypted,
         needsKey: true,
-        label: "Anthropic (Claude)",
+        label: "Anthropic",
       };
     },
     async carefulStatus() {
@@ -208,7 +208,12 @@ export function createMockAI(
       return { text: "OK", ms: 120 };
     },
     async aiUsage() {
-      return { month: "2026-11", calls: 3, inputTokens: 4200, outputTokens: 300 };
+      return {
+        month: new Date().toISOString().slice(0, 7),
+        calls: 3,
+        inputTokens: 4200,
+        outputTokens: 300,
+      };
     },
     async listConversations() {
       return [...convs.values()].map((c) => ({

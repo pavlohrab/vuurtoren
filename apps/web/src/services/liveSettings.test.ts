@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { VuurtorenRepository } from "@app/db";
+import { createRepository, type VuurtorenRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import { createLiveDictionary } from "./liveDictionary.js";
 import { createLiveSettings, DEFAULT_SETTINGS, scanNoteFor } from "./liveSettings.js";
+import type { Settings } from "./types.js";
 import { clearDegraded, degradedEntries, reportDegraded, resetDegraded } from "./degraded.js";
 import {
   COMPUTER_AWAY,
@@ -27,7 +30,10 @@ const ok = () =>
 
 function setup(saved: Record<string, unknown>, serverFetch: typeof fetch) {
   const local = vi.fn(async () => ok());
-  const repo = { setting: async () => ({ nlpUrl: "http://127.0.0.1:9000", ...saved }) };
+  const repo = {
+    setting: async (key: string) =>
+      key === "settings" ? { nlpUrl: "http://127.0.0.1:9000", ...saved } : undefined,
+  };
   const config = createLiveSettings({
     repo: repo as unknown as VuurtorenRepository,
     platform: {
@@ -122,7 +128,7 @@ describe("a language server that does not answer", () => {
     clearDegraded("nlp");
   });
 
-  it("in the browser app alone the request still goes out, and its failure is not reported", async () => {
+  it("in the browser app alone no request goes out, and nothing is reported", async () => {
     site.on = true;
     resetDegraded();
     const fetched = vi.fn(async () => new Response("<html>", { status: 404 }));
@@ -137,7 +143,7 @@ describe("a language server that does not answer", () => {
       changed: () => undefined,
     });
     await (await config.nlp()).health().catch(() => undefined);
-    expect(fetched).toHaveBeenCalled();
+    expect(fetched).not.toHaveBeenCalled();
     expect(await config.alone()).toBe(true);
     expect(degradedEntries()).toEqual([]);
   });
@@ -149,7 +155,9 @@ describe("a language server that does not answer", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => ({ nlpUrl }),
-        append: async () => undefined,
+        changeSetting: async (key: string, value: unknown) => ({
+          event: { type: "SettingChanged", key, value },
+        }),
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: down as unknown as typeof fetch,
@@ -251,7 +259,7 @@ describe("one resolved language connection", () => {
     );
     expect((await config.services.languageConnection!()).where).toBe("none");
     await expect((await config.connection()).fetch("/nlp/health")).rejects.toThrow(
-      "no language server on this phone",
+      "no language server on this device",
     );
     expect(fetched).not.toHaveBeenCalled();
   });
@@ -274,7 +282,9 @@ describe("one resolved language connection", () => {
     await imports.client.health();
     expect(asked(f)).toEqual({ url: "https://pc/nlp/health", bearer: "Bearer t" });
     // Glosses, packs and the rest never go to the computer.
-    await expect((await config.nlp()).health()).rejects.toThrow("no language server on this phone");
+    await expect((await config.nlp()).health()).rejects.toThrow(
+      "no language server on this device",
+    );
     expect(await config.services.computerState()).toEqual({ ready: true });
   });
 
@@ -759,7 +769,10 @@ describe("English from AI", () => {
     const config = createLiveSettings({
       repo: {
         setting: async () => null,
-        append: async (e: { value: unknown }) => void saved.push(e.value),
+        changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+          saved.push(change(saved.at(-1)));
+          return { event: { type: "SettingChanged", key, value: saved.at(-1) } };
+        },
       } as unknown as VuurtorenRepository,
       platform: {
         fetch: (async () => new Response("{}")) as unknown as typeof fetch,
@@ -776,5 +789,426 @@ describe("English from AI", () => {
     expect((await config.settings()).translationSourceSince).toBe(1000);
     await config.services.saveSettings({ translationSource: "offline" });
     expect((await config.settings()).translationSourceSince).toBeUndefined();
+  });
+});
+
+/** A device's settings as the data holds them, by key. */
+function device(data: Record<string, unknown> = {}) {
+  const appended: string[] = [];
+  /** The keys of each save of more than one value at once. */
+  const together: string[][] = [];
+  const repo = {
+    setting: async (key: string) => data[key],
+    append: async (e: { key: string; value: unknown }) => {
+      appended.push(e.key);
+      data[e.key] = e.value;
+    },
+    changeSetting: async (key: string, _: unknown, change: (now: unknown) => unknown) => {
+      const event = { type: "SettingChanged", key, value: change(data[key]) };
+      await repo.append(event);
+      return { event };
+    },
+    appendAll: async (events: { key: string; value: unknown }[]) => {
+      together.push(events.map((e) => e.key));
+      for (const e of events) await repo.append(e);
+    },
+  };
+  const config = createLiveSettings({
+    repo: repo as unknown as VuurtorenRepository,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  return { config, data, appended, together };
+}
+
+describe("the limits of 0.4.x", () => {
+  it("a save keeps them in the data", async () => {
+    const d = device({ settings: { reviewsPerDay: 60, newWordsPerDay: 15 } });
+    await d.config.services.saveSettings({ lessonSize: 15, help: 0.5 });
+    expect(d.data.settings).toMatchObject({ reviewsPerDay: 60, newWordsPerDay: 15 });
+    expect(d.data["settings050.lessonSize"]).toBe(15);
+  });
+
+  it("a save makes up no number of new words", async () => {
+    const d = device();
+    // Settings saves the whole object, defaults and all.
+    await d.config.services.saveSettings({ ...(await d.config.settings()), theme: "dark" });
+    expect(d.data.settings).not.toHaveProperty("newWordsPerDay");
+    expect(d.data.settings).not.toHaveProperty("minutesPerDay");
+    expect(Object.keys(d.data).filter((k) => k.startsWith("settings050"))).toEqual([]);
+  });
+
+  it("a number of new words that was chosen is kept", async () => {
+    const d = device();
+    await d.config.services.saveSettings({ newWordsPerDay: 5 });
+    await d.config.services.saveSettings({ help: 0.5 });
+    expect(d.data.settings).toMatchObject({ newWordsPerDay: 5, help: 0.5 });
+  });
+});
+
+describe("two parts of a page that save at once", () => {
+  it("each keeps its own field, and neither undoes the other", async () => {
+    const d = device({ settings: { help: 0.2 } });
+    await Promise.all([
+      d.config.services.saveSettings({ ankiUrl: "http://anki.local" }),
+      d.config.services.saveSettings({ reverseCards: true }),
+      d.config.services.saveSettings({ nlpUrl: "http://nlp.local" }),
+    ]);
+    const all = { help: 0.2, ankiUrl: "http://anki.local", reverseCards: true };
+    expect(d.data.settings).toMatchObject({ ...all, nlpUrl: "http://nlp.local" });
+    d.config.invalidate();
+    expect(await d.config.settings()).toMatchObject(all);
+  });
+
+  it("a save that fails does not stop the next one", async () => {
+    const d = device();
+    const bad = {
+      get help(): number {
+        throw new Error("no");
+      },
+    };
+    await expect(d.config.services.saveSettings(bad)).rejects.toThrow("no");
+    await d.config.services.saveSettings({ reverseCards: true });
+    expect(d.data.settings).toMatchObject({ reverseCards: true });
+  });
+});
+
+describe("what 0.5.0 keeps apart from 0.4.x", () => {
+  it("a 0.4.x save with a copy from before the update leaves the 45 minutes", async () => {
+    const d = device({ settings: { newWordsPerDay: 20 } });
+    const copy = { newWordsPerDay: 20, theme: "dark" };
+    await d.config.services.saveSettings({ minutesPerDay: 45, daysInARow: false });
+    expect(d.together).toEqual([["settings050.minutesPerDay", "settings050.daysInARow"]]);
+    expect(d.appended).toEqual(d.together[0]);
+    d.data.settings = copy;
+    d.config.invalidate();
+    expect(await d.config.settings()).toMatchObject({
+      minutesPerDay: 45,
+      daysInARow: false,
+      theme: "dark",
+    });
+  });
+
+  it("one change keeps the others", async () => {
+    const d = device({ "settings050.minutesPerDay": 45 });
+    await d.config.services.saveSettings({ lessonSize: 5 });
+    expect(d.data).toEqual({ "settings050.minutesPerDay": 45, "settings050.lessonSize": 5 });
+    expect(await d.config.settings()).toMatchObject({ minutesPerDay: 45, lessonSize: 5 });
+  });
+
+  it("the note is not for a screen to save", async () => {
+    const d = device({ "settings050.minutesNotice": "seen" });
+    await d.config.services.saveSettings({ minutesNotice: "open" });
+    expect(d.appended).toEqual([]);
+    expect((await d.config.settings()).minutesNotice).toBe("seen");
+  });
+
+  it("gives what is in the data without the defaults", async () => {
+    const d = device({ settings: { newWordsPerDay: 5 }, "settings050.lessonSize": 15 });
+    expect(await d.config.stored()).toEqual({ newWordsPerDay: 5, lessonSize: 15 });
+    expect(await device().config.stored()).toEqual({});
+  });
+
+  it("the note about the minutes shows until it is seen", async () => {
+    const d = device();
+    await d.config.keep050({ minutesPerDay: 45, minutesNotice: "open" });
+    expect(await d.config.services.minutesNotice()).toBe(45);
+    await d.config.services.minutesNoticeSeen();
+    expect(await d.config.services.minutesNotice()).toBeNull();
+    expect(d.data).toEqual({
+      "settings050.minutesPerDay": 45,
+      "settings050.minutesNotice": "seen",
+    });
+  });
+});
+
+it("what arrives while a setting is saved is not lost from the app's copy", async () => {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "computer" });
+  const config = createLiveSettings({
+    repo,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  await config.settings();
+  const append = repo.append.bind(repo);
+  const change = repo.changeSetting.bind(repo);
+  vi.spyOn(repo, "changeSetting").mockImplementationOnce(async (...asked) => {
+    await append({ type: "SettingChanged", key: "settings050.minutesPerDay", value: 45 });
+    config.invalidate();
+    return change(...asked);
+  });
+  await config.services.saveSettings({ theme: "dark" });
+  expect(await config.settings()).toMatchObject({ minutesPerDay: 45, theme: "dark" });
+  await Promise.all([
+    config.services.saveSettings({ theme: "light" }),
+    config.services.saveSettings({ lessonSize: 15 }),
+  ]);
+  expect(await config.settings()).toMatchObject({ theme: "light", lessonSize: 15 });
+  await repo.close();
+});
+
+it("a setting saved while a sync brings settings undoes none of them", async () => {
+  const [repo, other] = await Promise.all(
+    ["a", "b"].map(async (deviceId) => createRepository(await createNodeDriver(), { deviceId })),
+  );
+  const config = createLiveSettings({
+    repo: repo!,
+    platform: {
+      fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+      storage: { getItem: () => null, setItem: () => undefined } as never,
+    },
+    changed: () => undefined,
+  });
+  const held = await config.settings();
+  await other!.append({ type: "SettingChanged", key: "settings", value: { theme: "dark" } });
+  const events = await other!.exportEvents();
+  const save = async (patch: Partial<Settings>) => {
+    const sync = repo!.importEvents(events).then(() => config.invalidate());
+    await Promise.all([sync, config.services.saveSettings(patch)]);
+  };
+  // A screen may save the whole object it holds.
+  await save({ ...held, help: 0.5 });
+  expect(await repo!.setting("settings")).toEqual({ theme: "dark", help: 0.5 });
+  expect(await config.settings()).toMatchObject({ theme: "dark", help: 0.5 });
+  await Promise.all([repo!.close(), other!.close()]);
+});
+
+describe("two devices and what 0.5.0 added", () => {
+  async function real(deviceId: string) {
+    const repo = await createRepository(await createNodeDriver(), { deviceId });
+    const config = createLiveSettings({
+      repo,
+      platform: {
+        fetch: (async () => new Response("{}")) as unknown as typeof fetch,
+        storage: { getItem: () => null, setItem: () => undefined } as never,
+      },
+      changed: () => undefined,
+    });
+    return { repo, config };
+  }
+
+  it.each(["the account", "the joining device"])(
+    "a change of one setting removes no other, when %s takes the other's data first",
+    async (first) => {
+      const account = await real("account");
+      const joiner = await real("joiner");
+      await account.config.services.saveSettings({ minutesPerDay: 45, lessonSize: 15 });
+      await joiner.config.services.saveSettings({ daysInARow: false });
+      const pair = first === "the account" ? [account, joiner] : [joiner, account];
+      const [a, b] = pair as [typeof account, typeof joiner];
+      await a.repo.importEvents(await b.repo.exportEvents());
+      await b.repo.importEvents(await a.repo.exportEvents());
+      for (const d of pair) {
+        d.config.invalidate();
+        expect(await d.config.settings()).toMatchObject({
+          minutesPerDay: 45,
+          lessonSize: 15,
+          daysInARow: false,
+        });
+        await d.repo.close();
+      }
+    },
+  );
+});
+
+describe("Today's settings", () => {
+  it("shows the run of days by default, and has no note about the minutes yet", async () => {
+    const { config } = setup({}, vi.fn(async () => ok()) as unknown as typeof fetch);
+    expect((await config.settings()).daysInARow).toBe(true);
+    expect(await config.services.minutesNotice()).toBeNull();
+    await config.services.minutesNoticeSeen();
+  });
+});
+
+describe("the browser app without a server sends no word and no sentence", () => {
+  const live = (nlpUrl: string, fetch: typeof globalThis.fetch) => {
+    site.on = true;
+    resetDegraded();
+    return createLiveSettings({
+      repo: { setting: async () => ({ nlpUrl }) } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+    });
+  };
+  const askAll = async (config: ReturnType<typeof live>) => {
+    const client = await config.nlp();
+    await Promise.allSettled([
+      client.entry("nl", "huis"),
+      client.gloss("nl", ["huis"]),
+      client.analyzeText("nl", ["Ik woon in een huis."]),
+      client.translate(["Ik woon hier."]),
+      config.services.languageHealth(),
+      config.services.ownVoice!.say("Ik woon hier.", 1),
+      config.services.audioClip("huis"),
+      config.services.ocrAvailable!(),
+    ]);
+  };
+  afterEach(() => {
+    site.on = false;
+    resetDegraded();
+  });
+
+  it("the browser app without a server sends no request at all", async () => {
+    const fetch = vi.fn(async () => ok());
+    await askAll(live(DEFAULT_SETTINGS.nlpUrl, fetch as unknown as typeof globalThis.fetch));
+    expect(fetch.mock.calls).toEqual([]);
+  });
+
+  // A cleared field, or an address without http, is read by a browser as a part of its own site.
+  it.each(["", " ", "h", "192.168.1.5:8000", "my.server/nlp", "/nlp/"])(
+    "sends nothing to its own site for the address %j",
+    async (typed) => {
+      const fetch = vi.fn(async () => ok());
+      const config = live(typed, fetch as unknown as typeof globalThis.fetch);
+      await askAll(config);
+      expect(fetch.mock.calls).toEqual([]);
+      expect(await config.alone()).toBe(true);
+    },
+  );
+
+  it("says why on this device, not only on a phone", async () => {
+    const config = live(DEFAULT_SETTINGS.nlpUrl, vi.fn() as unknown as typeof globalThis.fetch);
+    expect(await config.services.languageHealth()).toMatchObject({
+      where: "alone",
+      error: expect.stringContaining("no language server on this device") as string,
+    });
+  });
+
+  it("an address the person typed still gets its requests", async () => {
+    const fetch = vi.fn<(u: RequestInfo | URL) => Promise<Response>>(async () => ok());
+    await askAll(live("https://my.server/nlp", fetch as unknown as typeof globalThis.fetch));
+    const urls = fetch.mock.calls.map(([u]) => String(u));
+    for (const path of ["/entry", "/gloss", "/analyze", "/translate", "/health"])
+      expect(urls.some((u) => u.startsWith(`https://my.server/nlp${path}`))).toBe(true);
+  });
+
+  it("alone, a word opens from the browser's own dictionary", async () => {
+    const fetch = vi.fn(async () => ok());
+    const config = live(DEFAULT_SETTINGS.nlpUrl, fetch as unknown as typeof globalThis.fetch);
+    const found = { word: "huis", entries: [{ pos: "noun", article: "het", glosses: ["house"] }] };
+    const dictionary = createLiveDictionary({
+      repo: {} as VuurtorenRepository,
+      lang: async () => "nl",
+      nlp: config.nlp,
+      alone: config.alone,
+      localEntry: async (word) => (word === "huis" ? found : null),
+    });
+    expect(await dictionary.entry("huis")).toEqual(found);
+    expect(await dictionary.entry("onbekend")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the recordings an export takes along", () => {
+  const clips = (o: {
+    computer?: boolean;
+    pack?: boolean;
+    installed?: boolean;
+    away?: boolean;
+    nlpUrl?: string;
+  }) => {
+    const asked: string[] = [];
+    const fetch = (async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      if (o.away) throw new TypeError("Failed to fetch");
+      return new Response("own");
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" && o.nlpUrl ? { nlpUrl: o.nlpUrl } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+      ...(o.computer
+        ? {
+            serverLanguageServer: async () => ({
+              url: "https://srv.example/nlp",
+              token: "t",
+              fetch,
+            }),
+          }
+        : {}),
+      ...(o.pack
+        ? {
+            clipsInstalled: async () => !!o.installed,
+            localClip: async (_: string, id: string) => (id === "huis" ? new Blob(["pack"]) : null),
+          }
+        : {}),
+    });
+    return { asked, config, clip: async (id: string) => (await config.clipHere(id))?.text() };
+  };
+
+  it("are the server's in a browser and on a phone without the pack, when a person exports", async () => {
+    const url = "https://srv.example/nlp";
+    const browser = await clips({ nlpUrl: url }).config.exportClips();
+    expect(await (await browser("boom"))?.text()).toBe("own");
+    const phone = clips({ nlpUrl: url, pack: true });
+    expect(await (await (await phone.config.exportClips())("boom"))?.text()).toBe("own");
+    const pack = clips({ nlpUrl: url, pack: true, installed: true });
+    expect(await (await pack.config.exportClips())("boom")).toBeNull();
+    expect(pack.asked).toEqual([]);
+  });
+
+  it("are left out when the server fails, which is not asked for each word then", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp", away: true });
+    const clip = await d.config.exportClips();
+    for (const id of ["a", "b", "c", "d", "e"]) expect(await clip(id)).toBeNull();
+    expect(d.asked).toHaveLength(3);
+  });
+
+  it("are waited for 10 s each, and no longer when the export stops", async () => {
+    const limits = vi.spyOn(AbortSignal, "timeout");
+    const stop = new AbortController();
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const fetch = ((_: unknown, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Promise((_, no) =>
+        init?.signal?.addEventListener("abort", () => no(new Error("stopped"))),
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const config = createLiveSettings({
+      repo: {
+        setting: async (key: string) =>
+          key === "settings" ? { nlpUrl: "https://srv.example/nlp" } : undefined,
+      } as unknown as VuurtorenRepository,
+      platform: { fetch, storage: { getItem: () => null, setItem: () => undefined } as never },
+      changed: () => undefined,
+    });
+    const clip = (await config.exportClips(stop.signal))("huis");
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(limits).toHaveBeenLastCalledWith(10_000);
+    stop.abort();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(await clip).toBeNull();
+    limits.mockRestore();
+  });
+
+  it("are those of the phone's pack, and no server is asked for the others", async () => {
+    const d = clips({ pack: true });
+    expect(await d.clip("huis")).toBe("pack");
+    expect(await d.clip("boom")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are none in a browser, which has them from a server", async () => {
+    const d = clips({ nlpUrl: "https://srv.example/nlp" });
+    expect(await d.clip("huis")).toBeUndefined();
+    expect(d.asked).toEqual([]);
+  });
+
+  it("are those of the computer app's own language server, also when it syncs", async () => {
+    const d = clips({ computer: true, nlpUrl: "http://127.0.0.1:9000" });
+    expect(await d.clip("huis")).toBe("own");
+    expect(d.asked).toEqual(["http://127.0.0.1:9000/audio/female/huis.mp3"]);
+    const away = clips({ computer: true, nlpUrl: "https://elsewhere.example/nlp" });
+    expect(await away.clip("huis")).toBeUndefined();
+    expect(away.asked).toEqual([]);
   });
 });

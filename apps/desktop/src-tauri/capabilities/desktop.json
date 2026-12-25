@@ -27,6 +27,7 @@
     "allow-sync-key-forget",
     "allow-db-open",
     "allow-db-exec",
+    "allow-db-exec-many",
     "allow-db-close",
     "allow-db-export",
     "allow-db-import",

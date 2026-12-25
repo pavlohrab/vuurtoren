@@ -23,10 +23,11 @@ import {
   type VuurtorenRepository,
   createRepository,
   openVault,
+  prepareImported,
   seedSyncData,
   syncOnce,
 } from "@app/db";
-import { createNodeDriver } from "@app/db/node";
+import { createNodeDriver, createNodeSyncDb } from "@app/db/node";
 import { LIGHT_ARGON2 } from "@app/db/testing";
 
 const PASSWORD = "correct horse battery";
@@ -523,6 +524,49 @@ describe("/api/sync: what a sync token may write", () => {
     await syncOnce(a, aStore, key, { deviceName: "Laptop" });
     expect((await a.listTexts()).map((t) => t.title).sort()).toEqual(["ta", "tc", "tc2"]);
     expect((await a.exportEvents("", 100, "cccccccccccc")).length).toBe(2);
+  });
+
+  it("a restored device that started the sync goes on past the tidying, over the real rules", async () => {
+    const opts = { deviceName: "Laptop", testLimits: { foldAfter: 3 } };
+    const learn = (r: VuurtorenRepository, key: string) =>
+      r.append({ type: "WordStateSet", lang: "nl", key, state: "known" });
+    const [first, restored] = [join(dir, "a.sqlite"), join(dir, "r.sqlite")];
+    const driver = await createNodeDriver(first);
+    const a = await createRepository(driver, { deviceId: "aaaaaaaaaaaa" });
+    const place = placeFor(syncToken().token);
+    const { key } = await openVault(place, PASS_A, true, LIGHT_ARGON2);
+    await learn(a, "voor");
+    await syncOnce(a, place, key, opts);
+    const b = await createRepository(await createNodeDriver(), { deviceId: "bbbbbbbbbbbb" });
+    const bPlace = placeFor(syncToken().token);
+    await syncOnce(b, bPlace, key, { deviceName: "Phone" });
+
+    // The backup is put back: the same token, another device id.
+    await driver.exec(`VACUUM INTO '${restored}'`);
+    const db = createNodeSyncDb(restored);
+    prepareImported(db, "rrrrrrrrrrrr");
+    db.close();
+    const r = await createRepository(await createNodeDriver(restored));
+    const folder = () => readdirSync(join(dir, "sync", "vuurtoren/devices/rrrrrrrrrrrr"));
+    const parts = () => folder().filter((f) => f.endsWith(".base.kev")).length;
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      await learn(r, `na${i}`);
+      await learn(b, `daar${i}`);
+      expect(await syncOnce(r, place, key, opts), `sync ${i}`).toMatchObject({ sent: 1 });
+      await syncOnce(b, bPlace, key, { deviceName: "Phone" });
+      seen.push(parts());
+    }
+    // It tidied, and not at every sync although its files stay.
+    expect(seen.at(-1)).toBeGreaterThan(1);
+    expect(seen.at(-1)).toBeLessThan(7);
+    // Nothing is lost: not here, not on the other device, not on a new one.
+    await syncOnce(r, place, key, opts);
+    const c = await createRepository(await createNodeDriver(), { deviceId: "cccccccccccc" });
+    await syncOnce(c, placeFor(syncToken().token), key, { deviceName: "Tablet" });
+    const all = ["voor", ...Array.from({ length: 12 }, (_, i) => [`na${i}`, `daar${i}`]).flat()];
+    for (const d of [r, b, c])
+      for (const w of all) expect((await d.word("nl", w))?.state, w).toBe("known");
   });
 
   it("moves the sync data aside and back; never deletes, and only with the right to", async () => {

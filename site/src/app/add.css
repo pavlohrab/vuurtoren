@@ -1,0 +1,49 @@
+/* the first visit's decks step, and the first visit on a computer.
+   Add text and Check the text use the shared parts as they are. */
+.ob-decks { display: grid; gap: 4px; margin-top: 18px; border-top: 1px solid var(--hairline); }
+.ob-decks .ck-tick { padding: 10px 0; border-bottom: 1px solid var(--hairline); margin: 0; }
+.ob-decks .ob-fresh { margin-top: 14px; border-top: 1px solid var(--hairline); }
+/* The first visit on a computer: one column of at most 560 px in the middle, with no sidebar. */
+.app--desk .ob { max-width: 560px; margin: 0 auto; padding-top: 96px; }
+
+/* Review 9b. The first visit: the mark and BETA above the step bar, and the shipped round
+   Back at the bar's left on every step after the first, one kind of Back. */
+.ob-brand { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 18px; font: 600 16px/1 var(--font-ui); color: var(--ink); }
+.ob-brand .beta-tag { margin-left: 2px; }
+.ob-top { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.ob-top .ob-bar { flex: 1; }
+.ob-back { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 1.5px solid var(--line-strong); border-radius: 50%; color: var(--ink); margin-left: -4px; }
+.ob .ob-body { margin-top: 40px; }
+
+/* Add text. I4: the AI-offline notice is the AI panel's first line, under the tab row. */
+.notice.add-off { margin-top: 14px !important; }
+/* I5: the five lengths wrap as whole rows of equal cells. */
+.tabs.tabs--len { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr)); }
+.tabs.tabs--len button { padding-inline: 4px; min-width: 0; }
+/* N5: a field's 20 px between the careful tick's hint and the button under it. */
+.ck-tick + .k-btn { margin-top: 20px; }
+
+/* Check the text. I3: on a phone the bar has two rows, the status with the menu and Cancel, then
+   the actions as an equal pair; on a computer one row. */
+.ck-bar-s { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ck-bar-t { display: flex; align-items: center; gap: 4px; }
+.app--phone .ck-bar-s { width: 100%; }
+.app--phone .ck-bar .ck-acts { width: 100%; margin-left: 0; }
+.app--phone .ck-bar .ck-acts > .k-btn { flex: 1 1 9rem; }
+.app--phone .ck-why { text-align: left; }
+/* I2: a waiting link looks like it waits. */
+.ck-acts .k-link[aria-disabled="true"] { color: var(--ink-muted); cursor: not-allowed; text-decoration: none; }
+/* I6: Mark headings gets a 44 px hit area; Edit and Keep are at least 44 px wide. */
+.ck-chip { position: relative; }
+.ck-chip::before { content: ""; position: absolute; inset: -6px 0; }
+.ck-pa .k-btn--ghost { min-width: 44px; padding-inline: 12px; }
+/* N9: a block's kind is an English label, so Inter; the number stays in Literata. */
+.ck-out .meta { font: 400 13px/1.4 var(--font-ui); }
+/* N10: on a phone the three suggestions stay on one row that scrolls sideways. */
+.app--phone .ck-panel .ck-pa:has(.ck-sug) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.app--phone .ck-sug { flex: none; }
+.app--phone .ck-bar .ck-acts { align-items: stretch; }
+/* Round 3. Finish waits and looks it: beats .k-link's !important only here (9b I2). */
+.ck-acts .k-link[aria-disabled="true"] { color: var(--ink-muted) !important; }
+/* Mark headings: the 30 px padding box plus 7 px each way is 44 px (9b I6). */
+.ck-chip::before { inset: -7px 0; }

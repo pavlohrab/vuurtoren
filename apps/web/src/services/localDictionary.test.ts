@@ -28,17 +28,6 @@ describe("the dictionary pack on the device", () => {
     expect(gloss).toHaveBeenCalledWith("nl", ["koffiekopje"]);
   });
 
-  it("gives what the pack knows when the server's time is over", async () => {
-    const { dict, gloss } = setup({ huis }, () => new Promise(() => undefined));
-    const stop = new AbortController();
-    const found = dict.dictionaryFor(["huis", "koffiekopje"], stop.signal);
-    await vi.waitFor(() => expect(gloss).toHaveBeenCalledTimes(1));
-    stop.abort();
-    expect(await found).toEqual({ huis });
-    expect(await dict.dictionaryFor(["huis", "koffiekopje"], stop.signal)).toEqual({ huis });
-    expect(gloss).toHaveBeenCalledTimes(1);
-  });
-
   it("for the Words lists: the pack only, once per lemma", async () => {
     const local = vi.fn(async (w: string[]) =>
       Object.fromEntries(w.map((x) => [x, x === "huis" ? huis : []])),
@@ -57,6 +46,55 @@ describe("the dictionary pack on the device", () => {
     d.clearGlosses();
     await d.dictionaryOnDevice(["huis"]);
     expect(local).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps nothing for words the server did not answer for, so a later pack is read", async () => {
+    let pack: Record<string, typeof huis> | null = null;
+    const d = createLiveDictionary({
+      repo,
+      lang: async () => "nl",
+      nlp: async () => {
+        throw new Error("away");
+      },
+      localGloss: async () => pack && { ...pack },
+    });
+    // A text brought this meaning, so the answer without a server names one of the two words.
+    d.seedGlosses({ koffiekopje });
+    const search = () => d.dictionaryOnDevice(["huis", "koffiekopje"], { orServer: true });
+    expect(await search()).toEqual({ koffiekopje });
+    pack = { huis, koffiekopje: [] };
+    expect(await search()).toEqual({ huis, koffiekopje });
+    expect(await d.dictionaryOnDevice(["huis"])).toEqual({ huis });
+  });
+
+  it("what is on the device: the pack and what came with texts, never the server", async () => {
+    const { dict, gloss } = setup({ huis });
+    dict.seedGlosses({ koffiekopje });
+    expect(await dict.dictionaryHere(["huis", "koffiekopje", "weg"])).toEqual({
+      found: { huis, koffiekopje },
+      pack: true,
+    });
+    const bare = setup(null);
+    expect(await bare.dict.dictionaryHere(["huis"])).toEqual({ found: {}, pack: false });
+    // What the server said before is there.
+    bare.gloss.mockResolvedValueOnce({ huis } as never);
+    await bare.dict.dictionaryOnDevice(["huis"], { orServer: true });
+    bare.gloss.mockClear();
+    expect(await bare.dict.dictionaryHere(["huis"])).toEqual({ found: { huis }, pack: false });
+    for (const g of [gloss, bare.gloss]) expect(g).not.toHaveBeenCalled();
+  });
+
+  it("a sync forgets what the pack said and what the server had nothing for, not its English", async () => {
+    const { dict, gloss } = setup(null, async () => ({ huis, koffiekopje: [] }));
+    const both = ["huis", "koffiekopje"];
+    await dict.dictionaryOnDevice(both, { orServer: true });
+    dict.clearGlosses();
+    expect((await dict.dictionaryHere(both)).found).toEqual({ huis });
+    // The English that came with the sync shows, also when the server is away.
+    dict.seedGlosses({ koffiekopje });
+    gloss.mockRejectedValue(new Error("away"));
+    expect(await dict.dictionaryOnDevice(both, { orServer: true })).toEqual({ huis, koffiekopje });
+    expect(gloss).toHaveBeenLastCalledWith("nl", ["koffiekopje"]);
   });
 
   it("works without a server", async () => {

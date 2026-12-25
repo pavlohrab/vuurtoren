@@ -1,0 +1,75 @@
+/* The notes of Library: the support and update cards and the hint for an iPhone. */
+/* Library's update and support cards: a line under them, no box. */
+.lib-card {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  align-items: start;
+  margin-bottom: 20px;
+  padding: 4px 0 16px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+.lib-card-icon {
+  margin-top: 3px;
+  color: var(--accent);
+}
+.lib-card-title {
+  margin: 0;
+  font: 600 16px / normal var(--font-ui);
+}
+.lib-card-hint {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.lib-card-news {
+  margin: 6px 0 0;
+  padding-inline-start: 1.1em;
+  color: var(--ink-muted);
+  font-size: 14px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.lib-card-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 12px;
+}
+.lib-card-actions .k-btn--ghost {
+  padding-inline: 0;
+}
+/* The computer: the buttons stand beside the text, and under it when they do not fit. */
+:where(.shell:not([data-frame="phone"])) {
+  .lib-card {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    margin-bottom: 28px;
+  }
+  .lib-card-icon {
+    flex: none;
+  }
+  .lib-card-text {
+    flex: 1 1 16rem;
+    align-self: center;
+    min-width: 0;
+  }
+  .lib-card-actions {
+    align-self: center;
+    margin-top: 0;
+  }
+}
+
+/* The Home Screen hint on an iPhone or iPad in Safari (once on Read, always in Settings). */
+.ios-install {
+  display: grid;
+  gap: 4px;
+  margin-bottom: var(--s-4);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}

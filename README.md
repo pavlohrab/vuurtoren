@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.webp">
-    <img alt="Vuurtoren, read Dutch at your level: a lighthouse drawn as a blueprint, its beam lighting the name" src="docs/images/banner-light.webp">
+    <img alt="Vuurtoren, read Dutch at your level: a lighthouse on a map of the Dutch coast, its beam lighting the name" src="docs/images/banner-light.webp">
   </picture>
 </p>
 
@@ -71,8 +71,9 @@ You can see it on [vuurtoren.app](https://vuurtoren.app).
 ## Your data
 
 Your words and texts stay on your devices and work offline, with no account. When you sync them,
-they're locked with your passphrase first. Your phone can sync with your computer at home, or your
-devices can sync through your own server, WebDAV or a synced folder.
+they're locked first, and only your passphrase or recovery key can open them. Your phone can sync
+with your computer at home, or your devices can sync through your own server, WebDAV or a synced
+folder.
 
 How it works is on [vuurtoren.app/how](https://vuurtoren.app/how.html), and the technical side is in
 [docs/dev](docs/dev/README.md).

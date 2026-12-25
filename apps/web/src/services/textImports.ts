@@ -17,6 +17,7 @@
 import { useSyncExternalStore } from "react";
 import { errorText } from "./errors.js";
 import {
+  type CheckedRead,
   type CheckedText,
   ImportCancelledError,
   type OcrReviewDoc,
@@ -33,6 +34,8 @@ export interface ImportHooks {
   onSaved: (textId: string) => void;
   /** A photo or scanned PDF waits here until the learner has checked its words. */
   review: (doc: OcrReviewDoc) => Promise<CheckedText | null>;
+  /** The checked text, kept with the input so that Try again reads and asks nothing again. */
+  onChecked: (read: CheckedRead) => void;
   /** Aborted on Cancel, or when it takes too long. */
   signal: AbortSignal;
 }
@@ -56,6 +59,8 @@ export interface TextImport {
   canRetry: boolean;
   /** Saved to Your texts already, and being finished (a cover): too late to cancel, only Remove. */
   saved: boolean;
+  /** The id of the saved text. */
+  textId?: string;
   startedAt: number;
   /** The recognized text waiting for the learner to check it (in the tab that runs it). */
   review?: OcrReviewDoc;
@@ -96,7 +101,7 @@ const SCAN_TITLE = "Scanned pages";
 
 /** The title the text will get, for the list. */
 function titleOf(input: ImportInput): string {
-  if (input.kind === "url") return input.url;
+  if (input.kind === "url") return input.title?.trim() || input.url;
   if (input.kind === "scan") return input.title?.trim() || SCAN_TITLE;
   if ("file" in input) return input.title?.trim() || input.file.name;
   return input.title?.trim() || titleFrom(input.content);
@@ -148,7 +153,12 @@ function valid(v: unknown): Stored | null {
 function validInput(v: unknown): KeptInput | undefined {
   if (!v || typeof v !== "object") return undefined;
   const o = v as Record<string, unknown>;
-  if (o["kind"] === "url" && typeof o["url"] === "string") return { kind: "url", url: o["url"] };
+  if (o["kind"] === "url" && typeof o["url"] === "string")
+    return {
+      kind: "url",
+      url: o["url"],
+      ...(typeof o["title"] === "string" ? { title: o["title"] } : {}),
+    };
   if (o["kind"] === "paste" && typeof o["content"] === "string")
     return {
       kind: "paste",
@@ -233,6 +243,8 @@ export function createTextImports({
   owners?.hold(lockName(me));
   let jobs: Stored[] = load();
   let view: TextImport[] = [];
+  // Saved texts that left the list, kept until Library's list of texts has been read.
+  let landed: TextImport[] = [];
   // Whether the last write of the list got through, so the stored list holds this tab's texts.
   let synced = true;
   // Texts removed in this tab, kept out even while the stored list still has them.
@@ -254,7 +266,7 @@ export function createTextImports({
   let resumer:
     | {
         go: ImportRun;
-        onDone: (textId: string) => void;
+        onDone: (textId: string, added: ImportInput | { title: string }) => void;
         onFailed: (e: unknown) => void;
         discardScan: (scanId: string) => void;
       }
@@ -318,6 +330,8 @@ export function createTextImports({
   }
 
   function publish() {
+    const left = view.filter((v) => v.textId && !jobs.some((j) => j.id === v.id));
+    if (left.length) landed = [...landed, ...left];
     view = jobs.map((j) => {
       const r = reviews.get(j.id);
       return {
@@ -330,6 +344,7 @@ export function createTextImports({
         startedAt: j.startedAt,
         canRetry: inputs.has(j.id) || storage.read(inputKey(j.id)) !== null,
         saved: j.textId !== undefined,
+        ...(j.textId === undefined ? {} : { textId: j.textId }),
         ...(r ? { review: r.doc } : {}),
       };
     });
@@ -423,6 +438,10 @@ export function createTextImports({
         onProgress: (step) => {
           if (!stopped) update(id, (j) => ({ ...j, steps: [...j.steps, step] }));
         },
+        onChecked: (checked) => {
+          if (stopped !== "cancel" && (input.kind === "scan" || "file" in input))
+            inputs.set(id, { ...input, checked });
+        },
         onSaved: (textId) => {
           saved = true;
           clearTimeout(timer);
@@ -482,6 +501,7 @@ export function createTextImports({
     jobs = merge(load());
     for (const j of jobs) {
       if (j.owner !== owner || j.state !== "preparing") continue;
+      const input = readInput(j.id);
       if (j.textId) {
         // Saved before the tab closed: it is in Your texts already, so a scan's photos go.
         const textId = j.textId;
@@ -489,7 +509,7 @@ export function createTextImports({
         // A scan job stored by an older version has no `scan`, and its input was never stored,
         // so its photos stay under Saved scans and could be added a second time.
         if (j.scan) r.discardScan(j.scan);
-        r.onDone(textId);
+        r.onDone(textId, input ?? { title: j.title });
         continue;
       }
       // A scan not added yet waits under Saved scans, where Finish adds it.
@@ -497,10 +517,9 @@ export function createTextImports({
         remove(j.id);
         continue;
       }
-      const input = readInput(j.id);
       if (input) {
         update(j.id, (x) => ({ ...x, owner: me, steps: [] }));
-        run(j.id, input, r.go).then(r.onDone, r.onFailed);
+        run(j.id, input, r.go).then((textId) => r.onDone(textId, input), r.onFailed);
       } else update(j.id, (x) => ({ ...x, owner: me, state: "failed", error: IMPORT_STOPPED }));
     }
   }
@@ -531,6 +550,13 @@ export function createTextImports({
 
   return {
     list: (): TextImport[] => view,
+    landed: (): TextImport[] => landed,
+    /** The list of texts has been read since: the saved text needs no row any more. */
+    settle(id: string): void {
+      if (!landed.some((j) => j.id === id)) return;
+      landed = landed.filter((j) => j.id !== id);
+      publish();
+    },
     /** What a text was added from, while this visit lasts (or kept for a pasted text or link). */
     input: (id: string): ImportInput | undefined => inputs.get(id) ?? readInput(id),
     /** The error a failed import ended with, while this visit lasts. */
@@ -541,12 +567,19 @@ export function createTextImports({
     },
     /**
      * Start an import; `done` settles as the import does. A failed try of the same text is
-     * dropped, since this one replaces it.
+     * dropped, since this one replaces it and goes on from its checked text, if it has one.
      */
-    start(input: ImportInput, go: ImportRun): { id: string; done: Promise<string> } {
+    start(given: ImportInput, go: ImportRun): { id: string; done: Promise<string> } {
+      let input = given;
       for (const j of jobs) {
         const before = j.state === "failed" ? (inputs.get(j.id) ?? readInput(j.id)) : undefined;
-        if (before && same(before, input)) remove(j.id);
+        if (!before || !same(before, given)) continue;
+        // Its text was checked: kept, under the title typed now.
+        if ("checked" in before && before.checked && (given.kind === "scan" || "file" in given)) {
+          const title = given.title?.trim() || before.checked.title;
+          input = { ...given, checked: { ...before.checked, title } };
+        }
+        remove(j.id);
       }
       const id = `imp-${Date.now().toString(36)}-${(seq++).toString(36)}`;
       inputs.set(id, input);
@@ -572,6 +605,9 @@ export function createTextImports({
     retry(id: string, go: ImportRun): Promise<string> {
       const input = inputs.get(id) ?? readInput(id);
       if (!input) return Promise.reject(new Error(IMPORT_STOPPED));
+      // Pressed twice, or removed or added again meanwhile: only one of them adds the text.
+      if (jobs.find((j) => j.id === id)?.state !== "failed")
+        return Promise.reject(new ImportCancelledError());
       update(id, (j) => {
         const next: Stored = { ...j, state: "preparing", steps: [], owner: me };
         delete next.error;
@@ -597,7 +633,7 @@ export function createTextImports({
      */
     resume(
       go: ImportRun,
-      onDone: (textId: string) => void,
+      onDone: (textId: string, added: ImportInput | { title: string }) => void,
       onFailed: (e: unknown) => void = () => {},
       discardScan: (scanId: string) => void = () => {},
     ): void {
@@ -614,4 +650,9 @@ export const textImports = createTextImports();
 /** The texts being added, kept current. */
 export function useTextImports(): TextImport[] {
   return useSyncExternalStore(textImports.subscribe, textImports.list, textImports.list);
+}
+
+/** The saved texts whose row stays until the list of texts has them. */
+export function useLandedTexts(): TextImport[] {
+  return useSyncExternalStore(textImports.subscribe, textImports.landed, textImports.landed);
 }

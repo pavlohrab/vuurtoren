@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { currentDevice } from "../../platform/index.js";
@@ -71,17 +71,19 @@ function setup(
     phoneHandover,
     ...(opts.newerSynced ? { newerSynced: opts.newerSynced } : {}),
   };
+  const onRecovery = vi.fn();
   render(
     <ServicesProvider services={services}>
       <QueryClientProvider client={new QueryClient()}>
         <NewerSynced as="hint" />
-        <ConnectPhone />
+        <ConnectPhone onRecovery={onRecovery} />
         <PhoneAsking />
       </QueryClientProvider>
     </ServicesProvider>,
   );
   return {
     lan,
+    onRecovery,
     startForPhones,
     ask: (a: { id: string; name: string }) => {
       asking = a;
@@ -120,8 +122,12 @@ describe("Connect a phone", () => {
     await screen.findByRole("dialog", { name: "A phone wants to connect" });
     await userEvent.click(screen.getByRole("button", { name: "No" }));
     expect(lan.answer).toHaveBeenCalledWith("w1", false);
-    expect(await screen.findByText(/That phone got nothing/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "New code" })).toBeVisible();
+    expect(
+      await screen.findByText(
+        /That phone was not connected\. Press Show a new QR code to try again\./,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Show a new QR code" })).toBeVisible();
   });
 
   it("when firewalld is blocking the phone, it offers to let Vuurtoren through", async () => {
@@ -159,14 +165,14 @@ describe("Connect a phone", () => {
   });
 
   it("shows a QR code with the code; the phone gets the key with it", async () => {
-    const { lan, startForPhones } = setup({ recovery: "AAAA-BBBB" });
+    const { lan, onRecovery, startForPhones } = setup({ recovery: "AAAA-BBBB" });
     await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
     expect(await screen.findByRole("img", { name: "Code to scan with your phone" })).toBeVisible();
     expect(screen.getByText("ABCDE-FGHJK")).toBeVisible();
     expect(startForPhones).toHaveBeenCalledWith("/data/sync-place", "");
     expect(lan.code).toHaveBeenCalledWith({ key: "S0VZ" });
-    // A computer that just started sync shows its recovery key once.
-    expect(screen.getByText("AAAA-BBBB")).toBeVisible();
+    // A computer that just started sync hands its recovery key to the page, which shows it.
+    expect(onRecovery).toHaveBeenCalledWith("AAAA-BBBB");
     expect(lan.start).toHaveBeenCalledTimes(1);
   });
 
@@ -177,9 +183,22 @@ describe("Connect a phone", () => {
     expect(lan.start).toHaveBeenLastCalledWith("/home/me/Sync/vuurtoren");
   });
 
-  it("lists the phones, and Remove takes one off", async () => {
+  it("on Windows, says that Windows may ask to allow Vuurtoren", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Windows NT 10.0)");
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Show the QR code" }));
+    expect(
+      await screen.findByText("Windows may ask to allow Vuurtoren on private networks. Say yes."),
+    ).toBeVisible();
+    vi.restoreAllMocks();
+  });
+
+  it("lists the phones, and Remove asks before it takes one off", async () => {
     const { lan } = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove “Pixel”?" });
+    expect(lan.remove).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
     expect(lan.remove).toHaveBeenCalledWith("h1");
   });
 });

@@ -1,7 +1,8 @@
 /**
- * Pieces shared by onboarding and Settings → Your words: the language choice, the list of
+ * Pieces shared by onboarding and Settings → Cards and new words: the language choice, the list of
  * decks Vuurtoren reads, and where new words go.
  */
+import { plural } from "../../format.js";
 import {
   type CourseDeckMode,
   type LanguageProfile,
@@ -11,7 +12,9 @@ import {
   defaultProfile,
   rootDeck,
 } from "@app/core";
-import { Input } from "@app/ui";
+import { Input, Select, SettingRow, Switch } from "@app/ui";
+import { ChevronRight } from "lucide-react";
+import { useId } from "react";
 import type { DeckSuggestion } from "../../services/profileTypes.js";
 import "./onboarding.css";
 
@@ -42,7 +45,7 @@ export function LanguageChoice({
             </span>
             <span className="ob-choice-sub">
               {l.english}
-              {l.enabled ? "" : " · coming"}
+              {l.enabled ? "" : ", coming"}
             </span>
           </span>
         </label>
@@ -102,7 +105,7 @@ function isChosen(row: DeckRow, chosen: ProfileSource[]): boolean {
   return chosen.some((c) => c.deck === row.deck && (!c.modelName || c.modelName === row.modelName));
 }
 
-/** Checkbox list of decks with note counts and a three-word preview. */
+/** The decks, each a switch with its card type, word field and three words under it. */
 export function DeckChecklist({
   rows,
   chosen,
@@ -112,6 +115,7 @@ export function DeckChecklist({
   chosen: ProfileSource[];
   onChange: (sources: ProfileSource[]) => void;
 }) {
+  const id = useId();
   const toggle = (row: DeckRow, on: boolean) => {
     const rest = chosen.filter(
       (c) => !(c.deck === row.deck && (!c.modelName || c.modelName === row.modelName)),
@@ -120,31 +124,33 @@ export function DeckChecklist({
   };
   return (
     <ul className="ob-decks" aria-label="Anki decks">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <li key={rowKey(r)}>
-          <label className="ob-deck">
-            <input
-              type="checkbox"
-              checked={isChosen(r, chosen)}
-              onChange={(e) => toggle(r, e.target.checked)}
-            />
-            <span className="ob-deck-body">
-              <span className="ob-deck-name">{r.deck}</span>
-              <span className="ob-deck-meta">
-                {r.noteCount !== undefined
-                  ? `${r.noteCount.toLocaleString("en")} notes`
-                  : "Not checked yet"}
-                {r.modelName ? ` · ${r.modelName}` : ""}
-                {r.source.wordField ? ` · word field “${r.source.wordField}”` : ""}
-                {r.suggested ? " · looks like Dutch vocabulary" : ""}
-              </span>
-              {r.examples.length ? (
-                <span className="ob-deck-examples" lang="nl">
-                  {r.examples.join(" · ")}
-                </span>
-              ) : null}
-            </span>
-          </label>
+          <SettingRow
+            htmlFor={`${id}-${i}`}
+            label={<span dir="auto">{r.deck}</span>}
+            line={
+              <>
+                {r.noteCount !== undefined ? plural(r.noteCount, "note") : "Not checked yet"}
+                {r.modelName ? `, ${r.modelName}` : ""}
+                {r.source.wordField ? `, word field “${r.source.wordField}”` : ""}
+                {r.suggested ? ", looks like Dutch vocabulary" : ""}
+                {r.examples.length ? (
+                  <span className="ob-deck-examples" lang="nl">
+                    {r.examples.join(", ")}
+                  </span>
+                ) : null}
+              </>
+            }
+            control={
+              <Switch
+                id={`${id}-${i}`}
+                aria-describedby={`${id}-${i}-line`}
+                checked={isChosen(r, chosen)}
+                onCheckedChange={(on) => toggle(r, on)}
+              />
+            }
+          />
         </li>
       ))}
     </ul>
@@ -185,7 +191,6 @@ export function DestinationFields({
   };
   const split = !!(d.reading || d.converse || d.ai);
   const root = rootDeck(profile.lang);
-  const example = `${root}::<Course>${profile.courseDecks === "unit" ? "::<Unit>" : ""}`;
   return (
     <div className="stack" style={{ gap: 12 }}>
       <Input
@@ -221,34 +226,40 @@ export function DestinationFields({
           </span>
         </label>
       ) : (
-        DEST_FIELDS.map((f) => (
-          <Input
-            key={f.key}
-            label={f.label}
-            value={d[f.key] ?? ""}
-            placeholder={d.default}
-            onChange={(e) => setDest({ [f.key]: e.target.value })}
-          />
-        ))
-      )}
-      {compact ? null : (
-        <fieldset className="ob-choices ob-choices--row">
-          <legend className="k-label">Words from a course go to</legend>
-          {COURSE_MODES.map((m) => (
-            <label key={m.value} className="ob-choice">
-              <input
-                type="radio"
-                name="courseDecks"
-                checked={profile.courseDecks === m.value}
-                onChange={() => onChange({ ...profile, courseDecks: m.value })}
+        <details className="k-disclosure dest-more">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />A deck per source
+          </summary>
+          <div className="k-disclosure-body stack">
+            {DEST_FIELDS.map((f) => (
+              <Input
+                key={f.key}
+                label={f.label}
+                value={d[f.key] ?? ""}
+                placeholder={d.default}
+                onChange={(e) => setDest({ [f.key]: e.target.value })}
               />
-              <span className="ob-choice-title">{m.label}</span>
-            </label>
-          ))}
-          <span className="ob-choice-sub">
-            {profile.courseDecks === "default" ? d.default : example}
-          </span>
-        </fieldset>
+            ))}
+            <Select
+              label="Words from a course go to"
+              value={profile.courseDecks}
+              onValueChange={(v) => onChange({ ...profile, courseDecks: v as CourseDeckMode })}
+              options={COURSE_MODES}
+            />
+            <p className="k-hint">
+              For example{" "}
+              {profile.courseDecks === "default" ? (
+                d.default
+              ) : (
+                <>
+                  {root}::<span lang="nl">De Opmaat</span>
+                  {profile.courseDecks === "unit" ? "::Unit 3" : ""}
+                </>
+              )}
+              .
+            </p>
+          </div>
+        </details>
       )}
     </div>
   );

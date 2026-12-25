@@ -9,6 +9,7 @@ import {
   formatInterval,
   previewCard,
 } from "@app/core";
+import { type StarterWord, starterKey } from "@app/anki";
 import type { NativeServices, ReviewCard, TuningInfo } from "./nativeTypes.js";
 
 interface MockCard {
@@ -98,6 +99,31 @@ function demoCards(now: number): MockCard[] {
   ];
 }
 
+/** As many cards due as `due` says: the four above first, then words being learned. */
+function dueCards(
+  now: number,
+  { due, words }: { due: number; words: readonly StarterWord[] },
+): MockCard[] {
+  const base = demoCards(now);
+  const own = new Set(base.map((c) => c.key));
+  const more = words
+    .map((w) => ({ w, key: starterKey(w) }))
+    .filter(({ key }) => !own.has(key))
+    .map(({ w, key }, i) =>
+      vocab(
+        base.length + i + 1,
+        w.article ? `${w.article} ${key}` : key,
+        w.gloss,
+        w.sentence ?? "",
+        {
+          ...(w.translation ? { sentenceTranslation: w.translation } : {}),
+        },
+      ),
+    );
+  const schedule = base[0]!.schedule!;
+  return [...base, ...more].slice(0, due).map((c) => ({ ...c, schedule: c.schedule ?? schedule }));
+}
+
 export function createMockNative(
   wait: () => Promise<void>,
   profile: {
@@ -105,15 +131,14 @@ export function createMockNative(
     save: (p: LanguageProfile) => Promise<void>;
   },
   now: () => number = Date.now,
+  demo?: { due: number; words: readonly StarterWord[] },
 ): NativeServices & { todayWords(): { key: string; due: number }[] } {
-  const cards = demoCards(now());
+  const cards = demo ? dueCards(now(), demo) : demoCards(now());
   const starter = new Set<number>();
   let starterFrom = 1;
-  // Near matches merged or kept apart in Settings → Your words (mergeWords).
+  // Near matches merged or kept apart in Settings → Cards and new words (mergeWords).
   const merged = new Set<number>();
   const keptApart = new Set<string>();
-  // Make my Anki words Vuurtoren words: after an import from Anki, once.
-  let ankiWords = false;
   const undo = new Map<
     string,
     { cardId: number; schedule: CardSchedule | undefined; at: number }
@@ -149,9 +174,11 @@ export function createMockNative(
       const today = cards.filter(isDue);
       const more = extra
         ? cards
-            .filter((c) =>
-              extra.kind === "new" ? !c.schedule && !today.includes(c) : c.schedule && !isDue(c),
-            )
+            .filter((c) => {
+              if (extra.kind === "new") return !c.schedule && !today.includes(c);
+              if (extra.kind === "learning") return c.schedule && !isDue(c);
+              return extra.ids?.includes(c.card.cardId) && !today.includes(c);
+            })
             .slice(0, extra.count)
         : [];
       const queue = [...today, ...more];
@@ -257,39 +284,17 @@ export function createMockNative(
       await wait();
       merged.add(pair.drop.note.id);
     },
+    // A move makes the words Vuurtoren words itself, so none are left to convert.
     async ankiConversion() {
       await wait();
-      if (!ankiWords) return { words: 0, levels: 0, rarer: 0, stay: 0 };
-      return {
-        words: 1240,
-        levels: 1130,
-        rarer: 110,
-        stay: 180,
-        example: {
-          before: {
-            word: "fiets",
-            gloss: "bike",
-            picture: true,
-            deck: "Dutch::Week 3",
-            reviews: 23,
-          },
-          after: {
-            headword: "de fiets",
-            gloss: "bike, bicycle",
-            sentence: "Ik ga met de fiets naar mijn werk.",
-            picture: true,
-            deck: "Vuurtoren · Woorden 1–500",
-          },
-        },
-      };
+      return { words: 0, levels: 0, rarer: 0, stay: 0 };
     },
-    async convertAnkiWords(onProgress) {
-      for (const done of [300, 600, 900, 1240]) {
-        await wait();
-        onProgress?.(done, 1240);
-      }
-      ankiWords = false;
-      return 1240;
+    async convertAnkiWords() {
+      await wait();
+      return 0;
+    },
+    async finishWords() {
+      return { done: 0, merged: 0, waiting: false };
     },
     async wordSources() {
       await wait();
@@ -302,14 +307,24 @@ export function createMockNative(
       onProgress?.("Reading headwords");
       await wait();
       const notes = decks.length * 50;
-      ankiWords = true;
-      return { notes, cards: notes, reviews: 0, vocabNotes: notes, media: 0, skippedMedia: 0 };
+      if (profile.current().mode !== "native")
+        await profile.save({ ...profile.current(), mode: "native" });
+      return {
+        notes,
+        cards: notes,
+        reviews: 0,
+        vocabNotes: notes,
+        media: 0,
+        skippedMedia: 0,
+        words: notes,
+        other: 0,
+        dueADay: 0,
+      };
     },
     async moveFromAnki(onProgress) {
       onProgress?.("Reading your decks in Anki");
       await wait();
       await profile.save({ ...profile.current(), mode: "native" });
-      ankiWords = true;
       return {
         notes: 2412,
         cards: 4824,
@@ -317,6 +332,9 @@ export function createMockNative(
         vocabNotes: 2390,
         media: 12,
         skippedMedia: 0,
+        words: 2390,
+        other: 22,
+        dueADay: 40,
       };
     },
     async exportPackage(decks) {

@@ -1,5 +1,5 @@
 /**
- * The language data on a phone (Settings → Your words and the end of the welcome): the
+ * The language data on a phone (Settings → Cards and new words and the end of the welcome): the
  * `dictionary-nl` pack kept on the device gives words their meanings without a server. The APK
  * carries none (it stays small), so this offers the download with its size and shows its
  * progress. It comes from the data host (data.vuurtoren.app, fast through Cloudflare), else from
@@ -10,14 +10,17 @@
  * full. Renders nothing where the device has no such pack (computers use their bundled
  * language server).
  */
+import { ChevronRight } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@app/ui";
+import { Button, Checkbox, SettingRow } from "@app/ui";
 import { formatBytes } from "../../format.js";
 import { deviceDictionary, packPlace, usePackWanted } from "../../dictionary/device.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
+import { SwitchRow } from "./ownSaves.js";
+import { useProgressFocus } from "./useProgressFocus.js";
 
 /** "1": the language data may also download over mobile data (per device). */
 const MOBILE_DATA_KEY = "vuurtoren-packs-mobile-data";
@@ -90,6 +93,7 @@ export function DictionaryPack({
       window.removeEventListener("offline", on);
     };
   }, []);
+  const [pressed, progress] = useProgressFocus();
   const started = useRef(false);
   const waitingForWifi = !mobileOk && onMobileData();
   const missing = status.data && !status.data.installed && !status.data.downloading;
@@ -114,15 +118,20 @@ export function DictionaryPack({
   };
   return (
     <section className="stack" aria-labelledby="dict-pack-h" style={{ gap: 8 }}>
-      <h3 className="settings-h3" id="dict-pack-h">
-        Dictionary {packPlace()}
-      </h3>
-      {s.installed ? (
-        <p className="k-hint" style={{ margin: 0 }}>
-          Installed ({formatBytes(s.bytes)}).
-        </p>
-      ) : (install.isPending || s.downloading) && !stalled ? (
-        <div role="status" className="stack" style={{ gap: 4 }}>
+      {onlyProblems ? (
+        <h3 className="settings-h3" id="dict-pack-h">
+          Dictionary {packPlace()}
+        </h3>
+      ) : (
+        <SettingRow
+          label={<span id="dict-pack-h">Dictionary {packPlace()}</span>}
+          control={
+            s.installed ? <span className="k-hint">Installed ({formatBytes(s.bytes)})</span> : null
+          }
+        />
+      )}
+      {s.installed ? null : (install.isPending || s.downloading) && !stalled ? (
+        <div role="status" className="stack" style={{ gap: 4 }} tabIndex={-1} ref={progress}>
           <span>
             {received > 0
               ? `Downloading the dictionary: ${formatBytes(received)} of ${size}`
@@ -144,9 +153,14 @@ export function DictionaryPack({
                 ? "No connection: the dictionary downloads once you are online."
                 : "The download is not getting anywhere: check the connection."}
             {install.isError ? (
-              <details className="dict-details">
-                <summary>Technical details</summary>
-                <code>{installError(install.error)}</code>
+              <details className="k-disclosure dict-details">
+                <summary>
+                  <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+                  Technical details
+                </summary>
+                <div className="k-disclosure-body">
+                  <code>{installError(install.error)}</code>
+                </div>
               </details>
             ) : null}
           </span>
@@ -154,6 +168,7 @@ export function DictionaryPack({
             size="sm"
             onClick={() => {
               setStalled(false);
+              pressed();
               install.mutate();
             }}
           >
@@ -171,7 +186,12 @@ export function DictionaryPack({
             </p>
           ) : null}
           <div className="row">
-            <Button onClick={() => install.mutate()}>
+            <Button
+              onClick={() => {
+                pressed();
+                install.mutate();
+              }}
+            >
               {received > 0
                 ? `Go on with the download (${formatBytes(received)} of ${size})`
                 : waitingForWifi
@@ -181,15 +201,17 @@ export function DictionaryPack({
           </div>
         </>
       )}
-      {!s.installed ? (
-        <label className="row" style={{ gap: 8, alignItems: "center" }}>
-          <input
-            type="checkbox"
-            checked={mobileOk}
-            onChange={(e) => allowMobile(e.target.checked)}
-          />
+      {!s.installed && !onlyProblems ? (
+        <SwitchRow
+          id="packs-mobile-data"
+          label="Also download on mobile data"
+          checked={mobileOk}
+          onChange={allowMobile}
+        />
+      ) : !s.installed ? (
+        <Checkbox checked={mobileOk} onCheckedChange={allowMobile}>
           Also download on mobile data
-        </label>
+        </Checkbox>
       ) : null}
     </section>
   );

@@ -59,13 +59,13 @@ ZIJN_VERBS = _words(
     "gebeuren lukken slagen mislukken verschijnen opstaan vertrekken aankomen terugkomen "
     "ontstaan ontvallen ontsnappen ontwaken instappen uitstappen opstijgen afdalen wegglijden "
     "schrikken smelten stollen bevriezen ontdooien verdrinken verhuizen vluchten rijzen "
-    "verbleken vergaan verzuren verrotten verwelken wennen opgroeien opschieten"
+    "verbleken vergaan verzuren verrotten verwelken opgroeien opschieten"
 )
 # Verbs whose perfect tense uses both, depending on sense (lopen/rijden/vliegen/zwemmen/varen:
 # "ik ben naar huis gelopen" / "ik heb een uur gelopen").
 BOTH_VERBS = _words(
     "lopen rijden vliegen zwemmen varen fietsen wandelen reizen springen duiken dansen "
-    "klimmen kruipen rennen schaatsen trekken breken barsten"
+    "klimmen kruipen rennen schaatsen trekken breken barsten wennen"
 )
 
 # Verbs that only ever take "hebben" although a prefix/particle split or passive-heavy corpus
@@ -278,7 +278,8 @@ def resolve_aux(
     nl_aux: str | None = None,
 ) -> str:
     """Final auxiliary: template > curated hebben/both > clear evidence > the Dutch Wiktionary
-    (``nl_aux``) > evidence ``(hebben, zijn)`` > curated.
+    (``nl_aux``) > evidence ``(hebben, zijn)`` > curated. A verb listed in :data:`ZIJN_VERBS`
+    itself takes no "hebben" from the Dutch Wiktionary; its "both" stands.
 
     The Dutch Wiktionary says hebben for some zijn verbs (vertrekken, trouwen), so clear corpus
     evidence (10 or more, 90 % one way) comes before it.
@@ -294,7 +295,7 @@ def resolve_aux(
     if curated == "hebben" or (curated == "both" and _listed(low) == "both"):
         return curated
     clear = bool(evidence) and sum(evidence) >= 10 and max(evidence) >= 0.9 * sum(evidence)
-    if nl_aux and not clear:
+    if nl_aux and not clear and not (nl_aux == "hebben" and _listed(low) == "zijn"):
         return nl_aux
     if evidence and sum(evidence) >= 2:
         heb, zij = evidence

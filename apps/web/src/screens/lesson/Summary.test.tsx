@@ -1,0 +1,166 @@
+/** The end of a lesson that was chosen: its ring, its lists and its ways on. */
+import { createMemoryHistory } from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Exercise } from "@app/core";
+import { App } from "../../App.js";
+import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
+import { AICheckError } from "../../services/errors.js";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
+import { clearLesson } from "../practiceReturn.js";
+
+beforeEach(() => {
+  clearLesson();
+  writeFeel({ ...DEFAULT_FEEL, movement: false, sounds: false, sayDutch: false });
+});
+afterEach(() => {
+  cleanup();
+  clearLesson();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+const question = (i: number): Exercise =>
+  ({
+    id: `q-${i}`,
+    kind: "meaning-choice",
+    skill: "recognition",
+    key: `woord${i}`,
+    instruction: "Choose the meaning",
+    prompt: { text: `woord${i}` },
+    choices: [`goed${i}`, "fout"],
+    answer: `goed${i}`,
+  }) as Exercise;
+
+/** A lesson of named words, two of them, all answered right. */
+async function finishChoice({
+  from,
+  native = true,
+  more = {},
+}: { from?: string; native?: boolean; more?: Partial<AppServices> } = {}) {
+  const mock = createMockServices({ latencyMs: 0, native });
+  delete mock.comeBack;
+  const services: AppServices = {
+    ...mock,
+    startPractice: async () => [question(0), question(1)],
+    answerExercise: async () => ({ grade: "good", correct: true }),
+    ...more,
+  };
+  const path = `/practice?words=woord0,woord1&start=1${from ? `&from=${from}` : ""}`;
+  render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+  await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
+  const user = userEvent.setup();
+  for (let i = 0; i < 8 && !screen.queryByRole("heading", { name: "Lesson done" }); i++) {
+    if (screen.queryByTestId("not-checked")) {
+      // Enter would check again: the way on is its button, once the panel has arrived.
+      await new Promise((r) => setTimeout(r, 450));
+      await user.click(screen.getByRole("button", { name: /^(Continue|Finish)/ }));
+    } else {
+      await user.keyboard("1");
+      await user.keyboard("{Enter}");
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  await screen.findByRole("heading", { level: 1, name: "Lesson done" });
+}
+
+describe("the end of a lesson by choice", () => {
+  it.each([
+    ["today", "Back to Today"],
+    ["words", "Back to Words"],
+    [undefined, "Back to Practice"],
+  ])("from %s", async (from, name) => {
+    await finishChoice(from ? { from } : {});
+    expect(screen.getByRole(from ? "link" : "button", { name })).toBeVisible();
+    expect(screen.getByText("2 of 2 correct.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Continue/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open Today" }) === null).toBe(from === "today");
+    expect(screen.getByRole("link", { name: "See these words in Words" })).toBeVisible();
+  });
+
+  it("no words to see in Words when no exercise had a word of its own", async () => {
+    await finishChoice({
+      more: { startPractice: async () => [0, 1].map((i) => ({ ...question(i), fromTopic: true })) },
+    });
+    expect(screen.queryByRole("link", { name: "See these words in Words" })).toBeNull();
+  });
+
+  it("Talk about these words only where Talk can work", async () => {
+    await finishChoice();
+    expect(await screen.findByRole("link", { name: "Talk about these words" })).toBeVisible();
+    cleanup();
+    clearLesson();
+    await finishChoice({
+      more: { aiStatus: async () => ({ configured: false }) as never },
+    });
+    expect(screen.queryByRole("link", { name: "Talk about these words" })).toBeNull();
+  });
+
+  it.each([
+    ["text:story:nl:de-kat", "Back to the text", "/read/story:nl:de-kat"],
+    ["words:story:nl:de-kat", "Back to the words", "/read/story:nl:de-kat/words"],
+  ])("from %s, with the whole id of the text", async (from, name, path) => {
+    await finishChoice({ from });
+    const href = screen.getByRole("link", { name }).getAttribute("href")!;
+    expect(decodeURIComponent(href)).toBe(path);
+  });
+
+  it("shows words, never the inner name of a meaning", async () => {
+    const inspectWord = createMockServices({ latencyMs: 0, native: true }).inspectWord;
+    const asked = [
+      { ...question(0), key: "best~best-superlative-of-goed" },
+      { ...question(1), key: "redden~manage" },
+      { ...question(2), key: "redden~save" },
+    ];
+    await finishChoice({
+      more: {
+        startPractice: async () => asked,
+        inspectWord: async (key) => {
+          const [word, sense] = key.split("~");
+          return {
+            ...(await inspectWord("huis")),
+            key,
+            lemma: word!,
+            ...(sense ? { meaning: { gloss: `to ${sense}`, wordKey: word! } } : {}),
+          };
+        },
+      },
+    });
+    const list = screen.getByRole("region", { name: "Words you got right" });
+    const rows = () =>
+      within(list)
+        .getAllByRole("button")
+        .map((b) => b.textContent);
+    // The English stands only beside the word that is there twice.
+    await waitFor(() => expect(rows()).toEqual(["best", "redden to manage", "redden to save"]));
+    expect(document.body.textContent).not.toContain("~");
+    // The press opens the meaning, not the word: only its own row is marked.
+    const row = (name: string) => within(list).getByRole("button", { name });
+    // The page takes a press once it has arrived.
+    await new Promise((r) => setTimeout(r, 450));
+    await userEvent.click(row("redden to save"));
+    await waitFor(() => expect(row("redden to save")).toHaveAttribute("aria-pressed", "true"));
+    expect(row("redden to manage")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("with words in Anki there is no way to the day", async () => {
+    await finishChoice({ native: false });
+    expect(screen.queryByRole("link", { name: "Open Today" })).toBeNull();
+  });
+
+  it("says that the AI could not check a sentence", async () => {
+    await finishChoice({
+      more: {
+        answerExercise: async (x) => {
+          if (x.id === "q-1") throw new AICheckError("no");
+          return { grade: "good", correct: true };
+        },
+      },
+    });
+    expect(
+      screen.getByText("You made no mistakes, but the AI could not check 1 sentence."),
+    ).toBeVisible();
+  });
+});

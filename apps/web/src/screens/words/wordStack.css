@@ -1,29 +1,4 @@
 /* ---------- Your words as a stack of cards (WordStack.tsx) ---------- */
-/* Cards · List: the two ways to see Your words (in the page header). */
-.words-layout {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-}
-.words-layout .k-btn {
-  border-radius: 999px;
-}
-.words-layout .k-btn[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--ink);
-}
-
-/* The page fits the screen, as Practice does: the card takes the room between the chips and the
-   buttons, and a long card scrolls inside itself. A screen too short for even a small card
-   scrolls as a whole. */
-.words-page:has(> .word-stack) {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding-bottom: var(--s-4);
-}
 .word-stack {
   display: grid;
   grid-template: auto minmax(120px, max-content) auto auto / minmax(0, 1fr);
@@ -42,36 +17,8 @@
 }
 /* The sets of words: one row of chips that scrolls sideways on a phone. */
 .word-stack-chips {
-  display: flex;
   flex: 1 1 auto;
-  gap: var(--s-2);
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px;
-}
-.word-stack-chip {
-  flex: none;
-  min-height: 36px;
-  padding: 0 var(--s-3);
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 14px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.word-stack-chip[aria-checked="true"] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-weight: 600;
-}
-.word-stack-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .word-stack-skeleton {
   height: 320px;
@@ -206,7 +153,7 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--s-3);
 }
-.word-stack-actions .k-btn {
+:root [data-look="0.5"] .word-stack-actions .k-btn {
   min-height: 48px;
   /* Room for the arrow and Keep learning on one line on a 360px phone. */
   padding-inline: var(--s-3);
@@ -217,31 +164,8 @@
   font-size: 13px;
   color: var(--ink-muted);
 }
-/* The Undo toast: above the tab bar on a phone, bottom-left on a computer. */
-.word-stack-undo {
-  position: fixed;
-  left: max(var(--s-4), var(--safe-left));
-  bottom: calc(var(--tabbar-h, 0px) + var(--s-4) + var(--safe-bottom));
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  max-width: calc(100vw - 2 * var(--s-4));
-  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-pop);
-  font-size: 14px;
-  animation: k-fade-in var(--dur) var(--ease-out);
-}
-@media (max-width: 699px) {
-  .word-stack-undo {
-    bottom: calc(var(--tabbar-h) + var(--s-3));
-  }
-}
 /* A phone: the card and its two buttons fit above the tab bar without scrolling. */
-@media (max-width: 699px) {
+:where(.shell[data-frame="phone"]) {
   .word-stack {
     gap: var(--s-3);
   }
@@ -259,9 +183,9 @@
     font-size: 28px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .word-stack-undo {
-    transition: none;
-    animation: none;
-  }
+
+/* A computer's mouse cannot scroll a row with no scrollbar, and above the card there is room. */
+:root :where(.shell[data-frame="computer"]) [data-look="0.5"] .word-stack-chips {
+  flex-wrap: wrap;
+  overflow: visible;
 }

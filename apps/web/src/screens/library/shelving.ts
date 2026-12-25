@@ -6,9 +6,10 @@ import { pickContinue, readingNow, readingState } from "../../textPages.js";
 
 export { readingState };
 
-export type SortKey = "recent" | "title" | "coverage";
+export type SortKey = "opened" | "recent" | "title" | "coverage";
 
 export const SORT_LABEL: Record<SortKey, string> = {
+  opened: "Last opened",
   recent: "Recently added",
   title: "Title",
   coverage: "Coverage",
@@ -30,12 +31,14 @@ export function searchTexts(texts: readonly TextListItem[], query: string): Text
 
 const collator = new Intl.Collator("nl", { sensitivity: "base", numeric: true });
 
-/** Sorted copy: newest first, by title (Dutch collation), or best coverage first (unanalysed last). */
+/** Sorted copy: last opened first (then the newest), newest first, by title (Dutch collation), or best coverage first (unanalysed last). */
 export function sortTexts(texts: readonly TextListItem[], key: SortKey): TextListItem[] {
   const out = [...texts];
   if (key === "title") out.sort((a, b) => collator.compare(a.title, b.title));
   else if (key === "coverage") {
     out.sort((a, b) => (b.coverage ?? -1) - (a.coverage ?? -1) || b.createdAt - a.createdAt);
+  } else if (key === "opened") {
+    out.sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0) || b.createdAt - a.createdAt);
   } else out.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
   return out;
 }
@@ -55,7 +58,7 @@ export interface ShelfRow {
 /** The All texts view's Source filter: where texts came from. */
 export const SOURCES = [
   { id: "all", name: "All sources", kinds: [] },
-  { id: "course", name: "Course books", kinds: ["course"] },
+  { id: "course", name: "Textbooks", kinds: ["course"] },
   { id: "ai", name: "AI stories", kinds: ["ai"] },
   { id: "web", name: "Web", kinds: ["url"] },
   { id: "scans", name: "Photos & PDFs", kinds: ["image", "pdf"] },
@@ -87,8 +90,8 @@ export function shelfRows(
   const auto = (id: string, name: string, list: TextListItem[], group: ShelfRow["group"]) => {
     if (list.length) rows.push({ id, name, texts: list, own: false, group });
   };
-  // The other unfinished books: the one on Read's Continue card isn't repeated. The card's own
-  // pick (with when this device opened its text), so a text the card does not show stays here.
+  // The other unfinished books: the one in Today's Continue reading isn't repeated. The pick is
+  // Today's own (with when this device opened its text), so a text it does not show stays here.
   const cont = pickContinue(texts, lastId, lastAt)?.text;
   auto(
     "auto:reading",

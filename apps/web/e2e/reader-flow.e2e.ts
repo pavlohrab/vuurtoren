@@ -67,18 +67,10 @@ test("phone: scrub to the end and turn past it to the finish, with its checkmark
   await expect(
     page.getByText("You reached the end. Some parts of the text are still unread."),
   ).toBeVisible();
-  // "Not chosen yet": the number is the way to the text's words, so it looks like a link.
-  const num = page.locator(".text-done-learn a");
-  await expect(num).toBeVisible();
-  expect(await num.evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe("underline");
-  // The end card fades in and moves up 4 px. Measured during the move, the 44 px box can come out
-  // a fraction of a pixel short.
-  await page
-    .locator(".text-done")
-    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const box = (await num.boundingBox())!;
-  expect(box.width).toBeGreaterThanOrEqual(44);
-  expect(box.height).toBeGreaterThanOrEqual(44);
+  // The words still to sort: one row, and the whole row is the way to them.
+  const row = page.locator(".text-done-rows").getByRole("link", { name: /still to sort/ });
+  await expect(row).toBeVisible();
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(errors).toEqual([]);
 });
 
@@ -89,15 +81,21 @@ test("phone: the place survives a reload, and the controls are one tap away", as
   await page.mouse.click(404, vp.y + vp.height / 2);
   const where = page.locator(".book-left");
   await expect(where).not.toHaveText(/^(Page )?1 of/);
-  const at = await where.textContent();
+  const place = where.locator("span").filter({ hasText: /^Page \d+ of \d+$/ });
+  const at = (await place.textContent())!;
+  const minutes = async () => Number(/(\d+) min left$/.exec((await where.textContent())!)![1]);
+  const left = await minutes();
   await page.waitForTimeout(2500); // the place is saved a little after the turns stop
   await page.reload();
   await page.locator(".book .k-reader .k-tok").first().waitFor();
-  await expect(where).toHaveText(at ?? "");
+  await expect(place).toHaveText(at);
+  // The page stayed for 2 s, so it counts as read once it is left, here by the reload.
+  await expect.poll(minutes).toBeLessThan(left);
   // A phone opens with the controls hidden (its focus mode); Reading controls brings them.
   await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
   await page.getByRole("button", { name: "Reading controls" }).click();
-  await expect(page.getByRole("link", { name: "Back to library" })).toBeVisible();
+  // The text was opened from Today, and the reload keeps that too.
+  await expect(page.getByRole("link", { name: "Back to Today" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

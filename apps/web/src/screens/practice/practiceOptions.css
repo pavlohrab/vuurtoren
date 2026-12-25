@@ -1,0 +1,106 @@
+/* The mock's fold and rows (practice-options). The rows are SettingRow and Switch from @app/ui. */
+.po {
+  align-self: stretch;
+  min-width: 0;
+}
+.po-fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.po-chevron {
+  flex: none;
+  transition: transform var(--dur) var(--ease-out);
+}
+.po-fold[aria-expanded="true"] .po-chevron {
+  transform: rotate(90deg);
+}
+/* The mock's fold: the rows unfold and fade in. `hidden` still keeps them out when folded. */
+.po-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.po-body > div {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  /* The rings of the chips at the edge. */
+  overflow-clip-margin: 4px;
+}
+.po-body[hidden] {
+  display: none;
+  grid-template-rows: 0fr;
+}
+.po-body[hidden] > div {
+  opacity: 0;
+}
+.po[data-motion="on"] .po-body {
+  transition:
+    grid-template-rows var(--dur) var(--ease-out),
+    display var(--dur) allow-discrete;
+}
+.po[data-motion="on"] .po-body > div {
+  transition: opacity var(--dur) var(--ease-out);
+}
+@starting-style {
+  .po[data-motion="on"] .po-body {
+    grid-template-rows: 0fr;
+  }
+  .po[data-motion="on"] .po-body > div {
+    opacity: 0;
+  }
+}
+.po-line {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+/* A finger's height for the link, without moving the lines. */
+.po-link {
+  display: inline-block;
+  padding-block: 13px;
+  margin-block: -13px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.po-size {
+  margin: 0;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  min-width: 0;
+}
+.po-size > p {
+  margin: 0 0 8px;
+  font-weight: 500;
+}
+/* The four sizes in one row, also on a 360 px phone. */
+:root .po-size .k-tabs-list.settings-segment {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+:root .po-size .settings-segment .k-tabs-trigger.k-tabs-trigger {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding-inline: var(--s-1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-chevron,
+  .po[data-motion="on"] .po-body,
+  .po[data-motion="on"] .po-body > div {
+    transition: none;
+  }
+}

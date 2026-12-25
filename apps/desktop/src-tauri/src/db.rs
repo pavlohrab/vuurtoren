@@ -228,6 +228,19 @@ pub fn page_exec(conn: &Connection, sql: &str, params: &[Json]) -> Result<Vec<Js
     result
 }
 
+/// Statements from the web app one after the other; the rows of the last one. The first that fails
+/// ends it, and those before it stay done: the page sends them inside a transaction.
+pub fn page_exec_many(
+    conn: &Connection,
+    list: &[(String, Vec<Json>)],
+) -> Result<Vec<Json>, String> {
+    let mut rows = vec![];
+    for (sql, params) in list {
+        rows = page_exec(conn, sql, params)?;
+    }
+    Ok(rows)
+}
+
 pub fn open_conn(path: &Path) -> Result<Connection, String> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)
@@ -249,6 +262,20 @@ pub fn open_conn(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
+/// `page` opens the data that `owner` had. The connection outlives a reload, so a page that went
+/// in the middle of a write leaves its transaction open, and nobody else can end it: roll it back.
+/// The page that has the data keeps its own transaction when it asks again.
+pub fn page_takes(conn: &Connection, owner: &mut String, page: &str) -> Result<(), String> {
+    if owner == page {
+        return Ok(());
+    }
+    if !conn.is_autocommit() {
+        conn.execute_batch("ROLLBACK").map_err(|e| e.to_string())?;
+    }
+    *owner = page.to_string();
+    Ok(())
+}
+
 /// A consistent copy of the whole database (no transaction may be open).
 pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
     let _ = fs::remove_file(scratch);
@@ -259,6 +286,11 @@ pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
     bytes
 }
 
+/// What a restore says of a file it does not take, as `backup.ts` does.
+const NOT_A_BACKUP: &str = "This file is not a Vuurtoren backup. Choose another file.";
+const NEWER_BACKUP: &str =
+    "This backup is from a newer Vuurtoren. Update Vuurtoren, then restore it again.";
+
 /// Check a candidate backup file (same rules as `inspectBackup` in packages/db/src/backup.ts)
 /// and prepare it for use as `prepareImported` in that file does: a new device id, the backup's
 /// events not yet sent moved to it, and no projection version so every projection is rebuilt
@@ -267,11 +299,9 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(|_| "This file is not a SQLite database.".to_string())?;
+        .map_err(|_| NOT_A_BACKUP.to_string())?;
     if version > max_schema {
-        return Err(format!(
-            "This backup is from a newer Vuurtoren (schema v{version}; this app supports v{max_schema})."
-        ));
+        return Err(NEWER_BACKUP.to_string());
     }
     for table in ["meta", "events"] {
         let found: i64 = conn
@@ -280,11 +310,9 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
                 [table],
                 |r| r.get(0),
             )
-            .map_err(|_| "This file is not a SQLite database.".to_string())?;
+            .map_err(|_| NOT_A_BACKUP.to_string())?;
         if found == 0 {
-            return Err(format!(
-                "This SQLite file is not a Vuurtoren backup (no {table})."
-            ));
+            return Err(NOT_A_BACKUP.to_string());
         }
     }
     const DAMAGED: &str =
@@ -668,6 +696,32 @@ mod tests {
     }
 
     #[test]
+    fn many_statements_in_one_message() {
+        let c = mem();
+        page_exec(&c, "CREATE TABLE t (x)", &[]).unwrap();
+        let many = |list: Json| -> Result<Vec<Json>, String> {
+            page_exec_many(&c, &serde_json::from_value::<Vec<_>>(list).unwrap())
+        };
+        let rows = many(json!([
+            ["INSERT INTO t VALUES (?)", [1]],
+            ["INSERT INTO t VALUES (?)", ["b"]],
+            ["SELECT x FROM t", []],
+        ]));
+        assert_eq!(rows.unwrap(), vec![json!({ "x": 1 }), json!({ "x": "b" })]);
+        assert!(many(json!([])).unwrap().is_empty());
+        // The one that fails ends it, and every statement passes the guards.
+        for bad in ["INSERT INTO nope VALUES (1)", "ATTACH 'x.db' AS y"] {
+            many(json!([
+                ["DELETE FROM t", []],
+                [bad, []],
+                ["INSERT INTO t VALUES (3)", []],
+            ]))
+            .unwrap_err();
+            assert!(page_exec(&c, "SELECT x FROM t", &[]).unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn transactions_are_plain_statements() {
         let c = mem();
         exec(&c, "CREATE TABLE t (x)", &[]).unwrap();
@@ -678,6 +732,32 @@ mod tests {
             exec(&c, "SELECT count(*) AS n FROM t", &[]).unwrap(),
             vec![json!({ "n": 0 })]
         );
+    }
+
+    #[test]
+    fn a_new_page_ends_what_the_last_one_left_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = open_conn(&dir.path().join("k.sqlite")).unwrap();
+        let count = || exec(&c, "SELECT count(*) AS n FROM t", &[]).unwrap()[0]["n"].clone();
+        page_exec(&c, "CREATE TABLE t (x)", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (1)", &[]).unwrap();
+        let mut owner = "first".to_string();
+        page_exec(&c, "BEGIN IMMEDIATE", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (2)", &[]).unwrap();
+        // The page that has the data asks again: its write goes on.
+        page_takes(&c, &mut owner, "first").unwrap();
+        assert!(!c.is_autocommit());
+        assert_eq!(count(), json!(2));
+        // The page reloaded: the half write goes, what was saved stays, and a write works.
+        page_takes(&c, &mut owner, "second").unwrap();
+        assert_eq!(owner, "second");
+        assert_eq!(count(), json!(1));
+        page_exec(&c, "BEGIN IMMEDIATE", &[]).unwrap();
+        page_exec(&c, "INSERT INTO t VALUES (3)", &[]).unwrap();
+        page_exec(&c, "COMMIT", &[]).unwrap();
+        // Nothing left open: only the owner changes.
+        page_takes(&c, &mut owner, "third").unwrap();
+        assert_eq!(count(), json!(2));
     }
 
     fn vuurtoren_db(path: &Path, version: i64) {
@@ -731,7 +811,7 @@ mod tests {
             .unwrap();
         assert!(prepare_import(&other, 5, "x")
             .unwrap_err()
-            .contains("no events"));
+            .contains("not a Vuurtoren backup"));
         let junk = dir.path().join("junk.sqlite");
         fs::write(&junk, b"not a database at all, really not").unwrap();
         assert!(prepare_import(&junk, 5, "x").is_err());

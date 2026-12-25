@@ -1,0 +1,78 @@
+/* The goals under the coast, and the way to the next level. Sizes are the mock's; the drawing's
+   own styles are in @app/ui (route/route.css). */
+.co-row {
+  display: block;
+  max-width: 704px;
+  margin-top: 32px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.co-goals {
+  display: grid;
+  grid-template-columns: fit-content(40%) fit-content(40%) minmax(0, 1fr) 16px;
+  gap: 10px 14px;
+  align-items: start;
+  padding-top: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+:where(.shell[data-frame="computer"]) .co-goals {
+  grid-template-columns: auto auto auto 16px;
+  justify-content: space-between;
+  gap: 10px;
+}
+.co-row .co-goals[data-two] {
+  grid-template-columns: auto 1fr 16px;
+  gap: 10px 32px;
+}
+.co-goals small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.co-more {
+  font-weight: 400;
+}
+:where(.shell:not([data-frame="computer"])) .co-sep {
+  display: none;
+}
+:where(.shell:not([data-frame="computer"])) .co-more {
+  display: block;
+}
+.co-wait .co-goals {
+  min-height: 75px;
+}
+/* Inside the way to Anki's words the button stands without the coast's line. */
+.td-move .co-next {
+  padding-top: 0;
+  border-top: 0;
+}
+.co-goals svg {
+  align-self: center;
+  color: var(--ink-muted);
+}
+
+.co-next {
+  width: 100%;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+}
+.co-go {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .co-go {
+    min-height: 44px;
+  }
+}

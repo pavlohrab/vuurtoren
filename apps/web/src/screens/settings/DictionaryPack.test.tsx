@@ -85,9 +85,7 @@ describe("DictionaryPack", () => {
     expect(
       await screen.findByRole("button", { name: "Go on with the download (6.7 MB of 13 MB)" }),
     ).toBeVisible();
-    expect(
-      screen.getByRole("checkbox", { name: "Also download on mobile data" }),
-    ).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Also download on mobile data" })).not.toBeChecked();
   });
 
   it("a download that fails says so in plain words, the reason folded away, with Try again", async () => {
@@ -119,6 +117,12 @@ describe("DictionaryPack", () => {
     );
     expect(install).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("the keyboard goes from Download to how far it is", async () => {
+    onPhone({ connection: "cellular", install: () => new Promise(() => undefined) });
+    await userEvent.click(await screen.findByRole("button", { name: /^Download now/ }));
+    expect((await screen.findByText(/^Starting the download/)).parentElement).toHaveFocus();
   });
 
   it("onlyProblems: nothing once it is installed", async () => {

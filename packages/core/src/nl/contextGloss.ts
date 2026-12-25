@@ -181,6 +181,12 @@ export function senseInSentence(aligned: string, senses: readonly string[]): str
   return senses.find((m) => plain(m) === plain(aligned)) ?? null;
 }
 
+/** Is `english` one whole alternative of `meaning`: "shout" of "to call, shout", not "hard" of "hard work"? */
+export function isAlternative(english: string, meaning: string): boolean {
+  const whole = (x: string) => wholeWords(x).join(" ") || x.trim().toLocaleLowerCase("en");
+  return alternatives(meaning).some((alt) => whole(alt) === whole(english));
+}
+
 /** Do two meanings say the same in one of their alternatives ("to call out, shout" ~ "to cry, shout")? */
 function sameAs(a: string, b: string): boolean {
   return alternatives(a).some((x) => alternatives(b).some((y) => says(x, y) || says(y, x)));

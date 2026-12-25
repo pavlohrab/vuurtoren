@@ -1,3 +1,4 @@
+import { DEFAULT_DECK_OPTIONS, DEFAULT_FSRS_PARAMS, answerCard } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { createNodeDriver } from "./node.js";
 import { PROJECTION_VERSION, createRepository } from "./repository.js";
@@ -30,10 +31,39 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
     await answer("fiets", "gender", "again", T + 1);
     await answer("huis", "cloze-typed", "hard", T + 3);
     expect(await repo.practiceAnswers("nl")).toEqual([
-      { key: "fiets", kind: "gender", result: 0, at: T + 1 },
-      { key: "huis", kind: "scramble", result: 1, at: T + 2 },
+      { key: "fiets", kind: "gender", result: 0, at: T + 1, topic: "de-het" },
+      { key: "huis", kind: "scramble", result: 1, at: T + 2, topic: "word-order-v2" },
       { key: "huis", kind: "cloze-typed", result: 0.5, at: T + 3 },
     ]);
+  });
+
+  it("reads the answers of one word as the full read has them", async () => {
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => T,
+    });
+    const keys = ["huis", "Huis", "fiets", "Nederland", "op de hoogte"];
+    await repo.appendAll(
+      keys.flatMap((key, i) =>
+        (["cloze-typed", "scramble"] as const).map((kind, n) => ({
+          type: "ExerciseAnswered" as const,
+          lang: n === 1 && i === 0 ? "de" : "nl",
+          key,
+          skill: "form" as const,
+          kind,
+          grade: "good" as const,
+          correct: true,
+          ms: 900,
+          at: T + 10 * n + i,
+          state: { key, skill: "form" } as never,
+        })),
+      ),
+    );
+    const all = await repo.practiceAnswers("nl");
+    for (const key of [...keys, "nederland", "boom"])
+      expect(await repo.practiceAnswers("nl", key)).toEqual(all.filter((a) => a.key === key));
+    expect(await repo.practiceAnswers("nl", "Huis")).toHaveLength(2);
+    expect(await repo.practiceAnswers("nl", "huis")).toHaveLength(1);
   });
 
   it("remembers when a word was last tapped", async () => {
@@ -69,6 +99,40 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
     });
     expect((await repo.word("nl", "brug"))?.ankiLastReview).toBe(T - 60_000);
     expect((await repo.word("nl", "trap"))?.ankiLastReview).toBeUndefined();
+  });
+
+  it("a review answered in a lesson is not a review in the activity", async () => {
+    const repo = await createRepository(await createNodeDriver(), {
+      deviceId: "d",
+      now: () => T,
+    });
+    await repo.append({
+      type: "NativeNotesAdded",
+      lang: "nl",
+      origin: "vuurtoren",
+      notetypes: [],
+      notes: [{ id: 1, notetypeId: "w", fields: ["kat"], tags: [], key: "kat" }],
+      cards: [101, 102].map((id) => ({ id, noteId: 1, ord: id - 101, deck: "D", position: id })),
+    });
+    const reviewed = (cardId: number, at: number, via?: "practice"): AppEvent => ({
+      type: "CardReviewed",
+      lang: "nl",
+      cardId,
+      rating: 3,
+      at,
+      durationMs: 1000,
+      schedule: answerCard(undefined, 3, at, {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+      }),
+      ...(via ? { via } : {}),
+    });
+    await repo.append(reviewed(101, T + 1, "practice"));
+    await repo.append(reviewed(102, T + 2));
+    expect(await repo.nativeReviews("nl")).toHaveLength(2);
+    expect((await repo.activity(T)).filter((a) => a.kind === "review")).toEqual([
+      { kind: "review", at: T + 2 },
+    ]);
   });
 
   describe("grammar topic answers (ExerciseAnswered v2)", () => {
@@ -202,7 +266,7 @@ describe("practice lessons data (algorithms.md 5.7)", () => {
       const pv = (await driver.exec("SELECT value FROM meta WHERE key = 'projection_version'"))[0];
       expect(Number(pv?.["value"])).toBe(PROJECTION_VERSION);
       expect(await repo.practiceAnswers("nl")).toEqual([
-        { key: "huis", kind: "scramble", result: 1, at: T + 1 },
+        { key: "huis", kind: "scramble", result: 1, at: T + 1, topic: "word-order-v2" },
       ]);
       expect(await repo.word("nl", "huis")).not.toBeNull();
       expect(await repo.readPages("t1")).toEqual([0]);

@@ -1,0 +1,43 @@
+# Today is the page of 0.5.0 with the day's lesson.
+today-window-412-light Today in the new frame, with words in Anki
+today-412-light Today in the new frame, with words in Anki
+today-1440-light Today in the new frame, with words in Anki
+today-window-412-dark Today in the new frame, with words in Anki
+today-412-dark Today in the new frame, with words in Anki
+today-1440-dark Today in the new frame, with words in Anki
+today-normal-window-412-light row T7: the lesson card of this kind of day
+today-normal-412-light row T7: the lesson card of this kind of day
+today-normal-1440-light row T7: the lesson card of this kind of day
+today-normal-window-412-dark row T7: the lesson card of this kind of day
+today-normal-412-dark row T7: the lesson card of this kind of day
+today-normal-1440-dark row T7: the lesson card of this kind of day
+today-half-window-412-light row T7: the lesson card of this kind of day
+today-half-412-light row T7: the lesson card of this kind of day
+today-half-1440-light row T7: the lesson card of this kind of day
+today-half-window-412-dark row T7: the lesson card of this kind of day
+today-half-412-dark row T7: the lesson card of this kind of day
+today-half-1440-dark row T7: the lesson card of this kind of day
+today-done-window-412-light row T7: the lesson card of this kind of day
+today-done-412-light row T7: the lesson card of this kind of day
+today-done-1440-light row T7: the lesson card of this kind of day
+today-done-window-412-dark row T7: the lesson card of this kind of day
+today-done-412-dark row T7: the lesson card of this kind of day
+today-done-1440-dark row T7: the lesson card of this kind of day
+today-first-window-412-light row T7: the lesson card of this kind of day
+today-first-412-light row T7: the lesson card of this kind of day
+today-first-1440-light row T7: the lesson card of this kind of day
+today-first-window-412-dark row T7: the lesson card of this kind of day
+today-first-412-dark row T7: the lesson card of this kind of day
+today-first-1440-dark row T7: the lesson card of this kind of day
+today-none-window-412-light row T7: the lesson card of this kind of day
+today-none-412-light row T7: the lesson card of this kind of day
+today-none-1440-light row T7: the lesson card of this kind of day
+today-none-window-412-dark row T7: the lesson card of this kind of day
+today-none-412-dark row T7: the lesson card of this kind of day
+today-none-1440-dark row T7: the lesson card of this kind of day
+today-back-window-412-light row T7: the lesson card of this kind of day
+today-back-412-light row T7: the lesson card of this kind of day
+today-back-1440-light row T7: the lesson card of this kind of day
+today-back-window-412-dark row T7: the lesson card of this kind of day
+today-back-412-dark row T7: the lesson card of this kind of day
+today-back-1440-dark row T7: the lesson card of this kind of day

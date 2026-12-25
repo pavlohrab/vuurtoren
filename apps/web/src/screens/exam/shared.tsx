@@ -4,20 +4,34 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Clock, Dumbbell, Plus } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronRight, Clock, Dumbbell, Plus } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { type ExamPart, type Score, grammarTopic } from "@app/content";
-import { AddToAnki, Button, Chip, useNativeMode, useToast } from "@app/ui";
+import { AddToAnki, Button, Chip, cn, useNativeMode, useToast } from "@app/ui";
 import { normalizeKey } from "@app/core";
 import { useServices } from "../../services/context.js";
 import type { ExamAttemptInput } from "../../services/examTypes.js";
+import type { AppServices } from "../../services/types.js";
 import { errorText } from "../../services/errors.js";
 import { formatClock } from "../../exam/timer.js";
-import { pct } from "../../format.js";
+import { pct, plural } from "../../format.js";
+import { recordKept } from "../../exam/openExam.js";
 import { useDeckChoice } from "../useDeckChoice.js";
+import { OPENED } from "../../shell/pages.js";
 
-/** The exam clock in the session bar: remaining time (exam) or elapsed time (practice). */
-export function ExamClock({ remaining, elapsed }: { remaining: number | null; elapsed: number }) {
+/**
+ * The exam clock: remaining time (exam) or elapsed time (practice, and an exam without the timer).
+ * `minutes`: elapsed time in whole minutes, "13 minutes so far".
+ */
+export function ExamClock({
+  remaining,
+  elapsed,
+  minutes = false,
+}: {
+  remaining: number | null;
+  elapsed: number;
+  minutes?: boolean;
+}) {
   const low = remaining !== null && remaining < 5 * 60_000;
   return (
     <span className="exam-clock" data-low={low || undefined} role="timer" aria-live="off">
@@ -27,6 +41,8 @@ export function ExamClock({ remaining, elapsed }: { remaining: number | null; el
           <span className="k-sr">Time left: </span>
           {formatClock(remaining)}
         </>
+      ) : minutes ? (
+        `${plural(Math.floor(elapsed / 60_000), "minute")} so far`
       ) : (
         <>
           <span className="k-sr">Time spent: </span>
@@ -34,6 +50,47 @@ export function ExamClock({ remaining, elapsed }: { remaining: number | null; el
         </>
       )}
     </span>
+  );
+}
+
+/** Says the time to a screen reader when five minutes are left, and when one is. */
+export function TimeSaid({ remaining }: { remaining: number }) {
+  const mark = remaining <= 60_000 ? 1 : remaining <= 5 * 60_000 ? 5 : 0;
+  const [said, setSaid] = useState({ mark: 0, text: "" });
+  if (said.mark !== mark)
+    setSaid({ mark, text: mark ? `Time left: ${formatClock(remaining)}` : "" });
+  return (
+    <span className="k-sr" role="status">
+      {said.text}
+    </span>
+  );
+}
+
+/** A row that opens in place. */
+export function Fold({
+  title,
+  line,
+  open,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  line?: ReactNode;
+  open?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className={cn("k-disclosure exam-fold", className)} open={open}>
+      <summary>
+        <span className="k-row-main">
+          <span className="k-row-title">{title}</span>{" "}
+          {line ? <span className="k-row-hint">{line}</span> : null}
+        </span>
+        <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+      </summary>
+      <div className="k-disclosure-body">{children}</div>
+    </details>
   );
 }
 
@@ -61,10 +118,10 @@ export function ScoreCard({
         <span className="exam-score-of"> / {score.total}</span>
       </p>
       <div className="exam-score-text">
-        <p className="exam-score-verdict">
+        <h2 className="exam-score-verdict" tabIndex={-1} data-title="">
           {score.passed ? "Likely pass" : "Not there yet"}
           <Chip tone={score.passed ? "success" : "neutral"}>{pct(score.ratio)}</Chip>
-        </p>
+        </h2>
         <p className="exam-muted">
           Pass mark about {score.passMark} {unit} of {score.total} (an estimate; the official pass
           marks are not published).
@@ -75,17 +132,24 @@ export function ScoreCard({
   );
 }
 
-/** Record a finished session once; refreshes the attempts list. */
-export function useRecordAttempt() {
+/** Runs a save of results, then refreshes the attempts list. */
+function useSaveResult<T>(save: (services: AppServices, input: T) => Promise<void>) {
   const services = useServices();
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: (input: ExamAttemptInput) => services.recordExamAttempt(input),
+    mutationFn: (input: T) => save(services, input),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["exam", "attempts"] }),
     onError: (e) => toast("Could not save your result", errorText(e)),
   });
 }
+
+/** Record a finished session once; refreshes the attempts list. */
+export const useRecordAttempt = () =>
+  useSaveResult((services, input: ExamAttemptInput) => services.recordExamAttempt(input));
+
+/** Record the mock exam that was just handed in, and any that is still waiting for it. */
+export const useRecordKept = () => useSaveResult<void>((services) => recordKept(services));
 
 /**
  * Save a self-checked score (Writing, Speaking): "Result saved" only once the write succeeded,
@@ -135,24 +199,24 @@ export function WordsToLearn({ words }: { words: { lemma: string; en: string }[]
   if (words.length === 0) return null;
   const keys = words.map((w) => normalizeKey(w.lemma)).filter(Boolean);
   return (
-    <section className="exam-words" aria-labelledby="exam-words-h">
-      <div className="exam-section-head">
-        <h2 id="exam-words-h">Words to learn</h2>
-        <Link
-          to="/practice"
-          search={{ words: keys.join(",") }}
-          className="k-btn k-btn--secondary k-btn--sm"
-        >
-          <Dumbbell size={14} aria-hidden /> Practice these
-        </Link>
-      </div>
-      <p className="exam-muted">From the texts where you missed a question.</p>
+    <Fold
+      className="exam-words"
+      title="Words to learn"
+      line={`${plural(words.length, "word")} from the texts where you missed a question`}
+    >
+      <Link
+        to="/practice"
+        search={{ words: keys.join(",") }}
+        className="k-btn k-btn--secondary k-btn--sm"
+      >
+        <Dumbbell size={14} aria-hidden /> Practice these
+      </Link>
       <ul className="exam-word-list">
         {words.map((w) => (
           <WordRow key={w.lemma} lemma={w.lemma} en={w.en} deckChoice={deckChoice} />
         ))}
       </ul>
-    </section>
+    </Fold>
   );
 }
 
@@ -183,7 +247,7 @@ function WordRow({
   });
   return (
     <li className="exam-word">
-      <Link to="/words/all" search={{ word: key }} className="exam-word-lemma" lang="nl">
+      <Link to="/words" search={{ word: key }} state={OPENED} className="exam-word-lemma" lang="nl">
         {lemma}
       </Link>
       <span className="exam-word-gloss">{en}</span>
@@ -201,7 +265,7 @@ function WordRow({
           onAdd={() => add.mutate()}
         />
       ) : (
-        <Button size="sm" disabled={add.isPending} onClick={() => add.mutate()}>
+        <Button size="sm" busy={add.isPending} onClick={() => add.mutate()}>
           <Plus size={14} aria-hidden /> {native ? "My words" : "Anki"}
         </Button>
       )}

@@ -1,0 +1,117 @@
+/* ---------- The weathered lighthouse (weather.mjs) ---------- */
+/* Drawing colors, never marks: moss and ivy mixed from the known green and the tower brown, rust
+   from the amber and the tower brown, mist and fog from the sheet. Two tones a material. */
+:root {
+  --moss: color-mix(in srgb, var(--known) 88%, var(--sheet));
+  --moss-d: color-mix(in srgb, var(--known) 62%, var(--tower));
+  --ivy: color-mix(in srgb, var(--known) 78%, var(--tower));
+  --rust: color-mix(in srgb, var(--accent) 88%, var(--tower));
+  --fog: var(--sheet);
+  --mist: color-mix(in srgb, var(--ink-muted) 22%, var(--sheet));
+  --mist-o: .85;
+  --glass: color-mix(in srgb, var(--tower) 16%, var(--sheet));
+  --glass-dark: color-mix(in srgb, var(--tower) 30%, var(--sheet));
+  --pane: color-mix(in srgb, var(--tower) 45%, var(--sheet));
+}
+:root[data-theme="dark"] {
+  --moss: color-mix(in srgb, var(--known) 85%, var(--tower));
+  --moss-d: color-mix(in srgb, var(--known) 55%, var(--sheet));
+  --ivy: color-mix(in srgb, var(--known) 70%, var(--tower));
+  --rust: var(--accent);
+  --fog: color-mix(in srgb, var(--tower) 46%, var(--sheet));
+  --mist: color-mix(in srgb, var(--tower) 35%, var(--sheet));
+  --mist-o: .8;
+}
+.wx-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.bm-lh:has(.wxl), .wx-close svg, .wn-lh { overflow: visible; }
+.wx-edge { fill: none; stroke: var(--tower); stroke-width: 1.4; stroke-linejoin: round; }
+.wx-moss-d, .wx-ivy-d { fill: var(--moss-d); }
+.wx-moss-m { fill: var(--moss); }
+.wx-ivy-m, .wx-ivy-l { fill: var(--ivy); }
+.wx-stem { fill: none; stroke: var(--moss-d); stroke-width: .8; stroke-linecap: round; }
+.wx-rust { fill: var(--rust); --o: .75; }
+.wx-bank { fill: var(--mist); --o: var(--mist-o); }
+.wx-fog { fill: var(--fog); --o: .55; }
+[data-wx="2"] .wx-fog { --o: .6; }
+[data-wx="3"] .wx-fog { --o: .2; }
+.wx-pane { fill: var(--pane); }
+.wx-crack { fill: none; stroke: var(--tower); stroke-width: .8; stroke-linecap: round; }
+.wx-ember { fill: var(--accent); --o: .7; }
+
+/* A piece shows when the stage on an ancestor has it and no lesson has taken its layer away
+   (the rules are generated in weather.mjs). Hidden, it has left the way its kind leaves. */
+.wxp { opacity: 0; transform-box: fill-box; }
+.k-grow { transform: scale(.3); transform-origin: 50% 100%; }
+.k-drip { transform: scaleY(.05); transform-origin: 50% 0; }
+.k-drift { transform: translateX(7px); }
+
+/* Faded stripes and dusty white while the rust layer is there; a chip is a gap in a stripe, so it
+   takes the wall's color. Only the day's lighthouse weathers; the coast's lighthouses mark the
+   route and stay as they are. */
+[data-wx="2"] { --wall: color-mix(in srgb, var(--tower) 7%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 64%, var(--sheet)); }
+[data-wx="3"] { --wall: color-mix(in srgb, var(--tower) 11%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 50%, var(--sheet)); }
+:root[data-theme="dark"] [data-wx="2"] { --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 62%, var(--sheet)); }
+:root[data-theme="dark"] [data-wx="3"] { --wall: color-mix(in srgb, var(--tower) 5%, var(--sheet)); --stripe: color-mix(in srgb, var(--tower) 45%, var(--sheet)); }
+:is([data-wx="2"], [data-wx="3"]):not([data-off~="rust"]) .wxl .lh-band { fill: var(--stripe); }
+:is([data-wx="2"], [data-wx="3"]):not([data-off~="rust"]) .wxl .lh-body { fill: var(--wall); }
+.wx-chip { fill: var(--wall, var(--sheet)); }
+
+/* The lamp, inside the lantern only, one way down: stage 1 fogged glass with a faint glow, stage 2
+   fainter, stage 3 dark glass and an ember. When the glass is clean the faint glow is back. The
+   day's beam is the progress of the lessons and does not change with the stage. */
+:is([data-wx="1"], [data-wx="2"], [data-wx="3"]):not([data-off~="light"]) .wxl :is(.lh-glass, .lh-fire) { fill: var(--glass); }
+:is([data-wx="1"], [data-wx="2"], [data-wx="3"]):not([data-off~="light"]) .wxl .lh-core { opacity: 0; }
+[data-wx="3"]:not([data-off~="glass"]) .wxl :is(.lh-glass, .lh-fire) { fill: var(--glass-dark); }
+.lh-flick { fill: var(--accent); }
+[data-wx="1"] .lh-flick { --o: .35; }
+[data-wx="2"] .lh-flick { --o: .15; }
+[data-wx="3"] .lh-flick { --o: 0; }
+[data-wx][data-off~="glass"] .lh-flick { --o: .35; }
+
+/* The one loop: the mist drifts, only on a live phone, the close-up and the cards at real size.
+   Transform only, paused while the first-time note is open, and none under reduced motion. The
+   lamp does not flicker on its own; the flicker is the beam's, while it lights a lesson
+   (weather.js). */
+@keyframes wx-drift { from { transform: translateX(-1px) } to { transform: translateX(1px) } }
+:is(.wx-anim, .wx-close) .wx-mist-g { animation: wx-drift 8s ease-in-out infinite alternate; }
+.wx-anim:has(.wn[data-wn]:not([hidden]), .view[data-on] > .wn) .wx-mist-g { animation-play-state: paused; }
+
+/* The cone keeps the last lesson's level until the next lesson, also under reduced motion: a
+   still difference in light is not motion. Segments are always full once lit. */
+.m-beam [data-lv] { opacity: var(--lv); }
+
+/* A layer goes on transitions, so a second lesson turns them around from where they are. */
+.stepping .wxp { transition: opacity 500ms var(--ease-fill) var(--d, 0ms), transform 500ms var(--ease-fill) var(--d, 0ms); }
+.stepping .wxl :is(.lh-band, .lh-body, .lh-fire, .lh-glass), .stepping .wx-chip { transition: fill 500ms var(--ease-fill) 60ms; }
+.stepping .wxl .lh-core { transition: opacity 500ms var(--ease-fill); }
+/* Lit again: the sparks are amber, the lamp's own colors. */
+.wx-spark.spark--b { background: var(--beam-c); }
+
+/* Reduced motion: no loops, and a layer fades in 200 ms, all together, without moving. */
+:root[data-rm] .wxp { transform: none !important; }
+:root[data-rm] .stepping .wxp { transition: opacity 200ms var(--ease-out); }
+:root[data-rm] .stepping .wxl :is(.lh-band, .lh-body, .lh-fire, .lh-glass, .lh-core), :root[data-rm] .stepping .wx-chip { transition-duration: 200ms; transition-delay: 0ms; }
+:root[data-rm] .wx-mist-g { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .wxp { transform: none !important; }
+  .stepping .wxp { transition: opacity 200ms var(--ease-out); }
+  .wx-mist-g { animation: none !important; }
+}
+
+/* ---------- The first-time note: a small sheet ---------- */
+.wn { padding: 20px 16px 20px; }
+.wn-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 16px; align-items: center; margin-bottom: 18px; }
+.wn-row p { font-size: 16px; line-height: 1.45; color: var(--ink); }
+.wn-lh { display: block; }
+.wn .k-btn--block { display: flex; width: 100%; }
+.wn-scrim[hidden], .wn[hidden] { display: none; }
+.wn-scrim { z-index: 40; }
+.wn { z-index: 41; }
+
+/* ---------- Drafts: notes on the lighthouse ---------- */
+[data-draft] { text-decoration: underline dotted var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.draft-key { font-weight: 600; color: var(--ink); }
+/* The first-time note on a computer: a small dialog in the middle of the window. */
+.wn--desk { display: grid; inset: 50% auto auto 50%; width: 420px; max-width: calc(100% - 40px); transform: translate(-50%, -50%); padding: 20px; border: 2px solid var(--tower); border-radius: 0; box-shadow: var(--shadow-pop); }
+.wn--desk .wn-row { margin-bottom: 14px; }
+.wn--desk .k-btn--block { display: inline-flex; width: auto; justify-self: end; }

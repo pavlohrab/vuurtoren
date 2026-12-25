@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and newer: nothing goes into a cloud backup or a device transfer. A reinstall or
-     a new phone starts clean; your data comes back through sync or Settings → Data & backup. -->
+     a new phone starts clean; your data comes back through sync or Settings → Data. -->
 <data-extraction-rules>
   <cloud-backup>
     <exclude domain="root" path="." />

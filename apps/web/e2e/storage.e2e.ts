@@ -4,9 +4,10 @@
  * new page has to wait for them: it never opens empty, and it never deletes them.
  */
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
+import { prepare } from "./dbWorker.js";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
-import { finishOnboarding } from "./onboarding.js";
+import { finishOnboarding, passIntro } from "./onboarding.js";
 
 // Several tests start the app three times or more, and onboarding alone takes 30 s on a busy
 // computer.
@@ -18,27 +19,7 @@ const TITLE = "De tekst die blijft";
 const theText = (page: Page, title = TITLE) =>
   page.getByText(title).filter({ visible: true }).first();
 
-/** The fakes, and the app's database worker as `dbWorker`, so a test can talk to it. */
-async function prepare(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const Real = window.Worker;
-    window.Worker = class extends Real {
-      constructor(url: string | URL, opts?: WorkerOptions) {
-        super(url, opts);
-        if (!/\/worker-/.test(String(url))) return;
-        Object.assign(window, { dbWorker: this });
-        // What `stopAt` below sends.
-        this.addEventListener("message", (ev: MessageEvent<{ id: number }>) => {
-          if (ev.data.id === -2) Object.assign(window, { stopped: true });
-        });
-      }
-    };
-  });
-  await fakeNlp(page);
-  await fakeAnki(page);
-}
-
-/** A learner with one text of their own, on Read. */
+/** A learner with one text of their own, in Library. */
 async function withOneText(page: Page): Promise<void> {
   await prepare(page);
   await page.goto("/");
@@ -47,15 +28,43 @@ async function withOneText(page: Page): Promise<void> {
   await expect(theText(page)).toBeVisible();
 }
 
-/** Add a text, and go back to Read. */
+/** Add a text, and go back to Library. */
 async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/import");
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
-  await page.goto("/");
+  await page.goto("/library");
 }
+
+test("an opening is counted once: not for a reload, a paused tab or the demo", async ({
+  page,
+  context,
+}) => {
+  const opens = (p: Page) =>
+    p.evaluate(
+      () =>
+        (JSON.parse(localStorage.getItem("vuurtoren-support") ?? "{}") as { opens?: number })
+          .opens ?? 0,
+    );
+  await withOneText(page);
+  expect(await opens(page)).toBe(1);
+  await page.reload();
+  await expect(theText(page)).toBeVisible();
+  expect(await opens(page)).toBe(1);
+  const other = await context.newPage();
+  await fakeNlp(other);
+  await other.goto("/library");
+  await expect(
+    other.getByRole("heading", { name: "Vuurtoren is open in another tab" }),
+  ).toBeVisible();
+  expect(await opens(other)).toBe(1);
+  const demo = await context.newPage();
+  await demo.goto("/library?demo");
+  await expect(demo.getByText("Demo data")).toBeVisible();
+  expect(await opens(demo)).toBe(1);
+});
 
 test("a reload during a long statement finds the texts again", async ({ page }) => {
   await withOneText(page);
@@ -72,7 +81,7 @@ test("a reload during a long statement finds the texts again", async ({ page }) 
   });
   await page.reload();
   await expect(theText(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/library$/);
 });
 
 test("files that stay busy: the page says so, waits, and opens the texts", async ({
@@ -112,7 +121,7 @@ test("files that stay busy: the page says so, waits, and opens the texts", async
     Object.assign(window, { worker });
     await new Promise((done) => (worker.onmessage = done));
   });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.getByText("The last page of Vuurtoren is still closing.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your data is still in use" })).toBeVisible({
     timeout: 20_000,
@@ -158,7 +167,7 @@ test.describe("storage that fails", () => {
       await setBroken(page, true);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Vuurtoren could not start" })).toBeVisible();
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page).toHaveURL(/\/library$/);
       await setBroken(page, false);
       await page.getByRole("button", { name: "Try again" }).click();
       await expect(theText(page)).toBeVisible();
@@ -172,6 +181,7 @@ test.describe("storage that fails", () => {
     await page.addInitScript(() => localStorage.setItem("broken", "1"));
     await page.goto("/manifest.webmanifest");
     await page.goto("/");
+    await passIntro(page);
     await expect(page.getByRole("heading", { name: "Do you use Anki?" })).toBeVisible();
   });
 });
@@ -187,12 +197,18 @@ test("the draft an empty session left does not bring onboarding back over the sa
     history.replaceState(null, "", "/welcome");
   });
   await page.reload();
-  await expect(theText(page)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  // Today offers a text only once some of it was read, so the saved data is looked up in Library.
+  await page.goto("/library");
+  await expect(theText(page)).toBeVisible();
 });
 
 test("onboarding again on purpose goes on after a reload", async ({ page }) => {
   await withOneText(page);
+  // A device whose first visit was not finished here, for example one that only synced: on any
+  // other /welcome opens Today.
+  await page.evaluate(() => localStorage.removeItem("vuurtoren.tour"));
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Yes" }).first().click();
   const draft = () => page.evaluate(() => localStorage.getItem("vuurtoren.onboarding"));
@@ -232,7 +248,7 @@ async function takeOver(
   await page.waitForFunction(() => "waiting" in window);
   const other = await context.newPage();
   await fakeNlp(other);
-  await other.goto("/");
+  await other.goto("/library");
   await other.getByRole("button", { name: "Use Vuurtoren in this tab" }).click();
   await expect(theText(other)).toBeVisible();
   // Past the wait above, so a late answer would have replaced the screen.
@@ -256,7 +272,7 @@ async function withBackup(page: Page): Promise<string> {
   await withOneText(page);
   await page.goto("/settings?section=data");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  await page.getByRole("button", { name: /^Make a backup/ }).click();
   const file = await (await download).path();
   await addText(page, LATER);
   await expect(theText(page, LATER)).toBeVisible();
@@ -266,16 +282,16 @@ async function withBackup(page: Page): Promise<string> {
 /** On Settings → Data: restore `file`. */
 async function restoreBackup(page: Page, file: string): Promise<void> {
   await page.getByLabel("Backup file").setInputFiles(file);
-  await page.getByRole("button", { name: "Replace my data" }).click();
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
 }
 
 /**
  * The first start after a restore builds every table again from the events, after the worker of
- * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Read's heading
+ * the page before let go: 2 s on a quiet computer, more than 10 s on a busy one. Library's heading
  * comes when it is done.
  */
 async function startedAfterRestore(page: Page): Promise<void> {
-  await page.getByRole("heading", { name: "Read", level: 1 }).waitFor({ timeout: 30_000 });
+  await page.getByRole("heading", { name: "Library", level: 1 }).waitFor({ timeout: 30_000 });
 }
 
 /** SQLite reads every page of the open database and finds nothing wrong. */
@@ -309,7 +325,7 @@ test("a restored backup replaces the texts", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
   await reloaded;
   expect(errors).toEqual([]);
-  await page.goto("/");
+  await page.goto("/library");
   await startedAfterRestore(page);
   await expect(theText(page)).toBeVisible();
   await expect(theText(page, LATER)).toBeHidden();
@@ -367,7 +383,7 @@ test.describe("a restore the browser kills", () => {
         await prepare(next);
         await page.close();
       }
-      await next.goto("/");
+      await next.goto("/library");
       await startedAfterRestore(next);
       await expect(theText(next)).toBeVisible();
       if (kept === "old") await expect(theText(next, LATER)).toBeVisible();
@@ -397,7 +413,7 @@ test("a restore without space for it: the page says so, and the texts stay", asy
     "The backup could not be restored on this device. Your data has not changed. Free some space on the device and restore the backup again.",
   );
   await quota();
-  await page.goto("/");
+  await page.goto("/library");
   await expect(theText(page, LATER)).toBeVisible();
   await expectWhole(page);
 });

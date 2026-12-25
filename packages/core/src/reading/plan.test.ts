@@ -411,6 +411,25 @@ describe("planSegment: clozes", () => {
       expect(p.gloss).toEqual([]);
     });
 
+    it("are not the words to learn next when they are of a level below the learner's", () => {
+      const { toks, m } = setup();
+      const opts = { ...DEFAULT_PLANNER, newWordBudget: 3, clozes: false };
+      const at = toks.findIndex((t) => t.text === "sbwc");
+      const before = run(toks, m, opts);
+      expect(before.introduce).toEqual(["sbwc"]);
+      const p = run(toks, m, { ...opts, belowLevel: assumed });
+      expect(p.introduce).toEqual([]);
+      expect(p.tokens[at]!.label).toBe("gloss");
+      // Still a new word: nothing is taken as known.
+      expect(p.newTypes).toEqual(before.newTypes);
+      expect(p.coverage).toBe(before.coverage);
+      // Tapped, it is a word being learned, like any other.
+      const tapped = setup({ sbwc: learning(0.6) });
+      expect(run(tapped.toks, tapped.m, { ...opts, belowLevel: assumed }).tokens[at]!.label).toBe(
+        "learning",
+      );
+    });
+
     it("are not blanked while introduced, nor when ignored", () => {
       const { toks, m } = setup();
       const intro = run(toks, m, {
@@ -560,6 +579,14 @@ describe("relabelKey", () => {
     expect(next.introduce).toEqual([]);
     expect(next.newTypes).toEqual([]);
     expect(next.clozes).toEqual([3]);
+  });
+
+  it("leaves a name as it is, which has no color in any state", () => {
+    const names = {
+      ...plan,
+      tokens: [{ i: 0, label: "ignored" as const, key: "Moos", pKnown: 1 }],
+    };
+    expect(relabelKey(names, "Moos", "learning").tokens).toEqual(names.tokens);
   });
 
   it("returns the same plan when the word is not on the page", () => {

@@ -8,10 +8,10 @@
  * Vocabulary cards say their word (R replays it) and sentence: the audio pack's clip, else the
  * system voice; the word plays as the front shows, the sentence on reveal (Settings).
  */
-import { type Retries, keepRetries, keptRetries } from "./reviewRetries.js";
+import { inReviewLine, keepRetries, keptRetries, reviewLine } from "./reviewRetries.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Undo2, Volume2, X } from "lucide-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Volume2 } from "lucide-react";
 import {
   type RefObject,
   useCallback,
@@ -22,52 +22,77 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, type Direction, MOTION, Skeleton, useArmed } from "@app/ui";
+import {
+  ArmedButton,
+  Button,
+  type Direction,
+  LessonFrame,
+  LessonTop,
+  MOTION,
+  PinnedBar,
+  type Rate,
+  RateButtons,
+  Skeleton,
+  useToast,
+} from "@app/ui";
 import { nextStudyDayStart, studyDayStart } from "@app/core";
-import { plural } from "../../format.js";
+import { comesBack } from "../../format.js";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import type { CardRating, ReviewCard } from "../../services/nativeTypes.js";
+import { refreshAfterAnswer } from "../../shell/todayBadge.js";
+import { useMenus } from "../../shell/pages.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { sanitizeCardHtml } from "./sanitize.js";
 import { useMediaUrls } from "./useMedia.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { PlayButton, useSay } from "../../audio/useSay.js";
+import { useFeel, useSoundUnlock } from "../../practice/feel.js";
 import { type Saying, stopSaying } from "../../audio/play.js";
 import { useSwipe } from "./useSwipe.js";
+import { reviewCounts } from "./reviewCounts.js";
+import { EmptyReview, ReviewEnd, reviewHome } from "./ReviewEnd.js";
 import "./review.css";
-
-const RATINGS: { rating: CardRating; label: string }[] = [
-  { rating: 1, label: "Again" },
-  { rating: 2, label: "Hard" },
-  { rating: 3, label: "Good" },
-  { rating: 4, label: "Easy" },
-];
 
 /** Answers that can be taken back (newest last). */
 interface Answered {
-  cardId: number;
-  reviewId: string;
+  card: ReviewCard;
+  /** When it was given. */
+  at: number;
+  /** Missing until it is saved, and for good when that failed. */
+  reviewId?: string;
+  /** It used up one of the extra cards, so an undo gives that place back. */
+  counted: boolean;
 }
 
+/** A card that comes before the queue's own. */
+interface Ahead {
+  card: ReviewCard;
+  /** Stays when a fetched queue is without it: it is, or was, on screen. */
+  keep: boolean;
+}
+
+/** An undo that takes longer than this shows on the answer buttons. */
+const UNDO_SHOWS_MS = 150;
 /** The pause between a card's word and its sentence. */
 const SENTENCE_PAUSE_MS = 600;
 
 /** How many extra cards one "Continue" asks for. */
 const MORE = { new: 10, learning: 20 } as const;
 
+/** The extra cards a run starts with; the due words come as their own list. */
+const extraOf = (more: "new" | "learning" | "due" | null) =>
+  more === "new" || more === "learning" ? MORE[more] : 0;
+
 /** Where each answer throws the card: Again left, Hard down, Good right, Easy up. */
 const FLING = { 1: "left", 2: "down", 3: "right", 4: "up" } as const;
-/** The grade buttons take a press this long (ms) after Show answer, plus the arming rule's 100. */
-const GRADES_ARRIVE = 200;
-
-/** Each answer's button carries the arrow of its swipe; the right arrow sits after Good. */
-const ARROW = {
-  1: <ArrowLeft size={16} className="swipe-arrow" aria-hidden />,
-  2: <ArrowDown size={16} className="swipe-arrow" aria-hidden />,
-  3: <ArrowRight size={16} className="swipe-arrow" aria-hidden />,
-  4: <ArrowUp size={16} className="swipe-arrow" aria-hidden />,
-} as const;
+/** Each answer of the buttons, and the one a swipe points at. */
+const RATING = { again: 1, hard: 2, good: 3, easy: 4 } as const;
+const LEAN: Record<Direction, Rate> = { left: "again", down: "hard", right: "good", up: "easy" };
+/** A card that came by a swipe or a button takes a press on Show answer after this long (ms). */
+const CARD_ARRIVES = 200;
+/** A word of more letters than this is set smaller (the article left out). */
+const LONG_WORD = 16;
 
 export function Review() {
   usePageHeader("Review");
@@ -76,61 +101,118 @@ export function Review() {
   const { more: moreParam, from }: { more?: string; from?: string } = useSearch({
     from: "/review",
   });
-  // Started from Today on Read: close and the end go back there; else to Words.
-  const home =
-    from === "read"
-      ? { to: "/" as const, label: "Back to Read" }
-      : { to: "/words" as const, label: "Back to Words" };
-  const more: "new" | "learning" | null =
-    moreParam === "new" || moreParam === "learning" ? moreParam : null;
-  // Extra cards still to give in this session (each answer uses one up).
-  const [extraLeft, setExtraLeft] = useState<number>(more ? MORE[more] : 0);
-  const [extraFor, setExtraFor] = useState(more);
-  if (extraFor !== more) {
-    setExtraFor(more);
-    setExtraLeft(more ? MORE[more] : 0);
+  const home = reviewHome(from);
+  const more: "new" | "learning" | "due" | null =
+    moreParam === "new" || moreParam === "learning" || moreParam === "due" ? moreParam : null;
+  // The cards that come first. The one on screen leads, so no fetched queue replaces it.
+  const [ahead, setAhead] = useState<readonly Ahead[]>([]);
+  const [aheadFor, setAheadFor] = useState(more);
+  if (aheadFor !== more) {
+    setAheadFor(more);
+    setAhead([]);
   }
-  const extra = more && extraLeft > 0 ? { kind: more, count: extraLeft } : undefined;
-  // Read when the queue is fetched, not part of its key: a key that changes with every answer
-  // showed the loading placeholder between cards (the counter and Show answer blinked).
-  const extraRef = useRef(extra);
-  // The cards answered this session: kept while the app is open, so leaving the review (Feedback,
-  // Back) and coming back still brings the missed ones back after their short wait.
-  const retries = useRef<Retries>(keptRetries());
+  // Extra cards still to give in this session (each saved answer uses one up). Read when the queue
+  // is fetched, not part of its key: a key that changes with every answer showed the loading
+  // placeholder between cards (the counter and Show answer blinked).
+  const extraLeft = useRef<number>(extraOf(more));
   useLayoutEffect(() => {
-    extraRef.current = extra;
-  });
-  useFocusMode();
+    extraLeft.current = extraOf(more);
+  }, [more]);
+  // The due words of this run, as their cards. An answered one leaves by itself.
+  const dueIds = useRef<number[]>(null);
+  const [round, setRound] = useState(0);
+  /** Answers and undos saved here. A fetched queue carries the number it was read after. */
+  const writes = useRef(0);
+  // Extra cards taken back by an undo: their next answer uses a place again.
+  const returned = useRef(new Set<number>());
   const queue = useQuery({
-    queryKey: ["review", "queue", more],
-    queryFn: () =>
-      retries.current
-        ? services.reviewQueue(extraRef.current, retries.current)
-        : services.reviewQueue(extraRef.current),
+    queryKey: ["review", "queue", more, round],
+    queryFn: async () => {
+      // Answers still being saved, also those of a visit that was left, come first.
+      while (reviewLine()) await reviewLine();
+      const after = writes.current;
+      const count = extraLeft.current;
+      let asked: Parameters<typeof services.reviewQueue>[0] =
+        more && more !== "due" && count > 0 ? { kind: more, count } : undefined;
+      if (more === "due") {
+        const ids = (dueIds.current ??= await services.moreDueCards());
+        asked = { kind: "due", count: ids.length, ids };
+      }
+      // The cards answered this session are kept while the app is open, so leaving the review
+      // (Feedback, Back) and coming back still brings the missed ones back after their short wait.
+      const retries = keptRetries();
+      const session = await (retries
+        ? services.reviewQueue(asked, retries)
+        : services.reviewQueue(asked));
+      return { ...session, after };
+    },
     staleTime: Infinity,
     gcTime: 0,
   });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Answers and undos whose save, or the fetch after it, is not done. */
+  const [work, setWork] = useState(0);
+  const [error, setError] = useState<{ text: string; undo?: boolean } | null>(null);
+  const toast = useToast();
   const [answerCount, setAnswerCount] = useState(0);
-  const [undo, setUndo] = useState<Answered[]>([]);
-  /** After an undo, this card comes first. */
-  const [first, setFirst] = useState<number | null>(null);
+  const [undo, setUndo] = useState<readonly Answered[]>([]);
+  /** The same list, for a press that comes before the screen is drawn again. */
+  const given = useRef<readonly Answered[]>([]);
+  const setGiven = useCallback((next: readonly Answered[]) => {
+    given.current = next;
+    setUndo(next);
+  }, []);
+  /** Undos under way: until the card is back, a press belongs to no card. */
+  const undoing = useRef(0);
+  const [held, setHeld] = useState(false);
+  /** An undo that takes long: the answer buttons say that they can't be pressed. */
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!held) return;
+    const t = window.setTimeout(() => setLong(true), UNDO_SHOWS_MS);
+    return () => {
+      window.clearTimeout(t);
+      setLong(false);
+    };
+  }, [held]);
+  /** Cards of answers from an earlier visit, taken back: they come first once fetched. */
+  const wanted = useRef<number[]>([]);
   const shownAt = useRef(0);
 
   /**
-   * Cards answered while the queue is still being fetched again: they leave at once, so the next
-   * card shows straight away instead of the answered one coming back for a moment.
+   * The answered cards, each with the number of its save (Infinity until then). A card stays away
+   * until a queue read after its save says whether it comes back.
    */
-  const [gone, setGone] = useState<ReadonlySet<number>>(new Set());
-  const cards = useMemo(() => {
+  const [gone, setGone] = useState<ReadonlyMap<number, number>>(new Map());
+  const after = queue.data?.after ?? 0;
+  const { cards, toGo } = useMemo(() => {
     const all = queue.data?.cards ?? [];
-    const list = gone.size ? all.filter((c) => !gone.has(c.cardId)) : all;
-    if (first === null) return list;
-    const i = list.findIndex((c) => c.cardId === first);
-    return i > 0 ? [list[i]!, ...list.slice(0, i), ...list.slice(i + 1)] : list;
-  }, [queue.data, first, gone]);
+    const away = (id: number) => (gone.get(id) ?? 0) > after;
+    const fetched = new Map(all.map((c) => [c.cardId, c]));
+    const first = ahead.flatMap(({ card: c, keep }) => {
+      const now = fetched.get(c.cardId) ?? (keep ? c : undefined);
+      return now && queue.data && !away(c.cardId) ? [now] : [];
+    });
+    const ids = new Set(first.map((c) => c.cardId));
+    const added = first.filter((c) => !fetched.has(c.cardId)).length;
+    const answered = all.filter((c) => away(c.cardId)).length;
+    return {
+      cards: [...first, ...all.filter((c) => !ids.has(c.cardId) && !away(c.cardId))],
+      // To go: the cards ready now. A missed card comes back once and counts under "to retry"
+      // until then, so the number moves with every first answer.
+      toGo: Math.max(0, (queue.data?.remaining ?? all.length) - answered + added),
+    };
+  }, [queue.data, after, ahead, gone]);
   const card = cards[0];
+  if (card && ahead[0]?.card.cardId !== card.cardId)
+    setAhead([{ card, keep: true }, ...ahead.filter((a) => a.card.cardId !== card.cardId)]);
+  /** Puts a card first, or second when the one on screen stays. */
+  const bring = useCallback((back: ReviewCard, keep: boolean, second = false) => {
+    setAhead((list) => {
+      const others = list.filter((a) => a.card.cardId !== back.cardId);
+      const at = second ? 1 : 0;
+      return [...others.slice(0, at), { card: back, keep }, ...others.slice(at)];
+    });
+  }, []);
 
   // The answer is shown for one card at a time: a new card (or the same one again, after an
   // answer or an undo) starts hidden. Every answer and undo is a new turn.
@@ -144,21 +226,21 @@ export function Review() {
   const cardKey = card ? `${card.cardId}:${turn}` : "";
   const [shownKey, setShownKey] = useState<string | null>(null);
   const shown = shownKey === cardKey;
-  /** When the grade buttons came (a `performance.now()` time), for the arming rule. */
-  const [gradesAt, setGradesAt] = useState(0);
-  const setShown = useCallback(
-    (on: boolean) => {
-      setShownKey(on ? cardKey : null);
-      if (on) setGradesAt(performance.now() + GRADES_ARRIVE);
-    },
-    [cardKey],
-  );
-  const armed = useArmed(gradesAt);
+  /** When the card and its answer came (`performance.now()` times), for the arming rule. */
+  const [cardAt, setCardAt] = useState(-CARD_ARRIVES);
+  const [answerAt, setAnswerAt] = useState(0);
+  const reveal = useCallback(() => {
+    setShownKey(cardKey);
+    setAnswerAt(performance.now());
+  }, [cardKey]);
   useEffect(() => {
     shownAt.current = Date.now();
   }, [cardKey]);
 
   // Sound: the word as the front shows, the sentence as the answer shows (each a setting).
+  const keys = useFeel().keysForAnswers;
+  // For the chime at the end.
+  useSoundUnlock();
   const speech = useSay();
   const { play } = speech;
   const audio = speech.settings;
@@ -177,7 +259,8 @@ export function Review() {
     [sentence, sentenceAudio],
   );
   const autoWord = audio?.autoplayWord ?? false;
-  const autoSentence = audio?.autoplaySentence ?? false;
+  // Its switch is "Then say its sentence", off while the word is not said.
+  const autoSentence = autoWord && (audio?.autoplaySentence ?? false);
   // A vocabulary card shows the word on its front, so the word plays as it shows; a card of an
   // imported deck may ask for the word (English on the front), so its word plays with the answer.
   const wordFirst = card?.layout === "vocab";
@@ -218,24 +301,51 @@ export function Review() {
     void play("word", wordSaying);
   }, [shown, autoWord, wordSaying, wordFirst, play, cardKey]);
 
+  /** What the last reading no longer has, to go when the finger lets go. */
+  const leaving = useRef<ReadonlySet<number>>(new Set());
+  const drop = useCallback((ids: ReadonlySet<number>) => {
+    if (ids.size) setAhead((list) => list.filter((a) => !ids.has(a.card.cardId)));
+  }, []);
+
+  /** The pointer that is down on the review. */
+  const fingerRef = useRef<number | null>(null);
+  const { refetch } = queue;
   const refresh = useCallback(async () => {
-    const { data } = await queue.refetch();
-    if (data && data.cards.length === 0 && !data.waiting)
-      keepRetries((retries.current = undefined));
+    const { data, isError } = await refetch();
+    // A read that an answer cut short brings the old queue: the one after that answer counts.
+    if (data && data.after === writes.current && !reviewLine()) {
+      if (data.cards.length === 0 && !data.waiting) keepRetries(undefined);
+      for (const id of wanted.current) {
+        const back = data.cards.find((c) => c.cardId === id);
+        if (back) bring(back, true);
+      }
+      if (wanted.current.length) setTurn((t) => t + 1);
+      wanted.current = [];
+      // A card that the reading no longer has was answered elsewhere: it goes. A turned card
+      // stays for its press, which stores nothing; a card under a finger goes when it lets go.
+      if (!isError) {
+        const held = latest.current.turned || fingerRef.current !== null;
+        const read = new Set(data.cards.map((c) => c.cardId));
+        const missing = latest.current.ahead
+          .filter((a, i) => !read.has(a.card.cardId) && !(i === 0 && held))
+          .map((a) => a.card.cardId);
+        const first = latest.current.ahead[0]?.card.cardId;
+        leaving.current = new Set(
+          first !== undefined && !read.has(first) && fingerRef.current !== null ? [first] : [],
+        );
+        drop(new Set(missing));
+      }
+    }
     void qc.invalidateQueries({ queryKey: ["review", "overview"] });
-  }, [queue, qc]);
+  }, [refetch, qc, bring, drop]);
 
   // The queue comes again when its next card becomes due (a learning step while the screen is
   // open) and when the app comes back to the foreground. The card on screen stays first.
-  const latest = useRef({ refresh, card });
-  useEffect(() => {
-    latest.current = { refresh, card };
+  const latest = useRef({ refresh, turned: false, ahead });
+  useLayoutEffect(() => {
+    Object.assign(latest.current, { refresh, turned: !!card && shown, ahead });
   });
-  const refreshKeeping = useCallback(() => {
-    const { refresh: again, card: current } = latest.current;
-    if (current) setFirst(current.cardId);
-    void again();
-  }, []);
+  const refreshKeeping = useCallback(() => void latest.current.refresh(), []);
   const nextDue = queue.data?.nextDue ?? null;
   const nextDay = nextStudyDayStart(queue.dataUpdatedAt);
   const refreshAt = Math.min(nextDue ?? nextDay, nextDay);
@@ -263,106 +373,181 @@ export function Review() {
       alive.current = false;
     };
   }, []);
+  /** Saves behind the screen, after what was given before; the queue comes again after the last. */
+  const save = useCallback(async (job: () => Promise<void>, then?: () => Promise<unknown>) => {
+    setWork((n) => n + 1);
+    await inReviewLine(job);
+    if (alive.current && !reviewLine()) {
+      await latest.current.refresh();
+      await then?.();
+    }
+    setWork((n) => n - 1);
+  }, []);
+  const answeredKey = useRef("");
   const answer = useCallback(
-    async (rating: CardRating, thrown = false) => {
-      if (!card || busy) return;
-      setBusy(true);
+    (rating: CardRating, thrown = false) => {
+      if (!card || undoing.current || answeredKey.current === cardKey) return;
+      answeredKey.current = cardKey;
+      const at = Date.now();
+      const ms = at - shownAt.current;
+      const { cardId } = card;
+      // As it was first shown: a later reading brings the card with what happened since.
+      const seen = ahead.find((a) => a.card.cardId === cardId)?.card ?? card;
+      const own: Answered = { card, at, counted: false };
       setError(null);
       riseNext.current = thrown;
+      // A key answers on purpose: its next card takes a press at once.
+      setCardAt(thrown ? performance.now() : -CARD_ARRIVES);
       // The next card shows now; the answer is saved and the queue fetched behind it.
-      const answered = card.cardId;
-      setGone((g) => new Set(g).add(answered));
-      setFirst(null);
+      setGone((g) => new Map(g).set(cardId, Infinity));
+      setAhead((list) => list.filter((a) => a.card.cardId !== cardId));
       setTurn((t) => t + 1);
-      try {
-        const day = studyDayStart(Date.now());
-        const { reviewId } = await services.answerReview(
-          card.cardId,
-          rating,
-          Date.now() - shownAt.current,
-        );
-        const previous = retries.current?.day === day ? retries.current.ids : [];
-        const firstAnswer = !previous.includes(answered);
-        if (firstAnswer) keepRetries((retries.current = { day, ids: [...previous, answered] }));
-        // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
-        if (!alive.current) {
-          void qc.invalidateQueries({ queryKey: ["review", "overview"] });
-          return;
+      setAnswerCount((n) => n + 1);
+      setGiven([...given.current.slice(-19), own]);
+      // Kept from the press: the answers before it can still be on their way to the data.
+      const sent = [cardId, rating, ms, at, seen.lastReview ?? 0] as const;
+      const store = services.keepReview?.(...sent) ?? (() => services.answerReview(...sent));
+      void save(async () => {
+        try {
+          const { reviewId, elsewhere } = await store();
+          if (elsewhere) {
+            // Nothing was stored: the next reading says when the card comes again.
+            const read = ++writes.current;
+            setGone((g) => new Map(g).set(cardId, read));
+            setAnswerCount((n) => n - 1);
+            setGiven(given.current.filter((a) => a !== own));
+            return;
+          }
+          own.reviewId = reviewId;
+          const saved = ++writes.current;
+          setGone((g) => new Map(g).set(cardId, saved));
+          refreshAfterAnswer(qc);
+          const day = studyDayStart(at);
+          const kept = keptRetries();
+          const previous = kept?.day === day ? kept.ids : [];
+          const firstAnswer = !previous.includes(cardId);
+          if (firstAnswer) keepRetries({ day, ids: [...previous, cardId] });
+          const uses = firstAnswer || returned.current.delete(cardId);
+          own.counted = !!more && more !== "due" && uses && (more === "learning" || !!card.isNew);
+          if (own.counted) extraLeft.current = Math.max(0, extraLeft.current - 1);
+          // The screen went while it was saved (Back, the ×): Review's count comes again elsewhere.
+          if (!alive.current) void qc.invalidateQueries({ queryKey: ["review", "overview"] });
+        } catch (e) {
+          const said = errorText(e, "The answer could not be saved.");
+          setError({ text: said });
+          if (!alive.current) toast(said);
+          setAnswerCount((n) => n - 1);
+          setGiven(given.current.filter((a) => a !== own));
+          setGone((g) => {
+            const next = new Map(g);
+            next.delete(cardId);
+            return next;
+          });
+          // Its card comes back at once, or after the one that is turned already.
+          bring(card, false, latest.current.turned);
         }
-        setUndo((u) => [...u.slice(-19), { cardId: card.cardId, reviewId }]);
-        setAnswerCount((n) => n + 1);
-        if (more && firstAnswer && (more === "learning" || card.isNew)) {
-          const left = Math.max(0, extraLeft - 1);
-          extraRef.current = more && left > 0 ? { kind: more, count: left } : undefined;
-          setExtraLeft(left);
-        }
-        await refresh();
-      } catch (e) {
-        setError(errorText(e, "The answer could not be saved."));
-      } finally {
-        // The fetched queue decides now (a card due again soon comes back in its place).
-        setGone((g) => {
-          const next = new Set(g);
-          next.delete(answered);
-          return next;
-        });
-        setBusy(false);
-      }
+      });
     },
-    [card, busy, services, refresh, more, extraLeft, qc],
+    [card, cardKey, ahead, services, save, bring, setGiven, more, qc, toast],
   );
 
   // Beyond this session (after a reload, on another day): the latest answer stored.
   const stored = useQuery({
     queryKey: ["review", "last"],
-    queryFn: () => services.lastReview(),
+    queryFn: async () => {
+      while (reviewLine()) await reviewLine();
+      return services.lastReview();
+    },
     enabled: undo.length === 0,
   });
   const canUndo = undo.length > 0 || !!stored.data;
 
-  const takeBack = useCallback(async () => {
-    if (busy) return;
-    const own = undo.at(-1);
-    setBusy(true);
+  const readStored = stored.refetch;
+  const takeBack = useCallback(() => {
+    // The last answer given, also when it is still being saved. Each press takes its own.
+    const own = given.current.at(-1);
+    setGiven(given.current.slice(0, -1));
     setError(null);
-    try {
-      const last = own ?? (await services.lastReview());
-      if (!last) return;
-      await services.undoReview(last.cardId, last.reviewId);
-      if (own) {
-        setUndo((u) => u.slice(0, -1));
-        setAnswerCount((n) => Math.max(0, n - 1));
-      }
-      setFirst(last.cardId);
-      setTurn((t) => t + 1);
-      await refresh();
-      await stored.refetch();
-    } catch (e) {
-      setError(errorText(e, "The answer could not be taken back."));
-    } finally {
-      setBusy(false);
-    }
-  }, [undo, busy, services, refresh, stored]);
+    undoing.current++;
+    setHeld(true);
+    // Kept from the press, as an answer is, also when that answer is still on its way.
+    const undoOwn = own && services.keepUndo?.(own.card.cardId, own.reviewId ?? own.at);
+    const release = () => {
+      undoing.current--;
+      setHeld(undoing.current > 0);
+    };
+    void save(
+      async () => {
+        try {
+          // Its save failed, so there is nothing to take back but the card.
+          if (own && !own.reviewId) {
+            await undoOwn?.();
+            return bring(own.card, false);
+          }
+          const last = own
+            ? { cardId: own.card.cardId, reviewId: own.reviewId! }
+            : await services.lastReview();
+          if (!last) return;
+          await (undoOwn ? undoOwn() : services.undoReview(last.cardId, last.reviewId));
+          writes.current++;
+          refreshAfterAnswer(qc);
+          const day = studyDayStart(Date.now());
+          const kept = keptRetries();
+          const ids = kept?.day === day ? kept.ids : [];
+          if (!ids.includes(last.cardId)) keepRetries({ day, ids: [...ids, last.cardId] });
+          setGone((g) => {
+            const next = new Map(g);
+            next.delete(last.cardId);
+            return next;
+          });
+          if (!own) {
+            wanted.current.push(last.cardId);
+            return;
+          }
+          setAnswerCount((n) => n - 1);
+          if (own.counted) {
+            returned.current.add(last.cardId);
+            extraLeft.current++;
+          }
+          bring(own.card, true);
+          setTurn((t) => t + 1);
+        } catch (e) {
+          if (own) setGiven([...given.current, own]);
+          const said = errorText(e, "The answer could not be taken back.");
+          setError({ text: said, undo: true });
+          if (!alive.current) toast(said);
+        } finally {
+          if (own) release();
+        }
+      },
+      async () => {
+        await readStored();
+      },
+    ).then(own ? undefined : release);
+  }, [services, save, bring, setGiven, readStored, qc, toast]);
 
   const waiting = queue.data?.waiting ?? 0;
-  // To go: the cards ready now. A new card answered once comes back later and counts under
-  // "to retry" until then, so the number moves with every first answer.
-  const toGo = queue.data?.remaining ?? queue.data?.cards.length ?? 0;
   const left = toGo + waiting;
-  const deferred = queue.data?.deferred ?? 0;
+  /** Something is not saved or not read again yet, so the numbers are not the last ones. */
+  const busy = work > 0 || [...gone.values()].some((n) => n > after);
   // A swipe answers on the front too: no need to show the answer first.
   const cardRef = useRef<HTMLElement>(null);
   const swipe = useSwipe({
-    enabled: !!card && !busy,
+    enabled: !!card && !held,
     card: cardRef,
-    onLeft: (thrown) => void answer(1, thrown),
-    onRight: (thrown) => void answer(3, thrown),
-    onUp: (thrown) => void answer(4, thrown),
-    onDown: (thrown) => void answer(2, thrown),
+    fingerRef,
+    onLeft: (thrown) => answer(1, thrown),
+    onRight: (thrown) => answer(3, thrown),
+    onUp: (thrown) => answer(4, thrown),
+    onDown: (thrown) => answer(2, thrown),
+    onRelease: () => {
+      drop(leaving.current);
+      leaving.current = new Set();
+    },
     // A tap that moved a little: show the answer, as a click on the card does.
     onTap: (target) => {
       if (shown || !(target instanceof Element) || target.closest("button")) return;
-      if (target.closest(".review-card")) setShown(true);
+      if (target.closest(".review-card")) reveal();
     },
   });
   // After a swipe or a button the next card rises into place, and is marked while it does.
@@ -381,15 +566,29 @@ export function Review() {
     return () => window.clearTimeout(t);
   }, [cardKey]);
 
+  // Each card takes the focus, so Tab goes on from it: the button that answered the last one is
+  // gone. A dialog over the review keeps it.
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    const at = document.activeElement;
+    if (el && (at === document.body || el.closest(".k-lesson")?.contains(at)))
+      el.focus({ preventScroll: true });
+  }, [cardKey]);
+
   const answerByKey = useEffectEvent((dir: Direction) => swipe.key(dir));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!keys || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      // A layer over the review has its own keys.
+      if (target instanceof Element && target !== document.body && !target.closest(".k-lesson"))
+        return;
+      // Enter and Space press the button or the link that has the focus.
+      if ((e.key === " " || e.key === "Enter") && target?.closest?.("button, a[href]")) return;
       if (e.key === "z" || e.key === "Z") {
         e.preventDefault();
-        void takeBack();
+        takeBack();
         return;
       }
       if (!card) return;
@@ -401,7 +600,7 @@ export function Review() {
       if (!shown) {
         if (e.key === " " || e.key === "Enter") {
           e.preventDefault();
-          setShown(true);
+          reveal();
         }
         return;
       }
@@ -417,155 +616,194 @@ export function Review() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, shown, setShown, takeBack, wordSaying, play]);
+  }, [keys, card, shown, reveal, takeBack, wordSaying, play]);
+
+  const navigate = useNavigate();
+  const leave = () => void navigate({ to: home.to });
+  const counts = reviewCounts({ answered: answerCount, retries: waiting, left: toGo });
+  const rates = card && {
+    again: comesBack(card.intervals[1]),
+    hard: comesBack(card.intervals[2]),
+    good: comesBack(card.intervals[3]),
+    easy: comesBack(card.intervals[4]),
+  };
+  // No card, and none on its way.
+  const ended =
+    !queue.isPending &&
+    !queue.isError &&
+    !card &&
+    !busy &&
+    !(queue.isFetching && left > 0) &&
+    (!error || !!error.undo);
+  // A failed undo with no card: the page stays, and says it.
+  const undoFailed = error?.undo ? { text: error.text, onRetry: () => takeBack() } : undefined;
+  const empty = ended && answerCount === 0 && waiting === 0;
+  useFocusMode(!empty);
+  useMenus(empty);
+  // With words in Anki there is nothing to review here. Only the answer itself says so: an
+  // overview that failed to load sends nobody away.
+  const overview = useQuery({
+    queryKey: ["review", "overview"],
+    queryFn: () => services.reviewOverview(),
+    staleTime: 60_000,
+  });
+  const inAnki = overview.data?.native === false;
+  useEffect(() => {
+    if (inAnki) void navigate({ to: "/words", replace: true });
+  }, [inAnki, navigate]);
+  const ways = {
+    from,
+    readAt: queue.dataUpdatedAt,
+    onDue: (ids: number[]) => {
+      dueIds.current = ids;
+      setRound((r) => r + 1);
+    },
+    onNew: () => {
+      extraLeft.current = MORE.new;
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "new") setRound((r) => r + 1);
+    },
+    onLearning: () => {
+      extraLeft.current = MORE.learning;
+      // A second time the address stays as it is, so the round asks for the reading.
+      if (more === "learning") setRound((r) => r + 1);
+    },
+  };
+  const lean = swipe.direction ? LEAN[swipe.direction] : undefined;
+
+  if (inAnki) return null;
+  if (empty)
+    return (
+      <EmptyReview
+        {...ways}
+        nextDue={queue.data?.nextDue ?? null}
+        onUndo={canUndo ? () => takeBack() : undefined}
+        undoFailed={undoFailed}
+      />
+    );
 
   return (
-    <div
-      className="page page--list review"
-      data-answering={card && shown ? "" : undefined}
-      {...swipe.handlers}
+    <LessonFrame
+      label="Review"
+      place="center"
+      held={!!card && shown}
+      contentKey={cardKey}
+      swipe={swipe.handlers}
+      onLeave={leave}
+      top={
+        <>
+          {/* The page's heading for screen readers while cards are shown. */}
+          {card ? <h1 className="k-sr">Review</h1> : null}
+          <LessonTop
+            close="Close Review"
+            onClose={leave}
+            share={counts.share}
+            barText={`${counts.answered} of ${counts.answered + counts.toRetry + counts.toGo}`}
+            counts={{ ...counts, unit: "card" }}
+            // The next card's word starts just after the press: the counts wait for the save too.
+            quiet={speech.playing !== null || work > 0}
+            undo={{ onUndo: () => takeBack(), ready: canUndo, showKey: keys }}
+          />
+        </>
+      }
+      bottom={
+        card && rates ? (
+          <PinnedBar>
+            {error ? (
+              <p className="error-text review-error" role="alert">
+                {error.text}
+              </p>
+            ) : null}
+            {shown ? (
+              <RateButtons
+                rates={rates}
+                keys={keys}
+                {...(lean ? { lean } : {})}
+                arrivedAt={answerAt}
+                off={held && long}
+                // A copy of the card flies off the way this answer goes, as a swipe would.
+                onRate={(r) => swipe.fling(FLING[RATING[r]])}
+              />
+            ) : (
+              <ArmedButton
+                variant="primary"
+                size="lg"
+                className="k-btn--block"
+                aria-keyshortcuts={keys ? "Space" : undefined}
+                arrivedAt={cardAt}
+                wait={CARD_ARRIVES}
+                onClick={reveal}
+              >
+                Show answer
+                {keys ? (
+                  <kbd className="k-key" aria-hidden>
+                    Space
+                  </kbd>
+                ) : null}
+              </ArmedButton>
+            )}
+          </PinnedBar>
+        ) : undefined
+      }
     >
-      {/* The page's heading for screen readers while cards are shown. */}
-      {card ? <h1 className="k-sr">Review</h1> : null}
-      <div className="review-top">
-        <Link to={home.to} className="review-close" aria-label="Close the review">
-          <X size={22} aria-hidden />
-        </Link>
-        <span className="review-progress" role="status">
-          {left || answerCount ? `${answerCount} answered` : null}
-          {toGo ? ` · ${plural(toGo, "card")} to go` : null}
-          {waiting > 0 ? ` · ${waiting} to retry` : null}
-        </span>
-        {canUndo ? (
-          <Button variant="ghost" size="sm" onClick={() => void takeBack()} disabled={busy}>
-            <Undo2 size={14} aria-hidden /> Undo <kbd className="ex-key">Z</kbd>
-          </Button>
-        ) : (
-          <span className="review-top-spacer" />
-        )}
-      </div>
       {queue.isPending ? (
         <Skeleton style={{ height: 280, width: "100%" }} />
-      ) : queue.isError ? (
+      ) : queue.isError && !card ? (
         <ErrorNotice
           title="The cards could not be loaded."
           error={queue.error}
           onRetry={() => void queue.refetch()}
         />
       ) : card ? (
-        <>
-          <CardView
-            key={cardKey}
-            card={card}
-            cardRef={cardRef}
-            enter={enter}
-            shown={shown}
-            swipe={swipe}
-            onReveal={() => setShown(true)}
-            playing={speech.playing}
-            onPlay={(which) => {
-              const what = which === "word" ? wordSaying : sentenceSaying;
-              if (what) void play(which, what);
-            }}
-          />
-          <div className="review-actions">
-            {shown ? (
-              <div className="review-ratings" role="group" aria-label="How well did you know it?">
-                {RATINGS.map(({ rating, label }) => (
-                  <button
-                    key={rating}
-                    type="button"
-                    className="review-rating"
-                    data-rating={rating}
-                    disabled={busy}
-                    onPointerDownCapture={armed.onPointerDownCapture}
-                    // A copy of the card flies off the way this answer goes, as a swipe would.
-                    onClick={() => {
-                      if (armed.take()) swipe.fling(FLING[rating]);
-                    }}
-                  >
-                    <span className="review-rating-label">
-                      {rating === 3 ? label : null}
-                      {ARROW[rating]}
-                      {rating === 3 ? null : label}
-                    </span>
-                    <span className="review-rating-ivl">{card.intervals[rating]}</span>
-                    <kbd className="ex-key" aria-hidden>
-                      {rating}
-                    </kbd>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <Button variant="primary" onClick={() => setShown(true)}>
-                Show answer <kbd className="ex-key">Space</kbd>
-              </Button>
-            )}
-          </div>
-          {error ? (
-            <p className="error-text" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </>
+        <CardView
+          key={cardKey}
+          card={card}
+          cardRef={cardRef}
+          enter={enter}
+          shown={shown}
+          direction={swipe.direction}
+          onReveal={reveal}
+          playing={speech.playing}
+          keys={keys}
+          onPlay={(which) => {
+            const what =
+              which === "word"
+                ? wordSaying
+                : which === "sentence"
+                  ? sentenceSaying
+                  : card.ownSentence && { text: card.ownSentence.text };
+            if (what) void play(which, what);
+          }}
+        />
       ) : busy || (queue.isFetching && left > 0) ? (
         <p className="review-end-lede" role="status">
           Checking for more cards…
         </p>
-      ) : error ? (
+      ) : error && !error.undo ? (
         <ErrorNotice
           title="The review could not be saved."
-          error={error}
-          onRetry={() => void refresh()}
+          error={error.text}
+          onRetry={() => {
+            setError(null);
+            void refresh();
+          }}
         />
       ) : (
-        <section className="review-end" aria-labelledby="review-end-title">
-          <h1 id="review-end-title" className="review-end-title">
-            {waiting > 0 ? "Almost done" : answerCount ? "Done for today" : "Nothing due"}
-          </h1>
-          <p className="review-end-lede">
-            {answerCount ? `${plural(answerCount, "answer")} this session. ` : null}
-            {waiting > 0
-              ? `${plural(waiting, "card")} you missed ${waiting === 1 ? "comes" : "come"} back in a few minutes.`
-              : deferred > 0
-                ? `${plural(deferred, "card")} ${deferred === 1 ? "waits" : "wait"} for tomorrow (today’s limit).`
-                : "More cards are optional."}
-          </p>
-          <div className="review-end-actions">
-            <Link to={home.to} className="k-btn k-btn--primary">
-              {home.label}
-            </Link>
-            <Link
-              to="/review"
-              search={{ more: "new", ...(from ? { from } : {}) }}
-              className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.new)}
-            >
-              Continue with new words
-            </Link>
-            <Link
-              to="/review"
-              search={{ more: "learning", ...(from ? { from } : {}) }}
-              className="k-btn k-btn--secondary"
-              onClick={() => setExtraLeft(MORE.learning)}
-            >
-              Continue with learning words
-            </Link>
-          </div>
-        </section>
+        <ReviewEnd {...ways} answers={answerCount} waiting={waiting} undoFailed={undoFailed} />
       )}
-    </div>
+    </LessonFrame>
   );
 }
 
 /** While mounted, the app shows the page alone (no sidebar, tab bar or top bar). */
-function useFocusMode() {
+function useFocusMode(on: boolean) {
   useEffect(() => {
+    if (!on) return;
     document.documentElement.dataset["focus"] = "";
     return () => {
       delete document.documentElement.dataset["focus"];
     };
-  }, []);
+  }, [on]);
 }
 
 function CardView({
@@ -573,67 +811,67 @@ function CardView({
   cardRef: ref,
   enter,
   shown,
-  swipe,
+  direction,
   onReveal,
   playing,
+  keys,
   onPlay,
 }: {
   card: ReviewCard;
-  /** The card's element: the swipe moves it, and a long card scrolls inside it. */
+  /** The card's element: the swipe moves it. */
   cardRef: RefObject<HTMLElement | null>;
   /** It came after an answer: it rises into place. */
   enter: boolean;
   shown: boolean;
-  swipe: ReturnType<typeof useSwipe>;
+  /** The answer a let-go would give, on the card's edge. */
+  direction: Direction | null;
   onReveal: () => void;
   playing: string | null;
-  onPlay: (which: "word" | "sentence") => void;
+  /** Keys for answers: only then does the word's speaker name R. */
+  keys: boolean;
+  onPlay: (which: "word" | "sentence" | "own") => void;
 }) {
   // The deck path means something only for cards that came from Anki.
-  const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""]
-    .filter(Boolean)
-    .join(" · ");
+  const meta = [card.isNew ? "New" : "", card.fromAnki ? card.deck : ""].filter(Boolean);
   const urls = useMediaUrls(card.media);
+  const bare = card.word?.replace(/^(de|het|een) /, "");
+  const long = (bare?.match(/\p{L}/gu)?.length ?? 0) > LONG_WORD;
   const front = useMemo(() => sanitizeCardHtml(card.front, urls), [card.front, urls]);
   const back = useMemo(() => sanitizeCardHtml(card.back, urls), [card.back, urls]);
   const audio = shown ? [...new Set([...card.audioFront, ...card.audioBack])] : card.audioFront;
-  // The screen takes every drag as a swipe; a card too long for the screen scrolls up and down
-  // inside itself instead, and still swipes left and right.
-  const [long, setLong] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [shown, front, back, ref]);
   return (
     <article
       ref={ref}
       className="review-card"
-      data-long={long ? "" : undefined}
+      data-swipe-card="xy"
+      tabIndex={-1}
       data-enter={enter ? "" : undefined}
       aria-live="polite"
       data-layout={card.layout}
-      data-swipe={swipe.direction ?? undefined}
+      data-swipe={direction ?? undefined}
+      // A mouse click leaves the focus on the card: a speaker that kept it would take the Space
+      // and Enter that show and give the answer. Tab still reaches the speaker.
+      onMouseDown={(e) => {
+        if (e.target instanceof Element && e.target.closest("button")) e.preventDefault();
+      }}
       onClick={(e) => {
         // A tap on the front shows the answer; buttons inside keep their own action.
         if (!shown && !(e.target as HTMLElement).closest("button")) onReveal();
       }}
     >
-      {meta ? <div className="review-meta k-overline">{meta}</div> : null}
+      {meta.length ? (
+        <div className="review-meta">
+          {meta.map((m) => (
+            <span key={m}>{m}</span>
+          ))}
+        </div>
+      ) : null}
       {card.layout === "vocab" ? (
         <>
           <div className="review-said">
-            <p className="review-word" lang="nl">
-              {card.article ? <span className="review-article">{card.article} </span> : null}
-              {card.word}
-            </p>
             {card.spoken ? (
               <PlayButton
-                label="Play the word (R)"
+                {...(keys ? { label: "Play the word (R)" } : {})}
                 word={card.spoken}
                 playing={playing === "word"}
                 check={{
@@ -643,12 +881,13 @@ function CardView({
                 onPlay={() => onPlay("word")}
               />
             ) : null}
+            <p className={long ? "review-word review-word--long" : "review-word"} lang="nl">
+              {card.article ? <span className="review-article">{card.article} </span> : null}
+              {card.word}
+            </p>
           </div>
           {card.sentence ? (
             <div className="review-said">
-              <p className="review-sentence" lang="nl">
-                {card.sentence}
-              </p>
               <PlayButton
                 label="Play the sentence"
                 playing={playing === "sentence"}
@@ -658,6 +897,17 @@ function CardView({
                 }}
                 onPlay={() => onPlay("sentence")}
               />
+              <p className="review-sentence" lang="nl">
+                {card.sentenceHighlight ? (
+                  <>
+                    {card.sentence.slice(0, card.sentenceHighlight[0])}
+                    <mark>{card.sentence.slice(...card.sentenceHighlight)}</mark>
+                    {card.sentence.slice(card.sentenceHighlight[1])}
+                  </>
+                ) : (
+                  card.sentence
+                )}
+              </p>
             </div>
           ) : null}
           {shown ? (
@@ -679,11 +929,8 @@ function CardView({
           />
           {shown && card.spoken ? (
             <div className="review-said">
-              <span className="review-spoken" lang="nl">
-                {card.spoken}
-              </span>
               <PlayButton
-                label="Play the word (R)"
+                {...(keys ? { label: "Play the word (R)" } : {})}
                 word={card.spoken}
                 playing={playing === "word"}
                 check={{
@@ -692,6 +939,9 @@ function CardView({
                 }}
                 onPlay={() => onPlay("word")}
               />
+              <span className="review-spoken" lang="nl">
+                {card.spoken}
+              </span>
             </div>
           ) : null}
         </>
@@ -714,12 +964,25 @@ function CardView({
       ) : null}
       {shown && card.ownSentence ? (
         <figure className="review-own">
-          <figcaption className="k-overline">From your texts · {card.ownSentence.title}</figcaption>
-          <blockquote lang="nl">
-            {card.ownSentence.text.slice(0, card.ownSentence.highlight[0])}
-            <mark>{card.ownSentence.text.slice(...card.ownSentence.highlight)}</mark>
-            {card.ownSentence.text.slice(card.ownSentence.highlight[1])}
-          </blockquote>
+          <figcaption>
+            From your texts: <span lang="nl">{card.ownSentence.title}</span>
+          </figcaption>
+          <div className="review-said">
+            <PlayButton
+              label={`Play the sentence, From your texts: ${card.ownSentence.title}`}
+              playing={playing === "own"}
+              check={{
+                key: `own:${card.ownSentence.text}`,
+                what: () => ({ text: card.ownSentence!.text }),
+              }}
+              onPlay={() => onPlay("own")}
+            />
+            <blockquote lang="nl">
+              {card.ownSentence.text.slice(0, card.ownSentence.highlight[0])}
+              <mark>{card.ownSentence.text.slice(...card.ownSentence.highlight)}</mark>
+              {card.ownSentence.text.slice(card.ownSentence.highlight[1])}
+            </blockquote>
+          </div>
         </figure>
       ) : null}
     </article>

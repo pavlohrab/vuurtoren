@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { shortDay } from "../format.js";
 import { App } from "../App.js";
 import { currentDevice } from "../platform/index.js";
 import {
@@ -56,7 +57,7 @@ afterEach(() => {
 
 describe("Add text from a link", () => {
   it("fills the web address from ?url", async () => {
-    const url = "https://example.com/nieuws/koud-weekend";
+    const url = "https://example.nl/nieuws/koud-weekend";
     setup(`/import?tab=web&url=${encodeURIComponent(url)}`);
     expect(await screen.findByLabelText("Web address")).toHaveValue(url);
   });
@@ -170,7 +171,7 @@ describe("Careful mode on Add text", () => {
     expect(tick).toHaveAccessibleName(
       "Make the sentences better with AI (about 50% fewer mistakes). The page photos and the text we read go to Mistral.",
     );
-    for (const tab of ["Paste", "Web link", "PDF"]) {
+    for (const tab of ["Paste", "Link", "PDF"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(screen.queryByRole("checkbox", { name: LABEL })).toBeNull();
     }
@@ -370,7 +371,9 @@ describe("Careful mode on Add text", () => {
     const actions = screen.getByRole("button", { name: "Cancel" }).parentElement!;
     const add = within(actions).getByRole("button", { name: "Add text" });
     expect(add).toBeDisabled();
-    const lede = document.querySelector(".page-lede");
+    // Why it is off, and how many are left: said with the button too.
+    expect(add).toHaveAccessibleDescription("2 AI changes to check");
+    const lede = document.querySelector(".k-pagehead-line");
     expect(lede).toHaveTextContent(
       "A solid line marks a word the AI changed. Accept or undo each change, then press Add text.",
     );
@@ -383,6 +386,7 @@ describe("Careful mode on Add text", () => {
         name: "Undo",
       }),
     );
+    expect(add).toHaveAccessibleDescription("1 AI change to check");
     expect(add).toBeDisabled();
     await user.click(within(actions).getByRole("button", { name: "Accept all AI changes" }));
     expect(within(actions).queryByRole("button", { name: "Accept all AI changes" })).toBeNull();
@@ -448,7 +452,7 @@ describe("Careful mode on Add text", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("heading", { name: "Check the text" });
-    const lede = document.querySelector(".page-lede");
+    const lede = document.querySelector(".k-pagehead-line");
     expect(lede).toHaveTextContent(
       "A solid line marks a word the AI changed, and a dotted line marks a word we may have misread. Check them, then press Add text.",
     );
@@ -511,7 +515,7 @@ describe("Careful mode on Add text", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add text" }));
     await screen.findByRole("heading", { name: "Check the text" });
-    expect(document.querySelector(".page-lede")).toHaveTextContent(
+    expect(document.querySelector(".k-pagehead-line")).toHaveTextContent(
       "Pick our reading or the AI's, then press Add text.",
     );
   });
@@ -605,7 +609,7 @@ describe("Add a photo on the computer, with headings", () => {
     // The check screen's Add text, not its back link of the same name.
     const add = screen
       .getAllByRole("button", { name: "Add text" })
-      .find((b) => !b.classList.contains("link-button"));
+      .find((b) => !b.classList.contains("k-back"));
     await user.click(add!);
     await waitFor(() => expect(saved).toHaveResolved());
     const id = await saved.mock.results[0]!.value;
@@ -660,6 +664,16 @@ describe("Scan pages on Android", () => {
       ...patch,
     });
   }
+
+  it("says why Add text is off, with the scan only where pages can be scanned", async () => {
+    phone();
+    expect(await screen.findByRole("button", { name: /Scan pages/ })).toBeVisible();
+    expect(await screen.findByText("Choose a photo or scan pages first.")).toBeVisible();
+    cleanup();
+    fake.available.mockResolvedValue({ ok: false, reason: "play-services" });
+    phone();
+    expect(await screen.findByText("Choose a photo first.")).toBeVisible();
+  });
 
   it("offers Scan pages and Choose photo, and no Take photo", async () => {
     let ready: (v: { ok: true }) => void = () => {};
@@ -903,7 +917,7 @@ describe("Scan pages on Android", () => {
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
     expect(screen.queryByText(/Underlined words/)).toBeNull();
-    expect(document.querySelector(".page-lede")).toBeNull();
+    expect(document.querySelector(".k-pagehead-line")).toBeNull();
     expect(screen.getByText("No text was found on page 2.")).toBeVisible();
     expect(screen.getByRole("img", { name: "The scanned page" })).toHaveAttribute(
       "src",
@@ -957,7 +971,9 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText: checkScreen("Het huis.") });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    // The row moves under the chips once the shelves are there: take it from that place.
+    await screen.findByRole("region", { name: "To read" });
     const adding = await screen.findByRole("list", { name: "Texts being added" });
     expect(within(adding).getByText("Check this text")).toBeVisible();
     expect(within(adding).queryByText(/Waiting for you/)).toBeNull();
@@ -971,7 +987,7 @@ describe("Scan pages on Android", () => {
     const user = phone({ importText: checkScreen("Het huis.") });
     await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
     await screen.findByRole("heading", { name: "Check the text" });
-    await user.click(screen.getAllByRole("link", { name: /Read/ })[0]!);
+    await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
     await screen.findByRole("list", { name: "Texts being added" });
     await user.click(screen.getAllByRole("link", { name: /^Add text/ })[0]!);
     expect(await screen.findByRole("heading", { name: "Check the text" })).toBeVisible();
@@ -1161,7 +1177,7 @@ describe("Scan pages on Android", () => {
     phone();
     expect(await screen.findByRole("heading", { name: "Saved scans" })).toBeVisible();
     expect(screen.getByText(/^3 pages, /)).toBeVisible();
-    expect(screen.getByText(/^1 page, /)).toBeVisible();
+    expect(screen.getByText(`1 page, ${shortDay(CREATED)}`)).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Finish" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(2);
   });
@@ -1237,10 +1253,42 @@ describe("Scan pages on Android", () => {
 
   const SAVED_SERVER = "Saved on your phone. Finish it here when your server can be reached.";
   const FINISH_NO_SERVER =
-    "You can finish a saved scan once your phone is connected to your server or your computer.";
-  const FINISH_SERVER_AWAY = "You can finish a saved scan when your server can be reached.";
+    "You can finish this scan when your phone is connected to your server or your computer.";
   const SAVED_COMPUTER =
     "Saved on your phone. Finish it here when your computer is on the same Wi-Fi, with Vuurtoren open.";
+
+  it("a phone alone reaches both ways, and Back leads to Add text", async () => {
+    const base = await createMockServices().syncStatus();
+    const importText = vi.fn(async () => "never");
+    const user = phone({
+      syncStatus: async () => ({ ...base, place: null, paired: null, scan: true }),
+      importText,
+    });
+    expect(
+      await screen.findByText(
+        "Your phone needs your computer or a server to read new texts. Stories, news and practice work without one.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Paste" })).toBeVisible();
+    await user.click(screen.getByRole("tab", { name: "Paste" }));
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    const add = screen.getByRole("button", { name: "Add text" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription(/Your phone needs your computer or a server/);
+    for (const way of [
+      /Connect your computer With a pairing code, in Your devices\./,
+      /Use your own server With a username and password, in Your devices\./,
+    ]) {
+      await user.click(screen.getByRole("link", { name: way }));
+      expect(
+        await screen.findByRole("heading", { name: "Connect with a pairing code" }),
+      ).toBeVisible();
+      await user.click(screen.getByRole("button", { name: /Your devices|Back/ }));
+      expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
+      expect(screen.getByLabelText("Dutch text")).toHaveValue("Ik bel mijn zus op.");
+    }
+    expect(importText).not.toHaveBeenCalled();
+  });
 
   it("without a server: Scan pages works, the scan is saved, Finish waits", async () => {
     fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
@@ -1315,8 +1363,9 @@ describe("Scan pages on Android", () => {
       phone();
       expect(await screen.findByRole("button", { name: "Finish" })).toBeDisabled();
       const saved = screen.getByRole("region", { name: "Saved scans" });
-      expect(within(saved).getByText(FINISH_SERVER_AWAY)).toBeVisible();
-      expect(within(saved).queryByText(FINISH_NO_SERVER)).toBeNull();
+      // One line for both ways of being away.
+      expect(within(saved).getByText(FINISH_NO_SERVER)).toBeVisible();
+      expect(within(saved).queryByText(/when your server can be reached/)).toBeNull();
     } finally {
       clearDegraded("nlp");
     }
@@ -1511,7 +1560,7 @@ describe("Scan pages on Android", () => {
       await user.click(screen.getByRole("button", { name: /^Cancel/ }));
       await waitFor(() => expect(screen.queryByText("Reading page 1 of 2…")).toBeNull());
       expect(degradedEntries()).toEqual([]);
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
       expect(await screen.findByRole("link", { name: "Add text" })).toBeVisible();
     });
 
@@ -1519,7 +1568,7 @@ describe("Scan pages on Android", () => {
     const needsServer = () =>
       screen.queryAllByRole("note").find((n) => n.textContent === NO_LANGUAGE_SERVER_SAID) ?? null;
 
-    it("a scan made away from the server is saved, and Add text stays on Read", async () => {
+    it("a scan made away from the server is saved, and Add text stays in Library", async () => {
       fake.scan.mockResolvedValue({ id: "s1", pages: 2 });
       const live = await liveServer("down");
       const user = phone(live.services);
@@ -1528,8 +1577,8 @@ describe("Scan pages on Android", () => {
       ]);
       await user.click(await screen.findByRole("button", { name: /Scan pages/ }));
       expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
-      await screen.findByRole("heading", { name: "Read" });
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+      await screen.findByRole("heading", { name: "Library" });
       await user.click(await screen.findByRole("link", { name: "Add text" }));
       expect(await screen.findByRole("heading", { name: "Add text" })).toBeVisible();
     });
@@ -1542,7 +1591,7 @@ describe("Scan pages on Android", () => {
       expect(await screen.findByText(SAVED_SERVER)).toBeVisible();
       expect(screen.queryByRole("button", { name: /Choose photo/ })).toBeNull();
       expect(needsServer()).toBeNull();
-      for (const name of ["Paste", "Web link", "PDF"]) {
+      for (const name of ["Paste", "Link", "PDF"]) {
         await user.click(screen.getByRole("tab", { name }));
         await waitFor(() => expect(needsServer()).not.toBeNull());
         expect(screen.getByRole("button", { name: "Add text" })).toBeDisabled();
@@ -1565,7 +1614,7 @@ describe("Scan pages on Android", () => {
       const user = phone(live.services);
       expect(await screen.findByRole("button", { name: /Choose photo/ })).toBeVisible();
       live.server.mode = "down";
-      await user.click(screen.getAllByRole("link", { name: "Read" })[0]!);
+      await user.click(screen.getAllByRole("link", { name: "Library" })[0]!);
       await user.click(await screen.findByRole("link", { name: "Add text" }));
       await user.click(await screen.findByRole("tab", { name: "Paste" }));
       await waitFor(() => expect(needsServer()).not.toBeNull());
@@ -1666,5 +1715,70 @@ describe("Add text on a phone paired with its computer", () => {
     expect(await screen.findByRole("button", { name: "Add text" })).toBeVisible();
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.queryByText(COMPUTER_AWAY)).toBeNull();
+  });
+});
+
+describe("when Add text is off", () => {
+  const button = () => screen.getByRole("button", { name: "Add text" });
+
+  it("is off with nothing typed or chosen, on each tab, and on with something", async () => {
+    const user = setup("/import");
+    await screen.findByLabelText("Dutch text");
+    expect(button()).toBeDisabled();
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    expect(button()).toBeEnabled();
+    for (const tab of ["Link", "PDF", "Photo"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(button()).toBeDisabled();
+    }
+  });
+
+  it("each tab says why Add text is off, and the line goes when it is on", async () => {
+    const user = setup("/import");
+    const why = async (line: string | null) => {
+      if (line === null) return expect(button()).not.toHaveAttribute("aria-describedby");
+      expect(screen.getByText(line)).toBeVisible();
+      expect(button()).toHaveAccessibleDescription(line);
+    };
+    await screen.findByLabelText("Dutch text");
+    await why("Paste or type a text first.");
+    await user.type(screen.getByLabelText("Dutch text"), "Ik bel mijn zus op.");
+    expect(screen.queryByText("Paste or type a text first.")).toBeNull();
+    await why(null);
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    await why("Paste a link first.");
+    await user.click(screen.getByRole("tab", { name: "PDF" }));
+    await why("Choose a PDF first.");
+    await user.upload(
+      screen.getByLabelText("Choose a PDF or drop it here"),
+      new File(["%PDF"], "les.pdf", { type: "application/pdf" }),
+    );
+    await why(null);
+    await user.click(screen.getByRole("tab", { name: "Photo" }));
+    await why("Choose a photo first.");
+  });
+
+  it("the title typed on one tab is there on the next", async () => {
+    const importText = vi.fn(async () => new Promise<string>(() => {}));
+    const user = setup("/import", { importText });
+    await user.type(await screen.findByLabelText("Title (optional)"), "Les 4");
+    for (const tab of ["Link", "PDF", "Photo", "Paste"]) {
+      await user.click(screen.getByRole("tab", { name: tab }));
+      expect(screen.getByLabelText("Title (optional)")).toHaveValue("Les 4");
+    }
+    // Last on the tab, and it goes with a link too.
+    await user.click(screen.getByRole("tab", { name: "Link" }));
+    const address = screen.getByLabelText("Web address");
+    expect(
+      address.compareDocumentPosition(screen.getByLabelText("Title (optional)")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await user.type(address, "https://example.com/a");
+    await user.click(button());
+    expect(importText).toHaveBeenCalledWith(
+      { kind: "url", url: "https://example.com/a", title: "Les 4" },
+      expect.anything(),
+      expect.anything(),
+    );
   });
 });

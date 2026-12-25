@@ -6,6 +6,7 @@
  */
 
 import type { AIError } from "@app/ai";
+import { lostConnection } from "@app/core";
 import { DEMO_SITE } from "../platform/demoSite.js";
 
 type ErrorSource = "nlp" | "anki" | "network" | "other";
@@ -26,14 +27,20 @@ export interface FriendlyError {
 /** A Settings section, as a button's target and label. */
 export type SettingsPlace = {
   section: "words" | "reading" | "devices" | "ai" | "data";
+  /** The part of the page that is folded away and has it. */
+  fold?: "advanced";
   label: string;
 };
 export const SETTINGS_PLACES = {
-  words: { section: "words", label: "Your words" },
+  words: { section: "words", label: "Cards and new words" },
   devices: { section: "devices", label: "Your devices" },
   ai: { section: "ai", label: "AI settings" },
   data: { section: "data", label: "Data" },
   reading: { section: "reading", label: "Reading" },
+  /** The address of the server that prepares texts. */
+  server: { section: "devices", fold: "advanced", label: "Your devices" },
+  /** AnkiConnect's address and key. */
+  ankiConnect: { section: "words", fold: "advanced", label: "Cards and new words" },
 } as const satisfies Record<string, SettingsPlace>;
 
 const rawMessage = (e: unknown): string =>
@@ -90,10 +97,21 @@ function describeAI(e: AIError, raw: string): Omit<FriendlyError, "details"> {
  * An error whose message we wrote for the learner. It is shown as it is, whatever its length;
  * any other error is judged by its text (`technical`).
  */
+/** Why a lesson can't start when the day's list is missing. */
+export const NO_DAY_LIST = "The day's list could not be made.";
+
 export class OurError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "OurError";
+  }
+}
+
+/** A move from Anki that was told to stop (`moveFromAnki`): the words stay where they live. */
+export class MoveStopped extends Error {
+  constructor() {
+    super("The move stopped.");
+    this.name = "MoveStopped";
   }
 }
 
@@ -163,8 +181,8 @@ export class AICheckError extends Error {
   }
 }
 
-/** Where adding texts works, said in the browser app (it has no language server of its own). */
-export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app or your own server.";
+/** Where adding texts works, said in the browser app, also when it has a server of its own. */
+export const ADD_TEXTS_ELSEWHERE = "To add your own texts, use the desktop app.";
 /** A phone paired with its computer adds texts through it: said when the computer is away. */
 export const COMPUTER_AWAY =
   "Adding a text needs your computer on the same Wi-Fi, with Vuurtoren open.";
@@ -183,9 +201,11 @@ export const OLD_COMPUTER =
 /** The computer answered, without saying why its language server did not. */
 export const COMPUTER_NO_LANGUAGE_SERVER =
   "The language server on your computer did not answer. Try again in a moment.";
-/** The same for a course book. */
-export const ADD_COURSE_ELSEWHERE =
-  "Adding a course book needs the desktop app or your own server.";
+/** The same for a textbook. */
+export const ADD_COURSE_ELSEWHERE = "Adding a textbook needs the desktop app.";
+/** On a phone, which adds a textbook through its server or computer. */
+export const ADD_COURSE_ELSEWHERE_PHONE =
+  "Adding a textbook needs the desktop app or your own server.";
 /** Said when the server has no `/ocr/text` yet (404 or 405): the scan stays on the phone. */
 export const OLD_SERVER_SCAN =
   "Your server is too old to read scanned pages. Update it, then try again.";
@@ -275,7 +295,12 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
   const withDetails = (f: Omit<FriendlyError, "details">): FriendlyError =>
     details ? { ...f, details } : f;
 
-  if (e instanceof OurError && raw) return { source: "other", message: raw };
+  if (e instanceof OurError && raw)
+    return {
+      source: "other",
+      message: raw,
+      ...(raw === NO_LANGUAGE_SERVER_SAID ? { go: SETTINGS_PLACES.server } : {}),
+    };
 
   if (e instanceof AILockedError)
     return { source: "other", ...AI_TEXTS.locked, go: SETTINGS_PLACES.ai };
@@ -285,7 +310,9 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     return said.message === raw ? said : { ...said, details: withoutAddress(raw, e) };
   }
 
-  if (raw.includes("no language server on this phone")) {
+  if (raw.includes("no language server on this device")) {
+    // A browser on its own says where texts are added, and no server is missing.
+    if (DEMO_SITE) return withDetails({ source: "nlp", message: ADD_TEXTS_ELSEWHERE });
     return withDetails({
       source: "nlp",
       message: "On a phone, a new text is prepared by your server or your computer.",
@@ -306,8 +333,8 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
         source: "nlp",
         message:
           "Vuurtoren can't reach the server that prepares texts, so the text could not be analyzed.",
-        next: "Check that it is running and its address is right (Data → Advanced), then try again.",
-        go: SETTINGS_PLACES.data,
+        next: "Check that it is running and that its address is right in Settings → Your devices → Advanced, then try again.",
+        go: SETTINGS_PLACES.server,
       });
     }
     // The server said why in words ("The page could not be fetched (HTTP 404).", "The PDF is
@@ -340,9 +367,9 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
     if (/origin not allowed|forbidden|403/.test(raw)) {
       return withDetails({
         source: "anki",
-        go: SETTINGS_PLACES.words,
+        go: SETTINGS_PLACES.ankiConnect,
         message: "Anki refused the connection from Vuurtoren.",
-        next: "Allow this site in AnkiConnect's settings (webCorsOriginList) or set the API key in Settings.",
+        next: "Open Settings → Cards and new words and press Connect to Anki.",
       });
     }
     if (/cannot reach|not reachable|HTTP 5\d\d|not JSON/.test(raw)) {
@@ -368,7 +395,7 @@ export function describeError(e: unknown, fallback = "Something went wrong."): F
       next: "Check Anki for a message, then try again.",
     });
   }
-  if (/Failed to fetch|NetworkError|Load failed|network error/i.test(raw)) {
+  if (lostConnection(raw)) {
     return withDetails({
       source: "network",
       message: "Vuurtoren could not reach its server.",

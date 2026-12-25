@@ -1,0 +1,62 @@
+/* Add text in the new look. The check screen is another task's and keeps its own. */
+.import-page[data-look="0.5"] > form {
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}
+.import-page[data-look="0.5"] .import-submit {
+  width: 100%;
+  min-height: 48px;
+}
+.import-page[data-look="0.5"] .import-why {
+  margin: calc(-1 * var(--s-2)) 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.import-page[data-look="0.5"] .import-label {
+  margin: 0 0 -10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.import-page[data-look="0.5"] .import-scanline,
+.import-page[data-look="0.5"] .saved-scans p {
+  margin: 0;
+}
+.import-page[data-look="0.5"] .saved-scans-item {
+  padding-inline: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+}
+.import-page[data-look="0.5"] .saved-scans-list {
+  gap: 0;
+}
+.import-alone {
+  margin: 0 0 var(--s-4);
+}
+/* One column on a computer: the head, the notice, the tabs and the form end together. */
+.import-page[data-look="0.5"] > * {
+  max-width: var(--w-read);
+}
+/* The five tabs stay on one row; with large text the row scrolls, and no word is cut. */
+:root .import-page[data-look="0.5"] > div > .k-tabs-list--ruled {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+:root .import-page[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
+  flex: 1 0 0;
+  min-width: max-content;
+  padding-inline: 8px;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.import-page[data-look="0.5"] .import-story {
+  margin-top: var(--s-4);
+}
+/* The two ways stand right under the notice's own line. */
+.import-alone .k-list {
+  border-top: 0;
+}
+/* Cancel stands alone: its word lines up with the text above it. */
+.import-page[data-look="0.5"] .import-status .k-btn--ghost:first-child {
+  margin-left: -12px;
+}

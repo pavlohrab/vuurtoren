@@ -1,0 +1,51 @@
+/* Today. Inlined by build.mjs after weather.css. */
+
+/* The route row's goals on a phone: "1,202 of 1,600" keeps one line at 412 px. The
+   first two columns take their content's width up to 40%, and the reading goal, the longest,
+   wraps its noun when it must. At 200% text every column may wrap. */
+.app--phone .route-goals { grid-template-columns: fit-content(40%) fit-content(40%) minmax(0, 1fr) 16px; gap: 10px 14px; }
+
+/* The upgrade line: a notice right under the page head, with Close. */
+.td-note { display: flex; align-items: center; gap: 4px 12px; }
+.td-note > span { flex: 1; min-width: 0; }
+.app .td-x { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; margin: -12px -12px -12px 0; border: 0; background: none; color: var(--ink-muted); }
+.app--desk .td-x { margin-right: -10px; }
+.app .td-x:hover { color: var(--ink); }
+
+/* The question on new words with Anki: in the page, above the lesson card, ruled off
+   like a notice, at body size because it asks for a choice. */
+
+/* The skeleton. Bars stand where the text will be, inside the page's
+   own boxes, so each line keeps its line height. Hidden for 150 ms, then a 1.2 s sweep: one light
+   band crosses every bar, transform only. Today's content replaces it at once, no cross-fade. */
+.td-skel { --sk: color-mix(in srgb, var(--surface-2) 55%, var(--line-strong)); --sk-hi: color-mix(in srgb, var(--sheet) 70%, transparent); }
+:root[data-theme="dark"] .td-skel { --sk: color-mix(in srgb, var(--surface-2) 30%, var(--line-strong)); --sk-hi: color-mix(in srgb, var(--ink) 14%, transparent); }
+.sk { position: relative; display: block; max-width: 100%; overflow: hidden; background: var(--sk); }
+.sk-t { display: inline-block; height: 0.72em; vertical-align: middle; }
+.td-skel .sk, .td-skel .sk-b, .td-skel .sk-c, .td-skel .m-strip, .td-skel .bm-lh { animation: td-sk-show 0s linear 150ms both; }
+.td-skel .sk::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--sk-hi), transparent); transform: translateX(-100%); animation: td-sweep 1.2s cubic-bezier(0.45, 0, 0.2, 1) 150ms infinite; }
+@keyframes td-sk-show { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes td-sweep { to { transform: translateX(100%); } }
+:root[data-rm] .td-skel .sk::after { animation: none; display: none; }
+@media (prefers-reduced-motion: reduce) { .td-skel .sk::after { animation: none; display: none; } }
+.sk-wk { display: flex; align-items: end; min-height: 44px; }
+/* The page's parts with their drawing and words hidden: the same boxes, filled as bars. */
+.td-skel .sk-b { border-color: transparent; background: var(--sk); color: transparent; }
+.td-skel .sk-c { border-color: transparent; background: var(--sk); }
+.td-skel .daybtn { display: flex; align-items: center; }
+.td-skel .m-strip, .td-skel .bm-lh { background: var(--sk); }
+.td-skel .m-strip > *, .td-skel .bm-lh > * { visibility: hidden; }
+.td-skel .bm-lh { background: linear-gradient(var(--sk), var(--sk)) 50% 100% / 14px 62px no-repeat; }
+.sk-w { color: transparent; background: var(--sk); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.td-skel .sk-w { animation: td-sk-show 0s linear 150ms both; }
+
+/* A still scrolled down to Optional: the page starts 560 px higher, as if scrolled. Stills only. */
+.app[data-still] .td-low { margin-top: -560px; }
+
+/* A postcard with no back (the first week, or a week with no page read) takes its content's
+   height, so it does not end in a band of blank paper. */
+.pc-card:not(:has(.pc-back)) .pc-face { min-height: 0; padding-bottom: 18px; }
+
+/* N19's demo in the motion list: the same sweep as the skeleton. */
+.d-skel.d-sk2 { position: relative; overflow: hidden; }
+.d-sk2 > i { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--sheet) 75%, transparent), transparent); transform: translateX(-100%); }

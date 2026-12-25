@@ -1,6 +1,8 @@
-/* The page head (PageHead.tsx, element 3): a back link, the title and its one action, one line,
+/* The page head (PageHead.tsx): a back link, the title and its one action, one line,
    and a rule under it all. */
 .k-pagehead {
+  /* Its rule goes across the page, also in a column. */
+  align-self: stretch;
   margin-bottom: 20px;
   padding-bottom: 14px;
   border-bottom: 2px solid var(--tower);
@@ -14,7 +16,8 @@
   min-height: 44px;
   margin: -14px 0 2px;
 }
-.k-pagehead-back > a {
+.k-pagehead-back > a,
+.k-pagehead-back > .k-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -24,8 +27,15 @@
   font-size: 13px;
   text-decoration: none;
 }
-/* 44 px with or without an action, so the title keeps its place from page to page. The title
-   wraps beside its action; the action goes under it only when the longest word does not fit
+.k-pagehead-back > .k-back {
+  padding-block: 0;
+  padding-left: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* The title beside its action; the action goes under it only when the longest word does not fit
    beside it. */
 .k-pagehead-row {
   display: flex;
@@ -33,7 +43,6 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
 }
 .k-pagehead .k-pagehead-title {
   flex: 1 1 auto;
@@ -41,13 +50,29 @@
   min-width: 0;
   margin: 0;
   font: 800 34px/0.95 var(--font-title);
+  font-size: calc(34px * var(--title-fit, 1));
   letter-spacing: -0.02em;
   text-wrap: balance;
   overflow-wrap: break-word;
   hyphens: auto;
 }
+/* While PageHead measures its longest word. */
+.k-pagehead .k-pagehead-title[data-measure] {
+  overflow-wrap: normal;
+  hyphens: manual;
+}
 .k-pagehead-action {
   flex: none;
+}
+/* A "…" ends at the page's edge with its dots, not with its 44 px, as in the mock. */
+.k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn) {
+  margin: 0 -10px -6px 0;
+}
+/* For a mouse this one is 32 px, and its dots end at the same place. */
+@media not (pointer: coarse) {
+  .k-pagehead-action > .lib-menu-btn {
+    margin-right: -4px;
+  }
 }
 .k-pagehead .k-pagehead-line {
   max-width: 62ch;
@@ -59,11 +84,54 @@
 .k-pagehead-title[data-focus-from-open]:focus {
   outline: none;
 }
-@media (min-width: 700px) {
-  .k-pagehead {
-    margin-bottom: 28px;
+/* The app's frame says what a computer is, so a tablet keeps these when its keyboard opens. */
+:where(.shell[data-frame="computer"]) .k-pagehead {
+  margin-bottom: 28px;
+}
+:where(.shell[data-frame="computer"]) .k-pagehead .k-pagehead-title {
+  font-size: calc(44px * var(--title-fit, 1));
+}
+/* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
+:root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
+:root
+  [data-look="0.5"]
+  :is(.k-pagehead-action, .k-section-head)
+  .k-btn.k-btn--icon.k-btn--secondary {
+  border-color: transparent;
+}
+/* A notice line under the head: the head's rule is its top line already (pageParts.css). */
+.k-pagehead + .k-noteline:not([data-tone="problem"]) {
+  border-top: 0;
+}
+/* Sort new words on a phone turned sideways: no line, and the head as wide as the card's row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .sw .k-pagehead {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto 8px;
   }
-  .k-pagehead .k-pagehead-title {
+  .sw .k-pagehead .k-pagehead-line {
+    display: none;
+  }
+  .sw .k-pagehead .k-pagehead-title {
+    font-size: 34px;
+  }
+}
+/* The first visit, one question a page: no rule under the head, and the title starts at the same
+   place with one line and with three. */
+.ob-step .k-pagehead {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.ob-step .k-pagehead-row {
+  min-height: 0;
+}
+.ob-step .k-pagehead .k-pagehead-line {
+  font-size: 16px;
+}
+@media (min-width: 700px) and ((min-height: 560px) or (pointer: fine)) {
+  .ob-card .k-pagehead .k-pagehead-title {
     font-size: 44px;
   }
 }

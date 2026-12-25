@@ -1,6 +1,7 @@
 import { plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { splitMeaningKey } from "@app/core";
 import { AddToAnki, Button, Dialog, Lemma, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -90,8 +91,8 @@ export function AddWordsDialog({
         <>
           <p className="cs-meta" role="status">
             {fresh.length} new {fresh.length === 1 ? "word" : "words"}
-            {existing ? ` · ${existing} already ${inCards}` : ""}
-            {known ? ` · ${known} known` : ""}
+            {existing ? `, ${existing} already ${inCards}` : ""}
+            {known ? `, ${known} known` : ""}
           </p>
           {fresh.length === 0 ? (
             <p className="cs-note">Every word is {inCards} already.</p>
@@ -104,10 +105,10 @@ export function AddWordsDialog({
                       type="checkbox"
                       checked={!skipped.has(r.key)}
                       onChange={() => toggle(r.key)}
-                      aria-label={`Add ${r.lemma}`}
+                      aria-label={`Add ${splitMeaningKey(r.lemma).lemma}`}
                     />
                     <span className="cs-add-word">
-                      <Lemma lemma={r.lemma} article={r.article} />
+                      <Lemma lemma={splitMeaningKey(r.lemma).lemma} article={r.article} />
                       {r.gloss ? <span className="cs-gloss">{r.gloss}</span> : null}
                     </span>
                     {r.example ? (
@@ -146,10 +147,11 @@ export function AddWordsDialog({
             ) : (
               <Button
                 variant="primary"
-                disabled={add.isPending || picked.length === 0}
+                busy={add.isPending}
+                disabled={picked.length === 0}
                 onClick={() => add.mutate()}
               >
-                {add.isPending ? "Adding…" : `Add ${picked.length} words`}
+                {add.isPending ? "Adding…" : `Add ${plural(picked.length, "word")}`}
               </Button>
             )}
           </div>

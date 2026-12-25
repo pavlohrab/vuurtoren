@@ -9,6 +9,9 @@ import {
   DEFAULT_FSRS_PARAMS,
   type NativeNotetype,
   answerCard,
+  defaultProfile,
+  ref,
+  studyDayStart,
 } from "@app/core";
 import { gzipSync } from "fflate";
 import { prepareImported } from "./backup.js";
@@ -22,7 +25,7 @@ import { openVault, syncOnce } from "./sync/engine.js";
 import type { SyncStore } from "./sync/store.js";
 import { type SyncKey, seal } from "./sync/crypto.js";
 import { LIGHT_ARGON2, memoryStore } from "./testing.js";
-import type { SqlDriver } from "./types.js";
+import type { AppEvent, SqlDriver } from "./types.js";
 
 let dir: string;
 let files = 0;
@@ -415,6 +418,27 @@ describe("a backup restored with 0.4.9 or older", () => {
     await same(a, b, c, r);
   });
 
+  it("the refused events are sent once, also when that sync stops right after them", async () => {
+    const { r } = await refused();
+    await mark(r, "boom");
+    let sent = 0;
+    let down = true;
+    const place: SyncStore = {
+      ...store,
+      put: (path, bytes) => {
+        if (path.includes("refused")) sent++;
+        else if (down) return Promise.reject(new Error("no answer"));
+        return store.put(path, bytes);
+      },
+    };
+    await expect(sync(r, place)).rejects.toThrow("no answer");
+    expect(sent).toBe(1);
+    expect(await r.repo.syncState()).toMatchObject({ refusedSent: "rrrrrrrrrrrr" });
+    down = false;
+    expect(await sync(r, place)).toMatchObject({ sent: 1, problems: [] });
+    expect(sent).toBe(1);
+  });
+
   it("a backup made on an updated device and restored with 0.4.9 is repaired too", async () => {
     // `true` is what a test build left in the sync state.
     for (const mark049 of [undefined, true]) {
@@ -520,5 +544,231 @@ describe("a backup restored with 0.4.9 or older", () => {
     clock += DAY;
     await expect(sync(b, down)).rejects.toThrow("no answer");
     expect(await sync(b)).toMatchObject({ received: 2, problems: [] });
+  });
+});
+
+/** What a day of 0.5.0 writes: the plan and its answers, the route, and words from Anki. */
+async function dayOf050(d: Device) {
+  const day = studyDayStart(clock);
+  const at = clock;
+  await d.repo.append({ type: "SettingChanged", key: "start:nl", value: day });
+  await d.repo.append({
+    type: "TodayPlanned",
+    lang: "nl",
+    day,
+    dayEnd: day + DAY,
+    plan: {
+      day,
+      dayEnd: day + DAY,
+      stop: "A1",
+      minutes: 20,
+      pace: 30,
+      steps: [{ kind: "words", items: [ref.item("huis", "recall"), ref.card(10)] }],
+      spread: 0,
+      grammarSaved: 0,
+    },
+  });
+  const given = (grade: "again" | "good"): Extract<AppEvent, { type: "ExerciseAnswered" }> => ({
+    type: "ExerciseAnswered",
+    lang: "nl",
+    key: "huis",
+    skill: "recall",
+    kind: "meaning-choice",
+    grade,
+    correct: grade === "good",
+    at,
+    ms: 900,
+    planRefs: [ref.item("huis", "recall")],
+    state: {
+      key: "huis",
+      skill: "recall",
+      stability: 2,
+      difficulty: 5,
+      due: at + 2 * DAY,
+      lastReview: at,
+      elapsedDays: 0,
+      scheduledDays: 2,
+      reps: 1,
+      lapses: 0,
+      state: 2,
+    },
+  });
+  const { id } = await d.repo.append(given("again"));
+  await d.repo.append({ ...given("good"), corrects: [id] });
+  await d.repo.append({ type: "RouteMovedOn", lang: "nl", from: "A1", to: "A2", at });
+  await d.repo.append({ type: "RouteStopReached", lang: "nl", stop: "A1", at });
+  await d.repo.append({ type: "RouteStopSheetSeen", lang: "nl", stop: "A1", at });
+  const schedule = (await d.repo.nativeCard("nl", 10))!.card.schedule!;
+  const before = {
+    lastReview: schedule.lastReview,
+    due: schedule.due,
+    stability: schedule.stability,
+  };
+  await d.repo.append({
+    type: "NativeReviewsAdded",
+    lang: "nl",
+    origin: "apkg",
+    reviews: [
+      { cardId: 10, at: at - 40 * DAY, rating: 3, kind: "learn", durationMs: 0 },
+    ] as Extract<AppEvent, { type: "NativeReviewsAdded" }>["reviews"],
+    schedules: [{ card: 10, schedule, before: { ...before, answers: 1 } }],
+  });
+  const now = (await d.repo.nativeCard("nl", 10))!.card.schedule!;
+  await d.repo.append({
+    type: "NativeCardsMerged",
+    lang: "nl",
+    merges: [
+      {
+        keep: 1,
+        from: [2],
+        fill: {},
+        more: {},
+        tags: [],
+        cards: [
+          {
+            card: 10,
+            from: [20],
+            before: [{ lastReview: now.lastReview, due: now.due, stability: now.stability }, null],
+            schedule: now,
+            suspended: false,
+          },
+        ],
+        moves: [],
+      },
+    ],
+  });
+}
+
+describe("the events of 0.5.0 in a restored backup", () => {
+  async function setup() {
+    const a = await device("aaaaaaaaaaaa");
+    const b = await device("bbbbbbbbbbbb");
+    await addWord(a, 1, "fiets");
+    await addWord(a, 2, "rijwiel");
+    await answer(a, 1, 3);
+    await sync(a);
+    await sync(b);
+    const held = (await log(a)).length;
+    await dayOf050(a);
+    return { a, b, unsent: (await log(a)).length - held };
+  }
+
+  /** The new tables have the day on both devices, and the tables are those of the log. */
+  async function there(r: Device, b: Device) {
+    await same(r, b);
+    const { today_plans: plans } = await made(b);
+    expect(plans).toHaveLength(1);
+    expect(await b.repo.startDay("nl")).toBe(studyDayStart(clock));
+    expect((await b.repo.nativeCardReviews("nl", [10])).length).toBeGreaterThan(1);
+    expect(await b.repo.nativeCard("nl", 20)).toBeNull();
+    expect((await b.repo.practiceAnswers("nl", "huis")).map((x) => x.result)).toEqual([1]);
+  }
+
+  it("reach the other devices", async () => {
+    const { a, b, unsent } = await setup();
+    expect(unsent).toBe(9);
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr");
+    expect(await sync(r)).toMatchObject({ sent: unsent, problems: [] });
+    expect(await sync(b)).toMatchObject({ received: unsent, problems: [] });
+    await there(r, b);
+  });
+
+  it("come through the file of refused events", async () => {
+    const { a, b, unsent } = await setup();
+    const day = studyDayStart(clock);
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr", prepare049);
+    await sync049(r);
+    await sync(b);
+    clock += DAY + 1;
+    expect(await sync(b)).toMatchObject({ received: 0 });
+    expect(await r.repo.refusedEvents()).toHaveLength(unsent);
+    await sync(r);
+    expect(await sync(b)).toMatchObject({ received: unsent, problems: [] });
+    clock = day + DAY / 2;
+    await there(r, b);
+  });
+
+  it("keep a joining device from sending its own profile while a refused file waits", async () => {
+    const profile = (mode: "native" | "connected"): AppEvent => ({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], mode),
+    });
+    const a = await device("aaaaaaaaaaaa");
+    await mark(a, "fiets");
+    await sync(a);
+    await a.repo.append(profile("connected"));
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr", prepare049);
+    await sync049(r);
+    await sync(r);
+    const path = [...store.files.keys()].find((p) => p.includes("refused"))!;
+    const good = store.files.get(path)!;
+    store.files.set(path, await sealedRefused(path, { format: 3, events: [] }));
+
+    const c = await device("cccccccccccc");
+    await c.repo.append(profile("native"));
+    await mark(c, "boom");
+    expect(await sync(c)).toMatchObject({ sent: 0 });
+    // The day for the file that 0.4.9 left out is over; the refused file alone waits now.
+    clock += DAY + 1;
+    expect(await sync(c)).toMatchObject({ sent: 0 });
+    store.files.set(path, good);
+    expect(await sync(c)).toMatchObject({ sent: 1 });
+    await sync(r);
+    for (const d of [c, r]) expect((await d.repo.languageProfile("nl"))?.mode).toBe("connected");
+  });
+
+  /** `r` sent its refused events, with `event`, and its first file still waits its day for `c`. */
+  async function joins(event: AppEvent) {
+    const a = await device("aaaaaaaaaaaa");
+    await mark(a, "fiets");
+    await sync(a);
+    await a.repo.append(event);
+    const r = await restore(await backupOf(a), "rrrrrrrrrrrr", prepare049);
+    await sync049(r);
+    await sync(r);
+    const c = await device("cccccccccccc");
+    await c.repo.append({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "native"),
+    });
+    await mark(c, "boom");
+    return { r, c };
+  }
+  const mode = async (d: Device) => (await d.repo.languageProfile("nl"))?.mode;
+
+  it("a joining device takes the profile of a refused file at once, while the first file waits", async () => {
+    const { r, c } = await joins({
+      type: "LanguageProfileSet",
+      profile: defaultProfile("nl", [], "connected"),
+    });
+    const first = await sync(c);
+    expect(first.problems).toMatchObject([{ leftOut: false }]);
+    expect(first).toMatchObject({ sent: 1 });
+    expect(await mode(c)).toBe("connected");
+    await sync(r);
+    expect((await r.repo.word("nl", "boom"))?.state).toBe("known");
+    expect(await mode(r)).toBe("connected");
+  });
+
+  it("a refused file without a profile, or a damaged one, lets no profile of a joining device through", async () => {
+    for (const damaged of [false, true]) {
+      store = memoryStore();
+      key = (await openVault(store, "lange zinnen lezen", true, LIGHT_ARGON2)).key;
+      const { r, c } = await joins({
+        type: "WordStateSet",
+        lang: "nl",
+        key: "huis",
+        state: "known",
+      });
+      const path = [...store.files.keys()].find((p) => p.includes("refused"))!;
+      if (damaged) store.files.set(path, store.files.get(path)!.slice(0, 40));
+      expect(await sync(c)).toMatchObject({ sent: 0 });
+      // A damaged file is left out after an hour, and then counts as taken.
+      clock += 3_600_001;
+      expect(await sync(c)).toMatchObject({ sent: 0 });
+      expect(await c.repo.syncState()).toMatchObject({ joining: true, refusedTaken: [path] });
+      await sync(r);
+      expect(await r.repo.languageProfile("nl")).toBeNull();
+    }
   });
 });

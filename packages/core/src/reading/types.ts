@@ -1,6 +1,6 @@
 /**
  * Contracts for graded reading. Implemented in packages/core/src/reading/*.ts,
- * rendered by packages/ui (Reader, WordInspector), persisted by packages/db.
+ * rendered by packages/ui (Reader, WordCard), persisted by packages/db.
  *
  */
 import type { TokenLike } from "../match.js";
@@ -115,6 +115,11 @@ export interface PlannerOptions {
    * (labels, glossing, coverage) changes.
    */
   assumedFamiliar?: ReadonlySet<string>;
+  /**
+   * Keys of words of a level below the learner's: never chosen to introduce. They stay new words in
+   * everything else.
+   */
+  belowLevel?: ReadonlySet<string>;
   /**
    * Lowest recall of a word that may be blanked (the blank cut the reader sets from the blank
    * answers, `StaircaseState.blankCut`); default 0.6.

@@ -1,15 +1,13 @@
-import { DEFAULT_DECK_OPTIONS, type NativeCard, defaultProfile, meaningKey } from "@app/core";
+import { type NativeCard, defaultProfile, meaningKey } from "@app/core";
 import { describe, expect, it } from "vitest";
 import { type NativeWordAddedEvent, addWordToMyWords } from "./native.js";
 import {
   type StarterWord,
   addStarterMeanings,
   addStarterWords,
-  openStarterLevel,
   starterDeck,
   starterLevelOf,
   starterLevelsHeld,
-  startStarterFrom,
   starterBand,
   starterLevelName,
   type StarterRevision,
@@ -93,44 +91,6 @@ describe("starter words", () => {
     const c = recorder();
     await addStarterWords(c.record, { lang: "nl", words: WORDS, levels: [1], held: new Map() });
     expect(notesOf(c.events).map((n) => n.id)).toEqual(notesOf(a.events).map((n) => n.id));
-  });
-
-  it("opens one level at a time: the lowest with new cards, when none is open", () => {
-    const closed = { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 };
-    const decks = [
-      { name: starterDeck(2), options: closed, fresh: 500 },
-      { name: starterDeck(1), options: closed, fresh: 0 },
-      { name: "Mine", options: DEFAULT_DECK_OPTIONS, fresh: 10 },
-    ];
-    expect(openStarterLevel(decks)).toEqual({
-      deck: starterDeck(2),
-      options: { ...closed, newPerDay: DEFAULT_DECK_OPTIONS.newPerDay },
-    });
-    expect(
-      openStarterLevel([
-        ...decks,
-        { name: starterDeck(3), options: DEFAULT_DECK_OPTIONS, fresh: 5 },
-      ]),
-    ).toBeNull();
-    expect(openStarterLevel([{ name: starterDeck(1), options: closed, fresh: 0 }])).toBeNull();
-  });
-
-  it("opens from the start level only; a new start level closes the others", () => {
-    const closed = { ...DEFAULT_DECK_OPTIONS, newPerDay: 0 };
-    const decks = [1, 2, 3, 4].map((l) => ({ name: starterDeck(l), options: closed, fresh: 500 }));
-    expect(openStarterLevel(decks, 3)?.deck).toBe(starterDeck(3));
-    const open = decks.map((d, i) => (i === 2 ? { ...d, options: DEFAULT_DECK_OPTIONS } : d));
-    expect(openStarterLevel(open, 3)).toBeNull();
-    // Level 3 runs out: level 4 opens, never the levels below the start.
-    const done = open.map((d, i) => (i === 2 ? { ...d, fresh: 0 } : d));
-    expect(openStarterLevel(done, 3)?.deck).toBe(starterDeck(4));
-    expect(openStarterLevel(decks.slice(0, 2), 3)).toBeNull();
-    // Turning the levels below on: level 1 opens now and level 3 closes.
-    expect(startStarterFrom(open, 1)).toEqual([
-      { deck: starterDeck(3), options: closed },
-      { deck: starterDeck(1), options: DEFAULT_DECK_OPTIONS },
-    ]);
-    expect(startStarterFrom(open, 3)).toEqual([]);
   });
 });
 

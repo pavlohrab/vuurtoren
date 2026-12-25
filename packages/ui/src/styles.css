@@ -23,7 +23,31 @@
 @import "./controls.css";
 @import "./stepSlider.css";
 @import "./pageHead.css";
+@import "./lessonFrame.css";
+@import "./exercise/exercise.css";
+@import "./exercise/result.css";
+@import "./sayIt.css";
+@import "./pageParts.css";
 @import "./look050.css";
+@import "./logo.css";
+@import "./wordCard.css";
+@import "./route/route.css";
+@import "./textCover.css";
+@import "./itemMenu.css";
+
+/* The real italic of Literata, for Dutch examples. The app fetches it once it stands
+   (bootSplash.ts), so no sentence changes its letters while it is read. */
+@font-face {
+  font-family: "Literata Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url("../node_modules/@fontsource-variable/literata/files/literata-latin-wght-italic.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 /* ---------- Tokens: theme-independent ---------- */
 :root {
@@ -44,7 +68,7 @@
   --s-6: 32px;
   --s-7: 48px;
   --s-8: 64px;
-  --w-wide: 75rem; /* dashboards and shelves: 1200px */
+  --w-wide: 1120px; /* dashboards and shelves: 1200px with the page's edge */
   --w-list: 60rem; /* lists and forms: 960px */
   --w-read: var(--measure); /* reading: ~68ch */
   /* Safe areas (edge to edge on phones): the system bars and cutouts. The browser's env()
@@ -323,8 +347,7 @@ h4 {
   background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 code,
-kbd,
-.k-mono {
+kbd {
   font-family: var(--font-mono);
   font-size: 13px;
 }
@@ -400,6 +423,21 @@ kbd {
   font-weight: 500;
   border-radius: var(--radius-control);
 }
+/* The 44 px a finger needs, centered on what is drawn smaller: a fold's line, a quiet button that
+   stands alone. */
+:is(.k-press, .k-disclosure > summary) {
+  position: relative;
+}
+:is(.k-press, .k-disclosure > summary)::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  min-width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 .k-disclosure > summary::-webkit-details-marker {
   display: none;
 }
@@ -416,7 +454,7 @@ kbd {
   font-size: 13px;
 }
 .k-disclosure-body {
-  padding: var(--s-4) 0 0 var(--s-5);
+  padding: var(--s-4) 0 0;
 }
 
 /* ---------- Motion primitives ---------- */
@@ -494,7 +532,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
     border-color var(--dur-fast) var(--ease),
     transform var(--dur-fast) var(--ease);
 }
-.k-btn:active:not(:disabled) {
+.k-btn:active:not(:disabled, [aria-busy="true"]) {
   transform: translateY(1px);
 }
 .k-btn:disabled,
@@ -507,7 +545,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--accent-ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--primary:hover:not(:disabled) {
+  .k-btn--primary:hover:not(:disabled, [aria-busy="true"]) {
     background: color-mix(in srgb, var(--accent) 88%, var(--ink));
   }
 }
@@ -517,7 +555,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   border-color: var(--line);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--secondary:hover:not(:disabled) {
+  .k-btn--secondary:hover:not(:disabled, [aria-busy="true"]) {
     background: var(--surface-2);
   }
 }
@@ -526,7 +564,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--ink);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--ghost:hover:not(:disabled) {
+  .k-btn--ghost:hover:not(:disabled, [aria-busy="true"]) {
     background: var(--surface-2);
   }
 }
@@ -535,7 +573,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   color: var(--surface);
 }
 @media (hover: hover) and (pointer: fine) {
-  .k-btn--danger:hover:not(:disabled) {
+  .k-btn--danger:hover:not(:disabled, [aria-busy="true"]) {
     background: color-mix(in srgb, var(--danger) 88%, var(--ink));
   }
 }
@@ -754,7 +792,8 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 50;
+  /* One level with the dialogs and the sheets: the one opened last lies over the others. */
+  z-index: 51;
   animation: k-fade-in var(--dur) var(--ease);
 }
 .k-dialog {
@@ -802,7 +841,7 @@ html:active-view-transition-type(back)::view-transition-new(root) {
   margin-bottom: 4px;
 }
 .k-dialog-desc {
-  color: var(--ink-muted);
+  color: var(--ink);
   margin: 0 0 var(--s-4);
 }
 /* Dialog actions: right-aligned, the primary last, Cancel as ghost. */
@@ -1130,7 +1169,7 @@ button.k-row {
 }
 @media (hover: hover) and (pointer: fine) {
   a.k-row:hover .k-row-go,
-  button.k-row:hover .k-row-go {
+  button.k-row:hover:not([aria-disabled]) .k-row-go {
     transform: translateX(2px);
     color: var(--accent);
   }
@@ -1143,34 +1182,6 @@ button.k-row {
   letter-spacing: -0.01em;
   line-height: 1.1;
   color: var(--ink);
-}
-.k-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-5) var(--s-6);
-  margin: 0;
-}
-.k-stats > div {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-}
-.k-stats dt {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-stats dd {
-  margin: 0;
-  font-size: 20px;
-}
-.k-stats dd a {
-  color: inherit;
-  text-decoration: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-stats dd a:hover {
-    color: var(--accent);
-  }
 }
 /* A clickable Dutch word: Inter, article muted. */
 .k-word-chip {
@@ -1205,20 +1216,6 @@ button.k-word-chip {
     border-color: color-mix(in srgb, var(--learn) 60%, transparent);
     background: var(--learn-soft);
   }
-}
-.k-word-chip--quiet {
-  border-color: var(--hairline);
-  background: transparent;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-word-chip--quiet:hover {
-    border-color: var(--line-strong);
-    background: var(--surface-2);
-  }
-}
-.k-word-art {
-  color: var(--ink-muted);
-  font-weight: 400;
 }
 /* Toggle chip: selection is a soft fill, an accent edge and a check, never a solid fill. */
 .k-toggle {
@@ -1280,40 +1277,6 @@ button.k-word-chip {
   color: var(--learn-ink);
   background: var(--learn-soft);
   border-color: color-mix(in srgb, var(--learn) 40%, var(--line));
-}
-/* State-change pop: each state has its own animation name, so switching state restarts it.
-   Only in the inspector, where the learner changes a word; lists stay still. */
-.k-inspector .k-state--known[data-changed] {
-  animation: k-pop-known var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--learning[data-changed] {
-  animation: k-pop-learning var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--toLearn[data-changed] {
-  animation: k-pop-tolearn var(--spring-pop-d) var(--spring-pop);
-}
-.k-inspector .k-state--ignored[data-changed] {
-  animation: k-pop-ignored var(--spring-pop-d) var(--spring-pop);
-}
-@keyframes k-pop-known {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-learning {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-tolearn {
-  from {
-    transform: scale(0.88);
-  }
-}
-@keyframes k-pop-ignored {
-  from {
-    transform: scale(0.88);
-  }
 }
 .k-state--ignored {
   border-style: dashed;
@@ -1393,25 +1356,40 @@ button.k-word-chip {
   }
 }
 /* Loading placeholder: invisible for the first 150 ms (fast loads never flash), then a soft
-   sweep. The sweep is one of the two loops the motion budget allows, and only while loading. */
+   sweep. The sweep is one of the two loops the motion budget allows, and only while loading. It
+   moves a wide layer behind the shape by its transform, so a frame of it paints nothing again. */
 .k-skeleton {
   display: block;
-  background: linear-gradient(
-    90deg,
-    var(--surface-2) 30%,
-    color-mix(in srgb, var(--surface-2) 70%, var(--line)) 50%,
-    var(--surface-2) 70%
-  );
-  background-size: 200% 100%;
+  contain: paint;
+  background: none;
   border-radius: var(--radius-control);
-  animation:
-    k-appear var(--dur) var(--ease-out) var(--dur-fast) both,
-    k-shimmer 1.2s var(--ease-in-out) infinite;
+  animation: k-appear var(--dur) var(--ease-out) var(--dur-fast) both;
+}
+.k-skeleton::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -200%;
+  width: 400%;
+  background: linear-gradient(
+      90deg,
+      var(--sk, var(--surface-2)) 30%,
+      var(--sk-hi, color-mix(in srgb, var(--surface-2) 70%, var(--line))) 50%,
+      var(--sk, var(--surface-2)) 70%
+    )
+    0 0 / 50% 100%;
+  animation: k-shimmer 1.2s var(--ease-in-out) infinite;
 }
 @keyframes k-shimmer {
   to {
-    background-position: -200% 0;
+    transform: translateX(50%);
   }
+}
+/* In the Android app the shapes stand still. While something moves without a pause, the app's main
+   thread waits for the screen in every frame, and every answer of the database needs that thread:
+   on the emulator one took about 55 ms instead of 4. */
+:root[data-app="android"] .k-skeleton::before {
+  background: var(--sk, var(--surface-2));
+  animation: none;
 }
 .k-empty {
   display: flex;
@@ -1469,9 +1447,7 @@ button.k-word-chip {
 }
 .k-command-group [cmdk-group-heading] {
   padding: 8px 10px 4px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--fs-12);
   color: var(--ink-muted);
 }
 .k-command-item {
@@ -1708,23 +1684,6 @@ button.k-word-chip {
 /* The word whose sheet is open. Also while it has the focus from the click: the global
    ":focus:not(:focus-visible)" reset would hide it otherwise (it did). The other half of a
    split verb ("doet … open") gets a lighter, dashed outline. */
-/* "← opendoen" above a word opened from another word's card. */
-.k-inspector-back {
-  align-self: flex-start;
-  margin: 0 0 6px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-back:hover {
-    text-decoration: underline;
-  }
-}
 .k-tok[data-selected="true"],
 .k-tok[data-selected="true"]:focus {
   outline: 1.5px solid var(--accent);
@@ -1871,184 +1830,12 @@ button.k-word-chip {
   }
 }
 
-/* ---------- Word inspector ---------- */
-.k-inspector {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  font-size: 14px;
-}
-.k-inspector-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.k-inspector-surface {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-  margin: 0;
-}
-.k-inspector-lemma {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-inspector-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-.k-inspector-glosses {
-  margin: 0;
-  padding-left: 18px;
-}
-/* Native mode: the word's latest answers, hairline rows. */
-.k-inspector-reviews {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  font-size: 13px;
-}
-.k-inspector-reviews li {
-  display: grid;
-  grid-template-columns: 5.5em 1fr auto;
-  gap: var(--s-2);
-  padding: 4px 0;
-  border-top: 1px solid var(--hairline);
-  color: var(--ink-muted);
-}
-.k-inspector-reviews li:first-child {
-  border-top: 0;
-}
-.k-inspector-reviews [data-rating] {
-  color: var(--ink);
-}
-.k-inspector-reviews [data-rating="1"] {
-  color: var(--danger);
-}
-.k-inspector-review-ivl {
-  font-variant-numeric: tabular-nums;
-}
-.k-inspector-sentence {
-  font-family: var(--font-reading);
-  font-size: 16px;
-  line-height: 1.55;
-  margin: 0;
-  color: var(--ink);
-}
-.k-inspector-sentence mark {
-  background: var(--state-new-bg);
-  color: inherit;
-  border-radius: 3px;
-  padding: 0 2px;
-}
-.k-inspector-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-/* Tertiary actions (Ignore, Follow your Anki card) read as quieter rows of the same stack. */
-.k-inspector-actions .k-btn--ghost {
-  color: var(--ink-muted);
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-actions .k-btn--ghost:hover:not(:disabled) {
-    color: var(--ink);
-  }
-}
-.k-recall {
-  font-variant-numeric: tabular-nums;
-}
-.k-inspector-pos {
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.k-inspector-nomeaning {
-  margin: 0;
-  color: var(--ink-muted);
-}
-/* The peek (word, short meaning, the two main buttons) and the details. The side panel lays
-   them out as one column in its usual order: header, state, meanings, decks, context, card,
-   then the buttons. The bottom sheet (apps/web index.css) shows the peek alone at first. */
-.k-inspector-peek,
-.k-inspector-more {
-  display: contents;
-}
-.k-inspector-more > * {
-  order: 1;
-}
-.k-inspector-quick {
-  order: 2;
-}
-.k-inspector-more > .k-inspector-rest {
-  order: 3;
-}
-.k-inspector-short {
-  display: none;
-  margin: 0;
-}
-.k-inspector-short::before {
-  content: attr(data-short);
-}
-
-/* ---------- Text card ---------- */
-.k-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  transition: border-color var(--dur) var(--ease);
-}
-.k-card:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  }
-}
-.k-card-title {
-  all: unset;
-  box-sizing: border-box;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 17px;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-.k-card-title::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-card);
-}
-.k-card-title:focus-visible {
-  outline: none;
-}
-.k-card-title:focus-visible::after {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.k-card-delete {
-  position: relative;
-  z-index: 1;
-}
-
 /* Lucide icons: 1.5px stroke everywhere. */
 svg.lucide {
   stroke-width: 1.5;
 }
 
 /* Machine translation of the context sentence: quiet, secondary */
-.k-inspector-translation,
 .tw-translation {
   margin: 4px 0 0;
   font-family: var(--font-ui);
@@ -2066,9 +1853,6 @@ svg.lucide {
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
-}
-.ex-instruction {
-  margin: 0;
 }
 /* Practice lessons: the question as a heading, the English under
    it, the speaker, the Check button and the result strip at the bottom. */
@@ -2107,10 +1891,6 @@ svg.lucide {
   align-items: center;
   gap: 12px;
 }
-.ex-say--big {
-  width: 60px;
-  height: 60px;
-}
 .ex-say--slow {
   width: 40px;
   height: 40px;
@@ -2126,43 +1906,61 @@ svg.lucide {
   min-height: 46px;
   font-size: 15px;
 }
-.ex-strip {
-  display: flex;
+.ex-foot .ex-known {
+  min-height: 46px;
+  font-size: 15px;
+}
+/* A new word on a phone: its two buttons, equally wide. */
+@media (max-width: 899px) {
+  .ex-foot--meet:has(.ex-known) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .ex-foot--meet .ex-known,
+  .ex-foot--meet .ex-check {
+    min-height: 48px;
+  }
+}
+/* Marked known: the line with Undo above Continue. */
+.ex-foot--known {
   flex-direction: column;
+  align-items: stretch;
   gap: 6px;
-  margin: 4px -24px -28px;
-  padding: 16px 24px 20px;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
-.ex-strip p {
-  margin: 0;
-}
-.ex-strip--right {
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
-}
-.ex-strip--wrong {
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-}
-.ex-strip .ex-verdict {
-  font: 600 17px var(--font-display);
-}
-.ex-strip--right .ex-verdict {
-  color: var(--success);
-}
-.ex-strip--wrong .ex-verdict {
-  color: var(--danger);
-}
-.ex-strip-dutch {
+.ex-marked {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 18px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
 }
-.ex-tag {
-  font: 600 12px var(--font-ui);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.ex-foot--meet:not(.ex-foot--known) .ex-marked {
+  position: absolute;
+  min-height: 0;
+}
+.ex-marked p {
+  margin: 0;
+}
+.ex-marked-word {
+  font-weight: 600;
+  color: var(--known-ink);
+}
+.ex-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
   color: var(--accent);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+}
+.ex-undo:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .ex-meet {
   display: grid;
@@ -2222,61 +2020,10 @@ svg.lucide {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-.ex-say-it {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-}
-.ex-mic {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  border: none;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  cursor: pointer;
-}
-.ex-mic.on {
-  background: var(--danger);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 20%, transparent);
-}
-.ex-mic:disabled {
-  opacity: 0.6;
-}
 .ex-diff {
   text-decoration-color: var(--danger);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-}
-.ex-topic {
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-weight: 600;
-  color: var(--accent);
-  cursor: pointer;
-}
-.ex-metin {
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-.ex-strip .ex-continue {
-  margin-top: 8px;
-  min-height: 46px;
-  font-size: 15px;
-}
-.ex-strip--right .ex-continue {
-  background: var(--success);
-  border-color: var(--success);
-}
-.ex-strip--wrong .ex-continue {
-  background: var(--danger);
-  border-color: var(--danger);
 }
 .ex-dutch {
   font-family: var(--font-reading);
@@ -2300,6 +2047,11 @@ svg.lucide {
 .ex-hint {
   margin: -8px 0 0;
   color: var(--ink-muted);
+}
+.ex-card > .ex-note {
+  max-width: 60ch;
+  margin: 0;
+  text-wrap: balance;
 }
 .ex-choices {
   display: grid;
@@ -2395,11 +2147,6 @@ svg.lucide {
 }
 .ex-pieces {
   justify-content: center;
-}
-.ex-placeholder {
-  color: var(--ink-muted);
-  font-family: var(--font-ui);
-  font-size: 14px;
 }
 .ex-piece {
   font: inherit;
@@ -2506,74 +2253,10 @@ svg.lucide {
   gap: 8px;
   align-items: center;
 }
-.ex-listen {
-  display: flex;
-}
-.ex-feedback {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  border-radius: var(--radius-control);
-}
-.ex-feedback p {
-  margin: 0;
-}
-.ex-feedback--right {
-  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
-}
-.ex-feedback--wrong {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
-}
-.ex-verdict {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-.ex-feedback--right .ex-verdict {
-  color: var(--success);
-}
-.ex-feedback--wrong .ex-verdict {
-  color: var(--danger);
-}
-.ex-explanation,
-.ex-translation {
-  color: var(--ink-muted);
-}
-/* On the tinted strip after an answer the muted ink falls under 4.5:1: a little darker there. */
-.ex-strip .ex-explanation,
-.ex-strip .ex-translation {
-  color: color-mix(in srgb, var(--ink) 30%, var(--ink-muted));
-}
-.ex-sentence {
-  font-size: 17px;
-}
-.ex-feedback .ex-actions {
-  margin-top: 8px;
-}
-.ex-progress {
-  height: 4px;
-  background: var(--surface-2);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.ex-progress-bar {
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(var(--p, 0));
-  transform-origin: left;
-  transition: transform var(--dur) var(--ease-out);
-}
+
 @media (max-width: 480px) {
   .ex-card {
     padding: 20px 16px;
-  }
-  .ex-strip {
-    margin: 4px -16px -20px;
-    padding: 14px 16px 18px;
   }
   .ex-prompt {
     font-size: 20px;
@@ -2592,18 +2275,14 @@ svg.lucide {
   flex: none;
   display: block;
   fill: currentColor;
-  /* the word starts 12 grid units (of 64) past the end of the beam */
+  /* the word starts 8 grid units (of 64) past the end of the beam */
   margin-left: calc(var(--k-logo-size, 24px) * 0.125);
+  /* down to the foot of the tower, 0.032 of the size below the word's own baseline */
+  transform: translateY(calc(var(--k-logo-size, 24px) * 0.032));
 }
 .k-logo-mark {
   flex: none;
   display: block;
-}
-.k-logo-beam {
-  fill: var(--accent);
-}
-.k-logo-ink {
-  fill: currentColor;
 }
 .k-ring-value {
   stroke-dasharray: 1 2;
@@ -2744,8 +2423,15 @@ svg.lucide {
   border-radius: 10px;
 }
 .k-cover--sm .k-cover-title {
-  font-size: 15px;
+  font-size: calc(15px * var(--title-fit, 1));
   -webkit-line-clamp: 3;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+/* While TextCover measures the longest word. */
+.k-cover.k-cover--sm .k-cover-title[data-measure] {
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .k-cover-meter {
   position: absolute;
@@ -2821,28 +2507,6 @@ svg.lucide {
 * {
   scrollbar-width: thin;
 }
-/* Inspector actions: primary full width, then Mark known and Ignore as one even row. */
-.k-inspector-actions {
-  padding-top: 4px;
-}
-.k-inspector-actions > .k-btn,
-.k-inspector-actions .k-add-anki {
-  width: 100%;
-}
-.k-inspector-secondary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 8px;
-}
-.k-inspector-secondary .k-btn {
-  width: 100%;
-}
-.k-inspector-actions .k-add-anki {
-  display: flex;
-}
-.k-inspector-actions .k-add-anki-main {
-  flex: 1;
-}
 .k-toggle--sm {
   height: 28px;
   padding: 0 12px;
@@ -2859,9 +2523,8 @@ svg.lucide {
   container: k-sbs / inline-size;
   min-width: 0;
 }
-/* The pair colours, for side by side and the Sentence tab's marked words (.k-pairs). */
-.k-sbs,
-.k-pairs {
+/* The pair colours of side by side. */
+.k-sbs {
   /* Mixed here, not on :root, so a reading theme's page colour is used. */
   --pair-1: color-mix(in srgb, var(--pair-hue-1) 34%, var(--bg));
   --pair-2: color-mix(in srgb, var(--pair-hue-2) 26%, var(--bg));
@@ -3124,17 +2787,10 @@ svg.lucide {
 
 /* ---------- Keyboard hints ----------
    Key caps (<kbd>) and lines about keys (.k-keyhint) show with a mouse and keyboard, or once a
-   hardware keyboard was used (html[data-keyboard], set by the app); on a touch screen the
-   concise touch line (.k-touchhint) shows instead. The keys work either way. */
-.k-touchhint {
-  display: none;
-}
+   hardware keyboard was used (html[data-keyboard], set by the app). The keys work either way. */
 @media not ((hover: hover) and (pointer: fine)) {
   :root:not([data-keyboard]) :is(kbd, .k-keyhint) {
     display: none !important;
-  }
-  :root:not([data-keyboard]) .k-touchhint {
-    display: revert;
   }
 }
 
@@ -3176,84 +2832,6 @@ svg.lucide {
 .k-progress::-moz-progress-bar {
   background: var(--accent);
   border-radius: var(--radius-chip);
-}
-
-/* The word in its sentence, with the translation, right under the word (peek and panel). */
-.k-inspector-context {
-  display: grid;
-  gap: 2px;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-}
-.k-inspector-context[data-opens] {
-  cursor: pointer;
-}
-.k-inspector-context[data-opens]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Word · Sentence: tabs with a thin accent under the chosen one, kept at the top while the card
-   scrolls. */
-.k-inspector-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--surface);
-}
-.k-inspector-tabs button {
-  flex: 1;
-  min-height: 40px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: transparent;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.k-inspector-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--accent);
-  color: var(--ink);
-  font-weight: 600;
-}
-/* Switching tabs: the content slides in from the side it comes from; the tabs stay. */
-.k-inspector[data-enter] > :not(.k-inspector-tabs) {
-  animation: k-tab-in var(--dur) var(--ease-out) both;
-}
-.k-inspector[data-enter="left"] > :not(.k-inspector-tabs) {
-  --tab-from: -16px;
-}
-@keyframes k-tab-in {
-  from {
-    opacity: 0.4;
-    transform: translateX(var(--tab-from, 16px));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .k-inspector[data-enter] > :not(.k-inspector-tabs) {
-    animation: none;
-  }
-}
-.k-inspector-tabs button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-/* "✓ Added · Undo" for a few seconds after Add to my words. */
-.k-inspector-added {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  font-weight: 600;
-  color: var(--accent);
 }
 
 /* Books on a shelf. Deep: your texts, a solid cover with a light title.
@@ -3320,9 +2898,9 @@ svg.lucide {
   background: var(--accent);
 }
 
-/* A right answer: the tick pops and draws itself, the answer bounces and sparks rise from
-   Continue; Continue itself stays still. Only with movement on (.practice-move) and when the
-   system doesn't ask for less. */
+/* A right answer: the tick beside the title grows and draws itself. Only with movement on
+   ([data-motion="on"]) and when the system doesn't ask for less. What the chosen answer does is in
+   exercise/exercise.css. */
 .ex-tick {
   width: 28px;
   height: 28px;
@@ -3333,51 +2911,19 @@ svg.lucide {
 }
 .ex-tick path {
   fill: none;
-  stroke: #fff;
+  stroke: var(--sheet);
   stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ex-strip--right .ex-verdict {
-  align-items: center;
-  font-size: 19px;
-}
-.ex-strip {
-  position: relative;
-}
-.ex-sparks {
-  position: absolute;
-  left: 50%;
-  bottom: 44px;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.ex-sparks i {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  opacity: 0;
-  background: var(--accent);
-}
-.ex-sparks i:nth-child(odd) {
-  background: var(--success);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-tick circle {
+  .k-result[data-motion="on"] .ex-tick circle {
     transform-origin: 20px 20px;
     animation: ex-tick-grow 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
   }
-  .practice-move .ex-tick path {
+  .k-result[data-motion="on"] .ex-tick path {
     stroke-dasharray: 30;
     animation: ex-tick-draw 0.25s 0.2s ease-out both;
-  }
-  .practice-move .ex-choice--right {
-    animation: ex-bounce 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
-  }
-  .practice-move .ex-sparks i {
-    animation: ex-spark 0.9s var(--d) ease-out forwards;
   }
 }
 /* The tick grows from 0.6; Continue stays still. */
@@ -3397,41 +2943,9 @@ svg.lucide {
     transform: scale(1.05);
   }
 }
-@keyframes ex-spark {
-  0% {
-    opacity: 1;
-    transform: translate(0, 0) rotate(0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--x), var(--y)) rotate(260deg);
-  }
-}
-
-/* After a miss: the right answer rings green where it is, the others
-   fade, a soft × wobbles in, typed answers show their letters, tiles in the wrong place flash
-   and then glide into the right order. A matched pair is joined by a line. Movement only under
-   .practice-move, never with reduced motion. */
-.ex-x {
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
-.ex-x circle {
-  fill: color-mix(in srgb, var(--danger) 18%, transparent);
-  stroke: var(--danger);
-  stroke-width: 2.5;
-}
-.ex-x path {
-  fill: none;
-  stroke: var(--danger);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-}
-.ex-strip--wrong .ex-verdict {
-  align-items: center;
-  font-size: 19px;
-}
+/* After a miss: the right answer turns green where it is, the others fade, typed answers
+   show their letters, tiles in the wrong place flash and then glide into the right order. A matched
+   pair is joined by a line. Movement only under .practice-move, never with reduced motion. */
 .ex-card--missed .ex-choice--idle {
   opacity: 0.4;
   transition: opacity 0.35s 0.3s;
@@ -3452,15 +2966,6 @@ svg.lucide {
 .ex-back {
   font-size: 13px;
   color: var(--ink-muted);
-}
-/* "Another example": a quiet link, left like the lines above it, not a second big button. */
-.ex-another.k-btn {
-  align-self: flex-start;
-  min-height: 0;
-  padding: 2px 0;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .ex-piece--wrong-place {
   border-color: var(--danger);
@@ -3495,47 +3000,38 @@ svg.lucide {
   background: color-mix(in srgb, var(--success) 12%, var(--surface));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .practice-move .ex-card--missed .ex-choice--right {
-    animation: ex-ring 0.9s 0.45s ease-out both;
-  }
-  .practice-move .ex-x {
-    animation: ex-wobble 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
-  }
-  .practice-move .ex-diff span {
+  .k-result[data-motion="on"] .ex-diff span {
     display: inline-block;
     animation: ex-letter 0.25s both;
   }
   .practice-move .ex-piece--wrong-place {
-    animation: practice-shake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    animation: practice-shake var(--dur-slow) var(--ease-in-out);
   }
   .practice-move .ex-pair-link line {
     stroke-dasharray: 400;
-    animation: ex-draw-line var(--dur) var(--ease-out) both;
+    animation:
+      ex-draw-line var(--dur) var(--ease-out) both,
+      ex-line-out var(--spring-pop-d) both;
   }
   .practice-move .ex-pair--match {
     animation: ex-bounce var(--spring-pop-d) var(--spring-pop);
-  }
-}
-@keyframes ex-ring {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px transparent;
-  }
-}
-@keyframes ex-wobble {
-  0% {
-    transform: scale(0.4) rotate(-20deg);
-  }
-  60% {
-    transform: scale(1.1) rotate(8deg);
   }
 }
 @keyframes ex-letter {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+/* The line goes with its two words (`practice-pop`). */
+@keyframes ex-line-out {
+  0%,
+  65% {
+    opacity: 1;
+    animation-timing-function: var(--ease-in-out);
+  }
+  100% {
+    opacity: 0;
   }
 }
 @keyframes ex-draw-line {
@@ -3553,34 +3049,12 @@ svg.lucide {
 .ex-foot-keys {
   display: none;
 }
-.ex-foot .ex-hint-btn {
-  flex: none;
-}
 /* A key cap inside a button sits on the label's middle, not its baseline. */
 .k-btn .ex-key {
   align-self: center;
 }
-
-/* The phone's peek: "Word details ⌄", quiet and left-aligned under the example, 44 px tall.
-   Only the bottom sheet's peek shows it (the app's CSS); the side panel shows everything. */
-.k-inspector-expand {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.k-inspector-expand:focus-visible {
-  color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  .k-inspector-expand:hover {
-    color: var(--ink);
-  }
+/* A key's name never breaks. */
+.k-btn kbd {
+  flex: none;
+  white-space: nowrap;
 }

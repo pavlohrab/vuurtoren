@@ -30,6 +30,56 @@ describe("meaning-choice", () => {
   });
 });
 
+describe("the word of each choice", () => {
+  const withArticles = pool.map((w) => ({ ...w, article: "de" as const }));
+  const hond = word("hond", { article: "de", glosses: ["dog", "hound"] });
+
+  it.each(["meaning-choice", "word-choice"] as const)("%s has it for all", (kind) => {
+    const e = generate(kind, hond, withArticles, rng())!;
+    expect(Object.keys(e.pairOf!).sort()).toEqual([...e.choices!].sort());
+    expect(e.pairOf![e.answer]).toEqual({ nl: "de hond", en: "dog" });
+  });
+
+  it("a noun without its article has none", () => {
+    const e = generate("meaning-choice", hond, pool, rng())!;
+    expect(Object.keys(e.pairOf!)).toEqual(["dog"]);
+  });
+});
+
+describe("the word as it is named after an answer", () => {
+  const over = { sentences: [sentence("De hond slaapt.", "hond")], glosses: ["dog"] };
+
+  it("has its article in a typed exercise too", () => {
+    const hond = word("hond", { ...over, article: "de" });
+    expect(generate("cloze-typed", hond, [], rng())!.named).toBe("de hond");
+  });
+
+  it("is not there without a known article, or for a verb", () => {
+    expect(generate("cloze-typed", word("hond", over), [], rng())!.named).toBeUndefined();
+    const verb = word("lopen", { pos: "VERB", glosses: ["to walk"] });
+    expect(generate("write", verb, [], rng())!.named).toBeUndefined();
+  });
+});
+
+describe("meaning-choice in a sentence (S63)", () => {
+  const hond = (sentences: WordData["sentences"]) => word("hond", { glosses: ["dog"], sentences });
+  const inSentence = (w: WordData) =>
+    generate("meaning-choice", w, [w, ...pool], rng())!.prompt.sentence;
+
+  it("shows the word in the first sentence it was met in", () => {
+    const sentences = [
+      sentence("Een hond blaft.", "hond", { source: "tatoeba" }),
+      sentence("De hond slaapt.", "hond", { source: "text" }),
+    ];
+    expect(inSentence(hond(sentences))).toBe("De hond slaapt.");
+  });
+
+  it("has no sentence when the word was met in none", () => {
+    expect(inSentence(hond([]))).toBeUndefined();
+    expect(inSentence(hond([sentence("Een hond.", "hond", { source: "ai" })]))).toBeUndefined();
+  });
+});
+
 describe("word-choice", () => {
   const hond = word("hond", { glosses: ["dog"] });
   it("prompts with the gloss and offers lemmas", () => {
@@ -132,12 +182,34 @@ describe("gender", () => {
     expect(
       generate("gender", word("huisje", { article: "het" }), pool, rng())!.explanation,
     ).toMatch(/always het/);
-    expect(
-      generate("gender", word("vrijheid", { article: "de" }), pool, rng())!.explanation,
-    ).toMatch(/-heid/);
+    expect(generate("gender", word("vrijheid", { article: "de" }), pool, rng())!.explanation).toBe(
+      "Nouns ending in -heid, -teit, -ing or -ie are almost always de.",
+    );
     expect(generate("gender", word("tafel", { article: "de" }), pool, rng())!.explanation).toMatch(
       /de tafel/,
     );
+  });
+  it("gives the ending rule only where the letters are a suffix", () => {
+    const explain = (lemma: string) =>
+      generate("gender", word(lemma, { article: "de" }), pool, rng())!.explanation;
+    for (const lemma of ["regering", "universiteit", "familie", "leerling", "haring"])
+      expect(explain(lemma), lemma).toMatch(/almost always de/);
+    const without = [
+      "koning ring kring ketting honing knie",
+      "boodschap gemeenschap wetenschap eigenschap vriendschap zwangerschap",
+      "ballingschap broederschap gevangenschap",
+    ];
+    for (const lemma of without.join(" ").split(" "))
+      expect(explain(lemma), lemma).toBe(
+        `de ${lemma}: the gender has to be learned with the word. Plurals always take de.`,
+      );
+  });
+  it("does not ask a noun with two right articles or a plural", () => {
+    const nouns =
+      "blog figuur tablet omslag icoon weblog soort commentaar schilderij eigendom personage label data kleren hersenen";
+    for (const lemma of nouns.split(" "))
+      expect(generate("gender", word(lemma, { article: "de" }), pool, rng()), lemma).toBeNull();
+    expect(generate("gender", word("Data", { article: "de" }), pool, rng())).toBeNull();
   });
   it("null for non-nouns or nouns without article", () => {
     expect(
@@ -535,7 +607,7 @@ describe("dictation", () => {
     const w = word("hond", { sentences: [sentence("De hond slaapt in de mand.", "hond")] });
     const e = generate("dictation", w, [], rng())!;
     expect(e.skill).toBe("listening");
-    expect(e.instruction).toBe("Type what you hear");
+    expect(e.instruction).toBe("Write what you hear");
     expect(e.prompt.speak).toBe("De hond slaapt in de mand.");
     expect(e.answer).toBe("De hond slaapt in de mand.");
     expect(checkAnswer(e, "de hond slaapt in de mand").correct).toBe(true);
@@ -616,5 +688,19 @@ describe("use: a sentence starter on request", () => {
       sentences: [sentence("De fiets is van mij.", "fiets")],
     });
     expect(generate("use", short, nounPool(), createRng(1))!.prompt.blocks).toBeUndefined();
+  });
+});
+
+describe("listen-build", () => {
+  it("has its own title, apart from writing what you hear", () => {
+    const w = word("hond", {
+      sentences: [
+        sentence("De hond slaapt in de mand.", "hond", {
+          translation: "The dog sleeps in the basket.",
+        }),
+      ],
+    });
+    const e = generate("listen-build", w, [], rng());
+    expect(e?.instruction).toBe("Put what you hear in order");
   });
 });

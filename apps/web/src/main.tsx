@@ -1,4 +1,4 @@
-import { finishBoot } from "./bootSplash.js";
+import { finishBoot, sayWhenLong } from "./bootSplash.js";
 import { compactNowAndThen, mark, named, probe, timed } from "./perf/speed.js";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -10,6 +10,7 @@ import { desktopBridge, type DesktopBridge } from "./desktop/bridge.js";
 import { type LocalBoot, bootDesktopLocal } from "./desktop/local.js";
 import { LockedScreen } from "./desktop/LockedScreen.js";
 import type { WebDriver } from "@app/db/web";
+import { introAtStart } from "./screens/intro/due.js";
 import type { AppServices } from "./services/types.js";
 import type { DataControls, DesktopLocal } from "./shell/AppInfo.js";
 import {
@@ -20,15 +21,19 @@ import {
   StartFailedScreen,
 } from "./shell/StorageScreens.js";
 import { createBrowserAdmin } from "./storage/browserAdmin.js";
+import { keptSaves } from "./storage/keptSaves.js";
 import { markSaved, savedBefore } from "./storage/saved.js";
 import { acquireTabLock, type HeldLock } from "./storage/tabLock.js";
 import { initTheme } from "./theme.js";
 import { initPwa } from "./pwa/pwa.js";
+import { currentDevice } from "./platform/index.js";
 import { installNativeInsets } from "./platform/insets.js";
+import { markApp } from "./platform/markApp.js";
 import { installScreenKeyboard } from "./platform/screenKeyboard.js";
 import { installAndroidSpeech } from "./platform/androidSpeech.js";
 import { installExternalLinks } from "./platform/externalLinks.js";
 import { watchKeyboard } from "./keyboardHints.js";
+import { countStart } from "./support.js";
 
 initTheme();
 initPwa();
@@ -39,6 +44,7 @@ installAndroidSpeech();
 // Android: links out (Support, dictionaries) open the phone's browser.
 installExternalLinks();
 watchKeyboard();
+markApp(currentDevice().kind);
 
 /**
  * Real services by default; `?demo` uses mock data. The data lives on this device: the desktop
@@ -90,7 +96,7 @@ type Boot =
   | Extract<LocalBoot, { kind: "locked" }>;
 
 const INSECURE_NOTICE =
-  "Vuurtoren needs https or http://localhost to store data (you opened it over plain http from another device). Use https (see deploy/README.md).";
+  "Vuurtoren can't save your data at this address. Open it at an address that starts with https://.";
 
 /** Browser mode: the data did not open. Never the demo or an empty app, which look like lost data. */
 const NOT_OPENED: Boot = {
@@ -154,7 +160,15 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
   }
   let repo;
   try {
-    repo = named(await createRepository(driver, { probe }), "repo");
+    repo = named(
+      await createRepository(driver, {
+        probe,
+        timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // Not for data that ends with the page: it would take what waits for the saved data.
+        ...(driver.persistent ? { kept: keptSaves } : {}),
+      }),
+      "repo",
+    );
     mark("database open (and caught up)");
     if (driver.persistent) await markSaved(repo);
     compactNowAndThen(repo);
@@ -179,6 +193,8 @@ async function openBrowser(lock: HeldLock): Promise<Boot> {
   addEventListener("pageshow", (e) => {
     if (e.persisted) location.reload();
   });
+  // After the listeners: a page that is left during this lets go of the database too.
+  await services.askAgain?.();
   // Ask the browser not to evict the data under storage pressure. Not waited for long: Firefox
   // asks the user first (a prompt in the address bar), and the page stayed empty until they
   // answered. The answer still comes; the app opens in the meantime.
@@ -231,7 +247,19 @@ async function boot(): Promise<Boot> {
   // The demo data loads only for the demo, not on every start.
   if (isDemo()) {
     const { createMockServices } = await import("./services/mock.js");
-    return { kind: "app", services: createMockServices({ synced: true, demoLibrary: true }) };
+    // The demo has Vuurtoren's own cards, and `?day=anki` the words in Anki. `?day=` only in the builds that also have
+    // the element gallery (router.tsx): development, and the one of the browser tests.
+    // `?many=12000` has that many words more, for the list of Words.
+    const asked =
+      import.meta.env.DEV || import.meta.env.VITE_ELEMENTS === "1"
+        ? new URLSearchParams(location.search)
+        : null;
+    const native = asked?.get("day") !== "anki";
+    const moreWords = Number(asked?.get("many")) || 0;
+    return {
+      kind: "app",
+      services: createMockServices({ synced: true, demoLibrary: true, native, moreWords }),
+    };
   }
   try {
     return await bootBrowser();
@@ -245,12 +273,22 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const reactRoot = createRoot(root);
 
+let shown = 0;
+
 /** Render a boot result (also used again after "Use Vuurtoren in this tab"). */
-function show(b: Boot): Promise<void> {
+async function show(b: Boot): Promise<void> {
+  const turn = ++shown;
   let node: ReactNode;
+  let intro = false;
   switch (b.kind) {
     case "app": {
       if (b.notice) console.warn(b.notice);
+      intro = await introAtStart(b.services, isDemo());
+      // Something else came meanwhile: another tab took the database.
+      if (turn !== shown) return;
+      // For the support card's rule, before the first paint. Not the demo, and no screen that
+      // only says why the app did not open.
+      if (!isDemo()) countStart();
       node = (
         <App
           services={b.services}
@@ -294,8 +332,8 @@ function show(b: Boot): Promise<void> {
     </StrictMode>,
   );
   mark("first screen drawn");
-  finishBoot();
-  return Promise.resolve();
+  finishBoot({ intro });
 }
 
+sayWhenLong();
 void boot().then(show);

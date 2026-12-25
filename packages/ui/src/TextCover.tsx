@@ -8,8 +8,11 @@ import {
   MessagesSquare,
   Sparkles,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { cn } from "./cn.js";
+import { useFitTitle } from "./fitTitle.js";
+import { useMotion } from "./motion.js";
+import { knownPercent } from "./numbers.js";
 
 /** Where a text came from, as its cover shows it. */
 export type CoverKind = "paste" | "url" | "pdf" | "image" | "ai" | "course" | "talk" | "story";
@@ -77,12 +80,28 @@ export interface TextCoverProps {
    * one (stories). Both say their kind at the foot. Left out: the plain tinted cover.
    */
   tone?: "deep" | "soft";
-  /** How far you've read, 0–1: a thin bar along the bottom (shelf covers only). */
+  /**
+   * How far you've read, 0–1: a thin bar along the bottom (shelf and mounted covers).
+   */
   progress?: number | null;
+  /**
+   * The cover of 0.5.0, for a screen with `data-look="0.5"`: a mounted card without
+   * a tint, or the picture over its title. It takes no `coverage`, `tone` or `hue`, its line is
+   * `progress`, and `size`, `showPercent` and `showLabel` do not change it. Children are a
+   * drawn picture.
+   */
+  look?: "mounted";
+  /** Mounted: a band across the top-left corner, in place of the line. */
+  finished?: boolean;
+  /** Mounted: `"unroll"` draws the band once as it appears; where nothing may move it is there. */
+  band?: "still" | "unroll";
   /** Replaces the printed title (e.g. a button carrying the title, so it is not read twice). */
   titleSlot?: ReactNode;
   children?: ReactNode;
 }
+
+/** The smallest letters of a small cover, as a part of their size. A longer word is broken. */
+const SMALLEST = 0.85;
 
 /**
  * The cover of a text, typographic (docs/dev/design-system.md, Covers): a flat tint per source kind with
@@ -102,11 +121,75 @@ export function TextCover({
   tone,
   progress = null,
   titleSlot,
+  look,
+  finished = false,
+  band = "still",
   children,
 }: TextCoverProps) {
+  const moves = useMotion();
+  const box = useRef<HTMLDivElement>(null);
+  const small = size === "sm" && look !== "mounted";
+  useFitTitle(
+    box,
+    (el) => (small ? el.querySelector<HTMLElement>(".k-cover-title") : null),
+    SMALLEST,
+    title,
+  );
+  // The mounted cover's picture that did not load: its title cover stands in.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (look === "mounted") {
+    const src = imageUrl === broken ? null : imageUrl;
+    const picture = Boolean(src) || Boolean(children);
+    const read = finished ? 0 : Math.max(0, Math.min(1, progress ?? 0));
+    const name = titleSlot ?? (
+      <span className="k-cover-title" lang="nl" dir="auto">
+        {title}
+      </span>
+    );
+    return (
+      <div
+        className={cn("k-cover k-cover--mounted", className)}
+        data-kind={kind}
+        data-picture={picture ? "" : undefined}
+        data-finished={finished ? "" : undefined}
+      >
+        {src ? (
+          <img
+            className="k-cover-img"
+            src={src}
+            alt=""
+            draggable={false}
+            onError={() => setBroken(src)}
+          />
+        ) : null}
+        {children}
+        {picture ? (
+          name
+        ) : (
+          <>
+            {/* The room the title has: large text is cut between two lines, not through one. */}
+            <span className="k-cover-room">{name}</span>
+            <span className="k-cover-kind" title={COVER_LABEL[kind]}>
+              {COVER_ICON[kind](16)}
+              <span className="k-sr">{COVER_LABEL[kind]}</span>
+            </span>
+          </>
+        )}
+        {read > 0 ? (
+          <span className="k-cover-line" aria-hidden>
+            <span style={{ transform: `scaleX(${read})` }} />
+          </span>
+        ) : null}
+        {finished ? (
+          <span className="k-cover-band" data-band={moves ? band : "still"} aria-hidden />
+        ) : null}
+      </div>
+    );
+  }
   const cov = coverage === null ? null : Math.max(0, Math.min(1, coverage));
   return (
     <div
+      ref={box}
       className={cn("k-cover", `k-cover--${size}`, className)}
       data-kind={kind}
       {...(hue ? { style: { "--cover-hue": hue } as CSSProperties } : {})}
@@ -127,7 +210,7 @@ export function TextCover({
           </span>
           {showPercent && cov !== null ? (
             <span className="k-cover-pct" aria-hidden>
-              {Math.round(cov * 100)}%
+              {knownPercent(cov)}%
             </span>
           ) : null}
         </span>

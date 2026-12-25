@@ -1,36 +1,31 @@
 /**
- * A quiet card on the Read home asking for support, shown by the rules in `support.ts`. Never a
- * pop-up, never during a review or while reading. Support and Not now both put it away until
- * the next ask; Don't ask again is final (the menu keeps its Support button).
+ * The card asking for support, shown by the rules in `support.ts`. Never a pop-up, never during a
+ * review or while reading. Support and Not now both put it away until the next ask; Don't ask
+ * again is final (the menu keeps its Support button).
  */
 import { Heart } from "lucide-react";
-import { useState } from "react";
 import { Button } from "@app/ui";
-import { SUPPORT_URL, readSupport, shouldAsk, writeSupport } from "../../support.js";
-import "./today.css";
+import { SUPPORT_URL, answerSupport } from "../../support.js";
+import "./libraryNotes.css";
 
-export function SupportCard() {
-  const [show, setShow] = useState(() => shouldAsk(readSupport()));
-  if (!show) return null;
-
+export function SupportCard({ onDone }: { onDone: () => void }) {
   const answer = (never: boolean) => {
-    const state = readSupport();
-    writeSupport(never ? { ...state, never: true } : { ...state, askedAt: state.days });
-    setShow(false);
+    answerSupport(never);
+    onDone();
   };
 
   return (
-    <aside className="support-card" aria-labelledby="support-card-h">
-      <Heart size={18} className="support-card-icon" aria-hidden />
-      <div className="support-card-text">
-        <h2 id="support-card-h" className="support-card-title">
+    <aside className="lib-card" aria-labelledby="support-card-h">
+      <Heart size={18} className="lib-card-icon" aria-hidden />
+      <div className="lib-card-text">
+        <h2 id="support-card-h" className="lib-card-title">
           Vuurtoren is made by one person.
         </h2>
-        <p className="support-card-hint">If it helps you, you can support it.</p>
+        <p className="lib-card-hint">If it helps you, you can support it.</p>
       </div>
-      <div className="support-card-actions">
+      <div className="lib-card-actions">
         <a
-          className="k-btn k-btn--primary"
+          className="k-btn k-btn--secondary"
           href={SUPPORT_URL}
           target="_blank"
           rel="noreferrer"

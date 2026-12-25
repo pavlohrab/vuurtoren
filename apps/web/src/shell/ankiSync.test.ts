@@ -1,9 +1,10 @@
 import { QueryClient } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultProfile } from "@app/core";
 import { createMockServices } from "../services/mock.js";
 import type { AppServices } from "../services/types.js";
-import { resetAnkiSyncForTests, runAnkiSync, shouldAutoSync } from "./ankiSync.js";
+import { resetAnkiSyncForTests, runAnkiSync, shouldAutoSync, useAnkiSync } from "./ankiSync.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -54,6 +55,18 @@ describe("automatic Anki import", () => {
       ankiStatus: () => Promise.resolve({ connected: false, state: "not-running" as const }),
     });
     expect(await shouldAutoSync(closed)).toBe(false);
+  });
+
+  it("keeps a failed import's reason in plain words", async () => {
+    const s = services({
+      syncAnki: () =>
+        Promise.reject(new Error("AnkiConnect version: cannot reach http://127.0.0.1:8765")),
+    });
+    await expect(runAnkiSync(s, new QueryClient())).rejects.toThrow();
+    const { result } = renderHook(() => useAnkiSync());
+    expect(result.current.error).toBe(
+      "Anki is not reachable. Open Anki with the AnkiConnect add-on installed, then try again.",
+    );
   });
 
   it("runs one import at a time", async () => {

@@ -31,6 +31,10 @@ export function ContentsTab({
   if (outline.length === 0 && bookmarks.length === 0)
     return <p className="contents-empty">This text has no headings or bookmarks.</p>;
 
+  // Headings of one level stand at the edge, as a first level, in the normal weight.
+  const flat = outline.length > 0 && outline.every((h) => h.level === outline[0]!.level);
+  const levelOf = (h: OutlineEntry | null) => (flat ? 1 : (h?.level ?? 1));
+
   // Each bookmark under the heading it is in; those before the first heading at the top.
   const under = new Map<OutlineEntry | null, Annotation[]>();
   for (const a of [...bookmarks].sort((x, y) => x.start - y.start)) {
@@ -55,7 +59,7 @@ export function ContentsTab({
   };
   const marks = (h: OutlineEntry | null) =>
     under.get(h)?.map((a) => (
-      <div key={a.annId} className="contents-bm">
+      <div key={a.annId} className="contents-bm" data-level={levelOf(h)}>
         <Ribbon
           className="contents-bm-ribbon"
           marked
@@ -65,7 +69,7 @@ export function ContentsTab({
           onToggle={(e) => remove(a, e.currentTarget)}
         />
         <button type="button" className="contents-bm-jump" onClick={() => onJump(a.start)}>
-          <span className="contents-bm-text" lang={lang}>
+          <span className="contents-bm-text" lang={lang} dir="auto">
             {a.quote}
           </span>
           {page(a.start)}
@@ -74,7 +78,7 @@ export function ContentsTab({
     ));
 
   return (
-    <div className="contents-tab">
+    <div className="contents-tab" {...(flat ? { "data-flat": "" } : {})}>
       {marks(null)}
       {outline.map((h) => {
         const here = h.char === current?.char;
@@ -83,11 +87,11 @@ export function ContentsTab({
             <button
               type="button"
               className="contents-row"
-              data-level={h.level}
+              data-level={levelOf(h)}
               {...(here ? { "aria-current": "location" as const } : {})}
               onClick={() => onJump(h.char)}
             >
-              <span className="contents-row-text" lang={lang}>
+              <span className="contents-row-text" lang={lang} dir="auto">
                 {h.text}
               </span>
               {here ? <span className="contents-here">You are here</span> : page(h.char)}

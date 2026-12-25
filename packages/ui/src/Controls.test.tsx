@@ -4,6 +4,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./Button.js";
 import { Checkbox } from "./Checkbox.js";
+import { Radio } from "./Radio.js";
 import { Select } from "./Select.js";
 import { Switch } from "./Switch.js";
 
@@ -170,5 +171,28 @@ describe("the props the 0.5.0 screens need", () => {
     expect(screen.getByRole("combobox", { name: "Provider" })).not.toHaveClass(
       "k-select-trigger--row",
     );
+  });
+});
+
+describe("Radio", () => {
+  it("is a real radio in our own drawing, named by the label around it", async () => {
+    const pick = vi.fn();
+    render(
+      <>
+        <label>
+          <Radio name="n" checked onChange={() => {}} />
+          One
+        </label>
+        <label>
+          <Radio name="n" checked={false} onChange={pick} />
+          Two
+        </label>
+      </>,
+    );
+    const two = screen.getByRole("radio", { name: "Two" });
+    expect(two).toHaveClass("k-radio");
+    expect(screen.getByRole("radio", { name: "One" })).toBeChecked();
+    await userEvent.click(two);
+    expect(pick).toHaveBeenCalledTimes(1);
   });
 });

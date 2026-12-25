@@ -2,9 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { type CefrLevel, GRAMMAR_GROUPS, type GrammarTopic } from "@app/content";
+import type { TopicScore } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { PRACTICE_NEEDS_SERVER, serverUnreachable } from "../../services/errors.js";
 import type { GrammarOverview } from "../../services/types.js";
+import { FREQUENT, practiceOffer } from "../../services/grammarLevels.js";
 import { READY_STALE_MS, readyQuery } from "./topicReady.js";
 
 export const LEVEL_LABEL: Record<CefrLevel, string> = {
@@ -26,11 +28,6 @@ export const LEVEL_LINE: Record<CefrLevel, string> = {
   C2: "",
 };
 
-/** Title of a curriculum group ("Word order"), or undefined. */
-export function groupTitle(group: GrammarTopic["group"]): string | undefined {
-  return GRAMMAR_GROUPS.find((g) => g.id === group)?.title;
-}
-
 /** Ids of the topics whose practice was finished (synced across devices). */
 export function usePractisedTopics() {
   const services = useServices();
@@ -40,16 +37,64 @@ export function usePractisedTopics() {
   });
 }
 
-/**
- * What the topic page offers for practice: the topic's exercises when a detector finds its
- * sentences, else AI sentences when a provider is set and the topic supports them, else nothing.
- * AI sentences are only kept when the topic's detector confirms them (packages/ai
- * validateSentence), so AI fill needs a detector and a sentence-based kind (scramble).
- */
-export function practiceOffer(topic: GrammarTopic, aiReady: boolean): "practise" | "ai" | null {
-  if (topic.detects.length > 0 && topic.practice.length > 0) return "practise";
-  const aiFill = topic.detects.length > 0 && topic.practice.includes("scramble");
-  return aiReady && aiFill ? "ai" : null;
+export { practiceOffer };
+
+/** True for a topic found in nearly every sentence: it shows no "Seen N times". */
+export const frequent = (topic: GrammarTopic) =>
+  topic.detects.length > 0 && topic.detects.every((d) => FREQUENT.has(d));
+
+/** The topics' scores, read from this device. */
+export function useGrammarScores() {
+  const services = useServices();
+  return useQuery({
+    queryKey: ["grammar", "scores"],
+    queryFn: () => services.grammarScores(),
+    refetchOnMount: "always",
+  });
+}
+
+/** How far the learner is with a topic. Empty until the scores are read, and with no Practice. */
+export function topicState(
+  topic: GrammarTopic,
+  scores: Record<string, TopicScore> | undefined,
+): string {
+  if (!scores || practiceOffer(topic, false) !== "practise") return "";
+  const score = scores[topic.id];
+  if (!score?.answers) return "Not practiced yet";
+  return score.state === "mastered" ? "Mastered" : `${score.percent}% right`;
+}
+
+/** A topic's name, with each ending such as "-en" or "-heid" kept on one line. */
+export const topicName = (title: string) =>
+  title.split(/(\(?-[^\s]*)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} style={{ whiteSpace: "nowrap" }}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+
+/** A text that goes on after a comma. */
+export const small = (text: string): string => text.slice(0, 1).toLowerCase() + text.slice(1);
+
+/** The level in bold, then the group and the state after commas. */
+export function topicLine(t: { level: CefrLevel; state: string; group?: GrammarTopic["group"] }) {
+  const group = GRAMMAR_GROUPS.find((g) => g.id === t.group)?.title;
+  if (group)
+    return (
+      <>
+        <b>{t.level}</b>, {group}
+        {t.state ? `, ${small(t.state)}` : null}
+      </>
+    );
+  return (
+    <>
+      <b>{t.level}</b>
+      {t.state ? `, ${small(t.state)}` : null}
+    </>
+  );
 }
 
 /** True once the topic's session would have its five exercises (Practice shows only then). */

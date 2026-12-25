@@ -29,14 +29,14 @@ function show(newer: boolean | Error, as: "note" | "hint") {
 describe("NewerSynced", () => {
   it("is a note with the sentence and no button", async () => {
     show(true, "note");
-    expect(await screen.findByRole("note")).toHaveTextContent(NEWER);
+    expect(await screen.findByRole("status")).toHaveTextContent(NEWER);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("is a hint line in Settings", async () => {
     show(true, "hint");
     expect(await screen.findByText(NEWER)).toHaveClass("k-hint");
-    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("is nothing when no newer app synced", async () => {

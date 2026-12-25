@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  streak,
   activeDays,
   activitySince,
   firstCard,
   groupActivity,
-  groupWeeks,
+  groupStudyDays,
   knownByWeek,
   knownLemmaCards,
   localDate,
@@ -42,22 +41,23 @@ describe("activity", () => {
     expect(activeDays(days)).toBe(3);
   });
 
-  it("sums days into weeks that end today", () => {
-    const now = new Date(2026, 10, 17, 15, 0).getTime();
-    const day = 86_400_000;
-    const days = groupActivity(
+  it("groups by study days, which start at 4:00", () => {
+    const at = (date: number, hour: number) => new Date(2026, 11, date, hour).getTime();
+    const days = groupStudyDays(
       [
-        { kind: "page", at: now },
-        { kind: "page", at: now - 6 * day },
-        { kind: "page", at: now - 7 * day },
+        { kind: "review", at: at(13, 23) },
+        { kind: "review", at: at(14, 3) },
+        { kind: "review", at: at(14, 4) },
+        { kind: "review", at: at(12, 3) }, // the day before the first one
       ],
-      now,
-      15,
+      at(15, 2),
+      3,
     );
-    const weeks = groupWeeks(days);
-    expect(weeks).toHaveLength(2);
-    expect(weeks[1]).toMatchObject({ start: localDate(now - 6 * day), pages: 2 });
-    expect(weeks[0]).toMatchObject({ pages: 1 });
+    expect(days.map((d) => [d.date, d.reviews])).toEqual([
+      ["2026-12-12", 0],
+      ["2026-12-13", 2],
+      ["2026-12-14", 1],
+    ]);
   });
 
   it("counts known words by the week their first card was made", () => {
@@ -99,15 +99,5 @@ describe("knownLemmaCards", () => {
         { key: "bank~bench", noteIds: [200], state: "known" },
       ]),
     ).toEqual([200]);
-  });
-});
-
-describe("streak", () => {
-  const day = (reviews: number) => ({ date: "", pages: 0, exercises: 0, added: 0, reviews });
-  it("counts days in a row up to today, or up to yesterday while today is still empty", () => {
-    expect(streak([day(1), day(0), day(3), day(2), day(5)])).toBe(3);
-    expect(streak([day(1), day(2), day(4), day(0)])).toBe(3);
-    expect(streak([day(1), day(0), day(0)])).toBe(0);
-    expect(streak([])).toBe(0);
   });
 });

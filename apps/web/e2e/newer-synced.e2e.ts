@@ -1,5 +1,5 @@
 /**
- * After a newer Vuurtoren synced here, Read and Settings say so, on a phone and on a computer.
+ * After a newer Vuurtoren synced here, Today and Settings say so, on a phone and on a computer.
  * Sync is set up with a faked server. What a newer app's sync leaves behind (an event of a kind
  * this version does not know, and the note about it) is then written into the database.
  */
@@ -62,7 +62,7 @@ async function setUpSync(page: Page): Promise<void> {
   await page.getByLabel("Passphrase", { exact: true }).fill("lange zinnen lezen");
   await page.getByRole("button", { name: "Start syncing" }).click();
   await page.getByRole("button", { name: "I have saved it" }).click({ timeout: 40_000 });
-  await expect(page.getByRole("heading", { name: "Sync is on" })).toBeVisible();
+  await expect(page.getByText("In sync", { exact: true })).toBeVisible();
 }
 
 async function newerAppSynced(page: Page): Promise<void> {
@@ -111,7 +111,7 @@ for (const [device, width, height] of [
   ["phone", 412, 915],
   ["computer", 1440, 900],
 ] as const) {
-  test(`${device}: a newer app synced here, Read and Settings say so`, async ({ page }, info) => {
+  test(`${device}: a newer app synced here, Today and Settings say so`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await keepWorker(page);
     await fakeNlp(page);
@@ -126,23 +126,30 @@ for (const [device, width, height] of [
       await page.emulateMedia({ colorScheme: theme });
 
       await page.goto("/");
-      const note = page.getByRole("note").filter({ hasText: NEWER });
+      const note = page.getByRole("status").filter({ hasText: NEWER });
       await expect(note).toBeVisible({ timeout: 40_000 });
       // The page is loaded: nothing above or below the note still moves.
       await expect(page.locator(".k-skeleton")).toHaveCount(0, { timeout: 40_000 });
-      const strip = page.locator(".today, .today-setup");
-      await expect(strip).toBeVisible();
-      await clear(page, note, strip, note.locator("xpath=following-sibling::*[1]"));
+      // The note stands between the page's head and its first card.
+      const head = page.locator(".td-page > .k-pagehead");
+      const card = page.locator(".td-plate");
+      await expect(head).toBeVisible();
+      await expect(card).toBeVisible();
+      await clear(page, note, head, card);
+      // And inside the window, over the tab bar on a phone.
+      await expect(note).toBeInViewport({ ratio: 1 });
+      const tabs = page.getByRole("navigation", { name: "Main" });
+      if (device === "phone") await clear(page, note, head, tabs);
       await page.screenshot({ path: info.outputPath(`read-${device}-${theme}.png`) });
 
       await page.goto("/settings?section=sync");
-      const line = page.getByText(NEWER);
+      const line = page.locator(".k-noteline", { hasText: NEWER });
       await expect(line).toBeVisible({ timeout: 40_000 });
       await clear(
         page,
         line,
         line.locator("xpath=preceding-sibling::*[1]"),
-        line.locator("xpath=following-sibling::*[1]"),
+        line.locator("xpath=following::ul[1]"),
       );
       await line.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`settings-${device}-${theme}.png`) });

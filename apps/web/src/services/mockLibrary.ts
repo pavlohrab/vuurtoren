@@ -8,7 +8,13 @@ import type { LibraryServices, Shelf } from "./libraryTypes.js";
 
 export interface MockLibraryDeps {
   texts: Map<string, StoredText>;
-  addText: (title: string, content: string, kind: StoredText["sourceKind"], ref?: string) => string;
+  addText: (
+    title: string,
+    content: string,
+    kind: StoredText["sourceKind"],
+    ref?: string,
+    fixedId?: string,
+  ) => string;
   lastSegments: Map<string, number>;
   /** Pages read before seen ranges (the demo's texts read before): they finish a text. */
   legacySegments: Map<string, number>;
@@ -67,6 +73,8 @@ const DEMO_COVERS: Record<string, () => Blob> = {
 };
 
 const DEMO_TEXTS: {
+  /** The same id at every start: it picks the color and the drawing of a cover. */
+  id?: string;
   title: string;
   kind: StoredText["sourceKind"];
   ref?: string;
@@ -76,7 +84,8 @@ const DEMO_TEXTS: {
   segment?: number;
 }[] = [
   {
-    title: "Unit 3 · Wonen",
+    id: "t-wonen",
+    title: "Unit 3: Wonen",
     kind: "paste",
     ref: "course:demo-course:3",
     content:
@@ -86,7 +95,8 @@ const DEMO_TEXTS: {
     segment: 1,
   },
   {
-    title: "Unit 4 · Werk",
+    id: "t-werk",
+    title: "Unit 4: Werk",
     kind: "paste",
     ref: "course:demo-course:4",
     content:
@@ -94,6 +104,7 @@ const DEMO_TEXTS: {
     meta: { note: "De Opmaat A2, p. 46", level: "A2" },
   },
   {
+    id: "t-fiets",
     title: "De verloren fiets",
     kind: "ai",
     // Long enough for three reader pages, so "Reading now" has something in the demo.
@@ -106,6 +117,7 @@ const DEMO_TEXTS: {
     segment: 1,
   },
   {
+    id: "t-buren",
     title: "Briefje van de buren",
     kind: "image",
     content:
@@ -113,12 +125,13 @@ const DEMO_TEXTS: {
     cover: "demo-photo",
   },
   {
+    id: "t-brug",
     title: "Nieuwe brug in Rotterdam",
     kind: "url",
-    ref: "https://nos.nl/artikel/brug-rotterdam",
+    ref: "https://example.nl/artikel/brug-rotterdam",
     content:
       "In Rotterdam is een nieuwe brug geopend. Fietsers en voetgangers kunnen nu sneller naar het centrum.\n\nDe brug is tweehonderd meter lang.",
-    meta: { author: "NOS", note: "3 mei" },
+    meta: { author: "Havenblad", note: "3 mei" },
   },
 ];
 
@@ -140,9 +153,15 @@ export function createMockLibrary(
   if (deps.demo) {
     for (const [cid, draw] of Object.entries(DEMO_COVERS)) covers.set(cid, draw());
     patchText("t-weer", { coverId: "demo-pdf", note: "KNMI weekbericht" });
-    const made = DEMO_TEXTS.map((d) => {
-      const tid = deps.addText(d.title, d.content, d.kind, d.ref);
-      patchText(tid, { ...d.meta, ...(d.cover ? { coverId: d.cover } : {}) });
+    const now = Date.now();
+    const made = DEMO_TEXTS.map((d, i) => {
+      const tid = deps.addText(d.title, d.content, d.kind, d.ref, d.id);
+      patchText(tid, {
+        ...d.meta,
+        ...(d.cover ? { coverId: d.cover } : {}),
+        // Each its own time: two of the same millisecond would stand the other way around.
+        createdAt: now - DEMO_TEXTS.length + i,
+      });
       if (d.segment) {
         deps.lastSegments.set(tid, d.segment);
         deps.legacySegments.set(tid, d.segment);

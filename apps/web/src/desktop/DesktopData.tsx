@@ -42,18 +42,18 @@ export function DesktopDataFile({ file }: { file: DataFile }) {
       <p style={{ margin: 0, overflowWrap: "anywhere" }}>
         <code data-testid="data-file-path">{path}</code>
       </p>
-      <p style={{ margin: 0, color: "var(--ink-muted)" }}>
+      <p className="k-setting-line">
         Copy this file to back up everything. To have your data on another device too, use Settings
         → Your devices; keep this file out of folders that Dropbox, OneDrive or Syncthing copy.
       </p>
-      <p style={{ margin: 0, color: "var(--ink-muted)", overflowWrap: "anywhere" }}>
+      <p className="k-setting-line" style={{ overflowWrap: "anywhere" }}>
         When you restore a backup, your old data stays next to your data file, in {nameOf(path)}
         .before-restore, until the next restore. You can delete that file when you no longer need
         it.
       </p>
       <div className="row">
         <Button onClick={() => void file.reveal().catch(fail)}>Show in folder</Button>
-        <Button onClick={() => void move()} disabled={busy}>
+        <Button onClick={() => void move()} busy={busy}>
           Move…
         </Button>
       </div>

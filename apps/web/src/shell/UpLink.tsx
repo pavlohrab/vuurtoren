@@ -1,5 +1,7 @@
-import { Link, useRouter, type LinkProps } from "@tanstack/react-router";
+import type { LucideIcon } from "lucide-react";
+import { Link, useParams, useRouter, type LinkProps } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import { backFromText } from "./textOrigin.js";
 import { backTransition, previousHref } from "./viewTransition.js";
 
 type Props = LinkProps & {
@@ -31,10 +33,40 @@ export const UpLink = ((props: Props) => {
  * UpLink's move for a button that goes up a level after its work: history back when the entry
  * before is the target, else a replace that slides back.
  */
-export function useGoUp(): (to: "/") => void {
+export function useGoUp(): (to: "/" | "/library" | Target) => void {
   const router = useRouter();
   return (to) => {
-    if (previousHref(router.history) === router.buildLocation({ to }).href) router.history.back();
-    else void router.navigate({ to, replace: true, viewTransition: backTransition() });
+    const target = (typeof to === "string" ? { to } : to) as Target;
+    if (previousHref(router.history) === router.buildLocation(target).href) router.history.back();
+    else void router.navigate({ ...target, replace: true, viewTransition: backTransition() });
   };
+}
+
+/** One address as the type of any: the origin is read at run time, and the full type is slow. */
+type Target = { to: "/" };
+
+/** Where the text of this page was opened from, for a link: its target, its name and its icon. */
+export function useTextOrigin(): { target: Target; name: string; icon: LucideIcon } {
+  const { textId } = useParams({ strict: false });
+  const { to, search, name, icon } = backFromText(textId);
+  return { target: { to, ...(search ? { search } : {}) } as Target, name, icon };
+}
+
+/** The way back from the text of this page; `children` and `label` get the name of its place. */
+export function TextUpLink({
+  children,
+  label,
+  ...link
+}: {
+  children: (place: string) => ReactNode;
+  label?: (place: string) => string;
+  className: string;
+  tabIndex?: number;
+}) {
+  const { target, name } = useTextOrigin();
+  return (
+    <UpLink {...target} {...link} {...(label ? { "aria-label": label(name) } : {})}>
+      {children(name)}
+    </UpLink>
+  );
 }

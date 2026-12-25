@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
+import { useFitTitle } from "./fitTitle.js";
 
 export interface PageHeadProps {
   /** The page's only h1. */
@@ -9,16 +10,23 @@ export interface PageHeadProps {
   action?: ReactNode;
   /** The caller's link to the page above. */
   back?: ReactNode;
-  /** The title takes the focus as the page opens, so a screen reader starts there. */
+  /**
+   * The title takes the focus as the page opens, so a screen reader starts there.
+   */
   focusOnOpen?: boolean;
 }
 
-/** The head every page starts with (element 3). */
+/** The smallest a title gets, as a part of its size. A word that needs less is broken. */
+const SMALLEST = 0.6;
+
+/** The head every page starts with. */
 export function PageHead({ title, line, action, back, focusOnOpen = true }: PageHeadProps) {
   const h1 = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (focusOnOpen) h1.current?.focus({ preventScroll: true });
   }, [focusOnOpen]);
+  // Large text on a narrow phone.
+  useFitTitle(h1, (el) => el, SMALLEST, title);
   return (
     <header className="k-pagehead">
       {back ? <div className="k-pagehead-back">{back}</div> : null}

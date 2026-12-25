@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ToastProvider, TooltipProvider } from "@app/ui";
+import { watchLearner } from "./learnerData.js";
 import { createAppRouter } from "./router.js";
+import { sameStart } from "./screens/intro/due.js";
 import { AppInfoProvider, type AppInfo } from "./shell/AppInfo.js";
 import { ServicesProvider } from "./services/context.js";
 import type { AppServices } from "./services/types.js";
@@ -10,6 +12,7 @@ import type { RouterHistory } from "@tanstack/react-router";
 import { UpdateBanner } from "./pwa/PwaControls.js";
 import { installOwnVoice } from "./platform/ownVoice.js";
 import { installShare } from "./platform/share.js";
+import { useFollowTextOrigin } from "./shell/textOrigin.js";
 import { useFollowHistory } from "./shell/viewTransition.js";
 
 export interface AppProps extends AppInfo {
@@ -19,7 +22,15 @@ export interface AppProps extends AppInfo {
 }
 
 /** Root component: wires services, async state, toasts and the router. */
-export function App({ services, history, notice, demo, onLeaveDemo, data, desktop }: AppProps) {
+export function App({
+  services: given,
+  history,
+  notice,
+  demo,
+  onLeaveDemo,
+  data,
+  desktop,
+}: AppProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -41,20 +52,31 @@ export function App({ services, history, notice, demo, onLeaveDemo, data, deskto
         },
       }),
   );
+  const services = useMemo(() => {
+    const watched = watchLearner(given, queryClient);
+    sameStart(given, watched);
+    return watched;
+  }, [given, queryClient]);
   const [router] = useState(() => createAppRouter(history));
   // A replace's screen change knows it is a replace (shell/viewTransition.ts).
   useFollowHistory(router.history);
+  useFollowTextOrigin(router.history);
   // Android: a text or link shared to Vuurtoren opens Add text with it (platform/share.ts).
   useEffect(
     () =>
       installShare((shared, id) => {
+        // The intro of a first start goes on: the questions come next, and Add text is not open
+        // to a person who has not answered them.
+        const at = router.state.location;
+        const from = (at.search as { from?: string }).from;
+        if (at.pathname === "/intro" && from !== "settings" && !demo) return;
         void router.navigate({
           to: "/import",
           // A new id each time, so a second share while Add text is open fills it again.
           search: { tab: shared.kind === "url" ? "web" : "paste", shared: id },
         });
       }),
-    [router],
+    [router, demo],
   );
   // A computer without a Dutch voice (most Linux desktops) speaks with the language server's.
   useEffect(() => {

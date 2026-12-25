@@ -1,14 +1,24 @@
 import { plural } from "../../format.js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Dumbbell, ListChecks, MessagesSquare } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  Dumbbell,
+  Languages,
+  ListChecks,
+  MessagesSquare,
+  MoreHorizontal,
+} from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AddToAnki,
   AnkiStatusChip,
   Button,
+  Chip,
   EmptyState,
+  ItemMenu,
   Lemma,
+  PageHead,
   Select,
   Skeleton,
   useNativeMode,
@@ -16,27 +26,29 @@ import {
 import { useServices } from "../../services/context.js";
 import type { InspectorEntry, TextWordItem } from "../../services/types.js";
 import { useDeckChoice } from "../useDeckChoice.js";
-import { usePageHeader } from "../../shell/ShellContext.js";
-import { PageHeader } from "../../shell/PageHeader.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import {
+  type AnkiStatus,
   type Job,
   type RowResult,
   LEARN_NEXT_HINT,
   type WordAction,
+  actionFor,
   actionOptions,
   applyActions,
-  defaultAction,
   summarize,
 } from "./textWordsActions.js";
 
 import "./textWords.css";
 import { UpLink } from "../../shell/UpLink.js";
+import { opensAtOwnPlace } from "../../shell/openAtTop.js";
+import { OPENED } from "../../shell/pages.js";
 
-const SOURCE_LABEL: Record<TextWordItem["source"], string | null> = {
-  introduce: null,
-  lookup: "Looked up",
-  gloss: "Translated",
+/** The states the brief words itself; the others keep the chip's words. */
+const STATE: Partial<Record<AnkiStatus, { native: string; anki: string }>> = {
+  absent: { native: "Not in your words", anki: "Not in Anki" },
+  new: { native: "In your words: new", anki: "In Anki: new" },
+  suspended: { native: "In your words: suspended", anki: "In Anki: suspended" },
 };
 
 const CHOICES = "vuurtoren.textWords.choices.";
@@ -61,6 +73,16 @@ function writeSaved(key: string, value: unknown): void {
   }
 }
 
+/** Keep the choices of the words that were not applied yet. */
+function keepChoices(
+  textId: string,
+  choices: ReadonlyMap<string, WordAction>,
+  results: ReadonlyMap<string, RowResult>,
+): void {
+  const open = [...choices].filter(([key]) => results.get(key)?.ok !== true);
+  writeSaved(`${CHOICES}${textId}`, open.length ? open : null);
+}
+
 /** Route component: reads the text id from the URL. */
 export function TextWordsRoute() {
   const { textId } = useParams({ from: "/read/$textId/words" });
@@ -74,7 +96,7 @@ export function TextWordsRoute() {
 export function TextWords({ textId }: { textId: string }) {
   const services = useServices();
   const qc = useQueryClient();
-  const native = useNativeMode();
+  const navigate = useNavigate();
   /**
    * Actions the learner changed; rows not listed use the default for their Anki state. Kept
    * for this text until applied: a trip to Practice and back doesn't lose them.
@@ -85,13 +107,21 @@ export function TextWords({ textId }: { textId: string }) {
       new Map<string, WordAction>(),
     ),
   );
-  useEffect(() => {
-    writeSaved(`${CHOICES}${textId}`, choices.size ? [...choices] : null);
-  }, [choices, textId]);
   const [results, setResults] = useState<ReadonlyMap<string, RowResult>>(new Map());
+  useEffect(() => keepChoices(textId, choices, results), [choices, results, textId]);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  // Apply is off while it runs and the browser drops its focus: it comes back to Apply, or to what
+  // was done when nothing is left to press.
+  useEffect(() => {
+    const at = document.activeElement;
+    const apply = barRef.current?.querySelector<HTMLButtonElement>(".k-btn--primary");
+    if (!summary || !apply || (at && at !== document.body && at !== apply)) return;
+    (apply.disabled ? summaryRef.current : apply)?.focus({ preventScroll: true });
+  }, [summary]);
 
   // The text's title and kind from the list, not the reader: this page is not an opening, so
   // the text's English from AI can still come.
@@ -100,8 +130,6 @@ export function TextWords({ textId }: { textId: string }) {
     queryFn: () => services.listTexts({ quick: true }),
   });
   const text = texts.data?.find((t) => t.id === textId);
-  // The top bar names the text; the page heading names the review.
-  usePageHeader(text?.title ?? "Words");
   // No refetch on focus: statuses must not shift while the learner is choosing or applying.
   // The rows first; their sentences' English comes in a second request.
   const later = !!services.textSentenceTranslations;
@@ -123,7 +151,9 @@ export function TextWords({ textId }: { textId: string }) {
     const key = readSaved<string | null>(`${PLACE}${textId}`, null);
     if (!key) return;
     const row = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
-    row?.scrollIntoView?.({ block: "start" });
+    if (!row) return;
+    opensAtOwnPlace();
+    row.scrollIntoView?.({ block: "start" });
   }, [words.data, textId]);
   // Kept while scrolling: when the page goes, the list is already detached.
   useEffect(() => {
@@ -159,14 +189,13 @@ export function TextWords({ textId }: { textId: string }) {
   });
 
   const deckChoice = useDeckChoice(text?.sourceKind === "ai" ? "ai" : "reading");
-  const actionOf = (w: TextWordItem): WordAction =>
-    choices.get(w.key) ?? defaultAction(w.entry.anki.status, w.source);
+  const actionOf = (w: TextWordItem): WordAction => actionFor(w, choices.get(w.key));
   const isDone = (w: TextWordItem) => results.get(w.key)?.ok === true;
 
   const jobs: Job[] = useMemo(
     () =>
       (words.data ?? []).flatMap((item) => {
-        const action = choices.get(item.key) ?? defaultAction(item.entry.anki.status, item.source);
+        const action = actionFor(item, choices.get(item.key));
         const locked =
           results.get(item.key)?.ok === true || item.entry.anki.status === "unavailable";
         return action === "skip" || locked ? [] : [{ item, action }];
@@ -196,8 +225,8 @@ export function TextWords({ textId }: { textId: string }) {
         },
       });
       setSummary(summarize(batch.values()));
-      // Applied: nothing left to keep for later.
-      writeSaved(`${CHOICES}${textId}`, null);
+      // Also when the page was left meanwhile, and its effects run no more.
+      keepChoices(textId, choices, new Map([...results, ...batch]));
     } finally {
       setRunning(false);
       setProgress(null);
@@ -218,64 +247,96 @@ export function TextWords({ textId }: { textId: string }) {
       : w;
   });
 
+  // Both services throw this for a text that was deleted.
+  const gone = words.error instanceof Error && words.error.message === "Text not found";
+  if (gone)
+    return (
+      <div className="page tw-page" data-look="0.5">
+        <PageHead
+          title="This text was not found"
+          back={
+            <UpLink to="/library">
+              <ArrowLeft size={14} aria-hidden /> Library
+            </UpLink>
+          }
+        />
+        <p className="tw-lone">It may have been deleted.</p>
+        <UpLink to="/library" className="k-btn k-btn--primary">
+          Back to Library
+        </UpLink>
+      </div>
+    );
+
+  const menu = list?.length
+    ? [
+        {
+          label: "Talk about it",
+          icon: <MessagesSquare size={18} aria-hidden />,
+          onSelect: () =>
+            void navigate({
+              to: "/talk",
+              search: {
+                words: list
+                  .slice(0, 6)
+                  .map((w) => w.lemma)
+                  .join(","),
+                ...(title ? { topic: title } : {}),
+              },
+            }),
+        },
+        {
+          label: "Practice these words",
+          icon: <Dumbbell size={18} aria-hidden />,
+          onSelect: () =>
+            void navigate({
+              to: "/practice",
+              search: { words: list.map((w) => w.key).join(","), from: `words:${textId}` },
+            }),
+        },
+      ]
+    : [];
+  menu.push({
+    label: "Open in Words",
+    icon: <Languages size={18} aria-hidden />,
+    onSelect: () =>
+      void navigate({ to: "/words", search: { source: `text:${textId}` }, state: OPENED }),
+  });
+
   return (
-    <div className="page page--list tw-page">
-      <PageHeader
+    <div className="page tw-page" data-look="0.5">
+      <PageHead
+        title="Words from this text"
+        line="Choose what to do with each word, then press Apply."
         back={
           <UpLink to="/read/$textId" params={{ textId }}>
-            <ArrowLeft size={14} aria-hidden /> {title ?? "Back to the text"}
+            <ArrowLeft size={14} aria-hidden />{" "}
+            {title ? (
+              <span dir="auto" lang={text?.lang}>
+                {title}
+              </span>
+            ) : (
+              "Back to the text"
+            )}
           </UpLink>
         }
-        title="Words from this text"
-        lede={
-          <>
-            {title ? `These words come from “${title}”. ` : ""}
-            Choose what to do with each word, then apply.{" "}
-            {native
-              ? "Nothing changes until you press Apply."
-              : "Nothing changes in Anki until you press Apply."}
-          </>
-        }
-        actions={
-          list && list.length > 0 ? (
-            <>
-              <Link
-                to="/talk"
-                search={{
-                  words: list
-                    .slice(0, 6)
-                    .map((w) => w.lemma)
-                    .join(","),
-                  ...(title ? { topic: title } : {}),
-                }}
-                className="k-btn k-btn--ghost"
-              >
-                <MessagesSquare size={16} aria-hidden /> Talk about it
-              </Link>
-              <Link
-                to="/practice"
-                search={{ words: list.map((w) => w.key).join(","), from: `words:${textId}` }}
-                className="k-btn k-btn--secondary"
-              >
-                <Dumbbell size={16} aria-hidden /> Practice these words
-              </Link>
-            </>
-          ) : null
+        action={
+          <ItemMenu
+            label="Menu of Words from this text"
+            title="Words from this text"
+            items={menu}
+            trigger={
+              <Button variant="ghost" icon aria-label="Menu of Words from this text">
+                <MoreHorizontal size={20} aria-hidden />
+              </Button>
+            }
+          />
         }
       />
-
-      <div className="tw-toolbar">
-        <span className="tw-links">
-          <Link to="/words/all" search={{ source: `text:${textId}` }} className="k-link">
-            Open in Words <ArrowRight size={14} aria-hidden />
-          </Link>
-        </span>
-      </div>
 
       {words.isPending ? (
         <div className="stack" aria-busy>
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} style={{ height: 96, borderRadius: 10 }} />
+            <Skeleton key={i} style={{ height: 96 }} />
           ))}
         </div>
       ) : words.isError && !list ? (
@@ -294,8 +355,8 @@ export function TextWords({ textId }: { textId: string }) {
               <UpLink to="/read/$textId" params={{ textId }} className="k-btn k-btn--primary">
                 <ArrowLeft size={16} aria-hidden /> Back to the text
               </UpLink>
-              <Link to="/" className="k-btn k-btn--ghost">
-                Read
+              <Link to="/library" className="k-btn k-btn--ghost">
+                Library
               </Link>
             </>
           }
@@ -315,21 +376,31 @@ export function TextWords({ textId }: { textId: string }) {
               />
             ))}
           </ul>
-          <div className="tw-apply">
-            <p className="tw-apply-text" role="status" aria-live="polite">
+          <div ref={barRef} className="tw-apply">
+            <p
+              ref={summaryRef}
+              tabIndex={-1}
+              className="tw-apply-text"
+              role="status"
+              aria-live="polite"
+            >
               {progress ?? summary ?? ""}
             </p>
             {deckChoice.addDeck && jobs.some((j) => j.item.entry.anki.status === "absent") ? (
               <AddToAnki
                 {...deckChoice.addDeck}
-                label="New cards to"
+                label="New cards go to"
                 size="md"
                 disabled={running}
               />
             ) : null}
             <Button
               variant="primary"
-              disabled={running || jobs.length === 0}
+              className="k-btn--lg k-btn--block"
+              // Back on the page the rows of before show until they are read again: a word that
+              // was added by then would be added twice.
+              busy={running}
+              disabled={jobs.length === 0 || words.isFetching}
               onClick={() => void apply()}
             >
               {running
@@ -359,22 +430,31 @@ function WordRow({ item, action, result, done, disabled, onAction }: WordRowProp
   const native = useNativeMode();
   const { anki } = item.entry;
   const unavailable = anki.status === "unavailable";
-  const [from, to] = item.sentenceHighlight;
+  const state = STATE[anki.status];
   const s = item.sentence;
-  const source = SOURCE_LABEL[item.source];
+  // The word's own place, and the other part of a separable verb, in the order of the sentence.
+  const marks = [item.sentenceHighlight, ...(item.sentenceParticle ? [item.sentenceParticle] : [])];
+  marks.sort((a, b) => a[0] - b[0]);
   const withArticle = item.article && item.pos === "NOUN";
   return (
     <li className="tw-row" data-key={item.key}>
       <div className="tw-head">
         <Lemma className="tw-word" lemma={item.lemma} article={withArticle ? item.article : null} />
-        <AnkiStatusChip status={anki.status} />
-        {source ? <span className="tw-source">{source}</span> : null}
+        {state ? (
+          <Chip data-status={anki.status}>{native ? state.native : state.anki}</Chip>
+        ) : (
+          <AnkiStatusChip status={anki.status} />
+        )}
       </div>
       <p className="tw-meaning">{item.glosses[0] ?? "No meaning yet"}</p>
-      <p className="tw-sentence" lang="nl">
-        {s.slice(0, from)}
-        <mark>{s.slice(from, to)}</mark>
-        {s.slice(to)}
+      <p className="tw-sentence" lang="nl" dir="auto">
+        {marks.map(([from, to], n) => (
+          <Fragment key={from}>
+            {s.slice(marks[n - 1]?.[1] ?? 0, from)}
+            <mark>{s.slice(from, to)}</mark>
+          </Fragment>
+        ))}
+        {s.slice(marks.at(-1)![1])}
       </p>
       {item.entry.sentenceTranslation ? (
         <p className="tw-translation" lang="en">

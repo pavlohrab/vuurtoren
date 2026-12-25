@@ -8,6 +8,11 @@
  * phone's keyboard. `READER_CONTENTS_SHOTS=<dir>` also saves screenshots there.
  */
 import { type Page, expect, test } from "@playwright/test";
+import { createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import { fakeAnki } from "./fakeAnki.js";
+import { fakeNlp } from "./fakeNlp.js";
+import { finishOnboarding } from "./onboarding.js";
 import {
   type Box,
   PARA,
@@ -30,7 +35,7 @@ const COMPUTER = { viewport: { width: 1440, height: 900 }, hasTouch: false, isMo
 /** Long enough for many Book pages: each heading, then two paragraphs. */
 const LONG = withHeadings(30, `${PARA} ${PARA}\n\n${PARA}`);
 
-const ribbon = (page: Page) => page.locator(".topbar .ribbon");
+const ribbon = (page: Page) => page.locator(".rbar .ribbon");
 /** The scrub bar; with the bars down it is hidden but keeps its place. */
 const scrub = (page: Page) => page.locator('.book-scrub input[aria-label="Where in the text"]');
 const ticks = (page: Page) => page.locator(".book-scrub-tick");
@@ -127,8 +132,8 @@ for (const [name, size] of [
 
         // Bars down: on a computer ⋯ and the filled ribbon float exactly where the bar has them;
         // on a phone they sit in the band at the bar's x centre, clear of the text.
-        const barMore = await boxOf(page, '.topbar [aria-label="More reading options"]');
-        const barRibbon = await boxOf(page, ".topbar .ribbon");
+        const barMore = await boxOf(page, '.rbar [aria-label="More reading options"]');
+        const barRibbon = await boxOf(page, ".rbar .ribbon");
         const spot = await emptyMiddle(page);
         await page.mouse.click(spot.x, spot.y);
         await expect(page.locator("html")).toHaveAttribute("data-book-bare", "");
@@ -157,7 +162,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await tickX(page)) + off);
           expect(await scrubPage(page)).toBe(marked);
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
 
           // A larger text size lays the pages out again: the tick moves to its page's new number.
@@ -172,7 +177,7 @@ for (const [name, size] of [
           await dragScrubTo(page, (await track(page)).first);
           await dragScrubTo(page, await tickX(page));
           await barsUp(page);
-          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /· Bookmark$/);
+          await expect(scrub(page)).toHaveAttribute("aria-valuetext", /, bookmark$/);
           await expect(ribbon(page)).toHaveAttribute("aria-pressed", "true");
           await shot(page, SHOTS, `${size.viewport.width}-${mode}-tick-after-size`);
         } else {
@@ -409,6 +414,171 @@ test.describe("computer 1440px: Contents beside the word card", () => {
   }
 });
 
+/** The card is open as a column. */
+const cardColumn = (page: Page) => page.locator(".inspector-panel:not([inert])");
+const cardWidth = async (page: Page) =>
+  Math.round((await boxOf(page, ".inspector-panel:not([inert])")).width);
+const contentsWidth = async (page: Page) =>
+  Math.round((await boxOf(page, ".contents-panel")).width);
+/** The first word that shows, by its number in the text, in Book and in Scroll. */
+const firstWord = (page: Page) =>
+  page.evaluate(() => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const book = document.querySelector(".book-vp") !== null;
+    const el = [
+      ...document.querySelectorAll<HTMLElement>(
+        ".book > .book-inner .k-tok[data-i], .scroll-flow .k-tok[data-i]",
+      ),
+    ].find((t) => {
+      const r = t.getClientRects()[0];
+      if (!r) return false;
+      // Scroll fades its first 12 px: the word kept is the first one clear of them.
+      return book ? r.left >= vp.left - 1 && r.left < vp.right : r.bottom > vp.top + 12;
+    });
+    return Number(el!.dataset["i"]);
+  });
+/** Word `i` shows in the text's column. */
+const wordShows = (page: Page, i: number) =>
+  page.evaluate((n) => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const r = document
+      .querySelector(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${n}"]`)!
+      .getClientRects()[0]!;
+    return r.left >= vp.left - 1 && r.left < vp.right && r.bottom > vp.top && r.top < vp.bottom;
+  }, i);
+/** Open the card of a word in the middle of what shows (a line cut at the top would scroll first). */
+async function openCard(page: Page): Promise<void> {
+  const i = await page.evaluate(() => {
+    const vp = document.querySelector(".book-vp, .scroll-flow")!.getBoundingClientRect();
+    const shown = [
+      ...document.querySelectorAll<HTMLElement>(
+        ".book > .book-inner .k-tok[data-i], .scroll-flow .k-tok[data-i]",
+      ),
+    ].filter((t) => {
+      const r = t.getBoundingClientRect();
+      return (
+        r.left >= vp.left && r.right <= vp.right && r.top > vp.top + 60 && r.bottom < vp.bottom - 60
+      );
+    });
+    return shown[Math.floor(shown.length / 2)]!.dataset["i"];
+  });
+  await page
+    .locator(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${i}"]`)
+    .click({ position: { x: 3, y: 8 } });
+  await expect(cardColumn(page)).toBeVisible();
+  await page.waitForTimeout(500);
+}
+
+test.describe("computer: Contents, the text and the word card", () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: false, isMobile: false });
+
+  test("1024: three columns and one page of 300 px", async ({ page }) => {
+    await openPasted(page, { pages: "turn", turn: "none" }, LONG);
+    await openCard(page);
+    await openContents(page);
+    await expect(cardColumn(page)).toBeVisible();
+    expect(await contentsWidth(page)).toBe(280);
+    expect(await cardWidth(page)).toBe(340);
+    const col = await page.evaluate(() => {
+      const book = document.querySelector<HTMLElement>(".book")!;
+      return [
+        book.style.getPropertyValue("--book-per"),
+        parseFloat(book.style.getPropertyValue("--book-col")),
+      ] as const;
+    });
+    expect(col[0]).toBe("1");
+    expect(col[1]).toBeGreaterThanOrEqual(300);
+    // The width is fixed here: no strip to pull.
+    await expect(page.getByRole("separator", { name: "Word panel width" })).toHaveCount(0);
+  });
+
+  test("the learner's width comes back when Contents closes, and after a restart", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await openCard(page);
+    const strip = page.getByRole("separator", { name: "Word panel width" });
+    await strip.focus();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect.poll(() => cardWidth(page)).toBe(388);
+    await openContents(page);
+    await expect.poll(() => cardWidth(page)).toBe(340);
+    await page.locator(".rbar-contents:visible").click();
+    await expect.poll(() => cardWidth(page)).toBe(388);
+    await openContents(page);
+    // The app starts again (the demo's texts go with it).
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await openCard(page);
+    expect(await cardWidth(page)).toBe(388);
+  });
+
+  test("a tablet turned upright and back keeps the first word and Contents", async ({ page }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    await page.locator(".scroll-flow").evaluate((el) => (el.scrollTop = 1500));
+    await page.waitForTimeout(600);
+    await openCard(page);
+    await openContents(page);
+    const first = await firstWord(page);
+    // Upright there is no room for both: the card, opened first, closes.
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await expect(page.locator('.k-sheet[data-state="open"]')).toHaveCount(0);
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+    await page.waitForTimeout(600);
+    expect(await wordShows(page, first)).toBe(true);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+    await page.waitForTimeout(600);
+    expect(await firstWord(page)).toBe(first);
+  });
+});
+
+for (const width of [1024, 1440, 1720])
+  for (const pages of ["turn", "scroll"] as const)
+    for (const size of [2, 4])
+      test.describe(`computer ${width}px, ${pages === "turn" ? "Book" : "Scroll"}, size ${size}`, () => {
+        test.use({ viewport: { width, height: 800 }, hasTouch: false, isMobile: false });
+
+        test("opening the card keeps the first word", async ({ page }) => {
+          await openPasted(page, { pages, turn: "none", size }, LONG);
+          for (const at of ["start", "middle", "end"] as const) {
+            if (pages === "turn") {
+              const press = { start: 0, middle: 3, end: 0 }[at];
+              for (let k = 0; k < press; k++) await page.keyboard.press("ArrowRight");
+              if (at === "end")
+                await scrub(page).evaluate((el: HTMLInputElement) => {
+                  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+                  set.set!.call(el, el.max);
+                  el.dispatchEvent(new Event("input", { bubbles: true }));
+                  el.dispatchEvent(new Event("change", { bubbles: true }));
+                });
+            } else
+              await page.locator(".scroll-flow").evaluate((el, to) => {
+                el.scrollTop = to === "start" ? 0 : to === "middle" ? 2000 : el.scrollHeight;
+              }, at);
+            await page.waitForTimeout(700);
+            const first = await firstWord(page);
+            await openCard(page);
+            expect(await wordShows(page, first), `${at}: the card`).toBe(true);
+            await openContents(page);
+            await expect(cardColumn(page)).toBeVisible();
+            expect(await wordShows(page, first), `${at}: both`).toBe(true);
+            if (width === 1440) {
+              await page.getByRole("separator", { name: "Word panel width" }).focus();
+              await page.keyboard.press("Shift+ArrowLeft");
+              await page.waitForTimeout(400);
+              expect(await wordShows(page, first), `${at}: pulled wider`).toBe(true);
+              await page.keyboard.press("Shift+ArrowRight");
+            }
+            await page.locator(".rbar-contents:visible").click();
+            await page.waitForTimeout(500);
+            await page.locator(".inspector-panel .k-wc-close").click();
+            await expect(cardColumn(page)).toHaveCount(0);
+            await page.waitForTimeout(600);
+            expect(await firstWord(page), `${at}: as before`).toBe(first);
+          }
+        });
+      });
+
 for (const width of [360, 412]) {
   for (const pages of ["turn", "scroll"] as const) {
     test.describe(`phone ${width}px, ${pages === "turn" ? "book" : "scroll"}: the focus after a jump`, () => {
@@ -457,6 +627,19 @@ for (const pages of ["turn", "scroll"] as const) {
   test.describe(`phone 360px, ${pages === "turn" ? "book" : "scroll"}: the keyboard over the search`, () => {
     test.use(PHONE);
 
+    test("the sheet keeps its height from Contents to a search with no hits", async ({ page }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await openContents(page);
+      const sheet = page.locator(".contents-panel");
+      await page.waitForTimeout(500);
+      const open = (await sheet.boundingBox())!;
+      await sheet.getByRole("tab", { name: "Highlights" }).click();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+      await searchField(page).fill("xyzzy");
+      await expect(sheet.locator(".contents-empty")).toBeVisible();
+      expect((await sheet.boundingBox())!.height).toBe(open.height);
+    });
+
     test("the sheet fits above the keyboard, and its results still scroll to the last", async ({
       page,
     }) => {
@@ -497,3 +680,332 @@ for (const pages of ["turn", "scroll"] as const) {
     });
   });
 }
+
+test.describe("phone on its side, 800x200: the keyboard over the search", () => {
+  test.use({ viewport: { width: 800, height: 200 }, hasTouch: true, isMobile: true });
+
+  test("the search field stays clear of the status bar", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--native-safe-top", "24px"),
+    );
+    await searchFor(page, "dorp");
+    await page.waitForTimeout(600);
+    expect((await searchField(page).boundingBox())!.y).toBeGreaterThanOrEqual(24);
+    await expect(hits(page).first()).toBeInViewport({ ratio: 1 });
+    await shot(page, SHOTS, "800x200-search-safe-top");
+  });
+});
+
+test.describe("phone 412px: the sheet, its rows and the found words", () => {
+  test.use({ viewport: { width: 412, height: 900 }, hasTouch: true, isMobile: true });
+
+  test("with the keyboard the sheet starts 24 px from the top", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await page.setViewportSize({ width: 412, height: 560 });
+    const sheet = page.locator(".contents-panel");
+    await expect.poll(async () => Math.round((await sheet.boundingBox())!.y)).toBe(24);
+    await shot(page, SHOTS, "412-search-keyboard");
+  });
+
+  test("a bookmark stands indented under its heading", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await expect(bookmarkRows(page)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await shot(page, SHOTS, "412-bookmark-row");
+    // How far the ribbon stands past the words of a heading of the same level.
+    for (const level of ["1", "2", "3"]) {
+      const past = await page.evaluate((level) => {
+        const row = document.querySelector<HTMLElement>(".contents-row")!;
+        const mark = document.querySelector<HTMLElement>(".contents-bm")!;
+        row.dataset["level"] = mark.dataset["level"] = level;
+        const x = (el: Element) => el.getBoundingClientRect().x;
+        return x(mark.querySelector(".ribbon-icon")!) - x(row.querySelector(".contents-row-text")!);
+      }, level);
+      expect(past, `level ${level}`).toBe(8);
+    }
+  });
+
+  test("every found word is tinted; the current one is stronger and underlined", async ({
+    page,
+  }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await searchFor(page, "dorp");
+    await hits(page).first().click();
+    await expect(marks(page).first()).toBeInViewport();
+    const look = (loc: ReturnType<typeof marks>) =>
+      loc.first().evaluate((el) => {
+        const s = getComputedStyle(el);
+        const alpha = /\/\s*([\d.]+)\)$/.exec(s.backgroundColor)?.[1];
+        return { alpha: Number(alpha), line: s.boxShadow };
+      });
+    expect(await look(tints(page))).toEqual({ alpha: 0.16, line: "none" });
+    const current = await look(marks(page));
+    expect(current.alpha).toBe(0.42);
+    expect(current.line).toMatch(/0px -2px 0px 0px inset$/);
+    await shot(page, SHOTS, "412-found-words");
+  });
+
+  test("F8 and Tab reach Undo while Contents is open, and Tab comes back", async ({ page }) => {
+    await openPasted(page, { pages: "scroll", turn: "none" }, LONG);
+    await barsUp(page);
+    await ribbon(page).click();
+    await openContents(page);
+    await bookmarkRows(page)
+      .getByRole("button", { name: /^Remove/ })
+      .click();
+    const undo = page.getByRole("button", { name: "Undo" });
+    await expect(undo).toBeVisible();
+    await page.keyboard.press("F8");
+    for (let k = 0; k < 3 && !(await undo.evaluate((el) => el === document.activeElement)); k++)
+      await page.keyboard.press("Tab");
+    await expect(undo).toBeFocused();
+    const inPanel = () =>
+      page.evaluate(() => !!document.activeElement?.closest("#reader-contents"));
+    for (let k = 0; k < 3 && !(await inPanel()); k++) await page.keyboard.press("Tab");
+    expect(await inPanel()).toBe(true);
+    await page.keyboard.press("F8");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".contents-panel")).not.toHaveAttribute("data-open", "");
+  });
+});
+
+const closeCard = (page: Page) =>
+  page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("button", { name: "Close", exact: true });
+
+test.describe("computer 1440px: a column opens or closes", () => {
+  test.use(COMPUTER);
+
+  for (const pages of ["turn", "scroll"] as const) {
+    const mode = pages === "turn" ? "Book" : "Scroll";
+
+    test(`${mode}: the saved place is the same after it`, async ({ page }) => {
+      await openPasted(page, { pages, turn: "none" }, LONG);
+      await openContents(page);
+      await page.locator(".contents-row", { hasText: /^Hoofdstuk 12/ }).click();
+      await page.getByRole("button", { name: "Close Contents" }).click();
+      // Longer than the pause before the place is saved.
+      await page.waitForTimeout(2500);
+      const first = await firstWord(page);
+
+      await openCard(page);
+      await openContents(page);
+      const strip = page.getByRole("separator", { name: "Word panel width" });
+      await strip.focus();
+      await page.keyboard.press("Shift+ArrowLeft");
+      await page.keyboard.press("Shift+ArrowLeft");
+      await page.waitForTimeout(500);
+      await page.getByRole("button", { name: "Close Contents" }).click();
+      await closeCard(page).click();
+      await page.waitForTimeout(2500);
+      expect(await firstWord(page)).toBe(first);
+
+      // Left and opened again: the text opens at the place that was saved.
+      await page.getByRole("link", { name: "Library" }).first().click();
+      await expect(page.locator(".k-reader")).toHaveCount(0);
+      await page.goBack();
+      await expect(page.locator(".k-reader .k-tok").first()).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(await firstWord(page)).toBe(first);
+    });
+  }
+
+  test("Book: a page that is being turned as Contents opens ends its turn", async ({ page }) => {
+    await openPasted(page, { pages: "turn" }, LONG);
+    await openCard(page);
+    await closeCard(page).click();
+    await page.waitForTimeout(500);
+    await barsUp(page);
+    const before = await firstWord(page);
+    const leaves = await page.evaluate(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const n = document.querySelector(".book-leaves")!.childElementCount;
+      document.querySelector<HTMLElement>(".rbar-contents--desk")!.click();
+      return n;
+    });
+    expect(leaves, "the page is turning as Contents opens").toBeGreaterThan(0);
+    await expect(page.locator(".contents-panel")).toHaveAttribute("data-open", "");
+    await expect(page.locator(".book-leaves > *")).toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect(await firstWord(page)).toBeGreaterThan(before);
+  });
+
+  test("by keyboard the focus goes into a column and back where it was", async ({ page }) => {
+    await openPasted(page, { pages: "scroll" }, LONG);
+    const word = page.locator('.scroll-flow .k-tok[data-i="8"]');
+    await word.focus();
+    await page.keyboard.press("Enter");
+    await expect(cardColumn(page)).toBeVisible();
+    const button = page.locator(".rbar-contents--desk");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".contents-panel :focus")).toHaveCount(1);
+    await expect(cardColumn(page)).toBeVisible();
+    await page.getByRole("button", { name: "Close Contents" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(button).toBeFocused();
+    await expect(cardColumn(page)).toBeVisible();
+    await closeCard(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(cardColumn(page)).toHaveCount(0);
+    await expect(word).toBeFocused();
+  });
+});
+
+/** Where each word of LONG starts, by its number (cut as fakeNlp cuts it). */
+const CHARS = [...LONG.matchAll(/\p{L}+|\d+|[^\s\p{L}\d]/gu)].map((m) => m.index);
+
+/** Paste LONG as `title` and open it; its id. */
+async function openAs(page: Page, title: string): Promise<string> {
+  await page.goto("/import");
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Dutch text", { exact: true }).fill(LONG);
+  await page.getByRole("button", { name: "Add text" }).click();
+  await page.waitForURL(/\/read\//, { timeout: 30_000 });
+  await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(800);
+  return decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
+}
+
+/** Longer than the 2 s after which what is on screen counts. */
+const stay = (page: Page) => page.waitForTimeout(2600);
+
+const contentsAndBack = async (page: Page, between?: () => Promise<void>) => {
+  await openContents(page);
+  await stay(page);
+  await between?.();
+  await page.getByRole("button", { name: "Close Contents" }).click();
+};
+const windowAndBack = async (page: Page, width: number, height: number) => {
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width, height });
+  await stay(page);
+  await page.setViewportSize(was);
+};
+/** The card of a word well inside the page, by keyboard: no line or fold is in the way of a tap. */
+async function cardByKey(page: Page): Promise<void> {
+  const from = await firstWord(page);
+  const i = await page.evaluate((n) => {
+    const words = document.querySelectorAll<HTMLElement>(
+      ":is(.book > .book-inner, .scroll-flow) .k-tok[data-i]",
+    );
+    return [...words].map((w) => Number(w.dataset["i"])).find((k) => k >= n + 20)!;
+  }, from);
+  await page.locator(`:is(.book > .book-inner, .scroll-flow) .k-tok[data-i="${i}"]`).press("Enter");
+  await expect(cardColumn(page)).toBeVisible();
+  await page.waitForTimeout(500);
+}
+/** Another width, or another cut, and back again; each stays long enough to count. */
+const CUTS: [string, (page: Page) => Promise<void>][] = [
+  ["Contents", (page) => contentsAndBack(page)],
+  [
+    "the word card",
+    async (page) => {
+      await cardByKey(page);
+      await stay(page);
+      await closeCard(page).click();
+    },
+  ],
+  [
+    "both, and the card pulled",
+    async (page) => {
+      await cardByKey(page);
+      await contentsAndBack(page, async () => {
+        await page.getByRole("separator", { name: "Word panel width" }).focus();
+        await page.keyboard.press("Shift+ArrowLeft");
+        await page.keyboard.press("Shift+ArrowLeft");
+        await stay(page);
+      });
+      await stay(page);
+      await closeCard(page).click();
+    },
+  ],
+  [
+    "larger letters",
+    async (page) => {
+      await page.getByRole("button", { name: "Reading settings" }).click();
+      for (const name of ["Larger text", "Smaller text"]) {
+        for (let k = 0; k < 2; k++) await page.getByRole("button", { name }).click();
+        await stay(page);
+      }
+      await page.keyboard.press("Escape");
+    },
+  ],
+  [
+    "Book and Scroll switched",
+    async (page) => {
+      const other = (await page.locator(".book-vp").count()) > 0 ? "Scroll" : "Book";
+      await page.getByRole("button", { name: "Reading settings" }).click();
+      for (const name of [other, other === "Book" ? "Scroll" : "Book"]) {
+        await page.getByRole("radio", { name, exact: true }).click();
+        await stay(page);
+      }
+      await page.keyboard.press("Escape");
+    },
+  ],
+  ["a narrower window", (page) => windowAndBack(page, 1000, 900)],
+  ["a tablet turned", (page) => windowAndBack(page, 900, 1440)],
+];
+
+test.describe("a new cut of the pages counts nothing as read", () => {
+  test.use(COMPUTER);
+  test.setTimeout(400_000);
+
+  for (const pages of ["turn", "scroll"] as const)
+    test(`${pages === "turn" ? "Book" : "Scroll"}: what the database keeps`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await fakeNlp(page);
+      await fakeAnki(page);
+      await page.goto("/");
+      await finishOnboarding(page);
+      await page.evaluate(
+        (p) => localStorage.setItem("vuurtoren-reader-prefs", JSON.stringify(p)),
+        { pages, turn: "none", size: 2 },
+      );
+      const read: { name: string; id: string; opened: number; from: number }[] = [];
+      for (const [name, cut] of CUTS) {
+        const id = await openAs(page, name);
+        // The first screen may stay 2 s while the text opens, and its words then count.
+        await page.keyboard.press(pages === "turn" ? "ArrowRight" : "PageDown");
+        await page.waitForTimeout(250);
+        const opened = CHARS[await firstWord(page)]!;
+        // On at once: none of these screens stays 2 s.
+        for (let k = 0; k < 5; k++) {
+          await page.keyboard.press(pages === "turn" ? "ArrowRight" : "PageDown");
+          await page.waitForTimeout(250);
+        }
+        read.push({ name, id, opened, from: CHARS[await firstWord(page)]! });
+        await stay(page);
+        await cut(page);
+        await stay(page);
+        // The text is left, so the last range is stored.
+        await page.getByRole("link", { name: "Library" }).first().click();
+        await expect(page.locator(".k-reader")).toHaveCount(0);
+        await page.waitForTimeout(500);
+      }
+      await page.goto("/settings?section=data");
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: /^Make a backup/ }).click();
+      const repo = await createRepository(await createNodeDriver(await (await download).path()));
+      for (const { name, id, opened, from } of read) {
+        const ranges = (await repo.seenRanges(id))
+          .map(({ start, end }) => ({ start, end }))
+          .sort((a, b) => a.start - b.start)
+          // Past the first screen; a line of it can also stand at the top of the second.
+          .filter((r) => r.end > opened + 200);
+        expect(from, name).toBeGreaterThan(0);
+        // The word the person was at is the first one stored, and each word is stored once.
+        expect.soft(ranges[0]?.start, name).toBe(from);
+        for (const [k, r] of ranges.entries())
+          if (k > 0) expect.soft(r.start, name).toBeGreaterThanOrEqual(ranges[k - 1]!.end);
+      }
+      await repo.close();
+    });
+});

@@ -1,0 +1,178 @@
+/* ---------- The word card (B redo after fix round 1) ----------
+   Rest layouts are CSS: the peek (data-snap="peek") is the Word tab's top with no tabs and the
+   footer under it; full is the sheet at its height with the tabs pinned under the handle, three
+   panes side by side that each scroll, and the footer pinned at the bottom. While it moves
+   (data-live) the sheet is laid out full and proto.js moves it with transforms only. */
+.wc { --wc-pad: 16px; position: absolute; z-index: 41; inset: auto 0 0 0; height: calc(100% - 44px); max-height: none; padding: 0; overflow: visible; display: flex; flex-direction: column; background: var(--sheet); border-radius: 16px 16px 0 0; border-top: 1px solid var(--line-strong); box-shadow: var(--shadow-sheet); font: 400 15px/1.45 var(--font-ui); color: var(--ink); }
+.wc[data-snap="closed"] { display: none; }
+.wc[data-live] { will-change: transform; }
+.wc[data-snap="peek"]:not([data-live]) { height: auto; min-height: min(375px, 50%); max-height: calc(100% - 44px); touch-action: none; }
+.wc-scrim { position: absolute; inset: 0; z-index: 40; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease-out); }
+.view:has(> .wc[data-snap="full"]:not([data-live])) > .wc-scrim { opacity: 1; pointer-events: auto; }
+.view:has(> .wc[data-live]) > .wc-scrim { transition: none; }
+
+/* Hit areas: a control drawn smaller than 44 px gets an invisible 44 px area. */
+.wc .h { position: relative; }
+.wc .h::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+.wc button { padding: 0; border: 0; background: none; text-align: left; }
+.wc :is(p, h2, h3, ol, ul, dl, dd) { margin: 0; padding: 0; }
+
+/* The nine text styles */
+.wc-hw { font: 600 30px/1.1 var(--font-reading); letter-spacing: -0.01em; transform-origin: left center; }
+.wc-art { color: var(--ink-muted); }
+.wc-nl { font: 400 17px/1.5 var(--font-reading); }
+.wc-ci { font: italic 400 15px/1.4 var(--font-reading); }
+.wc-gl1 { font: 400 17px/1.35 var(--font-ui); }
+.wc-m { font: 400 13px/1.45 var(--font-ui); color: var(--ink-muted); }
+.wc-ink, .wc-m .wc-ci { color: var(--ink); }
+.wc-lk { display: inline-flex; align-items: center; gap: 4px; font: 600 13px/1.45 var(--font-ui); color: var(--accent) !important; }
+.wc h3 { font: 600 17px/1.3 var(--font-display); letter-spacing: -0.01em; }
+.wc-sw { font-weight: 600; color: var(--known-ink); display: inline-block; transform-origin: left center; }
+
+/* The handle and Close */
+.wc-drag { position: relative; flex: none; height: 32px; display: grid; justify-items: center; touch-action: none; cursor: grab; }
+.wc[data-drag] .wc-drag { cursor: grabbing; }
+.wc[data-drag], .wc[data-live] { user-select: none; }
+.wc-grab { width: 96px; height: 44px; margin-top: -8px !important; display: grid; place-items: center; touch-action: none; cursor: inherit; }
+.wc-grab i { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--ink-muted); }
+.wc-x { position: absolute; right: 0; top: 32px; width: 44px; height: 44px; display: grid !important; place-items: center; color: var(--ink-muted); z-index: 3; }
+
+/* The body: tabs, then three panes side by side */
+.wc-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.wc-in { position: relative; height: 100%; display: flex; flex-direction: column; }
+.wc-tabs { --wc-x: 44px; position: relative; flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) var(--wc-x); margin: 0 0 16px 16px; border-bottom: 1px solid var(--line-strong); }
+.wc-tabs button { min-height: 44px; padding: 4px 2px !important; text-align: center !important; color: var(--ink-muted); font-size: 15px; line-height: 1.2; }
+.wc-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.wc-rule { position: absolute; left: 0; bottom: -1px; width: calc((100% - var(--wc-x)) / 3); height: 2px; background: var(--accent); transition: transform var(--dur-fast) var(--ease-out); }
+.wc[data-tab="sentence"] .wc-rule { transform: translateX(100%); }
+.wc[data-tab="card"] .wc-rule { transform: translateX(200%); }
+.wc-track { flex: 1; min-height: 0; display: flex; }
+.wc[data-tab="sentence"] .wc-track { transform: translateX(-100%); }
+.wc[data-tab="card"] .wc-track { transform: translateX(-200%); }
+.wc-pane { position: relative; flex: 0 0 100%; min-width: 0; padding: 0 var(--wc-pad) 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; background: var(--sheet); }
+.wc-pane[data-out] { z-index: 2; pointer-events: none; }
+
+/* The peek at rest: the Word tab's top only */
+.wc[data-snap="peek"]:not([data-live]) :is(.wc-tabs, [data-full], .wc-pane:not([data-pane="word"])) { display: none; }
+.wc[data-snap="peek"]:not([data-live]) .wc-track { display: block; transform: none; }
+.wc[data-snap="peek"]:not([data-live]) .wc-body { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.wc[data-snap="peek"]:not([data-live]) .wc-pane { overflow: visible; padding-bottom: 16px; }
+/* At the peek the meaning keeps to 2 lines and the sentence to 3, so the peek keeps one height. */
+.wc[data-snap="peek"]:not([data-live]) :is(.wc-mean, .wc-sent > .wc-nl) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.wc[data-snap="peek"]:not([data-live]) .wc-sent > .wc-nl { -webkit-line-clamp: 3; }
+.wc[data-snap="full"]:not([data-live]) .wc-details { display: none; }
+
+/* The word line and the Word tab */
+.wc-head { display: flex; align-items: flex-start; gap: 12px; padding-right: 44px; }
+.wc-hw { flex: 1 1 auto; min-width: 0; padding-top: 5px; overflow-wrap: anywhere; hyphens: auto; }
+.wc-hw--long { font-size: 24px; padding-top: 9px; }
+.wc [lang="nl"] { overflow-wrap: anywhere; hyphens: auto; }
+.wc-play { width: 44px; height: 44px; display: grid !important; place-items: center; border: 1px solid var(--line-strong) !important; color: var(--accent); flex: none; }
+.wc-form { margin-top: 4px !important; }
+.wc-mean { margin-top: 14px !important; }
+.wc-sent { display: block; width: 100%; margin-top: 12px; cursor: pointer; }
+.wc-sent > span { display: block; }
+.wc-en { margin-top: 2px; }
+.wc u { text-decoration: none; box-shadow: inset 0 -2px 0 var(--accent); }
+.wc-dict { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.wc-senses { display: grid; gap: 18px; margin-top: 14px !important; }
+.wc-senses li { display: grid; grid-template-columns: 22px 1fr; gap: 2px 10px; }
+.wc-senses li > *:not(.wc-k) { grid-column: 2; }
+/* The number of a meaning in its amber circle, fainter than the number. */
+.wc .wc-k { width: 22px; height: 22px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 50%; color: var(--accent); font: 500 12px/20px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; }
+.wc-wl { color: var(--accent) !important; text-decoration: underline !important; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent) !important; text-underline-offset: 3px; cursor: pointer; }
+.wc-ex { margin-top: 4px !important; }
+.wc-sec { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--hairline); }
+.wc-sh { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+.wc-ft { width: 100%; border-collapse: collapse; }
+.wc-ft .z { background: color-mix(in srgb, var(--tower) 7%, var(--sheet)); }
+.wc-ft th { width: 42%; padding: 0 10px; vertical-align: middle; text-align: left; font-weight: 400; }
+.wc-ft td button { display: flex; align-items: center; width: 100%; height: 44px; padding-right: 10px; }
+.wc-ft tr[data-here] button { color: var(--accent); }
+.wc-ft tr[data-said] td { padding: 0 0 10px; }
+.wc-ft--all, .wc-forms[data-all] .wc-ft:not(.wc-ft--all) { display: none; }
+.wc-forms[data-all] .wc-ft--all { display: table; }
+.wc-rel { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: baseline; }
+.wc-rel dd { font-size: 15px; line-height: 1.6; }
+.wc-run { white-space: nowrap; }
+.wc-dot { color: var(--ink-muted); padding: 0 2px; }
+.wc-plus { padding-left: 4px !important; }
+.wc-gl + .wc-gl { margin-top: 18px; }
+.wc-gla { display: flex; gap: 24px; align-items: center; min-height: 32px; margin-top: 2px !important; }
+.wc-hl, .wc-more { display: inline-flex !important; align-items: center; gap: 6px; }
+.wc-more { min-height: 32px; margin-top: 14px !important; }
+
+/* Sentence */
+.wc-tap { margin-top: 4px; }
+.wc-tap-en { color: var(--ink-muted); }
+.wc-pw { background: color-mix(in srgb, var(--accent) 30%, var(--sheet)); box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
+:root[data-theme="dark"] .wc-pw { background: color-mix(in srgb, var(--accent) 40%, var(--sheet)); }
+:root[data-theme="dark"] .wc-ft .z { background: #28221e; }
+.wc-tog { display: inline-flex !important; align-items: center; min-height: 36px; padding: 0 14px !important; box-shadow: inset 0 0 0 1.5px var(--line-strong); font: 500 13px/1.3 var(--font-ui); color: var(--ink-muted); }
+.wc-tog[aria-pressed="true"] { color: var(--ink); font-weight: 600; background: var(--sheet); box-shadow: inset 0 0 0 1.5px var(--tower); }
+/* A clause is one line, and a long one scrolls sideways. */
+.wc-parts { display: flex; gap: 12px; overflow: auto hidden; scrollbar-width: none; }
+.wc-part { display: grid !important; flex: none; white-space: nowrap; min-width: 44px; align-content: end; min-height: 44px; padding: 2px 2px 6px !important; border-bottom: 2px solid var(--line-strong) !important; }
+.wc-part[data-on] { border-color: var(--accent) !important; }
+.wc-part[data-on] .wc-nl { color: var(--accent); }
+.wc-txt { display: inline-flex !important; align-items: center; min-height: 32px; font: 600 15px/1.45 var(--font-ui); color: var(--accent) !important; }
+.wc-ask { display: flex; gap: 8px; margin-top: 16px; }
+.wc-ask label { flex: 1; display: flex; }
+.wc-ask input { flex: 1; min-width: 0; height: 48px; padding: 0 12px; border: 1.5px solid var(--line-strong); border-radius: 0; background: var(--sheet); font: 400 15px var(--font-ui); color: var(--ink); }
+.wc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Your card */
+.wc-one { margin-top: 16px !important; }
+.wc-lad span { color: var(--ink-muted); }
+.wc-lad span[data-on] { color: var(--known-ink); font-weight: 600; }
+.wc-lad .wc-dot { padding: 0 6px; }
+.wc-rev li { display: grid; grid-template-columns: 72px 1fr auto; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--hairline); }
+.wc-rev li:first-child { border-top: 1px solid var(--hairline); }
+.wc-rev [data-again] { color: var(--danger); }
+
+/* The footer, pinned */
+.wc-foot { position: relative; z-index: 2; flex: none; padding: 12px var(--wc-pad) 20px; background: var(--sheet); }
+.wc-frule { position: absolute; left: 0; right: 0; top: 0; border-top: 1px solid var(--hairline); }
+.wc[data-snap="peek"]:not([data-live]) .wc-frule { opacity: 0; }
+.wc-st { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 10px; }
+.wc-details { display: inline-flex; align-items: center; gap: 4px; }
+.wc-foot { display: grid; grid-template-columns: minmax(0, 1fr); }
+.wc-foot > .wc-for { grid-area: 1 / 1; display: block; visibility: hidden; }
+.wc[data-st="new"] .wc-foot > [data-for="new"], .wc[data-st="added"] .wc-foot > [data-for="added"], .wc[data-st="learning"] .wc-foot > [data-for="learning"], .wc[data-st="known"] .wc-foot > [data-for="known"] { visibility: visible; }
+.wc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.wc-btn { flex: 1 1 9rem; display: inline-flex !important; align-items: center; justify-content: center; min-height: 48px; padding: 6px 16px !important; font-weight: 600; line-height: 1.25; border: 1.5px solid var(--ink) !important; text-align: center !important; }
+.wc-btn--p { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-ink); }
+.wc-btn--fit { flex: none; }
+/* The deck line is one line; a long deck name ends in an ellipsis. */
+.wc-deck { display: flex !important; width: 100%; align-items: center; justify-content: flex-start; gap: 4px; min-height: 32px; margin-top: 8px; }
+.wc-deck > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wc-deck svg { flex: none; margin-left: auto; }
+
+/* What shows in each state of the word */
+.wc-for { display: none; }
+.wc[data-st="new"] .wc-for[data-for="new"], .wc[data-st="added"] .wc-for[data-for="added"], .wc[data-st="learning"] .wc-for[data-for="learning"], .wc[data-st="known"] .wc-for[data-for="known"] { display: block; }
+[data-saved] { position: relative; display: inline-block; }
+[data-saved]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform var(--dur-reward) var(--ease-fill); }
+.wc[data-st="added"] [data-saved]::after { transform: scaleX(1); }
+
+/* The whole card, unrolled, for the before and after rows */
+.app--tall { height: auto !important; }
+.app--tall .view { position: static; display: block; overflow: visible; }
+.app--tall .view > :not(.wc), .app--tall .tabbar, .app--tall .scrim, .app--tall .more, .app--tall .wc-drag { display: none; }
+.app--tall .wc { position: static; height: auto; padding-top: 16px; border-radius: 0; border-top: 0; box-shadow: none; }
+.app--tall .wc :is(.wc-body, .wc-pane) { overflow: visible; }
+.app--tall .wc-track { display: block; transform: none !important; }
+.app--tall .wc[data-tab="word"] .wc-pane:not([data-pane="word"]), .app--tall .wc[data-tab="sentence"] .wc-pane:not([data-pane="sentence"]), .app--tall .wc[data-tab="card"] .wc-pane:not([data-pane="card"]) { display: none; }
+.app--tall .wc-tabs { --wc-x: 0px; margin-right: 16px; }
+
+/* The computer's panel: the same three tabs, the footer pinned at its foot */
+.wc--side { position: relative; z-index: auto; height: 100%; border-radius: 0; box-shadow: none; }
+.wc--side { border-top: 0; }
+.wc--side .wc-tabs { --wc-x: 0px; margin: 0 0 16px; }
+.wc--side .wc-pane { padding: 0 0 24px; }
+.wc--side .wc-foot { padding: 12px 0 0; }
+.wc--side .wc-details { display: none !important; }
+.wc--side, .wc--side :is(.wc-pane, .wc-foot) { background: var(--bg); }
+/* The panel's height is set by .wd-card in app5.css. */
+
+:root[data-rm] .wc-rule, :root[data-rm] [data-saved]::after { transition-duration: 0s !important; }

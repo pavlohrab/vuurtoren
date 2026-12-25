@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -377,6 +378,9 @@ def test_paired_run_times_the_baseline_then_the_candidate(
     monkeypatch.setattr(mt, "get_engine", lambda: fake)
     monkeypatch.setattr(mt, "model_dir", lambda: tmp_path)
     monkeypatch.setattr(mt_bench.run, "machine_record", lambda *a, **k: {"cpu": "fake"})
+    # a clock of whole seconds: the fake engine takes no time, and rounding would hide which is less
+    clock = itertools.count()
+    monkeypatch.setattr(mt_bench.run.time, "perf_counter", lambda: float(next(clock)))
     mt_bench.main(
         ["run", "--setting", "beam8", "--split", "test", "--dir", str(tmp_path), "--paired"]
     )
@@ -393,6 +397,7 @@ def test_paired_run_times_the_baseline_then_the_candidate(
     assert rec["order"] == ["baseline", "beam8"]
     assert rec["warmup"] == 2
     assert rec["limit_s"] == round(1.5 * rec["baseline_total_s"], 3)
+    assert rec["baseline_total_s"] > 0
     assert rec["within_limit"] is (rec["candidate_total_s"] <= rec["limit_s"])
     assert isinstance(rec["loadavg_1m_before"], float)
     # tatoeba:2's English differs from the judged baseline row, so the record says so

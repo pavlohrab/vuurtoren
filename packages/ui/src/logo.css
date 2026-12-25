@@ -1,0 +1,35 @@
+/* The mark's colors (Logo.tsx): the paper icon's, and the night icon's where the app is dark. The
+   drawing is scripts/icons/art.mjs. */
+:root {
+  --logo-ink: #4a382b;
+  --logo-wall: #fffaf0;
+  --logo-fire: #e79a3c;
+  --logo-beam: #e79a3c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --logo-ink: #8a6a50;
+    --logo-wall: #f3e9d8;
+    --logo-fire: #ffcc76;
+    --logo-beam: #f0aa4c;
+  }
+}
+:root[data-theme="dark"] {
+  --logo-ink: #8a6a50;
+  --logo-wall: #f3e9d8;
+  --logo-fire: #ffcc76;
+  --logo-beam: #f0aa4c;
+}
+
+.k-logo-ink {
+  fill: var(--logo-ink);
+}
+.k-logo-wall {
+  fill: var(--logo-wall);
+}
+.k-logo-fire {
+  fill: var(--logo-fire);
+}
+.k-logo-beam {
+  fill: var(--logo-beam);
+}

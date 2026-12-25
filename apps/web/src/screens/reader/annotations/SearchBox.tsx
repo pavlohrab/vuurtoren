@@ -113,7 +113,7 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null);
   return (
     <label className="contents-search">
-      <Search className="contents-search-icon" size={16} aria-hidden />
+      <Search className="contents-search-icon" size={18} aria-hidden />
       <input
         ref={input}
         className="k-input"
@@ -149,7 +149,7 @@ export function SearchField({
             input.current?.focus();
           }}
         >
-          <X size={15} aria-hidden />
+          <X size={16} aria-hidden />
         </button>
       ) : null}
     </label>
@@ -240,7 +240,7 @@ export function SearchResults({
       {search.groups.map(({ heading, hits }) => (
         <section key={`${heading?.char ?? "top"}-${hits[0]!.start}`} className="hl-section">
           {heading ? (
-            <h3 className="hl-group search-group" lang={lang}>
+            <h3 className="hl-group search-group" lang={lang} dir="auto">
               {heading.text}
             </h3>
           ) : null}
@@ -255,7 +255,7 @@ export function SearchResults({
                 {...(current === hit.start ? { "aria-current": "true" as const } : {})}
                 onClick={() => onJump({ start: hit.start, end: hit.end })}
               >
-                <span className="search-snippet" lang={lang}>
+                <span className="search-snippet" lang={lang} dir="auto">
                   {before}
                   <mark>{hit.match}</mark>
                   {after}

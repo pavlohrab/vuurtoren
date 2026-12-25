@@ -1,74 +1,68 @@
-/* Settings: sub-nav on the left, one section at a time, autosave. */
+/* Settings: the list with This app under it, and one page at a time. A computer has both. */
 .settings-layout {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: var(--s-7);
+  grid-template-columns: clamp(200px, 30%, 300px) minmax(0, 760px);
+  grid-template-rows: auto 1fr;
+  column-gap: clamp(24px, 4vw, 56px);
   align-items: start;
 }
-.settings-nav {
-  position: sticky;
-  top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* The list and, under it, "This app"; the page stands beside both. */
+.settings-layout > .settings-panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
-.settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 500;
-}
-@media (hover: hover) {
-  .settings-nav-item:hover {
-    background: var(--surface-2);
-  }
-}
-.settings-nav-item[aria-current="page"] {
-  background: var(--accent-soft);
-  /* A touch toward ink: the accent alone is 4.49:1 on its soft fill. */
-  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
-}
-.settings-nav-icon {
-  display: grid;
-  place-items: center;
-  color: var(--ink-muted);
-}
-.settings-nav-item[aria-current="page"] .settings-nav-icon {
-  color: var(--accent);
-}
-.settings-nav-text {
-  flex: 1;
-  min-width: 0;
-}
-.settings-nav-text small,
-.settings-nav-go {
-  display: none;
-}
-/* The section sits on the page (no box): a section header, then rows and fields. */
 .settings-panel {
   min-width: 0;
-  max-width: var(--w-read);
+  max-width: 760px;
 }
-.settings-panel-head {
-  margin-bottom: var(--s-5);
-  padding-bottom: var(--s-4);
+.settings-side-title {
+  margin: 0 0 20px;
+  padding: 0 0 14px;
+  font: 700 22px/1.2 var(--font-display);
+}
+/* The page's own rule starts the list. */
+.page header + .settings-nav > .k-list,
+.settings-side .settings-nav > .k-list {
+  border-top: 0;
+}
+/* The chosen row's tint reaches past the text, which stays on the column's edge. */
+:root .settings-side .settings-nav .k-row {
+  margin-inline: -10px;
+  padding-inline: 10px;
+}
+:root .settings-side .settings-nav .k-row[aria-current="page"] {
+  background: var(--accent-soft);
+}
+.settings-app {
+  margin-top: 32px;
+}
+/* The list draws the line between its rows. */
+.settings-app .k-setting {
+  border-bottom: 0;
+}
+.settings-version {
+  margin: 12px 0 0;
+}
+/* Every fold of a settings page has one look: a row as wide as the page, with a line under it,
+   so folds in a list are parted. */
+.settings-panel .k-disclosure > summary {
+  display: flex;
+  min-height: 48px;
   border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
 }
-.settings-panel-head h2 {
-  margin: 0 0 4px;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 600;
+/* What a fold saves is said at its right edge, beside the first label, so it holds no empty line. */
+.settings-fold > .k-disclosure-body {
+  position: relative;
 }
-.settings-panel-head p {
+.settings-fold .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: var(--s-4);
+  right: 0;
   margin: 0;
 }
-.settings-back {
-  display: none;
+.settings-panel > .settings-fold {
+  margin-top: 16px;
 }
 .settings-stack {
   gap: 16px;
@@ -117,104 +111,95 @@
 .saved-note[data-status="error"] {
   color: var(--danger);
 }
-/* Anki connection card at the top of Language & decks */
+/* The Anki connection at the top of Cards and new words: its state, the last sync, the check. */
 .anki-conn {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: var(--s-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  align-items: flex-start;
+  gap: 8px;
+}
+.anki-conn p {
+  margin: 0;
 }
 .anki-conn-head {
   display: flex;
+  align-self: stretch;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
 .anki-conn-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   flex: none;
   border-radius: 999px;
   background: var(--danger);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 .anki-conn-dot[data-ok] {
-  background: var(--known);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--known) 20%, transparent);
+  background: var(--success);
 }
-.anki-conn-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 220px;
+.anki-conn-state {
+  font-weight: 500;
+  flex: 1 1 10rem;
   min-width: 0;
 }
-.anki-conn-text .k-hint {
+/* The path to the key is a link also inside the red advice. */
+.anki-conn [role="alert"] a {
+  color: inherit;
+  text-decoration: underline;
+}
+.anki-top {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cards-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+/* Over a heading 32 px and under it 12, on every page: the gap of the stack is 16 of the 32. */
+.settings-stack section:has(> .k-section-head--page) {
+  margin-top: 16px;
+}
+.settings-stack section:has(> .k-section-head--page).stack,
+.cards-part {
+  gap: 12px;
+}
+.settings-stack section.stack > .k-section-head--page,
+.cards-part > .k-section-head--page {
+  margin-bottom: 0;
+}
+/* Rows right under a heading start with a line, as a list does. */
+.settings-stack section > .k-section-head--page + .k-setting {
+  border-top: 1px solid var(--hairline);
+}
+/* "Saved" takes no line of its own over the first row. */
+.settings-stack > section[aria-label] {
+  position: relative;
+}
+.settings-stack > section[aria-label] > .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: 0;
+  right: 0;
   margin: 0;
 }
-.anki-conn-actions {
-  display: flex;
-  gap: 8px;
+/* A quiet action that stands alone under a text. */
+.anki-check {
+  /* Its 44 px end where the fold under it begins. */
+  margin-bottom: 6px;
+  align-self: flex-start;
+  text-align: left;
 }
-@media (max-width: 899px) {
-  /* A form that opens the panel (Set up sync): no blank band and second hairline under the head. */
-  .settings-panel-head + * > form:first-child > .settings-h3:first-child {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  /* Phones: the section list is a hairline list like every other list. */
-  .settings-nav {
-    position: static;
-    gap: 0;
-    border-top: 1px solid var(--hairline);
-  }
-  .settings-nav-item {
-    padding: var(--s-3) var(--s-1);
-    border-radius: 0;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .settings-nav-text small {
-    display: block;
-    font-weight: 400;
-    font-size: 13px;
-    color: var(--ink-muted);
-  }
-  .settings-nav-go {
-    display: block;
-    color: var(--ink-muted);
-  }
-  .settings-nav-item[aria-current="page"] {
-    background: none;
-    color: var(--ink);
-  }
-  .settings-nav-item[aria-current="page"] .settings-nav-icon {
-    color: var(--ink-muted);
-  }
-  /* Phones: the list until a section is picked, then the section with a way back. */
-  .settings-page:not([data-picked]) .settings-panel,
-  .settings-page[data-picked] .settings-nav {
-    display: none;
-  }
-  .settings-page[data-picked] .page-head {
-    display: none;
-  }
-  .settings-back {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 12px;
-    color: var(--accent);
-    text-decoration: none;
-    font-size: 14px;
-  }
+.anki-move-say {
+  margin: 0;
+  max-width: 68ch;
+}
+/* A phone: a form that opens the page (Set up sync): no blank band and second hairline under the head. */
+.shell[data-frame="phone"] .page header + * > form:first-child > .settings-h3:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .settings-h3 {
   font-size: 15px;
@@ -222,58 +207,97 @@
   padding-top: var(--s-5);
   border-top: 1px solid var(--hairline);
 }
-/* The first heading of a panel sits under the panel's own hairline: no second one. */
-.settings-panel-head + * > .settings-h3:first-child {
+/* The first heading of a page sits under the head's own rule: no second one. A welcome
+   step without a title (its name is for screen readers) has nothing to divide it from. */
+.ob-card h1.k-sr + section > .settings-h3:first-child,
+.page header + * > .settings-h3:first-child {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
 }
-/* Advanced > Server status: one hairline row per check, a dot for its state. */
-.server-status {
-  margin-top: var(--s-4);
-  padding-top: var(--s-5);
-  border-top: 1px solid var(--hairline);
-}
-.server-status-head {
+/* Minutes a day, at most (MinutesPerDay.tsx): the name with its value, the slider, the line. */
+.mins {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+}
+.mins-head {
+  display: flex;
+  /* With large text on a narrow screen the value goes under the name. */
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--s-3);
 }
-.server-status-head h3 {
-  font-size: 15px;
+.mins-head h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+}
+.mins-value {
+  flex: none;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mins-line {
+  display: grid;
+  margin-top: var(--s-1);
+  line-height: 1.5;
+}
+.mins-line > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.mins-line > [data-room] {
+  visibility: hidden;
+}
+.mins-line > [data-room]::before {
+  content: attr(data-room);
+}
+/* Advanced > Server status: one hairline row per check, a dot for its state. */
+.server-status {
+  margin-top: var(--s-4);
+}
+/* The mock's small heading inside a fold, as a field's label. */
+.server-status h3 {
+  font-size: 13px;
+  font-weight: 600;
   margin: 0;
 }
 .server-status-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-1);
+  margin-top: var(--s-3);
 }
 .server-status-list {
-  margin: var(--s-3) 0 0;
-  border-top: 1px solid var(--hairline);
+  margin: var(--s-1) 0 0;
 }
+/* A row as the mock's: the dot at the edge, the name beside it, its line under the name. */
 .server-status-row {
   display: grid;
-  grid-template-columns: minmax(140px, 180px) minmax(0, 1fr);
-  gap: var(--s-3);
-  padding: 10px var(--s-1);
+  gap: 2px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--hairline);
-  font-size: 14px;
 }
 .server-status-row dt {
   display: flex;
   align-items: center;
   gap: 10px;
+  font-size: 16px;
   font-weight: 500;
 }
 .server-status-row dd {
   margin: 0;
+  padding-left: 19px;
   color: var(--ink-muted);
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .server-status-dot {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   flex: none;
   border-radius: 999px;
   background: var(--line);
@@ -289,15 +313,6 @@
 }
 .server-status-row[data-tone="error"] dd {
   color: var(--danger);
-}
-@media (max-width: 599px) {
-  .server-status-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-  .server-status-row dd {
-    padding-left: 18px;
-  }
 }
 
 /* Settings → AI settings model picker (ModelPicker.tsx) */
@@ -387,13 +402,16 @@
 .cards-table tbody th {
   font-weight: 500;
   max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A word of a name stays whole; with large text the table scrolls sideways before that. */
+  overflow-wrap: break-word;
 }
-.cards-table .k-input {
+/* Target recall wraps with large text, so nothing of it is cut. */
+.cards-table .k-select-trigger {
   width: auto;
+  height: auto;
   min-width: 72px;
+  min-height: 34px;
+  padding-block: 4px;
 }
 .cards-metrics {
   max-width: 420px;
@@ -423,6 +441,7 @@
   /* A label on the left, the value or setting on the right. */
   .cards-table:not(.cards-metrics) td {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--s-3);
@@ -448,7 +467,7 @@
 /* Review days: one select per weekday, wrapping on narrow screens. */
 .cards-week {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5em), 1fr));
   gap: var(--s-3);
 }
 /* Sync: where to sync (radio rows), the devices (hairline rows). */
@@ -467,6 +486,10 @@
   border-bottom: 1px solid var(--hairline);
   cursor: pointer;
 }
+/* The ring sits on the middle of its name's line. */
+.sync-kind > .k-radio {
+  margin-top: 2px;
+}
 .sync-kind > span {
   display: flex;
   flex-direction: column;
@@ -475,34 +498,20 @@
 .sync-kind-title {
   font-weight: 500;
 }
-.sync-devices {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--hairline);
-}
-.sync-devices li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: 44px;
-  border-bottom: 1px solid var(--hairline);
-}
 .sync-problems summary {
   cursor: pointer;
   color: var(--ink-muted);
 }
 .sync-problems ul {
-  margin: var(--s-2) 0 0;
-  padding-left: var(--s-4);
+  margin: 0;
+  padding: 0;
   overflow-wrap: anywhere;
 }
 
 /* Phones: Connect manually folds the pairing code and the sync token under Scan QR code. */
 .sync-manual summary {
   cursor: pointer;
-  color: var(--ink-muted);
+  color: var(--ink);
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -534,14 +543,10 @@
   font-size: 14px;
   color: var(--ink-muted);
 }
-.sync-help > summary {
-  cursor: pointer;
-  min-height: 32px;
-  color: var(--accent);
-}
 .sync-help ol {
-  margin: var(--s-2) 0 0;
+  margin: 0;
   padding-left: 20px;
+  list-style: decimal;
   display: grid;
   gap: 4px;
 }
@@ -695,4 +700,137 @@
   color: var(--success);
   font-weight: 600;
   font-size: 13.5px;
+}
+
+/* Cards and new words: hairline rows, one under the other. */
+.cards-count {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cards-count h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+}
+.cards-count p {
+  max-width: 44ch;
+  margin: 6px 0 0;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.cards-rows .mins {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.cards-rows .mins-head h3 {
+  font: inherit;
+  font-weight: 500;
+}
+/* The weekdays belong to Review days: the line comes after them. */
+[data-setting="reviewWeek"] {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+[data-setting="reviewWeek"] > .k-setting {
+  border-bottom: 0;
+}
+
+/* Reading: the dial beside its name, and no head over downloads that this device has not. */
+.settings-dial {
+  width: 120px;
+}
+.settings-downloads:not(:has(.k-setting)) {
+  display: none;
+}
+.settings-stack > section > .k-section-head ~ .k-setting-line {
+  margin-bottom: 10px;
+}
+/* "Saved" takes no room above the first row. */
+.settings-reading,
+.settings-ai {
+  position: relative;
+}
+.settings-reading > .saved-note:not([data-status="error"]),
+.settings-ai > .saved-note:not([data-status="error"]) {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+/* Where your cards live: rows that open in place. */
+.part-say {
+  max-width: 44ch;
+  margin: 0 0 6px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.part-rows > * {
+  border-bottom: 1px solid var(--hairline);
+}
+.part-rows .k-setting {
+  border-bottom: 0;
+}
+.part-rows h3 {
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+}
+.part-words > .row,
+.part-words > .error-text {
+  margin-bottom: 14px;
+}
+.part-row > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.part-row > summary::-webkit-details-marker {
+  display: none;
+}
+.part-row .k-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-row .k-row-go {
+  flex: none;
+  transition: rotate var(--dur-fast) var(--ease);
+}
+.part-row[open] .k-row-go {
+  rotate: 90deg;
+}
+.part-row-body {
+  padding: 0 0 14px;
+}
+.part-rows > section:not(.part-words) {
+  padding-bottom: 14px;
+}
+.part-rows > section > .settings-h3 {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+.part-before {
+  max-width: 68ch;
+  margin: 10px 0 0;
+}
+.anki-check.k-link {
+  white-space: normal;
+}
+/* The tick stays beside its text on a phone. */
+.part-row-body label.row {
+  flex-wrap: nowrap;
+}
+
+/* The fold's own line stands above the first folded row. */
+.server-status .k-disclosure-body,
+.server-status .k-disclosure-body > .server-status-list {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+/* A long hint wraps beside its fold's name, and goes below it only when there is no room. */
+.settings-fold > summary .k-disclosure-hint {
+  flex: 1 1 12ch;
+  min-width: 0;
 }

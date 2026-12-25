@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Ellipsis } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Ellipsis } from "lucide-react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 import type { GrammarTopic } from "@app/content";
 import { Dialog, Popover } from "@app/ui";
 import { GrammarTopics, type PickerTopic } from "./ReaderGrammar.js";
@@ -56,6 +56,7 @@ function Item({
  * and the keyboard shortcuts.
  */
 export function ReaderMenu({
+  buttonRef,
   open,
   onOpenChange,
   view,
@@ -71,7 +72,10 @@ export function ReaderMenu({
   onEditDetails,
   onMarkNotRead,
   onShortcuts,
+  onCloseAutoFocus,
 }: {
+  /** The ⋯ button. */
+  buttonRef: Ref<HTMLButtonElement>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: MenuView;
@@ -79,7 +83,7 @@ export function ReaderMenu({
   textId: string;
   /** "82% of this text known". */
   summary: string;
-  /** "A1 words · A2 grammar · 233 words" (the text's levels, apart), or null. */
+  /** "A1 words, A2 grammar, 233 words" (the text's levels, apart), or null. */
   about?: string | null;
   grammar: {
     value: GrammarTopic | null;
@@ -89,7 +93,8 @@ export function ReaderMenu({
     unavailable: boolean;
   };
   readingFocus: boolean;
-  onFocusMode: () => void;
+  /** Not on a phone, which has no focus mode. */
+  onFocusMode: (() => void) | undefined;
   /** Open the blanks on screen (only while some are hidden). */
   onShowAnswers?: (() => void) | undefined;
   /** Only with an AI provider. */
@@ -98,6 +103,7 @@ export function ReaderMenu({
   /** Read by mistake: the text's progress back to the start (only when it has some). */
   onMarkNotRead?: (() => void) | undefined;
   onShortcuts: () => void;
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const close = (then: () => void) => () => {
     onOpenChange(false);
@@ -113,8 +119,10 @@ export function ReaderMenu({
       label={view === "grammar" ? "Choose a grammar topic" : "More reading options"}
       className={view === "grammar" ? "rmenu rmenu--grammar" : "rmenu"}
       align="end"
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       trigger={
         <button
+          ref={buttonRef}
           type="button"
           className="rbar-btn"
           aria-label="More reading options"
@@ -145,15 +153,10 @@ export function ReaderMenu({
         </>
       ) : (
         <>
-          <p className="rmenu-summary">
-            {summary}
-            {about ? (
-              <>
-                <br />
-                About this text: {about}
-              </>
-            ) : null}
-          </p>
+          <div className="rmenu-summary">
+            <p>{summary}</p>
+            {about ? <p>{about}</p> : null}
+          </div>
           <div role="menu" aria-label="More reading options" onKeyDown={onMenuKey}>
             <button
               type="button"
@@ -167,11 +170,16 @@ export function ReaderMenu({
               onClick={() => onViewChange("grammar")}
             >
               <span className="rmenu-label">Show grammar</span>
-              <span className="rmenu-value">{grammar.value ? grammar.value.title : "Off"}</span>
+              <span className="rmenu-value">
+                <span>{grammar.value ? grammar.value.title : "Off"}</span>
+                <ChevronRight size={14} aria-hidden />
+              </span>
             </button>
-            <Item onSelect={close(onFocusMode)} kbd="F">
-              {readingFocus ? "Leave focus mode" : "Focus mode"}
-            </Item>
+            {onFocusMode ? (
+              <Item onSelect={close(onFocusMode)} kbd="F">
+                {readingFocus ? "Leave focus mode" : "Focus mode"}
+              </Item>
+            ) : null}
             {onShowAnswers ? <Item onSelect={close(onShowAnswers)}>Show answers</Item> : null}
             {onSimplify ? <Item onSelect={close(onSimplify)}>Simplify this part</Item> : null}
             <Link
@@ -198,13 +206,13 @@ export function ReaderMenu({
 const SHORTCUTS: [string, string][] = [
   ["j k", "Move into the text, then word by word with the arrows"],
   ["Enter", "Open the selected word"],
-  ["Esc", "Close the word panel, then stop showing grammar, then leave focus mode"],
+  ["Esc", "Close what is open, one thing at a time, then leave focus mode"],
   ["F", "Focus mode"],
   ["B", "Bookmark this page or paragraph"],
   ["/", "Search this text"],
   ["?", "In a blank: a letter hint. Elsewhere: this list"],
-  ["⌘/Ctrl + −", "Text size"],
-  ["⌘/Ctrl K", "Command palette"],
+  ["Ctrl + −", "Text size"],
+  ["Ctrl K", "Command menu"],
 ];
 
 /** The reader's keyboard shortcuts. */
@@ -218,14 +226,19 @@ export function ShortcutsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Keyboard shortcuts">
       <dl className="rkeys">
-        {SHORTCUTS.map(([k, what]) => (
-          <div key={k} className="rkeys-row">
-            <dt>
-              <kbd>{k}</kbd>
-            </dt>
-            <dd>{what}</dd>
-          </div>
-        ))}
+        {SHORTCUTS.map(([key, what]) => {
+          // Only a Mac's keyboard has ⌘.
+          const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+          const k = mac ? key.replace("Ctrl", "⌘") : key;
+          return (
+            <div key={k} className="rkeys-row">
+              <dt>
+                <kbd>{k}</kbd>
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          );
+        })}
       </dl>
     </Dialog>
   );

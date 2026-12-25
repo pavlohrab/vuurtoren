@@ -75,12 +75,32 @@ Helpers: `contentHash(text)` (SHA-256 hex of UTF-8, synchronous, pure) is the ha
   and decks are added when missing. `CardReviewed` sets the card's schedule and logs the answer
   with the schedule before it; `CardReviewUndone` drops the answer and restores the schedule
   before it, then replays any later answers to the card (from another device) on top.
+  With `corrects` ("I said it right") a `CardReviewed` changes the rating of that lesson review in
+  its place, and an `ExerciseAnswered` replaces the misses it names. A mark or an earlier date that
+  the card got since then stays.
   `NativeCardsChanged` (mark known, study first, memory recomputed after tuning, a due date
   moved by reading) sets schedule, suspension or new-queue position; memory and reading changes
   apply to the card as it is then, and only while its last answer is still the one they were
   made for, so they never undo an answer from another device. `NativeDeckOptionsSet` is last-write-wins per deck by HLC.
   `FsrsParamsSet` replaces the language's parameters. Queries: `nativeDecks`, `nativeQueue`,
   `nativeCard`, `nativeReviews`, `nativeStats`, `fsrsParams`, `nativeMedia`, `nativeNoteStatus`.
+- **Today**: `TodayPlanned` stores every plan made for a day in `today_plans`. Reading a day gives
+  the one that holds (`choosePlan` in `@app/core`): the plan the day's first answer belongs to, or
+  the newest when nothing is answered. `known_marks` keeps the words marked "I know it" until the
+  mark is taken back, and `last_active` the time of the last activity per language, also when the
+  text read is deleted later.
+- **Route**: `RouteMovedOn` is a move to the next lighthouse (`route_moves`, read by time and then
+  id), `RouteStopReached` the first time a lighthouse was seen with its goals done
+  (`route_reached`, the earliest time holds) and `RouteStopSheetSeen` that its sheet was shown
+  (`route_sheets`). An event with a broken field or an unknown level stays in the log and changes
+  no table.
+- **Merged words**: `NativeCardsMerged` makes the notes of one word one note.
+  `native_note_moves` and `native_card_moves` keep where each note and card went, and the word of
+  the note. Later events about a card that went reach the card that stayed. Exercises, marks and
+  day plans are read under the word that stayed (`wordsNow`), unless the old word has a note of its
+  own again. A plan can then name one card twice. The day keeps its size, and one answer does both.
+- **Start day**: the first open writes `SettingChanged` `start:<lang>` with the study day
+  (`ensureStartDay`). `startDay` reads the earliest one written on any device.
 - **Mode**: when the language profile is native, the learner model takes its per-word facts from
   the native cards (`nativeWordEntries`, same classification as Anki cards) instead of
   `anki_words`, and Vuurtoren-added notes not yet answered count as pending (`learning`, 0.2);

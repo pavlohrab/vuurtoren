@@ -10,6 +10,7 @@ import { createNodeDriver } from "@app/db/node";
 import { fakeAnki } from "./fakeAnki.js";
 import { fakeNlp } from "./fakeNlp.js";
 import { finishOnboarding } from "./onboarding.js";
+import { takesTaps } from "./motionStills.js";
 
 const PROVIDER = "https://ai.example.test";
 const LEAD =
@@ -45,7 +46,7 @@ async function withUseExercise(page: Page): Promise<void> {
   await finishOnboarding(page);
   await page.goto("/settings?section=data");
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download backup (.sqlite)" }).click();
+  await page.getByRole("button", { name: /^Make a backup/ }).click();
   const file = await (await download).path();
   const repo = await createRepository(await createNodeDriver(file));
   // Enough right answers that "Use it" is the level that fits the word best (11 to 31 all do).
@@ -64,7 +65,7 @@ async function withUseExercise(page: Page): Promise<void> {
   await repo.close();
   const reloaded = page.waitForEvent("load");
   await page.getByLabel("Backup file").setInputFiles(file);
-  await page.getByRole("button", { name: "Replace my data" }).click();
+  await page.getByRole("button", { name: "Replace", exact: true }).click();
   await page.getByText("Backup restored").first().waitFor({ timeout: 30_000 });
   // The app reloads itself with the restored data.
   await reloaded;
@@ -109,6 +110,9 @@ const CASES = [
     settings: false,
   },
 ] as const;
+
+/** The panel with the reason takes no press in its first 400 ms. */
+const panelTakesTaps = (page: Page) => page.waitForTimeout(450);
 
 const box = async (l: Locator) => (await l.boundingBox())!;
 
@@ -163,6 +167,7 @@ for (const [device, use] of [
           }
           await page.screenshot({ path: info.outputPath("error.png") });
 
+          await panelTakesTaps(page);
           await on.click();
           await expect(page.getByText("No exercises were answered.")).toBeVisible();
           await expect(page.locator(".done-ring")).toHaveCount(0);
@@ -175,12 +180,19 @@ for (const [device, use] of [
         await page.route(`${PROVIDER}/**`, refused(401, { message: "bad key" }));
         await page.goto("/practice?words=huis&start=1");
         const field = page.getByRole("textbox", { name: "Your answer" });
+        await takesTaps(page, field);
         await field.fill(SENTENCE);
         await field.press("Enter");
-        await page.getByRole("link", { name: "AI settings →" }).click();
+        const settings = page.getByRole("link", { name: "AI settings →" });
+        await expect(settings).toBeVisible();
+        await panelTakesTaps(page);
+        await settings.click();
         await expect(page.getByRole("button", { name: "Test connection" })).toBeVisible();
         await page.goBack();
-        await expect(page.getByText("1 of 1")).toBeVisible();
+        await expect(page.getByRole("progressbar", { name: "This lesson" })).toHaveAttribute(
+          "aria-valuetext",
+          "1 of 1",
+        );
         await expect(field).toBeVisible();
       });
     });

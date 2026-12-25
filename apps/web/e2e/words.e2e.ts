@@ -1,0 +1,344 @@
+/** Words on a computer,: the columns, the card beside the list, and the keys. */
+import { expect, type Page, test } from "@playwright/test";
+
+const PAGE = "/words?demo&day=normal&group=none";
+const MANY = `${PAGE}&many=12000`;
+const rows = (page: Page) => page.locator(".wl-row");
+const chosen = (page: Page) => page.locator(".wl-row[data-on]");
+const card = (page: Page) => page.locator(".wp-card");
+const cols = (page: Page) => page.locator(".wp-grid");
+const frames = (page: Page, n = 2) =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
+  }, n);
+
+async function open(page: Page, url: string, width = 1440, height = 900) {
+  await page.setViewportSize({ width, height });
+  await page.goto(url);
+  await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+}
+/** The rows that show, by their key, with their tops. */
+const seen = (page: Page) =>
+  page.evaluate(() => {
+    const view = document.getElementById("content")!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>(".wl-row")]
+      .map((el) => ({ key: el.dataset["key"]!, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
+      .map(({ key, box }) => ({ key, top: box.top }));
+  });
+const scrollTo = async (page: Page, top: number) => {
+  await page.evaluate((to) => void (document.getElementById("content")!.scrollTop = to), top);
+  await frames(page);
+};
+const past = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.getElementById("content")!;
+    return el.scrollWidth - el.clientWidth;
+  });
+
+for (const [width, height, n] of [
+  [1440, 900, 3],
+  [1280, 800, 2],
+  [1024, 768, 2],
+  [768, 1024, 1],
+] as const)
+  test(`${width} px: ${n} columns, nothing past the page, the foot of the card in sight`, async ({
+    page,
+  }) => {
+    await open(page, MANY, width, height);
+    await expect(cols(page)).toHaveAttribute("data-cols", String(n));
+    expect(await past(page)).toBeLessThanOrEqual(0);
+    if (n === 1) return expect(card(page)).toHaveCount(0);
+    const list = (await page.locator(".wl-rows").boundingBox())!;
+    if (n === 3) expect(list.width).toBeGreaterThanOrEqual(400);
+    // At rest and far down the card's foot ends with the window.
+    for (const top of [0, 60, 40_000]) {
+      await scrollTo(page, top);
+      const box = (await card(page).boundingBox())!;
+      expect(Math.abs(box.y + box.height - height), `at ${top}`).toBeLessThanOrEqual(1);
+    }
+    const box = (await card(page).boundingBox())!;
+    expect(Math.round(box.width)).toBe(372);
+  });
+
+test("the list keeps its place when the window's width goes over a border", async ({ page }) => {
+  await open(page, MANY);
+  await scrollTo(page, 50_000);
+  // A word on one line starts at the top edge. A tall row of which 5 px show gets a shorter meaning
+  // at another width: then its own top moves while the rows after it keep their places.
+  await page.evaluate(() => {
+    const el = document.getElementById("content")!;
+    const top = el.getBoundingClientRect().top;
+    const rows = [...document.querySelectorAll<HTMLElement>(".wl-row")]
+      .map((r) => r.getBoundingClientRect())
+      .filter((r) => r.top >= top && r.height > 0);
+    const line = Math.min(...rows.map((r) => r.height));
+    el.scrollTop += rows.find((r) => r.height <= line + 1)!.top - top;
+  });
+  await frames(page);
+  // The word at the top edge, also when only a part of it shows.
+  const top = () =>
+    page.evaluate(() => {
+      const view = document.getElementById("content")!.getBoundingClientRect();
+      const at = [...document.querySelectorAll<HTMLElement>(".wl-row")].find(
+        (el) => el.getBoundingClientRect().bottom > view.top + 1,
+      )!;
+      return { key: at.dataset["key"], y: at.getBoundingClientRect().top };
+    });
+  const before = await top();
+  for (const [width, n] of [
+    [1280, 2],
+    [768, 1],
+    [1280, 2],
+    [1440, 3],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(cols(page)).toHaveAttribute("data-cols", String(n));
+    await frames(page, 12);
+    const now = await top();
+    expect(now.key, `${width}`).toBe(before.key);
+    expect(Math.abs(now.y - before.y), `${width}`).toBeLessThanOrEqual(2);
+  }
+});
+
+test("another word on the card moves no row", async ({ page }) => {
+  await open(page, MANY);
+  await scrollTo(page, 50_000);
+  const before = await seen(page);
+  await page.locator(`[data-key="${before[4]!.key}"] .wl-open`).click();
+  await expect(card(page).getByRole("region")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await seen(page)).toEqual(before);
+  await expect(page).toHaveURL(/word=/);
+});
+
+test("12,000 words: J through hundreds, and the chosen row stays in sight", async ({ page }) => {
+  await open(page, MANY);
+  await rows(page).first().getByRole("button").focus();
+  const at = () => chosen(page).getAttribute("aria-posinset");
+  const inSight = async () => {
+    await frames(page, 4);
+    const box = (await chosen(page).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height).toBeLessThanOrEqual(901);
+  };
+  for (let i = 1; i <= 300; i++) {
+    await page.keyboard.press("j");
+    if (i % 50 === 0) {
+      expect(await at()).toBe(String(i + 1));
+      await inSight();
+    }
+  }
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".wl-row[data-on]"))).toBe(
+    true,
+  );
+  await expect(card(page)).toContainText("All words, 301 of");
+  await expect(card(page).getByRole("heading", { level: 2 }).first()).toBeVisible();
+  for (let i = 0; i < 40; i++) await page.keyboard.press("k");
+  expect(await at()).toBe("261");
+  await inSight();
+  // Scrolled away from it, the chosen word is still the one on the card and J goes on from it.
+  await scrollTo(page, 300_000);
+  expect(await at()).toBe("261");
+  await page.keyboard.press("j");
+  expect(await at()).toBe("262");
+  await inSight();
+});
+
+test("I marks the word on the card, the next one opens, Undo brings it back", async ({ page }) => {
+  await open(page, `${PAGE}&state=decide`);
+  const first = await rows(page).first().getAttribute("data-key");
+  const second = await rows(page).nth(1).getAttribute("data-key");
+  await expect(card(page).locator('button[data-act="know"]:enabled')).toBeVisible();
+  await expect(card(page)).toContainText(/Then .+ opens\./);
+  await rows(page).first().getByRole("button").focus();
+  await page.keyboard.press("i");
+  await expect(chosen(page)).toHaveAttribute("data-key", second!);
+  await expect(page.locator(`.wl-row[data-key="${first}"]`)).toHaveCount(0);
+  // The focus is on the word that is on the card now.
+  await expect(chosen(page).getByRole("button")).toBeFocused();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chosen(page)).toHaveAttribute("data-key", first!);
+});
+
+test("200% zoom has the narrower layout, and works with the keys", async ({ page }) => {
+  await open(page, PAGE, 720, 450);
+  await expect(cols(page)).toHaveAttribute("data-cols", "1");
+  expect(await past(page)).toBeLessThanOrEqual(0);
+  await rows(page).first().getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("200% text has the narrower layout", async ({ page }) => {
+  await open(page, PAGE);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  await page.setViewportSize({ width: 1441, height: 900 });
+  await expect(cols(page)).toHaveAttribute("data-cols", "1");
+  expect(await past(page)).toBeLessThanOrEqual(0);
+});
+
+test("less motion: the card's foot stays at the bottom too", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, MANY);
+  await scrollTo(page, 40_000);
+  const box = (await card(page).boundingBox())!;
+  expect(Math.abs(box.y + box.height - 900)).toBeLessThanOrEqual(1);
+});
+
+test("the foot of the card is as high as in the mock, and stands still for words with a card", async ({
+  page,
+}) => {
+  await open(page, `${PAGE}&state=learning`);
+  const foot = card(page).locator(".k-card-foot");
+  const button = foot.getByRole("button", { name: "I know it" });
+  await expect(button).toBeVisible();
+  const at = async () => (await foot.boundingBox())!;
+  const first = await at();
+  // 102 px and the 24 px of room under it.
+  expect(first.height).toBeCloseTo(102, 0);
+  expect(900 - (first.y + first.height)).toBeCloseTo(24, 0);
+  await rows(page).first().locator(".wl-open").focus();
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(1)).toHaveAttribute("data-on", "");
+  await expect(button).toBeVisible();
+  expect((await at()).y).toBeCloseTo(first.y, 0);
+});
+
+test("768 px: the word's sheet stands beside the rail, at its peek and pulled up", async ({
+  page,
+}) => {
+  await open(page, PAGE, 768, 1024);
+  const rail = (await page.locator(".sidebar").boundingBox())!;
+  await rows(page).nth(2).locator(".wl-open").click();
+  const sheet = page.locator('.k-sheet[data-live="page"][data-state="open"]');
+  await expect(sheet).toHaveAttribute("data-size", "peek");
+  const beside = async (what: string) => {
+    const box = (await page.locator(what).boundingBox())!;
+    expect(box.x).toBeCloseTo(rail.x + rail.width, 0);
+    expect(box.x + box.width).toBeCloseTo(768, 0);
+  };
+  await beside(".k-sheet");
+  await sheet.getByRole("button", { name: "Word details" }).click();
+  await expect(sheet).toHaveAttribute("data-size", "full");
+  await beside(".k-sheet");
+  await beside(".k-sheet-scrim");
+});
+
+test("a chosen row with the focus of the keyboard has one frame", async ({ page }) => {
+  await open(page, PAGE);
+  await rows(page).first().locator(".wl-open").focus();
+  await page.keyboard.press("j");
+  await expect(rows(page).nth(1).locator(".wl-open")).toBeFocused();
+  const drawn = await rows(page)
+    .nth(1)
+    .evaluate((row) =>
+      [row, row.querySelector(".wl-open")!].map((el) => {
+        const s = getComputedStyle(el);
+        return [s.outlineStyle, s.boxShadow];
+      }),
+    );
+  expect(drawn).toEqual([
+    ["solid", "none"],
+    ["none", "none"],
+  ]);
+});
+
+/** The three things a person does here, on a phone and on a computer. */
+for (const phone of [true, false])
+  test.describe(phone ? "a phone" : "a computer", () => {
+    test.use(
+      phone
+        ? { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
+    const own = (page: Page) => page.goto("/words?demo&day=normal");
+    const cardOf = (page: Page) => (phone ? page.getByRole("dialog") : card(page));
+    const press = (page: Page, name: RegExp) => {
+      const button = page.getByRole("main").getByRole("button", { name }).first();
+      return phone ? button.tap() : button.click();
+    };
+
+    test("find a word, learn it, and see it in Learning", async ({ page }) => {
+      await own(page);
+      await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+      // By its English.
+      await page.getByRole("searchbox").fill("to depart");
+      await expect(rows(page)).toHaveCount(1);
+      await expect(rows(page)).toContainText("Met while reading");
+      await rows(page).getByRole("button").first().click();
+      await cardOf(page)
+        .getByRole("button", { name: /^Learn “to depart”/ })
+        .click();
+      await expect(cardOf(page)).toContainText("Added, new card");
+      await expect(cardOf(page).getByRole("button", { name: "Undo" })).toBeFocused();
+      if (phone) {
+        await page.keyboard.press("Escape");
+        await expect(cardOf(page)).toBeHidden();
+      }
+      await expect(rows(page)).toContainText("Learning");
+      await page.getByRole("searchbox").fill("");
+      await press(page, /^Learning/);
+      await expect(page.locator('.wl-row[data-key="vertrekken"]')).toBeVisible();
+    });
+
+    test("sort three words and take them back", async ({ page }) => {
+      await own(page);
+      const left = async () =>
+        Number((await page.locator(".word-stack-count").innerText()).replace(/\D/g, ""));
+      await page.getByRole("link", { name: /^Sort new words/ }).click();
+      // Not the copy that flies off.
+      const word = page.getByRole("group", { name: /Swipe right/ }).locator("h2");
+      await expect(word).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator(".word-stack-count")).toContainText("words to go");
+      const start = await left();
+      const met: string[] = [];
+      for (let n = 1; n <= 3; n++) {
+        met.push(await word.innerText());
+        // The focus is where the page put it: the arrows work from there.
+        if (phone) {
+          // The buttons take a press 300 ms after a card has come (the arming rule).
+          await page.waitForTimeout(350);
+          await press(page, n === 2 ? /^Keep learning/ : /^I know it/);
+        } else await page.keyboard.press(n === 2 ? "ArrowLeft" : "ArrowRight");
+        await expect(word).not.toHaveText(met.at(-1)!);
+        await expect.poll(left).toBe(start - n);
+      }
+      for (let n = 2; n >= 0; n--) {
+        await page.getByRole("button", { name: "Undo" }).click();
+        await expect(word).toHaveText(met[n]!);
+        await expect.poll(left).toBe(start - n);
+      }
+      await page.getByRole("main").getByRole("link", { name: "Words" }).click();
+      await expect(page.getByRole("link", { name: /^Sort new words/ })).toContainText(`${start} `);
+    });
+
+    test("select two words and add them", async ({ page }) => {
+      await page.goto("/words?demo&day=normal&state=decide");
+      await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+      if (phone) await press(page, /^Select words/);
+      const keys: string[] = [];
+      for (const at of [0, 1]) {
+        keys.push((await rows(page).nth(at).getAttribute("data-key"))!);
+        await rows(page).nth(at).getByRole("checkbox").click();
+      }
+      const bar = page.locator(".k-selectbar");
+      await expect(bar).toContainText("2 words to add");
+      await bar.getByRole("button", { name: "Add to my words" }).click();
+      await expect(page.locator(".k-toast-title", { hasText: "Added 2 words" })).toBeVisible();
+      await expect(bar).toBeHidden();
+      for (const key of keys)
+        await expect(page.locator(`.wl-row[data-key="${key}"]`)).toHaveCount(0);
+    });
+  });
+
+test("after Add on the card the next word has the focus, and J goes on", async ({ page }) => {
+  await open(page, `${PAGE}&state=decide`);
+  const second = await rows(page).nth(1).getAttribute("data-key");
+  const third = await rows(page).nth(2).getAttribute("data-key");
+  await card(page).locator('button[data-act="add"]').click();
+  await expect(chosen(page)).toHaveAttribute("data-key", second!);
+  await expect(card(page).locator("h2:focus")).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(chosen(page)).toHaveAttribute("data-key", third!);
+});

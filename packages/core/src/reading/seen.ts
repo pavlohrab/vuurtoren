@@ -87,6 +87,36 @@ export function finishedAt(
   return null;
 }
 
+/** What was seen of a text, range by range from the oldest on. */
+export interface SeenParts {
+  /** Adds a range of the text when it had `length` characters; the share of the text it is new. */
+  add(r: CharRange, length: number): number;
+  /** The share seen so far. */
+  share(): number;
+}
+
+/**
+ * The union of ranges of one text that can have had another length, as a built-in story has in a
+ * newer app. The length of the first range is the measure, so a text that was finished stays so.
+ */
+export function seenParts(): SeenParts {
+  const merged: [number, number][] = [];
+  let whole = 0;
+  let covered = 0;
+  return {
+    add(r, length) {
+      if (length <= 0) return 0;
+      whole ||= length;
+      const own =
+        length === whole ? r : { start: (r.start * whole) / length, end: (r.end * whole) / length };
+      const added = addRange(merged, own, whole);
+      covered += added;
+      return added / whole;
+    },
+    share: () => (whole > 0 ? covered / whole : 0),
+  };
+}
+
 /**
  * The share seen and the finish of a text whose first `prefixEnd` characters were read on an app
  * from before seen ranges (its pages count as seen from the start, before any range). Null

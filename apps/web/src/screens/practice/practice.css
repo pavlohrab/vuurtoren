@@ -1,0 +1,77 @@
+/* The layout of Practice's groups. The parts' own look is in packages/ui (pageParts.css). */
+.pg-group {
+  min-width: 0;
+}
+.pg-games .k-slip {
+  min-height: 72px;
+}
+/* A row's line that is still read is as high as a line of text. */
+.pg-line {
+  display: flex;
+  align-items: center;
+}
+.pg-said {
+  margin: 0;
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+}
+/* The mock has the same space between the groups at both sizes. */
+.practice-form.practice-main {
+  gap: 32px;
+}
+/* The page's column starts its children at the left; these fill it. */
+.practice-main > .pg-day,
+.practice-main > .k-list,
+.practice-main > .pg-group {
+  align-self: stretch;
+}
+.practice .pg-group .k-section-head .k-link.k-link--sm {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -6px;
+}
+.pg-topics .k-slip {
+  min-height: 92px;
+}
+.pg-topics + .pg-topics {
+  margin-top: 10px;
+}
+/* The mock has no line above the day's row. */
+.practice .pg-day {
+  border-top: 0;
+}
+.pg-back {
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.pg-back p {
+  margin: 4px 0 0;
+}
+.pg-back-h {
+  margin: 0;
+  color: var(--ink-muted);
+  font: 600 13px/1.45 var(--font-ui);
+}
+.pg-back-more {
+  color: var(--ink-muted);
+}
+.practice-start.pg-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 56px;
+}
+.pg-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 32px;
+  min-width: 0;
+}
+/* The mock's two columns are wider than a list page. */
+@media (min-width: 1100px) {
+  .page.practice[data-look="0.5"] {
+    --page-w: 968px;
+  }
+}

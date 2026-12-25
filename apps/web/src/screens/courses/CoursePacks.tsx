@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { UploadCloud } from "lucide-react";
-import { useRef, useState } from "react";
+import { FileUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   type CoursePack,
   type PackMode,
@@ -10,13 +10,14 @@ import {
   summarizePack,
 } from "@app/core";
 import { Button, Dialog, useToast } from "@app/ui";
+import { errorText } from "../../services/errors.js";
+import { useWordsPlace } from "../settings/useWordsPlace.js";
 import { useServices } from "../../services/context.js";
 import type { ImportProgress, PackImportResult } from "../../services/courseTypes.js";
-import { ProgressBar } from "./CourseImport.js";
+import { ProgressBar } from "./ImportSteps.js";
+import { plural } from "../../format.js";
 import "./courses.css";
 import { saveFile } from "../../saveFile.js";
-
-const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Course page → "Export course pack…": full (with the book's text) or structure only. */
 export function ExportPackDialog({
@@ -47,6 +48,7 @@ export function ExportPackDialog({
   };
   return (
     <Dialog
+      look="0.5"
       open={open}
       onOpenChange={onOpenChange}
       title="Export course pack"
@@ -79,7 +81,7 @@ export function ExportPackDialog({
           <span>
             <strong>Full</strong>
             <span className="cs-meta">
-              Everything, including the recognized text, so it imports without the book or OCR.
+              Everything, including the recognized text, so the book is not needed to import it.
             </span>
           </span>
         </label>
@@ -91,7 +93,7 @@ export function ExportPackDialog({
       ) : null}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
         <Button onClick={() => onOpenChange(false)}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void run()}>
+        <Button variant="primary" busy={busy} onClick={() => void run()}>
           {busy ? "Exporting…" : "Download"}
         </Button>
       </div>
@@ -101,26 +103,27 @@ export function ExportPackDialog({
 
 function Preview({ s }: { s: PackSummary }) {
   return (
-    <div className="stack" style={{ gap: 6 }}>
-      <p>
-        <strong>{s.title}</strong>{" "}
-        <span className="cs-meta">
-          · {s.mode === "full" ? "full pack (with the book's text)" : "structure only"} ·{" "}
-          {s.pageCount} pages
-        </span>
+    <div className="cs-pack">
+      <h2 className="k-section-title" dir="auto">
+        {s.title}
+      </h2>
+      <p className="cs-meta">
+        {s.mode === "full" ? "full pack (with the book's text)" : "structure only"},{" "}
+        {plural(s.pageCount, "page")}
       </p>
       <p className="cs-meta" data-testid="pack-counts">
-        {s.units.length} units · {s.words} words · {s.exercises} exercises ({s.answers} answers)
-        {s.corrections ? ` · ${s.corrections} corrections` : ""}
+        {plural(s.units.length, "unit")}, {plural(s.words, "word")},{" "}
+        {plural(s.exercises, "exercise")} ({plural(s.answers, "answer")})
+        {s.corrections ? `, ${plural(s.corrections, "correction")}` : ""}
       </p>
       <ul className="cs-pack-units">
         {s.units.map((u) => (
           <li key={u.n}>
-            <span>{u.title}</span>
+            <span dir="auto">{u.title}</span>
             <span className="cs-meta">
-              pp. {u.pages[0]}–{u.pages[1]}
-              {u.words ? ` · ${u.words} words` : ""}
-              {u.exercises ? ` · ${u.exercises} exercises` : ""}
+              Pages {u.pages[0]} to {u.pages[1]}
+              {u.words ? `, ${plural(u.words, "word")}` : ""}
+              {u.exercises ? `, ${plural(u.exercises, "exercise")}` : ""}
             </span>
           </li>
         ))}
@@ -129,19 +132,15 @@ function Preview({ s }: { s: PackSummary }) {
   );
 }
 
-/** Courses → "Import a course pack": choose or drop the file, preview, import. */
-export function ImportPackDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-}) {
+/** Add a course, Course pack: choose or drop the file, look at what is in it, import. */
+export function ImportPack() {
   const services = useServices();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const packInput = useRef<HTMLInputElement>(null);
   const bookInput = useRef<HTMLInputElement>(null);
+  const done = useRef<HTMLDivElement>(null);
+  const wordsPlace = useWordsPlace();
   const [pack, setPack] = useState<CoursePack | null>(null);
   const [book, setBook] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -149,27 +148,28 @@ export function ImportPackDialog({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [result, setResult] = useState<PackImportResult | null>(null);
+  // Import is gone once it is done, so the focus goes to the way on.
+  useEffect(() => {
+    if (result) done.current?.querySelector("button")?.focus();
+  }, [result]);
 
-  const reset = () => {
+  const readPack = async (file: File | undefined) => {
+    if (!file || busy) return;
     setPack(null);
     setBook([]);
     setError(null);
     setProgress(null);
-    setResult(null);
-  };
-
-  const readPack = async (file: File | undefined) => {
-    if (!file) return;
-    reset();
     try {
       setPack(parseCoursePack(JSON.parse(await file.text())));
     } catch (e) {
-      setError(e instanceof SyntaxError ? "This file is not valid JSON." : errorText(e));
+      setError(
+        e instanceof SyntaxError ? "This file is not a Vuurtoren course pack." : errorText(e),
+      );
     }
   };
 
   const run = async () => {
-    if (!pack) return;
+    if (!pack || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -186,132 +186,110 @@ export function ImportPackDialog({
     }
   };
 
+  if (result)
+    return (
+      <div className="cs-form">
+        <p role="status">
+          Imported {plural(result.units, "unit")}, {plural(result.words, "word")},{" "}
+          {plural(result.exercises, "exercise")} and {plural(result.texts, "text")}.
+          {result.matched !== undefined
+            ? ` ${plural(result.matched, "exercise")} matched your copy${result.missing ? `, ${result.missing} not found in it` : ""}.`
+            : ""}
+        </p>
+        {result.textsFailed ? (
+          <p className="error-text">
+            {plural(result.textsFailed, "text")} could not be analyzed. Check that Vuurtoren can
+            reach the server that prepares texts. Then open the course&rsquo;s menu, choose Edit
+            outline
+            {wordsPlace === "anki"
+              ? ", press Save the outline and then press Find the exercises."
+              : " and press Save the outline."}
+          </p>
+        ) : null}
+        <div className="cs-actions" ref={done}>
+          <Button
+            variant="primary"
+            onClick={() =>
+              void navigate({ to: "/courses/$courseId", params: { courseId: result.courseId } })
+            }
+          >
+            Open the course
+          </Button>
+        </div>
+      </div>
+    );
+
   const summary = pack ? summarizePack(pack) : null;
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (busy) return;
-        if (!o) reset();
-        onOpenChange(o);
+    <div
+      className="cs-form cs-drop"
+      data-active={drag}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
       }}
-      title="Import a course pack"
-      description="A .vuurtoren-course.json file exported from Vuurtoren."
+      onDragLeave={() => setDrag(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        void readPack(e.dataTransfer.files[0]);
+      }}
     >
-      {result ? (
-        <div className="stack" style={{ gap: 10 }}>
-          <p role="status">
-            Imported {result.units} units, {result.words} words, {result.exercises} exercises and{" "}
-            {result.texts} texts.
-            {result.matched !== undefined
-              ? ` ${result.matched} exercises matched your copy${result.missing ? `, ${result.missing} not found in it` : ""}.`
-              : ""}
+      <p>A .vuurtoren-course.json file exported from Vuurtoren.</p>
+      <Button className="cs-choose" disabled={busy} onClick={() => packInput.current?.click()}>
+        <FileUp size={16} aria-hidden />
+        <span>{pack ? "Choose another pack" : "Choose or drop a course pack"}</span>
+      </Button>
+      <input
+        ref={packInput}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        aria-label="Course pack file"
+        onChange={(e) => {
+          void readPack(e.target.files?.[0]);
+          // The same file can be chosen again after it was refused.
+          e.target.value = "";
+        }}
+      />
+      {summary ? <Preview s={summary} /> : null}
+      {pack?.mode === "structure" ? (
+        <>
+          <p className="cs-meta">
+            This pack has no text of the book. Choose your own copy of it (
+            {plural(pack.course.pageCount, "page")}); it is read like a normal import, from the
+            server&rsquo;s cache if it read the file before, and the pack is applied on top.
           </p>
-          {result.textsFailed ? (
-            <p className="error-text">
-              {result.textsFailed} texts could not be analyzed. Check that Vuurtoren can reach the
-              server that prepares texts, then open the course&rsquo;s outline and run the analysis
-              again to add them.
-            </p>
-          ) : null}
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <Button
-              variant="primary"
-              onClick={() => {
-                const id = result.courseId;
-                reset();
-                onOpenChange(false);
-                void navigate({ to: "/courses/$courseId", params: { courseId: id } });
-              }}
-            >
-              Open the course
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="stack" style={{ gap: 12 }}>
-          <div
-            className="dropzone"
-            role="button"
-            tabIndex={0}
-            data-active={drag}
-            onClick={() => packInput.current?.click()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                packInput.current?.click();
-              }
-            }}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDrag(true);
-            }}
-            onDragLeave={() => setDrag(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDrag(false);
-              void readPack(e.dataTransfer.files[0]);
-            }}
-          >
-            <UploadCloud size={24} aria-hidden />
-            <span>{pack ? "Choose another pack" : "Choose or drop a course pack"}</span>
-            <input
-              ref={packInput}
-              type="file"
-              accept=".json,application/json"
-              hidden
-              aria-label="Course pack file"
-              onChange={(e) => void readPack(e.target.files?.[0])}
-            />
-          </div>
-          {summary ? <Preview s={summary} /> : null}
-          {pack?.mode === "structure" ? (
-            <div className="stack" style={{ gap: 6 }}>
-              <p className="cs-meta">
-                This pack has no text of the book. Choose your own copy of it (
-                {pack.course.pageCount} pages); it is read like a normal import, from the
-                server&rsquo;s cache if it read the file before, and the pack is applied on top.
-              </p>
-              <Button onClick={() => bookInput.current?.click()}>
-                {book.length ? book[0]?.name : "Choose the book file…"}
-              </Button>
-              <input
-                ref={bookInput}
-                type="file"
-                accept="application/pdf,image/*"
-                multiple
-                hidden
-                aria-label="Book file"
-                onChange={(e) => setBook([...(e.target.files ?? [])])}
-              />
-            </div>
-          ) : null}
-          {busy ? <ProgressBar p={progress} /> : null}
-          {error ? (
-            <p className="error-text" role="alert">
-              {error}
-            </p>
-          ) : null}
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                reset();
-                onOpenChange(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!pack || busy || (pack.mode === "structure" && book.length === 0)}
-              onClick={() => void run()}
-            >
-              {busy ? "Importing…" : "Import"}
-            </Button>
-          </div>
-        </div>
-      )}
-    </Dialog>
+          <Button className="cs-choose" disabled={busy} onClick={() => bookInput.current?.click()}>
+            <span dir="auto">{book.length ? book[0]?.name : "Choose the book file…"}</span>
+          </Button>
+          <input
+            ref={bookInput}
+            type="file"
+            accept="application/pdf,image/*"
+            multiple
+            hidden
+            aria-label="Book file"
+            onChange={(e) => setBook([...(e.target.files ?? [])])}
+          />
+        </>
+      ) : null}
+      {busy ? <ProgressBar p={progress} /> : null}
+      {error ? (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Button
+        size="lg"
+        className="k-btn--block"
+        variant="primary"
+        disabled={!pack || (pack.mode === "structure" && book.length === 0)}
+        busy={busy}
+        onClick={() => void run()}
+      >
+        {busy ? "Importing…" : "Import"}
+      </Button>
+    </div>
   );
 }

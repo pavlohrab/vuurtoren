@@ -64,7 +64,8 @@ apps and servers download from there.
 
 Each morning the job reads two Dutch news feeds and writes up to five short news texts in easy
 Dutch, and one story at A2 and B1, with an AI model. It puts them in the data host's folder, under
-`news/nl/`. The app shows them on Read.
+`news/nl/`. The app shows them on Today and in Library. The job also writes `today.json` there, with the start of the
+A2 story and of the first A2 news text, which the website shows on Home and How it works.
 
 Put the `deploy/news` folder on the server. To see it in Dockge, put it in Dockge's stacks
 folder as `vuurtoren-news/`. Copy `.env.example` to `.env` and fill it in: the provider key, a

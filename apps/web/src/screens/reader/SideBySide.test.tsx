@@ -69,11 +69,38 @@ describe("side by side", () => {
     expect(word("en", "stayed", second)).not.toHaveAttribute("data-pc");
   });
 
+  it("each sentence has a button that plays that sentence", async () => {
+    // The log of what is said (audio/play.ts), and a recording for every sentence.
+    const said: string[] = [];
+    (window as { __sayLog?: string[] }).__sayLog = said;
+    try {
+      const services = {
+        ...createMockServices({ latencyMs: 0 }),
+        audioClip: async () => new Blob(),
+      };
+      const history = createMemoryHistory({ initialEntries: ["/read/t-regen"] });
+      render(<App services={services} history={history} />);
+      await userEvent.click(await screen.findByRole("tab", { name: "Side by side" }, SLOW));
+      await waitFor(() => expect(document.querySelectorAll(".k-sbs-row")).toHaveLength(4));
+      const rows = Array.from(document.querySelectorAll<HTMLElement>(".k-sbs-row"));
+      for (const row of rows)
+        expect(await within(row).findByRole("button", { name: "Play the sentence" })).toBeVisible();
+      await userEvent.click(within(rows[1]!).getByRole("button", { name: "Play the sentence" }));
+      await waitFor(() => expect(said.some((l) => l.includes(" ask "))).toBe(true));
+      expect(said.filter((l) => l.includes(" ask "))).toHaveLength(1);
+      expect(said[0]).toMatch(/ask ".*regende.*"/);
+      // Playing a sentence does not open a word.
+      expect(document.querySelector("[data-selected=true]")).toBeNull();
+    } finally {
+      delete (window as { __sayLog?: string[] }).__sayLog;
+    }
+  });
+
   it("a Dutch word opens the word inspector", async () => {
     const [, second] = await openSideBySide();
     await userEvent.click(word("nl", "binnen", second));
     expect(word("nl", "binnen", second)).toHaveAttribute("data-selected", "true");
-    const panel = await screen.findByLabelText("Word details", {}, SLOW);
+    const panel = await screen.findByRole("region", { name: "binnen" }, SLOW);
     expect(within(panel).getByRole("heading", { name: "binnen" })).toBeInTheDocument();
   });
 

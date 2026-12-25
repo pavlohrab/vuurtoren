@@ -4,6 +4,7 @@ import { useToast } from "@app/ui";
 import { currentDevice } from "../platform/index.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { dropDraft } from "../screens/import/draft.js";
 import { SAVED_SCANS_KEY } from "../screens/import/SavedScans.js";
 
 /**
@@ -21,9 +22,10 @@ export function useResumeImports(services: AppServices, qc: QueryClient): void {
   useEffect(() => {
     textImports.resume(
       (input, { onProgress, ...opts }) => services.importText(input, onProgress, opts),
-      () => {
+      (_textId, added) => {
+        dropDraft(added);
         void refreshTexts(qc);
-        toast("Text added", "It is in Your texts on Read.");
+        toast("Text added", "It is in Library.");
       },
       // A failed import may still have changed Your texts.
       () => void refreshTexts(qc),

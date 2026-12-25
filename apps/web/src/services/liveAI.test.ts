@@ -79,7 +79,9 @@ async function setup(driver: (d: SqlDriver) => SqlDriver = (d) => d, storage = m
     grammarMarks: true,
     reviewWeek: [1, 1, 1, 1, 1, 1, 1],
     newWordsPerDay: 10,
-    reviewsPerDay: 200,
+    minutesPerDay: 20,
+    lessonSize: 10,
+    daysInARow: true,
     voice: "female",
     autoplayWord: true,
     autoplaySentence: false,
@@ -270,6 +272,19 @@ describe("AI stories and sentences (live)", () => {
     expect(text?.outline).toEqual([]);
     expect(JSON.stringify(await repo.events())).not.toContain("sk-story");
     expect(steps.at(-1)).toMatch(/Saving/);
+  });
+
+  it("suggests the word of a meaning, once, for Talk and for a story", async () => {
+    stubNetwork([]);
+    const { repo, ai } = await setup();
+    for (const key of ["redden~manage", "redden~save"])
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "learning" });
+    for (const words of [
+      await ai.suggestTargetWords(),
+      await ai.storyTargets({ kind: "learn-now" }),
+    ]) {
+      expect(words.filter((w) => w.startsWith("redden"))).toEqual(["redden"]);
+    }
   });
 
   it("suggests story targets from a course unit (words not known yet)", async () => {

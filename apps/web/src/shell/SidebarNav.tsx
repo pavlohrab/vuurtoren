@@ -3,129 +3,216 @@ import {
   BookOpen,
   BookText,
   ClipboardCheck,
-  Ellipsis,
+  Command as CommandIcon,
+  Dumbbell,
   GraduationCap,
   Heart,
   Languages,
+  Lighthouse,
   MessagesSquare,
-  Dumbbell,
+  PanelLeft,
+  Search,
   Settings as SettingsIcon,
+  TrendingUp,
 } from "lucide-react";
 import { memo, type ReactNode, type RefObject } from "react";
-import { Logo } from "@app/ui";
-import { plural } from "../format.js";
+import { Button, Logo } from "@app/ui";
+import { NEW_TEXTS } from "../texts050.js";
 import { SUPPORT_URL } from "../support.js";
-import { FeedbackDot, FeedbackNavItem } from "../feedback/FeedbackSheet.js";
+import { FeedbackNavItem } from "../feedback/FeedbackSheet.js";
+import { DegradedIndicator } from "./DegradedIndicator.js";
 import { ResizeHandle, type PanelSize } from "./PanelResize.js";
+import { SyncIndicator } from "./SyncIndicator.js";
+import type { Tab } from "./pages.js";
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const PALETTE_KEY = isMac ? "⌘K" : "Ctrl K";
 
 export interface SidebarNavProps {
   collapsed: boolean;
   size: PanelSize;
   onResizing: (on: boolean) => void;
-  room: "read" | "words" | null;
-  onPractice: boolean;
-  native: boolean;
-  reviewDue: number | undefined;
-  practiceDue: number | undefined;
+  /** The place of the current page, to mark it. */
+  here: Tab | "progress" | null;
   talk: boolean;
-  moreButton: RefObject<HTMLButtonElement | null>;
-  moreOpen: boolean;
-  setMoreOpen: (open: boolean) => void;
+  /** Items left today, on Today's link; null for no number. */
+  left: number | null;
+  /** The page has no top bar, so the foot holds the sync line, Collapse, the palette and theme. */
+  foot: boolean;
+  onCollapse: () => void;
+  /** Under 1200 px: a column of signs, which opens with its labels over the page. */
+  signs: boolean;
+  over: boolean;
+  onOver: () => void;
+  /** A place was chosen. */
+  onChoice: () => void;
+  sidebar: RefObject<HTMLElement | null>;
+  onPalette: () => void;
+  theme: string;
+  themeIcon: ReactNode;
+  onTheme: () => void;
 }
 
-/** The sidebar (the phone's tab bar). Memo'd: the word panel opening doesn't redraw it. */
+/** The computer's sidebar. Memo'd: the word panel opening doesn't redraw it. */
 export const SidebarNav = memo(function SidebarNav({
-  collapsed: sidebarCollapsed,
-  size: sidebarSize,
-  onResizing: setResizing,
-  room,
-  onPractice,
-  native,
-  reviewDue,
-  practiceDue,
+  collapsed,
+  size,
+  onResizing,
+  here,
   talk,
-  moreButton,
-  moreOpen,
-  setMoreOpen,
+  left,
+  foot,
+  onCollapse,
+  signs,
+  over,
+  onOver,
+  onChoice,
+  sidebar,
+  onPalette,
+  theme,
+  themeIcon,
+  onTheme,
 }: SidebarNavProps) {
+  const expand = (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      className="side-collapse"
+      aria-label={over ? "Collapse the sidebar" : "Expand the sidebar"}
+      aria-expanded={over}
+      onClick={onOver}
+    >
+      <PanelLeft size={16} />
+    </Button>
+  );
   return (
-    <nav className="sidebar" aria-label="Main">
-      {sidebarCollapsed ? null : (
-        <ResizeHandle
-          size={sidebarSize}
-          grows="right"
-          label="Sidebar width"
-          onResizing={setResizing}
-        />
+    <nav
+      ref={sidebar}
+      className="sidebar"
+      aria-label="Main"
+      onClick={(e) => {
+        if ((e.target as Element).closest("a, .nav-link")) onChoice();
+      }}
+    >
+      {collapsed ? null : (
+        <ResizeHandle size={size} grows="right" label="Sidebar width" onResizing={onResizing} />
       )}
-      <Link to="/" className="sidebar-brand" aria-label="Vuurtoren, Read">
-        <Logo size={26} className="brand-logo" title="Vuurtoren" />
-        <span className="beta-tag">Beta</span>
-      </Link>
-      {/* Read, Words and Practice, then the quieter places; on a phone: Read · Words · Practice · More. */}
-      <NavLink to="/" label="Read" icon={<BookOpen size={18} />} active={room === "read"} />
-      {/* Words opens on its home: the review first, then your level and your list. */}
-      <NavLink
-        to="/words"
-        label="Words"
-        icon={<Languages size={18} />}
-        active={room === "words" && !onPractice}
-        badge={native ? reviewDue : undefined}
-        badgeNoun="card"
-        badgeWhere="Review"
-      />
-      <NavLink
-        to="/practice"
-        label="Practice"
-        icon={<Dumbbell size={18} />}
-        active={onPractice}
-        badge={practiceDue}
-        badgeNoun="exercise"
-        badgeWhere="Practice"
-      />
-      <div className="nav-divider" role="separator" />
-      <NavLink to="/grammar" label="Grammar" icon={<BookText size={18} />} secondary />
-      <NavLink to="/exam" label="Exam" icon={<ClipboardCheck size={18} />} secondary />
-      <NavLink to="/courses" label="Courses" icon={<GraduationCap size={18} />} secondary beta />
-      {talk ? (
-        <NavLink to="/talk" label="Talk" icon={<MessagesSquare size={18} />} secondary />
+      {/* Scrolls in a short window; Settings and the foot stay. */}
+      <div className="sidebar-scroll">
+        <Link to="/" className="sidebar-brand" aria-label="Vuurtoren, Today">
+          <Logo size={26} className="brand-logo" title="Vuurtoren" />
+          <span className="beta-tag">Beta</span>
+        </Link>
+        <NavLink
+          to="/"
+          label="Today"
+          icon={<Lighthouse size={18} />}
+          active={here === "today"}
+          count={left}
+        />
+        <NavLink
+          to="/library"
+          label="Library"
+          icon={<BookOpen size={18} />}
+          active={here === "library"}
+        />
+        {/* Words opens on its home: the review first, then your level and your list. */}
+        <NavLink
+          to="/words"
+          label="Words"
+          icon={<Languages size={18} />}
+          active={here === "words"}
+        />
+        <NavLink
+          to="/practice"
+          label="Practice"
+          icon={<Dumbbell size={18} />}
+          active={here === "practice"}
+        />
+        <NavLink
+          to="/progress"
+          label="Progress"
+          icon={<TrendingUp size={18} />}
+          active={here === "progress"}
+        />
+        <div className="nav-divider" role="separator" />
+        <NavLink to="/grammar" label="Grammar" icon={<BookText size={18} />} />
+        <NavLink to="/exam" label="Exam" icon={<ClipboardCheck size={18} />} />
+        <NavLink to="/courses" label="Courses" icon={<GraduationCap size={18} />} beta />
+        {talk ? <NavLink to="/talk" label="Talk" icon={<MessagesSquare size={18} />} /> : null}
+        <div className="nav-spacer" />
+        {/* Support: a plain link out, also in the phone's More sheet. */}
+        <a
+          href={SUPPORT_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="nav-link"
+          title="Support Vuurtoren"
+        >
+          <Heart size={18} />
+          <span className="nav-label">Support</span>
+        </a>
+        <FeedbackNavItem />
+      </div>
+      <NavLink to="/settings" label="Settings" icon={<SettingsIcon size={18} />} />
+      {foot ? (
+        <>
+          <div className="side-sync">
+            <SyncIndicator />
+            <DegradedIndicator />
+          </div>
+          <div className="side-foot">
+            {signs ? (
+              expand
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon
+                className="side-collapse"
+                aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+                aria-expanded={!collapsed}
+                onClick={onCollapse}
+              >
+                <PanelLeft size={16} />
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              className="topbar-palette"
+              aria-label={`Command menu (${PALETTE_KEY})`}
+              onClick={onPalette}
+            >
+              {/* index.css shows the sign wherever it hides the key, so the box is never empty. */}
+              <Search size={16} className="palette-sign" />
+              {isMac ? <CommandIcon size={14} className="palette-mac" /> : null}
+              <kbd className="topbar-kbd">{PALETTE_KEY}</kbd>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon
+              aria-label={`Theme: ${theme}. Switch theme`}
+              title={`Theme: ${theme}`}
+              onClick={onTheme}
+            >
+              {themeIcon}
+            </Button>
+          </div>
+        </>
+      ) : signs ? (
+        <div className="side-foot">{expand}</div>
       ) : null}
-      <div className="nav-spacer" />
-      {/* Support: a plain link out, also in the phone's More sheet. */}
-      <a
-        href={SUPPORT_URL}
-        target="_blank"
-        rel="noreferrer"
-        className="nav-link nav-link--secondary"
-        title="Support Vuurtoren"
-      >
-        <Heart size={18} />
-        <span className="nav-label">Support</span>
-      </a>
-      <FeedbackNavItem />
-      <NavLink to="/settings" label="Settings" icon={<SettingsIcon size={18} />} secondary />
-      <button
-        ref={moreButton}
-        type="button"
-        className="nav-link nav-more"
-        aria-expanded={moreOpen}
-        aria-controls="nav-more-sheet"
-        onClick={() => setMoreOpen(!moreOpen)}
-      >
-        <span className="nav-icon">
-          <Ellipsis size={18} />
-        </span>
-        <span className="nav-label">More</span>
-        <FeedbackDot />
-      </button>
     </nav>
   );
 });
 
-export type FixedRoute =
+type FixedRoute =
   | "/"
+  | "/library"
   | "/practice"
-  | "/review"
   | "/courses"
   | "/talk"
   | "/words"
@@ -138,32 +225,24 @@ function NavLink({
   to,
   label,
   icon,
-  badge,
-  badgeNoun = "exercise",
-  badgeWhere = "Practice",
+  count,
   active,
-  secondary,
   beta,
 }: {
   to: FixedRoute;
   label: string;
   icon: ReactNode;
-  badge?: number | undefined;
-  /** What the badge counts ("exercise", "card") and where they are due. */
-  badgeNoun?: string;
-  badgeWhere?: string;
+  /** Items left today. */
+  count?: number | null;
   /** Marked as the current place (a room spans several routes); else by its own route. */
   active?: boolean;
-  /** Folded into the phone tab bar's More sheet. */
-  secondary?: boolean;
   /** A place still in the works: "Beta" beside its name (not part of the link's name). */
   beta?: boolean;
 }) {
-  const className = secondary ? "nav-link nav-link--secondary" : "nav-link";
   return (
     <Link
       to={to}
-      className={className}
+      className="nav-link"
       title={label}
       activeOptions={{ exact: active !== undefined, includeSearch: false }}
       // A tab changes the content at once; only its pill moves.
@@ -178,13 +257,14 @@ function NavLink({
           Beta
         </span>
       ) : null}
-      {badge ? (
+      {count ? (
         <span
           className="nav-badge"
-          aria-label={`${plural(badge, badgeNoun)} due`}
-          title={`${plural(badge, badgeNoun)} due in ${badgeWhere}`}
+          role="img"
+          aria-label={NEW_TEXTS.leftToday(count)}
+          title={NEW_TEXTS.leftToday(count)}
         >
-          {badge}
+          {count}
         </span>
       ) : null}
     </Link>

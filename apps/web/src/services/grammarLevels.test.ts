@@ -6,7 +6,14 @@
 import { readFileSync } from "node:fs";
 import { grammarTopics } from "@app/content";
 import { describe, expect, it } from "vitest";
-import { FREQUENT, GRAMMAR_LEVELS, NEW_IN_0_4_8, OUT_OF_TEXT_LEVEL } from "./grammarLevels.js";
+import {
+  FREQUENT,
+  GRAMMAR_LEVELS,
+  NEW_IN_0_4_8,
+  OUT_OF_TEXT_LEVEL,
+  practicableTopics,
+  practiceOffer,
+} from "./grammarLevels.js";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -16,12 +23,26 @@ describe("grammar levels without the grammar content", () => {
     expect(GRAMMAR_LEVELS).toEqual(fromContent);
   });
 
+  it("the practicable topics are the ones whose page offers practice, 53 in A1 to B2", () => {
+    const levels = ["A1", "A2", "B1", "B2"] as const;
+    expect(levels.map((l) => practicableTopics(l).length)).toEqual([13, 17, 18, 5]);
+    const offered = new Set(
+      grammarTopics("nl")
+        .filter((t) => practiceOffer(t, false) === "practise")
+        .map((t) => t.id),
+    );
+    for (const l of levels)
+      expect(practicableTopics(l)).toEqual(
+        Object.keys(GRAMMAR_LEVELS).filter((id) => GRAMMAR_LEVELS[id] === l && offered.has(id)),
+      );
+  });
+
   it("the text level code doesn't load the grammar content", () => {
     expect(source("./textLevel.ts")).not.toMatch(/from "@app\/content"/);
   });
 
-  // Sentences with a hit, of the 97,108 Tatoeba sentences of 5 to 14 words (Task 1.1,
-  // .plan/notes/grammar/precision-recheck.md), for the eight detectors added in 0.4.8.
+  // Sentences with a hit, of the 97,108 Tatoeba sentences of 5 to 14 words, for the
+  // eight detectors added in 0.4.8.
   const HITS: Record<string, number> = {
     "personal-pronouns": 45_627,
     "present-tense": 30_889,

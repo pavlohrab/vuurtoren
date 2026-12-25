@@ -5,6 +5,7 @@
  * (reader, Words, Talk, courses, MCP) goes through one command layer.
  */
 import {
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   type NativeCard,
   escapeHtml,
@@ -32,6 +33,8 @@ import {
   NOTE_FIELDS,
   NOTE_FRONT,
   NOTE_TYPE,
+  PICTURE_BACK,
+  PICTURE_FIELD,
   onlyBoldTags,
 } from "./note.js";
 import {
@@ -41,16 +44,13 @@ import {
   addWordToAnki,
 } from "./profile.js";
 
-/** A picture kept from Anki, on the back of the card. */
-const PICTURE_BACK = '{{#Picture}}<div class="picture">{{Picture}}</div>{{/Picture}}';
-
 /** Vuurtoren's own vocabulary note type in native mode (the same fields as in Anki). */
 export const VUURTOREN_NOTETYPE: NativeNotetype = {
   id: "vuurtoren-word",
   name: NOTE_TYPE,
   kind: "standard",
-  // Picture: kept from an Anki word made a Vuurtoren word (Anki's own note type has no such field).
-  fields: [...NOTE_FIELDS, "Picture"],
+  // Picture: kept from an Anki word made a Vuurtoren word.
+  fields: [...NOTE_FIELDS, PICTURE_FIELD],
   templates: [
     { name: "Recognition", front: NOTE_FRONT, back: NOTE_BACK + PICTURE_BACK },
     // Its cards are made only with English → Dutch on (liveNative `syncReverse`).
@@ -64,6 +64,9 @@ export const VUURTOREN_NOTETYPE: NativeNotetype = {
     sentenceTranslation: "SentenceTranslation",
   },
 };
+
+/** Anki's id of Vuurtoren's own note type ("vuurtoren-word"), the same in every export. */
+export const VUURTOREN_NOTETYPE_ANKI_ID = 1_761_000_000_000;
 
 /** Structurally the @app/db NativeNotesAdded event of one word. */
 export interface NativeWordAddedEvent {
@@ -81,6 +84,7 @@ export interface NativeCardsChangedEvent {
   type: "NativeCardsChanged";
   lang: string;
   reason: "known" | "first";
+  notSooner?: true;
   changes: {
     cardId: number;
     schedule?: ReturnType<typeof knownSchedule>;
@@ -96,7 +100,48 @@ export function nextNativeId(now: number = Date.now()): number {
   return lastId;
 }
 
-/** Add to my words: a note of Vuurtoren's type with one card, in the profile's deck. */
+/** A card with its note, as the database holds them. */
+export interface HeldCard {
+  note: NativeNote;
+  card: NativeCard;
+}
+export type HeldWords = (lang: string, key: string) => Promise<HeldCard[]>;
+
+/** `HeldWords` over the database (structurally the @app/db repository). */
+export function heldWords(repo: {
+  word(lang: string, key: string): Promise<{ noteIds: number[] } | null | undefined>;
+  nativeNoteStatus(
+    lang: string,
+    noteIds: number[],
+    now: number,
+  ): Promise<{ cards: { cardId: number }[] }[]>;
+  nativeCard(lang: string, cardId: number): Promise<HeldCard | null | undefined>;
+}): HeldWords {
+  return async (lang, key) => {
+    const ids = (await repo.word(lang, key))?.noteIds ?? [];
+    if (!ids.length) return [];
+    const notes = await repo.nativeNoteStatus(lang, ids, Date.now());
+    const cards = await Promise.all(
+      notes.flatMap((n) => n.cards.map((c) => repo.nativeCard(lang, c.cardId))),
+    );
+    return cards.flatMap((c) => c ?? []);
+  };
+}
+
+const adding = new Map<string, Promise<unknown>>();
+/** Runs `task` after the earlier ones of the same word have ended. */
+function oneAtATime<T>(word: string, task: () => Promise<T>): Promise<T> {
+  const run = (adding.get(word) ?? Promise.resolve()).then(task, task);
+  adding.set(word, run);
+  const done = () => void (adding.get(word) === run && adding.delete(word));
+  run.then(done, done);
+  return run;
+}
+
+/**
+ * Add to my words: a note of Vuurtoren's type with one card, in the profile's deck. The same word
+ * (key, Dutch and English) is added once: a later call gets the card that is there.
+ */
 export async function addWordToMyWords(
   record: RecordEvent<NativeWordAddedEvent>,
   req: AddWordRequest,
@@ -111,19 +156,38 @@ export async function addWordToMyWords(
   const note = req.note ?? newNote(req, word, nextNativeId(now));
   const noteId = note.id;
   const key = note.key ?? wordKey(profile.lang, word, req.key);
-  const cardId = req.note ? note.id + 1 : nextNativeId(now);
-  const card: NativeCard = { id: cardId, noteId, ord: 0, deck, position: -now };
-  if (req.asKnown) card.schedule = knownSchedule(undefined, now);
-  await record({
-    type: "NativeNotesAdded",
-    lang: profile.lang,
-    origin: "vuurtoren",
-    notetypes: [VUURTOREN_NOTETYPE],
-    decks: [{ name: deck, options: DEFAULT_DECK_OPTIONS }],
-    notes: [note],
-    cards: [card],
+  const [dutch, english] = note.fields;
+  return oneAtATime(JSON.stringify([profile.lang, key, dutch, english]), async () => {
+    const there = ((await req.held?.(profile.lang, key)) ?? []).filter(
+      (h) =>
+        h.note.notetypeId === VUURTOREN_NOTETYPE.id &&
+        h.note.fields[0] === dutch &&
+        h.note.fields[1] === english,
+    );
+    const first = there[0];
+    if (first) {
+      return {
+        noteId: first.note.id,
+        deck: first.card.deck,
+        key,
+        cardIds: req.asKnown ? there.map((h) => h.card.id) : [],
+        there: there.map((h) => h.card),
+      };
+    }
+    const cardId = req.note ? note.id + 1 : nextNativeId(now);
+    const card: NativeCard = { id: cardId, noteId, ord: 0, deck, position: -now };
+    if (req.asKnown) card.schedule = knownSchedule(undefined, now);
+    await record({
+      type: "NativeNotesAdded",
+      lang: profile.lang,
+      origin: "vuurtoren",
+      notetypes: [VUURTOREN_NOTETYPE],
+      decks: [{ name: deck, options: DEFAULT_DECK_OPTIONS }],
+      notes: [note],
+      cards: [card],
+    });
+    return { noteId, deck, key, cardIds: req.asKnown ? [cardId] : [] };
   });
-  return { noteId, deck, key, cardIds: req.asKnown ? [cardId] : [] };
 }
 
 /** The note of a word added to my words. */
@@ -155,14 +219,32 @@ export interface NativeWordRemovedEvent {
   type: "NativeNotesRemoved";
   lang: string;
   noteIds: number[];
+  merged?: number[];
+  /** An Undo: the cards as its answer left them. */
+  was?: { cardId: number; schedule: CardSchedule | null; suspended: boolean; position: number }[];
 }
 
-/** Undo right after Add to my words: the note goes, with its card. */
+/**
+ * The note goes, with its card. `merged`: the notes merged into it, which an older app still shows;
+ * without them a merged word stays.
+ */
 export async function removeNativeWord(
   record: RecordEvent<NativeWordRemovedEvent>,
-  req: { lang: string; noteId: number },
+  req: {
+    lang: string;
+    noteId: number;
+    merged?: readonly number[];
+    was?: NativeWordRemovedEvent["was"];
+  },
 ): Promise<void> {
-  await record({ type: "NativeNotesRemoved", lang: req.lang, noteIds: [req.noteId] });
+  const merged = req.merged ?? [];
+  await record({
+    type: "NativeNotesRemoved",
+    lang: req.lang,
+    noteIds: [req.noteId, ...merged],
+    ...(merged.length ? { merged: [...merged] } : {}),
+    ...(req.was ? { was: req.was } : {}),
+  });
 }
 
 /** Add to Anki (connected) or Add to my words (native), by the profile's mode. */
@@ -178,7 +260,14 @@ export async function addWord(
 /** Mark known in native mode: the cards get a mature interval (or the word is added as known). */
 export async function markNativeKnown(
   record: RecordEvent<NativeCardsChangedEvent | NativeWordAddedEvent>,
-  req: { lang: string; key: string; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    cardIds: number[];
+    add?: AddWordRequest;
+    /** Each card's schedule now; a new card has none. */
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
   now: number = Date.now(),
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
   if (req.cardIds.length === 0) {
@@ -188,15 +277,32 @@ export async function markNativeKnown(
       { ...req.add, key: req.add.key ?? req.key, asKnown: true },
       now,
     );
-    return { key: added.key, addedToDeck: added.deck, addedNoteId: added.noteId };
+    if (!added.there) {
+      return { key: added.key, addedToDeck: added.deck, addedNoteId: added.noteId };
+    }
+    // Added meanwhile: its cards are marked, and there is no new note for an Undo to remove.
+    await markNativeKnown(
+      record,
+      {
+        lang: req.lang,
+        key: added.key,
+        cardIds: added.there.map((c) => c.id),
+        schedules: new Map(
+          added.there.flatMap((c) => (c.schedule ? [[c.id, c.schedule] as const] : [])),
+        ),
+      },
+      now,
+    );
+    return { key: added.key };
   }
   await record({
     type: "NativeCardsChanged",
     lang: req.lang,
     reason: "known",
+    notSooner: true,
     changes: req.cardIds.map((cardId) => ({
       cardId,
-      schedule: knownSchedule(undefined, now),
+      schedule: knownSchedule(req.schedules?.get(cardId), now),
       suspended: false,
     })),
   });
@@ -225,9 +331,17 @@ export async function markKnown(
   record: RecordEvent<
     MarkedKnownEvent | NoteAddedEvent | NativeCardsChangedEvent | NativeWordAddedEvent
   >,
-  req: { lang: string; key: string; noteIds: number[]; cardIds: number[]; add?: AddWordRequest },
+  req: {
+    lang: string;
+    key: string;
+    noteIds: number[];
+    cardIds: number[];
+    add?: AddWordRequest;
+    schedules?: ReadonlyMap<number, CardSchedule>;
+  },
+  now: number = Date.now(),
 ): Promise<{ key: string; addedToDeck?: string; addedNoteId?: number }> {
-  if (native) return markNativeKnown(record, req);
+  if (native) return markNativeKnown(record, req, now);
   return markWordKnown(await anki(), record, req);
 }
 

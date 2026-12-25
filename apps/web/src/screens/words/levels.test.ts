@@ -6,9 +6,9 @@ import {
   inLevel,
   levelLabel,
   levelOf,
+  byCredit,
   levelProgress,
   parseLevel,
-  progressText,
   starterIndex,
 } from "./levels.js";
 
@@ -71,8 +71,6 @@ describe("starter levels", () => {
       { level: 2, size: 500, known: 0, learning: 0 },
       { level: 3, size: 200, known: 0, learning: 1 },
     ]);
-    expect(progressText(p[0]!)).toBe("2 of 500 known · 1 learning");
-    expect(progressText(p[1]!)).toBe("0 of 500 known");
   });
 });
 
@@ -104,6 +102,47 @@ describe("levelProgress with meanings", () => {
       { key: "huis~bank", state: "known" },
     ]);
     expect(p[0]).toEqual({ level: 1, size: 500, known: 3, learning: 1 });
+  });
+  it("counts a merged word once, at the best rank of its names", () => {
+    const p = levelProgress(
+      index,
+      [
+        { key: "w600", state: "known", asked: ["w1"] },
+        { key: "w600~love", state: "learning" },
+        { key: "huis", state: "known", asked: ["w2", "w700"] },
+      ],
+      new Set(["huis"]),
+    );
+    expect(p.map((l) => [l.known, l.learning, l.fromAnki])).toEqual([
+      [2, 0, 1],
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+  });
+});
+
+describe("byCredit", () => {
+  const rung = (key: string, credit: 0 | 1 | 2 | 3) => ({ key, rank: 1, credit, use: false });
+  it("a word is known from the rung it counts at, not from its state", () => {
+    const words = [
+      { key: "w1", state: "learning" as const },
+      { key: "w2", state: "known" as const },
+      { key: "w3", state: "learning" as const },
+      { key: "w4", state: "ignored" as const },
+    ];
+    // w5 has a rung, and the learner model has no row of it.
+    const rungs = [rung("w1", 1), rung("w3", 0), rung("w4", 2), rung("w5", 3)];
+    expect(byCredit(words, rungs).map((w) => [w.key, w.state])).toEqual([
+      ["w1", "known"],
+      ["w2", "learning"],
+      ["w3", "learning"],
+      ["w4", "ignored"],
+      ["w5", "known"],
+    ]);
+    expect(levelProgress(index, byCredit(words, rungs))[0]).toMatchObject({
+      known: 2,
+      learning: 2,
+    });
   });
 });
 

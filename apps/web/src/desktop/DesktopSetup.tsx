@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Spinner } from "@app/ui";
+import { NoticeLine, Spinner } from "@app/ui";
 import { useServices } from "../services/context.js";
 import { useAppInfo } from "../shell/AppInfo.js";
 import type { SidecarStatus } from "./bridge.js";
@@ -56,22 +56,18 @@ export function DesktopSetup() {
     await qc.invalidateQueries({ queryKey: KEY });
   };
   return (
-    <div className="shell-notices">
-      <div
-        className={`shell-notice desktop-setup${view.tone === "error" ? " desktop-setup--error" : ""}`}
-        role="status"
-        aria-live="polite"
+    <div className="shell-notices desktop-setup">
+      <NoticeLine
+        tone={view.tone === "error" ? "problem" : "plain"}
+        {...(view.action ? { action: { label: "Try again", onAct: () => void act() } } : {})}
       >
-        {view.tone === "progress" ? <Spinner label="Setting up" /> : null}
-        <span className="shell-notice-text">
-          {view.message}
-          {view.tone === "progress" ? (
-            <span className="desktop-setup-sub">
-              {" "}
-              The library and Anki work already; word help appears when this is done.
-            </span>
-          ) : null}
-        </span>
+        {view.tone === "progress" ? <Spinner label="Setting up" /> : null} {view.message}
+        {view.tone === "progress" ? (
+          <span className="desktop-setup-sub">
+            {" "}
+            The library and Anki work already; word help appears when this is done.
+          </span>
+        ) : null}
         {view.progress !== undefined ? (
           <span
             className="desktop-setup-bar"
@@ -84,12 +80,7 @@ export function DesktopSetup() {
             <span style={{ "--p": Math.round(view.progress * 100) / 100 } as CSSProperties} />
           </span>
         ) : null}
-        {view.action ? (
-          <Button size="sm" onClick={() => void act()}>
-            Try again
-          </Button>
-        ) : null}
-      </div>
+      </NoticeLine>
     </div>
   );
 }

@@ -1,0 +1,34 @@
+/* Progress: the page. A phone has one column; a computer has the mock's two, of 532 px, with the
+   days at the top of the right one. */
+.progress {
+  max-width: 704px;
+}
+.progress .k-section {
+  margin: 32px 0 0;
+}
+.progress-added {
+  margin-top: 22px;
+}
+/* Words and the added cards, while it is not known whether they come. */
+.progress-room {
+  height: 435px;
+}
+.progress-added:empty {
+  display: none;
+}
+:root :where(.shell[data-frame="computer"]) .progress {
+  container: progress / inline-size;
+  max-width: 1200px;
+}
+@container progress (min-width: 720px) {
+  .progress-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 532px));
+    column-gap: 56px;
+    align-items: start;
+  }
+  /* The right column starts 32 px down, as the mock's days do. */
+  .progress-col:first-child > :first-child {
+    margin-top: 0;
+  }
+}

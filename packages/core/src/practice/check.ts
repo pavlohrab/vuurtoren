@@ -36,7 +36,8 @@ function stripSentencePunctuation(s: string): string {
  * - Choice exercises (`choices`): exact match with the answer (after NFC + trim).
  * - Scramble (`pieces`) and dictation: case-insensitive, all punctuation ignored (in-word apostrophes and hyphens kept).
  * - Other typed exercises: case-insensitive; `answer` and `accept` are valid;
- *   a missing diacritic is still correct but comes with a note ("Mind the accents: één").
+ *   in Write, another word than the one asked comes with a note that names the one asked;
+ *   a missing diacritic is still correct but comes with a note ("Check the accent marks: één").
  */
 export function checkAnswer(
   exercise: Exercise,
@@ -46,29 +47,51 @@ export function checkAnswer(
     return { correct: answer.normalize("NFC").trim() === exercise.answer.normalize("NFC") };
   }
   if (exercise.kind === "say") return checkSaid(exercise.answer, answer);
-  if (exercise.kind === "write") return checkWritten(exercise.answer, answer);
+  if (exercise.kind === "write") {
+    const own = checkWritten(exercise.answer, answer);
+    if (own.correct) return own;
+    const other = (exercise.accept ?? []).map((a) => checkWritten(a, answer));
+    return other.some((c) => c.correct) ? { correct: true, note: alsoRight(exercise) } : own;
+  }
   const sentenceLevel = exercise.pieces !== undefined || exercise.kind === "dictation";
-  const norm = (s: string) => {
-    const n = normalizeAnswer(normalizeQuotes(s));
-    return sentenceLevel ? stripSentencePunctuation(n) : stripEdgePunctuation(n);
-  };
+  const norm = (s: string) =>
+    sentenceLevel ? stripSentencePunctuation(normalizeAnswer(normalizeQuotes(s))) : normWord(s);
   const given = norm(answer);
   if (given === "") return { correct: false };
-  const accepted = [exercise.answer, ...(exercise.accept ?? [])];
+  // In a blank the others are no answers: they get another try first (`meansTheSame`).
+  const others = exercise.kind === "cloze-typed" ? [] : (exercise.accept ?? []);
+  const accepted = [exercise.answer, ...others];
   if (accepted.some((a) => norm(a) === given)) return { correct: true };
   const hit = accepted.find((a) => stripAccents(norm(a)) === stripAccents(given));
   if (hit !== undefined) return { correct: true, note: `Check the accent marks: ${hit}` };
   return { correct: false };
 }
 
+const normWord = (s: string) => stripEdgePunctuation(normalizeAnswer(normalizeQuotes(s)));
+
+/**
+ * The other word with the shown English that was typed in a blank, if it is one. It is neither right
+ * nor wrong: the learner tries again, and `checkAnswer` judges it when it comes a second time.
+ */
+export function meansTheSame(exercise: Exercise, answer: string): string | undefined {
+  if (exercise.kind !== "cloze-typed") return undefined;
+  const plain = (s: string) => stripAccents(normWord(s));
+  const given = plain(answer);
+  if (plain(exercise.answer) === given) return undefined;
+  return exercise.accept?.find((a) => plain(a) === given);
+}
+
+/** After another word that is right too: the word that was asked, as it is named elsewhere. */
+const alsoRight = ({ named, answer }: Exercise): string =>
+  `Also right. The word here was ${named ?? answer}.`;
+
 /**
  * "Write it": the word with its article ("de fiets"). Without the article, or with the other
  * one, it still counts, with the right one as a note.
  */
 function checkWritten(expected: string, answer: string): { correct: boolean; note?: string } {
-  const norm = (s: string) => stripEdgePunctuation(normalizeAnswer(normalizeQuotes(s)));
   const bare = (s: string) => s.replace(/^(de|het)\s+/, "");
-  const [want, given] = [norm(expected), norm(answer)];
+  const [want, given] = [normWord(expected), normWord(answer)];
   if (!given) return { correct: false };
   if (want === given) return { correct: true };
   const withAccents = stripAccents(want) === stripAccents(given);

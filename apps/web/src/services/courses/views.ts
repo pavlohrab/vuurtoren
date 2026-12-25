@@ -127,9 +127,9 @@ export function createCourseViews(ctx: CourseContext) {
       }),
     });
     const texts: UnitText[] = readingTexts(blocks, row.unit).map((t) => {
-      const textId = library.find((x) => x.title === t.title)?.id;
+      const textId = library.find((x) => x.title === t.title || x.title === t.oldTitle)?.id;
       return {
-        label: t.title.split(" · ").slice(1).join(" · ") || t.title,
+        label: t.part,
         kind: t.kind,
         page: t.page,
         words: t.text.match(/\p{L}+/gu)?.length ?? 0,

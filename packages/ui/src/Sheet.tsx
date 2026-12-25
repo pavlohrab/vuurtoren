@@ -10,8 +10,8 @@ import {
 import { flushSync } from "react-dom";
 import { useFocusBack } from "./focusBack.js";
 import { motionAttr, useMotion } from "./motion.js";
-import { makeInert, tabFrom, tabStops } from "./sheetFocus.js";
-import { type SheetSize, useDragSheet } from "./useDragSheet.js";
+import { makeAway, makeInert, tabFrom, tabStops } from "./sheetFocus.js";
+import { type SheetPlace, type SheetSize, useDragSheet } from "./useDragSheet.js";
 
 export interface SheetProps {
   /** `"menu"`: a short list of choices. `"drag"`: a card with a handle that follows the finger. */
@@ -37,6 +37,11 @@ export interface SheetProps {
   /** Where a drag sheet with a peek rests; without it the sheet keeps its own, from the peek. */
   size?: SheetSize;
   onSizeChange?(size: SheetSize): void;
+  /**
+   * A drag sheet tells each place it is drawn at while it moves, and null at rest, so that parts of
+   * its content can keep their own place (the word card's foot). It is called on every frame.
+   */
+  onPlace?(at: SheetPlace | null): void;
   /** It ends at the tab bar's top edge and not at the screen's. */
   aboveTabBar?: boolean;
   /** The screen's own Movement setting; off moves as under reduced motion. */
@@ -47,6 +52,8 @@ export interface SheetProps {
    * card); such a sheet brings its own Close button.
    */
   live?: "none" | "tabs" | "page";
+  /** Its content has a Close button for all, so the sheet adds none for a screen reader. */
+  ownClose?: boolean;
   /** What is inert while it is modal; by default all of the page. */
   inertParts?: () => Element[];
   children: ReactNode;
@@ -66,7 +73,7 @@ const from = (v: string | undefined) =>
   (v === undefined ? {} : { "--sheet-from": v }) as CSSProperties;
 
 /**
- * A sheet from the bottom edge (elements 7 and 8). Radix gives the dialog's role, name, layer and
+ * A sheet from the bottom edge. Radix gives the dialog's role, name, layer and
  * Esc. The sheet itself does the rest of what a modal dialog does, because the tab bar stays live
  * under More and the text under the word card's peek: the scrim, `inert` and the focus.
  *
@@ -125,6 +132,7 @@ export function Sheet(p: SheetProps) {
     onClose: close,
     onReopen: () => p.onOpenChange(true),
     onGone: gone,
+    onPlace: p.onPlace,
   });
 
   const modal = open && (live !== "page" || (sheet.pastHalf ?? at === "full"));
@@ -135,10 +143,14 @@ export function Sheet(p: SheetProps) {
   useLayoutEffect(() => {
     if (!modal || !el || !scrim) return;
     const all = parts.current?.() ?? [...document.body.children];
-    const lift = makeInert(all.filter((n) => n !== scrim && !n.contains(el)));
+    // The tour stands over the sheet it explains.
+    const under = (n: Element) =>
+      n !== scrim && !n.contains(el) && !n.matches("[data-over-sheets]");
+    if (live !== "page") return makeInert(all.filter(under));
     // The page was live and may still have the focus.
-    if (live === "page" && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-    return lift;
+    const back = () => el.focus({ preventScroll: true });
+    if (!el.contains(document.activeElement)) back();
+    return makeAway(all.filter(under), back);
   }, [modal, el, scrim, live]);
 
   useEffect(() => {
@@ -240,6 +252,7 @@ export function Sheet(p: SheetProps) {
                 type="button"
                 className="k-sheet-handle"
                 aria-label={handleName}
+                {...(p.ownClose && !hasPeek ? { "aria-hidden": true, tabIndex: -1 } : {})}
                 onClick={() => (hasPeek ? setSize(at === "full" ? "peek" : "full") : close())}
               />
             </div>
@@ -252,7 +265,7 @@ export function Sheet(p: SheetProps) {
           <div {...still} ref={setBody} className="k-sheet-body">
             {p.children}
           </div>
-          {(drag && !hasPeek) || live === "page" ? null : (
+          {(drag && !hasPeek) || live === "page" || p.ownClose ? null : (
             <button
               {...still}
               type="button"
