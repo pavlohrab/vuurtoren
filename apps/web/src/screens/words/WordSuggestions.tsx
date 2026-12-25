@@ -9,6 +9,8 @@ import { AddToAnki, Button, deckName, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
 import { useDeckChoice } from "../useDeckChoice.js";
+// The fold of Levels.
+import "./wordLevels.css";
 
 export function WordSuggestions() {
   const services = useServices();
@@ -41,17 +43,21 @@ export function WordSuggestions() {
 
   return (
     <div className="ws">
-      <button
-        type="button"
-        className="ws-fold"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronRight size={16} aria-hidden />
-        <span>
-          Suggested by Claude: {list.length} {list.length === 1 ? "word" : "words"} to add
-        </span>
-      </button>
+      {/* The fold of Levels. */}
+      <h2 className="lv-h">
+        <button
+          type="button"
+          className="lv-fold"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <ChevronRight size={16} aria-hidden />
+          Suggested by Claude{" "}
+          <span className="lv-meta">
+            {list.length} {list.length === 1 ? "word" : "words"} to add
+          </span>
+        </button>
+      </h2>
       {open ? (
         <ul aria-label="Suggested words">
           {list.map((s) => (

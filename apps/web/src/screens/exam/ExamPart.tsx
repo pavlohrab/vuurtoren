@@ -321,8 +321,8 @@ function PartPage({
       />
       {newText && waits ? (
         <NoticeLine>
-          A new practice text needs a connection to your AI provider. Your sets and results are
-          saved on {device}.
+          A new practice {newThing(newText)} needs a connection to your AI provider. Your sets and
+          results are saved on {device}.
         </NoticeLine>
       ) : null}
       {noVoice ? <NoDutchVoice /> : null}
@@ -343,6 +343,10 @@ function PartPage({
           Practice set {next}
         </Link>
       )}
+
+      {part === "luisteren" ? (
+        <p className="k-hint exam-twice">You can play each fragment twice.</p>
+      ) : null}
 
       <section aria-labelledby="exam-sets-h" className="exam-section">
         <SectionHead id="exam-sets-h" title="Sets" />
@@ -396,7 +400,6 @@ function PartPage({
             }
           />
         ) : null}
-        {part === "luisteren" ? <p className="k-hint">You can play each fragment twice.</p> : null}
       </section>
 
       {part === "knm" ? (
@@ -469,6 +472,9 @@ function setState(mine: readonly ExamAttemptRecord[], n: number): string {
   return best ? best.replace("mock", "Mock") : "Not started";
 }
 
+/** What the AI writes for a part: Lezen has texts and Luisteren has fragments. */
+const newThing = (part: ExamItemPart) => (part === "lezen" ? "text" : "fragment");
+
 /** "Generate a new practice text": only with an AI provider, and it waits for a connection. */
 function GenerateItem({
   part,
@@ -486,10 +492,7 @@ function GenerateItem({
   });
   return (
     <section aria-labelledby="exam-ai-h" className="exam-section">
-      <SectionHead
-        id="exam-ai-h"
-        title={`A new practice ${part === "lezen" ? "text" : "fragment"}`}
-      />
+      <SectionHead id="exam-ai-h" title={`A new practice ${newThing(part)}`} />
       <p className="k-hint">Written by your AI at A2, with words you know.</p>
       <Button
         onClick={() => {
@@ -499,7 +502,7 @@ function GenerateItem({
         aria-disabled={waits || undefined}
       >
         <Sparkles size={16} aria-hidden />{" "}
-        {gen.isPending ? "Writing…" : "Generate a new practice text"}
+        {gen.isPending ? "Writing…" : `Generate a new practice ${newThing(part)}`}
       </Button>
       {gen.isError ? (
         <p className="exam-error" role="alert">
