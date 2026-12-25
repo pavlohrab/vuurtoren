@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { SettingsButton } from "../shell/SettingsButton.js";
 import { SETTINGS_PLACES } from "../services/errors.js";
 import { pct, plural } from "../format.js";
@@ -5,13 +6,24 @@ import { normalizeKey, splitMeaningKey } from "@app/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
+  ComputerFrameContext,
   EmptyState,
   Input,
+  NextUp,
   NoticeLine,
   PageHead,
+  PageSheet,
   RowLink,
   SectionHead,
   Skeleton,
@@ -29,7 +41,7 @@ import { type WordInspectorHandle, useWordInspector } from "./useWordInspector.j
 import { sentenceWith } from "../sentence.js";
 import { useNoMenus } from "../shell/pages.js";
 import { usePageHeader } from "../shell/ShellContext.js";
-import { hasMouse, useIsComputer } from "../shell/isComputer.js";
+import { hasMouse } from "../shell/isComputer.js";
 import { onScreenKeyboard } from "../platform/screenKeyboard.js";
 import { savedPlace, useAIWaits } from "./useAIWaits.js";
 import { readLastText } from "../lastText.js";
@@ -46,8 +58,37 @@ interface TalkStart {
   words: string[];
 }
 
+const BAKERY: TalkStart = {
+  id: "everyday",
+  title: "At the bakery",
+  hint: "A short everyday scene",
+  topic: "at the bakery",
+  words: [],
+};
+/** What the baker says first. On a computer it stands on the page before the talk starts. */
+const BAKERY_OPENING = "Goedemorgen! Wat mag het zijn?";
+/** Beginnings of an answer to the baker. */
+const BAKERY_STARTS = ["Ik wil graag …", "Mag ik … ?", "Wat kost … ?"];
+
+/** "Mag ik … ?" as it goes into the field. */
+const beginning = (start: string) => start.replace(/…[\s\S]*$/, "");
+
+/** The draft with a beginning before it, in the place of an earlier one. */
+function withStart(start: string, draft: string): string {
+  const had = BAKERY_STARTS.map(beginning).find((b) => draft.startsWith(b));
+  return beginning(start) + (had ? draft.slice(had.length) : draft.trimStart());
+}
+
 /** A new word as it is looked up: without its article. */
 const newKey = (w: NewWord) => normalizeKey(w.lemma.replace(/^(de|het|een)\s+/i, ""));
+
+/** The card of a new word, with the AI's meaning and sentence. */
+const openNewWord = (inspector: WordInspectorHandle, w: NewWord, el: HTMLElement) =>
+  inspector.open(newKey(w), w.example || undefined, el, {
+    key: newKey(w),
+    meaning: w.gloss,
+    form: newKey(w),
+  });
 
 /** A message's text with every word opening the inspector; a new word is underlined. */
 function Bubble({
@@ -78,14 +119,23 @@ function Bubble({
 }
 
 /** One partner message with its glosses and new words. */
-function PartnerMessage({ m, inspector }: { m: ChatMessageView; inspector: WordInspectorHandle }) {
+function PartnerMessage({
+  m,
+  inspector,
+  last = false,
+}: {
+  m: ChatMessageView;
+  inspector: WordInspectorHandle;
+  /** The newest line, which is large on a computer. */
+  last?: boolean;
+}) {
   const glosses = Object.entries(m.glosses ?? {});
   const unknownWithout = (m.unknown ?? []).filter((u) => !(m.glosses ?? {})[u]);
   // A new word that the answer has in another form, or not at all, keeps a button of its own.
   const said = new Set((m.text.match(/[\p{L}'’-]+/gu) ?? []).map(normalizeKey));
   const elsewhere = (m.newWords ?? []).filter((w) => !said.has(newKey(w)));
   return (
-    <div className="cv-msg">
+    <div className={last ? "cv-msg cv-msg--last" : "cv-msg"}>
       <Bubble text={m.text} inspector={inspector} newWords={m.newWords} />
       <div className="cv-meta">
         {m.rewritten ? <span>Simplified once to fit your vocabulary</span> : null}
@@ -102,13 +152,7 @@ function PartnerMessage({ m, inspector }: { m: ChatMessageView; inspector: WordI
             className="cv-new-word"
             lang="nl"
             key={w.lemma}
-            onClick={(e) =>
-              inspector.open(newKey(w), w.example || undefined, e.currentTarget, {
-                key: newKey(w),
-                meaning: w.gloss,
-                form: newKey(w),
-              })
-            }
+            onClick={(e) => openNewWord(inspector, w, e.currentTarget)}
           >
             {w.lemma}
           </button>
@@ -142,6 +186,8 @@ function UserMessage({ m, inspector }: { m: ChatMessageView; inspector: WordInsp
   );
 }
 
+const ABOUT = "Practice a conversation in Dutch with AI.";
+
 /** A topic as a title: sentence case ("ordering coffee" → "Ordering coffee"). */
 export function topicTitle(topic: string): string {
   const t = topic.trim();
@@ -168,6 +214,55 @@ export function knownShare(messages: readonly ChatMessageView[]): number | null 
     words += n;
   }
   return words ? known / words : null;
+}
+
+/** Nearer to the end than this, the talk is at its end. */
+const AT_END = 24;
+
+/**
+ * Keeps the end of the talk in sight on a computer, where the talk scrolls by itself. It follows
+ * only while the learner is at the end. Their own message brings them there.
+ */
+function useFollowEnd({
+  on,
+  talkId,
+  count,
+  pending,
+}: {
+  on: boolean;
+  talkId: string | undefined;
+  count: number;
+  pending: string | null;
+}): RefObject<HTMLDivElement | null> {
+  const list = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [talkId, on]);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!on || !el) return;
+    if (pending !== null) atEnd.current = true;
+    if (atEnd.current) el.scrollTop = el.scrollHeight;
+  }, [on, talkId, count, pending]);
+  // The field grows with its text and the word card takes width: the end stays in sight.
+  useEffect(() => {
+    const el = list.current;
+    if (!on || !el) return;
+    const moved = () => {
+      atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+    };
+    el.addEventListener("scroll", moved, { passive: true });
+    const sized = new ResizeObserver(() => {
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    sized.observe(el);
+    return () => {
+      el.removeEventListener("scroll", moved);
+      sized.disconnect();
+    };
+  }, [on, talkId]);
+  return list;
 }
 
 /** A conversation has no tab bar; a computer keeps its sidebar. */
@@ -229,25 +324,34 @@ export function Converse() {
   });
   const native = useNativeMode();
   const waits = useAIWaits();
-  const computer = useIsComputer(false);
+  const computer = useContext(ComputerFrameContext);
   usePageHeader(conv ? topicTitle(conv.topic) : "Talk");
 
   useEffect(() => rememberPart({ kind: "talk" }), []);
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [conv?.messages.length, pending]);
+    if (!computer) endRef.current?.scrollIntoView?.({ block: "end" });
+  }, [conv?.messages.length, pending, computer]);
   // A talk opens ready to type in. Without a mouse the focus would bring up the screen's keyboard.
   const talkId = conv?.id;
+  const listRef = useFollowEnd({
+    on: computer,
+    talkId,
+    count: conv?.messages.length ?? 0,
+    pending,
+  });
   useEffect(() => {
     if (talkId && hasMouse()) field.current?.focus({ preventScroll: true });
   }, [talkId]);
   // The phone's keyboard takes half the window: the newest message stays in sight.
-  useEffect(() => onScreenKeyboard(() => endRef.current?.scrollIntoView?.({ block: "end" })), []);
+  useEffect(() => {
+    if (computer) return;
+    return onScreenKeyboard(() => endRef.current?.scrollIntoView?.({ block: "end" }));
+  }, [computer]);
 
   const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() });
   const [starting, setStarting] = useState<string | null>(null);
   const start = useMutation({
-    mutationFn: (opts: { topic: string; targetWords: string[] }) =>
+    mutationFn: (opts: { topic: string; targetWords: string[]; opening?: string }) =>
       services.startConversation(opts),
     onSuccess: async (c) => {
       // A talk that the person opened meanwhile stays open.
@@ -324,26 +428,36 @@ export function Converse() {
   ) : null;
 
   if (!status.data) {
-    return (
+    return computer ? (
+      <div className="page page--list talk" data-look="0.5">
+        <PageSheet title="Talk" line={ABOUT} waiting />
+      </div>
+    ) : (
       <div className="page page--list talk" data-look="0.5">
         <Skeleton style={{ height: 160 }} />
       </div>
     );
   }
   if (!status.data.configured) {
+    const needs = status.data.locked
+      ? "Your API key is locked. Unlock it to start talking."
+      : "Talk with a partner who keeps to words you know, with gentle corrections. Add an AI provider and your own key first.";
+    const settings = <SettingsButton go={SETTINGS_PLACES.ai} primary />;
     return (
       <div className="page page--list talk" data-look="0.5">
-        <PageHead title="Talk" />
-        <EmptyState
-          icon={<MessagesSquare size={20} />}
-          title="Talk in Dutch"
-          description={
-            status.data.locked
-              ? "Your API key is locked. Unlock it to start talking."
-              : "Talk with a partner who keeps to words you know, with gentle corrections. Add an AI provider and your own key first."
-          }
-          action={<SettingsButton go={SETTINGS_PLACES.ai} primary />}
-        />
+        <PageSheet
+          title="Talk"
+          next={<NextUp name="Talk in Dutch" state={needs} action={settings} />}
+        >
+          {computer ? null : (
+            <EmptyState
+              icon={<MessagesSquare size={20} />}
+              title="Talk in Dutch"
+              description={needs}
+              action={settings}
+            />
+          )}
+        </PageSheet>
       </div>
     );
   }
@@ -374,137 +488,262 @@ export function Converse() {
             },
           ]
         : []),
-      {
-        id: "everyday",
-        title: "At the bakery",
-        hint: "A short everyday scene",
-        topic: "at the bakery",
-        words: [],
-      },
+      BAKERY,
     ];
+    // What another page asked to talk about comes first, on the sheet too.
     const seeded = Boolean(seed.topic || seed.words);
+    const rows = computer && !seeded ? starts.filter((s) => s !== BAKERY) : starts;
+    // The rows come together, and nothing under them moves twice.
+    const rowsWait = computer && (suggested.isPending || texts.isPending);
+    const problem = start.isError ? (
+      <p role="alert" className="error-text" style={{ margin: 0 }}>
+        {errorText(start.error)}
+      </p>
+    ) : null;
+    const onSheet = computer && starting === (seeded ? "own" : BAKERY.id);
+    const go = (s: TalkStart) => {
+      setStarting(s.id);
+      start.mutate({
+        topic: s.topic,
+        targetWords: s.words,
+        // The computer shows the first line before the talk, so the talk starts with it.
+        ...(computer && s === BAKERY ? { opening: BAKERY_OPENING } : {}),
+      });
+    };
+    const own = (
+      <form
+        className={computer ? "cv-own-form" : "stack k-disclosure-body"}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (waits) return;
+          setStarting("own");
+          start.mutate({
+            topic: topic.trim() || "everyday life",
+            targetWords: (targets ?? words.join(", "))
+              .split(/[,\n]/)
+              .map((w) => w.trim())
+              .filter(Boolean),
+          });
+        }}
+      >
+        <Input
+          label="Topic"
+          value={topic}
+          placeholder="Ordering coffee, my weekend, …"
+          onChange={(e) => setTopic(e.target.value)}
+        />
+        <Input
+          label="Words to practice"
+          value={targets ?? words.join(", ")}
+          onChange={(e) => setTargets(e.target.value)}
+        />
+        <div className="row">
+          <Button type="submit" variant="primary" disabled={waits || start.isPending}>
+            {start.isPending && starting === "own" ? <Spinner label="Starting" /> : null}
+            Start conversation
+          </Button>
+        </div>
+      </form>
+    );
+    const next = seeded ? (
+      <section aria-labelledby="cv-own-h">
+        <h2 className="k-nx-name" id="cv-own-h">
+          Your own topic
+        </h2>
+        {own}
+      </section>
+    ) : (
+      <NextUp
+        name={BAKERY.title}
+        state={BAKERY.hint}
+        line={BAKERY_OPENING}
+        action={
+          <Button
+            variant="primary"
+            size="lg"
+            busy={start.isPending && starting === BAKERY.id}
+            disabled={waits || start.isPending}
+            onClick={() => go(BAKERY)}
+          >
+            Start
+          </Button>
+        }
+      />
+    );
     return (
       <div className="page page--list talk" data-look="0.5">
-        <PageHead title="Talk" line="Practice a conversation in Dutch with AI." />
-        {waitLine}
-        <div className="cv-start">
-          <ul className="k-list cv-starts" aria-label="Ways to start">
-            {starts.map((s) => (
-              <li key={s.id}>
-                <RowLink
-                  label={s.title}
-                  line={
-                    s.hint ? <span lang={s.id === "everyday" ? "en" : "nl"}>{s.hint}</span> : null
-                  }
-                  disabled={waits || start.isPending}
-                  busy={start.isPending && starting === s.id}
-                  onOpen={() => {
-                    setStarting(s.id);
-                    start.mutate({ topic: s.topic, targetWords: s.words });
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
-          <details className="k-disclosure cv-own" open={seeded || undefined}>
-            <summary>
-              <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-              Your own topic
-            </summary>
-            <form
-              className="stack k-disclosure-body"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (waits) return;
-                setStarting("own");
-                start.mutate({
-                  topic: topic.trim() || "everyday life",
-                  targetWords: (targets ?? words.join(", "))
-                    .split(/[,\n]/)
-                    .map((w) => w.trim())
-                    .filter(Boolean),
-                });
-              }}
-            >
-              <Input
-                label="Topic"
-                value={topic}
-                placeholder="Ordering coffee, my weekend, …"
-                onChange={(e) => setTopic(e.target.value)}
-              />
-              <Input
-                label="Words to practice"
-                value={targets ?? words.join(", ")}
-
-                onChange={(e) => setTargets(e.target.value)}
-              />
-              <div className="row">
-                <Button type="submit" variant="primary" disabled={waits || start.isPending}>
-                  {start.isPending && starting === "own" ? <Spinner label="Starting" /> : null}
-                  Start conversation
-                </Button>
-              </div>
-            </form>
-          </details>
-          {start.isError ? (
-            <p role="alert" className="error-text" style={{ margin: 0 }}>
-              {errorText(start.error)}
-            </p>
-          ) : null}
-        </div>
-        {/* Only once there is one: an empty list said nothing useful. */}
-        {past.data && past.data.length > 0 ? (
-          <section className="cv-past" aria-labelledby="cv-past-h">
-            <SectionHead title="Your earlier talks" id="cv-past-h" />
-            <ul className="k-list">
-              {past.data.map((c) => (
-                <li key={c.id}>
-                  <RowLink
-                    label={topicTitle(c.topic)}
-                    line={
-                      <>
-                        <span>{plural(c.messages, "message")}</span>
-                        <span className="cv-past-preview" lang="nl">
-                          {c.preview}
-                        </span>
-                      </>
-                    }
-                    onOpen={async () => {
-                      const v = await services.getConversation(c.id);
-                      if (v) setConv(v);
-                    }}
-                  />
-                </li>
-              ))}
+        <PageSheet
+          title="Talk"
+          line={ABOUT}
+          notice={waitLine}
+          next={
+            <>
+              {next}
+              {onSheet ? problem : null}
+            </>
+          }
+        >
+          <div className="cv-start">
+            <ul className="k-list cv-starts" aria-label="Ways to start">
+              {rowsWait ? (
+                <>
+                  <li className="cv-row-wait" aria-hidden />
+                  <li className="cv-row-wait" aria-hidden />
+                </>
+              ) : (
+                rows.map((s) => {
+                  const hint = s.hint ? (
+                    <span lang={s === BAKERY ? "en" : "nl"}>{s.hint}</span>
+                  ) : null;
+                  return (
+                    <li key={s.id}>
+                      <RowLink
+                        label={s.title}
+                        {...(computer ? { cols: [hint] } : { line: hint })}
+                        disabled={waits || start.isPending}
+                        busy={start.isPending && starting === s.id}
+                        onOpen={() => go(s)}
+                      />
+                    </li>
+                  );
+                })
+              )}
             </ul>
-          </section>
-        ) : null}
+            {computer && seeded ? null : (
+              <details className="k-disclosure cv-own" open={seeded || undefined}>
+                <summary>
+                  <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+                  Your own topic
+                </summary>
+                {own}
+              </details>
+            )}
+            {onSheet ? null : problem}
+          </div>
+          {/* Only once there is one: an empty list said nothing useful. */}
+          {past.data && past.data.length > 0 ? (
+            <section className="cv-past" aria-labelledby="cv-past-h">
+              <SectionHead title="Your earlier talks" id="cv-past-h" />
+              <ul className="k-list">
+                {past.data.map((c) => {
+                  const count = <span>{plural(c.messages, "message")}</span>;
+                  const preview = (
+                    <span className="cv-past-preview" lang="nl">
+                      {c.preview}
+                    </span>
+                  );
+                  return (
+                    <li key={c.id}>
+                      <RowLink
+                        label={topicTitle(c.topic)}
+                        {...(computer
+                          ? {
+                              cols: [
+                                preview,
+                                <span key="count" className="k-row-quiet">
+                                  {count}
+                                </span>,
+                              ],
+                            }
+                          : {
+                              line: (
+                                <>
+                                  {count}
+                                  {preview}
+                                </>
+                              ),
+                            })}
+                        onOpen={async () => {
+                          const v = await services.getConversation(c.id);
+                          if (v) setConv(v);
+                        }}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+        </PageSheet>
       </div>
     );
   }
 
   const share = knownShare(conv.messages);
+  const leave = () => {
+    // On a computer an open card would keep its column, with nothing in it.
+    if (computer) inspector.close();
+    setConv(null);
+  };
+  const lastId = pending === null ? conv.messages.at(-1)?.id : undefined;
+  const beginnings =
+    computer && conv.topic === BAKERY.topic && conv.messages.length === 1 && pending === null;
+  const begin = (s: string) => {
+    const el = field.current;
+    // The new text stands in the field before the cursor is put in it.
+    flushSync(() => setDraft(conv.id, withStart(s, draft)));
+    el?.focus();
+    const at = beginning(s).length;
+    el?.setSelectionRange(at, at);
+  };
+  const practicing = conv.targetWords.length ? (
+    <p className="k-hint cv-practicing">
+      Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
+    </p>
+  ) : null;
+  const link = (label: ReactNode, onClick: () => void, disabled = false) => (
+    <button type="button" className="k-link k-link--sm" disabled={disabled} onClick={onClick}>
+      {label}
+    </button>
+  );
+  const saveLink =
+    savedAs?.conv === conv.id
+      ? link(
+          "Read it now",
+          () => void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } }),
+        )
+      : link(
+          save.isPending ? "Saving…" : "Save to my texts",
+          () => save.mutate(conv),
+          save.isPending || conv.messages.length === 0,
+        );
+  const addLink = fresh.length
+    ? link("Add the new words", () => void addAll(), add.isPending)
+    : null;
   return (
-    <div className="page page--list talk cv-page" data-look="0.5">
+    // Both layouts have the same parts in the same places, so a window that changes size keeps
+    // the field and what is typed in it.
+    <div className={`page page--list talk ${computer ? "cv-desk" : "cv-page"}`} data-look="0.5">
       {computer ? null : <NoTabs />}
       <PageHead
         title={topicTitle(conv.topic)}
-        line={share === null ? undefined : `You know ${pct(share)} of the words in this talk.`}
+        line={
+          share === null || computer
+            ? undefined
+            : `You know ${pct(share)} of the words in this talk.`
+        }
         back={
-          <button type="button" className="k-back" onClick={() => setConv(null)}>
+          <button type="button" className="k-back" onClick={leave}>
             <ArrowLeft size={16} aria-hidden /> Talk
           </button>
         }
       />
-      {conv.targetWords.length ? (
-        <p className="k-hint cv-practicing">
-          Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
-        </p>
-      ) : null}
-      <div className="cv-list" aria-live="polite">
+      {computer ? null : practicing}
+      <div
+        className="cv-list"
+        ref={listRef}
+        {...(computer
+          ? { role: "log", "aria-label": "The conversation", tabIndex: 0 }
+          : { "aria-live": "polite" as const })}
+      >
         {conv.messages.map((m) =>
           m.role === "assistant" ? (
-            <PartnerMessage key={m.id} m={m} inspector={inspector} />
+            <PartnerMessage
+              key={m.id}
+              m={m}
+              inspector={inspector}
+              last={computer && m.id === lastId}
+            />
           ) : (
             <UserMessage key={m.id} m={m} inspector={inspector} />
           ),
@@ -518,42 +757,57 @@ export function Converse() {
             <Spinner label="Waiting for the reply" />
           </div>
         ) : null}
-      </div>
-      <div className="cv-links">
-        {savedAs?.conv === conv.id ? (
-          <button
-            type="button"
-            className="k-link k-link--sm"
-            onClick={() =>
-              void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } })
-            }
-          >
-            Read it now
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="k-link k-link--sm"
-            disabled={save.isPending || conv.messages.length === 0}
-            onClick={() => save.mutate(conv)}
-          >
-            {save.isPending ? "Saving…" : "Save to my texts"}
-          </button>
-        )}
-        {fresh.length ? (
-          <button
-            type="button"
-            className="k-link k-link--sm"
-            disabled={add.isPending}
-            onClick={() => void addAll()}
-          >
-            Add the new words
-          </button>
+        {beginnings ? (
+          <div className="cv-begin" role="group" aria-labelledby="cv-begin-h">
+            <p id="cv-begin-h">You can start with</p>
+            {BAKERY_STARTS.map((s) => (
+              <Button key={s} lang="nl" onClick={() => begin(s)}>
+                {s}
+              </Button>
+            ))}
+          </div>
         ) : null}
-        <button type="button" className="k-link k-link--sm" onClick={() => setConv(null)}>
-          New
-        </button>
       </div>
+      {computer ? (
+        <aside className="cv-side" aria-label="About this talk">
+          {share === null ? null : (
+            <p className="cv-share">
+              You know <b>{pct(share)}</b> of the words in this talk.
+            </p>
+          )}
+          {practicing}
+          {fresh.length ? (
+            <section aria-labelledby="cv-new-h">
+              <h2 className="k-section-title" id="cv-new-h">
+                New words
+              </h2>
+              <ul className="cv-new">
+                {fresh.map((w) => (
+                  <li key={w.lemma}>
+                    <button
+                      type="button"
+                      onClick={(e) => openNewWord(inspector, w, e.currentTarget)}
+                    >
+                      <b lang="nl">{w.lemma}</b> <span>{w.gloss}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {addLink}
+            </section>
+          ) : null}
+          <div className="cv-side-end">
+            {saveLink}
+            {link("New talk", leave)}
+          </div>
+        </aside>
+      ) : (
+        <div className="cv-links">
+          {saveLink}
+          {addLink}
+          {link("New", leave)}
+        </div>
+      )}
       {waitLine}
       {inspector.portal}
       <form
@@ -582,13 +836,21 @@ export function Converse() {
         <Button
           type="submit"
           variant="primary"
-          icon
+          {...(computer ? { size: "lg" as const } : { icon: true, "aria-label": "Send" })}
           className="cv-send"
-          aria-label="Send"
           busy={pending !== null}
           disabled={waits || !draft.trim()}
         >
-          <SendHorizontal size={20} aria-hidden />
+          {computer ? (
+            <>
+              Send{" "}
+              <kbd className="k-key" aria-hidden>
+                Enter
+              </kbd>
+            </>
+          ) : (
+            <SendHorizontal size={20} aria-hidden />
+          )}
         </Button>
         {error !== undefined ? (
           <p role="alert" className="error-text" style={{ margin: 0 }}>

@@ -121,7 +121,12 @@ export interface AIServices {
   listConversations(): Promise<ConversationListItem[]>;
   getConversation(id: string): Promise<ConversationView | null>;
   /** Create a conversation and get the partner's opening message. */
-  startConversation(input: { topic: string; targetWords?: string[] }): Promise<ConversationView>;
+  startConversation(input: {
+    topic: string;
+    targetWords?: string[];
+    /** A first line of our own. The AI is asked only after the learner's answer to it. */
+    opening?: string;
+  }): Promise<ConversationView>;
   /** Send your message; resolves with the whole conversation including the partner's reply. */
   sendConversationMessage(id: string, text: string): Promise<ConversationView>;
   /** Words you are learning, as default practice targets. */
