@@ -206,3 +206,62 @@ test("what is typed and what is recorded stay when the window changes size", asy
   await page.getByRole("button", { name: "I'm done" }).click();
   await expect(page.getByText("Answered")).toBeVisible();
 });
+
+test("a wider window keeps the task that is typed in, and a narrower one shows it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.goto("/exam/schrijven?demo&mode=exam&set=1");
+  const last = page.locator(".exam-task").last().getByRole("textbox");
+  await last.pressSequentially("Hoi Sanne");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByText("Task 4 of 4")).toBeVisible();
+  await expect(last).toBeFocused();
+  await page.keyboard.type(", bedankt");
+  await expect(last).toHaveValue("Hoi Sanne, bedankt");
+  await expect(last).toBeInViewport();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+
+  // With no field in use, the task itself comes into view.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: "Previous" }).click();
+  await expect(page.getByText("Task 3 of 4")).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.locator(".exam-task h2").nth(2)).toBeInViewport();
+});
+
+test("the browser's Back asks before the ticked points and the spoken answers go", async ({
+  page,
+}) => {
+  await page.goto("/exam/schrijven?demo");
+  await page.getByRole("link", { name: "Mock exam", exact: true }).first().click();
+  await page.getByRole("textbox").first().fill("Olena");
+  await page
+    .getByRole("button", { name: /^Hand in/ })
+    .first()
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Hand in" }).click();
+  const point = page.getByRole("checkbox").first();
+  await point.press("Space");
+  await expect(point).toBeChecked();
+  const ask = page.getByRole("alertdialog", { name: "Leave the mock exam?" });
+  await page.goBack();
+  await expect(ask).toContainText("Your score is not saved yet.");
+  await ask.getByRole("button", { name: "Stay" }).click();
+  await expect(point).toBeChecked();
+  await page.goBack();
+  await ask.getByRole("button", { name: "Leave" }).click();
+  await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
+
+  await page.goto("/exam/spreken?demo");
+  await page.getByRole("link", { name: "Mock exam", exact: true }).first().click();
+  await page.getByRole("button", { name: /Start answering/ }).click();
+  await page.getByRole("button", { name: "I'm done" }).click();
+  await expect(page.getByText("Question 2 of")).toBeVisible();
+  await page.goBack();
+  await expect(ask).toContainText("Your answers are not kept.");
+  await ask.getByRole("button", { name: "Leave" }).click();
+  await expect(page.getByRole("heading", { name: "Sets" })).toBeVisible();
+});

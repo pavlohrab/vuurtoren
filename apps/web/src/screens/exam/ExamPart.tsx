@@ -58,7 +58,7 @@ import "./exam.css";
 import "../lesson/lessonDone.css";
 import { UpLink } from "../../shell/UpLink.js";
 import { backTransition, previousHref } from "../../shell/viewTransition.js";
-import { freshSet, isStarted, nextSet, setState } from "./examSets.js";
+import { freshSet, isStarted, nextSet, nextStep, setState } from "./examSets.js";
 
 const MODE_LABEL = { exam: "Mock exam", practice: "Practice" } as const;
 
@@ -313,7 +313,9 @@ function PartPage({
   const newText = ai.data?.configured ? newTextPart : null;
   const mine = (attempts.data ?? []).filter((a) => a.part === part);
   const sets = examSets(part);
-  const next = nextSet(mine, part);
+  const step = nextStep(mine, part);
+  const mock = computer && step.mock;
+  const next = computer ? step.set : nextSet(mine, part);
   const bank = examBank();
   const start = () => onStart(!untimed);
   const clocked = part === "lezen" || part === "luisteren" || part === "knm";
@@ -340,11 +342,18 @@ function PartPage({
         <Link
           to="/exam/$part"
           params={{ part }}
-          search={{ mode: "practice", set: String(next) }}
+          search={{ mode: mock ? "exam" : "practice", set: String(next) }}
           className={`k-btn k-btn--primary${computer ? " k-btn--lg" : ""}`}
-          onClick={start}
+          onClick={() => {
+            if (mock) freshSet(part, next, "exam");
+            start();
+          }}
         >
-          Practice set {next}
+          {!mock
+            ? `Practice set ${next}`
+            : isStarted(part, next)
+              ? "Continue the mock exam"
+              : `Take the mock exam of set ${next}`}
         </Link>
       )}
     </>

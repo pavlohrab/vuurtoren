@@ -8,19 +8,27 @@ import { SETTINGS_PLACES } from "../../services/errors.js";
 import { plural } from "../../format.js";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { type WritingTask, countAnswerWords, examBank, scoreRubric } from "@app/content";
 import { Button, Checkbox, Dialog, Input, Textarea } from "@app/ui";
-import { useBlocker } from "@tanstack/react-router";
 import { readLocalJSON, writeLocalJSON } from "../../storage/local.js";
-import { useBackClose } from "../../shell/backStack.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { useServices } from "../../services/context.js";
 import type { ExamFeedback } from "../../services/examTypes.js";
 import { errorText } from "../../services/errors.js";
 import { useExamClock } from "../../exam/timer.js";
 import { SessionFrame } from "./SessionFrame.js";
-import { CheckEnd, CheckHead, Fold, GrammarLinks, ScoreCard, useRecordAttempt } from "./shared.js";
+import {
+  CheckEnd,
+  CheckHead,
+  Fold,
+  GrammarLinks,
+  LeaveDialog,
+  ScoreCard,
+  TimeUp,
+  useLeaveQuestion,
+  useRecordAttempt,
+} from "./shared.js";
 
 type Answer = { text: string; fields: string[] };
 
@@ -31,6 +39,33 @@ function checklist(task: WritingTask): string[] {
 }
 
 const hasWords = (a: Answer) => !!a.text.trim() || a.fields.some((f) => f.trim());
+
+/** A form is answered once every field is filled. */
+const isAnswered = (task: WritingTask, a: Answer) =>
+  task.kind === "form" ? a.fields.every((f) => f.trim()) : hasWords(a);
+
+/** What the question before Hand in says about the tasks that are not done. */
+function openTasks(tasks: WritingTask[], answers: Record<string, Answer>): string {
+  const open = tasks
+    .map((t, i) => ({ n: i + 1, a: answers[t.id]!, done: isAnswered(t, answers[t.id]!) }))
+    .filter((t) => !t.done);
+  const line = (some: typeof open, one: string, more: string) =>
+    some.length === 0
+      ? []
+      : [some.length === 1 ? `Task ${some[0]!.n} ${one}.` : `${some.length} tasks ${more}.`];
+  return [
+    ...line(
+      open.filter((t) => hasWords(t.a)),
+      "still has empty fields",
+      "still have empty fields",
+    ),
+    ...line(
+      open.filter((t) => !hasWords(t.a)),
+      "has no answer yet",
+      "have no answer yet",
+    ),
+  ].join(" ");
+}
 
 /** The answer as plain text (forms: "Label: value" lines), for AI feedback. */
 function answerText(task: WritingTask, a: Answer): string {
@@ -78,44 +113,53 @@ export function WritingSession({
   // On a computer one task shows at a time, beside its answer. The others stay on the page, hidden,
   // so a window that changes size keeps what was typed and where. A phone shows them all.
   const computer = useIsComputer(false);
+  const paged = computer && tasks.length > 1;
+  // The task the learner is in. On a phone it is the one with the focus, and nothing moves.
   const [index, setIndex] = useState(0);
-  // Tasks with no answer, while Hand in asks about them.
-  const [unanswered, setUnanswered] = useState<number | null>(null);
+  // Previous and Next start a new screen. A window that changes size does not.
+  const [turns, setTurns] = useState(0);
+  const turnTo = (n: number) => {
+    setIndex(n);
+    setTurns(turns + 1);
+  };
+  // Hand in asks about the tasks that are not done.
+  const [askingHand, setAskingHand] = useState(false);
   const [phase, setPhase] = useState<"write" | "check">("write");
   const [ticks, setTicks] = useState<Record<string, boolean[]>>({});
-  const clock = useExamClock(mode === "exam" ? limitMs : null, phase === "write", () => handIn());
+  const clock = useExamClock(mode === "exam" ? limitMs : null, phase === "write", () => {
+    setTimeUp(true);
+    handIn();
+  });
+  const [timeUp, setTimeUp] = useState(false);
   const [took, setTook] = useState(0);
   const recordAttempt = useRecordAttempt();
-  // A timed attempt with something written: leaving it (Back on screen or on the phone, another
-  // tab) asks first. The answers stay in the draft either way.
-  const did = tasks.filter((t) => hasWords(answers[t.id]!)).length;
-  const written = did > 0;
-  const guarded = mode === "exam" && phase === "write" && written;
-  const allowLeave = useRef(false);
-  const leave = useBlocker({
-    shouldBlockFn: () => guarded && !allowLeave.current,
-    enableBeforeUnload: () => guarded,
-    withResolver: true,
-  });
-  // Android Back reaches the session before any navigation: it asks the same question.
-  const [asking, setAsking] = useState(false);
-  useBackClose(guarded, () => setAsking(true));
-  const stay = () => {
-    setAsking(false);
-    leave.reset?.();
-  };
-  const go = () => {
-    setAsking(false);
-    if (leave.status === "blocked") leave.proceed?.();
-    else {
-      allowLeave.current = true;
-      onExit();
-    }
-  };
+  /** The learner ticked a point, or the AI did. */
+  const [checked, setChecked] = useState(false);
+  const writing = phase === "write";
+  const did = tasks.filter((t) => isAnswered(t, answers[t.id]!)).length;
+  const written = tasks.some((t) => hasWords(answers[t.id]!));
+  // Leaving asks first in a timed attempt with something written, and in the check until its score
+  // is saved. The answers stay in the draft either way.
+  const guarded = writing
+    ? mode === "exam" && written
+    : !recordAttempt.isSuccess && (checked || (mode === "exam" && written));
+  const leave = useLeaveQuestion(guarded, onExit);
+
+  // A window that changes size keeps the task, and the field with the focus, in sight.
+  const wasPaged = useRef(paged);
+  useLayoutEffect(() => {
+    if (wasPaged.current === paged) return;
+    wasPaged.current = paged;
+    if (!writing) return;
+    const task = document.getElementById(`${tasks[index]!.id}-h`)?.closest("section");
+    const field = document.activeElement;
+    if (task?.contains(field)) field!.scrollIntoView({ block: paged ? "nearest" : "center" });
+    else if (!paged && index > 0) task?.scrollIntoView({ block: "start" });
+  }, [paged, writing, tasks, index]);
 
   function handIn() {
-    stay();
-    setUnanswered(null);
+    leave.stay();
+    setAskingHand(false);
     setTook(clock.elapsed);
     // Pre-tick what can be checked automatically: every field filled, enough words.
     setTicks(
@@ -165,17 +209,12 @@ export function WritingSession({
     );
   };
 
-  const writing = phase === "write";
-  const hand = mode === "exam" ? "Hand in" : "Check my answer";
-  const paged = computer && tasks.length > 1;
-  /** One task shows at a time, so Hand in says when another one is still empty. */
+  const hand = mode === "exam" ? "Hand in" : paged ? "Check my answers" : "Check my answer";
+  /** One task shows at a time, so this says when another one is not done. */
   const askHandIn = () => {
-    const open = tasks.length - did;
-    if (paged && mode === "exam" && open > 0) setUnanswered(open);
+    if (paged && did < tasks.length) setAskingHand(true);
     else handIn();
   };
-  // Close and Esc ask where Back asks.
-  const close = () => (guarded ? setAsking(true) : onExit());
 
   return (
     <>
@@ -188,10 +227,10 @@ export function WritingSession({
               ? `Task ${index + 1} of ${tasks.length}`
               : plural(tasks.length, "task")
         }
-        screenKey={`${phase}-${index}`}
-        share={writing ? index / tasks.length : 1}
-        onClose={close}
-        onEsc={guarded ? close : undefined}
+        screenKey={`${phase}-${turns}`}
+        share={writing ? (paged ? index / tasks.length : 0) : 1}
+        onClose={leave.close}
+        onEsc={guarded ? leave.close : undefined}
         clock={writing ? clock : undefined}
         handIn={
           !writing
@@ -204,9 +243,18 @@ export function WritingSession({
         checking={!writing}
       >
         {writing ? null : computer ? (
-          <CheckHead label={label} />
+          <CheckHead label={label} timeUp={timeUp} />
         ) : (
-          <ScoreCard part="schrijven" score={score} mode={mode} unit="checklist points" />
+          <>
+            <ScoreCard
+              part="schrijven"
+              score={score}
+              mode={mode}
+              unit="checklist points"
+              timeUp={timeUp}
+            />
+            {timeUp ? <TimeUp /> : null}
+          </>
         )}
 
         {tasks.map((t, n) => (
@@ -219,10 +267,15 @@ export function WritingSession({
             answer={answers[t.id]!}
             phase={phase}
             ticks={ticks[t.id] ?? []}
+            onEnter={() => {
+              if (writing) setIndex(n);
+            }}
             onAnswer={(a) => setAnswers((all) => ({ ...all, [t.id]: a }))}
             checklistLocked={scoreLocked}
             onTicks={(l) => {
-              if (!scoreLocked) setTicks((all) => ({ ...all, [t.id]: l }));
+              if (scoreLocked) return;
+              setChecked(true);
+              setTicks((all) => ({ ...all, [t.id]: l }));
             }}
           />
         ))}
@@ -230,12 +283,12 @@ export function WritingSession({
         {writing ? (
           <div className={paged ? "exam-nav" : "exam-nav exam-nav--end"}>
             {paged ? (
-              <Button variant="ghost" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+              <Button variant="ghost" disabled={index === 0} onClick={() => turnTo(index - 1)}>
                 <ChevronLeft size={16} aria-hidden /> Previous
               </Button>
             ) : null}
             {paged && index < tasks.length - 1 ? (
-              <Button variant="primary" onClick={() => setIndex(index + 1)}>
+              <Button variant="primary" onClick={() => turnTo(index + 1)}>
                 Next <ChevronRight size={16} aria-hidden />
               </Button>
             ) : (
@@ -258,46 +311,33 @@ export function WritingSession({
       </SessionFrame>
 
       <Dialog
-        open={unanswered !== null}
-        onOpenChange={(open) => {
-          if (!open) setUnanswered(null);
-        }}
+        open={askingHand}
+        onOpenChange={setAskingHand}
         alert
         look="0.5"
-        title="Hand in your answers?"
-        description={
-          unanswered === 1 ? "1 task has no answer yet." : `${unanswered} tasks have no answer yet.`
-        }
+        title={mode === "exam" ? "Hand in your answers?" : "Check all tasks now?"}
+        description={openTasks(tasks, answers)}
       >
         <div className="k-dialog-actions">
-          <Button variant="ghost" data-dialog-cancel="" onClick={() => setUnanswered(null)}>
+          <Button variant="ghost" data-dialog-cancel="" onClick={() => setAskingHand(false)}>
             Keep writing
           </Button>
           <Button variant="secondary" onClick={handIn}>
-            Hand in
+            {hand}
           </Button>
         </div>
       </Dialog>
 
-      <Dialog
-        open={asking || leave.status === "blocked"}
-        onOpenChange={(open) => {
-          if (!open) stay();
-        }}
-        alert
-        look="0.5"
-        title="Leave the mock exam?"
-        description="The clock stops and this attempt ends without a score. Your answers stay here as a draft for next time."
-      >
-        <div className="k-dialog-actions">
-          <Button variant="ghost" data-dialog-cancel="" onClick={stay}>
-            Keep writing
-          </Button>
-          <Button variant="secondary" onClick={go}>
-            Leave
-          </Button>
-        </div>
-      </Dialog>
+      <LeaveDialog
+        leave={leave}
+        mode={mode}
+        stay={writing ? "Keep writing" : "Stay"}
+        description={
+          writing
+            ? "The clock stops and this attempt ends without a score. Your answers stay here as a draft for next time."
+            : "Your score is not saved yet. Your answers stay here as a draft for next time."
+        }
+      />
     </>
   );
 }
@@ -311,6 +351,7 @@ function TaskBlock({
   phase,
   ticks,
   checklistLocked,
+  onEnter,
   onAnswer,
   onTicks,
 }: {
@@ -323,6 +364,8 @@ function TaskBlock({
   phase: "write" | "check";
   ticks: boolean[];
   checklistLocked: boolean;
+  /** The focus came into the task. */
+  onEnter: () => void;
   onAnswer: (a: Answer) => void;
   onTicks: (t: boolean[]) => void;
 }) {
@@ -389,7 +432,12 @@ function TaskBlock({
   );
 
   return (
-    <section className="exam-task" aria-labelledby={`${task.id}-h`} hidden={hidden}>
+    <section
+      className="exam-task"
+      aria-labelledby={`${task.id}-h`}
+      hidden={hidden}
+      onFocus={onEnter}
+    >
       <div className="exam-ask">
         <p className="exam-eyebrow">Task {n}</p>
         <h2 id={`${task.id}-h`} lang="nl">

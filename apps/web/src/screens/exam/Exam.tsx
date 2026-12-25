@@ -28,7 +28,7 @@ import { pct, plural } from "../../format.js";
 import { recordKept } from "../../exam/openExam.js";
 import { NextWaits } from "../practice/PracticeNext.js";
 import { usePlace } from "../practice/usePlace.js";
-import { firstQuestion, freshSet, nextExam, setState } from "./examSets.js";
+import { firstQuestion, freshSet, nextExam, nextStep, setState } from "./examSets.js";
 import "./exam.css";
 
 export function useExamAttempts() {
@@ -108,7 +108,10 @@ function ExamNext({
 }) {
   const { part, set, started } = nextExam(attempts ?? [], noVoice ? "luisteren" : null);
   const mine = (attempts ?? []).filter((a) => a.part === part);
-  const modes = started ? (["practice", "exam"] as const) : (["exam", "practice"] as const);
+  const modes =
+    started || nextStep(mine, part).mock
+      ? (["practice", "exam"] as const)
+      : (["exam", "practice"] as const);
   return (
     <NextUp
       name={

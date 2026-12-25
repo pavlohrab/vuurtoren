@@ -7,6 +7,7 @@ import { App } from "../../App.js";
 import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import { systemBack } from "../../shell/backStack.js";
+import { PHONE } from "../../shell/isComputer.js";
 import { layout } from "../../shell/testLayout.js";
 import type { AppServices } from "../../services/types.js";
 
@@ -657,6 +658,32 @@ describe("Spreken keeps nothing after leaving", () => {
     expect(stopped).toHaveBeenCalled();
   });
 
+  it("an answered question asks before it goes, by Close and by an address", async () => {
+    mic();
+    const { user, history } = open("/exam/spreken?mode=exam&set=1");
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    await screen.findByText(/^Question 2 of/);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
+    expect(ask).toHaveTextContent("This attempt ends without a score. Your answers are not kept.");
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(screen.getByText(/^Question 2 of/)).toBeVisible();
+    act(() => history.push("/exam/spreken"));
+    await user.click(within(await dialog()).getByRole("button", { name: "Leave" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+  });
+
+  it("in practice the question is about the practice, and after I'm done the focus stays", async () => {
+    mic();
+    const { user } = open("/exam/spreken?mode=practice&set=1");
+    await startAnswer(user);
+    await user.click(await screen.findByRole("button", { name: /I'm done/ }));
+    expect(await screen.findByText("Answered")).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog", { name: "Leave the practice?" })).toBeVisible();
+  });
+
   it("a recorded answer is released", async () => {
     const { made, revoked } = mic();
     const { user } = open("/exam/spreken?mode=practice&set=1");
@@ -664,7 +691,154 @@ describe("Spreken keeps nothing after leaving", () => {
     await user.click(await screen.findByRole("button", { name: /I'm done/ }));
     await waitFor(() => expect(made).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(revoked).not.toHaveBeenCalled();
+    const ask = await dialog("Leave the practice?");
+    await user.click(within(ask).getByRole("button", { name: "Leave" }));
     await waitFor(() => expect(revoked).toHaveBeenCalledWith("blob:answer"));
+  });
+});
+
+describe("the self-check of Schrijven", () => {
+  const task = bank.schrijven.tasks.find((t) => t.kind === "email")!;
+  const PRACTICE = `/exam/schrijven?mode=practice&theme=${task.id}`;
+  const EXAM_SET = "/exam/schrijven?mode=exam&set=1";
+  const save = () => screen.findByRole("button", { name: /^Save my score/ });
+
+  it("Save pressed twice at once is one result", async () => {
+    const { user, record } = open(PRACTICE);
+    await user.type(await screen.findByLabelText("Your text"), "Beste meneer");
+    await user.click(screen.getAllByRole("button", { name: "Check my answer" })[0]!);
+    const button = await save();
+    button.focus();
+    act(() => {
+      button.click();
+      button.click();
+    });
+    const saved = await screen.findByText("Result saved");
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(saved).toHaveFocus();
+  });
+
+  it("asks before the points go, and not once the score is saved", async () => {
+    const { user, history } = open(EXAM_SET);
+    await user.type((await screen.findAllByRole("textbox"))[0]!, "Olena");
+    await handInOpen(user);
+    const point = (await screen.findAllByRole("checkbox"))[0]!;
+    await user.click(point);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Leave the mock exam?" });
+    expect(ask).toHaveTextContent(
+      "Your score is not saved yet. Your answers stay here as a draft for next time.",
+    );
+    await user.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(point).toBeChecked();
+    act(() => history.push("/grammar/modal-verbs"));
+    await user.click(within(await dialog()).getByRole("button", { name: "Stay" }));
+    await user.click(await save());
+    await screen.findByText("Result saved");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+  });
+
+  it("a practice asks only once a point was ticked", async () => {
+    const { user } = open(PRACTICE);
+    const check = async () =>
+      user.click((await screen.findAllByRole("button", { name: "Check my answer" }))[0]!);
+    await check();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeVisible();
+    cleanup();
+    const again = open(PRACTICE);
+    await check();
+    await again.user.click(screen.getAllByRole("checkbox")[0]!);
+    await again.user.click(screen.getByRole("button", { name: "Close" }));
+    expect(await screen.findByRole("alertdialog", { name: "Leave the practice?" })).toBeVisible();
+  });
+
+  it.each(["phone", "computer"] as const)("says that the time is up (%s)", async (kind) => {
+    const line = "The time is up, so your answers were handed in.";
+    layout(kind);
+    const { user } = open(EXAM_SET);
+    await screen.findAllByRole("textbox");
+    tick(41 * 60_000);
+    expect(await screen.findByText(line)).toBeVisible();
+    expect(document.activeElement).toHaveAccessibleDescription(line);
+    cleanup();
+    open(EXAM_SET);
+    await screen.findAllByRole("textbox");
+    if (kind === "phone") await user.click(handIn());
+    else await handInOpen(user);
+    await save();
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("the time that is left is said while a question is open", async () => {
+    const { user } = open(EXAM_SET);
+    await user.type((await screen.findAllByRole("textbox"))[0]!, "Ik");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await dialog();
+    tick(36 * 60_000);
+    const said = await screen.findByText(/^Time left: \d/);
+    expect(said.closest("[aria-hidden='true']")).toBeNull();
+  });
+});
+
+describe("a window that changes size", () => {
+  /** A window that starts as a phone or a computer, and a way to make it the other. */
+  function sized(start: "phone" | "computer") {
+    let phone = start === "phone";
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      get matches() {
+        return phone && (q === PHONE || q === "(max-width: 699px)");
+      },
+      media: q,
+      addEventListener: (_: string, l: () => void) => void listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => void listeners.delete(l),
+    }));
+    return (to: "phone" | "computer") =>
+      act(() => {
+        phone = to === "phone";
+        listeners.forEach((l) => l());
+      });
+  }
+
+  it("wider while typing: the task stays, with its keyboard", async () => {
+    const resize = sized("phone");
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText("4 tasks");
+    const field = screen.getAllByRole("textbox").at(-1)!;
+    await user.type(field, "Hoi Sanne");
+    resize("computer");
+    expect(await screen.findByText("Task 4 of 4")).toBeVisible();
+    expect(field).toHaveFocus();
+    await user.keyboard(", bedankt");
+    expect(field).toHaveValue("Hoi Sanne, bedankt");
+  });
+
+  it("narrower: the task comes into view, with the field that has the focus", async () => {
+    const resize = sized("computer");
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText("Task 1 of 4");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    const seen: Element[] = [];
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
+      seen.push(this);
+      return undefined as never;
+    });
+    const field = screen.getByRole("textbox");
+    resize("phone");
+    expect(seen).toEqual([field.closest("section")]);
+    resize("computer");
+    await user.type(field, "Beste");
+    seen.length = 0;
+    resize("phone");
+    expect(field).toHaveFocus();
+    expect(seen).toEqual([field]);
+    scroll.mockRestore();
   });
 });
 
@@ -702,7 +876,7 @@ describe("on a computer", () => {
     // A closed window: both are still there.
     cleanup();
     open("/exam/schrijven?mode=exam&set=1");
-    await screen.findByRole("button", { name: `Hand in (2/${tasks.length})` });
+    await screen.findByRole("button", { name: `Hand in (1/${tasks.length})` });
     expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
   });
 
@@ -719,6 +893,51 @@ describe("on a computer", () => {
     tick(41 * 60_000);
     expect(await screen.findByRole("heading", { name: "Check your answers" })).toHaveFocus();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("a practice set asks before it checks a task that is empty", async () => {
+    const { user } = open("/exam/schrijven?mode=practice&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await user.type(screen.getAllByRole("textbox")[0]!, "Olena");
+    await user.click(screen.getByRole("button", { name: "Check my answers" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Check all tasks now?" });
+    // One field of six is no answer yet.
+    expect(ask).toHaveTextContent("Task 1 still has empty fields. 3 tasks have no answer yet.");
+    await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
+    for (const field of screen.getAllByRole("textbox").slice(1)) await user.type(field, "x");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByRole("textbox"), "Beste buren");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(screen.getByRole("textbox"), "Hoi");
+    await user.click(screen.getAllByRole("button", { name: "Check my answers" })[0]!);
+    const one = await screen.findByRole("alertdialog", { name: "Check all tasks now?" });
+    expect(one).toHaveTextContent("Task 3 has no answer yet.");
+    await user.click(within(one).getByRole("button", { name: "Check my answers" }));
+    expect(await screen.findByRole("heading", { name: "Check your answers" })).toHaveFocus();
+  });
+
+  it("a form with an empty field is not counted as an answer", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    const fields = screen.getAllByRole("textbox");
+    await user.type(fields[0]!, "Olena");
+    expect(screen.getByRole("button", { name: `Hand in (0/${tasks.length})` })).toBeVisible();
+    for (const field of fields.slice(1)) await user.type(field, "x");
+    expect(screen.getByRole("button", { name: `Hand in (1/${tasks.length})` })).toBeVisible();
+  });
+
+  it("AI feedback that fails says so and keeps the points", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1", {
+      examFeedback: () => Promise.reject(new Error("no answer from the provider")),
+    });
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    const point = (await screen.findAllByRole("checkbox"))[0]!;
+    await user.click(point);
+    await user.click(screen.getAllByRole("button", { name: /Get AI feedback/ })[0]!);
+    expect(await screen.findByText(/no answer from the provider/)).toBeVisible();
+    expect(point).toBeChecked();
   });
 
   it("the check has every task with its model answer, and a way back once the score is saved", async () => {
