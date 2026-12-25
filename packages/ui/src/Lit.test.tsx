@@ -43,4 +43,11 @@ describe("Lit", () => {
     const rule = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(rule).toMatch(/\.k-lit[^{]*\{[^}]*text-decoration: underline/);
   });
+  it("every marked word has the marker's own pair of colors in forced colors", () => {
+    // The browser makes the text of a mark black there, also on a page that is black.
+    const css = readFileSync(resolve("src/nextUp.css"), "utf8");
+    expect(css).toMatch(
+      /forced-colors: active\)[^@]*\n {2}mark \{\s*background-color: Mark !important;/,
+    );
+  });
 });

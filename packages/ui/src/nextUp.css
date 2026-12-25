@@ -82,6 +82,11 @@
   --k-lit: color-mix(in srgb, var(--accent) 34%, var(--sheet));
 }
 @media (forced-colors: active) {
+  /* The browser makes the text of every mark black here and leaves out only its background, so on a
+     black page the word was gone. With the marker's own background it is black on yellow. */
+  mark {
+    background-color: Mark !important;
+  }
   .k-lit {
     background: none;
     color: inherit;
