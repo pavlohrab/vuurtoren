@@ -754,7 +754,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     margin: -28px -16px 28px;
     padding: 28px 16px 20px;
   }
-  /* The status bar lies on the page's sheet, as long as its title is in view. */
+  /* The status bar lies on the page's sheet, until the sheet has scrolled away. */
   .main[data-sheet]::before {
     content: "";
     position: absolute;

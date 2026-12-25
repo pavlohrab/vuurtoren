@@ -1,4 +1,3 @@
-/// <reference types="node" />
 /** The browser's bar color follows the app's theme, not only the phone's. */
 import { readFileSync } from "node:fs";
 import { act, renderHook } from "@testing-library/react";

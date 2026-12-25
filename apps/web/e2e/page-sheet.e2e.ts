@@ -1,7 +1,8 @@
 /**
  * The sheet a page stands on (PageSheet), measured on Exam in the real shell: it goes from the
  * sidebar to the right edge at every width, its content and the body have one left and one right
- * edge, and nothing scrolls to the side, also with the word panel open. A phone has no sheet.
+ * edge, and nothing scrolls to the side, also with the word panel open. A phone has a sheet on Today
+ * and Progress only.
  */
 import { type Page, expect, test } from "@playwright/test";
 
@@ -55,4 +56,57 @@ for (const width of [412, 360])
     await openExam(page, width, 800);
     await expect(page.locator(".k-psheet")).toHaveCount(0);
     await expect(page.locator(".page.exam > .k-pagehead")).toBeVisible();
+  });
+
+for (const [width, height] of [
+  [412, 915],
+  [360, 800],
+  [320, 640],
+  [800, 380],
+] as const)
+  test.describe(`a phone's sheet, ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    for (const [path, name, body] of [
+      ["/", "Today", ".td-cols"],
+      ["/progress", "Progress", ".progress-cols"],
+    ] as const)
+      test(`${name}: from edge to edge, with the status bar in its color`, async ({ page }) => {
+        // The height of Android's status bar, as the app gives it.
+        await page.addInitScript(() =>
+          addEventListener("DOMContentLoaded", () =>
+            document.documentElement.style.setProperty("--native-safe-top", "28px"),
+          ),
+        );
+        await page.goto(`${path}?demo&day=normal`);
+        await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+        await expect(page.locator(".k-psheet-phone .k-skeleton")).toHaveCount(0);
+        const at = () =>
+          page.evaluate((under) => {
+            const main = document.querySelector(".content")!;
+            const sheet = document.querySelector(".k-psheet-phone")!;
+            const [s, c] = [sheet, main].map((e) => e.getBoundingClientRect());
+            const head = sheet.querySelector(".k-pagehead")!.getBoundingClientRect();
+            return {
+              edges: [s!.left - c!.left, s!.right - c!.right, s!.top - c!.top],
+              besides: head.left - document.querySelector(under)!.getBoundingClientRect().left,
+              toTheSide: main.scrollWidth - main.clientWidth,
+              paper: getComputedStyle(sheet).backgroundColor,
+              bar: getComputedStyle(document.querySelector(".main")!, "::before").backgroundColor,
+            };
+          }, body);
+        const first = await at();
+        expect(first).toMatchObject({ edges: [0, 0, 0], besides: 0, toTheSide: 0 });
+        expect(first.bar).toBe(first.paper);
+        await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+          "content",
+          "#f7f2ea",
+        );
+        // With the sheet scrolled away the bar is the page's again.
+        await page.locator("#content").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+        await expect.poll(async () => (await at()).bar).toBe("rgba(0, 0, 0, 0)");
+        await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute(
+          "content",
+          "#ece5d9",
+        );
+      });
   });
