@@ -17,7 +17,7 @@ import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { nextStory, readStartLevel, storySlugOf } from "../services/stories.js";
 import { coverLine } from "./library/coverLine.js";
-import { UpLink } from "../shell/UpLink.js";
+import { TextUpLink, UpLink, useTextOrigin } from "../shell/UpLink.js";
 import "./textComplete.css";
 
 /** The end reached with less than 90% of the text seen for 2 s (a scrub, a jump, a fast scroll). */
@@ -71,6 +71,7 @@ export function TextComplete({
     queryFn: () => services.listTexts(),
     refetchOnMount: "always",
   });
+  const origin = useTextOrigin();
   const others = (texts.data ?? []).filter((t) => t.id !== textId);
   // Read to the end by the seen ranges, from the list (it counts pages read on older apps too).
   // Undefined until the list asked after the finish is in, so the line never flips.
@@ -147,9 +148,9 @@ export function TextComplete({
       <header className="rbar rbar--end" data-look="0.5">
         {sidebar}
         <div className="rbar-head">
-          <UpLink to="/library" className="rbar-back" aria-label="Library">
-            <span className="rbar-library">‹ Library</span>
-          </UpLink>
+          <TextUpLink className="rbar-back" label={(place) => place}>
+            {(place) => <span className="rbar-library">‹ {place}</span>}
+          </TextUpLink>
           <div className="rbar-names">
             <h1
               ref={h1}
@@ -313,9 +314,9 @@ export function TextComplete({
               <li>
                 <RowLink
                   icon={<BookOpen size={18} />}
-                  label="Back to Library"
+                  label={`Back to ${origin.name}`}
                   end={null}
-                  link={<UpLink to="/library">{null}</UpLink>}
+                  link={<UpLink {...origin.target}>{null}</UpLink>}
                 />
               </li>
             </ul>

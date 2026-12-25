@@ -69,7 +69,7 @@ import { useSoundUnlock } from "../practice/feel.js";
 import { usePhoneWindow } from "../shell/revealAboveSheet.js";
 import { isTourTap } from "../shell/tourTap.js";
 import { currentDevice } from "../platform/index.js";
-import { useGoUp } from "../shell/UpLink.js";
+import { useGoUp, useTextOrigin } from "../shell/UpLink.js";
 
 const HARD_SEEN = "vuurtoren-hard-seen:";
 
@@ -93,6 +93,7 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
   const qc = useQueryClient();
   const toast = useToast();
   const goUp = useGoUp();
+  const origin = useTextOrigin();
   const { mode, setMode, inspectorEl, inspectorOpen, setInspectorAvailable, setInspectorOpen } =
     useShell();
   const aiReady = useAIReady();
@@ -724,8 +725,8 @@ export function ReaderPage({ textId, startDone = false }: { textId: string; star
                   .then(async () => {
                     await qc.invalidateQueries();
                     toast("Marked as not read", "Its reviews and words stay as they are.");
-                    // Up a level: the library slides in from the left.
-                    goUp("/library");
+                    // Up a level: the page before slides in from the left.
+                    goUp(origin.target);
                   })
                   .catch((e: unknown) =>
                     toast("Could not mark this text as not read", errorText(e)),

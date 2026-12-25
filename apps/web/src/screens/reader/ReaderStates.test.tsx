@@ -14,6 +14,11 @@ vi.mock("../../shell/UpLink.js", () => ({
       {children}
     </a>
   ),
+  TextUpLink: (p: { children: (place: string) => React.ReactNode; className?: string }) => (
+    <a href="/library" className={p.className}>
+      {p.children("Library")}
+    </a>
+  ),
 }));
 
 type Reading = UseQueryResult<ReadingView | null>;
