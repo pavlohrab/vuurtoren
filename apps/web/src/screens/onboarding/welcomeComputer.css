@@ -81,16 +81,6 @@
   flex: 1;
   flex-direction: column;
 }
-[data-frame="computer"] .ob-step .k-pagehead {
-  min-height: var(--head);
-}
-[data-frame="computer"] .ob-step .k-pagehead .k-pagehead-title {
-  font-size: 32px;
-  line-height: 1.1;
-}
-[data-frame="computer"] .ob-step .k-pagehead-line {
-  font-size: 16px;
-}
 [data-frame="computer"] .ob-form .mins {
   margin-top: 20px;
 }

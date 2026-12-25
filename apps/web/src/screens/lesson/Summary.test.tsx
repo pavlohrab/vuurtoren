@@ -10,6 +10,7 @@ import { AICheckError } from "../../services/errors.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { clearLesson } from "../practiceReturn.js";
+import { resultRested } from "./testResult.js";
 
 beforeEach(() => {
   clearLesson();
@@ -59,6 +60,10 @@ async function finishChoice({
       await user.click(screen.getByRole("button", { name: /^(Continue|Finish)/ }));
     } else {
       await user.keyboard("1");
+      const panel = await screen.findByTestId(/^(result|not-checked)$/);
+      if (panel.dataset["testid"] === "not-checked") continue;
+      // A result takes no Enter in its first moment.
+      await resultRested();
       await user.keyboard("{Enter}");
     }
     await new Promise((r) => setTimeout(r, 50));

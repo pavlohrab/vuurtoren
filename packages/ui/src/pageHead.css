@@ -173,3 +173,14 @@
     font-size: 44px;
   }
 }
+/* The first visit on a computer: always the same room, so the answers under it keep their place. */
+[data-frame="computer"] .ob-step .k-pagehead {
+  min-height: var(--head);
+}
+[data-frame="computer"] .ob-step .k-pagehead .k-pagehead-title {
+  font-size: 32px;
+  line-height: 1.1;
+}
+[data-frame="computer"] .ob-step .k-pagehead-line {
+  font-size: 16px;
+}
