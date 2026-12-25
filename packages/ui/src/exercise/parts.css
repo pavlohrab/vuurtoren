@@ -207,7 +207,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 32px var(--lesson-side) 24px;
+  padding: 32px var(--lesson-side) 14px;
 }
 :root .k-lesson[data-parts] .ex-a > * {
   margin-top: 0;
@@ -401,7 +401,6 @@
   .k-lesson[data-parts] .ex-a {
     gap: 12px;
     padding-top: 26px;
-    padding-bottom: 16px;
   }
   :root .k-lesson[data-parts] .ex-prompt:not(.ex-prompt--word, [data-long]) {
     font-size: 36px;

@@ -235,6 +235,14 @@ A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 
 
 The goals of a level on a computer: the name, the number with what is needed, and a 6px bar, each goal a link. `as="row"` puts them side by side with hairlines between, `as="stack"` one under the other. With `times` each says its estimated time. A full goal has a tick. Under 58em of its own width the number goes under the name, under 40em the row is one column. The page gives its side space in `--k-goals-side`.
 
+### A lesson on a computer (`LessonFrame` with `parts`)
+
+`LessonFrame` with `parts` puts the question on a `--sheet` from edge to edge, a 2px `--tower` line under it, the answers under the line and a band of 132px with the button at the lower right. The column is 1200px wide. A word is 60px, a sentence 44px (32px from 110 letters), the task 18px. `ExerciseCard` gives its two parts through `Parts` (`exercise/Parts.tsx`): `ask` and `question` go on the sheet, `answers` under the line. On a phone, and in a frame without `parts`, they follow each other with nothing around them.
+
+The button is 42px over the window's edge under every result, so a longer result grows up. The free place under the answers goes first, then the empty part of the sheet. In a window under 660px high these measures are smaller (`exercise/parts.css`).
+
+A right answer gets a thin green line from its word (`Wire`). A word that filled a blank and is wrong gets none.
+
 ### Buttons and links
 
 - **Primary** (filled accent): one per view, for the thing most people came to do (Start lesson on Today, Apply on Words from this text). Add text on Library is secondary.
