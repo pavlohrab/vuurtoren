@@ -598,14 +598,30 @@ export function anotherExample(
   return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
 }
 
-/** The exercise for a missed word at the end of the lesson: one step easier, another kind. */
+/**
+ * The missed exercise asked once more. It is a second go, so it stands for no card and no item of
+ * the plan.
+ */
+export function sameAgain(missed: Exercise): Exercise {
+  const again: Exercise = { ...missed, repeat: true };
+  delete again.cardId;
+  delete again.startsCard;
+  delete again.planRefs;
+  delete again.knownCheck;
+  return again;
+}
+
+/**
+ * The exercise for a missed word at the end of the lesson: one step easier and of another kind. A
+ * word that has no other kind, such as "elk" with only its meaning to ask, gets the same one again.
+ */
 export function comeBack(
   missed: Exercise,
   input: Omit<LessonInput, "size" | "only">,
   rng: Rng,
-): Exercise | null {
+): Exercise {
   const word = input.words.find((w) => w.key === missed.key);
-  if (!word) return null;
+  if (!word) return sameAgain(missed);
   const s = input.signals.find((x) => x.key === missed.key);
   const start = startOf(s);
   const all = candidates(word, input.words, rng, input);
@@ -618,10 +634,10 @@ export function comeBack(
     elo: replay(input.answers, new Map([[missed.key, start]])),
     answers: input.answers,
     cap: STEP_OF[missed.kind] - 1,
-    // Never speaking or listening: those are skipped without a microphone or a voice, and "it comes
-    // back at the end" must hold.
+    // Not another one with speaking or listening: those are skipped without a microphone or a
+    // voice, and "it comes back at the end" must hold.
     avoid: new Set([missed.kind, "say", "dictation", "listen-build"]),
   };
   const ex = chooseExercise(ask) ?? chooseExercise({ ...ask, candidates: all });
-  return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : null;
+  return ex ? withTopic(withExtraTile(withMetIn(ex, word))) : sameAgain(missed);
 }
