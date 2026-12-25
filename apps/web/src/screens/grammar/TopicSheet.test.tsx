@@ -4,7 +4,7 @@ import { cleanup, configure, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { grammarTopic } from "@app/content";
-import type { TopicScore } from "@app/core";
+import { type TopicScore, topicScore } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
@@ -22,6 +22,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const ASKS =
+  "You master this topic when at least 80% of your answers are right. It takes 10 answers or more, and only your last 20 answers count.";
 const never = () => new Promise<never>(() => undefined);
 const score = (right: number, answers: number, state: TopicScore["state"] = "in-progress") => ({
   "separable-verbs": {
@@ -89,25 +91,53 @@ describe("the sheet of a topic", () => {
     const s = await sheet();
     expect(await s.findByText("70% right")).toBeVisible();
     expect(s.getByText("of your last 20 answers")).toBeVisible();
-    expect(
-      s.getByText("You master this topic when 80% of your last 20 answers are right."),
-    ).toBeVisible();
+    expect(s.getByText(ASKS)).toBeVisible();
     expect(document.querySelector<HTMLElement>(".k-psheet .k-share i")!.style.width).toBe("70%");
   });
 
   it("asks for 10 answers first, also with every answer right", async () => {
-    const asks =
-      "You master this topic when you have given at least 10 answers and 80% of your last 20 are right.";
-    open("separable-verbs", scored(1, 1));
+    open("separable-verbs", scored(9, 9));
     let s = await sheet();
     expect(await s.findByText("100% right")).toBeVisible();
-    expect(s.getByText("of your last answer")).toBeVisible();
-    expect(s.getByText(asks)).toBeVisible();
+    expect(s.getByText("of your last 9 answers")).toBeVisible();
+    expect(s.getByText(ASKS)).toBeVisible();
     cleanup();
     open();
     s = await sheet();
     expect(await s.findByText("Not practiced yet")).toBeVisible();
-    expect(s.getByText(asks)).toBeVisible();
+    expect(s.getByText(ASKS)).toBeVisible();
+  });
+
+  it("says in words whether the only answer was right", async () => {
+    for (const [right, said] of [
+      [1, "Your last answer was right"],
+      [0, "Your last answer was wrong"],
+    ] as const) {
+      open("separable-verbs", scored(right, 1));
+      const s = await sheet();
+      expect(await s.findByText(said)).toBeVisible();
+      expect(s.queryByText(/% right/)).toBeNull();
+      expect(s.getByText(ASKS)).toBeVisible();
+      cleanup();
+    }
+  });
+
+  it("asks for what the score asks, at every number of answers", async () => {
+    open();
+    const asks = (await (await sheet()).findByText(/^You master/)).textContent!;
+    // The numbers of the sentence itself.
+    const share = Number(/at least (\d+)%/.exec(asks)![1]);
+    const least = Number(/(\d+) answers or more/.exec(asks)![1]);
+    const last = Number(/your last (\d+) answers count/.exec(asks)![1]);
+    for (const n of [0, 1, 9, 10, 14, 19, 20, 21, 35])
+      for (let wrong = 0; wrong <= n; wrong++) {
+        // The wrong ones first, so the topic is not mastered on the way and lost again.
+        const answers = Array.from({ length: n }, (_, i) => ({ correct: i >= wrong, at: i }));
+        const counted = answers.slice(-last);
+        const said =
+          n >= least && counted.filter((a) => a.correct).length * 100 >= share * counted.length;
+        expect(topicScore(answers, n).state === "mastered", `${n - wrong} of ${n}`).toBe(said);
+      }
   });
 
   it("says that the topic is mastered", async () => {

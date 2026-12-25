@@ -64,18 +64,10 @@
   font: 800 20px/1.2 var(--font-title);
 }
 .topic-score-bar {
-  position: relative;
   margin: 10px 0 8px;
 }
 .topic-score-bar > .k-share {
   height: 8px;
-}
-/* The 80% that mastering asks. */
-.topic-score-bar::after {
-  position: absolute;
-  inset: -4px auto -4px 80%;
-  border-left: 2px solid var(--tower);
-  content: "";
 }
 .topic-score .topic-score-done {
   display: flex;
