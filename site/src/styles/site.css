@@ -809,6 +809,11 @@ main > .v-top:last-child {
   inset: 0;
   --k: 1;
   --tx: 330px;
+  top: -46px;
+}
+/* The sea ends above the sentence, which stands on the paper below it. */
+.v-hero-sc :is(.sc-w4, .sc-w5) {
+  display: none;
 }
 .v-hero-sc .sc {
   width: calc(4320px * var(--k));
@@ -821,15 +826,15 @@ main > .v-top:last-child {
   z-index: 1;
 }
 .v-hero > .v-in:last-child {
-  padding-bottom: clamp(28px, 4vw, 48px);
+  padding-bottom: clamp(32px, 4vw, 56px);
 }
 .v-hero-t {
   width: min(610px, 52%);
-  padding-top: 118px;
-  min-height: 770px;
+  padding-top: 72px;
+  min-height: 726px;
 }
 .v-hero-t .v-lead {
-  margin-top: 66px;
+  margin-top: 56px;
   font-size: 18px;
 }
 .v-hero-t .v-who {
@@ -857,8 +862,8 @@ main > .v-top:last-child {
   }
   .v-hero-t {
     width: 50%;
-    min-height: 690px;
-    padding-top: 100px;
+    min-height: 644px;
+    padding-top: 54px;
   }
   .v-hero-t .v-lead {
     margin-top: 44px;
@@ -879,7 +884,7 @@ main > .v-top:last-child {
 /* At the narrow end the text is one line taller, and its last line would stand on the sea. */
 @media (min-width: 1001px) and (max-width: 1023px) {
   .v-hero-t {
-    padding-top: 80px;
+    padding-top: 34px;
   }
 }
 @media (max-width: 1000px) {
@@ -891,11 +896,11 @@ main > .v-top:last-child {
   .v-hero-t .v-lead {
     margin-top: 18px;
   }
-  /* The lamp, the beam and Jan on the stairs; the page of the text stands in front of the rest. */
+  /* The lamp, the beam and Jan on the stairs; below them the sentence starts. */
   .v-hero-sc {
     position: relative;
     inset: auto;
-    height: calc(440px * var(--k));
+    height: calc(461px * var(--k));
     --k: 0.66;
     --tx: 0px;
     margin-top: 14px;
@@ -957,24 +962,20 @@ main > .v-top:last-child {
   }
 }
 
-/* The page under the sea: the reader's page, with the word card at its side. */
+/* The lower part of the sheet: the reader's sentence, with the word card at its side. */
 .v-page {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 392px;
-  background: var(--bg) var(--grain);
-  background-size: 256px;
-  border: 2px solid var(--tower);
+  padding-top: 24px;
 }
-.v,
-.v-page {
+.v {
   --grain: var(--img-grain);
 }
-:root[data-theme="dark"] :is(.v, .v-page) {
+:root[data-theme="dark"] .v {
   --grain: var(--img-grain-n);
 }
 .v-page-t {
-  padding: 22px clamp(18px, 3vw, 40px) 34px;
+  padding-right: clamp(40px, 7vw, 100px);
 }
 .v-page-h {
   display: flex;
@@ -1049,15 +1050,14 @@ main > .v-top:last-child {
   outline-offset: 3px;
 }
 .v-card {
-  border-left: 1.5px solid var(--tower);
-  background: var(--sheet);
+  border-left: 1px solid var(--line-strong);
   display: grid;
 }
 .v-wc {
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
-  padding: 22px 24px 24px;
+  padding-left: 40px;
   visibility: hidden;
   opacity: 0;
   transition: opacity var(--dur) var(--ease-out);
@@ -1132,7 +1132,7 @@ main > .v-top:last-child {
   padding-top: 18px;
 }
 .v-wc-b .v-btn {
-  width: 100%;
+  min-width: 200px;
 }
 .v-wc-st {
   font-size: 13px;
@@ -1146,59 +1146,77 @@ main > .v-top:last-child {
 @media (max-width: 1000px) {
   .v-page {
     grid-template-columns: 1fr;
+    padding-top: 0;
+  }
+  /* The tower stands behind the edge of the paper. */
+  .v-hero-sc {
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .v-page-t {
+    padding: 20px 0 28px;
   }
   .v-card {
     border-left: 0;
-    border-top: 1.5px solid var(--tower);
+    border-top: 1px solid var(--line-strong);
+  }
+  .v-wc {
+    padding: 24px 0 0;
+  }
+}
+/* On a tablet the word stands at the left of its card, and what the sentence does with it at the right. */
+@media (min-width: 601px) and (max-width: 1000px) {
+  .v-wc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    gap: 0 48px;
+  }
+  .v-wc > * {
+    grid-column: 1;
+  }
+  .v-wc > :is(.v-wc-g, .v-wc-s, .v-parts) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin-top: 4px !important;
+    padding-top: 0 !important;
+    border: 0;
+  }
+  .v-wc > .v-parts {
+    grid-row: 3 / span 2;
+    align-content: start;
   }
 }
 @media (max-width: 600px) {
-  .v-page {
-    margin-inline: calc(-1 * var(--gut));
-    border-inline: 0;
-  }
-  .v-page-t,
-  .v-wc {
-    padding-inline: var(--gut);
+  .v-wc-b,
+  .v-wc-b .v-btn {
+    width: 100%;
   }
 }
 
-/* Four ways: the same page four times. */
-.v-four {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 16px;
-}
+/* Four ways: the same page four times, in open columns (.v-cols). */
 .v-way {
   display: grid;
   grid-row: span 3;
   grid-template-rows: subgrid;
-  min-width: 0;
+  align-content: start;
+  padding-inline: 24px;
 }
 .v-way-t {
   font: 600 19px/1.3 var(--font-display);
   padding-bottom: 4px;
 }
-.v-sheet {
-  border: 1.5px solid var(--tower);
-  background: var(--sheet) var(--grain);
-  background-size: 256px;
-  padding: 18px 20px 28px;
-}
 .v-sheet p {
   font: 400 20px/1.75 var(--font-reading);
 }
 .v-way figcaption {
-  padding-bottom: 14px;
+  padding-bottom: 20px;
   font-size: 15px;
   line-height: 1.5;
 }
 .v-sheet .v-sheet-h {
   font: 600 14px/1.4 var(--font-ui);
   color: var(--ink-muted);
-  padding-bottom: 8px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 6px;
 }
 .v-tabs {
   display: none;
@@ -1272,44 +1290,64 @@ main > .v-top:last-child {
 }
 @media (min-width: 601px) and (max-width: 1080px) {
   .v-four {
+    grid-auto-flow: row;
     grid-template-columns: 1fr 1fr;
-    gap: 0 20px;
+  }
+  .v-way {
+    padding: 0 24px 0 0;
+    border: 0;
+  }
+  .v-way:nth-child(even) {
+    padding: 0 0 0 24px;
+    border-left: 1px solid var(--line-strong);
+  }
+  /* The thin line between the two rows. */
+  .v-way:nth-child(n + 3) .v-way-t {
+    padding-top: 24px;
+  }
+  .v-way:nth-child(-n + 2) {
+    padding-bottom: 28px;
   }
   .v-way:nth-child(n + 3) {
-    margin-top: 32px;
+    border-top: 1px solid var(--line-strong);
   }
 }
 @media (max-width: 600px) {
   .v-tabs {
     display: flex;
     flex-wrap: wrap;
-    border: 1.5px solid var(--line-strong);
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line-strong);
   }
   .v-tabs button {
-    flex: 1 1 auto;
+    position: relative;
     min-height: 44px;
-    padding: 0 6px;
+    margin-bottom: -1px;
+    padding: 0;
     border: 0;
+    border-bottom: 3px solid transparent;
     background: none;
     color: var(--ink);
     font: 500 14px/1.2 var(--font-ui);
     white-space: nowrap;
     cursor: pointer;
   }
-  .v-tabs button + button {
-    border-left: 1.5px solid var(--line-strong);
+  /* A short name has a wider place to press than its letters. */
+  .v-tabs button::after {
+    content: "";
+    position: absolute;
+    inset: 0 -9px -3px;
   }
   .v-tabs button[aria-selected="true"] {
-    background: var(--sheet);
-    box-shadow: inset 0 0 0 1.5px var(--tower);
+    border-color: var(--accent);
     font-weight: 600;
   }
   .v-four {
-    display: grid;
-    grid-template-columns: 1fr;
-    margin-top: 14px;
+    margin-top: 16px;
   }
   .v-way {
+    padding: 0;
+    border: 0;
     grid-area: 1 / 1;
     grid-template-rows: auto 1fr;
     visibility: hidden;
@@ -1443,6 +1481,42 @@ main > .v-top:last-child {
 .v-shelf-h {
   text-wrap: balance;
   margin-top: clamp(48px, 5vw, 72px);
+}
+
+/* On Home the story, the news and the covers stand as the four ways above them: a title over a thin line. */
+#read .v-day ul {
+  margin-top: 28px;
+}
+#read .v-day li {
+  padding-top: 0;
+}
+#read .v-shelf-h {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-strong);
+}
+#read .v-shelf {
+  padding-top: 28px;
+}
+@media (max-width: 760px) {
+  #read .v-day ul {
+    margin-top: 22px;
+  }
+  #read .v-day li + li {
+    padding-top: 22px;
+  }
+  #read .v-shelf {
+    padding-top: 22px;
+  }
+}
+/* On a phone the tabs stand right under the line of the title. The longest of the four ways keeps its room,
+   so the gap below the others is large enough. */
+@media (max-width: 600px) {
+  #read .v-head {
+    margin-bottom: 4px;
+  }
+  #read .v-day {
+    margin-top: 32px;
+  }
 }
 
 /* The stories: the Library's covers, over the full width. */

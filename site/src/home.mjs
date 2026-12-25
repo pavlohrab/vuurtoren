@@ -95,7 +95,7 @@ const WAYS = [
 ];
 const four = `<section class="v-sec" id="read" aria-labelledby="read-h"><div class="v-in">${head("Four ways to read the same page.", "read-h", `<p class="v-lead">Pick how much help you want on each page. As your Dutch gets better, Vuurtoren adapts the translations to your level. Read the stories that come with the app, or your own texts. Every morning there is a new story and the news in easy Dutch.</p>`)}
 <div class="v-tabs" role="tablist" aria-label="Reading modes">${WAYS.map(([k, t], i) => `<button type="button" role="tab" id="wt-${k}" aria-controls="w-${k}" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-way="${k}">${t}</button>`).join("")}</div>
-<div class="v-four">${WAYS.map(([k, t, say, html], i) => `<figure class="v-way" id="w-${k}"${i ? "" : " data-on"}><h3 class="v-way-t">${t}</h3><figcaption>${say}</figcaption><div class="v-sheet"><p class="v-sheet-h" lang="nl">Brief van de gemeente</p>${html}</div></figure>`).join("")}</div>${daily}<p class="v-day-ai">The daily story and the news are written with AI.</p></div>${shelf}</section>`;
+<div class="v-four v-cols">${WAYS.map(([k, t, say, html], i) => `<figure class="v-way" id="w-${k}"${i ? "" : " data-on"}><h3 class="v-way-t">${t}</h3><figcaption>${say}</figcaption><div class="v-sheet"><p class="v-sheet-h" lang="nl">Brief van de gemeente</p>${html}</div></figure>`).join("")}</div>${daily}<p class="v-day-ai">The daily story and the news are written with AI.</p></div>${shelf}</section>`;
 
 /* Words: Review itself, and what a review does to your memory. */
 const X = [5, 15, 36, 72];
