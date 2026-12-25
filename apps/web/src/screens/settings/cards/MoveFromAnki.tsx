@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { defaultProfile } from "@app/core";
-import { Button, SectionHead, Spinner, useToast } from "@app/ui";
+import { Button, Dialog, SectionHead, Spinner, useToast } from "@app/ui";
 import { ArrowRight } from "lucide-react";
 import { useServices } from "../../../services/context.js";
 import { errorText } from "../../../services/errors.js";
@@ -14,6 +14,7 @@ export function MoveFromAnki() {
   const qc = useQueryClient();
   const [progress, setProgress] = useState<string | null>(null);
   const { asking, setAsking, button, question } = useQuestion();
+  const [askFresh, setAskFresh] = useState(false);
   const toast = useToast();
   // Without Anki: Vuurtoren holds the cards from now on; nothing is imported.
   const fresh = useMutation({
@@ -23,6 +24,7 @@ export function MoveFromAnki() {
       const base = current ?? defaultProfile(lang, [], "native");
       await services.saveLanguageProfile({ ...base, mode: "native" });
     },
+    onSettled: () => setAskFresh(false),
     onSuccess: async () => {
       toast("Vuurtoren keeps your cards now");
       for (const k of [...AFFECTED, "languageProfile", "review"])
@@ -94,11 +96,34 @@ export function MoveFromAnki() {
           <button
             type="button"
             className="k-link k-link--sm anki-check"
-            disabled={fresh.isPending}
-            onClick={() => fresh.mutate()}
+            onClick={() => setAskFresh(true)}
           >
             I don&apos;t use Anki: keep my cards in Vuurtoren <ArrowRight size={14} aria-hidden />
           </button>
+          <Dialog
+            alert
+            look="0.5"
+            open={askFresh}
+            onOpenChange={(open) => {
+              if (!open && !fresh.isPending) setAskFresh(false);
+            }}
+            title="Keep your cards in Vuurtoren?"
+            description="You review here from now on. Cards that are only in Anki stay there."
+          >
+            <div className="k-dialog-actions">
+              <Button
+                variant="ghost"
+                data-dialog-cancel=""
+                disabled={fresh.isPending}
+                onClick={() => setAskFresh(false)}
+              >
+                Cancel
+              </Button>
+              <Button variant="primary" busy={fresh.isPending} onClick={() => fresh.mutate()}>
+                Keep my cards in Vuurtoren
+              </Button>
+            </div>
+          </Dialog>
         </>
       )}
       {move.isError ? (
