@@ -403,7 +403,7 @@
 @media (max-height: 660px) {
   .k-lesson[data-parts] {
     --lesson-top: 14px;
-    --lesson-under: 244px;
+    --lesson-under: 252px;
     --lesson-band-h: 96px;
     --lesson-head-h: 92px;
   }

@@ -202,3 +202,15 @@ for (const [width, at, answer] of [
     await expect(page.locator(".ex-continue")).toBeFocused();
     expect(await sizes()).toEqual(before);
   });
+
+test("1280 x 640: a right answer with a line about its word moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await longLesson(page, 2);
+  const before = await measure(page);
+  await page.locator(".ex-choice").first().click();
+  await expect(page.locator(".ex-continue")).toBeFocused();
+  await expect(page.locator(".k-result-text")).toContainText("moves up");
+  const after = await measure(page);
+  expect(after.word).toEqual(before.word);
+  expect(after.answers).toEqual(before.answers);
+});

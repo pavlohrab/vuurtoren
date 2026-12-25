@@ -165,7 +165,7 @@ const LONG: readonly Exercise[] = [
     },
     answer: INSURANCE,
   }),
-  kind("cloze-choice", "zus", "Choose the missing word", {
+  kind("cloze-choice", "broer", "Choose the missing word", {
     prompt: {
       text: "Mijn ____ heeft gisteren de hele dag in de tuin gewerkt met zijn zoon.",
       sentence: "Mijn broer heeft gisteren de hele dag in de tuin gewerkt met zijn zoon.",
