@@ -218,6 +218,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* A quiet fact, as a row's last one: `<span className="k-row-quiet">` in a column. */
+.k-row-quiet {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 /* A bar has no line of text to stand on. */
 .k-row-col:has(> .k-share) {
   align-self: center;

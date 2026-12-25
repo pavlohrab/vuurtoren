@@ -206,6 +206,7 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 - `waiting` puts quiet bars in the place of `next`, as high as a name, one line of Dutch and a large button, so the line under the sheet stays where it is as the data comes. Beside an `aside` the line's bar is two lines high. A page whose `next` has another size passes its own bars, `waiting={pending && <… />}`.
 - The side space is 4% of the page, from 28 to 56px. Inside the sheet it is `--page-pad`. The sheet has 24px above the head and 32px under its content, and the body starts 28px under the line. The content is at most 1440px wide and starts at the left.
 - The page is the container `page`. Columns follow its width: one under 760px, two from 760px (`@container page (min-width: 760px)`), three from 1080px, with 48px between them. The window's width says too little, as the sidebar can be resized and the word panel opens beside the page.
+- A page that gets a sheet becomes a grid and the container `page`, so its own container name (`td`, `progress`, `route`), its own `display: flex` (`.cv-page`) and `.page header + *` (settings.css) stop matching.
 - The page is a grid with one column for the body, so the margins of its children do not collapse. In an older web view a `position: fixed` element inside a container is placed by the container, so what floats over the page goes in a portal.
 
 `ComputerFrameContext`, given by the app shell, says which layout it is. A test without the shell gets the phone's.
@@ -230,7 +231,7 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 
 `.k-list`: rows separated by hairlines, no outer box, min row height 48px (56 with a hint line), 12px vertical padding, the row is the link with a chevron or arrow at the end. Tables (Words) follow the same look: hairline rows, 12px caps-free muted header.
 
-A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 500 20px Literata, then each fact in a column of 11rem (a page sets `--k-col` for another width) and the arrow. It reaches 12px out at both sides. In a list narrower than 47.5rem (760px at normal text) the facts go under the name.
+A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 500 20px Literata, then each fact in a column of 11rem (a page sets `--k-col` for another width) and the arrow. It reaches 12px out at both sides. In a list narrower than 47.5rem (760px at normal text) the facts go under the name. A quiet fact, as the last one of a row, is wrapped in `.k-row-quiet` (13px muted).
 
 ### Goals (`Goals`)
 
