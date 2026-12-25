@@ -125,6 +125,90 @@ describe("Courses on a computer", () => {
     expect(await go("Continue with Thema 1 Kennismaken")).toBeVisible();
   });
 
+  it.each(["/courses", "/courses/demo-course"])(
+    "%s has its button while the unit's text waits for the language server",
+    async (path) => {
+      const getReading = vi.fn(never);
+      open(path, { ...withText(""), getReading });
+      await waitFor(() => expect(getReading).toHaveBeenCalled());
+      expect(await go("Continue with Thema 1 Kennismaken")).toBeVisible();
+      expect(document.querySelector(".k-psheet")).not.toHaveAttribute("aria-busy");
+      // The sentence has its room before it comes.
+      expect(document.querySelector(".k-psheet .k-nx-line .k-skeleton")).not.toBeNull();
+    },
+  );
+
+  it("the sentence on the sheet has at least three words", async () => {
+    open("/courses", withText("Dag! Dhr. Goede morgen! Anne zoekt een fiets."));
+    expect(await screen.findByText("Anne zoekt een fiets.")).toBeVisible();
+  });
+
+  it("the units stay where the bars had them when there is no sentence", async () => {
+    localStorage.setItem("vuurtoren.practice.place.courses", "94");
+    open("/courses");
+    const on = await go("Continue with Thema 1 Kennismaken");
+    await waitFor(() => expect(document.querySelector(".k-psheet .k-nx-line")).toBeNull());
+    expect(on.closest<HTMLElement>(".cs-next")).toHaveStyle({ minHeight: "94px" });
+  });
+
+  it("a finished unit is not offered while another has work, and is read again after all", async () => {
+    const s = base();
+    const done = (upTo: number): Partial<AppServices> => ({
+      course: async (id) => {
+        const v = await s.course(id);
+        return (
+          v && {
+            ...v,
+            units: v.units.map((r) =>
+              r.unit.n > upTo
+                ? r
+                : {
+                    ...r,
+                    status: {
+                      ...r.status,
+                      known: r.status.total,
+                      knownRatio: r.status.total ? 1 : 0,
+                      exercisesDone: r.status.exercisesTotal,
+                    },
+                  },
+            ),
+          }
+        );
+      },
+    });
+    localStorage.setItem("vuurtoren.courseUnit.demo-course", "2");
+    open("/courses", done(2));
+    expect(await go("Continue with Thema 3 Wonen")).toHaveAttribute(
+      "href",
+      "/courses/demo-course/3",
+    );
+    cleanup();
+    open("/courses", done(4));
+    expect(await go("Read again")).toHaveAttribute("href", "/courses/demo-course/2");
+    expect(sheet().queryByRole("link", { name: /^Continue/ })).toBeNull();
+  });
+
+  it("the unit that Continue opens is marked for a screen reader too", async () => {
+    open("/courses/demo-course");
+    const row = await screen.findByRole("link", { name: /^Unit 1 / });
+    expect(row).toHaveAttribute("aria-current", "true");
+    expect(document.querySelectorAll(".cs-units [aria-current]")).toHaveLength(1);
+  });
+
+  it("a course that could not be loaded can be tried again on its own page", async () => {
+    let fails = true;
+    const s = base();
+    const { user } = open("/courses/demo-course", {
+      course: (id) => (fails ? Promise.reject(new Error("no")) : s.course(id)),
+    });
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent("The courses could not be loaded.");
+    expect(screen.queryByText("Course not found")).toBeNull();
+    fails = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await go("Continue with Thema 1 Kennismaken")).toBeVisible();
+  });
+
   it("keeps the sheet's place while it loads, and an error can be tried again", async () => {
     open("/courses", { course: never });
     await waitFor(() => expect(document.querySelector(".k-psheet[aria-busy]")).not.toBeNull());

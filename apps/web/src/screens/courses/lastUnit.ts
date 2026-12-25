@@ -24,17 +24,25 @@ export function forgetUnit(courseId: string): void {
   writeLocal(key(courseId), null);
 }
 
-/** The unit open last; before that the first theme unit with work left, or the first unit. */
+const hasWork = ({ status: s }: UnitRow) =>
+  s.exercisesDone < s.exercisesTotal || (s.total > 0 && s.knownRatio < 1);
+
+/** All its words known and all its exercises done. A unit with neither is never finished. */
+export const unitFinished = (r: UnitRow): boolean =>
+  !hasWork(r) && (r.status.total > 0 || r.status.exercisesTotal > 0);
+
+/**
+ * The unit open last, unless it is finished and another has work. Without one the first theme unit
+ * with work left, then any unit with work, then the first unit.
+ */
 export function unitToContinue(courseId: string, units: readonly UnitRow[]): UnitRow | undefined {
-  const last = Number(readLocal(key(courseId)) ?? NaN);
+  const n = Number(readLocal(key(courseId)) ?? NaN);
+  const last = units.find((r) => r.unit.n === n);
+  if (last && !unitFinished(last)) return last;
   return (
-    units.find((r) => r.unit.n === last) ??
-    units.find(
-      (r) =>
-        r.unit.kind === "theme" &&
-        (r.status.exercisesDone < r.status.exercisesTotal ||
-          (r.status.total > 0 && r.status.knownRatio < 1)),
-    ) ??
+    units.find((r) => r.unit.kind === "theme" && hasWork(r)) ??
+    units.find(hasWork) ??
+    last ??
     units[0]
   );
 }

@@ -17,7 +17,7 @@ import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { CourseActions } from "./CourseActions.js";
-import { CourseNext, useCourseNext } from "./CourseNext.js";
+import { useCourseNext } from "./CourseNext.js";
 import { CourseUnits } from "./CourseUnits.js";
 import "./courses.css";
 import "./coursesComputer.css";
@@ -44,7 +44,7 @@ export function Courses() {
   const error = courses.error ?? (first ? view.error : null);
   const empty = courses.data?.length === 0;
   const shown = first ? (view.data ?? undefined) : undefined;
-  const { line, waits, place } = useCourseNext("courses", shown, computer, !!error || empty);
+  const { waits, next } = useCourseNext("courses", shown, computer, !!error || empty);
   const add = (look: string) => (
     <Link to="/courses/import" search={search} className={`k-btn ${look}`}>
       Add a course
@@ -86,9 +86,9 @@ export function Courses() {
         next={
           empty ? (
             <NextUp name={none.title} state={none.line} action={add("k-btn--primary k-btn--lg")} />
-          ) : shown ? (
-            <CourseNext view={shown} line={line} place={place} />
-          ) : null
+          ) : (
+            next
+          )
         }
       >
         {courses.isPending ? (

@@ -54,6 +54,11 @@
     background: var(--sheet);
   }
 }
+@media (forced-colors: active) {
+  .courses:has(> .k-psheet) .cs-units > [data-current] .k-rowlink {
+    background: linear-gradient(Highlight 0 0) left / 4px 100% no-repeat Canvas;
+  }
+}
 /* Under the name a missing fact leaves no gap. */
 @container k-rows (width < 47.5rem) {
   .cs-units .k-row-col:empty {

@@ -358,7 +358,7 @@ describe("Edit outline", () => {
   it("Continue forgets the last unit once an outline with other units is saved", async () => {
     const units = [1, 2, 3].map((n) => ({
       unit: { n, kind: "theme" },
-      status: { exercisesDone: 1, exercisesTotal: 1, total: 1, knownRatio: n === 2 ? 0 : 1 },
+      status: { exercisesDone: 1, exercisesTotal: 1, total: 1, knownRatio: n === 1 ? 1 : 0 },
     })) as unknown as UnitRow[];
     const next = () => unitToContinue("demo-course", units)?.unit.n;
     localStorage.clear();
@@ -378,7 +378,8 @@ describe("Edit outline", () => {
     // The first unit that is not done.
     expect(next()).toBe(2);
     // With every unit done, the first.
-    expect(unitToContinue("demo-course", [units[0]!, units[2]!])?.unit.n).toBe(1);
+    const done = units.map((r) => ({ ...r, status: { ...r.status, knownRatio: 1 } }));
+    expect(unitToContinue("demo-course", [done[0]!, done[2]!])?.unit.n).toBe(1);
     localStorage.clear();
   });
 

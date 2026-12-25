@@ -4,9 +4,10 @@ import { ArrowLeft } from "lucide-react";
 import { useContext } from "react";
 import { ComputerFrameContext, PageSheet, Skeleton } from "@app/ui";
 import { useServices } from "../../services/context.js";
+import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { CourseActions } from "./CourseActions.js";
-import { CourseNext, useCourseNext } from "./CourseNext.js";
+import { useCourseNext } from "./CourseNext.js";
 import { CourseUnits } from "./CourseUnits.js";
 import { unitToContinue } from "./lastUnit.js";
 import "./courses.css";
@@ -29,7 +30,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
     queryFn: () => services.course(courseId),
   });
   const view = course.data ?? undefined;
-  const { line, waits, place } = useCourseNext("course", view, computer);
+  const { waits, next: onSheet } = useCourseNext("course", view, computer);
   if (course.isPending) {
     return (
       <div className="page page--list courses" data-look="0.5">
@@ -50,6 +51,23 @@ export function CourseRoute({ courseId }: { courseId: string }) {
       </div>
     );
   }
+  if (computer && course.isError)
+    return (
+      <div className="page page--list courses" data-look="0.5">
+        <PageSheet
+          key="failed"
+          title="Courses"
+          back={toCourses}
+          notice={
+            <ErrorNotice
+              title="The courses could not be loaded."
+              error={course.error}
+              onRetry={() => void course.refetch()}
+            />
+          }
+        />
+      </div>
+    );
   if (course.isError || !view) {
     return (
       <div className="page page--list courses" data-look="0.5">
@@ -68,7 +86,7 @@ export function CourseRoute({ courseId }: { courseId: string }) {
         title={<span dir="auto">{view.course.title}</span>}
         action={<CourseActions view={view} />}
         waiting={waits}
-        next={<CourseNext view={view} line={line} place={place} />}
+        next={onSheet}
       >
         {next && !computer ? (
           <Link
