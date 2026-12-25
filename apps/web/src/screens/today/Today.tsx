@@ -1,8 +1,14 @@
 /** Today: the page the app opens on, with the day's lesson first. */
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
-import { NoticeLine, PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { Fragment, type ReactNode, useContext, useEffect, useState } from "react";
+import {
+  ComputerFrameContext,
+  NoticeLine,
+  PageSheet,
+  useNativeMode,
+  useNativeModeKnown,
+} from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { TodayView } from "../../services/types.js";
 import { writeLocal } from "../../storage/local.js";
@@ -15,12 +21,13 @@ import { DoneCard } from "./DoneCard.js";
 import { LessonPlate } from "./LessonPlate.js";
 import { MoveWords } from "./MoveWords.js";
 import { NothingToday } from "./NothingToday.js";
-import { Optional } from "./Optional.js";
+import { LastUsed, Optional } from "./Optional.js";
 import { Bar } from "./PlateRows.js";
 import { SetupCard } from "./SetupCard.js";
 import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
 import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
+import { TodayCoast, TodayGoals } from "./TodayRoute.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
@@ -58,6 +65,7 @@ export function sectionsOf(
 
 export function Today() {
   const services = useServices();
+  const desk = useContext(ComputerFrameContext);
   const { history } = useRouter();
   // The app opens here: then the first Tab is the link to the page's content.
   const [fromAnother] = useState(() => previousHref(history) !== undefined);
@@ -139,32 +147,46 @@ export function Today() {
     ),
     MoveWords: () => <MoveWords />,
     Coast: () => <Coast />,
-    Optional: () => <Optional view={view} known={!today.loading} />,
+    Optional: () => <Optional view={view} known={!today.loading} desk={desk} />,
   };
+  const lateNotes = <LateNotes late={late} />;
+  // On a computer the notes and the first card stand on the sheet, and the coast beside them.
+  const rest = desk ? sections.slice(2).filter((name) => name !== "Coast") : sections;
   return (
     <div className="page td-page" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Today"
         focusOnOpen={fromAnother}
         // A bar says the line is coming; when nothing can tell it any more, the line stays out.
         line={stop ? `On your way to ${stop}` : route.isError ? undefined : <Bar width="132px" />}
         action={today.loading ? <WeekWait /> : <WeekMarks view={today.view} />}
-      />
-      <WeatherNote weather={weather} />
-      <div className="td-cols">
-        <div>
-          {sections.map((name) =>
-            name === "Optional" ? null : (
-              <Fragment key={name}>
-                {parts[name]()}
-                {name === under ? <LateNotes late={late} /> : null}
-              </Fragment>
-            ),
-          )}
+        next={
+          <>
+            {parts.TodayNotes()}
+            {parts[under!]()}
+          </>
+        }
+        aside={<TodayCoast />}
+      >
+        {desk ? <TodayGoals /> : null}
+        <WeatherNote weather={weather} />
+        <div className="td-cols">
+          <div>
+            {desk ? lateNotes : null}
+            {rest.map((name) =>
+              name === "Optional" ? null : (
+                <Fragment key={name}>
+                  {parts[name]()}
+                  {name === under ? lateNotes : null}
+                </Fragment>
+              ),
+            )}
+            {desk ? <LastUsed /> : null}
+          </div>
+          <div>{parts.Optional()}</div>
         </div>
-        <div>{parts.Optional()}</div>
-      </div>
-      <GoalsDoneSheet route={route.data} ready={stands && settled} />
+        <GoalsDoneSheet route={route.data} ready={stands && settled} />
+      </PageSheet>
     </div>
   );
 }

@@ -7,9 +7,8 @@ for (const [name, size] of Object.entries({
   "360": { width: 360, height: 780 },
   "412": { width: 412, height: 915 },
   side: { width: 915, height: 412 },
-  "1440": { width: 1440, height: 900 },
 })) {
-  test(`the coast stands under the lesson and fits (${name})`, async ({ page }) => {
+  test(`the coast of a phone stands under the lesson and fits (${name})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto("/?demo&day=normal");
     const coast = page.locator(coastOf);
@@ -43,8 +42,39 @@ for (const [name, size] of Object.entries({
   });
 }
 
-test("the coast opens Progress", async ({ page }) => {
+test("the coast of a phone opens Progress", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
   await page.goto("/?demo&day=normal");
   await page.locator(coastOf).click();
   await expect(page).toHaveURL(/\/progress/);
 });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const) {
+  test(`a computer has the coast on the sheet, seen without scrolling (${width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?demo&day=normal");
+    const sheet = page.locator(".k-psheet");
+    const map = sheet.locator(".cm-ground");
+    await expect(map).toBeVisible({ timeout: 20000 });
+    await expect(page.locator(".td-goals .k-goal")).toHaveCount(3);
+    const [s, m] = [(await sheet.boundingBox())!, (await map.boundingBox())!];
+    // The map lies on the sheet, up to its line, and does not make it higher.
+    expect(Math.round(m.y + m.height)).toBe(Math.round(s.y + s.height - 2));
+    expect(Math.round(m.x + m.width)).toBe(width);
+    expect(s.y + s.height).toBeLessThan(height);
+    // The day's list lies over the page.
+    await page.locator("button.td-count").click();
+    await expect(page.locator(".td-list-in")).toBeVisible();
+    expect((await sheet.boundingBox())!.height).toBe(s.height);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".td-list-in")).toBeHidden();
+    await page.getByRole("link", { name: "Your route" }).click();
+    await expect(page).toHaveURL(/\/route/);
+  });
+}

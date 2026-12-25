@@ -203,17 +203,21 @@ for (const [width, height] of PAGE_SIZES) {
   });
 }
 
-test("Today: two columns from 1080 px of content, one below that", async ({ page }) => {
+test("Today: two columns from 1000 px of page, in the thirds of the goals", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?demo&day=normal");
   await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible();
-  const columns = () =>
-    page.locator(".td-cols").evaluate((el) => getComputedStyle(el).gridTemplateColumns);
-  expect(await columns()).toBe("704px 376px");
-  const box = (await page.locator(".td-page").boundingBox())!;
-  expect(box.width).toBe(1200);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  expect(await columns()).toBe("none");
+  const optional = page.getByRole("region", { name: "Optional" });
+  const reading = page.locator(".td-reading");
+  const third = page.locator(".td-goals .k-goal-name").last();
+  await expect(third).toBeVisible();
+  await expect(optional).toBeVisible();
+  const at = async (part: typeof optional) => (await part.boundingBox())!;
+  expect(Math.abs((await at(optional)).x - (await at(third)).x)).toBeLessThanOrEqual(1);
+  expect((await at(optional)).y).toBe((await at(reading)).y);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  expect((await at(optional)).x).toBe((await at(reading)).x);
+  expect((await at(optional)).y).toBeGreaterThan((await at(reading)).y);
 });
 
 test.describe("Today on a tablet on its side", () => {
@@ -222,7 +226,7 @@ test.describe("Today on a tablet on its side", () => {
   test("keeps a computer's sizes when the keyboard opens", async ({ page }) => {
     await page.goto("/?demo&day=normal");
     const title = page.locator("#content h1").first();
-    const edge = page.locator(".td-page");
+    const edge = page.locator(".k-psheet");
     await expect(page.getByRole("link", { name: "Start lesson" })).toBeVisible({ timeout: 20_000 });
     const sizes = async () => [
       await title.evaluate((el) => getComputedStyle(el).fontSize),
@@ -230,12 +234,12 @@ test.describe("Today on a tablet on its side", () => {
       await edge.evaluate((el) => getComputedStyle(el).paddingLeft),
       await page.locator(".k-plate").evaluate((el) => getComputedStyle(el).paddingLeft),
     ];
-    expect(await sizes()).toEqual(["44px", "32px", "40px", "28px"]);
+    expect(await sizes()).toEqual(["44px", "32px", "38.72px", "0px"]);
     await page.getByRole("button", { name: "Command menu (Ctrl K)" }).tap();
     await expect(page.getByRole("combobox")).toBeFocused();
     await page.setViewportSize({ width: 1024, height: 420 });
     await expect(page.locator("html")).toHaveAttribute("data-screen-keyboard", "");
-    expect(await sizes()).toEqual(["44px", "32px", "40px", "28px"]);
+    expect(await sizes()).toEqual(["44px", "32px", "38.72px", "0px"]);
   });
 });
 
