@@ -264,10 +264,11 @@ const GRAMMAR_KINDS = new Set<Exercise["kind"]>([
 /** Exercises that need the Dutch voice. */
 const isListening = (e: Exercise) => e.kind === "dictation" || e.kind === "listen-build";
 
-const TOPICS = [
-  ["adjective-inflection", 55],
-  ["subordinate-clauses", 64],
-  ["prepositions", 72],
+/** The topics of the demo's Practice, as right answers out of all: Grammar scores them the same. */
+export const DEMO_TOPICS = [
+  ["adjective-inflection", 11, 20],
+  ["subordinate-clauses", 7, 11],
+  ["prepositions", 13, 18],
 ] as const;
 
 export function createMockToday(
@@ -423,10 +424,10 @@ export function createMockToday(
       met: { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
       mistakes: slip(MISTAKES),
       more: here() ? { ...slip(MORE), usedToday: moreUsed } : null,
-      topics: TOPICS.map(([id, percent]) => ({
+      topics: DEMO_TOPICS.map(([id, right, of]) => ({
         id,
         title: grammarTopic(id)!.title,
-        percent,
+        percent: Math.round((right / of) * 100),
         state: "progress",
       })),
     };

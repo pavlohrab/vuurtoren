@@ -128,3 +128,20 @@ it("counts its month of AI use from today", async () => {
   const usage = await demo("normal").aiUsage();
   expect(usage.month).toBe(new Date().toISOString().slice(0, 7));
 });
+
+it("the demo scores Practice's topics the same on Grammar", async () => {
+  const demo = createMockServices({ latencyMs: 0, demoLibrary: true });
+  const scores = await demo.grammarScores();
+  for (const topic of (await demo.slips("today")).topics)
+    expect(scores[topic.id]?.percent).toBe(topic.percent);
+});
+
+it("the demo's texts have the same ids at every start, so their covers stay", async () => {
+  const ids = async () =>
+    (await createMockServices({ latencyMs: 0, demoLibrary: true }).listTexts())
+      .map((t) => `${t.title} ${t.id} ${t.coverArtwork}`)
+      .sort();
+  const first = await ids();
+  await new Promise((done) => setTimeout(done, 5));
+  expect(await ids()).toEqual(first);
+});
