@@ -1413,6 +1413,8 @@ export interface NativeNoteStatus {
     type: "new" | "learning" | "review" | "relearning";
     suspended: boolean;
     buried: boolean;
+    /** A new card that stands before the others: put first with Learn, or of a saved word. */
+    front?: boolean;
     intervalDays: number;
     dueText?: string;
   }[];

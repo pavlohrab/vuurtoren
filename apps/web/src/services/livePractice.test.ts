@@ -942,6 +942,12 @@ describe("live practice: a grammar topic answer counts for the topic only", () =
     const later = await topicSetup();
     const other = { ...later.ex, topic: "negation" };
     expect(await later.practice.comeBack(other)).toMatchObject({ answer: other.answer });
+    // A word of a lesson that is not known any more: the same exercise too.
+    expect(await later.practice.comeBack(plain)).toMatchObject({
+      key: plain.key,
+      id: `${plain.id}-again`,
+      repeat: true,
+    });
   });
 
   it("a word answered only in a topic session keeps your own reading sentence first", async () => {

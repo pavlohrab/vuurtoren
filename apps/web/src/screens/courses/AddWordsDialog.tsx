@@ -1,6 +1,7 @@
 import { plural } from "../../format.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { splitMeaningKey } from "@app/core";
 import { AddToAnki, Button, Dialog, Lemma, Skeleton, useNativeMode, useToast } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { errorText } from "../../services/errors.js";
@@ -104,10 +105,10 @@ export function AddWordsDialog({
                       type="checkbox"
                       checked={!skipped.has(r.key)}
                       onChange={() => toggle(r.key)}
-                      aria-label={`Add ${r.lemma}`}
+                      aria-label={`Add ${splitMeaningKey(r.lemma).lemma}`}
                     />
                     <span className="cs-add-word">
-                      <Lemma lemma={r.lemma} article={r.article} />
+                      <Lemma lemma={splitMeaningKey(r.lemma).lemma} article={r.article} />
                       {r.gloss ? <span className="cs-gloss">{r.gloss}</span> : null}
                     </span>
                     {r.example ? (

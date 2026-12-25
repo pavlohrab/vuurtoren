@@ -761,7 +761,7 @@ describe("a meaning met while reading, in the stack", () => {
   it("I know it acts on the meaning's key with the sentence it was met in", async () => {
     const { markKnown, view, user } = await meaningSetup();
     await user.keyboard("{ArrowRight}");
-    await screen.findByRole("status");
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Marked as known: bank$/);
     view.unmount();
     await waitFor(() => expect(markKnown).toHaveBeenCalledTimes(1));
     expect(markKnown.mock.calls[0]![0]).toMatchObject({ key: "bank~bench", sentence });

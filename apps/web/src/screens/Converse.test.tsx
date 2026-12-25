@@ -219,6 +219,11 @@ describe("Talk entry points and Your texts", () => {
     }
   });
 
+  it("shows the word of a meaning, once", async () => {
+    setup("/talk?words=redden~manage,redden~save,brug", true);
+    expect(await screen.findByLabelText("Words to practice")).toHaveValue("redden, brug");
+  });
+
   it("is seeded with words and a topic from the URL, titles the topic in sentence case and saves the chat to Your texts", async () => {
     const imported: unknown[] = [];
     const { user } = setup("/talk?words=gracht,brug&topic=een%20dag%20in%20utrecht", true, {

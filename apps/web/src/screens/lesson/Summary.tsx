@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
+import { splitMeaningKey } from "@app/core";
 import { Button, PageHead, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
@@ -160,6 +161,19 @@ export function Summary({
     enabled: fromTextId !== null,
   });
   const bookTitle = fromTextId ? texts.data?.find((t) => t.id === fromTextId)?.title : undefined;
+  // Two meanings of one word in the lesson show their English, or they would look the same.
+  const keys = [...new Set(answered.map((a) => a.exercise.key))];
+  const twice = keys.filter(
+    (k) => keys.filter((o) => splitMeaningKey(o).lemma === splitMeaningKey(k).lemma).length > 1,
+  );
+  const meanings = useQuery({
+    queryKey: ["lesson-meanings", ...twice],
+    queryFn: async () => {
+      const read = await Promise.all(twice.map((k) => services.inspectWord(k)));
+      return new Map(read.map((e, i) => [twice[i]!, e.meaning?.gloss ?? e.studyGloss]));
+    },
+    enabled: twice.length > 0,
+  });
   // The result opens with the heading in focus, so a screen reader starts there.
   const headRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -181,7 +195,7 @@ export function Summary({
     );
   }
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
-  const practised = [...new Set(answered.map((a) => a.exercise.key))];
+  const practised = keys;
   const total = counts?.total ?? 0;
   const correct = counts?.right ?? 0;
   const minutes = Math.max(1, Math.round((ms ?? 0) / 60_000));
@@ -202,7 +216,15 @@ export function Summary({
         aria-pressed={inspector.current === k}
         onClick={(e) => inspector.openKey(k, e.currentTarget)}
       >
-        {k}
+        {splitMeaningKey(k).lemma}
+        {meanings.data?.get(k) ? (
+          <>
+            {" "}
+            <span className="done-word-en" lang="en">
+              {meanings.data.get(k)}
+            </span>
+          </>
+        ) : null}
       </button>
     </li>
   );

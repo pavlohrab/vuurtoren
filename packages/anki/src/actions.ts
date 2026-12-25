@@ -21,6 +21,8 @@ export interface CardState {
   type: CardType;
   suspended: boolean;
   buried: boolean;
+  /** Vuurtoren's own cards: a new card that stands before the others (Learn, or a saved word). */
+  front?: boolean;
   /** Human text for review cards, e.g. "due in 6 days". Absent when unknown. */
   dueText?: string;
   /** Review interval in days (0 for new and learning cards). */

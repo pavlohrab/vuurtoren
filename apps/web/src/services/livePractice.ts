@@ -6,6 +6,7 @@
 import { type Asked, type Kept, keepsNothing } from "./asked.js";
 import {
   ALL_SKILLS,
+  sameAgain,
   splitMeaningKey,
   type AnalyzedToken,
   type DayPlan,
@@ -2426,19 +2427,20 @@ export function createLivePractice(deps: LivePracticeDeps) {
   }
 
   /** A missed exercise's second go, from the lesson or the topic session that is running. */
-  async function comeBack(missed: Exercise): Promise<Exercise | null> {
+  async function comeBack(missed: Exercise): Promise<Exercise> {
     // A topic exercise is not a lesson word, even when the lesson has the same key.
     if (missed.fromTopic) return topicSecondGo(missed);
     // A lesson of chosen kinds has no other kind, so the same exercise is asked again.
-    if (ofKinds.has(missed.id)) return { ...missed, repeat: true, id: `${missed.id}-again` };
-    if (!lastLesson) return null;
+    // The same goes for a lesson that is not known any more, after the app started again.
+    if (ofKinds.has(missed.id) || !lastLesson)
+      return { ...sameAgain(missed), id: `${missed.id}-again` };
     const miss = { key: missed.key, kind: missed.kind, result: 0, at: clock() };
     const ex = engineComeBack(
       missed,
       { ...lastLesson, answers: [...lastLesson.answers, miss] },
       createRng(clock()),
     );
-    return ex ? { ...ex, ...sameItem(missed), id: `${ex.id}-again` } : null;
+    return { ...ex, ...sameItem(missed), id: `${ex.id}-again` };
   }
 
   /**

@@ -2275,6 +2275,10 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
   text-align: left;
   cursor: pointer;
 }
+.done-word-en {
+  color: var(--ink-muted);
+  font: 400 15px var(--font-ui);
+}
 .done-word[aria-pressed="true"] {
   color: var(--accent);
 }

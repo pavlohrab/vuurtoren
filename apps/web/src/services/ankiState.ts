@@ -69,8 +69,11 @@ export function ankiFromStatus(info: WordInfo | null, notes: NoteCardStatus[]): 
     const active = note.cards.some((c) => c.type === "new" && !c.suspended);
     if (!active) return { status: "suspended", detail: "Suspended", ...base };
     const buried = card.buried ? " · buried until tomorrow" : "";
-    const where = base.prioritized ? `next in ${note.deck}` : `in ${note.deck}`;
-    return { status: "new", detail: `New card · ${where}${buried}`, ...base };
+    // Learn on a card of Vuurtoren's own gives it a place before the others and no other mark.
+    const prioritized =
+      base.prioritized || note.cards.some((c) => c.type === "new" && !c.suspended && c.front);
+    const where = prioritized ? `next in ${note.deck}` : `in ${note.deck}`;
+    return { status: "new", detail: `New card · ${where}${buried}`, ...base, prioritized };
   }
   const parts: string[] = [];
   if (card.type === "review") {

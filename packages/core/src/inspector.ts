@@ -20,7 +20,7 @@ export interface InspectorAnki {
   deck?: string;
   noteIds: number[];
   cardIds: number[];
-  /** "Learn next" was already used on this word. */
+  /** "Learn next" was already used on this word, or its own new card stands in front anyway. */
   prioritized: boolean;
   /** The word was marked known in Anki from the app. */
   markedKnown: boolean;
