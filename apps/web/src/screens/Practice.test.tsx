@@ -1046,7 +1046,7 @@ describe("Practice session", () => {
     expect(screen.getByText("bru…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the answer" })).toBeInTheDocument();
     await user.type(input, "?");
-    expect(await fed(/^Not quite$/)).toBeInTheDocument();
+    expect(await fed(/^Not quite\. The answer is/)).toBeInTheDocument();
   });
 
   it("plays dictation with a Dutch voice", async () => {
@@ -1095,15 +1095,13 @@ describe("Practice session", () => {
 
     it("is left to a button reached with Tab", async () => {
       const speak = stubSpeech([{ lang: "nl-NL" }]);
-      // Without the correcting line, which stands in the place of the word and its speaker.
-      const { user } = setup(choices.map((e) => ({ ...e, pairOf: {} })));
+      const { user } = setup(choices);
       await begin(user);
       await user.keyboard("2");
       expect(await fed(/^Not quite\./)).toBeInTheDocument();
       await user.keyboard("{Tab}");
-      // The speaker in the band; the prompt's speaker has the same name.
-      const band = within(document.querySelector<HTMLElement>(".ex-strip")!);
-      band.getByRole("button", { name: "Play de gracht" }).focus();
+      // On a computer the word keeps its speaker on the sheet, and the band has none.
+      screen.getByRole("button", { name: "Play de gracht" }).focus();
       speak.mockClear();
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());

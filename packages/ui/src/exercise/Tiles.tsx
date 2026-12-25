@@ -123,9 +123,13 @@ export function useTiles({
     const next = [...pieces.keys()]
       .map((n) => (at + n) % pieces.length)
       .find((i) => !picked.includes(i));
+    const built = builtRef.current;
+    // In a lesson Check is in the bar, outside of the card.
     const to =
       next === undefined
-        ? builtRef.current?.closest(".k-lesson, .ex-card")?.querySelector<HTMLElement>(".ex-check")
+        ? (built?.closest(".k-lesson") ?? built?.closest(".ex-card"))?.querySelector<HTMLElement>(
+            ".ex-check",
+          )
         : poolRef.current?.querySelector<HTMLElement>(`[data-tile="${next}"]`);
     to?.focus();
   }, [picked]);

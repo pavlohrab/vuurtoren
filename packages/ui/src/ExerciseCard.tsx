@@ -30,6 +30,7 @@ import { Result } from "./exercise/Result.js";
 import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Built, Pool, useTiles } from "./exercise/Tiles.js";
 import { Wire } from "./exercise/Wire.js";
+import { WordText } from "./WordText.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, HelpLink, SHEET_FIELD, Typed } from "./exercise/Typed.js";
 
@@ -186,7 +187,10 @@ function PromptText({
   lit,
   long = false,
   place,
+  words = (t) => t,
 }: {
+  /** Draws the Dutch word on the sheet: answered, it opens its card. */
+  words?: ((text: string) => ReactNode) | undefined;
   /** On the sheet the right article comes in the place that the word keeps for it. */
   place?: { said: string | undefined; s: "right" | "wrong" | undefined } | undefined;
   /** A long sentence on the sheet. */
@@ -227,12 +231,12 @@ function PromptText({
       ) : null}
       {lit ? (
         <mark className="k-lit" data-s={lit.s}>
-          {text}
+          {words(text)}
         </mark>
       ) : null}
       {(lit ? [] : parts).map((p, i) => (
         <span key={i}>
-          {p}
+          {words(p)}
           {i < parts.length - 1 && field ? (
             field
           ) : i < parts.length - 1 ? (
@@ -480,6 +484,8 @@ export function ExerciseCard({
   // give the answer away).
   const sayFirst =
     (e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "say") && onSpeak;
+  /** What that says. On a computer it has the article once that stands before the noun. */
+  const onSheetWord = two && answered && e.kind === "gender" ? resultSpeech : e.prompt.text;
   // After answering, the right Dutch is said (Settings → Cards and new words → Sound and movement).
   useEffect(() => {
     if (!(feedback && sayDutch && resultSpeech && e.kind !== "pairs")) return;
@@ -702,10 +708,8 @@ export function ExerciseCard({
               <div className="ex-prompt-row">
                 {sayFirst ? (
                   <SpeakButton
-                    onClick={() => onSpeak(e.prompt.text)}
-                    {...(e.kind === "say"
-                      ? { label: "Play the sentence" }
-                      : { word: e.prompt.text })}
+                    onClick={() => onSpeak(onSheetWord)}
+                    {...(e.kind === "say" ? { label: "Play the sentence" } : { word: onSheetWord })}
                   />
                 ) : null}
                 <PromptText
@@ -730,6 +734,18 @@ export function ExerciseCard({
                     e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"
                   }
                   choices={e.choices}
+                  words={
+                    two && answered && onWord && (e.kind === "meaning-choice" || mode === "gender")
+                      ? (t) => (
+                          <WordText
+                            text={t}
+                            onWord={(form, el) =>
+                              onWord(form, e.prompt.sentence ?? resultDutch, el)
+                            }
+                          />
+                        )
+                      : undefined
+                  }
                   lit={two && e.kind === "meaning-choice" ? { s: said } : undefined}
                   place={two ? { said: answered ? e.answer : undefined, s: said } : undefined}
                   long={two && e.prompt.text.length > LONG_SENTENCE}
@@ -814,7 +830,8 @@ export function ExerciseCard({
                 onTypedSubmit={onTypedSubmit}
                 // The result shows the whole answer.
                 hintText={onSheet && answered ? "" : hintText}
-                blocksShown={blocksShown}
+                // On a computer the result stands there, so the question keeps its place.
+                blocksShown={blocksShown && !(two && answered)}
                 inQuestion={inSentence || onSheet}
               />
             ) : null}
@@ -875,6 +892,8 @@ export function ExerciseCard({
                   continueLabel={continueLabel}
                   motion={motion}
                   keys={keys}
+                  two={two}
+                  englishShown={two && e.prompt.translation === (under ? english : englishLine)}
                 />
               </ResultPlace>
             ) : null}
