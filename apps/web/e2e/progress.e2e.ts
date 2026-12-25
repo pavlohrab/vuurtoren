@@ -14,6 +14,9 @@ for (const [name, phone] of [
   ["a computer", false],
 ] as const) {
   test.describe(name, () => {
+    /** On a computer the map on the sheet is the way, beside the goals. */
+    const wayOf = (page: Page, plate: Locator) =>
+      (phone ? plate : page.locator(".k-psheet")).getByRole("link", { name: "Your route" });
     test.use(
       phone
         ? { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }
@@ -49,7 +52,7 @@ for (const [name, phone] of [
         );
         await expect(plate.getByText(`of ${need}`, { exact: true })).toBeVisible();
       }
-      await press(page, plate.getByRole("link", { name: "Your route" }));
+      await press(page, wayOf(page, plate));
       await opened(page, "Your route");
       const stops = page.getByRole("list", { name: "Your route" });
       for (const [have, need] of GOALS)
@@ -84,10 +87,44 @@ for (const [name, phone] of [
       await expect(page.getByRole("heading", { name: "Practice per week" })).toBeVisible();
       for (const gone of ["Words", "Reviews per week"])
         await expect(page.getByRole("heading", { name: gone, exact: true })).toHaveCount(0);
-      await press(page, plate.getByRole("link", { name: "Your route" }));
+      await press(page, wayOf(page, plate));
       await opened(page, "Your route");
       await expect(page.getByRole("link", { name: "Move my words" })).toBeVisible();
       await expect(page.getByText(/^Words for/)).toHaveCount(0);
     });
   });
 }
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const)
+  test(`the sheet of Progress keeps its height as the data comes (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      const seen: number[] = [];
+      (window as { seen?: number[] }).seen = seen;
+      const look = () => {
+        const sheet = document.querySelector(".progress > .k-psheet")?.getBoundingClientRect();
+        if (sheet && seen.at(-1) !== sheet.height) seen.push(sheet.height);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const heights: number[] = [];
+    for (const day of ["normal", "first", "anki"]) {
+      await page.goto(`/progress?demo&day=${day}`);
+      const sheet = page.locator(".k-psheet");
+      await expect(sheet.locator(".cm-ground")).toBeVisible({ timeout: 20000 });
+      await expect(sheet.locator(".k-goal")).toHaveCount(day === "anki" ? 2 : 3);
+      await expect(page.getByRole("heading", { level: 2, name: /^Grammar at/ })).toBeVisible();
+      heights.push(...(await page.evaluate(() => (window as { seen?: number[] }).seen!)));
+      const box = (await sheet.boundingBox())!;
+      expect(box.y + box.height).toBeLessThan(height);
+      // The map runs to the edge of the window.
+      const map = (await sheet.locator(".cm-ground").boundingBox())!;
+      expect(Math.round(map.x + map.width)).toBe(width);
+    }
+    expect([...new Set(heights)]).toHaveLength(1);
+  });

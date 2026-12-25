@@ -1,10 +1,11 @@
 /** Progress: the way to the next level, then what the learner did and knows. */
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { PageHead, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { PageSheet, Skeleton, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import { useIsComputer } from "../../shell/isComputer.js";
 import { UpLink } from "../../shell/UpLink.js";
+import { CoastLink } from "../route/CoastLink.js";
 import { useHadNoList } from "../today/useHadNoList.js";
 import { AddedChart, WeekCharts } from "./Charts.js";
 import { CountedDays } from "./CountedDays.js";
@@ -39,9 +40,38 @@ export function Progress() {
   const { firstDay, learner, weeksPending } = useFirstDay();
   // Until the mode is known their room is kept, unless the last visit found the words in Anki.
   const hadNone = useHadNoList();
+  // With words in Anki there is neither (197).
+  const words = !nativeKnown ? (
+    hadNone ? null : (
+      <div className="progress-room" aria-hidden="true" />
+    )
+  ) : native ? (
+    <>
+      <WordSkills />
+      <div className="progress-added">
+        {learner.isPending || (learner.data?.known === 0 && weeksPending) ? (
+          <Skeleton style={{ height: 145 }} />
+        ) : (
+          <AddedChart
+            firstDay={firstDay}
+            known={learner.data?.known ?? 0}
+            learner={
+              learner.isError && !learner.data
+                ? { error: learner.error, retry: () => void learner.refetch() }
+                : undefined
+            }
+          />
+        )}
+      </div>
+    </>
+  ) : null;
+  const weeks = (
+    <WeekCharts firstDay={firstDay} native={nativeKnown && native} wait={learner.isPending} />
+  );
+  const shelf = firstDay ? null : <ReadingShelf />;
   return (
     <div className="page progress" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Progress"
         back={
           computer ? undefined : (
@@ -50,44 +80,37 @@ export function Progress() {
             </UpLink>
           )
         }
-      />
-      {/* In the order of a phone and of a screen reader; a computer has two columns. */}
-      <div className="progress-cols">
-        <div className="progress-col">
-          <ProgressPlate />
-          {/* With words in Anki there is neither (197). */}
-          {!nativeKnown ? (
-            hadNone ? null : (
-              <div className="progress-room" aria-hidden="true" />
-            )
-          ) : native ? (
-            <>
-              <WordSkills />
-              <div className="progress-added">
-                {learner.isPending || (learner.data?.known === 0 && weeksPending) ? (
-                  <Skeleton style={{ height: 145 }} />
-                ) : (
-                  <AddedChart
-                    firstDay={firstDay}
-                    known={learner.data?.known ?? 0}
-                    learner={
-                      learner.isError && !learner.data
-                        ? { error: learner.error, retry: () => void learner.refetch() }
-                        : undefined
-                    }
-                  />
-                )}
-              </div>
-            </>
-          ) : null}
-        </div>
-        <div className="progress-col">
-          <CountedDays />
-          <WeekCharts firstDay={firstDay} native={nativeKnown && native} wait={learner.isPending} />
-          <GrammarBoard />
-          {firstDay ? null : <ReadingShelf />}
-        </div>
-      </div>
+        next={<ProgressPlate />}
+        aside={<CoastLink />}
+      >
+        {/* In the order of a phone and of a screen reader. A computer has it in columns. */}
+        {computer ? (
+          <div className="progress-cols" data-anki={words ? undefined : ""}>
+            {words ? <div>{words}</div> : null}
+            <div>
+              <CountedDays />
+            </div>
+            <div className="progress-weeks">{weeks}</div>
+            <div>
+              <GrammarBoard />
+            </div>
+            {shelf ? <div>{shelf}</div> : null}
+          </div>
+        ) : (
+          <div className="progress-cols">
+            <div className="progress-col">
+              <ProgressPlate />
+              {words}
+            </div>
+            <div className="progress-col">
+              <CountedDays />
+              {weeks}
+              <GrammarBoard />
+              {shelf}
+            </div>
+          </div>
+        )}
+      </PageSheet>
     </div>
   );
 }

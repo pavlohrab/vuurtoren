@@ -1,36 +1,14 @@
-/** Today on a computer: the coast on the sheet, and the goals of the level in a row under it. */
+/** Today on a computer: the goals of the level in a row under the sheet. */
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
 import { useEffect } from "react";
-import { STOP_NAMES } from "@app/core";
-import { CoastMap, type Goal, Goals, Skeleton } from "@app/ui";
-import "@app/ui/coast-map.css";
-import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
+import { type Goal, Goals, Skeleton } from "@app/ui";
+import { goalsOf } from "../../shell/routeGoals.js";
 import { readLocal, writeLocal } from "../../storage/local.js";
 import { useRoute } from "./useRoute.js";
 import "./todayDesk.css";
 
-/** The map is one link to Your route. It fills the right half of the sheet. */
-export function TodayCoast() {
-  const { data } = useRoute();
-  return (
-    <Link to="/route" className="td-sea">
-      {data ? (
-        <CoastMap
-          ground
-          stops={stopsOf(data).map((s) => ({ ...s, name: STOP_NAMES[s.stop] }))}
-          at={atOf(data)}
-          end={routeReached(data.state)}
-        />
-      ) : null}
-      <span className="k-link td-sea-go">
-        Your route <ArrowRight size={14} aria-hidden />
-      </span>
-    </Link>
-  );
-}
-
-const PAGE_OF: Record<Goal["key"], "/words" | "/grammar" | "/library"> = {
+/** The page of each goal. */
+export const PAGE_OF: Record<Goal["key"], "/words" | "/grammar" | "/library"> = {
   words: "/words",
   Grammar: "/grammar",
   Reading: "/library",

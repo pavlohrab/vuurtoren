@@ -14,6 +14,7 @@ import type { TodayView } from "../../services/types.js";
 import { writeLocal } from "../../storage/local.js";
 import { previousHref } from "../../shell/viewTransition.js";
 import { NEW_TEXTS } from "../../texts050.js";
+import { CoastLink } from "../route/CoastLink.js";
 import { GoalsDoneSheet } from "../route/GoalsDoneSheet.js";
 import { Coast } from "./Coast.js";
 import { ContinueReading } from "./ContinueReading.js";
@@ -27,7 +28,7 @@ import { SetupCard } from "./SetupCard.js";
 import { playOf } from "./beamPlay.js";
 import { useMinutesNotice } from "./notes.js";
 import { LateNotes, TodayNotes, useLateNotes } from "./TodayNotes.js";
-import { TodayCoast, TodayGoals } from "./TodayRoute.js";
+import { TodayGoals } from "./TodayRoute.js";
 import { TodaySkeleton, WeekWait } from "./TodaySkeleton.js";
 import { WeekMarks } from "./WeekMarks.js";
 import { useEnterStarts } from "./useEnterStarts.js";
@@ -166,7 +167,7 @@ export function Today() {
             {parts[under!]()}
           </>
         }
-        aside={<TodayCoast />}
+        aside={<CoastLink />}
       >
         {desk ? <TodayGoals /> : null}
         <WeatherNote weather={weather} />

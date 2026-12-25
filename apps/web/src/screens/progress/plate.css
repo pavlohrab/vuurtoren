@@ -1,5 +1,5 @@
 /* Progress: the plate and the words by skill, with the mock's numbers. */
-/* The plate's height on a phone and on a computer, on the way to a level. */
+/* The plate's height, on the way to a level. */
 .pl-room {
   height: 416px;
 }
@@ -8,9 +8,6 @@
   .pl-room {
     height: 435px;
   }
-}
-:root :where(.shell[data-frame="computer"]) .pl-room {
-  height: 405px;
 }
 .pl-none {
   visibility: hidden;
@@ -31,9 +28,6 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
   hyphens: auto;
-}
-:root :where(.shell[data-frame="computer"]) .pl-title {
-  font-size: 32px;
 }
 .pl-goals,
 .pl-ladder {
@@ -151,4 +145,40 @@
 .pl-ai {
   font-size: 13px;
   color: var(--ink-muted);
+}
+
+/* ---------- On the sheet of a computer ---------- */
+/* As high as three goals with the words that are started, what is left and Build with its line. Two goals or no Build leave the
+   sheet, and the coast beside it, the same size. */
+.pl-desk {
+  box-sizing: border-box;
+  min-height: 404px;
+}
+.pl-desk > .pl-title {
+  margin: 0 0 22px;
+  font-size: 32px;
+  line-height: 1.1;
+}
+.pl-desk > .pl-next {
+  margin-top: 16px;
+  font-size: 15px;
+}
+.pl-desk > .pl-build {
+  margin-top: 8px;
+}
+:root .pl-desk[data-look] > .k-hint {
+  margin: 0;
+  font-size: 15px;
+}
+.pl-desk-wait {
+  display: grid;
+  margin: 22px 0 18px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.pl-desk-wait > span {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  min-height: 66px;
+  border-top: 1px solid var(--line-strong);
 }
