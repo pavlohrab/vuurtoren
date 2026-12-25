@@ -145,8 +145,8 @@ for (const w of WIDTHS) {
       await goBack(page.locator(".settings-back"), `b2-back-${w}`);
     }
     // The reader's Back to library: the margin's ‹ Library on a phone, the toolbar link on a
-    // computer.
-    await page.goto("/?demo");
+    // computer. It goes to where the text was opened, so the text is opened from Library.
+    await page.goto("/library?demo");
     const story = page.locator('a[href^="/read/"]').first();
     await expect(story).toBeVisible({ timeout: 20000 });
     await story.click();
@@ -155,6 +155,17 @@ for (const w of WIDTHS) {
       page.locator(w === 412 ? ".book-margin-back" : ".rbar-back"),
       w === 1440 ? `b2-back-${w}` : undefined,
     );
+    await expect(page).toHaveURL(/\/library/);
+
+    // Opened from Today it goes back there, and Today always comes without a slide.
+    await page.goto("/?demo");
+    await expect(story).toBeVisible({ timeout: 20000 });
+    await story.click();
+    await finishAll(page);
+    await page.locator(w === 412 ? ".book-margin-back" : ".rbar-back").click();
+    await expect(story).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+    expect(await types(page)).not.toContainEqual(["back"]);
   });
 }
 
