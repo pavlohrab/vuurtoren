@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { ExerciseCard, type ExerciseFeedback } from "./ExerciseCard.js";
+import { Parts } from "./exercise/Parts.js";
+import { Wire } from "./exercise/Wire.js";
 import { LessonFrame } from "./LessonFrame.js";
 import { ComputerFrameContext } from "./mode.js";
 
@@ -131,6 +133,27 @@ describe("A lesson on a computer", () => {
     rerender(<Lesson e={{ ...gap, id: "e8" }} />);
     rerender(<Lesson e={{ ...gap, id: "e8" }} feedback={{ correct: true }} submitted="reis" />);
     expect(wire()).not.toBeNull();
+  });
+
+  it("the line takes its two ends and its color from the kind that draws it", () => {
+    render(
+      <section className="ex-card">
+        <Parts
+          two
+          ask="Task"
+          question={<b className="a">de gracht</b>}
+          answers={
+            <>
+              <p className="b">the canal</p>
+              <Wire from=".a" to=".b" tone="word" />
+            </>
+          }
+        />
+      </section>,
+    );
+    const wire = document.querySelector("svg.ex-wire");
+    expect(wire).toHaveAttribute("data-tone", "word");
+    expect(wire!.querySelector("path")).toHaveAttribute("d");
   });
 
   it("de or het: the article comes in its own place before the word", () => {

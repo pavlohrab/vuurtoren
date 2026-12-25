@@ -184,6 +184,10 @@
   stroke-width: 2;
   stroke-dasharray: 1;
 }
+.ex-wire[data-tone="word"] path {
+  stroke: var(--tower);
+  stroke-width: 1.5;
+}
 @media (prefers-reduced-motion: no-preference) {
   .practice-move .ex-wire path {
     animation: ex-wire-draw 420ms var(--ease-out) 80ms backwards;
@@ -195,7 +199,7 @@
   }
 }
 @media (forced-colors: active) {
-  .ex-wire path {
+  .ex-wire[data-tone] path {
     stroke: CanvasText;
   }
 }
