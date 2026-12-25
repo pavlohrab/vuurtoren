@@ -257,6 +257,13 @@
 :root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-built {
   border-color: transparent;
 }
+/* In the right order: its line and its words are green, as a typed answer is. */
+:root .k-lesson[data-parts] .ex-card .ex-built.ex-built[data-s="right"] {
+  border-color: var(--success);
+}
+:root .k-lesson[data-parts] .ex-built[data-s="right"] .ex-piece {
+  color: color-mix(in srgb, var(--success) 80%, var(--ink));
+}
 :root .k-lesson[data-parts] .ex-built .ex-piece {
   min-width: 0;
   min-height: 0;
@@ -394,6 +401,9 @@
 @media (forced-colors: active) {
   .ex-wire[data-tone] path {
     stroke: CanvasText;
+  }
+  .k-lesson[data-parts] .ex-pair--on {
+    outline: 3px solid Highlight;
   }
 }
 
@@ -628,10 +638,10 @@
   justify-content: flex-start;
   margin: 0 auto 0 0;
 }
-/* The ways past speaking stand before the button. */
+/* Speaking: its line at the left, where it changes no height, and the ways past before the button. */
 :root .k-lesson[data-parts] .ex-say-it .ex-mic-line {
-  flex: 1 1 100%;
-  text-align: right;
+  flex: 1 1 0;
+  margin: 0;
 }
 .k-lesson[data-parts] .ex-say-it .ex-mic {
   order: 1;
@@ -639,6 +649,11 @@
 /* Else the button stands 2 px higher than Check and Continue. */
 .k-lesson[data-parts] .ex-say-it .ex-ways {
   margin-top: 0;
+}
+
+/* Continue comes in Check's place, so the band only fades in. */
+.k-lesson[data-parts] > .k-result[data-motion="on"] {
+  animation: k-appear var(--dur) var(--ease-out);
 }
 
 /* The result: what it is at the left, the rest in the middle. */
@@ -737,6 +752,12 @@
     min-height: 44px;
   }
 }
+/* A sentence to hear of this length would grow to a third line. */
+@container lesson (max-width: 1100px) {
+  :root .k-lesson[data-parts] .ex-q .ex-input[data-mid] {
+    font-size: 32px;
+  }
+}
 /* The number stands over its word where the columns are narrow. */
 @container lesson (max-width: 1200px) {
   :root .k-lesson[data-parts] .ex-pairs[data-row] .ex-pair {
@@ -766,7 +787,7 @@
   }
   :root .k-lesson[data-parts] .ex-prompt:not([data-long]),
   :root .k-lesson[data-parts] .ex-prompt--word.ex-prompt,
-  :root .k-lesson[data-parts] .ex-meet-word {
+  :root .k-lesson[data-parts] .ex-meet .ex-meet-word {
     font-size: 40px;
   }
 }

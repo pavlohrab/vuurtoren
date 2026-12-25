@@ -47,6 +47,7 @@ export function AnswerField({
   state,
   tall = false,
   long = false,
+  mid = false,
   label = "Your answer",
   describedBy,
 }: FieldProps & {
@@ -54,6 +55,8 @@ export function AnswerField({
   tall?: boolean;
   /** A long sentence stands smaller on the sheet. */
   long?: boolean;
+  /** The same in a narrow lesson only. */
+  mid?: boolean;
   /** What goes there, for a screen reader. */
   label?: string;
   /** The form it belongs to, when it stands outside of it. */
@@ -85,6 +88,7 @@ export function AnswerField({
       style={style}
       data-s={state}
       data-long={long || undefined}
+      data-mid={mid || undefined}
       lang="nl"
       aria-label={label}
       aria-describedby={describedBy}
@@ -232,6 +236,7 @@ interface AnswerFootProps {
   onFoot: ((foot: ReactNode) => void) | undefined;
   /** On a computer the hint stands before the button. */
   help?: ReactNode;
+  two: boolean;
 }
 
 /** Check, under tiles or a typed answer: in a lesson in the bottom bar. */
@@ -245,6 +250,7 @@ export function AnswerFoot({
   text,
   onFoot,
   help,
+  two,
 }: AnswerFootProps) {
   return useFoot(
     onFoot,
@@ -276,7 +282,17 @@ export function AnswerFoot({
           form={`ex-form-${e.id}`}
           disabled={checking || !text.trim()}
         >
-          {checking ? <span role="status">Checking your sentence…</span> : "Check"}{" "}
+          {!checking ? (
+            "Check"
+          ) : two ? (
+            // The button keeps its width there. A screen reader hears the whole line.
+            <span role="status">
+              <span className="k-sr">Checking your sentence…</span>
+              <span aria-hidden>Checking…</span>
+            </span>
+          ) : (
+            <span role="status">Checking your sentence…</span>
+          )}{" "}
           <kbd className="ex-key" aria-hidden>
             Enter
           </kbd>

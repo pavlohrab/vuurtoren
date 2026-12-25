@@ -324,6 +324,35 @@ describe("A lesson on a computer", () => {
     expect(place).toHaveTextContent("het");
   });
 
+  it("a sentence in the right order is green on the sheet, and a missed one is not", () => {
+    const { rerender } = render(<Lesson e={tiles} />);
+    const built = screen.getByRole("group", { name: "Your sentence" });
+    fireEvent.click(screen.getByRole("button", { name: "Zij" }));
+    fireEvent.click(screen.getByRole("button", { name: "reist." }));
+    expect(built).not.toHaveAttribute("data-s");
+    rerender(<Lesson e={tiles} feedback={{ correct: false }} submitted="reist. Zij" />);
+    expect(built).not.toHaveAttribute("data-s");
+    rerender(<Lesson e={tiles} feedback={{ correct: true }} submitted="Zij reist." />);
+    expect(built).toHaveAttribute("data-s", "right");
+  });
+
+  it("your own sentence has one size from its first letter", () => {
+    render(<Lesson e={own} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-long");
+  });
+
+  it("a middling sentence to hear is marked for a narrow lesson", () => {
+    const hear = (id: string, answer: string) =>
+      ({ ...typed, id, kind: "dictation", prompt: { text: "" }, answer }) as unknown as Exercise;
+    const { rerender } = render(<Lesson e={hear("e20", "de reis")} />);
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("data-long");
+    rerender(<Lesson e={hear("e21", "Zij reist morgen met haar zus naar het huis van oma.")} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-mid");
+    rerender(<Lesson e={hear("e22", "Zij reist morgen met haar zus ".repeat(3))} />);
+    expect(screen.getByRole("textbox")).toHaveAttribute("data-long");
+    expect(screen.getByRole("textbox")).not.toHaveAttribute("data-mid");
+  });
+
   it("says how many answers stand beside each other", () => {
     const cols = () => screen.getByRole("group", { name: "Answers" }).dataset["cols"];
     const { rerender } = render(<Lesson />);

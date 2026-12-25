@@ -1,5 +1,6 @@
 import {
   type Dispatch,
+  type MouseEvent,
   type RefObject,
   type SetStateAction,
   useEffect,
@@ -27,7 +28,11 @@ interface TilesState {
   sayTimer: RefObject<number | undefined>;
   setHints: Dispatch<SetStateAction<number>>;
   onWord: ExerciseCardProps["onWord"];
+  onTick: ExerciseCardProps["onTick"];
 }
+
+/** A click that came from Enter or Space. */
+const byKey = (ev: MouseEvent) => ev.detail === 0;
 
 /**
  * `from`, moved so that a box of `size` starts from its middle: on a computer's sheet a placed word is
@@ -59,6 +64,7 @@ export function useTiles({
   sayTimer,
   setHints,
   onWord,
+  onTick,
 }: TilesState) {
   const poolRef = useRef<HTMLDivElement | null>(null);
   /** Where every tile was just before the learner moved one (the sentence's and the pool's). */
@@ -90,11 +96,39 @@ export function useTiles({
     }
     setPicked(next);
   };
-  const takeBack = (at: number | "last") =>
+  /** The tile that a key just pressed. It goes away, and the focus would fall to the page with it. */
+  const pressed = useRef<number | null>(null);
+  /** Puts a word in the sentence, with its sound. */
+  const placeTile = (i: number, key = false) => {
+    if (saving) return;
+    if (key) pressed.current = i;
+    moveTiles((cur) => [...cur, i]);
+    onTick?.();
+    say(pieces[i]!);
+  };
+  const takeBack = (at: number | "last", key = false) => {
+    if (saving) return;
+    if (key && at !== "last") pressed.current = picked[at] ?? null;
     moveTiles((cur) => {
       const n = at === "last" ? cur.length - 1 : at;
       return cur.filter((_, m) => m !== n);
     });
+  };
+  // On the page the next Enter would send the unfinished sentence. So the focus goes to the next
+  // free word, after the last one to Check, and with a word that is taken back.
+  useLayoutEffect(() => {
+    const at = pressed.current;
+    if (at === null) return;
+    pressed.current = null;
+    const next = [...pieces.keys()]
+      .map((n) => (at + n) % pieces.length)
+      .find((i) => !picked.includes(i));
+    const to =
+      next === undefined
+        ? builtRef.current?.closest(".k-lesson, .ex-card")?.querySelector<HTMLElement>(".ex-check")
+        : poolRef.current?.querySelector<HTMLElement>(`[data-tile="${next}"]`);
+    to?.focus();
+  }, [picked]);
   // A missed sentence: the tiles in the wrong place flash, then glide into the right order
   //. The same buttons move, so it reads as one motion.
   const builtRef = useRef<HTMLDivElement | null>(null);
@@ -211,7 +245,7 @@ export function useTiles({
   return {
     poolRef,
     builtRef,
-    moveTiles,
+    placeTile,
     takeBack,
     scrambleAnswer,
     nextTile,
@@ -232,7 +266,7 @@ interface BuiltProps {
   missed: boolean;
   answered: boolean;
   motion: boolean;
-  takeBack: (at: number | "last") => void;
+  takeBack: (at: number, key: boolean) => void;
   /** It stands on a computer's sheet, as words on a line. */
   sheet?: boolean;
 }
@@ -259,6 +293,7 @@ export function Built({
     <div
       ref={builtRef}
       className="ex-built ex-dutch"
+      data-s={sheet && answered && !missed ? "right" : undefined}
       data-long={(sheet && e.answer.length > LONG_BUILT) || undefined}
       lang="nl"
       role="group"
@@ -278,7 +313,7 @@ export function Built({
             settled && "ex-piece--now-right",
           )}
           disabled={answered}
-          onClick={() => takeBack(n)}
+          onClick={(ev) => takeBack(n, byKey(ev))}
         >
           {pieces[i]}
         </button>
@@ -295,9 +330,7 @@ interface PoolProps {
   picked: number[];
   pieces: readonly string[];
   answered: boolean;
-  moveTiles: (next: SetStateAction<number[]>) => void;
-  onTick: ExerciseCardProps["onTick"];
-  say: (text: string, rate?: number) => void;
+  placeTile: (i: number, key: boolean) => void;
   holdTimer: RefObject<number | null>;
   touch: RefObject<boolean>;
   peek: (piece: string, el: HTMLElement) => void;
@@ -309,9 +342,7 @@ export function Pool({
   picked,
   pieces,
   answered,
-  moveTiles,
-  onTick,
-  say,
+  placeTile,
   holdTimer,
   touch,
   peek,
@@ -332,9 +363,7 @@ export function Pool({
               holdTimer.current = null;
               return; // the press was a hold: it showed the meaning
             }
-            moveTiles((cur) => [...cur, i]);
-            onTick?.();
-            say(p);
+            placeTile(i, byKey(ev));
           }}
           onContextMenu={(ev) => {
             ev.preventDefault();
