@@ -99,3 +99,14 @@
 [data-frame="computer"] .ob-step :has(+ :is(.ob-go, button[type="submit"])) {
   margin-bottom: 20px;
 }
+/* An answer that was not saved says so under the button, which stays under the pointer. It takes no
+   height, or the button would go up. */
+[data-frame="computer"] .ob-step .error-text:has(+ :is(.ob-go, button[type="submit"])) {
+  order: 1;
+  height: 0;
+  margin: 8px 0 -8px;
+  scroll-margin-bottom: 56px;
+}
+[data-frame="computer"] .ob-step :has(+ .error-text + :is(.ob-go, button[type="submit"])) {
+  margin-bottom: 20px;
+}
