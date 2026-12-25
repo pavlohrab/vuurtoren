@@ -721,6 +721,10 @@ export function createLiveNative(deps: LiveNativeDeps) {
       const v = await repo.nativeCard(lang, cardId);
       const s = v?.card.schedule;
       if (!v || !s) continue;
+      // Marked "I know it" or missed in its check since the last answer. Neither is an answer, so a
+      // replay would bring back the memory from before the mark. It is tuned after its next answer.
+      const last = list.findLast((r) => r.rating !== 0)!;
+      if (s.lastReview - last.at >= 1000) continue;
       const replayed = replayReviews(list, { options: v.options, params: p });
       if (!replayed) continue;
       changes.push({
