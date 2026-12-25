@@ -152,7 +152,7 @@ export async function openPasted(
   await page.goto("/?demo");
   await page.goto("/import");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Dutch text", { exact: true }).fill(text);
+  await page.getByLabel(/^Dutch text/).fill(text);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//, { timeout: wait });
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: wait });

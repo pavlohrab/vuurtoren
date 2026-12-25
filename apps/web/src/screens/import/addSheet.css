@@ -57,6 +57,10 @@
   font-size: 23px;
   line-height: 1.65;
 }
+/* The smaller letters stand on the same line as the larger ones of an empty field. */
+.ax[data-holds="text"] textarea {
+  padding-top: calc(var(--ax-top) + 3px);
+}
 .ax:is([data-holds="nothing"], [data-holds="link"]) textarea {
   font: 500 30px/1.25 var(--font-reading);
   letter-spacing: -0.015em;
@@ -89,13 +93,16 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-/* Quiet under a text, with their words in line with it. */
+/* Quiet at the bottom of the sheet, under a text or a link. */
 .ax:not([data-holds="nothing"]) .ax-ways {
+  margin-top: auto;
   padding-bottom: 12px;
 }
 .ax:not([data-holds="nothing"]) .ax-ways > .row {
-  gap: 4px;
-  margin-left: -10px;
+  gap: 4px 24px;
+}
+.ax:not([data-holds="nothing"]) .ax-ways > .row > .k-btn {
+  color: var(--ink-muted);
 }
 .ax-scans {
   display: grid;
