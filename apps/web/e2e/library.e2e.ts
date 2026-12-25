@@ -5,7 +5,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import { fakeAnki } from "./fakeAnki.js";
 import { SAMPLE_TEXT, fakeNlp } from "./fakeNlp.js";
-import { finishOnboarding } from "./onboarding.js";
+import { answerQuestions, finishOnboarding, passIntro } from "./onboarding.js";
 
 const shelf = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
@@ -185,4 +185,68 @@ test("the level buttons stand in one line at 360 px with text at 150%", async ({
     all.forEach((el, i) => el.style.setProperty("font-size", `${sizes[i]! * 1.5}px`, "important"));
   });
   expect((await tops()).size).toBe(1);
+});
+
+/** Where the band and the first shelf stand, noted in every frame from the page's start. */
+async function noteFrames(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    const look = () => {
+      for (const s of [".lib-now", ".stories-head"]) {
+        const el = document.querySelector<HTMLElement>(`.library > ${s}, .lib-stories > ${s}`);
+        const at = el && `${s} ${Math.round(el.offsetTop)} ${Math.round(el.offsetHeight)}`;
+        if (at && !seen.includes(at)) seen.push(at);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  return () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+}
+
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+  [768, 1024],
+] as const)
+  test(`the band keeps its height while Library loads (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await fakeNlp(page);
+    await fakeAnki(page);
+    await page.goto("/");
+    await passIntro(page);
+    await answerQuestions(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    const seen = await noteFrames(page);
+    await page.goto("/library");
+    const band = page.getByRole("region", { name: "Your first story" });
+    await expect(band.getByRole("button", { name: "Start reading" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Level" })).toBeVisible();
+    expect(await seen()).toHaveLength(2);
+    // Opened, it is the book to continue, there and on the way back.
+    const title = await band.getByRole("heading").textContent();
+    await band.getByRole("button", { name: "Start reading" }).click();
+    await expect(page).toHaveURL(/\/read\//);
+    await page.goto("/library");
+    const now = page.locator(".lib-now");
+    await expect(now.getByRole("heading", { name: title! })).toBeVisible();
+    await expect(now.getByRole("link", { name: /^(Continue|Start reading)$/ })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Level" })).toBeVisible();
+    expect(await seen()).toHaveLength(2);
+  });
+
+test("the covers on their way to another shelf fly over the whole page of a computer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDemo(page);
+  const off = await page.evaluate(() => {
+    const library = document.querySelector(".library")!;
+    const layer = library.appendChild(document.createElement("ul"));
+    layer.className = "lib-flights";
+    const [a, b] = [library.getBoundingClientRect(), layer.getBoundingClientRect()];
+    layer.remove();
+    return [b.left - a.left, b.top - a.top, b.width - a.width];
+  });
+  expect(off).toEqual([0, 0, 0]);
 });
