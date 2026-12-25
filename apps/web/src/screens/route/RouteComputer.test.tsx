@@ -271,10 +271,13 @@ it("while it loads the sheet has bars, and a route that fails has Try again on t
     .mockRejectedValue(new Error("no"));
   open(v, { route });
   await waitFor(() => expect(document.querySelector(".k-psheet .rt-wait")).not.toBeNull());
+  // The map's half is kept, so the bars stand where the stops will.
+  expect(document.querySelector(".k-psheet > .k-psheet-aside > .rt-map")).not.toBeNull();
   act(() => fail(new Error("no")));
   const line = await screen.findByText("Your route could not be loaded.");
   expect(document.querySelector(".k-psheet")).toContainElement(line);
   expect(document.querySelector(".rt-wait")).toBeNull();
+  expect(document.querySelector(".k-psheet > .k-psheet-aside > .rt-map")).not.toBeNull();
   route.mockResolvedValue(v);
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await opened()).toEqual({ list: ["A2"], map: ["A2"] });

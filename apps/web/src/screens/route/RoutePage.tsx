@@ -67,7 +67,14 @@ export function RoutePage() {
         }
         waiting={q.isPending && <OpenStopsWait />}
         next={route ? <OpenStops route={route} {...stops} /> : null}
-        aside={map ? <RouteMap {...map} open={stops.open} onStop={stops.fromMap} /> : null}
+        // Without the map its half is kept, so the bars and the line stand where the stops will.
+        aside={
+          map ? (
+            <RouteMap {...map} open={stops.open} onStop={stops.fromMap} />
+          ) : (
+            <div className="rt-map" />
+          )
+        }
       >
         {desk ? null : route && map ? (
           <div className="route-cols">
