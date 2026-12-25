@@ -54,12 +54,6 @@
   margin-bottom: 14px;
   padding-bottom: 18px;
 }
-.wp > .k-psheet .k-pagehead-row {
-  align-items: flex-start;
-}
-.wp > .k-psheet .k-pagehead-action {
-  flex: 0 1 auto;
-}
 .wh {
   display: flex;
   flex-wrap: wrap;

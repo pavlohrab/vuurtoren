@@ -18,10 +18,6 @@
 :root .td-page > .k-psheet > .k-psheet-next > * + * {
   margin-top: 0;
 }
-/* Without the line under the title its room is here. */
-.td-page > .k-psheet:not(:has(.k-pagehead-line)) > .k-psheet-next {
-  min-height: 306px;
-}
 /* The book in the lesson's place has a title like the lesson's. */
 .td-page .k-psheet .td-reading .k-section-title {
   font: 800 32px/1.05 var(--font-title);

@@ -140,10 +140,6 @@
 .k-psheet ~ .exam-about {
   margin-top: 10px;
 }
-/* As in the mock, the part's sentence stays on one line while it fits. */
-.exam > .k-psheet:has(~ .exam-cols) .k-pagehead-line {
-  max-width: none;
-}
 .k-psheet .exam-format {
   max-width: 44em;
   margin: 0;

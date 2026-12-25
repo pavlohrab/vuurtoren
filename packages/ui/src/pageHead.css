@@ -97,6 +97,21 @@
   padding: 0;
   border: 0;
 }
+/* Today on a computer: without the line under the title its room is in the lesson's card. */
+.td-page > .k-psheet:not(:has(.k-pagehead-line)) > .k-psheet-next {
+  min-height: 306px;
+}
+/* A part of the exam: as in the mock, its sentence stays on one line while it fits. */
+.exam > .k-psheet:has(~ .exam-cols) .k-pagehead-line {
+  max-width: none;
+}
+/* Words: the goal, Review and Sort stand beside the title, from its top. */
+.wp > .k-psheet .k-pagehead-row {
+  align-items: flex-start;
+}
+.wp > .k-psheet .k-pagehead-action {
+  flex: 0 1 auto;
+}
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
 :root
