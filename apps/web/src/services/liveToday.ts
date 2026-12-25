@@ -2,7 +2,7 @@
  * Today (spec S2 to S14, S26, S64): the day's plan, made at the first look of the day and kept as
  * a synced event, how much of it is done, and the lesson that comes next.
  */
-import { type StarterWord, starterBand, starterKeys, starterLevelOfRank } from "@app/anki";
+import type { StarterWord } from "@app/anki";
 import type { KeyValueStorage } from "@app/ai";
 import {
   type DayPlan,
@@ -37,7 +37,6 @@ import { grammarTopic } from "@app/content";
 import {
   type AppEvent,
   type HeldPlan,
-  type NativeKeyCard,
   type Turn,
   type VuurtorenRepository,
   takeTurn,
@@ -47,6 +46,7 @@ import { routePlace, stopOfList } from "./routePlace.js";
 import {
   type PlanSources,
   dayPlanInput,
+  levelKeys,
   lessonSizeOf,
   minutesOf,
   orElse,
@@ -395,14 +395,6 @@ export function createLiveToday(deps: LiveTodayDeps) {
     return { done: had.length, right: right.length };
   }
 
-  /** The starter words of a stop, and their second meanings. */
-  async function levelWords(stop: StopLevel): Promise<Set<string>> {
-    const all = await orElse(async () => deps.starterWords(), []);
-    return new Set(
-      all.filter((w) => starterBand(starterLevelOfRank(w.rank)) === stop).flatMap(starterKeys),
-    );
-  }
-
   /**
    * What each lesson holds: what was answered of it, and what is still to ask. The next lesson is
    * the first with something to ask.
@@ -412,7 +404,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
     plan: DayPlan,
     size: number,
     given: DoneFacts,
-    { done, keyCards }: Pick<Standing, "done" | "keyCards">,
+    { done }: Pick<Standing, "done">,
     lessons: GrammarLessons,
     not: Required<NotInLessons>,
     /** Whether the number of a lesson with these refs is not known yet. */
@@ -434,13 +426,9 @@ export function createLiveToday(deps: LiveTodayDeps) {
         return p.type === "n" ? [p.key] : [];
       }),
     );
-    const level = fresh.length > 0 ? await levelWords(plan.stop) : new Set<string>();
-    const listed = fresh.filter((key) => level.has(key));
-    if (listed.length > 0)
-      // A word saved while reading has a card before the others.
-      for (const { key, card } of keyCards ?? (await repo.nativeKeyCards(lang, listed, plan.day)))
-        if (card.position < 0) level.delete(key);
-    const from = { stop: plan.stop, levelWords: level };
+    const levelWords =
+      fresh.length > 0 ? await levelKeys(deps.starterWords, plan.stop) : new Set<string>();
+    const from = { stop: plan.stop, levelWords };
     const at = slots.findIndex((s) => s.open.length > 0);
     const review = itemsOf(plan).filter((r) => not.review.has(r) && !isDone(r, done)).length;
     return {
@@ -469,8 +457,6 @@ export function createLiveToday(deps: LiveTodayDeps) {
     done: DoneFacts;
     /** What was read for it, when something was open. */
     read?: RefFacts;
-    /** The cards of the list's words. */
-    keyCards?: readonly NativeKeyCard[];
   }
   type Given = Awaited<ReturnType<typeof givenFacts>>;
 
@@ -495,15 +481,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     const words = open.flatMap(({ p }) => (p.type === "x" || p.type === "n" ? [p.key] : []));
     const cardsOf = new Map<string, Practiced[]>();
     const itemsOfWord = new Map<string, (Practiced & { skill: string })[]>();
-    let keyCards: NativeKeyCard[] | undefined;
     if (words.length > 0) {
-      // Also of the new words that are done, for where a lesson's words come from.
-      const fresh = itemsOf(plan).flatMap((r) => {
-        const p = parseRef(r);
-        return p.type === "n" ? [p.key] : [];
-      });
-      keyCards = await repo.nativeKeyCards(lang, [...new Set([...words, ...fresh])], plan.day);
-      for (const { key, card } of keyCards)
+      for (const { key, card } of await repo.nativeKeyCards(lang, [...new Set(words)], plan.day))
         if (card.schedule) cardsOf.set(key, [...(cardsOf.get(key) ?? []), card.schedule]);
       for (const i of await repo.practiceItems(lang, words))
         itemsOfWord.set(i.key, [...(itemsOfWord.get(i.key) ?? []), i]);
@@ -523,7 +502,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       itemsOf: (key) => itemsOfWord.get(key) ?? [],
     });
     const read = { cards: listCards, words: infos, moved };
-    return { done, read, ...(keyCards ? { keyCards } : {}) };
+    return { done, read };
   }
 
   /**

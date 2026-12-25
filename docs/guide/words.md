@@ -23,8 +23,9 @@ review in Anki, Anki keeps its own schedule, and **Review** is not in Vuurtoren.
 How many new words you get depends on the minutes you study a day (see
 [How long a day is](your-day.md#how-long-a-day-is)).
 
-Of every 10 new words, about 3 are common words of your level and the others are words you saved
-while reading. The saved words that don't fit yet wait, and **Words** says how many.
+The words you saved while reading come first when they are common words of your level. Of every 10
+new words, at least 3 are common words of your level, and the others are other words you saved. The
+saved words that don't fit yet wait, and **Words** says how many.
 
 Vuurtoren can give you about 5000 of the most common Dutch words, each with an example sentence. It
 starts with the most common ones of your level. If you said **Not now** to them at the first start,

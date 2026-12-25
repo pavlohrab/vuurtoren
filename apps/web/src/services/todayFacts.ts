@@ -17,7 +17,7 @@ import {
 } from "@app/core";
 import { readLocalJSON, writeLocalJSON } from "../storage/local.js";
 import { addDays, daysBetween, studiedDays } from "./todayDays.js";
-import { lessonSizeOf, lessonSizeOn, minutesOf, savedWords } from "./todayInput.js";
+import { levelKeys, lessonSizeOf, lessonSizeOn, minutesOf, savedWords } from "./todayInput.js";
 import type { LastPart, TodayDataDeps, TodayDataServices } from "./todayTypes.js";
 
 /** Reading goes first after this many study days without a finished lesson (S45). */
@@ -147,11 +147,17 @@ export function createTodayFacts(
       if (!now) return null;
       const saved = await savedWords(repo, await deps.lang());
       const listed = new Set<ItemRef>(now.plan.steps.flatMap((s) => s.items));
-      const waiting = [...saved].filter((key) => !listed.has(ref.newWord(key))).length;
-      if (waiting === 0) return null;
+      const waiting = [...saved].filter((key) => !listed.has(ref.newWord(key)));
+      if (waiting.length === 0) return null;
+      const ofLevel = await levelKeys(deps.starterWords, now.plan.stop);
+      const first = waiting.filter((key) => ofLevel.has(key)).length;
       const minutes = minutesOf(await deps.settings());
       const { most } = newWordRange(minutes, daySize(minutes, PACE_DEFAULT));
-      return { waiting, aDay: newWordPlaces(most).saved };
+      // Those of the level can fill the level's places as well.
+      return {
+        waiting: waiting.length,
+        aDay: Math.min(most, newWordPlaces(most).saved + first),
+      };
     },
 
     async lastPart() {

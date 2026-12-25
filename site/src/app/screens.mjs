@@ -641,7 +641,7 @@ export const EMPTY = {
 };
 // Saved words that wait for a lesson: 3 of the 10 new ones a day are for the level's own words, so
 // the lessons take 7. With Anki the saved words are in Anki.
-const WAIT = `<p class="meta" style="margin:12px 0 0 !important">32 saved words wait for a lesson. Your lessons take 7 a day, the newest first.</p>`;
+const WAIT = `<p class="meta" style="margin:12px 0 0 !important">32 saved words wait for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.</p>`;
 export function words(mode = "nat", card = null, select = false, stopped = false, o = {}) {
   if (o.empty === "all") return page(head("Words"), `<p class="lone">${EMPTY.all}</p>${btn("Check your level", "primary", 'data-go="words-stack" data-dir="push"')}`);
   const a1 = o.empty === "filter", q = o.empty === "search" ? "fietsenmaker" : "";
