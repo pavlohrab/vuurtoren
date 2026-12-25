@@ -30,8 +30,9 @@ export function useCourseNext(
   const [linePlace, lineHeight] = usePlace(`${page}.line`, 38, read, !line);
   if (!on) return { waits: null, next: null };
   if (!view) return { waits: none ? null : <NextWaits height={height} />, next: null };
-  // After a failure the room stays, so the button does not move.
-  const room = !sentences.isSuccess && lineHeight > 0;
+  // Without a sentence, or after a failure, the room stays unseen for this visit, so the button
+  // does not move.
+  const room = !line && lineHeight > 0;
   return {
     waits: null,
     next: row ? (
@@ -50,7 +51,7 @@ export function useCourseNext(
                 <Skeleton
                   style={{
                     height: lineHeight,
-                    ...(sentences.isError ? { visibility: "hidden" } : {}),
+                    ...(sentences.isPending ? {} : { visibility: "hidden" }),
                   }}
                 />
               ) : undefined

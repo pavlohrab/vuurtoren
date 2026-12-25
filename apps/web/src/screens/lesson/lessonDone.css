@@ -321,6 +321,17 @@
     margin-bottom: 12px;
   }
 }
+/* Forced colors take the ring's two parts away: it keeps them in the system's colors. */
+@media (forced-colors: active) {
+  .shell[data-frame="computer"] .ld .done-ring-fill {
+    forced-color-adjust: none;
+    background: conic-gradient(Highlight 0 var(--share), GrayText var(--share) 100%);
+  }
+  .shell[data-frame="computer"] .ld .done-ring-fill b {
+    background: Canvas;
+    color: CanvasText;
+  }
+}
 /* A low window: the line stands higher, so the numbers and the button are in view. */
 @media (max-height: 660px) {
   .shell[data-frame="computer"] {
