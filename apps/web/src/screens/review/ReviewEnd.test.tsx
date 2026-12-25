@@ -1,6 +1,6 @@
 /** Review's ends and its empty page. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESULT_RESTS } from "@app/ui";
@@ -9,6 +9,7 @@ import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
 import { dueLine } from "./ReviewEnd.js";
+import { PHONE } from "../../shell/isComputer.js";
 
 vi.mock("../../practice/feel.js", async (load) => ({
   ...(await load<typeof import("../../practice/feel.js")>()),
@@ -75,14 +76,14 @@ describe("Review's ends", () => {
     fail(new Error("disk full"));
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.getByRole("button", { name: /Show answer|Again/ })).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Done for today" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your review is done" })).toBeNull();
   });
 
   it("R40: the end counts the answers", async () => {
     vi.mocked(play).mockClear();
     const { user } = review(await cardsThen(3));
     await answerAll(user, 3);
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
     expect(screen.getByText(/3 answers in this review\./)).toBeVisible();
     expect(vi.mocked(play).mock.calls).toEqual([["done"]]);
   });
@@ -97,13 +98,46 @@ describe("Review's ends", () => {
   it("on a computer Enter goes back, but not in the first moment of the end", async () => {
     const { user, history } = review(await cardsThen(1), "/review?from=today");
     await answerAll(user, 1);
-    const title = await screen.findByRole("heading", { name: "Done for today" });
+    const title = await screen.findByRole("heading", { name: "Your review is done" });
     expect(title).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/review");
     await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/"));
+  });
+
+  it("on a phone the end is still headed Done for today", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === PHONE,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const { user } = review(await cardsThen(1));
+    await answerAll(user, 1);
+    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+  });
+
+  it("a window that changes its frame leaves the focus where it is", async () => {
+    let phone = false;
+    const heard = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      get matches() {
+        return media === PHONE && phone;
+      },
+      media,
+      addEventListener: (_: string, f: () => void) => heard.add(f),
+      removeEventListener: (_: string, f: () => void) => heard.delete(f),
+    }));
+    const { user } = review(await cardsThen(1), "/review?from=today");
+    await answerAll(user, 1);
+    await screen.findByRole("heading", { name: "Your review is done" });
+    const back = screen.getByRole("link", { name: /Back to Today/ });
+    back.focus();
+    for (phone of [true, false]) act(() => heard.forEach((f) => f()));
+    await screen.findByRole("heading", { name: "Your review is done" });
+    expect(screen.getByRole("link", { name: /Back to Today/ })).toHaveFocus();
   });
 
   it("R45: a review of two cards is done to its end with no network", async () => {
@@ -113,7 +147,7 @@ describe("Review's ends", () => {
     );
     const { user } = review(await cardsThen(2));
     await answerAll(user, 2);
-    expect(await screen.findByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your review is done" })).toBeVisible();
   });
 });
 
@@ -209,10 +243,10 @@ describe("Review goes on", () => {
     });
     const { user } = review({ ...base, undoReview });
     await answerAll(user, 1);
-    await screen.findByRole("heading", { name: "Done for today" });
+    await screen.findByRole("heading", { name: "Your review is done" });
     await user.keyboard("z");
     await screen.findByText("no");
-    expect(screen.getByRole("heading", { name: "Done for today" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Your review is done" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: /Show answer/ })).toBeVisible();
     expect(screen.queryByText("no")).toBeNull();

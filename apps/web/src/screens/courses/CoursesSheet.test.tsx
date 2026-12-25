@@ -143,7 +143,20 @@ describe("Courses on a computer", () => {
     expect(await screen.findByText("Anne zoekt een fiets.")).toBeVisible();
   });
 
+  it("a unit without a sentence keeps the sentence's room on the first visit", async () => {
+    open("/courses");
+    await go("Continue with Thema 1 Kennismaken");
+    // The room kept while the sentence was read stays, unseen, so the button does not move.
+    await waitFor(() =>
+      expect(document.querySelector(".k-psheet .k-nx-line .k-skeleton")).toHaveStyle({
+        visibility: "hidden",
+        height: "38px",
+      }),
+    );
+  });
+
   it("the units stay where the bars had them when there is no sentence", async () => {
+    localStorage.setItem("vuurtoren.practice.place.courses.line", "0");
     localStorage.setItem("vuurtoren.practice.place.courses", "94");
     open("/courses");
     const on = await go("Continue with Thema 1 Kennismaken");

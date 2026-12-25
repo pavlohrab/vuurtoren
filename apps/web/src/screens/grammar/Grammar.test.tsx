@@ -1,9 +1,11 @@
+import { PHONE } from "../../shell/isComputer.js";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
 import type { Exercise } from "@app/core";
+import { RESULT_RESTS } from "@app/ui";
 import { App } from "../../App.js";
 import { MOCK_EXERCISES } from "../../services/mockPractice.js";
 import { createMockAI } from "../../services/mockAI.js";
@@ -505,6 +507,57 @@ describe("Topic exercises", () => {
     expect(head.parentElement).not.toHaveTextContent(/today/i);
     expect(screen.getByRole("button", { name: "Practice again" })).toHaveClass("k-btn--secondary");
     expect(screen.getByRole("link", { name: /^Back to/ })).toHaveClass("k-btn--primary");
+  });
+
+  /** A topic session of one right answer, to its end. */
+  async function topicDone() {
+    setup("/grammar/de-het/practice", (s) => ({
+      ...s,
+      startTopicPractice: async () => [topicGender("schuur")],
+    }));
+    await screen.findByText("schuur");
+    await userEvent.keyboard("d");
+    await resultRested();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("heading", { level: 1, name: "Practice done" });
+  }
+
+  it.each(["{Enter}", "{Escape}"])(
+    "on a computer %s at the end goes back to the topic, after the rest",
+    async (key) => {
+      await topicDone();
+      if (key === "{Enter}") {
+        await userEvent.keyboard(key);
+        expect(screen.getByRole("heading", { level: 1, name: "Practice done" })).toBeVisible();
+        await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+      }
+      await userEvent.keyboard(key);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: grammarTopic("de-het")!.title }),
+      ).toBeVisible();
+    },
+  );
+
+  it("on a computer the end names Enter, and leads to all grammar topics too", async () => {
+    await topicDone();
+    expect(screen.getByRole("link", { name: /^Back to/ })).toHaveTextContent("Enter");
+    expect(screen.getByRole("link", { name: "All grammar topics" })).toHaveClass("k-rowlink");
+  });
+
+  it("on a phone the end has its two buttons only, and Enter does nothing", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === PHONE,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await topicDone();
+    expect(screen.queryByRole("link", { name: "All grammar topics" })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Back to/ })).not.toHaveTextContent("Enter");
+    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { level: 1, name: "Practice done" })).toBeVisible();
+    vi.unstubAllGlobals();
   });
 
   it("a topic session left early goes back to its topic, without a summary", async () => {

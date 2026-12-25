@@ -1,10 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
-import { Button, PageHead, RESULT_RESTS, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  PageHead,
+  RESULT_RESTS,
+  RowLink,
+  shortcutBlocked,
+  useNativeMode,
+} from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -88,14 +96,26 @@ export function backFor(origin: string | undefined): BackTo | null {
   return null;
 }
 
-export function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolean }) {
+export function BackLink({
+  back,
+  quiet = false,
+  hint,
+}: {
+  back: BackTo;
+  quiet?: boolean;
+  /** The key that presses it, after its name. */
+  hint?: ReactNode;
+}) {
   const look = quiet ? {} : { className: "k-btn k-btn--primary done-back" };
   const label = quiet ? (
     <>
       <ArrowLeft size={14} aria-hidden /> {back.label}
     </>
   ) : (
-    back.label
+    <>
+      {back.label}
+      {hint}
+    </>
   );
   return back.to === "/" || back.to === "/library" || back.to === "/words" ? (
     <UpLink to={back.to} {...look}>
@@ -136,6 +156,8 @@ interface SummaryProps {
   emptyText?: ReactNode;
   /** Every pair of a game of pairs was matched: it has no right or wrong answers to count. */
   matched?: boolean | undefined;
+  /** The lesson was new words' cards only, which ask for no answer. */
+  newOnly?: boolean | undefined;
   /** More to practice, first among the ways on. */
   more?: ReactNode;
   /** The ways on from an empty lesson. */
@@ -149,6 +171,7 @@ export function Summary({
   unchecked = 0,
   counts,
   matched = false,
+  newOnly = false,
   more,
   onAgain,
   emptyTitle = "Practice",
@@ -188,6 +211,12 @@ export function Summary({
     document.querySelector("main.content")?.scrollTo?.({ top: 0 });
     headRef.current?.focus({ preventScroll: true });
   }, []);
+  // A game of pairs has no ring, which has the closing sound of the other ends.
+  useEffect(() => {
+    if (matched && !counts?.total) playSound("done");
+    // Once, when the end comes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (empty) {
     const lede =
       emptyText ??
@@ -214,6 +243,17 @@ export function Summary({
   const [weakTopic, weakMisses] = [...missedTopics].sort((x, y) => y[1] - x[1])[0] ?? [];
   const weak = weakTopic && (weakMisses ?? 0) >= 2 ? grammarTopic(weakTopic) : undefined;
   const right = practised.filter((k) => !again.includes(k));
+  const result = again.length
+    ? `${plural(again.length, "word")} to practice again`
+    : unchecked > 0
+      ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
+      : answered.length > 0
+        ? "Every word right"
+        : matched
+          ? NEW_TEXTS.pairsMatched
+          : newOnly
+            ? null
+            : "No exercises were answered.";
   const wordRow = (k: string) => (
     <li key={k}>
       <button
@@ -252,17 +292,7 @@ export function Summary({
               </p>
             ) : null}
             {bookTitle ? <p className="done-book">{bookTitle}</p> : null}
-            <p className="done-sub">
-              {answered.length === 0
-                ? matched
-                  ? NEW_TEXTS.pairsMatched
-                  : "No exercises were answered."
-                : again.length
-                  ? `${plural(again.length, "word")} to practice again`
-                  : unchecked > 0
-                    ? `You made no mistakes, but the AI could not check ${plural(unchecked, "sentence")}.`
-                    : "Every word right"}
-            </p>
+            {result ? <p className="done-sub">{result}</p> : null}
           </div>
         </header>
         {answered.length > 0 && ms !== undefined ? <p className="ld-small">{minutes} min</p> : null}
@@ -344,13 +374,23 @@ function Ways({
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
   useKeysThatFit(way);
-  // Enter goes on reading, Esc back to where the lesson began.
+  const computer = useContext(ComputerFrameContext);
+  const keys = useFeel().keysForAnswers;
+  const enter =
+    computer && keys ? (
+      <kbd className="ex-key" aria-hidden>
+        Enter
+      </kbd>
+    ) : null;
+  // On a computer Enter presses the filled button, as at every end; on a phone it goes on
+  // reading. Esc goes back to where the lesson began.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.key !== "Enter" && e.key !== "Escape") || e.repeat || shortcutBlocked(e)) return;
       if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) return e.preventDefault();
-      if (e.target instanceof Element && e.target.closest("button,a,input")) return;
-      if (e.key === "Escape") {
+      // A focused button or link, and an open word card, keep their keys.
+      if (e.target instanceof Element && e.target.closest("button,a,input,.k-wc")) return;
+      if (e.key === "Escape" || computer) {
         e.preventDefault();
         way.current?.querySelector<HTMLElement>(".k-btn")?.click();
       } else if (next) {
@@ -360,18 +400,22 @@ function Ways({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [next, navigate, cameAt]);
+  }, [next, navigate, cameAt, computer]);
   return (
     <>
       <div className="ld-acts" ref={way}>
         {back ? (
-          <BackLink back={back} />
+          <BackLink back={back} hint={enter} />
         ) : (
           <Button variant="primary" size="lg" onClick={onAgain}>
             Back to Practice{" "}
-            <kbd className="ex-key" aria-hidden>
-              Esc
-            </kbd>
+            {computer ? (
+              enter
+            ) : (
+              <kbd className="ex-key" aria-hidden>
+                Esc
+              </kbd>
+            )}
           </Button>
         )}
       </div>

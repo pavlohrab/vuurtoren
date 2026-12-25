@@ -203,9 +203,12 @@ export function ReviewEnd({
   const keys = useFeel().keysForAnswers;
   const end = useRef<HTMLElement>(null);
   const [cameAt] = useState(() => performance.now());
+  const focused = useRef(false);
   useEffect(() => {
     if (!computer) return;
-    end.current?.querySelector("h1")?.focus({ preventScroll: true });
+    // Once: a window that changes its frame leaves the focus where the learner put it.
+    if (!focused.current) end.current?.querySelector("h1")?.focus({ preventScroll: true });
+    focused.current = true;
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.repeat || shortcutBlocked(e)) return;
       if (e.target instanceof Element && e.target.closest("button,a,input")) return;
@@ -220,7 +223,8 @@ export function ReviewEnd({
     <section className="review-end" aria-labelledby="review-end-title" ref={end}>
       <div className="ld-top">
         <h1 id="review-end-title" className="review-end-title" tabIndex={-1}>
-          {waiting > 0 ? "Almost done" : "Done for today"}
+          {/* Lessons can still be open on a computer's Today, so it names the review. */}
+          {waiting > 0 ? "Almost done" : computer ? "Your review is done" : "Done for today"}
         </h1>
         <p className="review-end-lede">
           {answers ? `${plural(answers, "answer")} in this review. ` : null}
