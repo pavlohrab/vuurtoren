@@ -274,6 +274,19 @@ describe("AI stories and sentences (live)", () => {
     expect(steps.at(-1)).toMatch(/Saving/);
   });
 
+  it("suggests the word of a meaning, once, for Talk and for a story", async () => {
+    stubNetwork([]);
+    const { repo, ai } = await setup();
+    for (const key of ["redden~manage", "redden~save"])
+      await repo.append({ type: "WordStateSet", lang: "nl", key, state: "learning" });
+    for (const words of [
+      await ai.suggestTargetWords(),
+      await ai.storyTargets({ kind: "learn-now" }),
+    ]) {
+      expect(words.filter((w) => w.startsWith("redden"))).toEqual(["redden"]);
+    }
+  });
+
   it("suggests story targets from a course unit (words not known yet)", async () => {
     stubNetwork([]);
     const { repo, ai } = await setup();
