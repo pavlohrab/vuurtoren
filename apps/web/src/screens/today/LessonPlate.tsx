@@ -15,12 +15,10 @@ import { TodaySkeleton } from "./TodaySkeleton.js";
 const capital = (line: string) => line.charAt(0).toUpperCase() + line.slice(1);
 
 /** The step of the list that lesson `index` belongs to; null while that is not known. */
-function stepName(view: TodayView, index: number): string | null {
-  if (view.stepNames.length === 1) return view.stepNames[0]!;
-  const holds = view.holds[index - 1];
-  if (!holds) return null;
-  const kind = holds.grammar > 0 ? "grammar" : "words";
-  return view.stepNames[view.plan.steps.findIndex((s) => s.kind === kind)] ?? null;
+function stepName({ stepNames, holds, lessonSteps }: TodayView, index: number): string | null {
+  if (stepNames.length === 1) return stepNames[0]!;
+  // Another topic can still take the place of one whose lesson is not made.
+  return holds[index - 1] ? (stepNames[lessonSteps[index - 1]!] ?? null) : null;
 }
 
 /** Start waits this long for the new card (ms), and then opens the lesson as it is. */

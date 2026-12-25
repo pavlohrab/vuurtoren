@@ -65,27 +65,33 @@ const sumOf = (all: readonly LessonHolds[]): LessonHolds =>
     { cards: 0, newWords: 0, exercises: 0, checks: 0, grammar: 0, from: null },
   );
 
-/** The rows of the opened list: each step of the day with what it holds, or how much is done. */
-export function stepLines({ progress, holds, stepNames }: TodayView) {
+/**
+ * The rows of the opened list: each step of the day with what its own lessons hold, or how much is
+ * done. A step with nothing to ask has none, so the rows add up to the day's count.
+ */
+export function stepLines({ progress, holds, lessonSteps, stepNames }: TodayView) {
   const isGrammar = (kind: string) => kind === "grammar";
-  // Grammar is one lesson, so what is left of the others is the rest.
+  // Each grammar step is one lesson, so what is left of the others is the rest.
   const openGrammar = progress.steps
     .filter((s) => isGrammar(s.kind) && s.done < s.total)
     .reduce((n, s) => n + s.lessons, 0);
-  return progress.steps.map((s, i) => {
+  return progress.steps.flatMap((s, i) => {
+    if (s.total === 0) return [];
     const grammar = isGrammar(s.kind);
-    const of = holds.filter((h) => h !== null).filter((h) => h.grammar > 0 === grammar);
+    const of = holds.flatMap((h, lesson) => (h && lessonSteps[lesson] === i ? [h] : []));
     const line = stepLine(sumOf(of), {
       total: s.total,
       done: s.done,
       lessons: s.lessons,
       lessonsLeft: grammar ? s.lessons : progress.lessonsLeft - openGrammar,
     });
-    return {
-      name: stepNames[i] ?? "",
-      line: grammar && s.done === 0 ? `Grammar, ${line}` : line,
-      done: s.done >= s.total,
-    };
+    return [
+      {
+        name: stepNames[i] ?? "",
+        line: grammar && s.done === 0 ? `Grammar, ${line}` : line,
+        done: s.done >= s.total,
+      },
+    ];
   });
 }
 

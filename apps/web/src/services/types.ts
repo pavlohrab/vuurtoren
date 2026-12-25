@@ -136,6 +136,8 @@ export interface TodayView {
    * lesson whose number is not known yet.
    */
   holds: (LessonHolds | null)[];
+  /** The step of each lesson in `holds`, by its place in the plan. A day can have two on grammar. */
+  lessonSteps: number[];
   /**
    * The lesson that Start opens, with how many it has left to ask (null when not known yet) and how
    * many are done. When only cards are left that no lesson can ask, `review` is their number: they
