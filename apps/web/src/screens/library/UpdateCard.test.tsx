@@ -5,7 +5,7 @@ import { writeSupport } from "../../support.js";
 import { readUpdates, writeUpdates } from "../../updates.js";
 import { APP_VERSION } from "../../version.js";
 import { LibraryNotes } from "./LibraryNotes.js";
-import { forgetClosedUpdate } from "./libraryNotes.js";
+import { forgetClosedUpdate } from "./noteToShow.js";
 
 const device = vi.hoisted(() => ({ kind: "android" as string }));
 vi.mock("../../platform/index.js", () => ({ currentDevice: () => device }));

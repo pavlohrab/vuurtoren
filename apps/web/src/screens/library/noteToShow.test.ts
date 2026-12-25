@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noteToShow } from "./libraryNotes.js";
+import { noteToShow } from "./noteToShow.js";
 
 describe("noteToShow", () => {
   it("one card at a time, the update first", () => {

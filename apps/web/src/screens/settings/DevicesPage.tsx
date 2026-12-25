@@ -1,6 +1,6 @@
 /**
  * Settings → Your devices: your data on every device, through a place you choose, encrypted before it
- * leaves the device. The state of sync decides what shows (deviceState.ts).
+ * leaves the device. The state of sync decides what shows (deviceView.ts).
  */
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -12,7 +12,7 @@ import { previousHref } from "../../shell/viewTransition.js";
 import { ConnectPhone } from "./ConnectPhone.js";
 import { NotSyncing, usePairingInvitation } from "./devices/Connect.js";
 import { AwayLine, DeviceState, StopSyncing } from "./devices/DeviceState.js";
-import { deviceView } from "./devices/deviceState.js";
+import { deviceView } from "./devices/deviceView.js";
 import { DevicesAdvanced } from "./devices/DevicesAdvanced.js";
 import { OtherDevices } from "./devices/OtherDevices.js";
 import { OwnPage, RecoveryKeyPage, SecretsPage, useRecoveryKey } from "./devices/Secrets.js";

@@ -5,7 +5,7 @@ import { Button, SectionHead } from "@app/ui";
 import { relativeTime } from "../../../format.js";
 import { useServices } from "../../../services/context.js";
 import type { SyncStatus } from "../../../services/syncTypes.js";
-import { atTime, focusOn } from "./deviceState.js";
+import { atTime, focusOn } from "./deviceView.js";
 
 export function OtherDevices({
   status,
