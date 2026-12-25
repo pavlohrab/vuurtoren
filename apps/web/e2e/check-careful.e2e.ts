@@ -163,7 +163,8 @@ async function toCheck(page: Page, reply: Reply): Promise<void> {
   await finishOnboarding(page);
   await page.goto("/import");
   // A computer has one sheet for everything, and the tick is by the chosen photo.
-  const phone = (page.viewportSize()?.width ?? 0) < 700;
+  await expect(page.getByRole("heading", { name: "Add text" })).toBeVisible();
+  const phone = (await page.locator(".shell[data-frame='phone']").count()) > 0;
   const tick = async () => {
     await page.getByRole("checkbox", { name: /Make the sentences better with AI/ }).check();
     if (reply === "corrections")

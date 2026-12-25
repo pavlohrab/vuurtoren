@@ -356,7 +356,7 @@ test.describe("phone 360px: the tab bar", () => {
     await page.goto("/?demo");
     await page.goto("/import");
     const bar = page.locator(".sidebar");
-    const field = page.getByLabel("Dutch text", { exact: true });
+    const field = page.getByLabel(/^Dutch text/);
     await expect(bar).toBeInViewport();
     await field.tap();
     // A focus with no keyboard on screen (a keyboard that is plugged in) leaves it.

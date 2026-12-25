@@ -32,7 +32,7 @@ async function withOneText(page: Page): Promise<void> {
 async function addText(page: Page, title: string): Promise<void> {
   await page.goto("/import");
   await page.getByLabel("Title").fill(title);
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await expect(page).toHaveURL(/\/read\//);
   await page.goto("/library");

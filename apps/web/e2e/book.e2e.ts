@@ -542,7 +542,7 @@ for (const size of [
           Array.from({ length: 7 }, (_, k) => sentences[(q * 2 + k) % 9]).join(" "),
         ).join("\n\n");
         await page.goto("/import");
-        await page.getByLabel("Dutch text", { exact: true }).fill(text);
+        await page.getByLabel(/^Dutch text/).fill(text);
         await page.getByRole("button", { name: "Add text" }).click();
         await page.waitForURL(/\/read\//);
         await expect(page.locator(".k-gmark").first()).toBeAttached();

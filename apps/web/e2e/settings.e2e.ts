@@ -135,7 +135,7 @@ test("an error's link opens the page with the setting", async ({ page }) => {
   await start(page);
   await page.route("**/nlp/analyze**", (route) => route.fulfill({ status: 502, body: "" }));
   await page.goto("/import");
-  await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
+  await page.getByLabel(/^Dutch text/).fill(SAMPLE_TEXT);
   await page.getByRole("button", { name: /^Add/ }).last().click();
   const error = page.getByRole("alert").filter({ hasText: "This text could not be added." });
   await error.getByRole("link", { name: "Your devices →" }).click({ timeout: 15_000 });

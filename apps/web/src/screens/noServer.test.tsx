@@ -62,7 +62,7 @@ describe("the browser app without a server", () => {
       "href",
       "https://vuurtoren.app/#get",
     );
-    expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+    expect(screen.queryByLabelText(/^Dutch text/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
   });
 
@@ -262,7 +262,7 @@ describe("the browser app without a server", () => {
     await screen.findByRole("heading", { level: 1, name: "Add text" });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText(ADD_TEXTS)).toBeNull();
-    expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+    expect(screen.queryByLabelText(/^Dutch text/)).toBeNull();
   });
 
   describe("with a server of its own (decision 284)", () => {
@@ -271,7 +271,7 @@ describe("the browser app without a server", () => {
     it("the address of Add text says where, with a way back and no form", async () => {
       setup("/import", SERVER);
       expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
-      expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+      expect(screen.queryByLabelText(/^Dutch text/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
       const main = document.querySelector<HTMLElement>("#content")!;
       await userEvent.click(within(main).getByRole("link", { name: "Library" }));

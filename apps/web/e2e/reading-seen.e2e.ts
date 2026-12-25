@@ -52,7 +52,7 @@ async function open(page: Page, width: number, mode: Mode): Promise<Clock> {
   await page.clock.setFixedTime(now);
   await page.goto("/import");
   await page.getByLabel("Title").fill(TITLE);
-  await page.getByLabel("Dutch text", { exact: true }).fill(TEXT);
+  await page.getByLabel(/^Dutch text/).fill(TEXT);
   await page.getByRole("button", { name: "Add text" }).click();
   await page.waitForURL(/\/read\//, { timeout: 20_000 });
   await expect(page.locator(".k-reader .k-tok").first()).toBeVisible({ timeout: 20_000 });
