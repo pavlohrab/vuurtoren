@@ -4,9 +4,8 @@ import { FileText } from "lucide-react";
 import { Button, Input, Tabs, Textarea } from "@app/ui";
 import { useOcrAvailable } from "../../desktop/DesktopSetup.js";
 import { currentDevice } from "../../platform/index.js";
-import { useCanAddCourse } from "../../platform/canAddTexts.js";
+import { addCourseElsewhere, useCanAddCourse } from "../../platform/canAddTexts.js";
 import { DOWNLOAD_URL } from "../../platform/demoSite.js";
-import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
 import type { CourseSourceInput, PendingImport } from "../../services/courseTypes.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { ImportPack } from "./CoursePacks.js";
@@ -38,7 +37,7 @@ export interface Chosen {
 export function Elsewhere() {
   return (
     <p className="cs-form" role="note">
-      {ADD_COURSE_ELSEWHERE}
+      {addCourseElsewhere()}
       {currentDevice().kind === "android" ? null : (
         <>
           {" "}

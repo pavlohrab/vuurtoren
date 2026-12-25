@@ -7,17 +7,16 @@ import { useServices } from "../../services/context.js";
 import type { CourseListItem } from "../../services/courseTypes.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import "./courses.css";
-import { ADD_COURSE_ELSEWHERE } from "../../services/errors.js";
-import { useCanAddCourse } from "../../platform/canAddTexts.js";
+import { addCourseElsewhere, useCanAddCourse } from "../../platform/canAddTexts.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { unitToContinue } from "./lastUnit.js";
 
 /** Courses: the books you study along, with progress and a way to continue. */
 export function Courses() {
   const services = useServices();
-  const alone = useCanAddCourse() === "no";
+  const noBook = useCanAddCourse() === "no";
   // Where a book can't be added, a course pack is the one way to add a course.
-  const search = alone ? { tab: "pack" } : {};
+  const search = noBook ? { tab: "pack" } : {};
   usePageHeader("Courses");
   const courses = useQuery({ queryKey: ["courses"], queryFn: () => services.courseList() });
 
@@ -50,18 +49,20 @@ export function Courses() {
           <EmptyState
             icon={<GraduationCap size={20} />}
             title="No courses yet"
-            description="You have no course yet. Press Add a course to add your textbook or a course pack from your teacher."
+            description={`You have no course yet. Press Add a course to add ${
+              noBook ? "" : "your textbook or "
+            }a course pack from your teacher.`}
             action={
               <Link to="/courses/import" search={search} className="k-btn k-btn--primary">
                 Add a course
               </Link>
             }
           />
-          {alone ? <p className="k-hint">{ADD_COURSE_ELSEWHERE}</p> : null}
+          {noBook ? <p className="k-hint">{addCourseElsewhere()}</p> : null}
         </>
       ) : (
         <>
-          {alone ? <p className="k-hint">{ADD_COURSE_ELSEWHERE}</p> : null}
+          {noBook ? <p className="k-hint">{addCourseElsewhere()}</p> : null}
           {courses.data.map((c, i) => (
             <CourseBlock key={c.course.id} item={c} first={i === 0} />
           ))}
