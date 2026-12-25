@@ -1,12 +1,15 @@
 /**
- * The coast as a map (the mock's `coastMap`), for the page Your route. Its shapes are worked out
- * beforehand (coast.ts). It is not read aloud: the rows beside it say the same. The page that shows
- * it loads `@app/ui/coast-map.css`.
+ * The coast as a map (the mock's `coastMap`), for the page Your route, and with `ground` for the
+ * sheets of Today, Progress and Your route on a computer. Its shapes are worked out beforehand
+ * (coast.ts). It is not read aloud: the rows beside it say the same. The page that shows it loads
+ * `@app/ui/coast-map.css`.
  */
 import type { StopLevel } from "@app/core";
-import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useMotion } from "../motion.js";
 import * as coast from "./coast.js";
+import { CoastGround } from "./CoastGround.js";
+import { onLane, Rings } from "./coastParts.js";
 import { type StopLook, Tower } from "./RouteStrip.js";
 
 export interface MapStop {
@@ -17,22 +20,6 @@ export interface MapStop {
 
 const TOTAL = coast.LEGS.reduce((sum, leg) => sum + leg[8]!, 0);
 const before = (legs: number) => coast.LEGS.slice(0, legs).reduce((sum, leg) => sum + leg[8]!, 0);
-
-/** The point of the sea lane this far along it. */
-function onLane(far: number) {
-  let left = far;
-  let i = 0;
-  while (i < coast.LEGS.length - 1 && left > coast.LEGS[i]![8]!) left -= coast.LEGS[i++]![8]!;
-  const p = coast.LEGS[i]!;
-  const t = Math.min(1, left / p[8]!);
-  const u = 1 - t;
-  const along = (n: number) =>
-    u * u * u * p[n]! +
-    3 * u * u * t * p[n + 2]! +
-    3 * u * t * t * p[n + 4]! +
-    t * t * t * p[n + 6]!;
-  return { cx: along(0).toFixed(1), cy: along(1).toFixed(1) };
-}
 
 /** The two cones of a lit lantern. */
 function Beams({ x, y }: { x: number; y: number }) {
@@ -51,30 +38,46 @@ function Beams({ x, y }: { x: number; y: number }) {
   );
 }
 
-/**
- * `at` is how far the learner is from the last lit stop to the next, 0 to 1. `end` is the route's
- * end. `lighting` is the stop whose lighthouse lights now; `movement={false}` is the Movement
- * setting off.
- */
-export function CoastMap({
-  stops,
-  at,
-  end,
-  lighting,
-  movement,
-}: {
+interface CoastMapProps {
   stops: readonly MapStop[];
+  /** How far the learner is from the last lit stop to the next, 0 to 1. */
   at: number;
+  /** The route's end. */
   end?: boolean | undefined;
+  /** The stop whose lighthouse lights now. */
   lighting?: StopLevel | undefined;
+  /** False is the Movement setting off. */
   movement?: boolean | undefined;
-}) {
+}
+
+export interface CoastGroundProps extends CoastMapProps {
+  /** The lit lighthouses have their beams, as on Your route. */
+  beams?: boolean | undefined;
+  /**
+   * Each lighthouse is a button, in the order of the route. The map may then not stand in an
+   * element with `role="img"` or in a link: both hide the buttons.
+   */
+  onStop?: ((stop: StopLevel) => void) | undefined;
+  /** The stop that is open beside the map. Its lighthouse has a ring. */
+  open?: StopLevel | undefined;
+}
+
+type Props =
+  | (CoastMapProps & { ground?: false })
+  /** No box: the map fills its parent, which has a height, and the land runs off the right edge. */
+  | (CoastGroundProps & { ground: true });
+
+export function CoastMap(props: Props) {
+  return props.ground ? <CoastGround {...props} /> : <CoastBox {...props} />;
+}
+
+function CoastBox({ stops, at, end, lighting, movement }: CoastMapProps) {
   const moves = useMotion(movement);
   const shore = useId();
   const next = stops.findIndex((s) => s.look === "next");
   const from = before(next > 0 ? coast.STOP_AT[next - 1]! : 0);
   const done = end || next < 0 ? TOTAL : from + (before(coast.STOP_AT[next]!) - from) * at;
-  const you = end || next < 0 ? null : onLane(done);
+  const you = end || next < 0 ? null : onLane(coast.LEGS, done);
   // 12 px of the screen at any width the map is drawn at.
   const ref = useRef<SVGSVGElement>(null);
   const [unit, setUnit] = useState(1);
@@ -92,7 +95,6 @@ export function CoastMap({
     return () => seen.disconnect();
   }, []);
   const top = end ? +(12 * unit).toFixed(1) : 0;
-  const ring = Math.max(2.6, coast.WIDTH / 150);
   return (
     <div className="cm-box">
       <svg
@@ -108,22 +110,7 @@ export function CoastMap({
           <path id={shore} d={coast.LAND + coast.ABROAD} />
         </defs>
         <path className="cm-sea" d={coast.SEA} />
-        {/* The lines in the sea that follow the shore: a wide line with the sea drawn over it. */}
-        {[6, 5, 4, 3, 2, 1].map((i) => (
-          <g key={i} style={{ "--i": i } as CSSProperties}>
-            <use
-              href={`#${shore}`}
-              className="cm-ring"
-              style={{ opacity: (0.95 - i * 0.12).toFixed(2) }}
-              strokeWidth={(2 * i * ring + 0.9).toFixed(1)}
-            />
-            <use
-              href={`#${shore}`}
-              className="cm-sea-st"
-              strokeWidth={(2 * i * ring - 0.9).toFixed(1)}
-            />
-          </g>
-        ))}
+        <Rings shore={shore} />
         <path className="cm-land" d={coast.LAND} />
         <path className="cm-abroad" d={coast.ABROAD} />
         <path className="cm-lake" fillRule="evenodd" d={coast.LAKES} />
