@@ -253,9 +253,9 @@ The goals of a level on a computer: the name, the number with what is needed, an
 
 The button is 42px over the window's edge under every result, so a longer result grows up. The free place under the answers goes first, then the empty part of the sheet. In a window under 660px high these measures are smaller (`exercise/parts.css`).
 
-The task stands at the same height over every short question. A longer question or result moves it up.
+The task stands at the same height over every short question. A longer question or result moves it up. A field for a whole sentence starts as one line and grows with what is typed, so nothing of it is cut.
 
-The result has two columns before its button (`ResultSheet` with `under`). The title and "This word comes back" stand in the first one, and the correcting line, the Dutch with its speaker, the note and the links in the second. English that is on the screen already is not repeated. A missed typed word is in the title, letter by letter. The band only fades in, because Continue comes where Check was.
+The result has two columns before its button (`ResultSheet` with `under`). The title and "This word comes back" stand in the first one, and the correcting line, the Dutch with its speaker, the note and the links in the second. English that is on the screen already is not repeated. A missed typed word is in the title, letter by letter. When the second column is longer than the panel it scrolls, and the title stays in sight. The band only fades in, because Continue comes where Check was.
 
 A question about one word keeps that word in its place. Its sentence opens in the second column with **See it in a sentence** (`exercise/InSentence.tsx`), and nothing moves over the panel: the sheet keeps its height, and the answers go under the panel. After a miss the title has the right one. A sentence in the right order is green on its line.
 

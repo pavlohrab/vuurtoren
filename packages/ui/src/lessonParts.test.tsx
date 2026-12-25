@@ -146,6 +146,8 @@ describe("A lesson on a computer", () => {
     expect(question()).toContainElement(field());
     expect(question()).not.toHaveTextContent("the journey");
     expect(field()).toHaveAccessibleDescription("the journey");
+    // A sentence longer than one line goes on under itself.
+    expect(field().tagName).toBe("TEXTAREA");
     for (const e of [hear, two] as unknown as Exercise[]) {
       rerender(<Lesson e={e} />);
       expect(question()).toContainElement(field());
@@ -453,7 +455,7 @@ describe("A lesson on a computer", () => {
       expect(rest).toHaveTextContent("Where you met it: Utrecht");
       expect(rest.querySelector("mark")).toHaveTextContent(/^de gracht$/);
       expect(within(at).queryByRole("button", { name: "See it in a sentence" })).toBeNull();
-      expect(within(rest).getByRole("group", { name: "In a sentence" })).toHaveFocus();
+      expect(within(at).getByRole("group", { name: "In a sentence" })).toHaveFocus();
       fireEvent.click(within(at).getByRole("button", { name: "huizen" }));
       expect(onWord).toHaveBeenCalledWith("huizen", met.metIn!.text, expect.anything());
       vi.restoreAllMocks();

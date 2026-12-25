@@ -560,10 +560,10 @@ export function ExerciseCard({
         describedBy={about ? aboutId : undefined}
         // One size from the start, so nothing changes as it gets longer.
         {...(ownSentence ? { tall: true, long: true } : {})}
-        {...(mode === "dictation"
+        {...(mode === "dictation" || e.kind === "write"
           ? {
               tall: true,
-              label: "The Dutch sentence",
+              ...(mode === "dictation" ? { label: "The Dutch sentence" } : {}),
               long: e.answer.length > LONG_TYPED,
               mid: e.answer.length > MID_TYPED && e.answer.length <= LONG_TYPED,
             }
