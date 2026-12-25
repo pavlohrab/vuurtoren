@@ -17,6 +17,7 @@ import { NamedWords } from "./practice/NamedWords.js";
 import { PracticeEmpty } from "./practice/PracticeEmpty.js";
 import { DayButton, nextOf, PracticeNext } from "./practice/PracticeNext.js";
 import { PracticeOptions } from "./practice/PracticeOptions.js";
+import { useHadNothing } from "./practice/useHadNothing.js";
 import {
   type ChosenLesson,
   DayRow,
@@ -489,6 +490,11 @@ function StartView({
     o.learned === 0 &&
     o.lastSession === null &&
     !o.cardWords;
+  // Known at once with words, and else once the exercises are counted or can't be.
+  const hasWords = !!(slips?.more || slips?.mistakes || slips?.met);
+  const nothingYet = useHadNothing(
+    read.error || hasWords ? false : slips && (o || overview.isError) ? empty : undefined,
+  );
   // Then PracticeEmpty says it all: nothing about a day that has no exercises.
   const restDay = empty && nothingToday(day.view ?? undefined);
   const options = (
@@ -556,7 +562,8 @@ function StartView({
             onStart={onChoose}
             busy={busy}
             failed={failed}
-            empty={empty}
+            // A computer has the games above the columns: they wait, so that nothing moves.
+            empty={computer ? nothingYet : empty}
             head={
               <>
                 {empty && !computer ? <PracticeEmpty /> : null}

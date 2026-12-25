@@ -176,6 +176,33 @@ describe("the sheet of Practice", () => {
     expect(screen.queryByRole("heading", { name: "Games" })).toBeNull();
   });
 
+  it("after a visit with nothing to practice, waits before it shows Games and Exercises", async () => {
+    const overview = async () => ({
+      due: 0,
+      dueBySkill: {},
+      newAvailable: 0,
+      learned: 0,
+      bySkill: { recognition: 0, recall: 0, form: 0, gender: 0, listening: 0 },
+      lastSession: null,
+    });
+    const groups = () => [...document.querySelectorAll(".pg-group h2")].map((h) => h.textContent);
+    open({ slips: some({}), practiceOverview: overview });
+    await nextName(/^Nothing to practice yet$/);
+    cleanup();
+    open({ slips: some({}), practiceOverview: never });
+    await waitFor(() => expect(groups()).toContain("Grammar"));
+    expect(groups()).toEqual(["Grammar"]);
+    cleanup();
+    // With words again they are there at once, on this visit and the next.
+    open({ slips: some({ mistakes: MISTAKES }), practiceOverview: never });
+    await nextName(/mistakes/);
+    expect(groups()).toContain("Games");
+    cleanup();
+    open({ slips: never, practiceOverview: never });
+    await screen.findByRole("region", { name: "Games" });
+    expect(groups()).toContain("Exercises");
+  });
+
   it("is not there on a phone, and nothing of it is", async () => {
     layout("phone");
     open({ slips: some({ mistakes: MISTAKES }) });
