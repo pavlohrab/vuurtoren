@@ -107,9 +107,11 @@ const frames = (page) =>
 
 test("with text of 200% everything stays inside a phone, and no title breaks a word", async (t) => {
   const found = [];
+  // Connect has two forms: with the code of a pairing link, and without.
+  const files = [...PAGES.map((p) => p.file), "connect.html#code=TEST2", ...DOCS];
   for (const width of [360, 412]) {
     const { page } = await open(t, "404.html", { viewport: { width, height: 800 } });
-    for (const file of [...PAGES.map((p) => p.file), ...DOCS]) {
+    for (const file of files) {
       await page.goto(HOST + file);
       await page.evaluate(largeText);
       await frames(page);
@@ -488,6 +490,19 @@ const connect = async (t, userAgent, works = true) => {
   await opened.page.goto(HOST + "connect.html#" + CODE);
   return opened;
 };
+
+test("Connect without a code says where the code is, and offers no link", async (t) => {
+  const { page } = await open(t, "connect.html", { userAgent: ANDROID });
+  const say = page.getByText("This page needs the code from your computer or your server.");
+  await say.waitFor();
+  assert.equal(await page.locator("[data-co-link]").inputValue(), "");
+  assert.equal(await page.locator("[data-co-copy]").isVisible(), false);
+  assert.equal(await page.locator(".v-co-p").isVisible(), false);
+  // A code that arrives in the same tab brings the link back.
+  await page.evaluate((code) => (location.hash = code), CODE);
+  await page.locator(".v-co-p").waitFor();
+  assert.equal(await say.isVisible(), false);
+});
 
 test("Connect puts the code of its address in the field, and the button copies it", async (t) => {
   for (const [userAgent, device] of [
