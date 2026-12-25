@@ -80,6 +80,10 @@
   pointer-events: none;
   translate: -50% calc(-100% - 8px);
 }
+.wmap-tip-state {
+  display: block;
+  opacity: 0.8;
+}
 .wmap-wait {
   margin-top: 20px;
   height: calc(var(--wp-h, 100dvh) - var(--wp-y, 122px) - 64px);
@@ -113,7 +117,7 @@
   background: var(--wmap-0);
 }
 .wmap-legend [data-color="1"] {
-  background: var(--wmap-1);
+  background: linear-gradient(var(--wmap-2) 5px, var(--wmap-1) 5px);
 }
 .wmap-legend [data-color="2"] {
   background: var(--wmap-2);

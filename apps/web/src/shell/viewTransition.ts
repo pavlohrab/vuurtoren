@@ -111,6 +111,18 @@ export function stepsToLeave(history: { location: Entry }, path: string): number
   return undefined;
 }
 
+/**
+ * How many entries back `path` is, when it is the page that this one was opened from. Entries of
+ * this page itself, such as one with a card open, are passed over.
+ */
+export function stepsBackTo(history: { location: Entry }, path: string): number | undefined {
+  const pathOf = (href: string) => href.split(/[?#]/)[0]!;
+  const steps = stepsToLeave(history, pathOf(history.location.href));
+  if (steps === undefined) return undefined;
+  const href = trail[(history.location.state.__TSR_index ?? 0) - steps];
+  return href !== undefined && pathOf(href) === path ? steps : undefined;
+}
+
 type Types = (info: Parameters<typeof viewTransitionTypes>[0]) => string[] | false;
 
 /** The router's default: typed transitions where the browser has them, none elsewhere. */

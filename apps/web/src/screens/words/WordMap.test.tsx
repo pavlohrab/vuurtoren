@@ -50,7 +50,9 @@ const SLOW = { timeout: 5_000 };
 const picture = () =>
   screen.findByRole("listbox", { name: /^The [\d,]+ most common Dutch words, by level$/ }, SLOW);
 const here = () => screen.getByRole("option").textContent!.replace(/\s+/g, " ").trim();
-const card = () => screen.queryByRole("complementary", { name: "The word" });
+const card = () => screen.queryByRole("complementary", { name: "Card of the word" });
+const back = () =>
+  within(document.querySelector<HTMLElement>(".k-psheet")!).getByRole("link", { name: "Words" });
 const button = (name: string | RegExp) =>
   waitFor(() => {
     const b = within(card()!).getByRole("button", { name });
@@ -61,19 +63,65 @@ const later = () => act(() => new Promise((r) => setTimeout(r, 320)));
 
 describe("the picture", () => {
   it("says how many words are known, and has the card of a word open", async () => {
-    const { services } = setup();
+    const { user } = setup();
     await picture();
-    const { loadLevels } = await import("./levelData.js");
-    const known = (await loadLevels(services)).levels.reduce((n, l) => n + l.known, 0);
-    expect(known).toBeGreaterThan(1);
-    expect(
-      screen.getByRole("heading", { level: 1, name: `${known.toLocaleString("en")} words known` }),
-    ).toBeVisible();
+    const title = await screen.findByRole("heading", { level: 1, name: /^[\d,]+ words known$/ });
+    const [known] = title.textContent!.split(" ");
     // The first word that is still to learn.
     expect(here()).toMatch(/\. Not in your words, A1\.$/);
     expect(within(card()!).getByRole("heading", { level: 2 })).toBeVisible();
     for (const name of ["Known", "Learning", "Not yet"])
       expect(screen.getAllByText(name)[0]).toBeInTheDocument();
+    // The number is the one of the filter Known in Words, with the words that have no square.
+    await user.click(back());
+    const views = await screen.findByRole("group", { name: "Show" }, SLOW);
+    await waitFor(
+      () =>
+        expect(within(views).getByRole("button", { name: /^Known/ })).toHaveTextContent(
+          `Known ${known}`,
+        ),
+      SLOW,
+    );
+  });
+
+  it("a word that is learned has half a square, so the three differ without their colors", async () => {
+    const drawn: { fill: string; y: number; height: number }[] = [];
+    const g = {
+      fillStyle: "",
+      fillRect(_x: number, y: number, _w: number, height: number) {
+        drawn.push({ fill: this.fillStyle, y, height });
+      },
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(g as never);
+    const of = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = of(el, pseudo);
+      if (!(el instanceof HTMLCanvasElement)) return style;
+      return { getPropertyValue: (name: string) => name } as CSSStyleDeclaration;
+    });
+    setup();
+    await picture();
+    // Each time the picture is drawn, its last words come last.
+    const last = (color: number) => drawn.findLast((d) => d.fill === `--wmap-${color}`)!;
+    const side = last(0).height;
+    expect(last(2).height).toBe(side);
+    expect(last(1).height).toBeGreaterThan(side * 0.4);
+    expect(last(1).height).toBeLessThan(side * 0.7);
+  });
+
+  it("the label under the mouse says the state too", async () => {
+    setup("/words/map?word=kaas");
+    // jsdom's own pointer event has no place and no kind.
+    fireEvent(
+      await picture(),
+      Object.assign(new MouseEvent("pointermove", { bubbles: true, clientX: 1, clientY: 1 }), {
+        pointerType: "mouse",
+      }),
+    );
+    const [first] = await loadStarterWords();
+    const tip = document.querySelector(".wmap-tip")!;
+    expect(tip).toHaveTextContent(first!.word);
+    expect(tip).toHaveTextContent(/(Known|Learning|Met while reading|Ignored|Not in your words)$/);
   });
 
   it("a click opens the word of the square, and the address has it", async () => {
@@ -165,12 +213,24 @@ describe("the ways in and out", () => {
   it("leads back to Words", async () => {
     const { history, user } = setup();
     await picture();
-    await user.click(
-      within(document.querySelector<HTMLElement>(".k-psheet")!).getByRole("link", {
-        name: "Words",
-      }),
-    );
+    await user.click(back());
     await waitFor(() => expect(history.location.pathname).toBe("/words"));
+  });
+
+  it("gives back the filter of Words, also after a card was closed and opened", async () => {
+    const { history, user } = setup("/words?state=learning&group=none");
+    await user.click(await screen.findByRole("link", { name: /^Words for .+ of/ }, SLOW));
+    const pic = await picture();
+    // The first card closes without a step, and the next one is a step of the history.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(card()).toBeNull());
+    pic.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(history.location.state.__TSR_index).toBe(2));
+    await user.click(back());
+    await waitFor(() => expect(history.location.pathname).toBe("/words"));
+    expect(history.location.href).toBe("/words?state=learning&group=none");
+    expect(history.location.state.__TSR_index).toBe(0);
   });
 
   it("a phone gets Words", async () => {
