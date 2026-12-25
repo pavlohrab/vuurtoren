@@ -1,19 +1,10 @@
 /** One stop of the route: its lighthouse, what it is to the learner, and what it asks. */
 import { useId, type ReactNode } from "react";
-import { type GoalTimes, type MonthRange, STOP_NAMES, type StopLevel } from "@app/core";
+import { type GoalTimes, STOP_NAMES, type StopLevel } from "@app/core";
+import { goalTime } from "@app/ui";
 import type { goalsOf } from "../../shell/routeGoals.js";
 
 const n = (count: number) => count.toLocaleString("en-US");
-
-/** "about 1 to 2 months"; nothing for a goal without a time, or one that is done. */
-const about = (range: MonthRange | null | undefined) =>
-  range && range[1] > 0
-    ? range[1] === 1
-      ? "about 1 month"
-      : `about ${range[0]} to ${range[1]} months`
-    : null;
-
-const TIME_OF = { words: "words", Grammar: "grammar", Reading: "reading" } as const;
 
 export function RouteStop({
   stop,
@@ -56,7 +47,7 @@ export function RouteStop({
           {goals.length ? (
             <ul>
               {goals.map((g) => {
-                const time = about(times?.[TIME_OF[g.key as keyof typeof TIME_OF]]);
+                const time = goalTime(times, g.key);
                 return (
                   <li key={g.key}>
                     <span>

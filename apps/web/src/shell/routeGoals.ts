@@ -1,6 +1,6 @@
 /** The route's stops and goals as Today and Progress draw them. */
 import { type RouteState, STOPS, type StopGoals, type StopLevel } from "@app/core";
-import type { StopLook } from "@app/ui";
+import type { Goal, StopLook } from "@app/ui";
 import type { RouteView } from "../services/types.js";
 
 export function stopsOf({ state }: RouteView) {
@@ -20,9 +20,20 @@ export function stopsOf({ state }: RouteView) {
 }
 
 /** The goals in the order they are shown; with words in Anki there is no words goal (197). */
-export function goalsOf({ stop, words, grammar, reading }: StopGoals) {
+export function goalsOf({ stop, words, grammar, reading }: StopGoals): Goal[] {
   return [
-    ...(words ? [{ key: "words", name: `Words for ${stop}`, ...words, unit: "" }] : []),
+    ...(words
+      ? [
+          {
+            key: "words" as const,
+            name: `Words for ${stop}`,
+            have: words.have,
+            need: words.need,
+            started: words.started,
+            unit: "",
+          },
+        ]
+      : []),
     { key: "Grammar", name: "Grammar", ...grammar, started: undefined, unit: " topics" },
     { key: "Reading", name: "Reading", ...reading, started: undefined, unit: " words" },
   ];

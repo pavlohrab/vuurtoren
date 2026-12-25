@@ -1,0 +1,102 @@
+import type { GoalTimes, MonthRange } from "@app/core";
+import { Check } from "lucide-react";
+import { cloneElement } from "react";
+import { Count } from "./Count.js";
+import { motionAttr, useMotion } from "./motion.js";
+import { formatNumber } from "./numbers.js";
+import type { LinkElement } from "./Opener.js";
+
+export interface Goal {
+  key: "words" | "Grammar" | "Reading";
+  name: string;
+  have: number;
+  need: number;
+  /** After the number that is needed, with its space: " topics". */
+  unit: string;
+  /** Words on the way that do not count yet. */
+  started?: number | undefined;
+}
+
+const TIME_OF = { words: "words", Grammar: "grammar", Reading: "reading" } as const;
+
+const about = (range: MonthRange | null) =>
+  range && range[1] > 0
+    ? range[1] === 1
+      ? "about 1 month"
+      : `about ${range[0]} to ${range[1]} months`
+    : null;
+
+/** "about 1 to 2 months"; nothing for a goal without a time, or one that is done. */
+export const goalTime = (times: GoalTimes | null | undefined, key: Goal["key"]): string | null =>
+  times ? about(times[TIME_OF[key]]) : null;
+
+/**
+ * The goals of a level on a computer, three in a row or stacked, each a link to its page. With
+ * words in Anki there are two. The row goes to one column when it is narrow for its text.
+ */
+export function Goals({
+  goals,
+  as = "row",
+  times,
+  link,
+  roll = false,
+  fill,
+  motion,
+}: {
+  goals: readonly Goal[];
+  as?: "row" | "stack";
+  /** With it each goal says its estimated time. */
+  times?: GoalTimes | null | undefined;
+  /** The caller's link for a goal, without children: `<Link to="/grammar" />`. */
+  link: (goal: Goal) => LinkElement;
+  /** The numbers roll to a new value. */
+  roll?: boolean;
+  /** The goals, by key, whose bar draws itself full once. */
+  fill?: readonly Goal["key"][];
+  /** Practice's Movement setting. */
+  motion?: boolean | undefined;
+}) {
+  const moves = useMotion(motion);
+  return (
+    <div className="k-goals" data-as={as} {...motionAttr(moves)}>
+      <ul>
+        {goals.map((g) => {
+          const part = g.need > 0 ? Math.min(1, g.have / g.need) : 0;
+          const note = [
+            g.started ? `${formatNumber(g.started)} started` : null,
+            goalTime(times, g.key),
+          ]
+            .filter(Boolean)
+            .join(", ");
+          return (
+            <li key={g.key}>
+              {cloneElement(
+                link(g),
+                { className: "k-goal" },
+                <span className="k-goal-head">
+                  <span className="k-goal-name">{g.name}</span>{" "}
+                  <span className="k-goal-n">
+                    <b>
+                      <Count value={g.have} animated={roll && moves} />
+                      {part === 1 ? <Check className="k-goal-tick" size={16} aria-hidden /> : null}
+                    </b>{" "}
+                    <small>{`of ${formatNumber(g.need)}${g.unit}`}</small>
+                  </span>
+                </span>,
+                " ",
+                <span
+                  className="k-share k-goal-bar"
+                  aria-hidden="true"
+                  data-fill={fill?.includes(g.key) || undefined}
+                >
+                  <i style={{ width: `${part * 100}%` }} />
+                </span>,
+                note ? <span className="k-goal-note">{note}</span> : null,
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
