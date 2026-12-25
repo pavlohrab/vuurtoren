@@ -284,7 +284,7 @@ Review has the same frame (`parts` with `place="center"`). Its card is one eleme
 
 Space and Enter turn a card and also say Good, so they answer only 300ms after the turn. The keys 1 to 4 answer at once.
 
-The end of a lesson, of a topic's exercises, of the day and of Review (`lesson/lessonDone.css`) keeps the lesson's sheet and its line. An end is a grid with three parts: `.ld-top` on the sheet says what was done, with a title of 60px, `.ld-acts` has the buttons at the lower right of the sheet, and `.ld-under` holds the words (`.ld-words`) and the ways on (`.ld-ways`) under the line. Under 960px of its own width the buttons go under what was done. On a phone the parts follow each other with nothing around them. Enter waits for `RESULT_RESTS` at every end.
+The end of a lesson, of a topic's exercises, of the day and of Review (`lesson/lessonDone.css`) keeps the lesson's sheet and its line. An end is a grid with three parts: `.ld-top` on the sheet says what was done, with a title of 60px, `.ld-acts` has the buttons at the lower right of the sheet, and `.ld-under` holds the words (`.ld-words`) and the ways on (`.ld-ways`) under the line. Under 960px of its own width the buttons go under what was done. On a phone the parts follow each other with nothing around them. Enter waits for `RESULT_RESTS` at every end. On a computer it then presses the filled button, which names it, and Esc goes back; a focused button or link and an open word card keep Enter. A topic's end has the row All grammar topics under the line on a computer only.
 
 `/lesson?demo&day=long` shows short and very long words, and `day=kinds` one exercise of each kind.
 
