@@ -14,6 +14,8 @@ import {
   type NativeCard,
   type NativeNote,
   type NativeNoteRevision,
+  SECOND_ID_BASE,
+  STARTER_ID_BASE,
   escapeHtml,
   meaningKey,
   normalizeKey,
@@ -57,10 +59,6 @@ export const STARTER_LEVEL_SIZE = 500;
 export const STARTER_LEVELS = 10;
 /** Notes per event, as in a package import. */
 const NOTES_PER_EVENT = 300;
-/** Starter ids: rank × 2 (note) and + 1 (card) above this; Anki ids (ms since 2006) are larger. */
-const STARTER_ID_BASE = 1_000_000_000_000;
-/** Second meanings: the same scheme a billion higher, still below any Anki id. */
-const SECOND_ID_BASE = STARTER_ID_BASE + 1_000_000_000;
 const DECK_PREFIX = "Vuurtoren · Woorden ";
 
 /** The deck of a level (1-based): "Vuurtoren · Woorden 1–500". */
