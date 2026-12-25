@@ -1512,10 +1512,12 @@
 .v-hw-s > p {
   font: 400 clamp(60px, 8.9vw, 129px)/1.1 var(--font-reading);
   letter-spacing: -0.03em;
-  white-space: nowrap;
+  isolation: isolate;
 }
+/* The marks lie under the letters, also when large text gives the sentence more lines. */
 .v-an {
   position: relative;
+  z-index: -1;
   display: inline-block;
 }
 .v-an-w {
@@ -1590,6 +1592,35 @@
     margin-top: auto;
   }
 }
+/* The same where large text leaves no room for them. The room is counted in letters. */
+.v-hw > .v-in {
+  container-type: inline-size;
+}
+@media (min-width: 1400px) {
+  @container (width < 68em) {
+    .v-hw-s {
+      padding-bottom: 56px;
+    }
+    .v-an-n {
+      display: none;
+    }
+    .v-hw-l {
+      display: grid;
+      margin-top: 36px;
+    }
+    .v-hw-l li {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .v-hw-l .v-link {
+      margin-top: auto;
+    }
+    .v-hw-l b {
+      font: 600 20px/1.3 var(--font-display);
+    }
+  }
+}
 @media (max-width: 860px) {
   .v-hw-t {
     grid-template-columns: minmax(0, 1fr);
@@ -1597,7 +1628,9 @@
   .v-hw-s {
     padding-bottom: 40px;
   }
+  /* The full stop may stand a little in the edge, so that the sentence keeps its one line on the smallest phones. */
   .v-hw-s > p {
+    margin-right: -8px;
     font-size: 9.9vw;
   }
   .v-an-w {
@@ -1611,6 +1644,29 @@
   }
   .v-hw-l li {
     padding-block: 14px 6px;
+  }
+}
+/* With forced colors the fills and shadows are gone, so the marks are lines: whole under the two parts of the verb,
+   dotted under the word. The words to learn have a thick line, as their key has. */
+@media (forced-colors: active) {
+  .v-an {
+    z-index: auto;
+  }
+  .v-an-w {
+    text-decoration: underline 0.04em;
+    text-underline-offset: 0.12em;
+  }
+  .v-an--b .v-an-w {
+    text-decoration-style: dotted;
+  }
+  .v-150-p .tok--new {
+    text-decoration-thickness: 4px;
+  }
+  .v-150-p .tok--gl {
+    text-decoration: underline 1px;
+  }
+  .v-150 figcaption .n::before {
+    background: CanvasText;
   }
 }
 /* The line under the header: the parts of the page, where you are and how far. It is a row of plain links with a thin
@@ -2839,6 +2895,8 @@ html:has(#how:not([hidden])) {
   --x: calc(var(--fs) * 9.17);
   --in: 28px;
   --g: 36px;
+  /* The lines meet the word at the usual size of the text. With larger text they are not drawn. */
+  --ln: clamp(0px, (18px - 1em) * 999, 1.5px) solid var(--accent);
   position: relative;
 }
 .v-path .v-crop {
@@ -2850,7 +2908,7 @@ html:has(#how:not([hidden])) {
   left: var(--x);
   top: calc(31px + 1.35 * var(--fs));
   height: 32px;
-  border-left: 1.5px solid var(--accent);
+  border-left: var(--ln);
 }
 .v-met-t {
   font: 600 16px/1.4 var(--font-reading);
@@ -2881,7 +2939,7 @@ html:has(#how:not([hidden])) {
   top: 32px;
   left: var(--in);
   right: calc((100% - 2 * var(--g)) / 3 - var(--in));
-  border-top: 1.5px solid var(--accent);
+  border-top: var(--ln);
 }
 .v-path-l > li {
   position: relative;
@@ -2896,7 +2954,7 @@ html:has(#how:not([hidden])) {
   left: var(--in);
   top: -40px;
   height: 40px;
-  border-left: 1.5px solid var(--accent);
+  border-left: var(--ln);
 }
 /* The app's bars for how far a word is. They stand on the exercise, beside the line. */
 .v-stage {
