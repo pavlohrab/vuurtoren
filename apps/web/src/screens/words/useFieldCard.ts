@@ -1,7 +1,8 @@
 /** The card beside the picture of the 5,000 words: one word of the starter list and its actions. */
 import { useQuery } from "@tanstack/react-query";
+import { useLayoutEffect, useRef } from "react";
 import { type StarterWord, starterKey } from "@app/anki";
-import type { InspectorEntry } from "@app/core";
+import { type InspectorEntry, splitMeaningKey } from "@app/core";
 import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import { useWordActions } from "../useWordActions.js";
@@ -35,9 +36,25 @@ function withListed(entry: InspectorEntry, w: StarterWord | undefined): Inspecto
   return out;
 }
 
-export function useFieldCard(at: FieldWord | undefined) {
+/** `entry` with what the starter list says of its word, as the card beside the picture has it. */
+export async function asListed(entry: InspectorEntry): Promise<InspectorEntry> {
+  const list = await loadStarterWords().catch(() => []);
+  const w = list.find((w) => starterKey(w) === entry.key);
+  return w ? withListed(asRead(entry), w) : entry;
+}
+
+export function useFieldCard(at: Pick<FieldWord, "key" | "rank"> | undefined) {
   const services = useServices();
-  const actions = useWordActions("reading");
+  // The card that shows the word says its new state itself, so there is no toast for it.
+  const shows = useRef<string | null>(null);
+  const word = at ? splitMeaningKey(at.key).lemma : null;
+  useLayoutEffect(() => {
+    shows.current = word;
+    return () => void (shows.current = null);
+  }, [word]);
+  const actions = useWordActions("reading", undefined, undefined, {
+    quiet: (key) => shows.current === splitMeaningKey(key).lemma,
+  });
   const list = useQuery({
     queryKey: ["starter-words"],
     queryFn: loadStarterWords,
@@ -59,6 +76,9 @@ export function useFieldCard(at: FieldWord | undefined) {
     entry,
     /** Learn it is `onAddToAnki`, I know it `onMarkKnown`, and after either there is `onUndo`. */
     actions: actions.props(entry),
+    addDeck: actions.deckChoice.addDeck,
+    /** The word is a copy from before that is read again: its buttons would act on an old state. */
+    rereading: inspect.isStale && inspect.isFetching,
     error: inspect.isError ? inspect.error : null,
     retry: () => void inspect.refetch(),
   };
