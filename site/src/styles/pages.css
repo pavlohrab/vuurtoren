@@ -2553,14 +2553,24 @@ html:has(#how:not([hidden])) {
   max-width: 34em;
 }
 .v-ways li {
-  display: grid;
-  grid-template-columns: 104px 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-height: 48px;
   padding-block: 2px;
 }
 .v-ways span {
   font-weight: 600;
+}
+/* With large text the address goes under its name. */
+.v-ways li > :first-child {
+  flex: none;
+  min-width: 104px;
+  padding-right: 12px;
+}
+.v-ways li > :last-child {
+  flex: 1 1 7em;
+  min-width: 0;
 }
 .v-ways a {
   display: inline-flex;
@@ -2579,11 +2589,21 @@ html:has(#how:not([hidden])) {
   font-size: 15px;
 }
 @media (max-width: 360px) {
-  .v-ways li {
-    grid-template-columns: 84px 1fr;
+  .v-ways li > :first-child {
+    min-width: 84px;
   }
   .v-ways a {
     font-size: 16px;
+  }
+}
+/* The tower keeps its size when large text makes the section higher, and moves aside in a narrow window, so it stays
+   clear of the text. */
+@media (min-width: 861px) {
+  .v-ab-sc {
+    left: min(0px, 50vw - 530px);
+    width: max(100%, 1440px);
+    height: auto;
+    overflow: visible;
   }
 }
 @media (max-width: 860px) {
@@ -2656,12 +2676,34 @@ html:has(#how:not([hidden])) {
   }
   .v-map {
     position: absolute;
-    top: 0;
     right: 0;
+    bottom: 0;
     width: min(56%, 900px);
     height: 100%;
+    max-height: 960px;
     margin: 0;
     aspect-ratio: auto;
+  }
+}
+/* On a phone the map is small, so its names are drawn larger and keep off the edge. */
+@media (max-width: 600px) {
+  .v-map {
+    width: 100%;
+    margin-left: 12px;
+  }
+  .v-map .cm-water {
+    font-size: 14px;
+  }
+  .v-map .co-lv {
+    font-size: 17px;
+  }
+  .v-map .co-pl {
+    font-size: 15px;
+  }
+}
+@media (max-width: 360px) {
+  .v-map {
+    width: 118%;
   }
 }
 /* The route: today's light is near and lit, the next ones stand further along the coast. */

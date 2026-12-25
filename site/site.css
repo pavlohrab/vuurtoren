@@ -1775,12 +1775,15 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v-ab .v-lead{margin-top: 32px;}
 .v-ab .v-act{margin-top: 26px;}
 .v-ways{margin-top: 24px; max-width: 34em;}
-.v-ways li{display: grid; grid-template-columns: 104px 1fr; align-items: center; min-height: 48px; padding-block: 2px;}
+.v-ways li{display: flex; flex-wrap: wrap; align-items: center; min-height: 48px; padding-block: 2px;}
 .v-ways span{font-weight: 600;}
+.v-ways li > :first-child{flex: none; min-width: 104px; padding-right: 12px;}
+.v-ways li > :last-child{flex: 1 1 7em; min-width: 0;}
 .v-ways a{display: inline-flex; align-items: center; min-height: 44px; justify-self: start;}
 .v-ways .v-ways-l{display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; font-weight: 400;}
 .v-ways small{font-size: 15px;}
-@media (max-width: 360px){.v-ways li{grid-template-columns: 84px 1fr;}.v-ways a{font-size: 16px;}}
+@media (max-width: 360px){.v-ways li > :first-child{min-width: 84px;}.v-ways a{font-size: 16px;}}
+@media (min-width: 861px){.v-ab-sc{left: min(0px, 50vw - 530px); width: max(100%, 1440px); height: auto; overflow: visible;}}
 @media (max-width: 860px){.v-ab-t{width: auto; padding-block: 324px 48px;}.v-ab::after{content: ""; position: absolute; left: 0; right: 0; top: 300px; border-top: 2px solid var(--tower);}.v-ab .v-lead{margin-top: 18px;}.v-ab-sc{height: 420px; clip-path: inset(0 0 120px);}}
 .v-coast-s{position: relative; overflow: hidden; --sea: var(--bg); --sea-line: color-mix(in srgb, var(--tower) 38%, var(--bg)); --land: color-mix(in srgb, var(--tower) 13%, var(--bg)); --abroad: color-mix(in srgb, var(--tower) 5%, var(--bg));}
 .v-coast-s + .v-sec{padding-top: 0;}
@@ -1790,7 +1793,9 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 .v-map .co-n{paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round;}
 .v-map .co-lv{font: 700 15px/1 var(--font-ui); fill: var(--accent);}
 .v-map .co-pl{font: italic 500 13px/1 var(--font-reading); fill: var(--ink);}
-@media (min-width: 1180px){.v-coast-s .v-why{position: relative; z-index: 1; grid-template-columns: minmax(0, 540px); gap: 48px; padding-bottom: var(--sec);}.v-map{position: absolute; top: 0; right: 0; width: min(56%, 900px); height: 100%; margin: 0; aspect-ratio: auto;}}
+@media (min-width: 1180px){.v-coast-s .v-why{position: relative; z-index: 1; grid-template-columns: minmax(0, 540px); gap: 48px; padding-bottom: var(--sec);}.v-map{position: absolute; right: 0; bottom: 0; width: min(56%, 900px); height: 100%; max-height: 960px; margin: 0; aspect-ratio: auto;}}
+@media (max-width: 600px){.v-map{width: 100%; margin-left: 12px;}.v-map .cm-water{font-size: 14px;}.v-map .co-lv{font-size: 17px;}.v-map .co-pl{font-size: 15px;}}
+@media (max-width: 360px){.v-map{width: 118%;}}
 #about .v-stop p{font-size: 16px; color: inherit;}
 #about .v-stop-lh .v-rt-t{display: none;}
 @media (min-width: 1101px){#about .v-route{--rh: 408px;}#about #roadmap .v-head{margin-bottom: 0;}#about #roadmap{overflow: clip;}.v-rt-bg{position: absolute; left: 50%; width: 100vw; margin-left: -50vw; top: 0; height: var(--rh); overflow: hidden; border-bottom: 2px solid var(--tower);}.v-rt-sea{position: absolute; left: 50%; bottom: 0; margin-left: -1440px;}.v-rt-w{fill: none; stroke: var(--sea-line); stroke-width: 1.5;}#about .v-stops{grid-template-columns: 1.25fr repeat(6, minmax(0, 1fr)); gap: 24px; padding-top: calc(var(--rh) + 6px);}#about .v-stop{position: static;}#about .v-stop > :not(.v-stop-lh){position: relative;}#about .v-stop-lh{position: relative; display: block; top: 0; width: auto; height: 0;}#about .v-stop-lh > svg:not(.v-rt-t){display: none;}#about .v-stop-lh .v-rt-t{display: block; position: absolute; left: 0; bottom: calc(196px - var(--k) * 162px); width: auto; height: calc(var(--k) * 340px); overflow: visible;}#about .v-stop:not([data-s="now"]) :is(.t-fire, .t-core, .t-glow){fill: var(--sheet); opacity: 1;}#about .v-stop{--line-c: var(--tower);}#about .v-stop:is([data-s="then"], [data-s="later"]) .v-rt-t{--tower: color-mix(in srgb, var(--line-c) 55%, var(--bg));}#about .v-stop-beam{left: 106px; bottom: calc(34px + 340px * 0.7654 - 118px); top: auto; width: 100vw; height: 236px; background: linear-gradient( to right, color-mix(in srgb, var(--beam-c) 85%, transparent), color-mix(in srgb, var(--beam-c) 12%, transparent) 78%, transparent ); clip-path: polygon(0 45.5%, 100% 0, 100% 100%, 0 54.5%);}:root[data-theme="dark"] #about .v-stop-beam{opacity: 0.45;}}
