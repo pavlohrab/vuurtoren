@@ -520,10 +520,20 @@ for (const { width, height, touch } of [
     test("a second press as the panel arrives does not go on", async ({ page }) => {
       await movement(page, true);
       await threeKinds(page);
+      // Pressed by the page itself, so a slow computer does not press after the panel's rest.
+      await page.evaluate(() => {
+        const watch = new MutationObserver(() => {
+          const go = document.querySelector(".ex-continue");
+          if (!go) return;
+          watch.disconnect();
+          go.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+          go.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          document.body.dataset["pressed"] = "";
+        });
+        watch.observe(document.body, { subtree: true, childList: true });
+      });
       await page.locator(".ex-choice", { hasText: "canal" }).click();
-      const go = page.locator(".ex-continue");
-      await go.dispatchEvent("pointerdown");
-      await go.dispatchEvent("click");
+      await expect(page.locator("body[data-pressed]")).toBeAttached();
       await expect(place(page)).toHaveAttribute("aria-valuetext", "1 of 3");
       await goOn(page);
       await expect(place(page)).toHaveAttribute("aria-valuetext", "2 of 3");

@@ -99,7 +99,8 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
       return false;
     }
     if (await goOn.isVisible()) return false;
-    const field = page.locator(".ex-typed input, .ex-typed textarea");
+    // On a computer the field stands on the sheet, outside its form.
+    const field = page.locator(".practice-card .ex-input");
     const pieces = page.locator(".ex-pieces button:not([disabled])");
     if (await field.count()) {
       await field.first().fill("fout");
