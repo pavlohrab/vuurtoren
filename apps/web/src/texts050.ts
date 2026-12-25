@@ -1,6 +1,8 @@
 /** Lines of 0.5.0. Those not decided yet have neutral words until they are. */
 export const NEW_TEXTS = {
   noStory: "There is no new story at your level right now. Choose another text in Library.",
+  /** The same in Library's band on a computer. */
+  noStoryHere: "There is no new story at your level right now. Choose another text below.",
   topicBack: "This exercise comes back at the end of the lesson.",
   sayServer: "Speaking needs the server that prepares texts. You can skip this one.",
   todayFailed: "Vuurtoren could not load your lessons for today. Press Try again.",

@@ -50,6 +50,10 @@ CSS custom properties in `packages/ui/src/styles.css`, exposed to Tailwind v4 vi
 | `--learn-soft`   | `#f1dccd`                          | `#33231c`                                        | to-learn tint in the reader, chip fill    |
 | `--success`      | `#3d6a45`                          | `#8fb18c`                                        | right answers, next to amber              |
 | `--danger`       | `#a83a31`                          | `#e0877a`                                        | wrong, destructive                        |
+| `--cloth`        | `#17474c`                          | `#12383c`                                        | the band of Library, computer only        |
+| `--cloth-ink`    | `#f6f0e6`                          | the same                                         | text and the button's fill on the band    |
+| `--cloth-muted`  | `#c3d3d0`                          | the same                                         | the band's level and time                 |
+| `--cloth-on`     | `#17302f`                          | the same                                         | text on a `--cloth-ink` fill              |
 | `--scrim`        | `rgb(35 29 23 / 0.36)`             | `rgb(8 6 4 / 0.6)`                               | dialog and sheet backdrops                |
 | `--shadow-sheet` | `0 -8px 24px rgb(46 39 33 / 0.14)` | `0 -8px 24px rgb(0 0 0 / 0.5)`                   | the shared sheet (`Sheet`)                |
 | `--beam-c`       | `rgb(255 204 118)`                 | `color-mix(in srgb, var(--accent) 85%, #fff2d6)` | the beam's light on Today                 |
@@ -214,6 +218,12 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 ### Next thing (`NextUp`, `Lit`)
 
 On a computer, what a page offers next: a name (800 20px) with a few muted words beside it, a bar of 8px when there is one, one Dutch line (500 30px Literata) and one or two large buttons of 170px or more on the line's base. The button goes under when the text needs the width. A part that is left out takes no space. `Lit` puts soft amber behind a word and an amber line under it, from places in the text (`spans`); in forced colors it underlines the word.
+
+### Library on a computer (`ContinueBand`)
+
+Right under Library's title a teal band goes from edge to edge, with the text you are reading or the next story: its cover (128px), title, first unread line, level and time, and one button. It takes the place of the sheet's line. `useContinue(page)` (`today/useContinue.ts`) says what to read next for this band and for Continue reading on Today, so both always name the same text. It has five kinds: `book`, `story`, `waiting`, `failed` and `none`. The band is as high in each of them, and it is the only place of the `--cloth` colors.
+
+Stories for you and Your texts each have a head with a 2px `--tower` line under it. The levels, and the shelves with the search button, stand at the right of the name, and the shelves wrap there when they need more room. Covers are 128px, with 20px between them and 24px between their rows (`library/libraryComputer.css`).
 
 ### Disclosure (`.k-disclosure`)
 

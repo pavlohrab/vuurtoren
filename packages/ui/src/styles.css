@@ -156,6 +156,11 @@
   --tower: #5b4636; /* the brown of its rules */
   /* The double rule of a mounted sheet: 2px outside, a hairline 5px in. */
   --chart-rule: inset 0 0 0 5px var(--sheet), inset 0 0 0 6px var(--tower);
+  /* The band of the book you are in, on Library on a computer: the one teal of the app. */
+  --cloth: #17474c;
+  --cloth-ink: #f6f0e6;
+  --cloth-muted: #c3d3d0;
+  --cloth-on: #17302f; /* text on a --cloth-ink fill */
   --ink: #2e2721;
   --ink-muted: #6e6457;
   --line: #ddd3c3;
@@ -220,6 +225,7 @@
     --surface-2: #221d19;
     --sheet: #211c18;
     --tower: #cbb9a2;
+    --cloth: #12383c;
     --ink: #d6cdbf;
     --ink-muted: #958b7e;
     --line: #2b2520;
@@ -264,6 +270,7 @@
   --surface-2: #221d19;
   --sheet: #211c18;
   --tower: #cbb9a2;
+  --cloth: #12383c;
   --ink: #d6cdbf;
   --ink-muted: #958b7e;
   --line: #2b2520;

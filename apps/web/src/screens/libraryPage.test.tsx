@@ -9,6 +9,7 @@ import { reportDegraded, resetDegraded } from "../services/degraded.js";
 import { createMockServices } from "../services/mock.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
+import { layout } from "../shell/testLayout.js";
 import { writeSupport } from "../support.js";
 
 vi.mock("../platform/index.js", async (load) => {
@@ -165,7 +166,18 @@ describe("Library's page", () => {
     expect(await screen.findByText(EMPTY_CAN)).toBeVisible();
     const links = screen.getAllByRole("link", { name: "Add text" });
     expect(links).toHaveLength(1);
+    // On a computer the band over it has the filled button.
+    expect(links[0]).toHaveClass("k-btn--secondary");
+  });
+
+  it("an empty Library on a phone has one Add text, the filled one", async () => {
+    layout("phone");
+    show({ listTexts: async () => [] });
+    await screen.findByText(EMPTY_CAN);
+    const links = screen.getAllByRole("link", { name: "Add text" });
+    expect(links).toHaveLength(1);
     expect(links[0]).toHaveClass("k-btn--primary");
+    vi.unstubAllGlobals();
   });
 
   it("says on a phone alone how to add texts, with no Add text", async () => {

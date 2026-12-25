@@ -1,8 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { motionAttr, NoticeLine, PageHead, useMotion, useToast } from "@app/ui";
+import { type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import {
+  ComputerFrameContext,
+  motionAttr,
+  NoticeLine,
+  PageSheet,
+  useMotion,
+  useToast,
+} from "@app/ui";
 import { useFeel } from "../practice/feel.js";
 import { useServices } from "../services/context.js";
 import type { Shelf } from "../services/libraryTypes.js";
@@ -10,6 +17,7 @@ import type { TextListItem } from "../services/types.js";
 import { SyncStoppedLine } from "../shell/DegradedIndicator.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { CoverDialog } from "./library/CoverDialog.js";
+import { ContinueBand } from "./library/ContinueBand.js";
 import { Covers } from "./library/Covers.js";
 import { LibraryItem } from "./library/LibraryItem.js";
 import { ShelfMotion } from "./library/ShelfMotion.js";
@@ -46,6 +54,7 @@ import { type TextMenuActions, shelfMenu, textMenu } from "./library/textMenu.js
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
+import "./library/libraryComputer.css";
 import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
 import { useAddTextOffered, useBrowserAppState } from "../platform/canAddTexts.js";
@@ -74,7 +83,8 @@ function writePref(key: string, value: string): void {
 }
 
 /**
- * Library: what there is to read. Under the head the notes, then Stories for you (the bundled
+ * Library: what there is to read. On a computer the text to continue stands in a band under the
+ * head. Then the notes, then Stories for you (the bundled
  * stories, one level at a time), then Your texts: a bookshelf
  * of rows of covers (Also reading, the learner's shelves, To read, Finished) that scroll
  * sideways, or every text in a grid; search, sort, multi-select, and per-cover details, cover
@@ -82,6 +92,7 @@ function writePref(key: string, value: string): void {
  * news with the earlier days close the page.
  */
 export function Library() {
+  const desk = useContext(ComputerFrameContext);
   // A phone without its server cannot prepare a text: its texts come from the computer.
   const offered = useAddTextOffered();
   const browser = useBrowserAppState();
@@ -345,7 +356,8 @@ export function Library() {
                 : " On a phone you add them through your computer or a server."}
           </p>
           {canAdd ? (
-            <Link to="/import" className="k-btn k-btn--primary">
+            // The band has the filled button of a computer.
+            <Link to="/import" className={`k-btn k-btn--${desk ? "secondary" : "primary"}`}>
               <Plus size={16} aria-hidden /> Add text
             </Link>
           ) : offered ? null : (
@@ -464,7 +476,7 @@ export function Library() {
       data-selecting={selecting ? "" : undefined}
       {...motionAttr(moves)}
     >
-      <PageHead
+      <PageSheet
         title="Library"
         // Not before the texts are read: an empty Library has its Add text below. Its room is kept.
         action={
@@ -478,87 +490,90 @@ export function Library() {
             </Link>
           ) : undefined
         }
-      />
+      >
+        {desk ? <ContinueBand /> : null}
 
-      {/* What stands under the head is drawn once it is known whether the server is away. */}
-      {away.known ? (
-        <>
-          <SyncStoppedLine />
-          {/* The server back: the line's room stays for this visit. */}
-          {away.atOpen ? (
-            <div style={away.away ? undefined : { visibility: "hidden" }}>{awayLine}</div>
-          ) : null}
+        {/* What stands under the head is drawn once it is known whether the server is away. */}
+        {away.known ? (
+          <>
+            <SyncStoppedLine />
+            {/* The server back: the line's room stays for this visit. */}
+            {away.atOpen ? (
+              <div style={away.away ? undefined : { visibility: "hidden" }}>{awayLine}</div>
+            ) : null}
 
-          <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
+            <LibraryNotes needsAnki={needsAnki && ankiLate === false} />
 
-          <ShelfMotion texts={texts.data} viewKey={viewKey} moves={moves} />
+            <ShelfMotion texts={texts.data} viewKey={viewKey} moves={moves} />
 
-          {/* The built-in stories: one entry for them. */}
-          <StoriesShelf first={first} moves={moves} />
+            {/* The built-in stories: one entry for them. */}
+            <StoriesShelf first={first} moves={moves} />
 
-          <section className="lib-own" aria-labelledby="lib-own-h">
-            <div className="lib-own-head">
-              <h2 id="lib-own-h" className="k-section-title lib-own-title">
-                Your texts
-              </h2>
-              {/* In All texts the tools stay: the switch back to the shelves is in them. */}
-              {texts.data?.length && view !== "all" ? (
-                <button
-                  type="button"
-                  className="lib-find"
-                  aria-label="Search, sort and select"
-                  aria-expanded={toolsShown}
-                  aria-controls="lib-tools"
-                  onClick={() => (toolsShown ? closeTools() : setToolsOpen(true))}
-                >
-                  <Search size={18} aria-hidden />
-                </button>
+            <section className="lib-own" aria-labelledby="lib-own-h">
+              <div className="lib-own-head">
+                <h2 id="lib-own-h" className="k-section-title lib-own-title">
+                  Your texts
+                </h2>
+                {desk ? picker : null}
+                {/* In All texts the tools stay: the switch back to the shelves is in them. */}
+                {texts.data?.length && view !== "all" ? (
+                  <button
+                    type="button"
+                    className="lib-find"
+                    aria-label="Search, sort and select"
+                    aria-expanded={toolsShown}
+                    aria-controls="lib-tools"
+                    onClick={() => (toolsShown ? closeTools() : setToolsOpen(true))}
+                  >
+                    <Search size={18} aria-hidden />
+                  </button>
+                ) : null}
+              </div>
+              {browser === "alone" || browser === "server" ? (
+                <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p>
               ) : null}
-            </div>
-            {browser === "alone" || browser === "server" ? (
-              <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p>
-            ) : null}
-            {/* Texts still being prepared, or that failed, until they are ready or removed. */}
-            {onShelves || addingFirst ? null : <AddingShelf />}
-            {picker}
-            {/* Search, sort and select open from the button at the end of the title row. */}
-            {texts.data && texts.data.length > 0 && toolsShown ? (
-              <LibraryTools
-                view={view}
-                onView={(v) => {
-                  // The tools stay open under the finger that changed the view.
-                  setToolsOpen(true);
-                  setView(v);
-                  writePref(VIEW_KEY, v);
-                }}
-                query={query}
-                onQuery={setQuery}
-                sort={sort}
-                onSort={(v) => {
-                  setSort(v);
-                  writePref(SORT_KEY, v);
-                }}
-                source={source}
-                onSource={setSource}
-                onNewShelf={() => setNaming({ open: true })}
-                onClose={() => {
-                  closeTools();
-                  document.querySelector<HTMLElement>(".lib-find")?.focus();
-                }}
-                selecting={selecting}
-                onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
-              />
-            ) : null}
+              {/* Texts still being prepared, or that failed, until they are ready or removed. */}
+              {onShelves || addingFirst ? null : <AddingShelf />}
+              {desk ? null : picker}
+              {/* Search, sort and select open from the button at the end of the title row. */}
+              {texts.data && texts.data.length > 0 && toolsShown ? (
+                <LibraryTools
+                  view={view}
+                  onView={(v) => {
+                    // The tools stay open under the finger that changed the view.
+                    setToolsOpen(true);
+                    setView(v);
+                    writePref(VIEW_KEY, v);
+                  }}
+                  query={query}
+                  onQuery={setQuery}
+                  sort={sort}
+                  onSort={(v) => {
+                    setSort(v);
+                    writePref(SORT_KEY, v);
+                  }}
+                  source={source}
+                  onSource={setSource}
+                  onNewShelf={() => setNaming({ open: true })}
+                  onClose={() => {
+                    closeTools();
+                    document.querySelector<HTMLElement>(".lib-find")?.focus();
+                  }}
+                  selecting={selecting}
+                  onToggleSelecting={() => (selecting ? stopSelecting() : setSelecting(true))}
+                />
+              ) : null}
 
-            {body}
-          </section>
+              {body}
+            </section>
 
-          {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
-          <TodaySection />
-          {needsAnki && ankiLate ? <AnkiLine /> : null}
-          {away.atOpen ? null : awayLine}
-        </>
-      ) : null}
+            {/* The story of the day and the news in easy Dutch (Dutch only, unless switched off). */}
+            <TodaySection />
+            {needsAnki && ankiLate ? <AnkiLine /> : null}
+            {away.atOpen ? null : awayLine}
+          </>
+        ) : null}
+      </PageSheet>
 
       {selecting ? (
         <LibrarySelectionBar
