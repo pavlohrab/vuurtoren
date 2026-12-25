@@ -160,3 +160,11 @@ test("on a computer the map of Your route stays, and a lighthouse brings its sto
     )
     .toBeLessThan(1);
 });
+
+test("in a low window the way on of Your route is in view as the page opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto("/route?demo&day=normal");
+  const on = page.getByRole("link", { name: "Continue on Today" });
+  await expect(on).toBeVisible({ timeout: 20_000 });
+  await expect(on).toBeInViewport({ ratio: 1 });
+});
