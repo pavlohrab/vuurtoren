@@ -8,6 +8,8 @@
   var HOME = "__HOME_ORIGIN__";
   // The device: "linux", "macos", "windows" or "android" (lib.rs fills it in).
   var OS = "__OS__";
+  // This load of the page: after a reload another one has the data (db.rs, `page_takes`).
+  var PAGE = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   function invoke(cmd, args) {
     return window.__TAURI_INTERNALS__.invoke(cmd, args);
   }
@@ -70,7 +72,7 @@
       },
       db: Object.freeze({
         open: function (force) {
-          return invoke("db_open", { force: !!force });
+          return invoke("db_open", { force: !!force, page: PAGE });
         },
         exec: function (sql, params) {
           return invoke("db_exec", { sql: sql, params: params });
