@@ -46,7 +46,7 @@ import { type TextMenuActions, shelfMenu, textMenu } from "./library/textMenu.js
 import { TextDetailsDialog } from "./library/TextDetailsDialog.js";
 import { readLastText, readLastTextAt } from "../lastText.js";
 import "./library/library.css";
-import { ADD_TEXTS_ELSEWHERE, errorText } from "../services/errors.js";
+import { ADD_TEXTS_ELSEWHERE, ADD_TEXTS_IN_DESKTOP, errorText } from "../services/errors.js";
 import { plural } from "../format.js";
 import { useAddTextOffered, useBrowserAppState } from "../platform/canAddTexts.js";
 import { useAway } from "./library/useAway.js";
@@ -331,10 +331,10 @@ export function Library() {
       />
     );
   } else if (texts.data.length === 0) {
-    // A text being added stands in AddingShelf above. The browser without a server has its line
+    // A text being added stands in AddingShelf above. The browser app has its line
     // above, and until that is known nothing is said.
     body =
-      adding || browser === "alone" || browser === "unknown" ? null : (
+      adding || browser !== "elsewhere" ? null : (
         <div className="lib-lone">
           <p>
             You have no texts of your own yet.
@@ -516,6 +516,7 @@ export function Library() {
               ) : null}
             </div>
             {browser === "alone" ? <p className="k-hint">{ADD_TEXTS_ELSEWHERE}</p> : null}
+            {browser === "server" ? <p className="k-hint">{ADD_TEXTS_IN_DESKTOP}</p> : null}
             {/* Texts still being prepared, or that failed, until they are ready or removed. */}
             {onShelves || addingFirst ? null : <AddingShelf />}
             {picker}

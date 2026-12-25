@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -249,7 +249,39 @@ describe("the browser app without a server", () => {
     expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
   });
 
-  it("with a server address set, the lines are gone and Add text is there", async () => {
+  describe("with a server of its own (decision 284)", () => {
+    const SERVER = "https://my.server/nlp";
+    const LINE = "To add your own texts, use the desktop app.";
+
+    it("the address of Add text says where, with a way back and no form", async () => {
+      setup("/import", SERVER);
+      expect(await screen.findByText(LINE)).toBeInTheDocument();
+      expect(screen.queryByText(ADD_TEXTS)).toBeNull();
+      expect(screen.queryByLabelText("Dutch text", { exact: true })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Add text" })).toBeNull();
+      const main = document.querySelector<HTMLElement>("#content")!;
+      await userEvent.click(within(main).getByRole("link", { name: "Library" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+    });
+
+    it.each([["with texts"], ["empty"]])("Library has the line and no button, %s", async (how) => {
+      setup("/library", SERVER, how === "empty" ? { listTexts: async () => [] } : {});
+      expect(await screen.findByText(LINE)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Add text" })).toBeNull();
+      expect(screen.queryByText(/On a phone you add them/)).toBeNull();
+    });
+
+    it("the command menu has no Add text", async () => {
+      setup("/library", SERVER);
+      await screen.findByText(LINE);
+      await userEvent.keyboard("{Control>}k{/Control}");
+      expect(await screen.findByRole("option", { name: /Start lesson/ })).toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: /Add text/ })).toBeNull();
+    });
+  });
+
+  it("outside the browser app Add text stays, with a server address too", async () => {
+    site.on = false;
     setup("/import", "https://my.server/nlp");
     expect(await screen.findByLabelText("Dutch text", { exact: true })).toBeInTheDocument();
     expect(screen.queryByText(ADD_TEXTS)).toBeNull();

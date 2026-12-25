@@ -4,8 +4,9 @@
  * is not offered on the phone: its texts come from the computer through sync. A phone paired with
  * its computer adds texts through it, and Add text says what is needed while the computer is away.
  * Not while a phone's server can't be reached: a text added then would wait without an analysis.
- * Nor in the browser app without a server. Add text itself stays offered then
- * (`useAddTextOffered`): a scan is kept on the phone and finished once the server answers.
+ * Nor in the browser app without a server. Add text itself stays offered on a phone then
+ * (`useAddTextOffered`): a scan is kept there and finished once the server answers. The browser
+ * app never offers it: a person's own server with the standard settings refuses the text.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -59,6 +60,11 @@ export function useServerSetUp(): boolean {
   return own || sync.data?.place?.kind === "server" || currentDevice().kind === "desktop";
 }
 
+/** The browser app with a person's own server: Add text and the links into it are hidden. */
+export function useAddTextHidden(): boolean {
+  return useBrowserAppState() === "server";
+}
+
 /** Where a new text can be prepared now, and whether Add text is offered at all. */
 function useAddTexts(): { offered: boolean; now: boolean } {
   const services = useServices();
@@ -74,6 +80,8 @@ function useAddTexts(): { offered: boolean; now: boolean } {
   );
   // The browser app alone has no language server to prepare a text: its stories only.
   if (state === "alone" || state === "unknown") return { offered: false, now: false };
+  // What syncs in is still prepared by the server.
+  if (state === "server") return { offered: false, now: true };
   if (!phone) return { offered: true, now: true };
   const place = sync.isSuccess ? sync.data.place : null;
   if (place?.kind !== "server") return { offered: false, now: false };
