@@ -243,6 +243,11 @@
     min-height: 48px;
   }
 
+  /* A topic's two buttons stay beside each other with the key on the filled one. */
+  .ld .ld-acts.ld-acts-topic > .k-btn {
+    min-width: 160px;
+  }
+
   /* The ring of a lesson by choice. Its middle is the sheet's. */
   .ld .done-head {
     gap: 28px;

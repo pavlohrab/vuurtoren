@@ -84,11 +84,14 @@ export function TopicSummary({
       params={{ topic: topic.id }}
       className="k-btn k-btn--primary k-btn--lg"
     >
-      Back to {topic.title}{" "}
+      Back to {topic.title}
       {computer && feel.keysForAnswers ? (
-        <kbd className="ex-key" aria-hidden>
-          Enter
-        </kbd>
+        <>
+          {" "}
+          <kbd className="ex-key" aria-hidden>
+            Enter
+          </kbd>
+        </>
       ) : null}
     </UpLink>
   );
