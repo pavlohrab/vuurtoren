@@ -51,9 +51,6 @@ for (const scheme of ["light", "dark"] as const) {
       expect(await pixels(panel, await edge(panel, "Left")), "the panel's edge").toEqual(
         await pixels(page.locator("body"), "var(--tower)"),
       );
-      await panel.locator(".k-add-anki-caret, .k-add-anki-deck").first().click();
-      await expectSheet(page, page.locator(".k-add-anki-menu"), "the deck picker");
-      await page.keyboard.press("Escape");
       for (const part of [".k-wc", ".k-wc-pane", ".k-card-foot"]) {
         const el = panel.locator(part).first();
         await expect(el).toBeVisible();
@@ -61,7 +58,14 @@ for (const scheme of ["light", "dark"] as const) {
           await pixels(page.locator("body"), "var(--sheet)"),
         );
       }
+      // A word that can still be added has the deck picker on its card.
       await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      await page.locator('.k-reader .k-tok[data-label="new"]').first().click();
+      await panel.locator(".k-add-anki-caret, .k-add-anki-deck").first().click();
+      await expectSheet(page, page.locator(".k-add-anki-menu"), "the deck picker");
+      await page.keyboard.press("Escape");
+      await panel.getByRole("button", { name: "Close" }).click();
       await expect(panel).toHaveCount(0);
 
       await page.getByRole("button", { name: "Reading settings" }).click();
