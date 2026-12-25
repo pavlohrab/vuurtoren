@@ -6,6 +6,7 @@ import { ArmedButton } from "./ArmedButton.js";
 import { LessonFrame, PinnedBar } from "./LessonFrame.js";
 import { LessonTop, type LessonTopProps } from "./LessonTop.js";
 import { type Rate, RateButtons } from "./RateButtons.js";
+import { ComputerFrameContext } from "./mode.js";
 import { ResultSheet } from "./ResultSheet.js";
 import { Sheet } from "./Sheet.js";
 
@@ -334,5 +335,25 @@ describe("the four answers", () => {
   it("the answer that the card leans to is marked", () => {
     render(<RateButtons rates={RATES} onRate={vi.fn()} keys lean="good" arrivedAt={0} />);
     expect(buttons().map((b) => b.hasAttribute("data-lean"))).toEqual([false, false, true, false]);
+  });
+});
+
+describe("Review's card on a computer", () => {
+  it("the frame sets no place for it, and the phone's frame stays as it was", () => {
+    const frame = (computer: boolean) => (
+      <ComputerFrameContext value={computer}>
+        <LessonFrame label="Review" top={null} place="center" parts held onLeave={() => {}}>
+          <article data-swipe-card="xy">de fiets</article>
+        </LessonFrame>
+      </ComputerFrameContext>
+    );
+    const { rerender } = render(frame(true));
+    const region = screen.getByRole("region", { name: "Review" });
+    const middle = screen.getByText("de fiets").parentElement!;
+    expect(region).toHaveAttribute("data-parts");
+    expect(middle.style.marginTop).toBe("");
+    rerender(frame(false));
+    expect(region).not.toHaveAttribute("data-parts");
+    expect(middle.style.marginTop).toBe("0px");
   });
 });

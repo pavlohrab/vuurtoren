@@ -40,7 +40,9 @@ export interface LessonFrameProps {
   held?: boolean;
   /**
    * On a computer the question stands large on a sheet, and the answers and the button under its
-   * line. For a frame that holds an ExerciseCard, or is about to. A phone does not change.
+   * line. For a frame that holds an ExerciseCard or Review's card, or is about to. With
+   * `place="center"` the card stays at one height and the sheet grows with a long one. A phone does
+   * not change.
    */
   parts?: boolean;
   /** Review's `useSwipeCard(…).handlers`: a swipe can start anywhere on the frame. */
@@ -103,7 +105,10 @@ export function LessonFrame(p: LessonFrameProps) {
     if (!centered || !zone || !el || !room) return;
     const place = () => {
       el.style.marginTop = "";
-      if (held) {
+      if (parts) {
+        // On the sheet every card starts at the same height, with its answer too.
+        top.current = null;
+      } else if (held) {
         // The room is as high as the card at least, so what is left is never under 0.
         const left = room.clientHeight - el.offsetHeight;
         el.style.marginTop = `${Math.min(top.current ?? left / 2, left)}px`;
@@ -115,7 +120,7 @@ export function LessonFrame(p: LessonFrameProps) {
     const ro = new ResizeObserver(place);
     for (const n of [zone, room, el]) ro.observe(n);
     return () => ro.disconnect();
-  }, [centered, held]);
+  }, [centered, held, parts]);
   return (
     <section
       className="k-lesson"

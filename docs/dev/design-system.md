@@ -280,6 +280,10 @@ An answer that is typed or built is made on the sheet, at the size of the questi
 
 The pairs (`exercise/Pairs.tsx`) are two rows with the same columns: the Dutch words on the sheet and the meanings under the line. A green line joins a pair from row to row before it leaves. The number keys pick in one row at a time, and only that row shows its numbers.
 
+Review has the same frame (`parts` with `place="center"`). Its card is one element over the sheet and the part under the line, so a swipe moves its words while the sheet lies still. The question starts at one height on every card, with the word at 26px over the sentence at 44px, or the word alone at 60px. The meaning stands under the line, with the sentence from your texts beside it. A long card makes the sheet higher and scrolls over the band. A card with its own Anki template is a column of 640px on the sheet, with its answer in it too, and nothing in it reaches out of that column.
+
+Space and Enter turn a card and also say Good, so they answer only 300ms after the turn. The keys 1 to 4 answer at once.
+
 `/lesson?demo&day=long` shows short and very long words, and `day=kinds` one exercise of each kind.
 
 ### Buttons and links

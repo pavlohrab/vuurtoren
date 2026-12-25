@@ -1485,6 +1485,8 @@ describe("Review in the frame", () => {
     await user.keyboard(" ");
     expect(screen.getByText("bicycle")).toBeVisible();
     await user.click(speaker);
+    // Space turned the card, so it says Good only after the rest.
+    await pastArming();
     await user.keyboard(" ");
     await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
     expect(answerReview.mock.calls[0]![1]).toBe(3);
@@ -1600,5 +1602,98 @@ describe("Review in the frame", () => {
     await screen.findByText("gezellig");
     await user.click(screen.getByRole("button", { name: "Show answer" }));
     expect(screen.getByText("cosy, pleasant")).toBeVisible();
+  });
+
+  it.each([" ", "{Enter}"])(
+    "a double press of %j only shows the answer, and a later one says Good",
+    async (key) => {
+      const { user, services } = setup();
+      const answerReview = vi.spyOn(services, "answerReview");
+      await screen.findByText("de fiets");
+      await user.keyboard(key);
+      await user.keyboard(key);
+      expect(screen.getByText("bicycle")).toBeVisible();
+      expect(answerReview).not.toHaveBeenCalled();
+      await pastArming();
+      await user.keyboard(key);
+      await waitFor(() => expect(answerReview).toHaveBeenCalledOnce());
+      expect(answerReview.mock.calls[0]![1]).toBe(3);
+      expect(await screen.findByText("gezellig")).toBeVisible();
+      expect(screen.queryByText("cosy, pleasant")).toBeNull();
+    },
+  );
+
+  it("a key that is held down shows one answer and gives none", async () => {
+    const { user, services } = setup();
+    const answerReview = vi.spyOn(services, "answerReview");
+    await screen.findByText("de fiets");
+    await user.keyboard(" ");
+    await pastArming();
+    for (const key of [" ", "Enter", "3"]) fireEvent.keyDown(document.body, { key, repeat: true });
+    expect(answerReview).not.toHaveBeenCalled();
+    expect(screen.getByText("bicycle")).toBeVisible();
+  });
+
+  describe("on a computer and on a phone", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("a computer has the question on the sheet, the meaning under its line and the word lit", async () => {
+      layout("computer");
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      const sheet = card().querySelector<HTMLElement>(".review-q")!;
+      const under = card().querySelector<HTMLElement>(".review-a")!;
+      expect(card().closest(".k-lesson")).toHaveAttribute("data-parts");
+      expect(within(sheet).getByText("de fiets")).toBeVisible();
+      expect(sheet.querySelector(".review-sentence .k-lit")).toBeNull();
+      expect(under).toBeEmptyDOMElement();
+      await user.keyboard(" ");
+      expect(within(under).getByText("bicycle")).toBeVisible();
+      expect(within(under).getByText(/From your texts/)).toBeVisible();
+      expect(within(sheet).queryByText("bicycle")).toBeNull();
+    });
+
+    it("a computer lights the card's word in its sentence", async () => {
+      layout("computer");
+      const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+      setup("/review", {
+        reviewQueue: async (...args) => {
+          const queue = await base.reviewQueue(...args);
+          const [first, ...rest] = queue.cards;
+          return { ...queue, cards: [{ ...first!, sentenceHighlight: [13, 18] }, ...rest] };
+        },
+      });
+      await screen.findByText("de fiets");
+      expect(card().querySelector(".review-sentence .k-lit")).toHaveTextContent(/^fiets$/);
+    });
+
+    it("a card with its own template stands on the sheet with its answer", async () => {
+      layout("computer");
+      const base = createMockServices({ latencyMs: 0, native: true, synced: true });
+      const { user } = setup("/review", {
+        reviewQueue: async (...args) => {
+          const queue = await base.reviewQueue(...args);
+          return { ...queue, cards: queue.cards.filter((c) => c.layout !== "vocab") };
+        },
+      });
+      expect(await screen.findByText(/elke dag naar school/)).toBeVisible();
+      await user.keyboard(" ");
+      const sheet = card().querySelector<HTMLElement>(".review-q")!;
+      expect(within(sheet).getByText(/We walk to school/)).toBeVisible();
+    });
+
+    it("a phone has the card as one piece, with nothing of the sheet", async () => {
+      layout("phone");
+      const { user } = setup();
+      await screen.findByText("de fiets");
+      await user.keyboard(" ");
+      expect(card().closest(".k-lesson")).not.toHaveAttribute("data-parts");
+      expect([...card().children].map((c) => c.className.split(" ")[0])).toEqual([
+        "review-said",
+        "review-said",
+        "review-back",
+        "review-own",
+      ]);
+    });
   });
 });
