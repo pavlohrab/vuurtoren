@@ -55,7 +55,7 @@ const NOTES = [
   ],
 ];
 const an = (i) => m(...NOTES[i]);
-const hero = `<section class="v-hw"><div class="v-in"><div class="v-hw-t"><h1>How Vuurtoren helps you read&nbsp;Dutch</h1><p class="v-lead">Vuurtoren estimates which Dutch words you're likely to remember. It uses that to pick a few words to learn while you read. If you get stuck, tap a word to see what it means in that sentence.</p></div>
+const hero = `<section class="v-hw v-top"><div class="v-in"><div class="v-hw-t"><h1>How Vuurtoren helps you read&nbsp;Dutch</h1><p class="v-lead">Vuurtoren estimates which Dutch words you're likely to remember. It uses that to pick a few words to learn while you read. If you get stuck, tap a word to see what it means in that sentence.</p></div>
 <figure class="v-hw-s" aria-label="An example: what Vuurtoren finds in one Dutch sentence"><p lang="nl">Ik ${an(0)} je ${an(1)} ${an(2)}.</p><ul class="v-hw-l">${NOTES.map(([, k, t, p, to, l]) => `<li class="v-hw-l--${k}"><b>${t}</b><span>${p}</span><a class="v-link" href="#${to}">${arrow(l)}</a></li>`).join("")}</ul></figure></div></section>`;
 
 /* The line: the names of the parts, under the header. The present one is marked, and the amber runs as far as you

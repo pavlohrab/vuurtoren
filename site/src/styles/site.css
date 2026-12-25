@@ -14,7 +14,13 @@
   --cloth-muted: #c3d3d0;
   --gut: clamp(16px, 4vw, 40px);
   --max: 1200px;
-  --sec: clamp(72px, 9vw, 128px);
+  /* The space above a part, on every page. */
+  --sec: clamp(56px, 6vw, 80px);
+  /* The sizes of the titles: of a page, of a part, of the download and the letter, and of a part inside a part. */
+  --t-page: clamp(44px, 7vw, 96px);
+  --t-part: clamp(32px, 4.6vw, 60px);
+  --t-act: clamp(44px, 6vw, 80px);
+  --t-sub: 30px;
 }
 :root[data-theme="dark"] {
   --rate-hard: #d9a35c;
@@ -128,8 +134,7 @@ body {
   background: var(--accent-soft);
   color: var(--ink);
 }
-.v :focus-visible,
-.mk :focus-visible {
+.v :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -184,11 +189,11 @@ body {
   overflow-wrap: anywhere;
 }
 :where(.v) h1:where(:not(.app *)) {
-  font-size: clamp(44px, 7vw, 96px);
+  font-size: var(--t-page);
   line-height: 0.95;
 }
 :where(.v) h2:where(:not(.app *)) {
-  font-size: clamp(32px, 4.6vw, 60px);
+  font-size: var(--t-part);
   line-height: 1;
 }
 :where(.v) h3:where(:not(.app *)) {
@@ -211,18 +216,69 @@ body {
   padding-bottom: var(--sec);
 }
 
-/* The section head of the app: the title and its text, over one 2 px line. */
+/* The sheet: the title of a page and its main thing on light paper, from edge to edge, closed by the one brown line.
+   Every page starts with it, only Phone starts on the cloth. */
+.v-top {
+  background: var(--sheet);
+  border-bottom: 2px solid var(--tower);
+}
+/* When a page is all sheet, the line of the footer closes it. */
+main > .v-top:last-child {
+  border-bottom: 0;
+}
+
+/* The section head: the title and its text over a thin line. The brown line belongs to the sheet. */
 .v-head {
   display: grid;
   gap: 20px 64px;
-  padding-bottom: 28px;
-  border-bottom: 2px solid var(--tower);
-  margin-bottom: 36px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: 28px;
 }
 @media (min-width: 900px) {
   .v-head--two {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: end;
+  }
+}
+
+/* The one row of the site: a thin line between the rows, above the first and under the last. */
+.v-rows > li {
+  padding-block: 14px;
+  border-top: 1px solid var(--line-strong);
+}
+.v-rows > li:last-child {
+  border-bottom: 1px solid var(--line-strong);
+}
+/* Columns that stand open, with a thin line between them. On a phone they are rows. */
+.v-cols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.v-cols > * {
+  padding-inline: 32px;
+  border-left: 1px solid var(--line-strong);
+}
+.v-cols > :first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.v-cols > :last-child {
+  padding-right: 0;
+}
+@media (max-width: 860px) {
+  .v-cols {
+    grid-auto-flow: row;
+  }
+  .v-cols > * {
+    padding: 24px 0;
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  .v-cols > :first-child {
+    padding-top: 0;
+    border-top: 0;
   }
 }
 
@@ -321,7 +377,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: var(--bg);
+  background: var(--sheet);
   border-bottom: 1px solid var(--line-strong);
 }
 .v-nav .v-in {
@@ -644,6 +700,13 @@ body {
   stroke: var(--tower);
   stroke-width: 3;
 }
+/* An opening in a drawing shows the paper behind it, and the labels stand out from the sheet. */
+.v-top .t-cut {
+  fill: var(--sheet);
+}
+.v-top .lb-card rect {
+  fill: var(--bg);
+}
 .t-door {
   fill: var(--land);
   stroke: var(--tower);
@@ -720,7 +783,7 @@ body {
 .lb[data-on] .lb-en {
   fill: var(--ink);
 }
-.lb[data-on] rect {
+.v .lb[data-on] rect {
   fill: var(--learn-soft);
   stroke: var(--learn);
   stroke-width: 2.5;
@@ -756,6 +819,9 @@ body {
 .v-hero .v-in {
   position: relative;
   z-index: 1;
+}
+.v-hero > .v-in:last-child {
+  padding-bottom: clamp(28px, 4vw, 48px);
 }
 .v-hero-t {
   width: min(610px, 52%);
@@ -1419,14 +1485,7 @@ body {
   gap: 40px 64px;
   align-items: start;
 }
-.v-facts > li {
-  padding: 13px 0;
-  border-top: 1px solid var(--line-strong);
-}
-.v-facts > li:last-child {
-  border-bottom: 1px solid var(--line-strong);
-}
-.v-lead + .v-facts {
+.v-lead + .v-rows {
   margin-top: 24px;
 }
 .v-src {
@@ -1676,7 +1735,14 @@ body {
 /* Grammar: the sentence at full size, the notes hang under the words they explain. */
 .v-band {
   background: var(--sheet);
-  border-block: 1px solid var(--line-strong);
+  border-block: 2px solid var(--tower);
+}
+/* Right under the sheet there is no strip of dark paper, and the sheet's line is the line between them. */
+.v-top + .v-sec:has(> .v-band) {
+  padding-top: 0;
+}
+.v-top + .v-sec > .v-band {
+  border-top: 0;
 }
 .v-band .v-sec-in {
   padding-block: var(--sec);
@@ -1777,7 +1843,7 @@ body {
   padding: 0 0 0 32px;
   border-left: 1px solid var(--line-strong);
 }
-.v-two:not(.v-two--i) > * {
+.v-two > * {
   display: grid;
   grid-template: auto 1fr / minmax(0, 1fr);
 }
@@ -2102,7 +2168,7 @@ body {
   width: calc(384px * 0.6 * var(--u) + 12px);
 }
 .v-dev > a > b {
-  font: 800 30px/1.1 var(--font-title);
+  font: 800 var(--t-sub)/1.1 var(--font-title);
   letter-spacing: -0.02em;
 }
 .v-dev > a > span {
@@ -2182,7 +2248,7 @@ body {
   scroll-margin-top: 80px;
 }
 .v .v-data h3 {
-  font: 800 30px/1.15 var(--font-title);
+  font: 800 var(--t-sub)/1.15 var(--font-title);
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -2216,7 +2282,7 @@ body {
   align-items: end;
 }
 .v-name h2 {
-  font-size: 30px;
+  font-size: var(--t-sub);
   line-height: 1.1;
 }
 .v-name p {
@@ -2384,14 +2450,6 @@ body {
 .v-route {
   position: relative;
 }
-.v-coast {
-  display: block;
-  width: 100%;
-  height: 150px;
-}
-.v-coast .rs-wave {
-  stroke: var(--sea-line);
-}
 .v-stops {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2444,9 +2502,6 @@ body {
   clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 60%);
 }
 @media (max-width: 860px) {
-  .v-coast {
-    display: none;
-  }
   .v-stops {
     grid-template-columns: 1fr;
     gap: 0;
@@ -2485,7 +2540,7 @@ body {
   scroll-margin-top: 40px;
 }
 .v-get h2 {
-  font-size: clamp(44px, 6vw, 80px);
+  font-size: var(--t-act);
   line-height: 0.95;
 }
 .v-night .v-get p {

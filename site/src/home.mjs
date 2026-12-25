@@ -21,7 +21,7 @@ import {
   u,
   PLAY,
   phone,
-  laptopShot,
+  laptop,
 } from "./parts.mjs";
 import { QR } from "./qr.mjs";
 
@@ -47,18 +47,18 @@ const card = ([
   [art, w, form, en, s],
 ]) => `<div class="v-wc" data-card="${k}"${k === "beklimt" ? " data-on" : ""}><p class="v-wc-hw" lang="nl">${art ? `<span>${art}</span> ` : ""}${w}</p><p class="v-wc-f">${form}</p><p class="v-wc-m">${en}</p>
 ${k === "beklimt" ? `<p class="v-wc-g">The verb comes second: <i lang="nl">Elke avond</i> is the first part.</p><div class="v-parts" lang="nl"><span>Elke avond<small lang="en">first</small></span><span data-v>beklimt<small lang="en">verb</small></span><span>Jan<small lang="en">who</small></span><span>de trap<small lang="en">what</small></span></div>` : `<p class="v-wc-s" lang="nl">${s}</p>`}
-<div class="v-wc-b"><p class="v-wc-st">Not in your words</p><button type="button" class="v-btn" data-learn>Learn “${en}”</button></div></div>`;
+<div class="v-wc-b"><p class="v-wc-st">Not in your words</p><button type="button" class="v-btn v-btn--p" data-learn>Learn “${en}”</button></div></div>`;
 // home.js makes a button of it. Without JavaScript it is text, and the lighthouse shows the meaning.
 const w = (t, k = t) =>
   `<span class="w" data-w="${k}"${k === "beklimt" ? ' data-k="new"' : ""}>${t}</span>`;
 const plat = (c) =>
   `<p class="v-plat${c}">Vuurtoren works on Windows, macOS, Linux and Android, and on an iPhone in the browser. It is free and open source.</p>`;
-const hero = `<section class="v-hero"><div class="v-hero-in"><div class="v-hero-w"><div class="v-in"><div class="v-hero-t"><h1>Read Dutch at your level.</h1>
+const hero = `<section class="v-hero v-top"><div class="v-hero-in"><div class="v-hero-w"><div class="v-in"><div class="v-hero-t"><h1>Read Dutch at your level.</h1>
 <p class="v-lead">Vuurtoren helps you learn Dutch by reading. Tap a word to see what it means in that sentence. You can save it to practice later and get help with the grammar as you read.</p>
 <p class="v-who">Vuurtoren is for adults in the Netherlands who know some Dutch (about A2) and want to read it in daily life. You can also start at A1.</p>
 <div class="v-act v-act--w">${btn("Download Vuurtoren", "#g-h", "p")}${btn("Try it in your browser", "https://app.vuurtoren.app")}</div>
 ${plat("")}</div></div><div class="v-hero-sc">${scene("hero")}</div></div></div>
-<div class="v-in v-hero-r"><figure class="v-page" aria-label="A Dutch text in Vuurtoren. Press a word to see its card."><div class="v-page-t"><p class="v-page-h"><span lang="nl">De oude vuurtoren</span><span class="v-page-n"><b>A2</b><span>Page 1 of 4</span></span><span class="v-hint">Tap a word.</span></p>
+<div class="v-in"><figure class="v-page" aria-label="A Dutch text in Vuurtoren. Press a word to see its card."><div class="v-page-t"><p class="v-page-h"><span lang="nl">De oude vuurtoren</span><span class="v-page-n"><b>A2</b><span>Page 1 of 4</span></span><span class="v-hint">Tap a word.</span></p>
 <p class="v-text" lang="nl">Op het ${w("eiland")} staat een oude ${w("vuurtoren")}. Elke avond ${w("beklimt")} Jan de ${w("trap")} en kijkt naar de <span style="white-space:nowrap">${w("zee")}.</span></p></div><div class="v-card" aria-live="polite">${Object.entries(WORDS).map(card).join("")}</div></figure>${plat(" v-plat--s")}</div></section>`;
 
 /* Four ways */
@@ -110,7 +110,7 @@ const fall = (a, b, to = 1) => {
 const C =
   "M0 8" + [0, ...X].map((x, i) => (i < 4 ? fall(x, X[i]) + `V8` : fall(x, 100, 0.5))).join("");
 const words = `<section class="v-sec" id="words" aria-labelledby="words-h"><div class="v-in">${head("Learn the words you meet.", "words-h")}
-<div class="v-words"><div><p class="v-lead">Save a word as a flashcard with the sentence you found it in.</p><ul class="v-facts"><li>Vuurtoren chooses the day when each word comes back for review. It uses <a href="https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm">FSRS</a>, a method that Anki also offers<sup><a href="#sources">1<i>–</i>4</a></sup>.</li><li>A ready deck of about 5000 frequent Dutch words.</li></ul>
+<div class="v-words"><div><p class="v-lead">Save a word as a flashcard with the sentence you found it in.</p><ul class="v-rows"><li>Vuurtoren chooses the day when each word comes back for review. It uses <a href="https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm">FSRS</a>, a method that Anki also offers<sup><a href="#sources">1<i>–</i>4</a></sup>.</li><li>A ready deck of about 5000 frequent Dutch words.</li></ul>
 <p class="v-src v-src--refs" id="sources">${[
   ["https://doi.org/10.1037/0033-2909.132.3.354", "Cepeda et al. 2006"],
   ["https://doi.org/10.1145/3534678.3539081", "Ye et al. 2022"],
@@ -134,7 +134,7 @@ const grammar = band(
 /* Textbook and exam */
 const goal = `<section class="v-sec" id="goal" aria-labelledby="goal-h"><div class="v-in">${head("Your textbook and the A2 exam.", "goal-h")}
 <div class="v-two"><div><p class="v-lead">Upload a photo of your textbook and get help with its exercises.<span class="v-tag">BETA</span></p><figure class="v-ex" aria-label="A textbook exercise, answered in Vuurtoren"><p class="v-ex-h">Textbook, Unit 4, <span lang="nl">Oefening 3</span></p><p class="v-ex-q" lang="nl">Vul in: Ik <span class="v-gap">woon</span> (wonen) in Utrecht.</p><p class="v-ex-q" lang="nl">Vul in: Wij <span class="v-gap">werken</span> (werken) bij de gemeente.</p><p class="v-ok">${icon("check", 18)}2 of 2 correct</p></figure></div>
-<div><p class="v-lead">Prepare for the A2 <span lang="nl">inburgeringsexamen</span> with mock exams in the app.</p><figure class="v-ex" aria-label="The result of a mock exam"><p class="v-exam-t">Likely pass</p><p class="v-muted" style="font-size:15px;margin-top:6px"><span lang="nl">Lezen</span>, set 2, mock exam</p><div class="v-nums"><div style="--f:76%"><b>76%</b>your score, 19 of 25 right</div><div style="--f:72%"><b>72%</b>the pass mark, about 18 of 25</div></div><p class="v-src">The pass mark is an estimate. The official pass marks are not published.</p></figure></div></div></div></section>`;
+<div><p class="v-lead">Prepare for the A2 <span lang="nl">inburgeringsexamen</span> with mock exams in the app.</p><figure class="v-ex" aria-label="The result of a mock exam"><p class="v-exam-t">Likely pass</p><p class="v-muted" style="font-size:15px;margin-top:6px"><span lang="nl">Lezen</span>, set 2, mock exam</p><div class="v-nums"><div><b>76%</b>your score, 19 of 25 right</div><div><b>72%</b>the pass mark, about 18 of 25</div></div><p class="v-src">The pass mark is an estimate. The official pass marks are not published.</p></figure></div></div></div></section>`;
 
 const ai = `<section class="v-sec" id="ai" aria-labelledby="ai-h"><div class="v-in v-ai"><div><h2 id="ai-h">Bring your own AI.</h2><p class="v-lead">With your own AI key, a code from a company that offers AI, you can ask the AI to explain any sentence, write stories at your level, or chat with you at your level and correct your mistakes.</p>${link("How the AI stories are made", "#ai-stories")}</div>
 <figure class="v-chat" aria-label="A chat in Dutch. The partner answers and corrects a mistake."><p class="bub bub--me" lang="nl">Gisteren ik ben naar de markt gegaan.</p><p class="bub"><span lang="nl">Leuk! Wat heb je gekocht?</span><span class="v-fix"><b lang="nl">Gisteren ben ik</b> <span lang="nl">naar de markt gegaan</span>: “Gisteren” is the first part, so the verb comes second.</span></p><p class="bub bub--me" lang="nl">Ik heb appels gekocht.</p></figure></div></section>`;
@@ -189,10 +189,10 @@ const pocket = T.still(A.review("a"), { bare: true });
 const devices = cloth(
   "devices",
   `<h2 id="devices-h">Read on the computer or on the phone.</h2>
-<div class="v-dev"><div class="v-dv-c">${laptopShot("Vuurtoren on a computer: a story, with the card of the word overnemen open")}</div><div class="v-dv-p">${phone(pocket, "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
+<div class="v-dev"><div class="v-dv-c">${laptop(readX, readS(), "Vuurtoren on a computer: a story, with the card of the word kroeg open")}</div><div class="v-dv-p">${phone(pocket, "Vuurtoren on a phone: a review, with the answer and its four buttons")}</div>
 <a class="v-dv-ct" href="#desktop"><b>Use it on your computer.</b><span>Read your own Dutch texts and look up the words you don't know.</span><span class="v-link">${arrow("Windows, macOS, Linux")}</span></a>
 <a class="v-dv-pt" href="#phone"><b>Use it on your phone.</b><span>Read the texts and learn the words by swiping, on the go.</span><span class="v-link">${arrow("Android, and iPhone in Safari")}</span></a></div>
-<div class="v-data" id="yours"><h3>Your words and texts are stored on your devices.</h3><div><p class="v-lead">You can read and review offline, without an account. When you sync, your words and texts are encrypted before they leave your device.</p><ul class="v-facts"><li>Free, MIT license: anyone can read the code.</li><li>Your texts go to an AI only if you connect one yourself.</li></ul>${link("See what works on each device", "#compare-h")}</div></div>`,
+<div class="v-data" id="yours"><h3>Your words and texts are stored on your devices.</h3><div><p class="v-lead">You can read and review offline, without an account. When you sync, your words and texts are encrypted before they leave your device.</p><ul class="v-rows"><li>Free, MIT license: anyone can read the code.</li><li>Your texts go to an AI only if you connect one yourself.</li></ul>${link("See what works on each device", "#compare-h")}</div></div>`,
 );
 
 export const why = `<section class="v-sec v-sec--end" id="why" aria-labelledby="why-h"><div class="v-in v-why"><div class="v-why-t"><h2 id="why-h">Why I made it</h2><p>While learning Dutch, I became frustrated that you usually either learn the words or read the texts, but there is no easy way to integrate the two (one that doesn't involve proprietary data formats).</p><p>That's why I made Vuurtoren. It's free and open source.</p><p class="v-sign">Pavlo</p></div>

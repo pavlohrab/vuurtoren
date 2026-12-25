@@ -109,17 +109,6 @@ const FLIGHT = `<svg aria-hidden="true" class="v-ph-fl" width="20" height="20" v
 export const phone = (h, label, safari = false, flight = false) =>
   `<div class="v-ph${safari ? " v-ph--saf" : ""}" role="img" aria-label="${label}"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span>${flight ? FLIGHT : ""}<svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14">${safari ? BARS : '<path d="M1 13L14 1V13Z"/>'}<rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div>${inert(h)}${safari ? `<div class="v-saf"><span class="v-saf-a">app.vuurtoren.app</span><span class="v-saf-i">${icon("chevron-left", 26)}${icon("share", 26, "v-saf-s")}${icon("book-open", 26)}</span></div>` : ""}<i class="v-ph-home"></i></div></div>`;
 
-// A picture of the app from the mock of 0.5.1, one for light and one for dark: only the one you see is loaded.
-export const shot = (name, w, h, label, cls = "") =>
-  ["light", "dark"]
-    .map(
-      (t) =>
-        `<img class="v-shot v-shot--${t}${cls ? ` ${cls}` : ""}" src="img/${name}-${t}.webp" width="${w}" height="${h}" alt="${label}" loading="lazy" decoding="async">`,
-    )
-    .join("");
-// The laptop with such a picture: the whole window, and on a phone the page and the card without the sidebar.
-export const laptopShot = (label) =>
-  `<div class="v-lap v-lap--shot"><div class="v-lid">${shot("app-reader", 2200, 1375, label, "v-shot--l")}${shot("app-reader-s", 1100, 903, label, "v-shot--s")}</div><div class="v-base"></div></div>`;
 // The laptop: the app's screen on a computer, and its narrower window for a phone's width.
 // at: the lit row of the sidebar. xl: the app's full window, 1440 x 900, with the names in the sidebar.
 const win = (h, w, hh, k, at = "library", o = {}) =>
@@ -231,18 +220,8 @@ export const compare = (id, here) => {
 <div class="v-notes"><p>* For texts prepared on your computer and synced (the iPhone in Safari can't pair with a computer).</p><p>In a browser at <a href="https://app.vuurtoren.app">app.vuurtoren.app</a> you can't add your own texts. For that, use Vuurtoren on a computer, or on Android with your computer or your own server.</p></div></div></section>`;
 };
 
-/* "Where it is going" stands on About. The route: the app's strip, drawn wide.
+/* "Where it is going" stands on About. The seven steps; about.mjs draws the coast behind them.
    Next is the check at each level. */
-const coast = (() => {
-  let wv = "";
-  for (let r = 0; r < 4; r++) {
-    let d = `M0 ${26 + r * 15}`;
-    for (let x = 0; x < 1200; x += 24) d += "q6 -3.4 12 0t12 0";
-    wv += `<path class="rs-wave" style="opacity:${0.75 - r * 0.12}" d="${d}"/>`;
-  }
-  const sd = "M0 112C200 106 380 117 600 112S1000 107 1200 114";
-  return `<svg class="v-coast" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true">${wv}<path class="rs-land" d="${sd}V150H0Z"/><path class="rs-shore" d="${sd}" vector-effect="non-scaling-stroke"/><path class="rs-track" d="M0 132H1200" vector-effect="non-scaling-stroke"/><path class="rs-done" d="M0 132H150" vector-effect="non-scaling-stroke"/></svg>`;
-})();
 const stop = (s, when, t, p) =>
   `<li class="v-stop" data-s="${s}"><span class="v-stop-lh" aria-hidden="true">${s === "now" ? '<i class="v-stop-beam"></i>' : ""}<svg viewBox="0 0 40 72">${lighthouseG({ lit: s === "now", tone: s === "now" || s === "next" ? "ink" : "faint" })}</svg></span><span class="v-stop-when">${when}</span><h3>${t}</h3><p>${p}</p></li>`;
-export const roadmap = `<section class="v-sec" id="roadmap" aria-labelledby="r-h"><div class="v-in">${head("Where it is going.", "r-h")}<div class="v-route">${coast}<ol class="v-stops">${stop("now", "Now", "Read, translate and learn", "You can use Vuurtoren on your computer and your Android phone, and on an iPhone in the browser.")}${stop("next", "Next", "A check at each level", "A short check shows if you are ready for the next level. You can skip it.")}${stop("next", "Next", "Review reminders", "If you turn them on, Vuurtoren reminds you when you have cards to review.")}${stop("then", "Then", "15,000 words in the deck", "The deck that comes with the app grows to the 15,000 most frequent words.")}${stop("then", "Then", "More stories to read", "More stories in the app, ready to read.")}${stop("later", "Later", "English with Dutch words", "You read an English text, and more and more of its words are in Dutch as you learn.")}${stop("later", "Later", "Vuurtoren Sync", "You sign in on each device and they sync, with nothing to set up.")}</ol></div></div></section>`;
+export const roadmap = `<section class="v-sec" id="roadmap" aria-labelledby="r-h"><div class="v-in">${head("Where it is going.", "r-h")}<div class="v-route"><ol class="v-stops">${stop("now", "Now", "Read, translate and learn", "You can use Vuurtoren on your computer and your Android phone, and on an iPhone in the browser.")}${stop("next", "Next", "A check at each level", "A short check shows if you are ready for the next level. You can skip it.")}${stop("next", "Next", "Review reminders", "If you turn them on, Vuurtoren reminds you when you have cards to review.")}${stop("then", "Then", "15,000 words in the deck", "The deck that comes with the app grows to the 15,000 most frequent words.")}${stop("then", "Then", "More stories to read", "More stories in the app, ready to read.")}${stop("later", "Later", "English with Dutch words", "You read an English text, and more and more of its words are in Dutch as you learn.")}${stop("later", "Later", "Vuurtoren Sync", "You sign in on each device and they sync, with nothing to set up.")}</ol></div></div></section>`;

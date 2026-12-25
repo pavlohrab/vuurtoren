@@ -6,7 +6,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto 1fr;
   gap: 0 clamp(48px, 8vw, 120px);
-  padding-block: 88px 0;
+  padding-block: 88px var(--sec);
 }
 .v-bt-p {
   --z: var(--pz);
@@ -30,15 +30,12 @@
 }
 .v-go3 {
   margin-top: 24px !important;
-  border-top: 2px solid var(--tower);
 }
 .v-go3 li {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
   gap: 4px 16px;
   align-items: center;
-  padding-block: 18px;
-  border-bottom: 1px solid var(--line-strong);
 }
 .v-go3 .v-num {
   align-self: start;
@@ -98,15 +95,14 @@
 
 /* ---------- Privacy: the list first, then the parts ---------- */
 .v-pv {
-  padding-block: 88px var(--sec);
+  padding-bottom: var(--sec);
 }
 .v-pv-h {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 24px 64px;
   align-items: end;
-  padding-bottom: 32px;
-  border-bottom: 2px solid var(--tower);
+  padding-block: 88px 32px;
 }
 .v-pv-h p {
   font: 600 clamp(22px, 2.3vw, 28px)/1.35 var(--font-display);
@@ -168,7 +164,7 @@
   padding-bottom: 0;
 }
 .v-pv-t h2 {
-  font-size: 30px;
+  font-size: var(--t-sub);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
@@ -202,7 +198,7 @@
   }
 }
 @media (max-width: 860px) {
-  .v-pv {
+  .v-pv-h {
     padding-top: 48px;
   }
   .v-pv-h,
@@ -216,15 +212,12 @@
   }
 }
 @media (max-width: 600px) {
-  .v-pv {
-    padding-top: 24px;
-  }
   .v-pv-t h2 {
     font-size: 27px;
   }
   .v-pv-h {
     gap: 14px;
-    padding-bottom: 24px;
+    padding-block: 24px;
   }
   .v-pv-o {
     padding-top: 24px;
@@ -700,7 +693,7 @@
   margin-top: 52px;
   padding-top: 28px;
   border-top: 1px solid var(--line-strong);
-  font-size: 30px;
+  font-size: var(--t-sub);
   line-height: 1.1;
   letter-spacing: -0.02em;
   max-width: none;
@@ -871,9 +864,6 @@
 .v-md .v-clip .v-btn {
   width: var(--pw);
 }
-.v-md .v-clip-p .rv-card {
-  transition: none;
-}
 .v-md video.clip {
   width: var(--pw);
   /* Whole pixels: a playing video covers its own border when its width is a fraction. */
@@ -883,7 +873,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 48px;
-  border-top: 2px solid var(--tower);
+  border-top: 1px solid var(--line-strong);
 }
 .v-md > .v-tasks {
   max-width: none;
@@ -923,7 +913,7 @@
   grid-template-columns: 1fr 1fr;
   gap: 0 32px;
   margin-top: 64px;
-  border-top: 2px solid var(--tower);
+  border-top: 1px solid var(--line-strong);
 }
 .v-near a {
   display: grid;

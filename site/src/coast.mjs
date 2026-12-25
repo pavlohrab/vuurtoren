@@ -6,7 +6,11 @@ const W = 412;
 const K = W / (4.3 * 0.6129);
 const at = ([lon, lat]) => [(lon - 3.05) * 0.6129 * K, (53.72 - lat) * K];
 const r1 = (v) => +v.toFixed(1);
-const map = coastMap({ width: W, states: STOPS.map(() => ({ state: "later" })), labels: "short" }).svg;
+const map = coastMap({
+  width: W,
+  states: STOPS.map(() => ({ state: "later" })),
+  labels: "short",
+}).svg;
 const ground = map.slice(map.indexOf('<path class="cm-ring"'), map.indexOf("<text"));
 const lane = map.match(/class="cm-lane"[^>]* d="([^"]+)"/)[1];
 const TOWER = 30 / 40;
@@ -27,10 +31,13 @@ const stops = STOPS.map((s, i) => {
     [-62, 13],
     [46, 10],
   ]
-    .map(([l, h]) => `<path class="cm-beam" d="M${r1(x)} ${r1(ly - 1.4)}L${r1(x + l)} ${r1(ly - h)}V${r1(ly + h)}L${r1(x)} ${r1(ly + 1.4)}Z"/>`)
+    .map(
+      ([l, h]) =>
+        `<path class="cm-beam" d="M${r1(x)} ${r1(ly - 1.4)}L${r1(x + l)} ${r1(ly - h)}V${r1(ly + h)}L${r1(x)} ${r1(ly + 1.4)}Z"/>`,
+    )
     .join("");
   const tx = r1(x - (i ? 23 : 29));
   return `${beam}<g transform="translate(${r1(x - 20 * TOWER)} ${r1(y - 71.5 * TOWER + 2)}) scale(${TOWER})">${lighthouseG({ lit: true })}</g><text class="co-n" text-anchor="end"><tspan class="co-lv" x="${tx}" y="${r1(ly - 32)}">${s.lv}</tspan><tspan class="co-pl" lang="nl" x="${tx}" y="${r1(ly - 17)}">${s.name}</tspan></text>`;
 }).join("");
 
-export const coast = `<svg class="v-map" viewBox="-60 -30 472 480" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><defs><linearGradient id="v-map-f" gradientUnits="userSpaceOnUse" x1="-60" x2="20" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="v-map-m" maskUnits="userSpaceOnUse" x="-60" y="-200" width="900" height="900"><rect x="-60" y="-200" width="900" height="900" fill="url(#v-map-f)"/></mask></defs><g mask="url(#v-map-m)">${ground}</g>${water}<path class="cm-lane" d="${lane}"/>${stops}</svg>`;
+export const coast = `<svg class="v-map" viewBox="-76 -46 488 496" preserveAspectRatio="xMinYMin slice" aria-hidden="true" focusable="false"><defs><linearGradient id="v-map-f" gradientUnits="userSpaceOnUse" x1="-76" x2="10" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient><mask id="v-map-m" maskUnits="userSpaceOnUse" x="-76" y="-200" width="900" height="900"><rect x="-76" y="-200" width="900" height="900" fill="url(#v-map-f)"/></mask></defs><g mask="url(#v-map-m)">${ground}</g>${water}<path class="cm-lane" d="${lane}"/>${stops}</svg>`;
