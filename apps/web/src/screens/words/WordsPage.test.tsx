@@ -58,7 +58,7 @@ describe("Words, the page", () => {
     expect(await row(/^Sort new words [\d,]+ new words? to sort$/)).toBeVisible();
     expect(
       await screen.findByText(
-        "32 saved words wait for a lesson. Your lessons take 7 a day, the newest first.",
+        "32 saved words wait for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.",
       ),
     ).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -87,7 +87,7 @@ describe("Words, the page", () => {
     expect(await row(/^Review 1 card and 1 new word$/)).toBeVisible();
     expect(
       await screen.findByText(
-        "1 saved word waits for a lesson. Your lessons take 7 a day, the newest first.",
+        "1 saved word waits for a lesson. Your lessons take 7 a day. The words of your level come first, then the newest ones.",
       ),
     ).toBeVisible();
   });

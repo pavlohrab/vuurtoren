@@ -252,6 +252,7 @@ describe("the rows of the day's list", () => {
         cards: due(Array.from({ length: some(30) }, (_, i) => ref.card(i))),
         items: due(names("x", some(20)).map((k) => ref.item(k, "recall"))),
         knownChecks: names("k", some(6)),
+        savedLevel: names("m", seed % 4),
         saved: names("s", some(12)),
         level: names("w", some(40)),
         early: [],
