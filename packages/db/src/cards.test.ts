@@ -623,6 +623,28 @@ describe("native card store", () => {
     });
   });
 
+  it("a word says where it stands in its card's sentence, when the card marks it", async () => {
+    const { repo } = await newRepo();
+    const [huis, fiets, boom] = imported.notes;
+    await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });
+    const text = "Mijn fiets is de oude fiets.";
+    const marked = "Mijn fiets is de oude <b>fiets</b>.";
+    await repo.append({
+      ...imported,
+      notes: [
+        { ...huis!, fields: ["huis", "house", "Het huis."], sentence: "Het huis." },
+        { ...fiets!, fields: ["fiets", "bike", marked], sentence: text },
+        // The field has another sentence than the word.
+        { ...boom!, fields: ["boom", "tree", "Een <b>boom</b>."], sentence: "De boom is oud." },
+      ],
+    });
+    const placeOf = (list: { key: string; sentenceHighlight?: [number, number] }[]) =>
+      Object.fromEntries(list.map((w) => [w.key, w.sentenceHighlight]));
+    const want = { huis: undefined, fiets: [22, 27], boom: undefined };
+    expect(placeOf(await repo.words("nl"))).toEqual(want);
+    expect(placeOf(await repo.wordsByKeys("nl", ["huis", "fiets", "boom"]))).toEqual(want);
+  });
+
   it("a word added in Vuurtoren is learning until its first answer", async () => {
     const { repo } = await newRepo();
     await repo.append({ type: "LanguageProfileSet", profile: defaultProfile("nl") });

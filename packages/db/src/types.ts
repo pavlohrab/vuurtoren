@@ -1086,10 +1086,13 @@ export interface WordInfo {
   source: "anki" | "app";
   gloss?: string;
   article?: string;
-  /** Example sentence from Anki (and its English translation). */
+  /** The sentence on its card, in Vuurtoren or in Anki (and its English translation). */
   sentence?: string;
   sentenceTranslation?: string;
-  /** A meaning met while reading: where the word stands in `sentence`, [start, end). */
+  /**
+   * Where the word stands in `sentence`, [start, end): of a meaning met while reading, and of a card
+   * in Vuurtoren that marks it. Starter cards leave it out, because the starter list has it.
+   */
   sentenceHighlight?: [number, number];
   decks: string[];
   lookups: number;

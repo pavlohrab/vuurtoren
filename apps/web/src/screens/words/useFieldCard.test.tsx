@@ -1,0 +1,85 @@
+/** The picture of the 5,000 words and its card over a real database. */
+import type { StarterWord } from "@app/anki";
+import { createRepository } from "@app/db";
+import { createNodeDriver } from "@app/db/node";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createLiveServices } from "../../services/live.js";
+import { loadStarterWords } from "../../services/starterWords.js";
+import { cards, joinWords } from "../../services/todayTestKit.js";
+import { Around } from "../wordcard/wordCardTestKit.js";
+import { useWordField } from "./levelData.js";
+import { useFieldCard } from "./useFieldCard.js";
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const SLOW = { timeout: 20_000 };
+
+async function open(...held: string[]) {
+  const repo = await createRepository(await createNodeDriver(), { deviceId: "one" });
+  if (held.length) await repo.append(cards(held.map((key, i) => ({ key, id: 7000 + i }))));
+  const services = createLiveServices(repo);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <Around services={services}>{children}</Around>
+  );
+  const show = (word: string) =>
+    renderHook(
+      () => {
+        const field = useWordField().data;
+        const at = starter.findIndex((w) => w.word === word);
+        return { field, square: field?.[at], card: useFieldCard(field?.[at]) };
+      },
+      { wrapper },
+    ).result;
+  const starter: StarterWord[] = await loadStarterWords();
+  return { repo, show };
+}
+
+it("a word without a card has the list's English and sentence, is added with them, and Undo takes it out", async () => {
+  const { repo, show } = await open("broer");
+  const at = show("kaas");
+  await waitFor(() => expect(at.current.card.entry).not.toBeNull(), SLOW);
+  const listed = (await loadStarterWords()).find((w) => w.word === "kaas")!;
+  expect(at.current.square?.state).toBe("unknown");
+  expect(at.current.card.entry).toMatchObject({
+    key: "kaas",
+    article: listed.article,
+    sentence: listed.sentence,
+    sentenceHighlight: listed.mark,
+    sentenceTranslation: listed.translation,
+  });
+  expect(at.current.card.entry!.glosses[0]).toBe(listed.gloss);
+
+  act(() => at.current.card.actions.onAddToAnki!());
+  await waitFor(() => expect(at.current.square?.state).toBe("learning"), SLOW);
+  expect(await repo.word("nl", "kaas")).toMatchObject({
+    gloss: listed.gloss,
+    sentence: listed.sentence,
+    sentenceHighlight: listed.mark,
+  });
+  act(() => at.current.card.actions.onUndo!());
+  await waitFor(() => expect(at.current.square?.state).toBe("unknown"), SLOW);
+}, 60_000);
+
+it("I know it changes the square, and Undo changes it back", async () => {
+  const { show } = await open("broer");
+  const at = show("kaas");
+  await waitFor(() => expect(at.current.card.entry).not.toBeNull(), SLOW);
+  act(() => at.current.card.actions.onMarkKnown!());
+  await waitFor(() => expect(at.current.square?.state).toBe("known"), SLOW);
+  act(() => at.current.card.actions.onUndo!());
+  await waitFor(() => expect(at.current.square?.state).toBe("unknown"), SLOW);
+}, 60_000);
+
+it("a name that was merged into another word opens the word that stayed", async () => {
+  const { repo, show } = await open("zijn huis", "huis");
+  await joinWords(repo, "zijn huis", "huis");
+  const at = show("huis");
+  await waitFor(() => expect(at.current.card.entry?.key).toBe("zijn huis"), SLOW);
+  expect(at.current.square?.key).toBe("zijn huis");
+  expect(at.current.card.entry?.glosses[0]).toBe("english zijn huis");
+}, 60_000);
