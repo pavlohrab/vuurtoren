@@ -23,6 +23,12 @@
   };
   // The app reads only this exact address, whatever the page was served at.
   const fill = () => {
+    // Without a code the link pairs nothing, so there is none to copy.
+    if (!new URLSearchParams(location.hash.slice(1)).get("code")) {
+      field.value = "";
+      page.dataset.state = "none";
+      return;
+    }
     field.value = "https://vuurtoren.app/connect" + location.hash;
     say("");
   };

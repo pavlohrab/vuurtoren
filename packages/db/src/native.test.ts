@@ -147,7 +147,7 @@ describe("native driver with the shared repository", () => {
     await driver.importFile(bytes);
     const [row] = await driver.exec("SELECT value FROM meta WHERE key = 'device_id'");
     expect(JSON.parse(String(row?.["value"]))).not.toBe(repo.deviceId);
-    await expect(driver.importFile(new Uint8Array(200))).rejects.toThrow(/not a SQLite/);
+    await expect(driver.importFile(new Uint8Array(200))).rejects.toThrow(/not a Vuurtoren backup/);
   });
 
   it("turns app errors (strings) into Errors", async () => {

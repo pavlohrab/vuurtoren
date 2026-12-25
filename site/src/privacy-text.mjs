@@ -55,7 +55,7 @@ export const PARTS = [
         id: "V32",
         fold: true,
         p: true,
-        text: "When you add a web page, your computer or your own server downloads it from that website.",
+        text: "When you add a web page, your computer or your own server downloads it from that website. The website can see that Vuurtoren asks for it.",
       },
     ],
   },
@@ -66,7 +66,12 @@ export const PARTS = [
     rows: [
       {
         id: "V17",
-        text: "If you turn sync on, your data goes to the place you choose. That can be your computer, your own server, a folder that you already sync, or a WebDAV address (such as Nextcloud). It is encrypted, and only your passphrase (a long password) or your recovery key can open it. We can't read it.",
+        text: "If you turn sync on, your data goes to the place you choose. That can be your computer, your own server, a folder that you already sync, or a WebDAV address (such as Nextcloud). It is encrypted, and only your recovery key, or your passphrase (a long password) if you set one, can open it. We can't read it.",
+      },
+      {
+        id: "V67",
+        p: true,
+        text: "When you connect a device, its name goes to your computer or your own server, so that you can see it in the list.",
       },
     ],
   },
@@ -133,7 +138,7 @@ export const PARTS = [
     rows: [
       {
         id: "V24",
-        text: "An AI key is a code from a company that offers AI. We call that company your AI provider. If you add your own AI key, what you ask goes straight to your AI provider, and their rules say what they do with it. What you ask can be a sentence, a page to simplify, your messages in Talk, or your answers in Practice and Exam. Vuurtoren can also send some of your words and a guess of how many words you know, so that the answer fits your level. The key is stored on your device only.",
+        text: "An AI key is a code from a company that offers AI. We call that company your AI provider. If you add your own AI key, what you ask goes straight to your AI provider, and their rules say what they do with it. What you ask can be a sentence, a page to simplify, the topic and notes of a story, your messages in Talk, words from a course unit, or your answers in Practice and Exam. Vuurtoren can also send some of your words and a guess of how many words you know, so that the answer fits your level. The key is stored on your device only.",
       },
       {
         id: "V52",
@@ -292,7 +297,7 @@ export const PARTS = [
     rows: [
       {
         id: "V29",
-        text: "The app downloads news, recordings and language data from data.vuurtoren.app. Like any website, that server sees your IP address.",
+        text: "The app downloads news, recordings and language data from data.vuurtoren.app, and this website gets the story and the news of the day from there. Like any website, that server sees your IP address.",
       },
       {
         id: "V30",
@@ -308,6 +313,11 @@ export const PARTS = [
         fold: true,
         text: "The app on a computer asks GitHub every time it starts. The Android app from GitHub asks once a day. To stop that on Android, open Settings → Data → Advanced and turn off Tell me about new versions. GitHub sees your IP address each time the app asks.",
       },
+      {
+        id: "V68",
+        p: true,
+        text: "On Linux, the button Download SyntaxDot gets a program from GitHub that finds the structure of a sentence.",
+      },
     ],
   },
   {
@@ -317,6 +327,16 @@ export const PARTS = [
       {
         id: "V34",
         text: "Deleting the app deletes its data on the phone. On a computer, open Settings → Data to see where the file with your words, texts and progress is, and delete that file. Your AI key, your feedback and the pages of textbooks are in the folders named app.vuurtoren.desktop, so delete those too. In a browser, delete the website data of app.vuurtoren.app. Synced data stays in the place you chose until you delete it there.",
+      },
+      {
+        id: "V69",
+        p: true,
+        text: "When you restore a backup on a computer, your old data file stays beside the new one, so delete the old file too.",
+      },
+      {
+        id: "V70",
+        p: true,
+        text: "Your computer keeps the key for sync in its own password store, such as Keychain on a Mac, or in the app's folder. Press Stop syncing before you delete the app, and the key is deleted too.",
       },
       // 0.5.0 moved the button to This app, on the first page of Settings. Accepted with Settings → Data.
       {

@@ -35,5 +35,5 @@ export function restoreText(
   const lost = `Changes ${on} that were not synced yet are lost.`;
   if (p.sync === "code") return `${from} ${keep}. ${lost} ${connectAgain(it)}`;
   if (p.sync === "may") return `${from} ${keep}. ${lost} ${mayStop(it)}`;
-  return `${from} ${keep}, and it syncs back to ${it}. ${lost}`;
+  return `${from} ${keep}, and ${it} gets that back when you sync. ${lost}`;
 }

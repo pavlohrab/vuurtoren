@@ -11,6 +11,38 @@ import { fileURLToPath } from "node:url";
 import { NEW_FEEDBACK_SERVER, PARTS } from "./privacy-text.mjs";
 
 export const PROOF = {
+  V67: [
+    [
+      "apps/web/src/sync/connect.ts",
+      "? { code: link.code, name: label, wait: true }",
+      "the name goes along",
+    ],
+    ["apps/web/src/services/liveSync.ts", "devices: s?.devices ?? [],", "the list"],
+  ],
+  V68: [
+    ["apps/web/src/screens/settings/ServerStatus.tsx", "Download SyntaxDot", "the button"],
+    [
+      "server/nlp/src/vuurtoren_nlp/syntaxdot_get.py",
+      "https://github.com/tensordot/syntaxdot/releases/download/",
+      "from GitHub",
+    ],
+  ],
+  V69: [
+    ["apps/desktop/src-tauri/src/db.rs", "`vuurtoren.sqlite.before-restore`", "the old file stays"],
+  ],
+  V70: [
+    [
+      "apps/desktop/src-tauri/src/keys.rs",
+      "the macOS Keychain, the Windows Credential Manager",
+      "the password store",
+    ],
+    [
+      "apps/desktop/src-tauri/src/keys.rs",
+      "the key goes to a file in the app's data folder",
+      "or the app's folder",
+    ],
+    ["apps/web/src/services/liveSync.ts", "await keys.forget();", "Stop syncing deletes it"],
+  ],
   V1: [
     [
       "apps/web/src/screens/settings/DataSettings.tsx",
@@ -183,6 +215,11 @@ export const PROOF = {
       "the server or the computer opens the page",
     ],
     ["server/nlp/src/vuurtoren_nlp/extract_url.py", "Fetch a web page safely", "how"],
+    [
+      "server/nlp/src/vuurtoren_nlp/extract_url.py",
+      '"User-Agent": "VuurtorenReader/1.0',
+      "the website sees who asks",
+    ],
   ],
   V17: [
     [
@@ -195,6 +232,11 @@ export const PROOF = {
       "packages/db/src/sync/crypto.ts",
       "passphrase (Argon2id), one by a recovery key",
       "what opens it",
+    ],
+    [
+      "packages/db/src/sync/crypto.ts",
+      "passphrase (`null`: a computer starting sync for its own phone) only the recovery key locks it;",
+      "a passphrase may not be set",
     ],
   ],
   V18: [
@@ -378,6 +420,21 @@ export const PROOF = {
       "how many you know",
     ],
     ["packages/ai/src/keystore.ts", "storage.setItem(PREFIX + provider", "the key, on the device"],
+    [
+      "apps/web/src/services/liveAI.ts",
+      "const topic = input.topic.trim();",
+      "the topic of a story",
+    ],
+    [
+      "apps/web/src/services/liveAI.ts",
+      "...(input.style ? { style: input.style } : {}),",
+      "its notes",
+    ],
+    [
+      "apps/web/src/services/liveAI.ts",
+      "repo.unitWords(courseId, unitN),",
+      "words from a course unit",
+    ],
   ],
   V25: [
     [
@@ -704,6 +761,7 @@ export const PROOF = {
       "content/stories/stories.json",
       "the stories are inside the app",
     ],
+    ["site/today.js", "https://data.vuurtoren.app/news/nl/today.json", "this website too"],
   ],
   V30: [
     [".github/workflows/demo.yml", "pages deploy apps/web/dist", "the browser app"],

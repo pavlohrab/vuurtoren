@@ -110,7 +110,6 @@ export function PracticeOptions({
       >
         <ChevronRight size={16} className="po-chevron" aria-hidden />
         Practice options
-        <span className="po-meta">These are the exercises a lesson uses.</span>
       </button>
       <div id={`${name}-body`} className="po-body" hidden={!open}>
         <div>

@@ -48,7 +48,7 @@ describe("Practice options", () => {
     renderApp("/practice", demo({ day: "normal" }));
     const head = await screen.findByRole("button", { name: /Practice options/ });
     expect(head).toHaveAttribute("aria-expanded", "false");
-    expect(head).toHaveTextContent("These are the exercises a lesson uses.");
+    expect(head).toHaveTextContent(/^Practice options$/);
     expect(screen.queryByRole("switch", { name: "Listening" })).toBeNull();
   });
 

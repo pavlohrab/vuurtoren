@@ -10,16 +10,15 @@ Vuurtoren estimates how likely you are to remember a word using your answers in 
 reviews on your flashcards. It can read your reviews from Anki if you use it. Vuurtoren's own
 cards use FSRS, a method that uses your review history to decide when a card should come back.
 
-While you read, the app marks a few words worth learning. It favors common words and ones that come
-up again in the text. Tap a word for help, or switch to **Gloss** to see English below words you may
-not know. With **New words to learn per 150 words** set to **Auto**, the number adapts to how you
-read.
+While you read, the app marks a few words worth learning. Tap a word for help, or switch to
+**Gloss** to see English below words you may not know. With **New words to learn per 150 words** set
+to **Auto**, the number adapts to how you read.
 
 ## How it makes your day
 
-You choose how many minutes a day you want to study at most. Vuurtoren measures how long an exercise
-takes you, and makes the day's lessons as long as your minutes allow. Words that are due come first,
-with some new words and grammar. What doesn't fit waits for the next days.
+You choose how many minutes a day you want to study at most. The day's lessons are as long as your
+minutes allow. Words that are due come first, with some new words and grammar. What doesn't fit
+waits for the next days.
 
 ## What runs on your device
 

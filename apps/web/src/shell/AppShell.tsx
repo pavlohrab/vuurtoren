@@ -525,9 +525,7 @@ export function AppShell() {
                     {demo ? (
                       <div className="shell-notice shell-notice--demo" role="note">
                         <Chip tone="accent">Demo data</Chip>
-                        <span className="shell-notice-text">
-                          Nothing here is saved to your account.
-                        </span>
+                        <span className="shell-notice-text">Nothing here is saved.</span>
                         {onLeaveDemo ? (
                           <button
                             type="button"

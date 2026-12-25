@@ -1897,7 +1897,8 @@ html:has(#how:not([hidden])){scroll-padding-top: 114px;}
 @media (max-width: 600px){.v-pv{padding-top: 24px;}.v-pv-t h2{font-size: 27px;}.v-pv-h{gap: 14px; padding-bottom: 24px;}.v-pv-o{padding-top: 24px;}.v-pv-o li a{grid-template-columns: minmax(0, 1fr) 18px; gap: 0 16px;}.v-pv-o li a span{grid-row: 2; font-size: 15px;}.v-pv-o li a svg{grid-area: 1 / 2 / 3 / 3;}}
 .v-co{max-width: calc(560px + 2 * var(--gut)); padding-block: 72px var(--sec);}
 .v-co h1{font-size: clamp(36px, 6vw, 52px); line-height: 1;}
-#connect:not([data-state="android"]) .v-co-p,#connect[data-state="android"] .v-co-i,#connect:not([data-state^="computer"]) .v-co-pc{display: none;}
+.v-co .v-co-0 h1{font: inherit; font-size: 19px; line-height: 1.5; letter-spacing: normal;}
+#connect:not([data-state="none"]) .v-co-0,#connect[data-state="none"] :is(.v-co-i, .v-co-p),#connect:not([data-state="android"]) .v-co-p,#connect[data-state="android"] .v-co-i,#connect:not([data-state^="computer"]) .v-co-pc{display: none;}
 .v-co-c{display: grid; gap: 12px; margin-top: 28px;}
 .v-co-c .v-btn{min-height: 56px; font-size: 17px;}
 .v-co-c input{width: 100%; min-height: 52px; padding: 10px 14px; border: 1.5px solid var(--ink-muted); border-radius: 0; background: var(--sheet); color: var(--ink); font: 400 17px/1.5 var(--font-ui); text-overflow: ellipsis;}

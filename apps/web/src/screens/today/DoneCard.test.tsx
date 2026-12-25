@@ -142,7 +142,7 @@ describe("the card of a finished day", () => {
     const slips = vi.fn(services.slips);
     renderApp("/", { ...services, slips });
     expect(await link(NEW_10)).toBeVisible();
-    expect(screen.getByText("They come back in the next days.")).toBeVisible();
+    expect(screen.queryByText("They come back in the next days.")).toBeNull();
     // No speech in this browser.
     expect(slips).toHaveBeenCalledWith("today", { noVoice: true });
     cleanup();

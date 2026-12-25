@@ -54,7 +54,7 @@ export const A2_EXAM: ExamInfo = {
       items: "about 25 questions",
       passEstimate: 0.72,
       passRule: "about 18 of 25 (estimate)",
-      marking: "Marked by computer.",
+      marking: "A computer marks it.",
     },
     {
       part: "luisteren",
@@ -62,11 +62,11 @@ export const A2_EXAM: ExamInfo = {
       en: "Listening",
       minutes: 45,
       format:
-        "On a computer. Short videos and audio fragments (conversations, announcements) with multiple-choice questions.",
+        "You take this part on a computer. It has short videos and audio fragments, such as conversations and announcements.",
       items: "about 25 questions",
       passEstimate: 0.72,
       passRule: "about 18 of 25 (estimate)",
-      marking: "Marked by computer.",
+      marking: "A computer marks it.",
     },
     {
       part: "schrijven",
@@ -74,11 +74,11 @@ export const A2_EXAM: ExamInfo = {
       en: "Writing",
       minutes: 40,
       format:
-        "With pen and paper. Four tasks: fill in a form and write short messages, notes or e-mails.",
+        "You write with pen and paper. You fill in a form and write short messages, notes or e-mails.",
       items: "4 tasks",
       passEstimate: 0.65,
       passRule: "about 65% of the rubric points (estimate)",
-      marking: "Marked by examiners with DUO's assessment model.",
+      marking: "Examiners mark it with DUO's assessment model.",
     },
     {
       part: "spreken",
@@ -86,11 +86,11 @@ export const A2_EXAM: ExamInfo = {
       en: "Speaking",
       minutes: 35,
       format:
-        "On a computer. You see a situation and record your spoken answer. Since 1 March 2025 there are no multiple-choice items.",
+        "You take this part on a computer. You see a situation and record your spoken answer.",
       items: "short and longer answers in several parts",
       passEstimate: 0.65,
       passRule: "not published (estimate: about two thirds of the rubric)",
-      marking: "Marked by examiners with DUO's assessment model.",
+      marking: "Examiners mark it with DUO's assessment model.",
     },
     {
       part: "knm",
@@ -98,11 +98,11 @@ export const A2_EXAM: ExamInfo = {
       en: "Knowledge of Dutch society",
       minutes: 45,
       format:
-        "On a computer. Situations from daily life (often with a picture or film) and multiple-choice questions on eight themes.",
+        "You take this part on a computer. The questions are about situations from daily life, on eight themes.",
       items: "about 40 questions",
       passEstimate: 0.7,
       passRule: "about 28 of 40 (estimate)",
-      marking: "Marked by computer.",
+      marking: "A computer marks it.",
     },
   ],
   /** Short facts for the overview, in plain English. */

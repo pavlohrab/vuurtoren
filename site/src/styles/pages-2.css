@@ -251,6 +251,15 @@
   font-size: clamp(36px, 6vw, 52px);
   line-height: 1;
 }
+/* The page without a code: one sentence, which is its title and reads as text. */
+.v-co .v-co-0 h1 {
+  font: inherit;
+  font-size: 19px;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+#connect:not([data-state="none"]) .v-co-0,
+#connect[data-state="none"] :is(.v-co-i, .v-co-p),
 #connect:not([data-state="android"]) .v-co-p,
 #connect[data-state="android"] .v-co-i,
 #connect:not([data-state^="computer"]) .v-co-pc {
