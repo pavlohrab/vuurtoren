@@ -65,10 +65,10 @@ export async function answer(
         if (!(await nl.count())) continue;
         const press = (tile: Locator) =>
           keys ? tile.press("Enter", { timeout: 500 }) : tile.click({ timeout: 500 });
-        // The meanings take a press once a word is chosen.
+        // Either column can start a pair, so the word has to be chosen before its meaning.
         await until(
           () => press(nl),
-          () => en.isEnabled(),
+          async () => (await nl.getAttribute("aria-pressed")) === "true",
         );
         await press(en);
       }
