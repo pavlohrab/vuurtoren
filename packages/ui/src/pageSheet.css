@@ -52,3 +52,9 @@
     overflow: hidden;
   }
 }
+
+/* What follows the next thing, as the line of a lesson that failed, stands clear of it. Over
+   look050.css, as the notice above. */
+:root [data-look="0.5"] .k-psheet-next > * + * {
+  margin-top: 16px;
+}
