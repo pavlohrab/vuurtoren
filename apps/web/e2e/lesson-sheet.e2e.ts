@@ -148,3 +148,21 @@ test("a word alone keeps its green line", async ({ page }) => {
   expect(line.length).toBeGreaterThan(40);
   expect(line.through).toBe(0);
 });
+
+test.describe("with movement", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+  test("the green line draws in its place, also after the first exercise", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await (await demoLesson(page)).click();
+    // As from the second exercise on.
+    await page
+      .locator(".practice-card")
+      .evaluate((card) => card.classList.remove("practice-first"));
+    const names = await page
+      .locator(".ex-wire")
+      .evaluate((wire) =>
+        wire.getAnimations({ subtree: true }).map((a) => (a as CSSAnimation).animationName),
+      );
+    expect(names).not.toContain("practice-in");
+  });
+});
