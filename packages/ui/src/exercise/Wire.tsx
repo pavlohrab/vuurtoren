@@ -2,11 +2,14 @@ import { useLayoutEffect, useRef } from "react";
 
 type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
+/** An exercise's words, and those of Review's card. */
+const PARTS = ".ex-q-main, .ex-a, [data-wire-part]";
+
 /** Where the card has words or a control, without the two that the line joins. */
 function taken(card: Element, joined: readonly Element[]): Box[] {
   const free = (el: Element | null) => !!el && !joined.some((j) => j.contains(el));
   const boxes: Box[] = [];
-  for (const part of card.querySelectorAll(".ex-q-main, .ex-a")) {
+  for (const part of card.querySelectorAll(PARTS)) {
     for (const el of part.querySelectorAll("button, input, textarea"))
       if (free(el)) boxes.push(el.getBoundingClientRect());
     const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
@@ -31,7 +34,7 @@ export function Wire({ from, to, tone }: { from: string; to: string; tone: "righ
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
     const svg = ref.current;
-    const card = svg?.closest<HTMLElement>(".ex-card");
+    const card = svg?.closest<HTMLElement>(".ex-card, [data-swipe-card]");
     if (!svg || !card) return;
     // A new exercise slides in, and the line comes when its words stand still.
     const arrives = (card.getAnimations?.({ subtree: true }) ?? []).filter((a) => {
@@ -84,7 +87,7 @@ export function Wire({ from, to, tone }: { from: string; to: string; tone: "righ
     void Promise.allSettled([document.fonts?.ready, ...arrives.map((a) => a.finished)]).then(again);
     // jsdom has no ResizeObserver.
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
-    for (const el of [card, ...card.querySelectorAll(".ex-q, .ex-q-main, .ex-a")]) ro?.observe(el);
+    for (const el of [card, ...card.querySelectorAll(`.ex-q, ${PARTS}`)]) ro?.observe(el);
     return () => {
       gone = true;
       ro?.disconnect();

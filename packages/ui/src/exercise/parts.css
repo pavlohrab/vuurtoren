@@ -48,7 +48,7 @@
 }
 /* A lesson that is being made, and an exercise that began in a phone's window: one part, on the
    sheet. */
-.k-lesson[data-parts] .k-lesson-body:not(:has(.ex-q)) {
+.k-lesson[data-parts] .k-lesson-body:not(:has(.ex-q, [data-swipe-card="xy"])) {
   box-sizing: border-box;
   flex: 0 0 auto;
   min-height: calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
@@ -64,6 +64,37 @@
   flex: 1 1 auto;
   min-height: 0;
   gap: 0;
+}
+
+/* ---------- Review's card ---------- */
+/* The sheet lies still and the card's words move over it with a swipe. The card has two rows: what
+   stands on the sheet, which grows with a long card, and what stands under the line. The frame then
+   scrolls between its top and the answers. */
+.k-lesson[data-parts][data-place="center"] .k-lesson-room {
+  height: auto;
+}
+.k-lesson[data-parts][data-place="center"] .k-lesson-column,
+.k-lesson[data-parts] .k-lesson-body:has([data-swipe-card="xy"]) {
+  flex: 1 0 auto;
+}
+.k-lesson[data-parts][data-place="center"] .k-lesson-body {
+  justify-content: flex-start;
+}
+.k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"]) {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template: auto 1fr / minmax(0, 1fr);
+}
+.k-lesson[data-parts] .k-lesson-body > div:has(> [data-swipe-card="xy"])::before {
+  content: "";
+  grid-area: 1 / 1;
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+.k-lesson[data-parts] .k-lesson-body [data-swipe-card="xy"] {
+  grid-area: 1 / 1 / 3 / 2;
+  display: grid;
+  grid-template-rows: subgrid;
 }
 
 /* ---------- The question ---------- */
