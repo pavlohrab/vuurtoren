@@ -524,7 +524,7 @@ describe("routing to the review", () => {
     const { history } = setup("/read/t-utrecht");
     await userEvent.click(await screen.findByRole("button", { name: "Finish" }));
     const done = await screen.findByRole("region", { name: "Een dag in Utrecht" });
-    expect(await within(done).findByText("New words")).toBeInTheDocument();
+    expect(await within(done).findByRole("link", { name: /still to sort/ })).toBeVisible();
     // Reading: the next story (an unread one near the learner's level), and Back to library
     // always.
     expect(await within(done).findByRole("button", { name: "Read next" })).toBeEnabled();
