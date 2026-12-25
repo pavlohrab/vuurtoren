@@ -5,19 +5,17 @@ import { plural } from "../../format.js";
 import type { CountedOverview } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 
-/** What Practice is for, in one quiet line (both modes). Without `keys` the keys are shown
- * elsewhere (the side column on a computer). */
-function PracticeNote({ native, keys = true }: { native: boolean; keys?: boolean }) {
+/** Under the button: where the words are in Anki, what Practice does; and the keys. */
+function PracticeNote({ native }: { native: boolean }) {
   return (
-    <p className="k-hint practice-about">
-      {native
-        ? "Practice trains forms, gender, word order and listening, which flashcards don’t."
-        : "Practice trains forms, gender, word order and listening, which Anki doesn’t. Your Anki cards stay in Anki."}{" "}
-      {keys ? (
-        <span className="k-keyhint">
-          Keys: 1–4 to choose, Enter to check and go on, Esc to end.
-        </span>
-      ) : null}
+    <p className={`k-hint practice-about${native ? " k-keyhint" : ""}`}>
+      {native ? null : (
+        <>
+          Practice trains forms, gender, word order and listening, which Anki doesn’t. Your Anki
+          cards stay in Anki.{" "}
+        </>
+      )}
+      <span className="k-keyhint">Keys: 1–4 to choose, Enter to check and go on, Esc to end.</span>
     </p>
   );
 }

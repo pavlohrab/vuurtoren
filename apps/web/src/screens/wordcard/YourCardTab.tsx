@@ -69,9 +69,16 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
         <CardTexts entry={entry} />
       </div>
     );
-  const recall = recallLine(entry);
   // Newest first.
   const reviews = (entry.anki.reviews ?? []).slice(0, 10);
+  // A card without reviews has nothing to say about its deck.
+  const unreviewed =
+    entry.state !== "learning" &&
+    entry.decks.length > 0 &&
+    !reviews.length &&
+    !entry.studiedMeanings?.length &&
+    entry.anki.status !== "unavailable";
+  const recall = unreviewed ? null : recallLine(entry);
   // Nothing to show and no Anki to ask: the reason, as on the foot.
   const away =
     entry.anki.status === "unavailable" &&
@@ -85,6 +92,7 @@ export function YourCardTab({ entry }: { entry: InspectorEntry }) {
           {recall}
         </p>
       ) : null}
+      {unreviewed ? <p className="wc-one">This word has no reviews yet.</p> : null}
       {away ? <p className="wc-one">{entry.anki.detail}</p> : null}
       <CardTexts entry={entry} />
       {entry.studiedMeanings?.length ? (

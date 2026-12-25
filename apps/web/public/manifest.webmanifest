@@ -1,7 +1,7 @@
 {
   "name": "Vuurtoren",
   "short_name": "Vuurtoren",
-  "description": "Read Dutch with the words you know: your Anki decks are the record of your vocabulary.",
+  "description": "Vuurtoren helps you learn Dutch by reading.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

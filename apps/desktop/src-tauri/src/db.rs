@@ -286,6 +286,11 @@ pub fn export(conn: &Connection, scratch: &Path) -> Result<Vec<u8>, String> {
     bytes
 }
 
+/// What a restore says of a file it does not take, as `backup.ts` does.
+const NOT_A_BACKUP: &str = "This file is not a Vuurtoren backup. Choose another file.";
+const NEWER_BACKUP: &str =
+    "This backup is from a newer Vuurtoren. Update Vuurtoren, then restore it again.";
+
 /// Check a candidate backup file (same rules as `inspectBackup` in packages/db/src/backup.ts)
 /// and prepare it for use as `prepareImported` in that file does: a new device id, the backup's
 /// events not yet sent moved to it, and no projection version so every projection is rebuilt
@@ -294,11 +299,9 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(|_| "This file is not a SQLite database.".to_string())?;
+        .map_err(|_| NOT_A_BACKUP.to_string())?;
     if version > max_schema {
-        return Err(format!(
-            "This backup is from a newer Vuurtoren (schema v{version}; this app supports v{max_schema})."
-        ));
+        return Err(NEWER_BACKUP.to_string());
     }
     for table in ["meta", "events"] {
         let found: i64 = conn
@@ -307,11 +310,9 @@ pub fn prepare_import(path: &Path, max_schema: i64, device_id: &str) -> Result<(
                 [table],
                 |r| r.get(0),
             )
-            .map_err(|_| "This file is not a SQLite database.".to_string())?;
+            .map_err(|_| NOT_A_BACKUP.to_string())?;
         if found == 0 {
-            return Err(format!(
-                "This SQLite file is not a Vuurtoren backup (no {table})."
-            ));
+            return Err(NOT_A_BACKUP.to_string());
         }
     }
     const DAMAGED: &str =
@@ -810,7 +811,7 @@ mod tests {
             .unwrap();
         assert!(prepare_import(&other, 5, "x")
             .unwrap_err()
-            .contains("no events"));
+            .contains("not a Vuurtoren backup"));
         let junk = dir.path().join("junk.sqlite");
         fs::write(&junk, b"not a database at all, really not").unwrap();
         assert!(prepare_import(&junk, 5, "x").is_err());

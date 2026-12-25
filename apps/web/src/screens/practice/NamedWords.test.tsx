@@ -28,7 +28,7 @@ describe("Practice these words", () => {
     expect(within(head).queryByRole("button")).toBeNull();
     const start = screen.getByRole("button", { name: "Start, 2 words" });
     expect(head.compareDocumentPosition(start)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(start.compareDocumentPosition(screen.getByText(/^Practice trains forms/))).toBe(
+    expect(start.compareDocumentPosition(screen.getByText(/^Keys: /))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });

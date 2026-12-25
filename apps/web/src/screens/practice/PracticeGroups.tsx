@@ -7,6 +7,7 @@ import type { ExerciseKind } from "@app/core";
 import { RowLink, SectionHead, Skeleton, Slip } from "@app/ui";
 import { androidListenAvailable } from "../../platform/androidListen.js";
 import { currentDevice } from "../../platform/index.js";
+import { NO_VOICE_BROWSER } from "../../practice/speech.js";
 import type { LessonSources, PracticeOptions, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { OPENED } from "../../shell/pages.js";
@@ -77,11 +78,9 @@ const EXERCISES: { id: string; kind: ExerciseKind; label: ReactNode }[] = [
   { id: "say", kind: "say", label: "Say this sentence" },
 ];
 
-/** Under "Write what you hear" without a Dutch voice. Exam says the same at Luisteren. */
+/** Under "Write what you hear" without a Dutch voice. */
 const noVoiceLine = () =>
-  currentDevice().kind === "browser"
-    ? "This browser has no Dutch voice. Try Chrome or Edge, or the Vuurtoren desktop app."
-    : "Needs a Dutch voice";
+  currentDevice().kind === "browser" ? NO_VOICE_BROWSER : "Needs a Dutch voice";
 
 export function PracticeGroups({
   slips,

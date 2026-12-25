@@ -100,7 +100,7 @@ describe("Words: the levels", () => {
   it("the fold says how many are known", async () => {
     const { user } = app(PAGE);
     const button = await fold();
-    await waitFor(() => expect(button).toHaveTextContent(/[\d,]+ known in 10 bands/));
+    await waitFor(() => expect(button).toHaveTextContent(/[\d,]+ known in all/));
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: FIRST })).toBeNull();
     button.focus();
