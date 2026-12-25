@@ -1,0 +1,200 @@
+/** Courses, a course and a unit on a computer: what stands on the sheet and in the rows. */
+import { createMemoryHistory } from "@tanstack/react-router";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../App.js";
+import { createMockServices } from "../../services/mock.js";
+import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
+import { sentencesOf } from "./unitLine.js";
+
+const COURSE = "Nederlands voor beginners";
+const never = () => new Promise<never>(() => undefined);
+
+beforeAll(() => import("./routes.js"));
+beforeEach(() => layout("computer"));
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const base = () => createMockServices({ latencyMs: 0 });
+function open(path: string, patch: Partial<AppServices> = {}) {
+  const services: AppServices = { ...base(), ...patch };
+  const history = createMemoryHistory({ initialEntries: [path] });
+  render(<App services={services} history={history} />);
+  return { services, history, user: userEvent.setup() };
+}
+const sheet = () => within(document.querySelector<HTMLElement>(".k-psheet")!);
+const go = (name: string | RegExp) => screen.findByRole("link", { name });
+
+/** The demo's course with a second one after it. */
+function twoCourses(): Partial<AppServices> {
+  const s = base();
+  const other = { id: "other", title: "Een ander boek" };
+  return {
+    ...s,
+    courseList: async () => {
+      const [c] = await s.courseList();
+      return [c!, { ...c!, course: { ...c!.course, ...other }, knownRatio: null, unitCount: 1 }];
+    },
+    course: async (id) => {
+      const v = await s.course("demo-course");
+      return (
+        v &&
+        (id === "other"
+          ? { ...v, course: { ...v.course, ...other }, units: v.units.slice(2, 3) }
+          : v)
+      );
+    },
+    unit: async (id, n) => {
+      const v = await s.unit("demo-course", n);
+      return v && (id === "other" ? { ...v, course: { ...v.course, ...other } } : v);
+    },
+  };
+}
+
+/** Unit 1 with its first text in Your texts. */
+function withText(content: string): Partial<AppServices> {
+  const s = base();
+  return {
+    ...s,
+    unit: async (c, n) => {
+      const u = await s.unit(c, n);
+      return u && { ...u, texts: u.texts.map((t, i) => (i ? t : { ...t, textId: "t1" })) };
+    },
+    getReading: (async () => ({
+      text: { content },
+      plans: [],
+    })) as unknown as AppServices["getReading"],
+  };
+}
+
+describe("Courses on a computer", () => {
+  it("has the unit to go on with on the sheet, and all units in rows under it", async () => {
+    open("/courses");
+    const on = await go("Continue with Thema 1 Kennismaken");
+    expect(on).toHaveAttribute("href", "/courses/demo-course/1");
+    expect(on.closest(".k-psheet")).not.toBeNull();
+    expect(
+      sheet().getByRole("heading", { level: 2, name: "Unit 1 of 4, Thema 1 Kennismaken" }),
+    ).toBeVisible();
+    expect(sheet().getByText("2 of 6 words known")).toBeVisible();
+    const rows = within(
+      screen.getByRole("region", { name: `All units of ${COURSE}` }),
+    ).getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(within(rows[0]!).getByRole("link")).toHaveAccessibleName(
+      "Unit 1 Thema 1 Kennismaken 33% known 0 of 6 exercises",
+    );
+    expect(rows[0]).toHaveAttribute("data-current", "true");
+    expect(within(rows[3]!).getByRole("link")).toHaveTextContent(/No word list/);
+    expect(screen.queryByRole("region", { name: "Your other courses" })).toBeNull();
+  });
+
+  it("has the course's menu too, and a deleted course goes", async () => {
+    const { user } = open("/courses");
+    await user.click(await screen.findByRole("button", { name: `Menu of ${COURSE}` }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete course" }));
+    const ask = await screen.findByRole("alertdialog", { name: "Delete this course?" });
+    await user.click(within(ask).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("heading", { name: "No courses yet" })).toBeVisible();
+    expect(await screen.findByText("Course deleted")).toBeInTheDocument();
+    expect(sheet().getByRole("link", { name: "Add a course" })).toHaveClass("k-btn--primary");
+    expect(screen.getAllByRole("link", { name: "Add a course" })).toHaveLength(1);
+  });
+
+  it("the course studied last is on the sheet and the others are rows", async () => {
+    const { history } = open("/courses/other/3", twoCourses());
+    await screen.findByRole("heading", { level: 1, name: "Thema 3 Wonen" });
+    history.push("/courses");
+    expect(await go("Continue with Thema 3 Wonen")).toHaveAttribute("href", "/courses/other/3");
+    const others = await screen.findByRole("region", { name: "Your other courses" });
+    const row = within(others).getByRole("link");
+    expect(row).toHaveAttribute("href", "/courses/demo-course");
+    expect(row).toHaveAccessibleName(`${COURSE} 15% known 4 units`);
+  });
+
+  it("shows a sentence of the unit's first text, and goes on without one", async () => {
+    open("/courses", withText("Lezen: De straat\n\nAnne zoekt een fiets. Zij woont in Utrecht."));
+    expect(await screen.findByText("Anne zoekt een fiets.")).toHaveAttribute("lang", "nl");
+    cleanup();
+    open("/courses", { unit: () => Promise.reject(new Error("no")) });
+    expect(await go("Continue with Thema 1 Kennismaken")).toBeVisible();
+  });
+
+  it("keeps the sheet's place while it loads, and an error can be tried again", async () => {
+    open("/courses", { course: never });
+    await waitFor(() => expect(document.querySelector(".k-psheet[aria-busy]")).not.toBeNull());
+    cleanup();
+    let fails = true;
+    const s = base();
+    const { user } = open("/courses", {
+      ...s,
+      course: (id) => (fails ? Promise.reject(new Error("no")) : s.course(id)),
+    });
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alert).toHaveTextContent("The courses could not be loaded.");
+    expect(alert.closest(".k-psheet")).not.toBeNull();
+    fails = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await go("Continue with Thema 1 Kennismaken")).toBeVisible();
+  });
+
+  it("a course's page has the same sheet, with its menu", async () => {
+    open(`/courses/demo-course`);
+    expect(await screen.findByRole("heading", { level: 1, name: COURSE })).toHaveFocus();
+    expect(sheet().getByRole("button", { name: `Menu of ${COURSE}` })).toBeVisible();
+    expect(sheet().getByRole("link", { name: /^Courses/ })).toHaveAttribute("href", "/courses");
+    expect(await screen.findAllByRole("link", { name: /^Continue with/ })).toHaveLength(1);
+  });
+
+  it("says how to see what you know when Anki was never read", async () => {
+    const s = base();
+    open("/courses", {
+      course: async (id) => {
+        const v = await s.course(id);
+        return v && { ...v, ankiReady: false };
+      },
+    });
+    expect(await screen.findByText(/press Sync from Anki to see how much/)).toBeVisible();
+  });
+});
+
+describe("a unit on a computer", () => {
+  it("has its words, its exercises and the way on on the sheet", async () => {
+    open("/courses/demo-course/1");
+    await screen.findByRole("heading", { level: 1, name: "Thema 1 Kennismaken" });
+    expect(sheet().getByRole("heading", { name: "2 of 6 words known" })).toBeVisible();
+    expect(sheet().getByText("0 of 6 exercises done")).toBeVisible();
+    expect(sheet().getByRole("button", { name: "Continue the unit" })).toBeVisible();
+    expect(sheet().getByRole("link", { name: "Talk about this unit" })).toBeVisible();
+  });
+
+  it("a unit with no words and no exercises says its pages", async () => {
+    open("/courses/demo-course/4");
+    await screen.findByRole("heading", { level: 1, name: "Grammatica" });
+    expect(sheet().getByRole("heading", { name: "Pages 56–60" })).toBeVisible();
+  });
+
+  it("the tab Text starts with the unit's first sentences", async () => {
+    const { user } = open("/courses/demo-course/1", withText("Dag! Ik ben Tom. Ik woon hier."));
+    await user.click(await screen.findByRole("tab", { name: "Text" }));
+    expect(await screen.findByText("Ik ben Tom. Ik woon hier.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Read the text" })).toHaveAttribute("href", "/read/t1");
+    expect(screen.getByText("Lezen: Een nieuwe buurman")).toBeVisible();
+  });
+});
+
+describe("sentencesOf", () => {
+  it("takes whole sentences, not headings, lists or very long ones", () => {
+    const long = `Hij ${"loopt en ".repeat(20)}stopt.`;
+    expect(sentencesOf(`De straat\n\n${long} "Waar woon je?" Ik woon hier. Ja.`, 2)).toEqual([
+      '"Waar woon je?"',
+      "Ik woon hier.",
+    ]);
+    expect(sentencesOf("een lijst\nmet woorden", 3)).toEqual([]);
+  });
+});

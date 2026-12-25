@@ -4,8 +4,19 @@ import { readLocal, writeLocal } from "../../storage/local.js";
 
 const key = (courseId: string) => `vuurtoren.courseUnit.${courseId}`;
 
+const LAST_COURSE = "vuurtoren.lastCourse";
+
 export function rememberUnit(courseId: string, n: number): void {
   writeLocal(key(courseId), String(n));
+  writeLocal(LAST_COURSE, courseId);
+}
+
+/** The course whose unit was open last on this device, or the first one. */
+export function courseToContinue<T extends { course: { id: string } }>(
+  courses: readonly T[],
+): T | undefined {
+  const last = readLocal(LAST_COURSE);
+  return courses.find((c) => c.course.id === last) ?? courses[0];
 }
 
 /** For a saved outline whose units are other ones: the number would open another unit. */

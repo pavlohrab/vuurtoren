@@ -230,6 +230,9 @@ export function CourseImportScreen({ courseId: existing }: { courseId?: string }
       await services.mapDecks(courseId, decks);
       await services.analyzeCourse(courseId, (p) => mounted.current && setProgress(p));
       await qc.invalidateQueries({ queryKey: ["courses"] });
+      // Courses reads its unit ahead, so another outline must not find the old one.
+      for (const key of ["course", "unit", "unit-sentences"])
+        await qc.invalidateQueries({ queryKey: [key] });
       await qc.invalidateQueries({ queryKey: ["texts"] });
       if (mounted.current) setStep("done");
     } catch (e) {
