@@ -167,8 +167,8 @@ export function WordStack({
     givenRef.current = list;
     showGiven([...list]);
   }, []);
-  /** The saved answer that was changed last, for a screen reader, until another press. */
-  const [changed, setChanged] = useState<Given | null>(null);
+  /** The saved answer that was changed last (its `at`), said until another press. */
+  const [changed, setChanged] = useState<number | null>(null);
   /** Undos of saved answers that are not done yet. */
   const [undoing, setUndoing] = useState(0);
 
@@ -407,7 +407,7 @@ export function WordStack({
       g.timer = setTimeout(() => commit(g), UNDO_MS);
       return;
     }
-    setChanged(g);
+    setChanged(g.at);
     void inLine(async () => {
       // Its save failed: the card is back already.
       if (!g.saved) return;
@@ -755,7 +755,7 @@ export function WordStack({
       <Count value={cards.length} suffix={cards.length === 1 ? " word to go" : " words to go"} />
     </p>
   );
-  const said = changed && given.includes(changed) ? changed : pending;
+  const said = given.find((g) => g.at === changed) ?? pending;
   const spoken = said ? (
     <p className="sr-only" role="status">
       {said.answer === "known" ? "Marked as known" : "Kept for learning"}:{" "}

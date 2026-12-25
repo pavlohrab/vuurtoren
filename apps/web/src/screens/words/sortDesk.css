@@ -251,8 +251,12 @@
     margin-top: 12px;
   }
 }
-/* At 200% text there is no height for three rows of sets: they are one row that scrolls. */
+/* At 200% zoom there is no height for three rows of sets, so they are one row that scrolls. A
+   sentence of one line and its English still fit over the answers. */
 @media (max-height: 560px) {
+  .sws {
+    --lines: 70px;
+  }
   :root :where(.shell[data-frame="computer"]) [data-look="0.5"] .sws .word-stack-chips {
     flex-wrap: nowrap;
     overflow: auto hidden;
