@@ -7,18 +7,16 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, MessagesSquare, RotateCcw } from "lucide-react";
-import { LESSON_SIZE } from "@app/core";
 import { Button, formatNumber as fmt, RowLink, Skeleton, useNativeMode } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
-import { lessonSizeOf } from "../services/todayInput.js";
 import { isFinished, pickContinue } from "../textPages.js";
+import { usePracticeTheseWords } from "./practiceTheseWords.js";
 import { useAIReady } from "./StoryForm.js";
 import { LibraryTextCover, StoryCover } from "./library/LibraryTextCover.js";
 import { useOpenStory, useStoryShelf } from "./library/StoriesShelf.js";
 import { nextStory, readStartLevel, storySlugOf } from "../services/stories.js";
 import { coverLine } from "./library/coverLine.js";
-import { plural } from "../format.js";
 import { UpLink } from "../shell/UpLink.js";
 import "./textComplete.css";
 
@@ -90,8 +88,7 @@ export function TextComplete({
   const toDecide = list.filter((w) => w.entry.anki.status === "absent").length;
   // The words that were tapped; without any, the text's new words from the learner's level on.
   const practice = tapped.length ? tapped : list.filter((w) => !w.belowLevel).map((w) => w.key);
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => services.getSettings() });
-  const size = settings.data ? lessonSizeOf(settings.data) : LESSON_SIZE;
+  const practiceLabel = usePracticeTheseWords(practice.length);
   const storyEnd = useQuery({
     queryKey: ["storyEnd", textId],
     queryFn: () => services.storyEnd(textId),
@@ -208,11 +205,7 @@ export function TextComplete({
                   search={{ words: practice.join(","), from: `done:${textId}` }}
                   className={`k-btn k-btn--${practiceIsMain ? "primary" : "secondary"}`}
                 >
-                  {practice.length === 1
-                    ? "Practice this word"
-                    : practice.length > size
-                      ? `Practice ${size} of these words`
-                      : `Practice these ${plural(practice.length, "word")}`}
+                  {practiceLabel}
                 </Link>
               </section>
             ) : null}

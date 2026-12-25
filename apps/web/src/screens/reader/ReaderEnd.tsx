@@ -1,6 +1,7 @@
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@app/ui";
+import { usePracticeTheseWords } from "../practiceTheseWords.js";
 import { PRACTICE_FROM, TextComplete } from "../TextComplete.js";
 import { useServices } from "../../services/context.js";
 import type { ReadingView } from "../../services/types.js";
@@ -114,6 +115,32 @@ export function ReaderFinish({
   );
 }
 
+/**
+ * Starts a lesson of the tapped words. In Book its page is laid out from the start, so until that
+ * page shows the button can't take the focus, which would turn the book to it.
+ */
+function PracticeLink({ textId, words, book }: { textId: string; words: string[]; book: boolean }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!book || !link.current) return;
+    const seen = new IntersectionObserver((all) => setShown(all.at(-1)!.isIntersecting));
+    seen.observe(link.current);
+    return () => seen.disconnect();
+  }, [book]);
+  return (
+    <Link
+      ref={link}
+      to="/practice"
+      search={{ words: words.join(","), start: "1", from: `text:${textId}` }}
+      className="k-btn k-btn--secondary"
+      inert={book && !shown}
+    >
+      {usePracticeTheseWords(words.length)}
+    </Link>
+  );
+}
+
 /** The end of the text, under its last words. */
 export function ReaderEnd({
   textId,
@@ -154,13 +181,7 @@ export function ReaderEnd({
               <span className="page-end-chip">+{endTaps.length - 6}</span>
             ) : null}
           </div>
-          <Link
-            to="/practice"
-            search={{ words: endTaps.join(","), start: "1", from: `text:${textId}` }}
-            className="k-btn k-btn--secondary"
-          >
-            Practice these {endTaps.length} words
-          </Link>
+          <PracticeLink textId={textId} words={endTaps} book={book} />
         </section>
       ) : null}
       {book ? null : (
