@@ -422,6 +422,7 @@
 }
 .page > .k-psheet {
   grid-column: sheet;
+  min-width: 0;
 }
 .page h1 {
   font-size: 28px;
@@ -512,6 +513,22 @@
   height: 100%;
   padding: 16px;
   min-width: 0;
+}
+/* On a computer it is a sheet beside the page, as the card in Words is. Hover shades are mixed into
+   the sheet: in dark --surface-2 is almost the sheet's own color. */
+@media (min-width: 700px) and (min-height: 560px), (min-width: 700px) and (pointer: fine) {
+  .inspector-panel {
+    --surface-2: color-mix(in srgb, var(--ink) 8%, var(--sheet));
+    background: var(--sheet);
+    border-left-color: var(--line-strong);
+  }
+  .inspector-scroll,
+  .inspector-panel .k-wc--region .k-card-foot {
+    background: var(--sheet);
+  }
+  .inspector-panel .k-wc--region {
+    --wc-paper: var(--sheet);
+  }
 }
 /* On a phone the page can scroll its last words above the card's peek (revealAboveSheet.ts). The
    reader lifts its text instead: its page keeps its height, or the lines would be cut again. */
