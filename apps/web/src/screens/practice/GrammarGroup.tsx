@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { grammarTopic } from "@app/content";
 import { Skeleton, Slip } from "@app/ui";
 import { plural } from "../../format.js";
+import { topicName } from "../grammar/GrammarCommon.js";
 import { useServices } from "../../services/context.js";
 import type { GrammarSlip } from "../../services/todayTypes.js";
 import type { LessonSources } from "../../services/types.js";
@@ -50,7 +51,7 @@ export function GrammarTopics({
   const slip = (id: string, title: string, percent: number | null, line: string, at: Fresh) => (
     <Slip
       key={id}
-      title={title}
+      title={topicName(title)}
       line={line}
       {...(percent === null ? {} : { meter: percent })}
       {...(at === "now"
