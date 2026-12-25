@@ -139,7 +139,36 @@ export interface LevelProgress {
   fromAnki?: number;
 }
 
-const RANK: Record<WordState, number> = { unknown: 0, seen: 0, ignored: 0, learning: 1, known: 2 };
+/** The state that a word takes from its meanings: the strongest. */
+const RANK: Record<WordState, number> = { ignored: 0, unknown: 1, seen: 2, learning: 3, known: 4 };
+
+type CountedWord = NamedWord & { state: WordState };
+
+/**
+ * The words of the list that `words` has, each once and with one state, at the best rank of its
+ * names. A meaning (`houden~love`) is not another word: its word takes the strongest state. A word
+ * that is ignored is so with all its meanings.
+ */
+function oncePerWord(
+  index: StarterIndex,
+  words: readonly CountedWord[],
+): Map<string, { state: WordState; rank: number }> {
+  const best = new Map<string, { state: WordState; rank: number }>();
+  const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
+  for (const w of words) {
+    const { lemma } = splitMeaningKey(w.key);
+    const rank = rankOf(index, w);
+    if (rank === undefined) continue;
+    const had = best.get(lemma);
+    // An ignored meaning says nothing about its word.
+    const own = w.state === "ignored" ? "unknown" : w.state;
+    best.set(lemma, {
+      state: ignored.has(lemma) ? "ignored" : had && RANK[had.state] >= RANK[own] ? had.state : own,
+      rank: Math.min(rank, had?.rank ?? rank),
+    });
+  }
+  return best;
+}
 
 /**
  * Known and learning words per level, from the learner's words (other keys are ignored); with
@@ -147,7 +176,7 @@ const RANK: Record<WordState, number> = { unknown: 0, seen: 0, ignored: 0, learn
  */
 export function levelProgress(
   index: StarterIndex,
-  words: readonly (NamedWord & { state: WordState })[],
+  words: readonly CountedWord[],
   fromAnki?: ReadonlySet<string>,
 ): LevelProgress[] {
   const out = new Map<number, LevelProgress>(
@@ -162,23 +191,9 @@ export function levelProgress(
       },
     ]),
   );
-  // A meaning (`houden~love`) is not another word: a word counts once, by its strongest meaning.
-  const best = new Map<string, { state: WordState; rank: number }>();
-  const ignored = new Set(words.filter((w) => w.state === "ignored").map((w) => w.key));
-  const anki = new Set<string>();
-  for (const w of words) {
-    const { lemma } = splitMeaningKey(w.key);
-    const rank = rankOf(index, w);
-    if (rank === undefined || ignored.has(lemma)) continue;
-    const had = best.get(lemma);
-    best.set(lemma, {
-      state: had && RANK[had.state] >= RANK[w.state] ? had.state : w.state,
-      rank: Math.min(rank, had?.rank ?? rank),
-    });
-    // From Anki: the word's own card did.
-    if (w.key === lemma && fromAnki?.has(w.key)) anki.add(lemma);
-  }
-  for (const [lemma, { state, rank }] of best) {
+  // From Anki: the word's own card did.
+  const anki = new Set(words.flatMap((w) => (fromAnki?.has(w.key) ? [w.key] : [])));
+  for (const [lemma, { state, rank }] of oncePerWord(index, words)) {
     const p = out.get(starterLevelOfRank(rank));
     if (!p) continue;
     if (state === "known") {
@@ -189,15 +204,53 @@ export function levelProgress(
   return [...out.values()];
 }
 
+/** A word of the starter list, as the picture of the 5,000 words shows it. */
+export interface FieldWord {
+  /** The name the word has now, which another name of the list can have been merged into. */
+  key: string;
+  /** Its place in the list. */
+  rank: number;
+  state: WordState;
+  /** A merged word at a later one of its names. The levels count it at the first. */
+  again?: true;
+}
+
+/**
+ * Every word of the starter list in the order of the list, with the state that the levels count it
+ * by: without the ones that stand there `again`, the known and learning ones are the numbers of
+ * `levelProgress`.
+ */
+export function wordField({
+  starter,
+  words,
+}: {
+  starter: StarterIndex;
+  words: readonly CountedWord[];
+}): FieldWord[] {
+  const once = oncePerWord(starter, words);
+  const nameNow = new Map<string, string>();
+  for (const { key, asked = [] } of words)
+    for (const name of asked) nameNow.set(splitMeaningKey(name).lemma, splitMeaningKey(key).lemma);
+  return [...starter.rank]
+    .sort(([, a], [, b]) => a - b)
+    .map(([name, rank]) => {
+      const key = nameNow.get(name) ?? name;
+      const at = once.get(key);
+      const word: FieldWord = { key, rank, state: at?.state ?? "unknown" };
+      if (at && at.rank < rank) word.again = true;
+      return word;
+    });
+}
+
 /**
  * The words with the state that the counts of levels go by: known is a word at Understand or above
  * (spec S61), as Progress and the words goal count it. A row for each word or meaning with a rung
  * that `words` lacks is added.
  */
 export function byCredit(
-  words: readonly (NamedWord & { state: WordState })[],
+  words: readonly CountedWord[],
   rungs: readonly WordRungRow[],
-): (NamedWord & { state: WordState })[] {
+): CountedWord[] {
   const known = new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : [])));
   const listed = new Set(words.map((w) => w.key));
   return [

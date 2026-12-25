@@ -7,12 +7,14 @@ import { loadStarterWords } from "../../services/starterWords.js";
 import type { AppServices } from "../../services/types.js";
 import { rungsQuery } from "../wordcard/useCredited.js";
 import {
+  type FieldWord,
   type LevelProgress,
   type StarterIndex,
   byCredit,
   levelProgress,
   rankOf,
   starterIndex,
+  wordField,
 } from "./levels.js";
 
 /** With a level filter or grouping, every word is read and then narrowed. */
@@ -33,6 +35,9 @@ export interface Levels {
   credited: ReadonlySet<string>;
   /** The starter index, with a merged word under the name it has now too. */
   index: StarterIndex;
+  /** The starter list as it is, and the learner's words of it with the state they count by. */
+  starter: StarterIndex;
+  words: ReturnType<typeof byCredit>;
 }
 
 /** What the levels are counted from, beside the rungs. */
@@ -64,11 +69,14 @@ function levelsFrom(read: LevelsRead, rungs: WordRungRow[]): Levels {
   counted.set(read, of);
   let l = of.get(rungs);
   if (!l) {
+    const words = byCredit(read.words, rungs);
     l = {
-      levels: levelProgress(read.idx, byCredit(read.words, rungs), new Set(read.fromAnki)),
+      levels: levelProgress(read.idx, words, new Set(read.fromAnki)),
       known: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [splitMeaningKey(r.key).lemma] : []))),
       credited: new Set(rungs.flatMap((r) => (r.credit >= 1 ? [r.key] : []))),
       index: withMerged(read.idx, read.words),
+      starter: read.idx,
+      words,
     };
     of.set(rungs, l);
   }
@@ -123,6 +131,17 @@ export const useRowIndex = () => useLevels(indexOf).data;
 
 /** The words that the levels count as known: undefined until they are read. */
 export const useKnownWords = () => useLevels(knownOf).data;
+
+/** Made once for all who ask, as the counts are: the same levels give the same list. */
+const fields = new WeakMap<Levels, FieldWord[]>();
+function fieldOf(l: Levels): FieldWord[] {
+  const field = fields.get(l) ?? wordField(l);
+  fields.set(l, field);
+  return field;
+}
+
+/** The words of the starter list with their states, from the read that the levels are counted from. */
+export const useWordField = (enabled = true) => useLevels(fieldOf, enabled);
 
 /** The words and meanings that count as known, for the states of the list. */
 export const useCredited = () => useLevels(creditedOf);

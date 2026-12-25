@@ -16,6 +16,7 @@ import {
   type NativeNotetype,
   type WordKnowledge,
   answerCard,
+  boldRange,
   studyDaysBetween,
   cardNotBefore,
   retryDue,
@@ -66,6 +67,7 @@ import { insertMany, packedRows } from "./driver-core.js";
 import { compareHlc } from "./ids.js";
 import type {
   AnkiWordEntry,
+  WordInfo,
   AppEvent,
   FsrsParamsRecord,
   NativeCardChange,
@@ -1683,8 +1685,10 @@ export function nativeQueries(driver: SqlDriver) {
 }
 
 /** Per-word facts from the native cards, plus the notes added in Vuurtoren not yet answered. */
+/** `sentenceHighlight`: where the note marks its word in `sentence`, [start, end). */
+type NativeWordEntry = AnkiWordEntry & Pick<WordInfo, "sentenceHighlight">;
 export interface NativeWordFacts {
-  entries: Map<string, AnkiWordEntry>;
+  entries: Map<string, NativeWordEntry>;
   /** Words added in Vuurtoren whose cards are all new: "learning" until first answered. */
   pending: Map<string, { noteId: number; deck: string }>;
 }
@@ -1712,7 +1716,7 @@ type WordNote = Pick<
   NativeNote,
   "id" | "key" | "aliases" | "gloss" | "article" | "sentence" | "sentenceTranslation"
 > &
-  Partial<Pick<NativeNote, "tags">>;
+  Partial<Pick<NativeNote, "tags" | "fields">>;
 interface WordCard {
   noteId: number;
   deck: string;
@@ -1729,7 +1733,10 @@ type PackedNote = [
   sentence: string | null,
   sentenceTranslation: string | null,
 ];
-function wordNote([id, key, aliases, tags, gloss, article, sentence, english]: PackedNote) {
+function wordNote(
+  [id, key, aliases, tags, gloss, article, sentence, english]: PackedNote,
+  fields: string[] | null,
+) {
   const note: WordNote = { id };
   if (key !== null) note.key = key;
   if (aliases !== null) note.aliases = aliases;
@@ -1738,7 +1745,22 @@ function wordNote([id, key, aliases, tags, gloss, article, sentence, english]: P
   if (article !== null) note.article = article;
   if (sentence !== null) note.sentence = sentence;
   if (english !== null) note.sentenceTranslation = english;
+  if (fields !== null) note.fields = fields;
   return note;
+}
+
+/**
+ * The place a note marks in its sentence. The starter list says it for a starter note, so the
+ * fields of those thousands of notes are not read for it.
+ */
+function markedPlace(note: WordNote): [number, number] | undefined {
+  const { sentence, fields, tags } = note;
+  if (!sentence || !fields || tags?.includes("vuurtoren::starter")) return undefined;
+  for (const f of fields) {
+    const at = f.includes("<b>") ? boldRange(f, sentence) : undefined;
+    if (at) return at;
+  }
+  return undefined;
 }
 
 /** Up to this many words are looked up in SQL; more read every note (one pass is cheaper). */
@@ -1778,12 +1800,17 @@ export async function nativeWordEntries(
         await packedRows(
           driver,
           `origin, json_extract(data, '$.id', '$.key', '$.aliases', '$.tags', '$.gloss', '$.article',
-             '$.sentence', '$.sentenceTranslation')`,
+             '$.sentence', '$.sentenceTranslation'),
+           CASE WHEN instr(data, '<b>') > 0 AND instr(data, '"vuurtoren::starter"') = 0
+             THEN json_extract(data, '$.fields') END`,
           "id",
           "FROM native_notes WHERE lang = ? AND key IS NOT NULL",
           [lang],
         )
-      ).map(([origin, data]) => ({ note: wordNote(data as PackedNote), origin }));
+      ).map(([origin, data, fields]) => ({
+        note: wordNote(data as PackedNote, fields as string[] | null),
+        origin,
+      }));
   const cards = new Map<number, WordCard[]>();
   const cardRows: WordCard[] = few
     ? noteRows.length
@@ -1813,7 +1840,7 @@ export async function nativeWordEntries(
     if (list) list.push(c);
     else cards.set(c.noteId, [c]);
   }
-  const entries = new Map<string, AnkiWordEntry>();
+  const entries = new Map<string, NativeWordEntry>();
   const knowledge = new Map<string, WordKnowledge>();
   const pending = new Map<string, { noteId: number; deck: string }>();
   for (const { note, origin } of noteRows) {
@@ -1826,12 +1853,13 @@ export async function nativeWordEntries(
       );
     }
     const decks = [...new Set(own.map((c) => c.deck))];
+    const marked = markedPlace(note);
     for (const key of [note.key ?? "", ...(note.aliases ?? [])]) {
       if (!key || (keys && !keys.has(key))) continue;
       const k = mergeKnowledge(knowledge.get(key), best);
       knowledge.set(key, k);
       const prev = entries.get(key);
-      const entry: AnkiWordEntry = {
+      const entry: NativeWordEntry = {
         key,
         state: k.state,
         pKnown: k.pKnown,
@@ -1847,6 +1875,8 @@ export async function nativeWordEntries(
         entry.sentence = sentence;
         const tr = prev?.sentence ? prev.sentenceTranslation : note.sentenceTranslation;
         if (tr) entry.sentenceTranslation = tr;
+        const at = prev?.sentence ? prev.sentenceHighlight : marked;
+        if (at) entry.sentenceHighlight = at;
       }
       entries.set(key, entry);
       const fresh = own.length > 0 && own.every((c) => !c.schedule && !c.suspended);
