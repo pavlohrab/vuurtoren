@@ -69,6 +69,7 @@ export {
   anotherExample,
   askAt,
   comeBack,
+  sameAgain,
   extraTile,
   topicOfKind,
   weakPoints,

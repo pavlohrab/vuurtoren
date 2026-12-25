@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { Exercise, ExerciseKind, ItemState } from "@app/core";
+import {
+  type Exercise,
+  type ExerciseKind,
+  type ItemState,
+  type Rng,
+  type WordData,
+  UNGRADED,
+  buildLesson,
+  comeBack,
+  createRng,
+} from "@app/core";
 import type { AnswerResult } from "../services/types.js";
 import { isPlanned, lessonCounts, rightFirst } from "./lessonCounts.js";
 import {
@@ -315,5 +325,114 @@ describe("a whole lesson", () => {
     const s = does(initSession(all), { type: "no-voice" });
     expect(lessonCounts(s)).toMatchObject({ toGo: 2, total: 2 });
     expect(rest(s).end.ended).toMatchObject({ skipped: 2 });
+  });
+});
+
+/** Words of many kinds, some with only a meaning to ask: no sentence, no other word of their kind. */
+function madeUpWords(rng: Rng): WordData[] {
+  const kinds = ["NOUN", "NOUN", "NOUN", "VERB", "ADJ", "DET", "AUX", "PRON", "ADP"];
+  return Array.from({ length: 6 + Math.floor(rng() * 14) }, (_, i) => {
+    const lemma = `woord${i}`;
+    const text = `Wij zien ${lemma} niet.`;
+    return {
+      key: rng() < 0.2 ? `${lemma}~meaning-${i}` : lemma,
+      lemma,
+      pos: kinds[Math.floor(rng() * kinds.length)]!,
+      glosses: [`meaning ${i}`],
+      zipf: 5,
+      state: "seen",
+      pKnown: 0.2,
+      sentences:
+        rng() < 0.4
+          ? [
+              {
+                text,
+                target: [9, 9 + lemma.length],
+                source: "text",
+                translation: `We do not see ${i}.`,
+              },
+            ]
+          : [],
+    } satisfies WordData;
+  });
+}
+
+describe("every missed word comes back once, and the numbers stay right", () => {
+  it("over 400 made-up lessons", () => {
+    let same = 0;
+    let other = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const rng = createRng(seed);
+      const list = madeUpWords(rng);
+      const input = {
+        words: list,
+        signals: list.map((w) => ({
+          key: w.key,
+          state: w.state,
+          pKnown: w.pKnown,
+          hasCard: rng() < 0.5,
+          zipf: w.zipf,
+          taps: 1,
+          recentTaps: 1,
+          netClozes: 0,
+          reviewedToday: false,
+          practiceSafe: false,
+          onPage: false,
+          onNextPages: false,
+          dismissed: false,
+        })),
+        states: [],
+        answers: [],
+        now: Date.UTC(2026, 11, 25, 9),
+        meaningFirst: true,
+      };
+      const lesson = buildLesson(input, rng);
+      const size = lesson.filter((x) => !UNGRADED.has(x.kind)).length;
+      let s = initSession(lesson);
+      const missed: string[] = [];
+      const back: string[] = [];
+      let answered = 0;
+      for (let steps = 0; !s.ended; steps++) {
+        const at = `lesson ${seed}, step ${steps}`;
+        expect(steps, at).toBeLessThan(100);
+        const now = s.exercises[s.index]!;
+        const waiting = missed.length - back.length;
+        expect(lessonCounts(s), at).toMatchObject({
+          answered,
+          toGo: size - answered,
+          total: size,
+          toRetry: waiting,
+        });
+        if (UNGRADED.has(now.kind)) {
+          s = onward(s);
+          continue;
+        }
+        const right = rng() < 0.6;
+        if (isAgain(now)) back.push(now.key);
+        else {
+          answered++;
+          if (!right) missed.push(now.key);
+        }
+        const made = comeBack(now, input, rng);
+        if (!right && !isAgain(now)) {
+          if (made.kind === now.kind) same++;
+          else other++;
+        }
+        s = reply(s, right, isAgain(now) ? null : { ...made, id: `${made.id}-again` });
+        // The panel says it exactly when the word does come back.
+        expect(s.comesBack, at).toBe(!right && !isAgain(now));
+        expect(lessonCounts(s), at).toMatchObject({
+          answered,
+          toGo: size - answered,
+          total: size,
+          toRetry: missed.length - back.length,
+        });
+        s = onward(s);
+      }
+      expect(back, `lesson ${seed}`).toEqual(missed);
+      expect(lessonCounts(s)).toMatchObject({ answered: size, toGo: 0, total: size, toRetry: 0 });
+    }
+    // Both ways of coming back were played.
+    expect(Math.min(same, other)).toBeGreaterThan(50);
   });
 });
