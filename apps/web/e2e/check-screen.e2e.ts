@@ -107,8 +107,9 @@ async function toCheck(page: Page, ocr = OCR): Promise<void> {
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  // A computer has one sheet for everything, a phone has tabs.
-  if ((page.viewportSize()?.width ?? 0) < 700)
+  // A computer has one sheet for everything. A phone has tabs, on its side too.
+  await expect(page.getByRole("heading", { name: "Add text" })).toBeVisible();
+  if (await page.locator(".shell[data-frame='phone']").count())
     await page.getByRole("tab", { name: "Photo" }).click();
   const photo = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("not a picture") };
   const drop = page.getByLabel("Choose a file");
