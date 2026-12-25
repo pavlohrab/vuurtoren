@@ -180,7 +180,7 @@ export function TextComplete({
             ) : null}
             {levelLine ? (
               <p className="text-done-day">
-                Mark the words you know already, many at once.{" "}
+                Say which common words you know already, one by one.{" "}
                 <Link to="/words/sort" className="text-done-level">
                   Check your level
                 </Link>

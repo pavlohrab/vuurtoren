@@ -717,9 +717,11 @@ function McResults({
                           <p lang="nl">{q.q}</p>
                           <p>
                             <span className="exam-muted">Your answer: </span>
-                            <span lang="nl">
-                              {answers[q.id] === undefined ? "—" : q.options[answers[q.id]!]}
-                            </span>
+                            {answers[q.id] === undefined ? (
+                              "No answer"
+                            ) : (
+                              <span lang="nl">{q.options[answers[q.id]!]}</span>
+                            )}
                           </p>
                           {wrong.has(q.id) ? (
                             <p>

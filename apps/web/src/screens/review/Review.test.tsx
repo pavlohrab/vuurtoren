@@ -205,7 +205,7 @@ describe("Review", () => {
     expect(await screen.findByText(/^No cards are due now\./)).toBeVisible();
     await user.click(await screen.findByRole("link", { name: "Continue with new words" }));
     await waitFor(() => expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "new", count: 10 }));
-    await user.click(screen.getByRole("link", { name: "Continue with learning words" }));
+    await user.click(screen.getByRole("link", { name: "Continue with words you are learning" }));
     await waitFor(() =>
       expect(reviewQueue).toHaveBeenLastCalledWith({ kind: "learning", count: 20 }),
     );

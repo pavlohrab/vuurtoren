@@ -244,7 +244,9 @@ describe("TextComplete, the end of a text", () => {
   it("the line about Check your level shows once", async () => {
     const seen = vi.fn(async () => {});
     at({ seen, end: { knows90: false, levelLine: true } });
-    expect(await screen.findByText(/Mark the words you know already, many at once/)).toBeVisible();
+    expect(
+      await screen.findByText(/Say which common words you know already, one by one/),
+    ).toBeVisible();
     const level = screen.getByRole("link", { name: "Check your level" });
     expect(level).toBeVisible();
     // The cards' own address, not the old one that leads on to it.

@@ -13,7 +13,7 @@ export function PracticeEmpty() {
     <EmptyState
       icon={<Dumbbell size={20} />}
       title="Nothing to practice yet"
-      description="Exercises start with the words you study while you read."
+      description="Save a word while you read, and you can practice it here."
       // Its button waits until the story is known, so it does not change under a finger.
       action={
         stories.isPending ? undefined : story ? (

@@ -174,7 +174,7 @@ describe("Words: Check your level and From texts", () => {
     phone();
     app(PAGE, {}, false);
     const row = await screen.findByRole("link", { name: /^Check your level/ });
-    expect(row).toHaveTextContent("Mark the words you know already, many at once.");
+    expect(row).toHaveTextContent("Say which common words you know already, one by one.");
     await waitFor(() => expect(row.getAttribute("href")).toMatch(/pile=level%3A\d+/));
     expect(row.getAttribute("href")).toContain("/words/sort?");
   });

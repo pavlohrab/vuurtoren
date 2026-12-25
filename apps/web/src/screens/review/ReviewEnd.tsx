@@ -109,7 +109,7 @@ function Actions({
         className="k-btn k-btn--secondary k-btn--lg"
         onClick={onLearning}
       >
-        Continue with learning words
+        Continue with words you are learning
       </Link>
     </div>
   );
