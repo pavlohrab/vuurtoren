@@ -1,11 +1,20 @@
 /** The page after practicing one grammar topic: it counts for the topic only. */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Count, RESULT_RESTS } from "@app/ui";
+import { Link } from "@tanstack/react-router";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Button,
+  ComputerFrameContext,
+  Count,
+  RESULT_RESTS,
+  RowLink,
+  shortcutBlocked,
+} from "@app/ui";
 import { plural } from "../../format.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { lessonCounts, rightFirst } from "../lessonCounts.js";
 import type { SessionState } from "../practiceSession.js";
+import { useKeysThatFit } from "./keysThatFit.js";
 import { Arriving } from "./Session.js";
 import "./lessonDone.css";
 
@@ -29,18 +38,27 @@ export function TopicSummary({
     // Once, when the page comes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // A press that came with the lesson's last Continue does nothing here.
-  const [cameAt] = useState(() => performance.now());
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) e.preventDefault();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [cameAt]);
   // Keys go the way the eye does: beside each other the filled button comes last, on top of the
   // other it comes first.
   const acts = useRef<HTMLDivElement>(null);
+  useKeysThatFit(acts);
+  // A press that came with the lesson's last Continue does nothing here. On a computer Enter then
+  // presses the filled button, and so does Esc.
+  const computer = useContext(ComputerFrameContext);
+  const [cameAt] = useState(() => performance.now());
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== "Escape") return;
+      if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) return e.preventDefault();
+      if (!computer || e.repeat || shortcutBlocked(e)) return;
+      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button,a,input"))
+        return;
+      e.preventDefault();
+      acts.current?.querySelector<HTMLElement>(".k-btn--primary")?.click();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [computer, cameAt]);
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
     const row = acts.current!;
@@ -66,7 +84,12 @@ export function TopicSummary({
       params={{ topic: topic.id }}
       className="k-btn k-btn--primary k-btn--lg"
     >
-      Back to {topic.title}
+      Back to {topic.title}{" "}
+      {computer && feel.keysForAnswers ? (
+        <kbd className="ex-key" aria-hidden>
+          Enter
+        </kbd>
+      ) : null}
     </UpLink>
   );
   const number = (value: number, delay: number, label: string) => (
@@ -103,6 +126,15 @@ export function TopicSummary({
       <div className="ld-acts ld-acts-topic" ref={acts}>
         {stacked ? [back, again] : [again, back]}
       </div>
+      {computer ? (
+        <div className="ld-under">
+          <ul className="k-list">
+            <li>
+              <RowLink label="All grammar topics" link={<Link to="/grammar" />} />
+            </li>
+          </ul>
+        </div>
+      ) : null}
     </Arriving>
   );
 }

@@ -1,10 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
-import { Button, PageHead, RESULT_RESTS, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  PageHead,
+  RESULT_RESTS,
+  RowLink,
+  shortcutBlocked,
+  useNativeMode,
+} from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -88,14 +96,26 @@ export function backFor(origin: string | undefined): BackTo | null {
   return null;
 }
 
-export function BackLink({ back, quiet = false }: { back: BackTo; quiet?: boolean }) {
+export function BackLink({
+  back,
+  quiet = false,
+  hint,
+}: {
+  back: BackTo;
+  quiet?: boolean;
+  /** The key that presses it, after its name. */
+  hint?: ReactNode;
+}) {
   const look = quiet ? {} : { className: "k-btn k-btn--primary done-back" };
   const label = quiet ? (
     <>
       <ArrowLeft size={14} aria-hidden /> {back.label}
     </>
   ) : (
-    back.label
+    <>
+      {back.label}
+      {hint}
+    </>
   );
   return back.to === "/" || back.to === "/library" || back.to === "/words" ? (
     <UpLink to={back.to} {...look}>
@@ -344,13 +364,23 @@ function Ways({
   const [cameAt] = useState(() => performance.now());
   const way = useRef<HTMLDivElement>(null);
   useKeysThatFit(way);
-  // Enter goes on reading, Esc back to where the lesson began.
+  const computer = useContext(ComputerFrameContext);
+  const keys = useFeel().keysForAnswers;
+  const enter =
+    computer && keys ? (
+      <kbd className="ex-key" aria-hidden>
+        Enter
+      </kbd>
+    ) : null;
+  // On a computer Enter presses the filled button, as at every end; on a phone it goes on
+  // reading. Esc goes back to where the lesson began.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.key !== "Enter" && e.key !== "Escape") || e.repeat || shortcutBlocked(e)) return;
       if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) return e.preventDefault();
-      if (e.target instanceof Element && e.target.closest("button,a,input")) return;
-      if (e.key === "Escape") {
+      // A focused button or link, and an open word card, keep their keys.
+      if (e.target instanceof Element && e.target.closest("button,a,input,.k-wc")) return;
+      if (e.key === "Escape" || computer) {
         e.preventDefault();
         way.current?.querySelector<HTMLElement>(".k-btn")?.click();
       } else if (next) {
@@ -360,18 +390,22 @@ function Ways({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [next, navigate, cameAt]);
+  }, [next, navigate, cameAt, computer]);
   return (
     <>
       <div className="ld-acts" ref={way}>
         {back ? (
-          <BackLink back={back} />
+          <BackLink back={back} hint={enter} />
         ) : (
           <Button variant="primary" size="lg" onClick={onAgain}>
             Back to Practice{" "}
-            <kbd className="ex-key" aria-hidden>
-              Esc
-            </kbd>
+            {computer ? (
+              enter
+            ) : (
+              <kbd className="ex-key" aria-hidden>
+                Esc
+              </kbd>
+            )}
           </Button>
         )}
       </div>
