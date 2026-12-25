@@ -291,7 +291,7 @@ async function addHistory() {
         reps: 5,
         lapses: 0,
         state: 2,
-        lastReview: NOW - 9 * DAY,
+        lastReview: NOW - 160 * DAY,
       },
     })),
     reviews: notes.flatMap((n) =>
@@ -802,7 +802,7 @@ describe("native services", () => {
       memory: {
         stability: card?.card.schedule?.stability,
         difficulty: card?.card.schedule?.difficulty,
-        lastReview: NOW - 9 * DAY,
+        lastReview: NOW - 160 * DAY,
       },
     });
     expect((await live.tuning()).logLoss).toBe(0.3);
@@ -815,6 +815,31 @@ describe("native services", () => {
       historySize: 0,
     });
     expect(await live.autoTune()).toBeNull();
+  });
+
+  it("leaves the memory of a card that was marked or missed after its last answer", async () => {
+    // "I know it" and a missed check are no answers: a replay of the answers would lose them.
+    const { live } = await setup(defaultProfile("nl"), async () => ({
+      params: DEFAULT_FSRS_PARAMS.map((w, i) => (i === 0 ? w * 2 : w)),
+      reviews: 400,
+      logLoss: 0.3,
+      rmse: 0.02,
+      previousLogLoss: 0.35,
+      previousRmse: 0.04,
+      improved: true,
+    }));
+    await addHistory();
+    const card = async (id: number) => (await repo!.nativeCard("nl", id))!.card.schedule!;
+    const marked = { ...(await card(1000)), stability: 0.4, lastReview: NOW - DAY };
+    await repo!.append({
+      type: "NativeCardsChanged",
+      lang: "nl",
+      reason: "known",
+      changes: [{ cardId: 1000, schedule: marked }],
+    });
+    await live.autoTune();
+    expect((await card(1000)).stability).toBe(0.4);
+    expect((await card(1001)).stability).not.toBe(10);
   });
 });
 
