@@ -5,22 +5,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { starterLevelOf } from "@app/anki";
-import { type ReactNode, useState } from "react";
-import { Meter, NoticeLine, PageHead, RowLink, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { type ReactNode, useContext, useState } from "react";
+import {
+  ComputerFrameContext,
+  NoticeLine,
+  PageSheet,
+  useNativeMode,
+  useNativeModeKnown,
+} from "@app/ui";
 import { currentDevice } from "../../platform/index.js";
 import { useServices } from "../../services/context.js";
 import { useStoppedSync } from "../../shell/DegradedIndicator.js";
 import { useHadNoList } from "../today/useHadNoList.js";
 import { useListName } from "./useListName.js";
-import { useViewCounts } from "./useWordRows.js";
-import { WordChips, WordFilters, WordViews } from "./WordFilters.js";
+import { WordFilters } from "./WordFilters.js";
 import { CheckLevel, useCardsSearch, WordLevels, WordTexts } from "./WordLevels.js";
 import { WordList } from "./WordList.js";
-import { WordMenu } from "./WordMenu.js";
-import { useToSort } from "./wordPiles.js";
-import { type Columns, WordsColumns } from "./WordsColumns.js";
+import { WordMenu, WordMenuButton } from "./WordMenu.js";
+import { WordsBar } from "./WordsBar.js";
+import { WordsColumns } from "./WordsColumns.js";
 import { readColumns, type WordRow, type WordsSearch, parseView } from "./wordsList.js";
 import { useChoosing, WordSelection } from "./WordSelection.js";
+import { HeadWork, Work } from "./WordsWork.js";
 import "./wordsPage.css";
 
 /** What the page gives each of its parts. */
@@ -30,20 +36,11 @@ export interface WordsPageProps {
   native: boolean;
 }
 
-/** At most this many words met while reading are counted ("100+"). */
-const MET_CAP = 100;
-
 const EMPTY =
   "You have no words yet. A word appears here when you tap it in a text or practice it in a lesson.";
 const IN_ANKI = "You study your cards in Anki. Words you add go to your Anki deck.";
 const ON_THE_COMPUTER =
   "Your words are in Anki on your computer. The words you saved on this phone are kept, and you see them again if you move your Anki words to Vuurtoren. On your computer, open Settings → Cards and new words and press Move my words.";
-
-const num = new Intl.NumberFormat("en");
-const counted = (n: number, one: string, many: string) =>
-  `${num.format(n)} ${n === 1 ? one : many}`;
-/** Holds the height of a line that is still read. */
-const HELD = "\u00a0";
 
 export function WordsPage() {
   const services = useServices();
@@ -55,6 +52,7 @@ export function WordsPage() {
   const hadNone = useHadNoList();
   const anki = known ? !native : hadNone;
   const stopped = useStoppedSync();
+  const desk = useContext(ComputerFrameContext);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   const [columns, setColumns] = useState(readColumns);
@@ -117,80 +115,88 @@ export function WordsPage() {
 
   if (none.data) return <NoWords stopped={stopped} />;
 
+  const menu = {
+    ...parts,
+    desk,
+    rows,
+    columns,
+    onColumns: setColumns,
+    chosenItems: selected ? choosing.items : null,
+    onSelectAll: () => setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)])),
+  };
+  const listAt = (cols: number) => (
+    <WordList
+      {...parts}
+      desk={desk ? { card: cols > 1, slot, name } : undefined}
+      columns={columns}
+      selected={selected}
+      onSelect={(key, on) =>
+        setSelected((now) => {
+          const next = new Set(now);
+          if (on) next.add(key);
+          else next.delete(key);
+          // The boxes are always there on a computer, so with none ticked it is over.
+          return desk && !next.size ? null : next;
+        })
+      }
+      onOpen={openCard}
+      onClosed={cardClosed}
+      onRows={setRows}
+    />
+  );
+  const choice = selected ? (
+    <WordSelection
+      chosen={choosing.chosen}
+      deck={choosing.deck}
+      desk={desk}
+      // The row of filters scrolls away, and this bar stays.
+      menu={desk ? <WordMenuButton {...menu} /> : null}
+      onDone={(done) =>
+        setSelected((now) => {
+          const left = [...(now ?? [])].filter((key) => done && !done.includes(key));
+          return left.length ? new Set(left) : null;
+        })
+      }
+    />
+  ) : null;
+
   return (
     <div className="page wp" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Words"
         line={known && !native ? (keptHere.data ? ON_THE_COMPUTER : IN_ANKI) : undefined}
-      />
-      <Stopped stopped={stopped} />
-      <WordsColumns>
-        {(cols) => {
-          const desk = cols > 0;
-          return (
-            <>
-              <div className={desk ? "wp-side" : "wp-top"}>
-                {anki ? null : <Work read={known} />}
-                {desk ? <Views {...parts} cols={cols} /> : null}
-              </div>
-              <Middle labelled={!desk}>
-                <WordFilters
-                  {...parts}
-                  desk={desk ? { columns, onColumns: setColumns } : undefined}
-                />
-                {desk ? null : <CheckLevel {...parts} />}
-                {/* A person has thousands of words, so the levels stand over them. */}
-                {desk ? null : <WordLevels {...parts} as="folds" />}
-                <WordMenu
-                  {...parts}
-                  desk={desk}
-                  rows={rows}
-                  columns={columns}
-                  onColumns={setColumns}
-                  chosenItems={selected ? choosing.items : null}
-                  onSelect={() => setSelected(new Set())}
-                  onSelectAll={() =>
-                    setSelected((now) => new Set([...(now ?? []), ...rows.map((r) => r.key)]))
-                  }
-                />
-                <WordList
-                  {...parts}
-                  desk={desk ? { card: cols > 1, slot, name } : undefined}
-                  columns={columns}
-                  selected={selected}
-                  onSelect={(key, on) =>
-                    setSelected((now) => {
-                      const next = new Set(now);
-                      if (on) next.add(key);
-                      else next.delete(key);
-                      // The boxes are always there on a computer, so with none ticked it is over.
-                      return desk && !next.size ? null : next;
-                    })
-                  }
-                  onOpen={openCard}
-                  onClosed={cardClosed}
-                  onRows={setRows}
-                />
-                {desk ? null : <WordTexts {...parts} as="folds" />}
-                {selected ? (
-                  <WordSelection
-                    chosen={choosing.chosen}
-                    deck={choosing.deck}
-                    desk={desk}
-                    onDone={(done) =>
-                      setSelected((now) => {
-                        const left = [...(now ?? [])].filter((key) => done && !done.includes(key));
-                        return left.length ? new Set(left) : null;
-                      })
-                    }
-                  />
-                ) : null}
-              </Middle>
-              {cols > 1 ? <div ref={setSlot} className="wp-card" /> : null}
-            </>
-          );
-        }}
-      </WordsColumns>
+        action={desk && !anki ? <HeadWork read={known} /> : undefined}
+        notice={<Stopped stopped={stopped} />}
+      >
+        {desk ? <WordsBar {...menu} name={name} waiting={known && native} /> : null}
+        <WordsColumns>
+          {(cols) =>
+            desk ? (
+              <>
+                <Middle labelled={false}>
+                  {listAt(cols)}
+                  {choice}
+                </Middle>
+                {cols > 1 ? <div ref={setSlot} className="wp-card" /> : null}
+              </>
+            ) : (
+              <>
+                <div className="wp-top">{anki ? null : <Work read={known} />}</div>
+                <Middle labelled>
+                  <WordFilters {...parts} />
+                  <CheckLevel {...parts} />
+                  {/* A person has thousands of words, so the levels stand over them. */}
+                  <WordLevels {...parts} as="folds" />
+                  <WordMenu {...menu} onSelect={() => setSelected(new Set())} />
+                  {listAt(cols)}
+                  <WordTexts {...parts} as="folds" />
+                  {choice}
+                </Middle>
+              </>
+            )
+          }
+        </WordsColumns>
+      </PageSheet>
     </div>
   );
 }
@@ -209,37 +215,6 @@ function Middle({ labelled, children }: { labelled: boolean; children: ReactNode
   );
 }
 
-/** On a computer: the views, the levels and the texts. A choice in one of them clears the others. */
-function Views({ cols, setSearch, ...rest }: WordsPageProps & { cols: Columns }) {
-  const counts = useViewCounts(true);
-  const parts: WordsPageProps = {
-    ...rest,
-    setSearch: (patch) =>
-      setSearch({
-        state: undefined,
-        level: undefined,
-        source: undefined,
-        word: undefined,
-        ...patch,
-      }),
-  };
-  if (cols === 3)
-    return (
-      <>
-        <WordViews {...parts} counts={counts} />
-        <WordLevels {...parts} as="column" />
-        <WordTexts {...parts} as="column" />
-      </>
-    );
-  return (
-    <div className="wp-views">
-      <WordChips {...parts} counts={counts} alone />
-      <WordLevels {...parts} as="folds" check />
-      <WordTexts {...parts} as="folds" />
-    </div>
-  );
-}
-
 type Stop = ReturnType<typeof useStoppedSync>;
 
 function Stopped({ stopped }: { stopped: Stop }) {
@@ -250,127 +225,23 @@ function Stopped({ stopped }: { stopped: Stop }) {
   ) : null;
 }
 
-/** The goal, Review, Sort new words and the saved words. `read` is false before the profile is. */
-function Work({ read }: { read: boolean }) {
-  if (!read)
-    return (
-      <>
-        <div className="wp-goal" aria-hidden />
-        <ul className="k-list wp-rows" aria-hidden>
-          <li />
-          <li />
-        </ul>
-      </>
-    );
-  return (
-    <>
-      <Goal />
-      <ul className="k-list wp-rows">
-        <li>
-          <ReviewRow />
-        </li>
-        <li>
-          <SortRow />
-        </li>
-      </ul>
-      <Waiting />
-    </>
-  );
-}
-
-function Goal() {
-  const services = useServices();
-  const goal = useQuery({ queryKey: ["words", "goal"], queryFn: () => services.wordsGoal() }).data;
-  const met = useQuery({
-    queryKey: ["words", "to-decide-count"],
-    queryFn: async () => (await services.wordsToDecide({ limit: MET_CAP, countOnly: true })).length,
-  }).data;
-  return (
-    <Link to="/progress" className="wp-goal">
-      <span className="wp-goal-line">
-        <span className="wp-goal-name">{goal?.label ?? HELD}</span>{" "}
-        {goal ? (
-          <b>
-            {num.format(goal.have)} of {num.format(goal.need)}
-          </b>
-        ) : null}
-      </span>{" "}
-      <Meter value={goal ? (100 * goal.have) / Math.max(1, goal.need) : 0} />{" "}
-      {met === 0 ? null : (
-        <span className="wp-meta">
-          {met === undefined
-            ? HELD
-            : `${met >= MET_CAP ? `${MET_CAP}+` : num.format(met)} met while reading`}
-        </span>
-      )}
-    </Link>
-  );
-}
-
-function ReviewRow() {
-  const services = useServices();
-  const now = useQuery({
-    queryKey: ["review", "overview"],
-    queryFn: () => services.reviewOverview(),
-  }).data;
-  let line = HELD;
-  if (now) {
-    const cards = now.due + (now.waiting ?? 0);
-    line =
-      [
-        cards ? counted(cards, "card", "cards") : null,
-        now.fresh ? counted(now.fresh, "new word", "new words") : null,
-      ]
-        .filter(Boolean)
-        .join(" and ") || "No cards are due now.";
-  }
-  return (
-    <RowLink label="Review" line={line} link={<Link to="/review" search={{ from: "words" }} />} />
-  );
-}
-
-function SortRow() {
-  const sort = useToSort();
-  const line = !sort
-    ? HELD
-    : sort.count
-      ? `${counted(sort.count, "new word", "new words")} to sort`
-      : "All new words are sorted.";
-  return (
-    <RowLink
-      label="Sort new words"
-      line={line}
-      link={<Link to="/words/sort" search={sort ? { pile: sort.pile } : {}} />}
-    />
-  );
-}
-
-function Waiting() {
-  const services = useServices();
-  const saved = useQuery({
-    queryKey: ["words", "saved-waiting"],
-    queryFn: () => services.savedWaiting(),
-  }).data;
-  if (!saved?.waiting) return null;
-  return (
-    <p className="wp-meta wp-waiting">
-      {counted(saved.waiting, "saved word waits", "saved words wait")} for a lesson. Your lessons
-      take {num.format(saved.aDay)} a day. The words of your level come first, then the newest ones.
-    </p>
-  );
-}
-
 /** The page of a person without words: one sentence and one button. */
 function NoWords({ stopped }: { stopped: Stop }) {
   const cards = useCardsSearch();
-  return (
-    <div className="page wp wp-none" data-look="0.5">
-      <PageHead title="Words" />
-      <Stopped stopped={stopped} />
+  const desk = useContext(ComputerFrameContext);
+  const start = (
+    <>
       <p className="wp-lone">{EMPTY}</p>
       <Link to="/words/sort" search={cards} className="k-btn k-btn--primary">
         Check your level
       </Link>
+    </>
+  );
+  return (
+    <div className="page wp wp-none" data-look="0.5">
+      <PageSheet title="Words" notice={<Stopped stopped={stopped} />} next={start}>
+        {desk ? null : start}
+      </PageSheet>
     </div>
   );
 }

@@ -1,17 +1,15 @@
 /**
  * The columns of Words. A phone has one, with everything under each other. A computer takes them
- * from the room that the page has: the list alone, the card beside it, or the views and levels on
- * the left too.
+ * from the room that the page has: the list alone, or the card beside it.
  */
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useIsComputer } from "../../shell/isComputer.js";
 import "./wordsColumns.css";
 
 /** 0 is a phone. */
-export type Columns = 0 | 1 | 2 | 3;
+type Columns = 0 | 1 | 2;
 
-/** With larger text the columns need more room, so this is in px at the usual size. */
-const THREE = 1100;
+/** With larger text the card needs more room, so this is in px at the usual size. */
 const TWO = 760;
 const USUAL_TEXT = 14.5;
 
@@ -26,7 +24,7 @@ export function WordsColumns({ children }: { children: (cols: Columns) => ReactN
     const look = () => {
       const text = parseFloat(getComputedStyle(document.documentElement).fontSize) || USUAL_TEXT;
       const room = (el.offsetWidth * USUAL_TEXT) / text;
-      setCols(room >= THREE ? 3 : room >= TWO ? 2 : 1);
+      setCols(room >= TWO ? 2 : 1);
       // The card at rest ends with the window, whatever stands over the columns.
       const page = document.getElementById("content");
       const top = page

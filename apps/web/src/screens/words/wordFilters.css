@@ -56,6 +56,13 @@
   margin-top: 12px;
   padding-block: 4px;
 }
+.wf-top {
+  display: flex;
+}
+.wf-top > .wf-field {
+  flex: 1;
+  min-width: 0;
+}
 .wf-n {
   color: var(--ink-muted);
   font-weight: 400;
