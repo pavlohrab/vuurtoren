@@ -1172,6 +1172,29 @@ describe("Review", () => {
       '<div>a<img src="blob:1"><b>b</b></div>',
     );
   });
+
+  it("shows a picture whose name has a % in it, as it is or encoded", () => {
+    const urls = { "korting 50%.jpg": "blob:1", "50%25.jpg": "blob:2", "een fiets.jpg": "blob:3" };
+    const shown = (src: string) => sanitizeCardHtml(`<img src="${src}">`, urls);
+    expect(shown("korting 50%.jpg")).toBe('<img src="blob:1">');
+    expect(shown("korting%2050%25.jpg")).toBe('<img src="blob:1">');
+    expect(shown("50%25.jpg")).toBe('<img src="blob:2">');
+    expect(shown("een%20fiets.jpg")).toBe('<img src="blob:3">');
+    // Not in the media: no picture, and the rest of the card stays.
+    expect(sanitizeCardHtml('<img src="100%.jpg">de korting', urls)).toBe("de korting");
+  });
+
+  it("shows a card whose picture has a bare % in its name", async () => {
+    const base = createMockServices({ latencyMs: 0, synced: true, native: true });
+    const queue = await base.reviewQueue();
+    const card = {
+      ...queue.cards[0]!,
+      layout: "template" as const,
+      front: '<img src="korting 50%.jpg">de korting',
+    };
+    setup("/review", { reviewQueue: async () => ({ ...queue, cards: [card] }) });
+    expect(await screen.findByText("de korting")).toBeVisible();
+  });
 });
 
 describe("Review card deck line", () => {

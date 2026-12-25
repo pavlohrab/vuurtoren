@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { SettingRow, Switch } from "@app/ui";
 import { useServices } from "../../services/context.js";
 import type { Settings } from "../../services/types.js";
-import type { SaveStatus } from "./useAutosave.js";
+import { type SaveStatus, useSaysWhenGone } from "./useAutosave.js";
 
 /**
  * Each control saves only its own field, the moment it changes. While it is on its way the choice
@@ -19,6 +19,7 @@ export function useOwnSaves() {
   // Kept by field: another field's save must not hide that this one failed.
   const [failed, setFailed] = useState<{ [K in keyof Settings]?: { error: unknown } }>({});
   const last = useRef<{ [K in keyof Settings]?: number }>({});
+  const saidGone = useSaysWhenGone();
   const count = useRef(0);
   const set = async (patch: Partial<Settings>) => {
     const mine = ++count.current;
@@ -39,7 +40,7 @@ export function useOwnSaves() {
       await services.saveSettings(patch);
       setStatus("saved");
     } catch (error) {
-      settle({ error });
+      if (!saidGone(error)) settle({ error });
     }
     await Promise.all(
       ["settings", "today", "review"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
