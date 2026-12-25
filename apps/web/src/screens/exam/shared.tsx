@@ -3,11 +3,11 @@
  * Practice) and grammar links, plus recording an attempt.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useBlocker } from "@tanstack/react-router";
 import { Check, ChevronRight, Clock, Dumbbell, Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ExamPart, type Score, examPartInfo, grammarTopic } from "@app/content";
-import { AddToAnki, Button, Chip, cn, useNativeMode, useToast } from "@app/ui";
+import { AddToAnki, Button, Chip, Dialog, cn, useNativeMode, useToast } from "@app/ui";
 import { normalizeKey } from "@app/core";
 import { useServices } from "../../services/context.js";
 import type { ExamAttemptInput } from "../../services/examTypes.js";
@@ -17,6 +17,7 @@ import { formatClock } from "../../exam/timer.js";
 import { pct, plural } from "../../format.js";
 import { recordKept } from "../../exam/openExam.js";
 import { useDeckChoice } from "../useDeckChoice.js";
+import { useBackClose } from "../../shell/backStack.js";
 import { OPENED } from "../../shell/pages.js";
 
 /**
@@ -53,17 +54,27 @@ export function ExamClock({
   );
 }
 
-/** Says the time to a screen reader when five minutes are left, and when one is. */
+/**
+ * Says the time to a screen reader when five minutes are left, and when one is. An open dialog hides
+ * the page behind it, but for what has `aria-live`.
+ */
 export function TimeSaid({ remaining }: { remaining: number }) {
   const mark = remaining <= 60_000 ? 1 : remaining <= 5 * 60_000 ? 5 : 0;
   const [said, setSaid] = useState({ mark: 0, text: "" });
   if (said.mark !== mark)
     setSaid({ mark, text: mark ? `Time left: ${formatClock(remaining)}` : "" });
   return (
-    <span className="k-sr" role="status">
+    <span className="k-sr" role="status" aria-live="polite">
       {said.text}
     </span>
   );
+}
+
+const TIME_UP = "exam-time-up";
+
+/** Why the answers were handed in, under the title of the check, which names it. */
+export function TimeUp() {
+  return <p id={TIME_UP}>The time is up, so your answers were handed in.</p>;
 }
 
 /** A row that opens in place. */
@@ -100,11 +111,14 @@ export function ScoreCard({
   score,
   mode,
   unit = "points",
+  timeUp = false,
 }: {
   part: ExamPart;
   score: Score;
   mode: "exam" | "practice";
   unit?: string;
+  /** `TimeUp` stands on the page. */
+  timeUp?: boolean;
 }) {
   return (
     <section
@@ -118,7 +132,12 @@ export function ScoreCard({
         <span className="exam-score-of"> / {score.total}</span>
       </p>
       <div className="exam-score-text">
-        <h2 className="exam-score-verdict" tabIndex={-1} data-title="">
+        <h2
+          className="exam-score-verdict"
+          tabIndex={-1}
+          data-title=""
+          aria-describedby={timeUp ? TIME_UP : undefined}
+        >
           {score.passed ? "Likely pass" : "Not there yet"}
           <Chip tone={score.passed ? "success" : "neutral"}>{pct(score.ratio)}</Chip>
         </h2>
@@ -133,13 +152,19 @@ export function ScoreCard({
 }
 
 /** The top of a self-check on a computer: what to do, before the answers. The score is at the end. */
-export function CheckHead({ label }: { label: string }) {
+export function CheckHead({ label, timeUp = false }: { label: string; timeUp?: boolean }) {
   return (
     <header className="exam-check-head">
-      <h2 className="page-title" tabIndex={-1} data-title="">
+      <h2
+        className="page-title"
+        tabIndex={-1}
+        data-title=""
+        aria-describedby={timeUp ? TIME_UP : undefined}
+      >
         Check your answers
       </h2>
       <p className="exam-muted">{label}</p>
+      {timeUp ? <TimeUp /> : null}
       <p>Compare each answer with the model answer and tick the points you have.</p>
     </header>
   );
@@ -182,6 +207,81 @@ export function CheckEnd({
   );
 }
 
+/**
+ * The question before a session is left with something that would be lost: by Close, Esc, Back, a
+ * link or an address. `close` leaves at once while nothing is `guarded`.
+ */
+export function useLeaveQuestion(guarded: boolean, onExit: () => void) {
+  const allowed = useRef(false);
+  const blocker = useBlocker({
+    shouldBlockFn: () => guarded && !allowed.current,
+    enableBeforeUnload: () => guarded,
+    withResolver: true,
+  });
+  // Android's Back reaches the session before any navigation: it asks the same question.
+  const [asking, setAsking] = useState(false);
+  useBackClose(guarded, () => setAsking(true));
+  return {
+    open: asking || blocker.status === "blocked",
+    close: () => (guarded ? setAsking(true) : onExit()),
+    stay: () => {
+      setAsking(false);
+      blocker.reset?.();
+    },
+    go: () => {
+      setAsking(false);
+      if (blocker.status === "blocked") return blocker.proceed?.();
+      allowed.current = true;
+      onExit();
+    },
+  };
+}
+
+/** The dialog of `useLeaveQuestion`. */
+export function LeaveDialog({
+  leave,
+  mode,
+  stay,
+  description,
+}: {
+  leave: ReturnType<typeof useLeaveQuestion>;
+  mode: "exam" | "practice";
+  /** The button that stays. */
+  stay: string;
+  description: string;
+}) {
+  return (
+    <Dialog
+      open={leave.open}
+      onOpenChange={(open) => {
+        if (!open) leave.stay();
+      }}
+      alert
+      look="0.5"
+      title={mode === "exam" ? "Leave the mock exam?" : "Leave the practice?"}
+      description={description}
+    >
+      <div className="k-dialog-actions">
+        <Button variant="ghost" data-dialog-cancel="" onClick={leave.stay}>
+          {stay}
+        </Button>
+        <Button variant="secondary" onClick={leave.go}>
+          Leave
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** For what takes the place of a button that was pressed: it gets the focus the button had. */
+export function useFocusKept<T extends HTMLElement>(shown: boolean) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (shown && document.activeElement === document.body) ref.current?.focus();
+  }, [shown]);
+  return ref;
+}
+
 /** Runs a save of results, then refreshes the attempts list. */
 function useSaveResult<T>(save: (services: AppServices, input: T) => Promise<void>) {
   const services = useServices();
@@ -215,9 +315,21 @@ function SaveScore({
   score: Score;
   onSave: () => void;
 }) {
+  const saved = useFocusKept<HTMLSpanElement>(attempt.isSuccess);
+  const again = useFocusKept<HTMLButtonElement>(attempt.isError);
+  // Two presses in one moment are one result: the button is still there for the second.
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (attempt.isError) pressed.current = false;
+  }, [attempt.isError]);
+  const press = () => {
+    if (pressed.current) return;
+    pressed.current = true;
+    onSave();
+  };
   if (attempt.isSuccess) {
     return (
-      <span className="exam-saved" role="status">
+      <span className="exam-saved" role="status" ref={saved} tabIndex={-1}>
         <Check size={16} aria-hidden /> Result saved
       </span>
     );
@@ -236,7 +348,7 @@ function SaveScore({
           Not saved yet.
         </span>
       ) : null}
-      <Button variant="primary" onClick={onSave}>
+      <Button variant="primary" ref={again} onClick={press}>
         {attempt.isError ? "Try again" : `Save my score (${score.correct}/${score.total})`}
       </Button>
     </>

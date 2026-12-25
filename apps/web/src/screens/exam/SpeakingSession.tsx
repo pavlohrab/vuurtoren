@@ -21,7 +21,17 @@ import {
 import { useIsComputer } from "../../shell/isComputer.js";
 import { formatClock, useExamClock } from "../../exam/timer.js";
 import { SessionFrame } from "./SessionFrame.js";
-import { CheckEnd, CheckHead, Fold, GrammarLinks, ScoreCard, useRecordAttempt } from "./shared.js";
+import {
+  CheckEnd,
+  CheckHead,
+  Fold,
+  GrammarLinks,
+  LeaveDialog,
+  ScoreCard,
+  useFocusKept,
+  useLeaveQuestion,
+  useRecordAttempt,
+} from "./shared.js";
 import { FeedbackView } from "./WritingSession.js";
 
 function speakingChecklist(p: SpeakingPrompt): string[] {
@@ -95,13 +105,18 @@ export function SpeakingSession({
   };
 
   const checking = review || !prompt;
+  // The answers live only here, so leaving asks from the first one until the score is saved.
+  const guarded =
+    !recordAttempt.isSuccess && (Object.keys(done).length > 0 || Object.keys(ticks).length > 0);
+  const leave = useLeaveQuestion(guarded, onExit);
   return (
     <SessionFrame
       label={label}
       place={checking ? "Check your answers" : `Question ${index + 1} of ${prompts.length}`}
       screenKey={checking ? "review" : prompt.id}
       share={checking ? 1 : index / prompts.length}
-      onClose={onExit}
+      onClose={leave.close}
+      onEsc={guarded ? leave.close : undefined}
       checking={checking}
     >
       {checking ? (
@@ -181,6 +196,14 @@ export function SpeakingSession({
           ) : null}
         </>
       )}
+      <LeaveDialog
+        leave={leave}
+        mode={mode}
+        stay="Stay"
+        description={`${
+          checking ? "Your score is not saved yet." : "This attempt ends without a score."
+        } Your answers are not kept.`}
+      />
     </SessionFrame>
   );
 }
@@ -243,6 +266,7 @@ function PromptRunner({
     onDone(blob);
   }
 
+  const answered = useFocusKept<HTMLSpanElement>(phase === "done");
   const left = clock.remaining ?? 0;
   return (
     <section className="exam-prompt" aria-labelledby={`${prompt.id}-h`}>
@@ -274,7 +298,7 @@ function PromptRunner({
               </Button>
             </>
           ) : (
-            <span className="exam-saved">
+            <span className="exam-saved" ref={answered} tabIndex={-1}>
               <Check size={16} aria-hidden /> Answered
             </span>
           )}
