@@ -954,6 +954,87 @@ describe("the number of a grammar lesson", () => {
     expect((await start(again)).exercises).toHaveLength(5);
   });
 
+  describe("a day that has begun keeps its topics", () => {
+    const nameOf = async (kit: TodayKit) => (await look(kit)).stepNames[1];
+    /** What the app is after a reload: the same log and storage, and nothing in memory. */
+    const reload = async (kit: TodayKit, o: Kit) => {
+      const again = await setup({ storage: kit.storage, deviceId: "z", starter: [], ...o });
+      await sync(kit, again);
+      again.clock.set(kit.clock.now());
+      return again;
+    };
+
+    it("after a reload, when its topic gives nothing at that moment", async () => {
+      const kit = await withPlan(plan, { events, topicSentences: { negation: 6 } });
+      const before = await counted(kit);
+      expect(before.stepNames[1]).toBe(grammarTopic("negation")!.title);
+      await doWords(kit);
+      const again = await reload(kit, { topicSentences: { imperative: 40 } });
+      const v = await counted(again);
+      expect([v.stepNames[1], v.progress.total]).toEqual([before.stepNames[1], 16]);
+      const { exercises, stepName } = await start(again);
+      expect([stepName, exercises.length]).toEqual([before.stepNames[1], 6]);
+      // Its sentences are shown ones from here on, as those of a lesson made in this run.
+      expect(Object.keys(JSON.parse(usedSentences(again)!).negation)).toHaveLength(6);
+      for (const e of exercises) await answer(again, e);
+      expect((await look(again)).progress).toMatchObject({ total: 16, done: 16, finished: true });
+    });
+
+    it("after a reload in the middle of the grammar lesson, with the rest of it", async () => {
+      const kit = await withPlan(plan, { events, topicSentences: { imperative: 6 } });
+      await counted(kit);
+      await doWords(kit);
+      const { exercises } = await start(kit);
+      for (const e of exercises.slice(0, 2)) await answer(kit, e);
+      const again = await reload(kit, { topicSentences: { negation: 40 } });
+      expect((await counted(again)).stepNames[1]).toBe(grammarTopic("imperative")!.title);
+      expect((await start(again)).exercises.map((e) => e.answer)).toEqual(
+        exercises.slice(2).map((e) => e.answer),
+      );
+    });
+
+    it("when the server comes back between two lessons, and after a sync", async () => {
+      let away = true;
+      // The own topic needs the server, and the learner's texts have sentences for another one.
+      const kit: TodayKit = await withPlan(plan, {
+        events,
+        deps: {
+          practice: {
+            lessonFromRefs: (...a) => kit.practice.lessonFromRefs(...a),
+            freshCount: async () => 0,
+            grammarAhead: async (refs) => ({
+              exercises: refs.map(
+                (r) =>
+                  ({
+                    id: r,
+                    kind: "scramble",
+                    topic: away ? "imperative" : "negation",
+                    planRefs: [r],
+                  }) as never,
+              ),
+              unreachable: away,
+              opened: () => undefined,
+            }),
+          },
+        },
+      });
+      const first = (await counted(kit)).stepNames[1];
+      away = false;
+      kit.clock.set(AT_9 + 2 * MIN);
+      await look(kit);
+      // Another lesson is made here, and the first answer of the day comes before the next look.
+      await kit.services.todayCounted();
+      await doWords(kit);
+      expect(first).toBe(grammarTopic("imperative")!.title);
+      expect(await nameOf(kit)).toBe(first);
+      const other = await setup({ deviceId: "y", starter: [] });
+      await sync(kit, other);
+      kit.clock.set(AT_9 + 4 * MIN);
+      await counted(kit);
+      expect(await nameOf(kit)).toBe(first);
+    });
+  });
+
   describe("is tried again without the server only when that can help", () => {
     /** Own texts give `few` sentences, and the server does not answer. */
     const own = async (few: number[], deviceId = "d") => {

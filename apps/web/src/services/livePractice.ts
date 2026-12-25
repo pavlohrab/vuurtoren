@@ -2461,7 +2461,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
 
   /** The sentences of these exercises are left out of the topic's next sessions. */
   function rememberShown(
-    { topicId, sentences }: Pick<TopicSessionInput, "topicId" | "sentences">,
+    { topicId, sentences }: { topicId: string; sentences: readonly { text: string }[] },
     exercises: readonly Exercise[],
   ): void {
     const texts = new Set(sentences.map((s) => s.text.trim().replace(/\s+/g, " ")));
@@ -2471,6 +2471,14 @@ export function createLivePractice(deps: LivePracticeDeps) {
     // A word on its own has no sentence: the word stands for it.
     const alone = asksWords(topicId) ? exercises.map((x) => x.key) : [];
     rememberUsed(deps.storage, topicId, [...had, ...alone], clock());
+  }
+
+  /** The sentences of a grammar lesson made before the app started again are shown ones now. */
+  function grammarShown(exercises: readonly Exercise[]): void {
+    const topicId = exercises[0]?.topic;
+    if (!topicId) return;
+    const sentences = exercises.map((x) => ({ text: x.prompt.sentence ?? x.answer }));
+    rememberShown({ topicId, sentences }, exercises);
   }
 
   async function anotherExample(shown: Exercise): Promise<Exercise | null> {
@@ -3859,6 +3867,7 @@ export function createLivePractice(deps: LivePracticeDeps) {
      */
     englishOpen: () => (askingEnglish?.isFirst ? askingEnglish : null),
     grammarAhead,
+    grammarShown,
     lessonFromRefs: (...a: Parameters<typeof lessonFromRefs>) =>
       openLesson(() => lessonFromRefs(...a)),
     answerExercise,

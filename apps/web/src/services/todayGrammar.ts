@@ -1,8 +1,10 @@
 /**
  * The grammar lessons of the day, made ahead. The plan counts sentences, and not each of
  * them makes an exercise, so how many a lesson asks is known only when it is made. It is made in the
- * background after a look at Today, and Start opens that same lesson.
+ * background after a look at Today, and Start opens that same lesson. The device keeps it for the
+ * day: made again after a reload it could be another topic, when the server is slow at that moment.
  */
+import type { KeyValueStorage } from "@app/ai";
 import type { DayPlan, Exercise, ItemRef, PlanStep } from "@app/core";
 import type { GivenAnswer } from "@app/db";
 import type { GrammarAhead } from "./livePractice.js";
@@ -12,6 +14,9 @@ import { SILENT_MS, type TimeLimit } from "./timeLimit.js";
 const SERVER_AGAIN_MS = 60_000;
 /** The same for a lesson that no topic has sentences for. */
 const NOTHING_AGAIN_MS = 10 * 60_000;
+
+/** The lessons made for the day, by the step's refs. */
+const KEPT_KEY = "vuurtoren.dayGrammar";
 
 interface Made extends GrammarAhead {
   topic: string | undefined;
@@ -47,9 +52,40 @@ export function createTodayGrammar(deps: {
   notAsked: (day: number) => ReadonlySet<ItemRef>;
   /** A limit for a wait on the server. */
   limit: (ms: number) => TimeLimit;
+  storage: KeyValueStorage | undefined;
+  /** The learner gets a lesson that was made before the app started again. */
+  shown: (exercises: readonly Exercise[]) => void;
 }) {
-  const made = new Map<string, Made>();
+  const made = keptLessons();
   const keyOf = (plan: DayPlan, step: PlanStep) => `${plan.day} ${step.items.join(" ")}`;
+
+  /** What an earlier run of the app made. A lesson without exercises is not kept: it is tried again. */
+  function keptLessons(): Map<string, Made> {
+    try {
+      const kept = JSON.parse(deps.storage?.getItem(KEPT_KEY) ?? "[]") as [string, Made][];
+      return new Map(
+        kept.flatMap(([key, m]): [string, Made][] =>
+          m.exercises.length > 0 && m.exercises.every((e) => e.planRefs?.length)
+            ? [[key, { ...m, opened: () => deps.shown(m.exercises) }]]
+            : [],
+        ),
+      );
+    } catch {
+      // Blocked or broken storage: the lessons are made again.
+      return new Map();
+    }
+  }
+
+  function keep(): void {
+    const lessons = [...made]
+      .filter(([, m]) => m.exercises.length > 0)
+      .map(([key, m]) => [key, { ...m, better: undefined }]);
+    try {
+      deps.storage?.setItem(KEPT_KEY, JSON.stringify(lessons));
+    } catch {
+      // Full or blocked storage: known until the app closes.
+    }
+  }
 
   /** How a grammar step stands: what the answers did of it, and the lesson that still fits. */
   function standOf(plan: DayPlan, step: PlanStep, answers: readonly GivenAnswer[]) {
@@ -142,8 +178,10 @@ export function createTodayGrammar(deps: {
       at: deps.now(),
     };
     const old = stand.lesson;
-    if (!old) made.set(keyOf(plan, step), lesson);
-    else if (
+    if (!old) {
+      made.set(keyOf(plan, step), lesson);
+      keep();
+    } else if (
       lesson.exercises.length > old.exercises.length ||
       (!lesson.unreachable && lesson.exercises.length === old.exercises.length)
     )
@@ -175,9 +213,18 @@ export function createTodayGrammar(deps: {
     /** The lessons for a look at Today. What it says of them is what Start opens. */
     look(plan: DayPlan, answers: readonly GivenAnswer[]) {
       const keys = new Set(grammarOf(plan).map((s) => keyOf(plan, s)));
-      for (const [key, { better, isOpen }] of made)
-        if (!keys.has(key)) made.delete(key);
-        else if (better && !isOpen) made.set(key, better);
+      // A day that has begun keeps the topics it named.
+      const hasBegun = answers.length > 0;
+      let changed = false;
+      for (const [key, { better, isOpen, exercises, topic }] of made) {
+        const isOld = !keys.has(key);
+        const fits = !hasBegun || exercises.length === 0 || better?.topic === topic;
+        if (isOld) made.delete(key);
+        else if (better && !isOpen && fits) made.set(key, better);
+        else continue;
+        changed = true;
+      }
+      if (changed) keep();
       const waiting = grammarOf(plan).some((s) => isWaiting(standOf(plan, s, answers)));
       return { lessons: lessonsOf(plan, answers), waiting };
     },
@@ -186,6 +233,7 @@ export function createTodayGrammar(deps: {
       const lesson = made.get(keyOf(plan, step));
       if (!lesson) return;
       lesson.isOpen = true;
+      keep();
       lesson.opened();
     },
   };

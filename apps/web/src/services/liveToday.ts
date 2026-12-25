@@ -88,6 +88,8 @@ export interface LiveTodayDeps {
       plan: DayPlan,
       avoid: ReadonlySet<string>,
     ): Promise<GrammarAhead>;
+    /** The learner gets a grammar lesson that an earlier run of the app made. */
+    grammarShown?(exercises: readonly Exercise[]): void;
     /** Which of these words and cards a lesson can ask on this device now. Without it all of them. */
     askableRefs?(
       refs: readonly ItemRef[],
@@ -284,6 +286,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     ahead: deps.practice.grammarAhead,
     limit: serverLimit,
     notAsked: notAskedOn,
+    storage: deps.storage,
+    shown: (exercises) => deps.practice.grammarShown?.(exercises),
   });
   type GrammarLessons = ReadonlyMap<PlanStep, GrammarLesson>;
 

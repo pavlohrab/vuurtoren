@@ -301,6 +301,7 @@ export function createLiveServices(
     buildWordData,
     lessonFromRefs,
     grammarAhead,
+    grammarShown,
     askableKeys,
     wordNames,
     askableRefs,
@@ -408,6 +409,7 @@ export function createLiveServices(
     practice: {
       lessonFromRefs,
       grammarAhead,
+      grammarShown,
       askableKeys: (keys, textId, { turn, ...opts } = {}) =>
         lookAs(turn, () => askableKeys(keys, textId, opts)),
       wordNames: (keys, { turn } = {}) => lookAs(turn, () => wordNames(keys)),
