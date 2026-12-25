@@ -172,16 +172,24 @@ const overlap = (page: Page) =>
     );
   });
 
-/** The row at the top of the window and its place, once they stay the same for ten frames. */
-const standing = (page: Page) =>
-  page.evaluate(async () => {
+/**
+ * The row at the top of the window, or the row `key`, and its place, once they stay the same for
+ * ten frames.
+ */
+const standing = (page: Page, key?: string) =>
+  page.evaluate(async (key) => {
     const view = document.getElementById("content")!;
     const look = () => {
       const edge = view.getBoundingClientRect().top;
-      const row = [...document.querySelectorAll<HTMLElement>(".wl-row")].find(
-        (el) => el.getBoundingClientRect().bottom > edge,
+      const row = [...document.querySelectorAll<HTMLElement>(".wl-row")].find((el) =>
+        key ? el.dataset["key"] === key : el.getBoundingClientRect().bottom > edge,
       );
-      return { key: row?.dataset["key"], top: (row?.getBoundingClientRect().top ?? 0) - edge };
+      const place = row?.getBoundingClientRect();
+      return {
+        key: row?.dataset["key"],
+        top: (place?.top ?? 0) - edge,
+        bottom: (place?.bottom ?? 0) - edge,
+      };
     };
     let last = look();
     for (let still = 0; still < 10;) {
@@ -191,7 +199,7 @@ const standing = (page: Page) =>
       last = now;
     }
     return last;
-  });
+  }, key);
 
 for (const at of [100, 150, 200])
   test.describe(`a phone with text at ${at}%`, () => {
@@ -275,10 +283,14 @@ for (const at of [100, 150, 200])
             await page.setViewportSize(
               turn % 2 ? { width: 915, height: 412 } : { width: 412, height: 915 },
             );
-            const now = await standing(page);
+            // The word that was at the top, by its own place: of a word that ends less than a pixel
+            // under the edge, rounding decides if it or the next one is the first in the window.
+            const now = await standing(page, start.key);
             const far = Math.abs(now.top - start.top);
-            if (turn % 2 === 0 && now.key === start.key) furthest = Math.max(furthest, far);
-            if (now.key !== start.key || (turn % 2 === 0 && far > 1))
+            const back = turn % 2 === 0;
+            if (back && now.key === start.key) furthest = Math.max(furthest, far);
+            const atTop = now.key === start.key && now.top <= 1 && now.bottom >= -1;
+            if (!atTop || (back && far > 1))
               off.push(
                 `from ${from}, turn ${turn}: ${start.key} ${start.top}, now ${now.key} ${now.top}`,
               );
