@@ -32,14 +32,18 @@
   margin-top: 24px !important;
 }
 .v-go3 li {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px 16px;
-  align-items: center;
+  align-items: baseline;
 }
 .v-go3 .v-num {
-  align-self: start;
-  margin-top: -3px;
+  flex: 0 0 34px;
+}
+/* With large text the button goes under the step. */
+.v-go3 .v-num + div {
+  flex: 1 1 7em;
+  min-width: 0;
 }
 .v-go3 p {
   margin-top: 2px;
@@ -84,6 +88,7 @@
     margin-top: 36px;
   }
   .v-go3 li {
+    display: grid;
     grid-template-columns: 28px minmax(0, 1fr);
     gap: 12px;
   }
@@ -342,6 +347,13 @@
 }
 
 /* ---------- The docs ---------- */
+/* A page to read is all sheet, and the line of the footer closes it. What stands out on it is darker paper. */
+.v-d {
+  background: var(--sheet);
+}
+.v-d .v-foot2 {
+  background: var(--bg);
+}
 .v-doc {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr) 200px;
@@ -414,7 +426,7 @@
   padding: 8px 36px 8px 38px;
   border: 1.5px solid var(--ink-muted);
   border-radius: 0;
-  background: var(--sheet);
+  background: var(--bg);
   color: var(--ink);
   font: 400 15px/1.4 var(--font-ui);
   appearance: none;
@@ -477,7 +489,7 @@
   padding: 0 0.4em;
   border: 1px solid var(--ink-muted);
   border-bottom-width: 2px;
-  background: var(--sheet);
+  background: var(--bg);
   font: 600 0.84em/1.55 var(--font-ui);
   text-align: center;
 }
@@ -555,7 +567,7 @@
     padding-inline: var(--gut);
     flex-wrap: wrap;
     gap: 0 24px;
-    background: var(--bg);
+    background: var(--sheet);
     border-bottom: 1px solid var(--line-strong);
   }
   .v-df > summary {
@@ -773,14 +785,14 @@
 .v-md code {
   padding: 1px 5px;
   border: 1px solid var(--line-strong);
-  background: var(--sheet);
+  background: var(--bg);
 }
 .v-md pre {
   max-width: none;
   margin-block: 0;
   padding: 16px 18px;
   border: 1.5px solid var(--line-strong);
-  background: var(--sheet);
+  background: var(--bg);
   overflow-x: auto;
   font-size: 15px;
   scrollbar-width: thin;
@@ -804,7 +816,7 @@
 /* While a table goes on to the right, its right edge has a thin shade. The part in the paper's color moves along with the table and covers it at the end. */
 .v-md .v-tw {
   background:
-    linear-gradient(to left, var(--bg) 40%, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--sheet) 40%, transparent) right / 40px 100% no-repeat local,
     linear-gradient(to left, color-mix(in srgb, var(--ink) 16%, transparent), transparent) right /
       16px 100% no-repeat scroll;
 }
@@ -832,7 +844,7 @@
   margin: 28px 0 0;
   padding: 18px 22px;
   border: 1.5px solid var(--line-strong);
-  background: var(--sheet);
+  background: var(--bg);
 }
 .v-md blockquote p + p {
   margin-top: 10px;
