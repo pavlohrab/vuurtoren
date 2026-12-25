@@ -73,7 +73,7 @@ export function PracticeNext({
   const [ref, height] = usePlace("next.computer", 74, known && !error, !id && !empty);
   if (error)
     return <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />;
-  if (!known) return height > 0 ? <Waiting height={height} /> : null;
+  if (!known) return height > 0 ? <NextWaits height={height} /> : null;
   if (empty)
     return (
       <div ref={ref} className="pr-empty">
@@ -129,7 +129,7 @@ function EmptyNext() {
  * Quiet bars in NextUp's frame, as high as the next thing was on the last visit. Not NextUp: its
  * heading is as wide as its text, so a bar in it has no width.
  */
-const Waiting = ({ height }: { height: number }) => (
+export const NextWaits = ({ height }: { height: number }) => (
   // `clip`, as `hidden` would move the bars down in the frame.
   <div className="pr-wait" style={{ height, overflow: "clip" }} aria-hidden="true">
     <div className="k-nx">

@@ -1,8 +1,8 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { examBank, examSets } from "@app/content";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EXAM_PARTS, examBank, examSets } from "@app/content";
 import { shortDay } from "../../format.js";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
@@ -10,6 +10,7 @@ import { currentDevice } from "../../platform/index.js";
 import { layout } from "../../shell/testLayout.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
+import { firstQuestion, nextExam } from "./examSets.js";
 
 function setup(path: string, patch: Partial<AppServices> = {}) {
   const base = createMockServices({ latencyMs: 0 });
@@ -69,7 +70,9 @@ describe("Exam overview", () => {
     expect(parts[0]).toHaveTextContent("65 minutes, about 25 questions");
     expect(parts[4]).toHaveTextContent("Kennis van de Nederlandse Maatschappij");
     expect(parts[4]).toHaveTextContent("45 minutes, about 40 questions");
-    expect(await screen.findAllByText("Not started")).toHaveLength(5);
+    await waitFor(() => {
+      for (const part of parts) expect(part).toHaveTextContent("Not started");
+    });
     const about = screen.getByText("About the exam").closest("details")!;
     expect(about.open).toBe(false);
     expect(screen.getByText(/Last checked 18 November 2026/)).toBeInTheDocument();
@@ -497,3 +500,123 @@ describe("Writing and speaking", () => {
 function escape(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+describe("on a computer", () => {
+  beforeEach(() => layout("computer"));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const at = async (path: string, services: AppServices) => {
+    render(<App services={services} history={createMemoryHistory({ initialEntries: [path] })} />);
+    return userEvent.setup();
+  };
+  const sheet = () => document.querySelector<HTMLElement>(".k-psheet")!;
+
+  it("the sheet offers the next set with its first question, to practice or as a mock exam", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await done(services, "set:1", "practice");
+    await at("/exam", services);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Lezen, set 2" }),
+    ).toBeInTheDocument();
+    expect(sheet()).toHaveTextContent("Not started");
+    expect(sheet()).toHaveTextContent("Wanneer kun je bellen voor een afspraak?");
+    expect(sheet().querySelector("mark")).toHaveTextContent(/^afspraak$/);
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toHaveAttribute(
+      "href",
+      "/exam/lezen?mode=practice&set=%222%22",
+    );
+    expect(within(sheet()).getByRole("link", { name: "Mock exam" })).toHaveAttribute(
+      "href",
+      "/exam/lezen?mode=exam&set=%222%22",
+    );
+  });
+
+  it("the sheet goes on with a mock exam that was left", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    const user = await at("/exam/knm?mode=exam&set=%221%22", services);
+    await user.click((await screen.findAllByRole("radio"))[0]!);
+    cleanup();
+    await at("/exam", services);
+    const go = await screen.findByRole("link", { name: "Continue the mock exam" });
+    expect(go).toHaveAttribute("href", "/exam/knm?mode=exam&set=%221%22");
+    expect(go).toHaveClass("k-btn--primary");
+    expect(sheet()).toHaveTextContent("Started");
+  });
+
+  it("results that can't be read are said on the sheet, which still offers a set", async () => {
+    await at("/exam", {
+      ...createMockServices({ latencyMs: 0 }),
+      examAttempts: () => Promise.reject(new Error("disk full")),
+    });
+    await screen.findByRole("button", { name: "Try again" }, { timeout: 5000 });
+    expect(sheet()).toHaveTextContent("disk full");
+    expect(within(sheet()).getByRole("link", { name: "Practice" })).toBeInTheDocument();
+    expect(screen.queryByText("Not started")).toBeNull();
+  });
+
+  it("a part has its button on the sheet, and says where the results come", async () => {
+    await at("/exam/spreken", createMockServices({ latencyMs: 0 }));
+    const go = await screen.findByRole("link", { name: "Practice set 1" });
+    expect(sheet()).toContainElement(go);
+    expect(sheet()).toHaveTextContent("The pass mark is not published.");
+    expect(
+      await screen.findByText("Your results show here after your first set."),
+    ).toBeInTheDocument();
+  });
+
+  it("offline the note stands with the button that waits", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await at("/exam/lezen", createMockServices({ latencyMs: 0 }));
+      const part = await screen.findByRole("region", { name: "A new practice text" });
+      expect(within(part).getByRole("status")).toHaveTextContent(/needs a connection/);
+      expect(sheet()).not.toHaveTextContent(/needs a connection/);
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  it("without a Dutch voice Luisteren is not offered next, and its page says why", async () => {
+    const services = createMockServices({ latencyMs: 0 });
+    await services.recordExamAttempt({
+      part: "luisteren",
+      mode: "practice",
+      setId: "set:1",
+      correct: 1,
+      total: 24,
+      passMark: 18,
+      durationMs: 1000,
+    });
+    await at("/exam", services);
+    expect(await screen.findByRole("heading", { level: 2, name: "Lezen, set 1" })).toBeVisible();
+    cleanup();
+    await at("/exam/luisteren", services);
+    expect(await screen.findByRole("note")).toHaveTextContent(/Listening needs a Dutch voice/);
+    expect(sheet()).toContainElement(screen.getByRole("note"));
+    expect(sheet()).toHaveTextContent("You can play each fragment twice.");
+  });
+});
+
+describe("the next exam", () => {
+  const did = (part: string, setId: string) => ({ part, setId, mode: "practice" }) as never;
+
+  it("is of the part done last, and of the first part with a set left when that one is done", () => {
+    expect(nextExam([])).toEqual({ part: "lezen", set: 1, started: false });
+    expect(nextExam([did("lezen", "set:1"), did("knm", "theme:wonen")])).toMatchObject({
+      part: "knm",
+      set: 1,
+    });
+    const spreken = examSets("spreken").map((n) => did("spreken", `set:${n}`));
+    expect(nextExam(spreken)).toMatchObject({ part: "lezen", set: 1 });
+  });
+
+  it("starts again with the part done last when every set is done", () => {
+    const all = EXAM_PARTS.flatMap((p) => examSets(p).map((n) => did(p, `set:${n}`)));
+    expect(nextExam(all)).toMatchObject({ part: "knm", set: 1 });
+  });
+
+  it("every set has a first question", () => {
+    for (const p of EXAM_PARTS)
+      for (const n of examSets(p)) expect(firstQuestion(p, n).text, `${p} ${n}`).not.toBe("");
+  });
+});
