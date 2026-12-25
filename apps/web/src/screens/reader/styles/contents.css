@@ -54,11 +54,17 @@
   padding-left: var(--contents-w);
 }
 /* With Contents open a spread keeps its pages (BookPages counts the column in) and so has less
-   room at its sides: the paper's side inset shrinks to what is there, so the paper and its 2 px
-   rule stay inside the stage. The side is never under 32 px, so the inset stays at least 30. */
+   room at its sides. The paper keeps 12 px from Contents and from the window's edge, and its margin
+   gives the room, so the text keeps its place and its lines. The side is never under 32 px, so 20
+   of the margin stay. */
 .reader-page[data-contents] .book[data-spread] .book-paper {
-  left: max(2px, calc(var(--book-side) - 40px));
-  right: max(2px, calc(var(--book-side) - 40px));
+  left: max(12px, calc(var(--book-side) - 40px));
+  right: max(12px, calc(var(--book-side) - 40px));
+}
+/* In that narrower margin a sentence's grammar mark stands closer to the text, clear of the
+   paper's inner line. */
+.reader-page[data-contents] .book[data-spread] .k-gmark::before {
+  left: calc(9px + 0.4 * clamp(0px, 52px - var(--book-side), 20px));
 }
 .contents-grip {
   display: none;
