@@ -29,11 +29,12 @@ import { createLiveTexts } from "../services/liveTexts.js";
 import { textImports } from "../services/textImports.js";
 import type { AppServices } from "../services/types.js";
 
-/** A touch screen: matchMedia says the pointer is coarse. */
+const anyWindow = window.matchMedia;
+/** A phone: matchMedia says the pointer is coarse and the window narrow. */
 function touchScreen() {
-  const real = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(
-    (q: string) => ({ ...real(q), matches: q.includes("pointer: coarse") }) as MediaQueryList,
+    (q: string) =>
+      ({ ...anyWindow(q), matches: /pointer: coarse|max-width: 699px/.test(q) }) as MediaQueryList,
   );
 }
 
@@ -46,6 +47,13 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
 vi.mock("../platform/index.js", async (load) => {
   const real = await load<typeof import("../platform/index.js")>();
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
+});
+
+/** The five tabs are a narrow window's; a computer has one sheet (import/addSheet.test.tsx). */
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...anyWindow(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+  );
 });
 
 afterEach(() => {

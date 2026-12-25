@@ -2,7 +2,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { createMockAI } from "../services/mockAI.js";
 import { createMockServices } from "../services/mock.js";
@@ -20,6 +20,14 @@ function setup(path: string, patch: Partial<AppServices> = {}) {
   return { user: userEvent.setup(), history };
 }
 type User = ReturnType<typeof userEvent.setup>;
+
+const anyWindow = window.matchMedia;
+/** The five tabs are a narrow window's; a computer has one sheet (import/addSheet.test.tsx). */
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (q: string) => ({ ...anyWindow(q), matches: q.includes("max-width: 699px") }) as MediaQueryList,
+  );
+});
 
 afterEach(() => {
   cleanup();
