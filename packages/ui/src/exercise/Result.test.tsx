@@ -253,7 +253,7 @@ describe("the panel's place and its presses", () => {
     expect(sheet().closest(".ex-card")).not.toBeNull();
   });
 
-  it("a press as it arrives does not go on, a key does", () => {
+  it("a press as it arrives does not go on", () => {
     const onContinue = vi.fn();
     render(<InFrame given="canal" onContinue={onContinue} />);
     const go = within(sheet()).getByRole("button", { name: /^Continue/ });
@@ -273,6 +273,85 @@ describe("the panel's place and its presses", () => {
     render(<InFrame given="canal" />);
     const go = within(sheet()).getByRole("button", { name: /^Continue/ });
     expect(fireEvent.keyDown(go, { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  describe("a key as the panel arrives", () => {
+    const go = () => within(sheet()).getByRole("button", { name: /^Continue/ });
+    const key = (at: Element, k: string, repeat = false) =>
+      fireEvent.keyDown(at, { key: k, repeat });
+
+    it.each([true, false])("Enter goes on only after 400 ms (keys for answers: %s)", (keys) => {
+      const onContinue = vi.fn();
+      render(<InFrame given="garden" onContinue={onContinue} keys={keys} />);
+      for (clock of [0, 80, 400]) {
+        // False: the browser does not press the button either.
+        expect(key(go(), "Enter")).toBe(false);
+        if (keys) key(document.body, "Enter");
+      }
+      expect(onContinue).not.toHaveBeenCalled();
+      clock = 401;
+      // Without the keys the browser presses the button that has the focus.
+      expect(key(go(), "Enter")).toBe(!keys);
+      expect(onContinue).toHaveBeenCalledTimes(keys ? 1 : 0);
+    });
+
+    it.each(["Enter", " "])("Continue reached with Tab rests too (%j)", (k) => {
+      const onSpeak = vi.fn();
+      render(<InFrame given="canal" onSpeak={onSpeak} />);
+      key(document.body, "Tab");
+      expect(key(go(), k)).toBe(false);
+      // The key is held past the rest, and then comes up: Firefox would press the button there.
+      clock = 900;
+      expect(key(go(), k, true)).toBe(false);
+      if (k === " ") expect(fireEvent.keyUp(go(), { key: k })).toBe(false);
+      expect(onSpeak).not.toHaveBeenCalled();
+      expect(key(go(), k)).toBe(true);
+      expect(fireEvent.keyUp(go(), { key: k })).toBe(true);
+    });
+
+    it("Space plays the Dutch at once, as it goes nowhere", () => {
+      const onSpeak = vi.fn();
+      render(<InFrame given="canal" onSpeak={onSpeak} />);
+      key(go(), " ");
+      expect(onSpeak).toHaveBeenCalledWith("de gracht");
+    });
+
+    it("the rest begins with the answer, not with the question", () => {
+      const onContinue = vi.fn();
+      const p = { given: "canal", onContinue };
+      const { rerender } = render(<InFrame {...p} feedback={null} />);
+      clock = 5000;
+      rerender(<InFrame {...p} />);
+      key(document.body, "Enter");
+      expect(onContinue).not.toHaveBeenCalled();
+      clock = 5401;
+      key(document.body, "Enter");
+      expect(onContinue).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("I said it right gives the focus to Continue, and rests again", () => {
+    const say = {
+      ...gracht,
+      id: "say-1",
+      kind: "say",
+      prompt: { text: "Mag ik?", speak: "Mag ik?" },
+      choices: undefined,
+      answer: "Mag ik?",
+    } as unknown as Exercise;
+    const onContinue = vi.fn();
+    const p = { given: "Mag", exercise: say, onSaidRight: noop, onContinue };
+    const { rerender } = render(<InFrame {...p} feedback={{ correct: false }} />);
+    clock = 1000;
+    screen.getByRole("button", { name: "I said it right" }).focus();
+    rerender(<InFrame {...p} feedback={{ correct: true }} />);
+    expect(screen.queryByRole("button", { name: "I said it right" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onContinue).not.toHaveBeenCalled();
+    clock = 1401;
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(onContinue).toHaveBeenCalledOnce();
   });
 
   it("a screen reader hears it once, with the answer", () => {

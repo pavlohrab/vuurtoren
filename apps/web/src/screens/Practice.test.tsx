@@ -93,6 +93,13 @@ async function onPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(button);
 }
 
+/** The result of an answer has come and rested (400 ms), so Enter goes on. */
+async function resultRested() {
+  await screen.findByTestId("result");
+  later += 401;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + later);
+}
+
 async function begin(user: ReturnType<typeof userEvent.setup>) {
   // The page has no Start of its own: a lesson of the options starts from its address (?start=1).
   const there = await waitFor(
@@ -474,6 +481,7 @@ describe("Practice session", () => {
         await user.type(screen.getByRole("textbox"), `${e.answer}{Enter}`);
       }
       expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
+      await resultRested();
       await user.keyboard("{Enter}");
     }
 
@@ -542,6 +550,7 @@ describe("Practice session", () => {
     const wrong = ex.choices!.findIndex((c) => c !== ex.answer) + 1;
     await screen.findByText(ex.prompt.text, undefined, { timeout: 4000 });
     await user.keyboard(String(wrong));
+    await resultRested();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { name: "Lesson done" })).toHaveFocus();
     expect(screen.getByText("1 word to practice again")).toBeInTheDocument();
@@ -580,6 +589,7 @@ describe("Practice session", () => {
       await screen.findByText("This word comes back at the end of the lesson."),
     ).toBeInTheDocument();
     // Continue: the missed word's second go comes next, marked.
+    await resultRested();
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/Missed earlier/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Another example" })).toBeNull();
@@ -624,6 +634,7 @@ describe("Practice session", () => {
       const { user, unmount } = setup(list, `/practice?words=${ex.key}&start=1&from=${from}`);
       await screen.findByText(ex.prompt.text, undefined, { timeout: 4000 });
       await user.keyboard("1");
+      await resultRested();
       await user.keyboard("{Enter}");
       const back = await screen.findByRole("link", { name: /^Back to the (words|text)$/ });
       expect(back.getAttribute("href")).toMatch(new RegExp(`^${href.replace("?", "\\?")}`));
@@ -642,6 +653,7 @@ describe("Practice session", () => {
     // choices are locked now
     await user.keyboard("1");
     expect(answers).toHaveLength(1);
+    await resultRested();
     await user.keyboard("{Enter}");
     expect(await screen.findByText("0 of 1 correct.")).toBeInTheDocument();
     expect(screen.getByText("Practice again")).toBeInTheDocument();
@@ -717,6 +729,7 @@ describe("Practice session", () => {
     await begin(user);
     await user.keyboard("d"); // schuur: de
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
+    await resultRested();
     await user.keyboard("{Enter}");
     await user.keyboard("2"); // boek: het
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
@@ -733,6 +746,7 @@ describe("Practice session", () => {
     expect(screen.getByText("b…")).toBeInTheDocument();
     await user.type(input, "brug{Enter}");
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
+    await resultRested();
     await user.keyboard("{Enter}");
 
     const words = await screen.findByRole("group", { name: "Words" });
@@ -950,7 +964,7 @@ describe("Practice session", () => {
     await onPanel(user, "Another example");
     expect(await screen.findByText("Finding another example…")).toBeInTheDocument();
     // The slide on fake timers: no real timer races a timeout.
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
       act(() => void vi.advanceTimersByTime(119));
@@ -1046,7 +1060,10 @@ describe("Practice session", () => {
     expect(screen.getByText("bru…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the answer" })).toBeInTheDocument();
     await user.type(input, "?");
-    expect(await fed(/^Not quite\. The answer is/)).toBeInTheDocument();
+    await screen.findByTestId("result");
+    expect(document.querySelector(".k-result-title")).toHaveTextContent(
+      /^Not quite\. The answer is brug\.$/,
+    );
   });
 
   it("plays dictation with a Dutch voice", async () => {
@@ -1073,6 +1090,7 @@ describe("Practice session", () => {
       expect(await fed(RIGHT)).toBeInTheDocument();
       // Firefox and WebKit keep focus on the answer after it is disabled: the key goes there.
       expect(picked).toBeDisabled();
+      await resultRested();
       fireEvent.keyDown(picked, { key: "Enter" });
       await place("2 of 2");
     });
@@ -1085,6 +1103,7 @@ describe("Practice session", () => {
       await user.keyboard("1");
       expect(await fed(RIGHT)).toBeInTheDocument();
       expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
+      await resultRested();
       await user.keyboard("{Enter}");
       await place("2 of 2");
       expect(bar()).toHaveAttribute("aria-valuetext", "2 of 2");
@@ -1106,6 +1125,24 @@ describe("Practice session", () => {
       await user.keyboard("{Enter}");
       await waitFor(() => expect(speak).toHaveBeenCalled());
       expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
+    });
+
+    it("is left to the speaker inside the panel too", async () => {
+      layout("computer");
+      const speak = stubSpeech([{ lang: "nl-NL" }]);
+      const typed = MOCK_EXERCISES.find((e) => e.kind === "cloze-typed")!;
+      const { user } = setup([typed, choices[0]!]);
+      await begin(user);
+      await user.type(await screen.findByLabelText("The missing word"), "brog{Enter}");
+      await resultRested();
+      const panel = within(screen.getByTestId("result"));
+      const speaker = panel.getByRole("button", { name: "Play the sentence" });
+      while (document.activeElement !== speaker) await user.tab();
+      speak.mockClear();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(speak).toHaveBeenCalled());
+      expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
+      expect(screen.getByTestId("result")).toBeInTheDocument();
     });
 
     it("checks a typed answer after Hint was clicked", async () => {
@@ -1175,6 +1212,7 @@ describe("Practice session", () => {
     await screen.findByRole("heading", { name: "de or het?" });
     await user.keyboard("d");
     expect(await fed(/^(Nice|Good|Well done|Yes|Right|\d+ right in a row)$/)).toBeInTheDocument();
+    await resultRested();
     await user.keyboard("{Enter}");
     expect(await screen.findByText(/1 listening exercise was skipped/)).toBeInTheDocument();
     expect(answers).toHaveLength(1);

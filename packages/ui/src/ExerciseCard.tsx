@@ -427,6 +427,7 @@ export function ExerciseCard({
     e,
     mode,
     answered,
+    right: !!feedback?.correct,
     checking,
     cardRef,
     onContinue,

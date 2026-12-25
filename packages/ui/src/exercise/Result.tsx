@@ -1,5 +1,12 @@
 import { RotateCcw } from "lucide-react";
-import { type ReactNode, type RefObject, useContext, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
@@ -80,6 +87,14 @@ export function Result({
   // The frame's own live region says the result. Without a frame the panel is read itself.
   const inFrame = useContext(SayResult) !== null;
   const right = feedback.correct;
+  // "I said it right" is gone after its press, and Continue takes the focus that it had.
+  const go = useRef<HTMLButtonElement>(null);
+  const wasRight = useRef(right);
+  useLayoutEffect(() => {
+    if (right && !wasRight.current && document.activeElement === document.body)
+      go.current?.focus({ preventScroll: true });
+    wasRight.current = right;
+  }, [right]);
   const given = submitted ?? "";
   const {
     title: short,
@@ -197,6 +212,7 @@ export function Result({
             variant="primary"
             size="lg"
             className="k-btn--block ex-continue"
+            ref={go}
             onClick={onContinue}
           >
             {continueLabel}{" "}

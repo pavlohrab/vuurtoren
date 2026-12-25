@@ -25,6 +25,7 @@ import {
 import type { AppServices } from "../../services/types.js";
 import { OPTIONS_KEY } from "../practiceOptions.js";
 import { clearLesson } from "../practiceReturn.js";
+import { resultRested } from "./testResult.js";
 
 const TOPICS = Object.fromEntries(
   [...practicableTopics("A1"), ...practicableTopics("A2")].map((t) => [t, 40]),
@@ -125,8 +126,10 @@ async function answerUntil(app: Opened, enough: () => boolean) {
     const go = panel() && within(panel()!).queryByRole("button", { name: /^(Continue|Finish)/ });
     const field = card.querySelector<HTMLInputElement>("input, textarea");
     const tiles = within(card).queryByRole("group", { name: "Words" });
-    if (go) await app.user.keyboard("{Enter}");
-    else if (field) await app.user.type(field, "fout{Enter}");
+    if (go) {
+      await resultRested();
+      await app.user.keyboard("{Enter}");
+    } else if (field) await app.user.type(field, "fout{Enter}");
     else if (tiles) {
       const n = within(tiles).getAllByRole("button").length;
       for (let i = 1; i <= n; i++) await app.user.keyboard(String(i));

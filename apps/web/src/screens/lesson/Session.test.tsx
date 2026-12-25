@@ -11,6 +11,7 @@ import type { AppServices } from "../../services/types.js";
 import * as androidListen from "../../platform/androidListen.js";
 import { closeTopmost } from "../../shell/backStack.js";
 import { layout } from "../../shell/testLayout.js";
+import { resultRested } from "./testResult.js";
 import { clearLesson, rememberLessonEntry } from "../practiceReturn.js";
 
 const NUMBERS = ["een", "twee", "drie", "vier", "vijf"];
@@ -97,9 +98,6 @@ const byLink = async (app: Awaited<ReturnType<typeof run>>) => {
   act(() => app.history.push("/settings?section=ai"));
   await waitFor(() => expect(frame()).toBeNull());
 };
-
-/** The panel after an answer takes presses, 400 ms after it came. */
-const panelRested = () => act(() => new Promise<void>((r) => setTimeout(r, 410)));
 
 const LEAVE = {
   "×": (user: ReturnType<typeof userEvent.setup>) =>
@@ -192,7 +190,7 @@ describe("where leaving goes", () => {
     // On a computer the word on the sheet opens its card after the answer.
     await app.user.keyboard("2");
     await next();
-    await panelRested();
+    await resultRested();
     await app.user.click(document.querySelector(".ex-q [data-word]")!);
     const shell = document.querySelector(".shell")!;
     await waitFor(() => expect(shell).toHaveAttribute("data-inspector", "open"));
@@ -241,7 +239,7 @@ describe("the word card of a lesson's word that has no English", () => {
     // The sentence stands in the panel after a miss; after a right answer it does not (L34).
     await user.type(screen.getByRole("textbox"), "xx{Enter}");
     await next();
-    await panelRested();
+    await resultRested();
     const word = document.querySelector<HTMLElement>(`.ex-strip-dutch [data-word="${name}"]`);
     await user.click(word ?? screen.getAllByRole("button", { name })[0]!);
     return screen.findByRole("region", { name });
@@ -298,7 +296,7 @@ describe("the word card over the lesson on a phone", () => {
     const app = await run(WORDS);
     await app.user.keyboard("2");
     await next();
-    await panelRested();
+    await resultRested();
     await app.user.click(document.querySelector(".ex-strip-dutch [data-word]")!);
     await waitFor(() => expect(document.querySelector(".k-sheet .k-wc")).not.toBeNull());
     await leave(app.user);
@@ -321,7 +319,7 @@ describe("the word card when the lesson goes on", () => {
     const app = await run(WORDS, { items });
     await app.user.keyboard("2");
     const on = await next();
-    await panelRested();
+    await resultRested();
     await app.user.click(
       document.querySelector(
         kind === "phone" ? ".ex-strip-dutch [data-word]" : ".ex-q [data-word]",
@@ -415,6 +413,7 @@ describe("focus", () => {
     expect(document.querySelector(".ex-ask")).toHaveFocus();
     await app.user.keyboard("1");
     expect(await next()).toHaveFocus();
+    await resultRested();
     await app.user.keyboard("{Enter}");
     await asked("twee");
     expect(document.querySelector(".ex-ask")).toHaveFocus();
@@ -431,6 +430,7 @@ describe("keys", () => {
     screen.getByRole("button", { name: /een-en/ }).focus();
     await app.user.keyboard("{Enter}");
     expect(await next()).toHaveFocus();
+    await resultRested();
     await app.user.keyboard("{Enter}");
     await asked("twee");
   });
@@ -461,7 +461,7 @@ it("a tap within 200 ms of the next question does nothing", async () => {
   await rested();
   await app.user.click(screen.getByRole("button", { name: /een-en/ }));
   await next();
-  await panelRested();
+  await resultRested();
   await app.user.click(await next());
   await asked("twee");
   const now = performance.now();
@@ -541,6 +541,7 @@ describe("a question nobody could have read", () => {
     await app.user.keyboard("1");
     expect(app.services.answerExercise).toHaveBeenCalledTimes(1);
     await next();
+    app.after(401);
     await app.user.keyboard("{Enter}");
     await asked("twee");
     fireEvent.click(choice("twee"));
@@ -561,13 +562,14 @@ describe("a question nobody could have read", () => {
     const app = await held([first, card, last]);
     await app.user.keyboard("1");
     await next();
+    app.after(401);
     await app.user.keyboard("{Enter}");
     const word = () => document.querySelector(".ex-meet-word");
     await waitFor(() => expect(word()).toHaveTextContent("vier"));
-    app.after(200);
+    app.after(601);
     await app.user.keyboard("{Enter}");
     expect(word()).toHaveTextContent("vier");
-    app.after(301);
+    app.after(702);
     await app.user.keyboard("{Enter}");
     await asked("twee");
   });
@@ -590,6 +592,7 @@ it("a new question opens at its top", async () => {
   const scroll = document.querySelector(".k-lesson-scroll")!;
   await app.user.keyboard("1");
   await next();
+  await resultRested();
   scroll.scrollTop = 200;
   await app.user.keyboard("{Enter}");
   await asked("twee");
@@ -691,6 +694,8 @@ describe("the bottom bar", () => {
 });
 
 describe("the result of an answer", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("a miss in a topic session comes back once at the end, and not a second time", async () => {
     const comeBack = createMockServices({ latencyMs: 0 }).comeBack!;
     const topical = { ...lesson(1)[0]!, topic: "de-het", fromTopic: true as const };
@@ -699,10 +704,12 @@ describe("the result of an answer", () => {
     });
     await app.user.keyboard("2");
     await next();
+    await resultRested();
     await app.user.keyboard("{Enter}");
     expect(await screen.findByText(/Missed earlier/)).toBeVisible();
     await app.user.keyboard("2");
     await next();
+    await resultRested();
     await app.user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Exercise" })).toBeNull());
   });
@@ -726,14 +733,13 @@ describe("the result of an answer", () => {
       await next();
       if (kind === "computer") {
         expect(panel()).not.toHaveTextContent(met);
-        await panelRested();
+        await resultRested();
         await app.user.click(screen.getByRole("button", { name: "See it in a sentence" }));
         expect(panel()).toHaveTextContent(met);
       } else {
         const line = screen.getByText(/Where you met it:/).closest("p");
         expect(line).toHaveTextContent(met);
       }
-      vi.unstubAllGlobals();
     },
   );
 });
@@ -787,7 +793,7 @@ describe("the counts in a lesson that changes", () => {
     await app.speak();
     expect(said()).toBe("1 answered, 1 to retry, 1 exercise to go");
     expect(panel()).toHaveTextContent("This word comes back at the end of the lesson.");
-    await panelRested();
+    await resultRested();
     await app.user.click(screen.getByRole("button", { name: "Try again" }));
     expect(place()).toBe("1 of 2");
     await app.speak();
@@ -797,7 +803,7 @@ describe("the counts in a lesson that changes", () => {
   it("a missed Try again still says that it comes back", async () => {
     const app = await saying(["Dat was", "Dat was"]);
     await app.speak();
-    await panelRested();
+    await resultRested();
     await app.user.click(screen.getByRole("button", { name: "Try again" }));
     await app.speak();
     expect(said()).toBe("1 answered, 1 to retry, 1 exercise to go");
@@ -807,7 +813,7 @@ describe("the counts in a lesson that changes", () => {
   it("left at Try again, the lesson goes on with it as a second go", async () => {
     const app = await saying(["Dat was", "Dat is een."]);
     await app.speak();
-    await panelRested();
+    await resultRested();
     await app.user.click(screen.getByRole("button", { name: "Try again" }));
     await byLink(app);
     act(() => app.history.back());
@@ -861,6 +867,7 @@ describe("an answer that could not be saved", () => {
     // The time to answer is that of the first press.
     expect(new Set(app.answerExercise.mock.calls.map(([, a]) => a.ms)).size).toBe(1);
     expect(said()).toBe("1 answered, 1 exercise to go");
+    await resultRested();
     await app.user.keyboard("{Enter}");
     await asked("twee");
   });
