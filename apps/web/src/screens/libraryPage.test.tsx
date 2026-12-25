@@ -18,7 +18,11 @@ vi.mock("../platform/index.js", async (load) => {
   return { ...real, currentDevice: vi.fn(real.currentDevice) };
 });
 
-beforeEach(() => resetDegraded());
+beforeEach(() => {
+  resetDegraded();
+  // Asked a moment ago: no request to GitHub, whose answer could come in the next test.
+  writeUpdates({ checkedAt: Date.now() });
+});
 afterEach(() => {
   resetDegraded();
   vi.mocked(currentDevice).mockReset();
