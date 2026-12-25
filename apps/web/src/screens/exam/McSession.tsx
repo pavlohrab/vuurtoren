@@ -16,7 +16,7 @@ import {
   scoreMc,
 } from "@app/content";
 import { normalizeKey } from "@app/core";
-import { Button, Chip, Dialog, SectionHead, cn } from "@app/ui";
+import { Button, Chip, Dialog, Mark, SectionHead, cn } from "@app/ui";
 import {
   type McPart,
   type OpenExam,
@@ -33,6 +33,7 @@ import { RATES, speakLines } from "../../exam/tts.js";
 import { buzz, play as playSound, useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable } from "../../practice/speech.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import { useNoMenus } from "../../shell/pages.js";
 import { pct } from "../../format.js";
 import { SessionFrame } from "./SessionFrame.js";
@@ -89,6 +90,43 @@ export function McSession(p: McSessionProps) {
   );
 }
 
+/**
+ * The text and the questions each scroll by themselves on a computer (exam.css). `data-more` says
+ * that there is more under the edge, for the fade that shows it.
+ */
+function marksMore(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  const mark = () =>
+    el.toggleAttribute("data-more", el.scrollHeight - el.clientHeight - el.scrollTop > 6);
+  const size = new ResizeObserver(mark);
+  size.observe(el);
+  const words = new MutationObserver(mark);
+  words.observe(el, { childList: true, subtree: true });
+  el.addEventListener("scroll", mark, { passive: true });
+  return () => {
+    size.disconnect();
+    words.disconnect();
+    el.removeEventListener("scroll", mark);
+  };
+}
+
+/** A text has nothing in it to focus, so the keyboard scrolls the text itself where it is cut off. */
+function scrollsByKey(el: HTMLElement | null) {
+  if (!el || typeof ResizeObserver === "undefined") return;
+  const stop = marksMore(el);
+  const size = new ResizeObserver(() => {
+    const cut =
+      el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== "visible";
+    if (cut) el.tabIndex = 0;
+    else if (el !== document.activeElement) el.removeAttribute("tabindex");
+  });
+  size.observe(el);
+  return () => {
+    stop?.();
+    size.disconnect();
+  };
+}
+
 /** Under 5 seconds with the clock's own tick, so a closed app loses no more than that. */
 const SAVE_EVERY = 4500;
 
@@ -111,6 +149,7 @@ function Round({
   onRestart: () => void;
 }) {
   const exam = mode === "exam";
+  const computer = useIsComputer(false);
   // Practice sounds like a lesson. A mock exam says nothing before its end, so it has no sounds.
   useSoundUnlock(!exam);
   const screens = useMemo(() => screensOf(groups), [groups]);
@@ -282,8 +321,9 @@ function Round({
   const screenDone = screen.questions.every((q) => answers[q.id] !== undefined);
   const last = index === screens.length - 1;
   const unit = part === "knm" ? "Question" : part === "lezen" ? "Text" : "Fragment";
-  // Play is the filled button of a fragment.
-  const filled = part === "luisteren" ? "secondary" : "primary";
+  // Play is the filled button of a fragment. On a computer it stands beside the questions, and
+  // Next is the filled one on every screen.
+  const filled = part === "luisteren" && !computer ? "secondary" : "primary";
 
   return (
     <>
@@ -299,7 +339,13 @@ function Round({
         onHandIn={handIn}
       >
         {screen.group.kind === "text" ? (
-          <article className="exam-paper" aria-label={screen.group.item.title} lang="nl">
+          <article
+            key={screen.key}
+            ref={scrollsByKey}
+            className="exam-paper"
+            aria-label={screen.group.item.title}
+            lang="nl"
+          >
             <h2 className="exam-paper-title">{screen.group.item.title}</h2>
             <div className="exam-paper-body">{screen.group.item.text}</div>
           </article>
@@ -313,14 +359,19 @@ function Round({
               if (exam) change({ plays: { ...now.current.plays, [screen.key]: n } });
             }}
             showTranscript={!exam && screenDone}
+            computer={computer}
           />
+        ) : computer ? (
+          <h2 className="exam-theme k-section-title" lang="nl">
+            {screen.group.theme.title}
+          </h2>
         ) : (
           <p className="exam-theme">
             <Chip>{screen.group.theme.title}</Chip>
           </p>
         )}
 
-        <div className="exam-questions">
+        <div className="exam-questions" key={`q-${screen.key}`} ref={marksMore}>
           {screen.questions.map((q, i) => (
             <QuestionBlock
               key={q.id}
@@ -329,6 +380,7 @@ function Round({
               order={optionOrder(q, seed)}
               chosen={answers[q.id]}
               reveal={!exam && answers[q.id] !== undefined}
+              computer={computer}
               onChoose={(opt) => {
                 if (!exam && now.current.answers[q.id] !== undefined) return;
                 change({ answers: { ...now.current.answers, [q.id]: opt } });
@@ -355,7 +407,7 @@ function Round({
             </Button>
           ) : (
             <Button
-              variant={exam ? "ghost" : screenDone ? filled : "secondary"}
+              variant={computer ? "primary" : exam ? "ghost" : screenDone ? filled : "secondary"}
               onClick={() => change({ index: index + 1 })}
             >
               Next <ChevronRight size={16} aria-hidden />
@@ -417,6 +469,7 @@ function QuestionBlock({
   order,
   chosen,
   reveal,
+  computer,
   onChoose,
 }: {
   n: number;
@@ -424,9 +477,17 @@ function QuestionBlock({
   order: number[];
   chosen: number | undefined;
   reveal: boolean;
+  computer: boolean;
   onChoose: (option: number) => void;
 }) {
   const name = `q-${question.id}`;
+  // The questions scroll by themselves on a computer: the explanation of this answer comes into view.
+  const why = useRef<HTMLParagraphElement>(null);
+  const shown = useRef(reveal);
+  useEffect(() => {
+    if (reveal && !shown.current && computer) why.current?.scrollIntoView?.({ block: "nearest" });
+    shown.current = reveal;
+  }, [reveal, computer]);
   return (
     <fieldset className="exam-q">
       <legend className="exam-q-text" lang="nl">
@@ -454,11 +515,14 @@ function QuestionBlock({
               {"ABCD"[k]}
             </span>
             <span lang="nl">{question.options[opt]}</span>
+            {computer && reveal && (opt === question.answer || opt === chosen) ? (
+              <Mark right={opt === question.answer} />
+            ) : null}
           </label>
         ))}
       </div>
       {reveal ? (
-        <p className="exam-explain" role="status">
+        <p className="exam-explain" role="status" ref={why}>
           <strong>{chosen === question.answer ? "Right." : "Not quite."}</strong> {question.explain}
         </p>
       ) : null}
@@ -473,6 +537,7 @@ function ListeningPlayer({
   played,
   onPlayed,
   showTranscript,
+  computer,
 }: {
   fragment: ListeningFragment;
   limit: number | null;
@@ -480,6 +545,7 @@ function ListeningPlayer({
   played: number;
   onPlayed: (plays: number) => void;
   showTranscript: boolean;
+  computer: boolean;
 }) {
   const [plays, setPlays] = useState(played);
   const [playing, setPlaying] = useState(false);
@@ -518,7 +584,7 @@ function ListeningPlayer({
   };
 
   return (
-    <section className="exam-listen" aria-label="Listening fragment">
+    <section className="exam-listen" ref={marksMore} aria-label="Listening fragment">
       <p className="exam-listen-context" lang="nl">
         {fragment.context}
       </p>
@@ -529,7 +595,7 @@ function ListeningPlayer({
       ) : (
         <div className="exam-listen-controls">
           <Button
-            variant="primary"
+            variant={computer ? "secondary" : "primary"}
             onClick={play}
             disabled={voice === null || (!playing && left !== null && left <= 0)}
             aria-label={playing ? "Stop" : plays ? "Play again" : "Play"}

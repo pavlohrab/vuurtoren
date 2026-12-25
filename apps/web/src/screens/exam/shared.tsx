@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronRight, Clock, Dumbbell, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { type ExamPart, type Score, grammarTopic } from "@app/content";
+import { type ExamPart, type Score, examPartInfo, grammarTopic } from "@app/content";
 import { AddToAnki, Button, Chip, cn, useNativeMode, useToast } from "@app/ui";
 import { normalizeKey } from "@app/core";
 import { useServices } from "../../services/context.js";
@@ -132,6 +132,56 @@ export function ScoreCard({
   );
 }
 
+/** The top of a self-check on a computer: what to do, before the answers. The score is at the end. */
+export function CheckHead({ label }: { label: string }) {
+  return (
+    <header className="exam-check-head">
+      <h2 className="page-title" tabIndex={-1} data-title="">
+        Check your answers
+      </h2>
+      <p className="exam-muted">{label}</p>
+      <p>Compare each answer with the model answer and tick the points you have.</p>
+    </header>
+  );
+}
+
+/** The end of a self-check: the save, and on a computer the score over it and the way back after it. */
+export function CheckEnd({
+  part,
+  attempt,
+  score,
+  mode,
+  onSave,
+  onExit,
+  computer,
+}: {
+  part: "schrijven" | "spreken";
+  attempt: ReturnType<typeof useRecordAttempt>;
+  score: Score;
+  mode: "exam" | "practice";
+  onSave: () => void;
+  onExit: () => void;
+  computer: boolean;
+}) {
+  const save = <SaveScore attempt={attempt} score={score} onSave={onSave} />;
+  if (!computer) return <div className="exam-nav exam-nav--end">{save}</div>;
+  return (
+    <div className="exam-sum">
+      <ScoreCard part={part} score={score} mode={mode} unit="checklist points" />
+      <div className="exam-nav exam-nav--end">
+        {save}
+        {attempt.isSuccess ? (
+          <Button variant="primary" onClick={onExit}>
+            <span>
+              Back to <span lang="nl">{examPartInfo(part).nl}</span>
+            </span>
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** Runs a save of results, then refreshes the attempts list. */
 function useSaveResult<T>(save: (services: AppServices, input: T) => Promise<void>) {
   const services = useServices();
@@ -156,7 +206,7 @@ export const useRecordKept = () => useSaveResult<void>((services) => recordKept(
  * "Saving…" while it runs, and Try again after a failure. While saving and after, the caller
  * locks its checklist, so the saved score is the one on screen.
  */
-export function SaveScore({
+function SaveScore({
   attempt,
   score,
   onSave,

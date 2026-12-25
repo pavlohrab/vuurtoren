@@ -232,11 +232,9 @@ function ExamPartScreen({
         </div>
       );
     return (
-      <div className="page page--narrow exam">
-        <UnlessSeen key={setId + m} onSeen={exit}>
-          {body}
-        </UnlessSeen>
-      </div>
+      <UnlessSeen key={setId + m} onSeen={exit}>
+        {body}
+      </UnlessSeen>
     );
   }
 
