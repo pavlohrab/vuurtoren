@@ -5,6 +5,7 @@
 import { type StarterWord, starterBand, starterKeys, starterLevelOfRank } from "@app/anki";
 import type { KeyValueStorage } from "@app/ai";
 import {
+  DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type DoneFacts,
   type Exercise,
@@ -14,6 +15,7 @@ import {
   type PlanStep,
   type StopLevel,
   UNGRADED,
+  answerCard,
   answerRefs,
   buildDayPlan,
   isDone,
@@ -36,6 +38,7 @@ import { grammarTopic } from "@app/content";
 import {
   type AppEvent,
   type HeldPlan,
+  type NativeCardChange,
   type NativeKeyCard,
   type Turn,
   type VuurtorenRepository,
@@ -137,7 +140,8 @@ async function knownCredit(repo: VuurtorenRepository, lang: string): Promise<Set
 
 /**
  * A missed check sets the word back to Learning (R14.6), and its cards come back the next study
- * day; one that is due sooner keeps its date. A word no longer marked keeps its state.
+ * day; one that is due sooner keeps its date. Their memory is the one Again leaves, so the next
+ * Good sends them as far as any forgotten word. A word no longer marked keeps its state.
  * The events go in one write with the answer.
  */
 export async function missedCheck(
@@ -147,20 +151,38 @@ export async function missedCheck(
   now: number,
 ): Promise<AppEvent[]> {
   if (!(await knownCredit(repo, lang)).has(key)) return [];
-  const next = nextStudyDayStart(now);
-  const away = (await repo.nativeKeyCards(lang, [key], studyDayStart(now))).flatMap(({ card }) =>
-    card.schedule && !card.suspended && card.schedule.due > next
-      ? [{ cardId: card.id, lastReview: card.schedule.lastReview }]
-      : [],
-  );
   const learning: AppEvent = { type: "WordStateSet", lang, key, state: "learning" };
-  if (!away.length) return [learning];
+  const next = nextStudyDayStart(now);
+  const cards = (await repo.nativeKeyCards(lang, [key], studyDayStart(now))).filter(
+    ({ card }) => card.schedule && !card.suspended,
+  );
+  if (!cards.length) return [learning];
+  const params = (await repo.fsrsParams(lang))?.params ?? [...DEFAULT_FSRS_PARAMS];
+  const merged = (await repo.nativeMerged(lang)).cards;
   // Synced as the move of a word looked up while reading. An answer given since then wins.
-  const changes = away.map(({ cardId, lastReview }) => ({
-    cardId,
-    due: { to: "now" as const, at: next, days: 0, dayEnd: next, lastReview },
-  }));
-  return [learning, { type: "NativeCardsChanged", lang, reason: "reading", changes }];
+  const changes = cards.flatMap(({ card, options }): NativeCardChange[] => {
+    const schedule = card.schedule!;
+    const { lastReview } = schedule;
+    const away = schedule.due > next;
+    // A card in its learning steps has no long memory to lose.
+    if (!away && schedule.state !== 2) return [];
+    const { stability, difficulty } = answerCard(schedule, 1, now, {
+      options,
+      params,
+      fuzz: false,
+    });
+    const from = merged.get(card.id);
+    return [
+      {
+        cardId: card.id,
+        ...(away ? { due: { to: "now", at: next, days: 0, dayEnd: next, lastReview } } : {}),
+        ...(schedule.state === 2 ? { memory: { stability, difficulty, lastReview } } : {}),
+        ...(from ? { merged: from } : {}),
+      },
+    ];
+  });
+  if (!changes.length) return [learning];
+  return [learning, { type: "NativeCardsChanged", lang, reason: "reading", params, changes }];
 }
 
 export function createLiveToday(deps: LiveTodayDeps) {

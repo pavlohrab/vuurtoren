@@ -1,11 +1,14 @@
 /** Today's plan as the screens get it: made once a day, the same on two devices (spec S2 to S14). */
 import { addStarterWords, starterKey } from "@app/anki";
 import {
+  DEFAULT_DECK_OPTIONS,
+  DEFAULT_FSRS_PARAMS,
   type DayPlan,
   type ItemRef,
   FUNCTION_WORDS,
   type LanguageProfile,
   UNGRADED,
+  answerCard,
   defaultProfile,
   isDone,
   knownSchedule,
@@ -1650,6 +1653,55 @@ describe("the check of a word marked known", () => {
       nextDay(kit);
       expect(itemsOf((await look(kit)).plan)).toContain(ref.card(7000));
       expect((await kit.repo.word("nl", "huis"))!.state).toBe("learning");
+    });
+
+    /** How many days one Good gives the card, a day after the check. */
+    const goodSends = async (kit: TodayKit) => {
+      nextDay(kit);
+      const at = kit.clock.now();
+      await kit.services.answerReview(7000, 3, 1000);
+      return ((await dueOf(kit))[0]! - at) / DAY;
+    };
+
+    it("one Good after the miss sends it a few days away, as after Again", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(DAY0 + 2 * DAY, [kit]);
+      const { schedule } = (await kit.repo.nativeCard("nl", 7000))!.card;
+      const { stability, difficulty } = answerCard(schedule, 1, kit.clock.now(), {
+        options: DEFAULT_DECK_OPTIONS,
+        params: DEFAULT_FSRS_PARAMS,
+        fuzz: false,
+      });
+      await answerRef(kit, ref.known("huis"), false);
+      const memory = async () => (await kit.repo.nativeCard("nl", 7000))!.card.schedule;
+      expect(await memory()).toMatchObject({ stability, difficulty });
+      await kit.repo.rebuild();
+      expect(await memory()).toMatchObject({ stability, difficulty, due: TOMORROW });
+      const days = await goodSends(kit);
+      expect(days).toBeGreaterThan(1);
+      expect(days).toBeLessThan(8);
+    });
+
+    it("without a miss one Good still sends it weeks away", async () => {
+      const kit = await setup({ events: fromToday() });
+      await marked(DAY0 + 2 * DAY, [kit]);
+      await answerRef(kit, ref.known("huis"), true);
+      expect(await goodSends(kit)).toBeGreaterThan(20);
+    });
+
+    it("an answer on another device before the miss came in keeps its memory", async () => {
+      const a = await setup({ events: fromToday(), deviceId: "a" });
+      const b = await setup({ starter: [], deviceId: "b" });
+      await marked(DAY0 + 2 * DAY, [a, b]);
+      await look(a);
+      await sync(a, b);
+      await a.services.answerReview(7000, 3, 1000);
+      const { schedule } = (await a.repo.nativeCard("nl", 7000))!.card;
+      b.clock.set(b.clock.now() + HOUR);
+      await answerRef(b, ref.known("huis"), false);
+      await sync(a, b);
+      for (const { repo } of [a, b])
+        expect((await repo.nativeCard("nl", 7000))!.card.schedule).toEqual(schedule);
     });
 
     it("a right check leaves the card where the mark put it", async () => {
