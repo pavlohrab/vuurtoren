@@ -858,6 +858,39 @@ describe("the pairs", () => {
     expect(screen.getByRole("button", { name: "the tower" })).toBeEnabled();
   });
 
+  it("the English word can be picked first", async () => {
+    const onMiss = vi.fn();
+    const onTick = vi.fn();
+    const user = userEvent.setup();
+    setCard(pairs, { onMiss, onTick });
+    const tile = (name: string) => screen.getByRole("button", { name });
+    await user.click(tile("the tower"));
+    expect(tile("the tower")).toHaveAttribute("aria-pressed", "true");
+    await user.click(tile("to climb"));
+    expect(tile("the tower")).toHaveAttribute("aria-pressed", "false");
+    await user.click(tile("de toren"));
+    expect(onMiss).toHaveBeenCalledTimes(1);
+    await user.click(tile("klimmen"));
+    expect(onTick).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("klimmen", { selector: ".ex-pair" })).toBeDisabled();
+    expect(tile("de toren")).toBeEnabled();
+  });
+
+  it("the number keys pick a Dutch word and then its meaning, and nothing with the keys off", async () => {
+    const user = userEvent.setup();
+    const { again } = setCard(pairs, { keys: false });
+    const first = screen.getByRole("button", { name: PAIRS[0]!.nl });
+    await user.keyboard("1");
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    again({ keys: true });
+    await user.keyboard("1");
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    const meanings = [...screen.getByRole("group", { name: "Meanings" }).children];
+    const at = meanings.findIndex((m) => m.textContent === PAIRS[0]!.en);
+    await user.keyboard(String(at + 1));
+    expect(first).toBeDisabled();
+  });
+
   it("the last pair has the sound of a right answer, and then the board shows the tick", async () => {
     const onTick = vi.fn();
     const onRight = vi.fn();

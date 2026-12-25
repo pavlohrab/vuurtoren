@@ -246,6 +246,8 @@ export function WordList(p: WordListProps) {
                   columns={p.columns}
                   chosen={selected || computer ? !!selected?.has(line.key) : undefined}
                   choosing={selected !== null}
+                  // With the card beside the list, Tab goes from the chosen row to the card.
+                  tab={!p.desk?.card || line.key === chosen}
                   onSelect={p.onSelect}
                   onOpen={p.desk?.card ? beside.pick : open.word}
                 />

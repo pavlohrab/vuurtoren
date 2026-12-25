@@ -1,7 +1,8 @@
 /**
  * The card beside the list on a computer. It always has a word: the one in the address, else the
  * first. After Add or I know it the next one opens. J and K go through the list, A and I are the
- * card's two buttons, / goes to the search.
+ * card's two buttons, / goes to the search. The list is one stop for Tab, its chosen row, so the
+ * card comes next, and Escape in the card goes back to the row.
  */
 import { ChevronDown, ChevronUp } from "lucide-react";
 import {
@@ -234,6 +235,11 @@ export function useCardBeside({
     }
     const inList = !!target.closest(".wl-rows") && !!list.current?.contains(target);
     if (!inList && !slot?.contains(target)) return;
+    if (e.key === "Escape") {
+      if (inList || !chosen) return;
+      e.preventDefault();
+      return setWay({ key: chosen, focus: "button" });
+    }
     const key = e.key.toLowerCase();
     // In the card the arrows scroll what they stand on.
     const by =
