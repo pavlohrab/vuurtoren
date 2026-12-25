@@ -1,5 +1,5 @@
 /** The coast as the ground of a computer page: the sea has the color of the sheet. */
-import { memo, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useMotion } from "../motion.js";
 import * as coast from "./coast.js";
 import type { CoastGroundProps } from "./CoastMap.js";
@@ -53,6 +53,30 @@ const Land = memo(function Land() {
   );
 });
 
+const GLIDE_MS = 900;
+
+/** `far`, or while it travels there the way so far. At once without motion. */
+function useGlide(far: number, on: boolean) {
+  const [now, setNow] = useState(far);
+  const last = useRef(far);
+  useEffect(() => {
+    const from = last.current;
+    if (from === far) return;
+    let frame = 0;
+    let began: number | undefined;
+    const step = (t: number) => {
+      const part = on ? Math.min(1, (t - (began ??= t)) / GLIDE_MS) : 1;
+      // Slow at both ends.
+      last.current = from + (far - from) * part * part * (3 - 2 * part);
+      setNow(last.current);
+      if (part < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [far, on]);
+  return now;
+}
+
 function Beams({ x, y }: { x: number; y: number }) {
   const w = GROUND.tower;
   return (
@@ -76,6 +100,7 @@ export function CoastGround({
   lighting,
   movement,
   beams,
+  glide = false,
   onStop,
   open,
 }: CoastGroundProps) {
@@ -101,10 +126,13 @@ export function CoastGround({
   const next = stops.findIndex((s) => s.look === "next");
   const atEnd = end || next < 0;
   const from = next > 0 ? GROUND.stops[next - 1]! : 0;
-  const done = atEnd ? TOTAL : from + (GROUND.stops[next]! - from) * at;
+  const goal = atEnd ? TOTAL : from + (GROUND.stops[next]! - from) * at;
+  const travelled = useGlide(goal, glide && moves);
+  const done = glide ? travelled : goal;
   const you = atEnd ? null : onLane(GROUND.legs, done);
   const label =
     you &&
+    done === goal &&
     youAt(
       { x: Number(you.cx), y: Number(you.cy) },
       stops.map((s) => s.name),
@@ -112,7 +140,7 @@ export function CoastGround({
     );
   const k = GROUND.tower / 40;
   return (
-    <div className="cm-ground" ref={ref}>
+    <div className="cm-ground" data-glide={glide || undefined} ref={ref}>
       <svg
         className="cm-map"
         viewBox={[view.x, view.y, view.width, view.height].map((n) => n.toFixed(1)).join(" ")}
@@ -165,10 +193,11 @@ export function CoastGround({
           );
         })}
         {you ? (
-          <>
+          // Without motion the mark fades in at its new place.
+          <g className="cm-you-mark" key={glide && !moves ? done : undefined}>
             <circle className="cm-you-ring" {...you} r="7.4" />
             <circle className="cm-you" {...you} r="4.2" />
-          </>
+          </g>
         ) : null}
         {label ? (
           <text
@@ -185,6 +214,16 @@ export function CoastGround({
           const tag = tagAt(i, sizes);
           return (
             <text key={s.stop} className={`cm-tag cm-tag--${s.look}`}>
+              {s.note ? (
+                <tspan
+                  className="cm-note"
+                  x={tag.x - sizes.level * 1.6}
+                  y={tag.levelY}
+                  style={{ fontSize: sizes.name }}
+                >
+                  {s.note}
+                </tspan>
+              ) : null}
               <tspan className="cm-lv" x={tag.x} y={tag.levelY} style={{ fontSize: sizes.level }}>
                 {s.stop}
               </tspan>

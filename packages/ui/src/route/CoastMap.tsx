@@ -16,6 +16,8 @@ export interface MapStop {
   stop: StopLevel;
   name: string;
   look: StopLook;
+  /** A few words beside the level, such as how long its goals take. Only on the ground of a page. */
+  note?: string | undefined;
 }
 
 const TOTAL = coast.LEGS.reduce((sum, leg) => sum + leg[8]!, 0);
@@ -58,6 +60,8 @@ export interface CoastGroundProps extends CoastMapProps {
    * element with `role="img"` or in a link: both hide the buttons.
    */
   onStop?: ((stop: StopLevel) => void) | undefined;
+  /** The mark of the learner travels to a new place, and what changes with it fades. */
+  glide?: boolean | undefined;
   /** The stop that is open beside the map. Its lighthouse has a ring. */
   open?: StopLevel | undefined;
 }

@@ -28,7 +28,10 @@ import { useAppInfo } from "../../shell/AppInfo.js";
 import { tourWasAsked, waitForTour } from "../../shell/Tour.js";
 import { onMobileBrowser } from "../../pwa/pwa.js";
 import { useBackClose } from "../../shell/backStack.js";
+import { useIsComputer } from "../../shell/isComputer.js";
 import "./onboarding.css";
+import "./welcomeComputer.css";
+import { answerKeys } from "./answerKeys.js";
 import {
   type Draft,
   type StepProps,
@@ -65,6 +68,7 @@ import { Join } from "./steps/Join.js";
 import { Level } from "./steps/Level.js";
 import { MinutesStep } from "./steps/MinutesStep.js";
 import { Ready } from "./steps/Ready.js";
+import { WelcomeMap } from "./WelcomeMap.js";
 import { NotSaved } from "./steps/NotSaved.js";
 import { Uses } from "./steps/Uses.js";
 import { writeLocal } from "../../storage/local.js";
@@ -474,11 +478,20 @@ function Visit() {
     else setDraft({ otherDevice: true, step: "join" });
   };
 
+  const desk = useIsComputer(false);
+  const answers = answerKeys(desk);
   const step: StepProps = { draft, set: setDraft, next, back: stepBack };
 
   return (
-    <div className="ob-shell" data-look="0.5">
-      <main className="ob-card" data-step={draft.step}>
+    <div className="ob-shell" data-look="0.5" data-frame={desk ? "computer" : undefined}>
+      {desk ? (
+        <WelcomeMap
+          draft={draft}
+          fromReviews={fromReviews?.band as StoryLevel | undefined}
+          joined={facts.hasProfile}
+        />
+      ) : null}
+      <main className="ob-card" data-step={draft.step} {...answers}>
         <div className="ob-brand">
           <LogoMark size={28} />
           Vuurtoren

@@ -157,3 +157,21 @@ describe("the ground of a page", () => {
     expect(youAt({ x: 10, y: 298 }, NAMES, sizes)!.x).toBeLessThan(10);
   });
 });
+
+it("with glide the mark travels, and is there at once with reduced motion", async () => {
+  const at = (c: HTMLElement) => c.querySelector(".cm-you")!.getAttribute("cx");
+  for (const still of [false, true]) {
+    mockMatchMedia({ "(prefers-reduced-motion: reduce)": still });
+    const from = stops("next", "later", "later", "later");
+    const to = stops("past", "past", "next", "later");
+    const goal = at(render(<CoastMap ground stops={to} at={0} />).container);
+    const { container, rerender } = render(<CoastMap ground glide stops={from} at={0} />);
+    const start = at(container);
+    rerender(<CoastMap ground glide stops={to} at={0} />);
+    await vi.waitFor(() => expect(at(container)).not.toBe(start));
+    if (still) expect(at(container)).toBe(goal);
+    else expect(container.querySelector(".cm-you-tag")).toBeNull();
+    await vi.waitFor(() => expect(at(container)).toBe(goal), { timeout: 3000 });
+    expect(container.querySelector(".cm-you-tag")).not.toBeNull();
+  }
+});
