@@ -204,6 +204,10 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 
 `.k-list`: rows separated by hairlines, no outer box, min row height 48px (56 with a hint line), 12px vertical padding, the row is the link with a chevron or arrow at the end. Tables (Words) follow the same look: hairline rows, 12px caps-free muted header.
 
+### Goals (`Goals`)
+
+The goals of a level on a computer: the name, the number with what is needed, and a 6px bar, each goal a link. `as="row"` puts them side by side with hairlines between, `as="stack"` one under the other. With `times` each says its estimated time. A full goal has a tick. Under 58em of its own width the number goes under the name, under 40em the row is one column. The page gives its side space in `--k-goals-side`.
+
 ### Buttons and links
 
 - **Primary** (filled accent): one per view, for the thing most people came to do (Start lesson on Today, Apply on Words from this text). Add text on Library is secondary.

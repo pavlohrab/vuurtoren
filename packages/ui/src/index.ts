@@ -22,6 +22,7 @@ export * from "./SectionHead.js";
 export * from "./RowLink.js";
 export * from "./SettingRow.js";
 export * from "./Meter.js";
+export * from "./Goals.js";
 export * from "./NoticeLine.js";
 export * from "./Toast.js";
 export * from "./Chip.js";

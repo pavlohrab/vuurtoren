@@ -1,0 +1,185 @@
+/* The goals of a level (Goals.tsx). A page sets --k-goals-side to its own side space, so the
+   line under a row reaches both edges. */
+.k-goals {
+  container: k-goals / inline-size;
+  min-width: 0;
+  color: var(--ink);
+  font: 400 15px/1.35 var(--font-ui);
+}
+.k-goals > ul {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--k-goals-side, 0px);
+  list-style: none;
+}
+.k-goals li {
+  display: grid;
+  min-width: 0;
+}
+.k-goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.k-goal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.k-goal-name {
+  min-width: 0;
+}
+.k-goal-n {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
+  min-width: 0;
+  margin-left: auto;
+}
+.k-goal-n b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 800 20px/1.1 var(--font-title);
+  letter-spacing: -0.01em;
+}
+.k-goal-n small {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.k-goal-tick {
+  flex: none;
+  color: var(--known-ink);
+}
+.k-goal .k-goal-bar {
+  height: 6px;
+  margin-top: 6px;
+}
+.k-goal-note {
+  margin-top: 6px;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+/* ---------- In a row ---------- */
+/* The three share their lines, so the bars stand level when one name or number takes two. */
+.k-goals[data-as="row"] > ul {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  border-bottom: 1px solid var(--line-strong);
+}
+.k-goals[data-as="row"] li,
+.k-goals[data-as="row"] .k-goal {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+.k-goals[data-as="row"] .k-goal {
+  padding: 16px 28px 18px;
+}
+.k-goals[data-as="row"] li + li .k-goal {
+  border-left: 1px solid var(--line-strong);
+}
+.k-goals[data-as="row"] li:first-child .k-goal {
+  padding-left: 0;
+}
+.k-goals[data-as="row"] li:last-child .k-goal {
+  padding-right: 0;
+}
+
+/* ---------- Stacked ---------- */
+.k-goals[data-as="stack"] .k-goal {
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--line-strong);
+}
+.k-goals[data-as="stack"] li:last-child .k-goal {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+/* Narrow for its text: each number goes under its name, in all three alike. */
+@container k-goals (width < 58em) {
+  .k-goals[data-as="row"] .k-goal-head {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .k-goals[data-as="row"] .k-goal-n {
+    margin-left: 0;
+  }
+  .k-goals[data-as="row"] li:not(:first-child) .k-goal {
+    padding-left: 18px;
+  }
+  .k-goals[data-as="row"] li:not(:last-child) .k-goal {
+    padding-right: 18px;
+  }
+}
+/* One column, as at 200% text in a small window. */
+@container k-goals (width < 40em) {
+  .k-goals[data-as="row"] > ul {
+    grid-auto-flow: row;
+    grid-template-rows: none;
+  }
+  .k-goals[data-as="row"] li,
+  .k-goals[data-as="row"] .k-goal {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+  /* nth-child: as strong as the rules of the row above, which it takes back. */
+  .k-goals[data-as="row"] li:nth-child(n) .k-goal {
+    padding: 12px 0 14px;
+    border-left: 0;
+  }
+  .k-goals[data-as="row"] li + li:nth-child(n) .k-goal {
+    border-top: 1px solid var(--line-strong);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .k-goal:hover {
+    background: var(--accent-soft);
+  }
+  .k-goals[data-as="stack"] .k-goal:hover,
+  .k-goals[data-as="row"] li:first-child .k-goal:hover {
+    box-shadow: -12px 0 var(--accent-soft);
+  }
+  .k-goals[data-as="row"] li:last-child .k-goal:hover {
+    box-shadow: 12px 0 var(--accent-soft);
+  }
+  .k-goals[data-as="stack"] .k-goal:hover {
+    box-shadow:
+      -12px 0 var(--accent-soft),
+      12px 0 var(--accent-soft);
+  }
+}
+.k-goals[data-motion="on"] .k-goal-bar[data-fill] > i {
+  transform-origin: left;
+  animation: k-goal-fill var(--dur-fill, 700ms) cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.k-goals[data-motion="on"] .k-goal:has([data-fill]) .k-goal-tick {
+  animation: k-goal-tick 200ms ease-out 620ms backwards;
+}
+@keyframes k-goal-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes k-goal-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-goals .k-goal-bar > i,
+  .k-goals .k-goal-tick {
+    animation: none !important;
+  }
+}

@@ -42,6 +42,8 @@ import {
   Input,
   ItemMenu,
   type ItemMenuEntry,
+  type Goal,
+  Goals,
   Meter,
   NoticeLine,
   Plate,
@@ -711,6 +713,40 @@ function TabRows() {
   );
 }
 
+const GOALS: Goal[] = [
+  { key: "words", name: "Words for A2", have: 1202, need: 1600, unit: "" },
+  { key: "Grammar", name: "Grammar", have: 9, need: 17, unit: " topics" },
+  { key: "Reading", name: "Reading", have: 2350, need: 5000, unit: " words" },
+];
+/** A goal that is done, one at zero and one with long numbers. */
+const ENDS: Goal[] = [
+  { ...GOALS[0]!, have: 1600, name: `Words for ${LONG}` },
+  { ...GOALS[1]!, have: 0 },
+  { ...GOALS[2]!, have: 123456, need: 1500000 },
+];
+const goalLink = () => <a href="#goals" />;
+
+function GoalRows() {
+  return (
+    <Part name="Goals">
+      <Goals goals={GOALS} link={goalLink} />
+      <Goals goals={GOALS.slice(1)} link={goalLink} />
+      <Goals goals={ENDS} link={goalLink} />
+      <div style={{ maxWidth: 760 }}>
+        <Goals goals={[{ ...GOALS[0]!, started: 34 }, GOALS[1]!, GOALS[2]!]} link={goalLink} />
+      </div>
+      <div style={{ maxWidth: 446 }}>
+        <Goals
+          as="stack"
+          goals={[{ ...GOALS[0]!, started: 34 }, GOALS[1]!, GOALS[2]!]}
+          times={{ level: null, words: [2, 4], grammar: [1, 2], reading: [1, 1] }}
+          link={goalLink}
+        />
+      </div>
+    </Part>
+  );
+}
+
 function Rows() {
   return (
     <Part name="Rows">
@@ -1292,6 +1328,7 @@ function PlateAndSlips() {
           <Meter value={55} label="Adjective endings" />
         </div>
       </Part>
+      <GoalRows />
       <Part name="Notice line">
         <div>
           <NoticeLine>Talk needs a connection to your AI provider.</NoticeLine>
