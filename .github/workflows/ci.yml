@@ -16,6 +16,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - run: pnpm names
       # The docs website is made from docs/*.md: fail if the committed pages are out of date.
       - run: pnpm site:docs && git diff --exit-code -- site/docs
       - run: pnpm lint
@@ -25,6 +26,31 @@ jobs:
       - run: pnpm build
       - name: The build has no element gallery
         run: test -d apps/web/dist/assets && ! grep -rlF data-gallery apps/web/dist
+
+  # Windows and macOS build the app only at a release, so here they show early what Linux can't:
+  # file names that differ in capital letters only, and Rust code of one system.
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - run: cargo check --locked
+        working-directory: apps/desktop/src-tauri
 
   # The desktop app's Rust tests (restore of desktop and Android backups, sync, LAN). Tauri's build
   # script needs neither the frontend nor the sidecar, so only the system libraries are installed.

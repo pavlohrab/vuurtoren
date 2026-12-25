@@ -5,7 +5,7 @@ import { useState } from "react";
 import { NoticeLine } from "@app/ui";
 import { readSupport, shouldAsk } from "../../support.js";
 import { availableUpdate, checksForUpdates, storedUpdate } from "../../updates.js";
-import { closeUpdate, noteToShow, updateClosedNow } from "./libraryNotes.js";
+import { closeUpdate, noteToShow, updateClosedNow } from "./noteToShow.js";
 import { SupportCard } from "./SupportCard.js";
 import { UpdateCard } from "./UpdateCard.js";
 

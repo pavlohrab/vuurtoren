@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SyncStatus } from "../../../services/syncTypes.js";
 import { LoggedOutError, readError } from "../../../sync/errors.js";
 import { serverStore } from "../../../sync/serverStore.js";
-import { type DeviceView, atTime, deviceView } from "./deviceState.js";
+import { type DeviceView, atTime, deviceView } from "./deviceView.js";
 
 const OFF: SyncStatus = {
   desktop: false,

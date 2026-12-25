@@ -43,7 +43,7 @@ import { McSession } from "./McSession.js";
 import { SpeakingSession } from "./SpeakingSession.js";
 import { WritingSession } from "./WritingSession.js";
 import { NoDutchVoice, ResultsError, useExamAttempts } from "./Exam.js";
-import { useThisDevice } from "../settings/devices/deviceState.js";
+import { useThisDevice } from "../settings/devices/deviceView.js";
 import { useDutchVoice } from "../../practice/speech.js";
 import { pct, plural, shortDay } from "../../format.js";
 import "./exam.css";

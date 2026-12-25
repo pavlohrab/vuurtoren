@@ -14,7 +14,7 @@ import type { SyncStatus } from "../../../services/syncTypes.js";
 import { NewerSynced } from "../../library/NewerSynced.js";
 import { ScanComputerAgain } from "./Connect.js";
 import { AccountName, PassphraseField } from "./Secrets.js";
-import { type DeviceView, atTime, focusOn, nameOf, useThisDevice } from "./deviceState.js";
+import { type DeviceView, atTime, focusOn, nameOf, useThisDevice } from "./deviceView.js";
 
 type Connected = Extract<DeviceView, { kind: "on" | "locked" | "stopped" }>;
 type Place = NonNullable<SyncStatus["place"]>;
