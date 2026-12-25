@@ -168,18 +168,44 @@ describe("the columns", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Known" })).toBeVisible();
   });
 
-  it("a choice in one list clears the others, and the first word is chosen", async () => {
+  it("a level and a text narrow the view that is on, and the first word is chosen", async () => {
     const { user, history } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
+    const all = Number(rowOf(l, 0).getAttribute("aria-setsize"));
     await user.click(opener(l, 1));
     await waitFor(() => expect(String(history.location.search)).toContain("word="));
     await user.click(screen.getByRole("button", { name: "Levels" }));
-    const band = (await screen.findAllByRole("button", { name: /^A1 / }))[0]!;
-    await user.click(band);
+    await user.click((await screen.findAllByRole("button", { name: /^A1 / }))[0]!);
     await waitFor(() => expect(String(history.location.search)).toMatch(/level=/));
-    expect(String(history.location.search)).not.toMatch(/state=|word=/);
-    const next = await list();
+    expect(String(history.location.search)).toContain("state=learning");
+    expect(String(history.location.search)).not.toContain("word=");
+    const next = await list("Learning");
     await waitFor(() => expect(chosen()).toBe(keyOf(next, 0)));
+    expect(Number(rowOf(next, 0).getAttribute("aria-setsize"))).toBeLessThan(all);
+    expect(screen.getByText(/^[\d,]+ words?, A1 1 to 500, Learning$/)).toBeVisible();
+    // A text comes on top of both.
+    await user.click(screen.getByRole("button", { name: "From texts" }));
+    const pop = await screen.findByRole("dialog", { name: "From texts" });
+    await user.click(within(pop).getAllByRole("button")[0]!);
+    await waitFor(() => expect(String(history.location.search)).toMatch(/source=text/));
+    expect(String(history.location.search)).toMatch(/state=learning/);
+    expect(String(history.location.search)).toMatch(/level=/);
+  });
+
+  it("one button takes the view, the level and the text away", async () => {
+    const { user, history } = setup(`${PAGE}&state=learning&level=1`);
+    await list("Learning");
+    await user.click(await screen.findByRole("button", { name: "Show all words" }));
+    await list();
+    expect(String(history.location.search)).not.toMatch(/state=|level=|source=/);
+  });
+
+  it("a view starts from all its words, so its number is right", async () => {
+    const { user, history } = setup(`${PAGE}&level=1`);
+    await list();
+    await user.click(screen.getByRole("button", { name: /^Learning/ }));
+    await list("Learning");
+    expect(String(history.location.search)).not.toMatch(/level=/);
   });
 
   it("the menu has Recall and Decks, and not what the row has", async () => {

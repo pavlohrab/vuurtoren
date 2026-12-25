@@ -28,7 +28,12 @@ export function WordsBar({
   const { params, setSearch, native, rows } = p;
   const counts = useViewCounts(true);
   const texts = useHasTexts(params);
-  // A view, a level or a text is a list of its own, so a choice of one clears the others.
+  // A view starts from all its words, as its number says. A level and a text narrow what is shown.
+  const narrow: WordsPageProps = {
+    params,
+    native,
+    setSearch: (patch) => setSearch({ word: undefined, ...patch }),
+  };
   const alone: WordsPageProps = {
     params,
     native,
@@ -48,11 +53,11 @@ export function WordsBar({
         <WordChips {...alone} counts={counts} alone />
         <span className="wb-menus">
           <Menu label="Levels" on={!!params.level}>
-            {(close) => <WordLevels {...closing(alone, close)} as="column" />}
+            {(close) => <WordLevels {...closing(narrow, close)} as="column" />}
           </Menu>
           {texts ? (
             <Menu label="From texts" on={!!params.source}>
-              {(close) => <WordTexts {...closing(alone, close)} as="column" />}
+              {(close) => <WordTexts {...closing(narrow, close)} as="column" />}
             </Menu>
           ) : null}
         </span>

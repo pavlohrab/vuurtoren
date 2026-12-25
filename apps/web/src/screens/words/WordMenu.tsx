@@ -53,7 +53,7 @@ export function WordMenuButton(p: WordMenuProps) {
   const navigate = useNavigate();
   const { index, texts, level, source, sourceName } = useListName(params);
   const { hasStarter, grouped } = useGrouped(p);
-  // On a computer they are the menus Levels and From texts, in the row of filters.
+  // On a computer the menus Levels and From texts in the row of filters do the same.
   const narrow: DropdownMenuEntry[] = [
     {
       label: "Level",
