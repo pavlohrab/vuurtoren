@@ -6,7 +6,8 @@
 import type { KeyboardEvent } from "react";
 
 const ANSWERS = ":is(.ob-acts, .ob-levels, .ob-level-buttons) > button:not(:disabled)";
-const OWN = "input, textarea, select, [role=slider], [role=radio], [role=dialog], .ob-practice";
+const OWN =
+  "input, textarea, select, [role=slider], [role=radio], [role=dialog], [role=alertdialog], .ob-practice";
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
 export function answerKeys(on: boolean) {
