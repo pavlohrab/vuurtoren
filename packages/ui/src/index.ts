@@ -21,6 +21,8 @@ export * from "./Plate.js";
 export * from "./Slip.js";
 export * from "./SectionHead.js";
 export * from "./RowLink.js";
+export * from "./Lit.js";
+export * from "./NextUp.js";
 export * from "./SettingRow.js";
 export * from "./Meter.js";
 export * from "./NoticeLine.js";

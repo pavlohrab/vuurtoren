@@ -209,6 +209,10 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 
 `ComputerFrameContext`, given by the app shell, says which layout it is. A test without the shell gets the phone's.
 
+### Next thing (`NextUp`, `Lit`)
+
+On a computer, what a page offers next: a name (800 20px) with a few muted words beside it, a bar of 8px when there is one, one Dutch line (500 30px Literata) and one or two large buttons of 170px or more on the line's base. The button goes under when the text needs the width. A part that is left out takes no space. `Lit` puts soft amber behind a word and an amber line under it, from places in the text (`spans`); in forced colors it underlines the word.
+
 ### Disclosure (`.k-disclosure`)
 
 Options and details that most people do not need every time sit behind a `<details>` with a chevron and a short muted summary of the current choice: Talk "Your own topic" and the options of Write a story.
@@ -224,6 +228,8 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 ### Lists
 
 `.k-list`: rows separated by hairlines, no outer box, min row height 48px (56 with a hint line), 12px vertical padding, the row is the link with a chevron or arrow at the end. Tables (Words) follow the same look: hairline rows, 12px caps-free muted header.
+
+A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 500 20px Literata, then each fact in a column of 11rem (a page sets `--k-col` for another width) and the arrow. It reaches 12px out at both sides. In a list narrower than 690px the facts go under the name.
 
 ### Buttons and links
 
