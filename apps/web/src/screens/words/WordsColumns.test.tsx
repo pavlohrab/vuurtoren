@@ -1,8 +1,9 @@
 /** Words on a computer: the columns, the card beside the list, and the keys. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { splitMeaningKey } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { loadStarterWords } from "../../services/starterWords.js";
@@ -67,6 +68,7 @@ const list = (name = "All words") => screen.findByRole("list", { name });
 const rowOf = (l: HTMLElement, i: number) => within(l).getAllByRole("listitem")[i]!;
 const opener = (l: HTMLElement, i: number) => within(rowOf(l, i)).getByRole("button");
 const keyOf = (l: HTMLElement, i: number) => rowOf(l, i).dataset["key"]!;
+const lemmaOf = (l: HTMLElement, i: number) => splitMeaningKey(keyOf(l, i)).lemma;
 const chosen = () => document.querySelector<HTMLElement>(".wl-row[data-on]")?.dataset["key"];
 const card = () => document.querySelector<HTMLElement>(".wp-card")!;
 const button = (what: string) =>
@@ -367,6 +369,46 @@ describe("the card over the right side", () => {
     expect(history.location.search).not.toContain("word=");
   });
 
+  it("A and I on the chosen row open its card first, and do nothing else", async () => {
+    for (const key of ["a", "i"]) {
+      const { user, services } = setup(`${PAGE}&state=decide`);
+      const add = vi.spyOn(services, "addToAnki");
+      const know = vi.spyOn(services, "markKnown");
+      const l = await list("Met while reading");
+      const first = keyOf(l, 0);
+      act(() => opener(l, 0).focus());
+      await user.keyboard(key);
+      await within(card()).findByRole("region");
+      await has(key === "a" ? "add" : "know");
+      expect(chosen()).toBe(first);
+      expect(opener(l, 0)).toHaveFocus();
+      expect(add).not.toHaveBeenCalled();
+      expect(know).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it("the row of a word in the address comes into sight", async () => {
+    const all = await createMockServices({ latencyMs: 0, native: true }).words({ limit: 400 });
+    // jsdom lays nothing out: the page is 800 px high, and this row stands far under it.
+    const far = all.at(-1)!.key;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const row = this instanceof HTMLElement && this.dataset["key"] === far;
+      const page = document.getElementById("content");
+      const top = page?.contains(this) && this !== page ? (row ? 5000 : 0) - page.scrollTop : 0;
+      return DOMRect.fromRect({ y: top, width: 400, height: row ? 60 : 800 });
+    });
+    setup(`${PAGE}&word=${encodeURIComponent(far)}`);
+    await list();
+    await waitFor(() => {
+      const top = 5000 - document.getElementById("content")!.scrollTop;
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top).toBeLessThanOrEqual(740);
+    });
+  });
+
   it("a word of the address that is not in the list has its card, and J goes to the list", async () => {
     const { user } = setup(`${PAGE}&state=known&word=vertrekken`);
     const l = await list("Known");
@@ -651,13 +693,14 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const third = keyOf(l, 2);
+    const first = lemmaOf(l, 0);
     await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("ijj");
     expect(chosen()).toBe(third);
     act(() => save());
-    await screen.findByText("Marked as known");
+    await screen.findByText(`Marked as known: ${first}`);
     expect(chosen()).toBe(third);
   });
 
@@ -669,11 +712,14 @@ describe("after an answer", () => {
     });
     const l = await list("Met while reading");
     const first = keyOf(l, 0);
+    const word = lemmaOf(l, 0);
     await openCard(l);
     await has("know");
     act(() => opener(l, 0).focus());
     await user.keyboard("i");
-    expect(await screen.findByText("Could not mark the word as known")).toBeInTheDocument();
+    expect(
+      await screen.findByText(`Could not mark the word as known: ${word}`),
+    ).toBeInTheDocument();
     expect(chosen()).toBe(first);
     await has("know");
   });

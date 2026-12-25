@@ -53,7 +53,7 @@ describe("Converse", () => {
     // The new card, which says its new state itself.
     expect(await within(panel).findByText("Known")).toBeInTheDocument();
     expect(within(panel).getByRole("tab", { name: "Your card" })).toBeInTheDocument();
-    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.queryByText(/^Marked as known/)).toBeNull();
   });
 
   it("starts a chat, shows coverage and shows corrections", async () => {

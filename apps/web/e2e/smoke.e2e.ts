@@ -180,7 +180,7 @@ test("native mode: a word added while reading waits for the next daily plan", as
     .click();
   await expect(page.locator(".inspector-panel")).toContainText("Your card");
   // Saved before leaving the page.
-  await expect(page.getByText(/^(Marked to learn next|Added, new card)$/)).toBeVisible();
+  await expect(page.getByText(/^(Marked to learn next: .+|Added, new card)$/)).toBeVisible();
   await page.goto("/review");
   await expect(page.locator(".review-word")).toBeVisible();
   await expect(page.locator(".review-word")).not.toContainText("buurvrouw");

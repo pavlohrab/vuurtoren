@@ -1253,7 +1253,7 @@ describe("I know it on a new word", () => {
     expect(button("Undo")).toBeEnabled();
     expect(button(/Continue/)).toHaveFocus();
     expect(bar()).toHaveAttribute("aria-valuetext", "1 of 1");
-    expect(screen.queryByText("Marked as known")).toBeNull();
+    expect(screen.queryByText(/^Marked as known/)).toBeNull();
     expect(services.markKnown).toHaveBeenCalledTimes(1);
   });
 
@@ -1265,7 +1265,7 @@ describe("I know it on a new word", () => {
     expect(button(/Got it/)).toBeEnabled();
     expect(line()).toBeUndefined();
     expect(bar()).toHaveAttribute("aria-valuetext", "1 of 2");
-    expect(screen.queryByText("Not marked as known anymore")).toBeNull();
+    expect(screen.queryByText(/^Not marked as known anymore/)).toBeNull();
     expect(services.undoKnown).toHaveBeenCalledWith(UNDO);
     await userEvent.click(await known());
     expect(line()).toBeInTheDocument();
