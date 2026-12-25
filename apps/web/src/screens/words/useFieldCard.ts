@@ -17,8 +17,9 @@ function withListed(entry: InspectorEntry, w: StarterWord | undefined): Inspecto
   if (w.mark && entry.sentence === w.sentence) return { ...entry, sentenceHighlight: w.mark };
   if (entry.anki.noteIds.length || entry.sentence) return entry;
   const out = { ...entry, glosses: [w.gloss, ...entry.glosses.filter((g) => g !== w.gloss)] };
-  if (w.article && !w.article.includes("/"))
-    Object.assign(out, { article: w.article, pos: "NOUN" });
+  // Without one in the list, the dictionary's can be of another word: "het eten" for "to eat".
+  if (!w.article) delete out.article;
+  else if (!w.article.includes("/")) Object.assign(out, { article: w.article, pos: "NOUN" });
   if (w.sentence && w.mark) {
     out.sentence = w.sentence;
     out.sentenceHighlight = w.mark;

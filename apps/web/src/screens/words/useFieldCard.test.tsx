@@ -37,7 +37,7 @@ async function open(...held: string[]) {
       { wrapper },
     ).result;
   const starter: StarterWord[] = await loadStarterWords();
-  return { repo, show };
+  return { repo, show, services };
 }
 
 /** The known and learning squares of each level are the numbers of Levels. */
@@ -131,4 +131,18 @@ it("the word stays marked in the list's sentence after Learn it, also a part of 
     sentence: listed.sentence,
     sentenceHighlight: listed.mark,
   });
+}, 60_000);
+
+it("a list word without an article takes none from the dictionary", async () => {
+  const { show, services } = await open("broer");
+  const inspect = services.inspectWord;
+  services.inspectWord = async (key) => ({
+    ...(await inspect(key)),
+    article: "het",
+    glosses: ["food"],
+  });
+  const at = show("eten");
+  await waitFor(() => expect(at.current.card.entry).not.toBeNull(), SLOW);
+  expect(at.current.card.listed).not.toHaveProperty("article");
+  expect(at.current.card.entry).not.toHaveProperty("article");
 }, 60_000);
