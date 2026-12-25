@@ -21,6 +21,7 @@ import {
   parseRef,
   planProgress,
   ref,
+  stepOfLesson,
   studyDayStart,
   wordsHere,
 } from "@app/core";
@@ -340,6 +341,7 @@ export function createMockToday(
     const had = next ? slots[next.index - 1]!.refs.filter((r) => isDone(r, done)).length : 0;
     return {
       holds: slots.map((s) => lessonHolds(s.refs, { stop, levelWords: new Set(words) })),
+      lessonSteps: slots.map((s) => stepOfLesson(p, s)),
       next: next && {
         index: next.index,
         of: next.of,
@@ -464,7 +466,7 @@ export function createMockToday(
         lesson.step === "grammar" ? pool.filter((e) => GRAMMAR_KINDS.has(e.kind)) : pool;
       return {
         lesson,
-        stepName: stepName(p.steps.find((s) => s.kind === lesson.step)!),
+        stepName: stepName(p.steps[stepOfLesson(p, lesson)]!),
         // The lesson of kinds is as long as its list; the others as their card says.
         exercises: walk
           ? lessonOf(MET.slice(0, 1), "walk")

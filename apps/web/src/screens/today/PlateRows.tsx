@@ -170,6 +170,7 @@ export function PlateRows({
           {...beam}
           lit={beam.lit || !!weather?.lit}
           holds={view?.holds ?? []}
+          steps={view?.lessonSteps ?? []}
           weather={weather}
         />
         {title ? (

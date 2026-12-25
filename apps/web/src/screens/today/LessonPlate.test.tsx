@@ -46,6 +46,20 @@ describe("the lesson card", () => {
     expect(within(plate).getByText("8 grammar exercises")).toBeVisible();
   });
 
+  it("the second grammar lesson of a day has the name of its own topic", async () => {
+    const view = await viewOf("normal");
+    const steps = [...view.plan.steps, { ...view.plan.steps[1]!, topic: "inversion" }];
+    show({
+      ...view,
+      plan: { ...view.plan, steps },
+      stepNames: [...view.stepNames, "Inversion"],
+      holds: [view.holds[0]!, view.holds[1]!, view.holds[2]!, { ...view.holds[1]!, grammar: 6 }],
+      lessonSteps: [0, 1, 0, 2],
+      next: { index: 4, of: 4, left: 6, done: 0 },
+    });
+    expect(within(await card("Inversion")).getByText("6 grammar exercises")).toBeVisible();
+  });
+
   it("on the first day the line of ten new words", async () => {
     renderApp("/", demo({ day: "first" }));
     expect(await screen.findByText("10 new words from A1")).toBeVisible();
@@ -342,6 +356,11 @@ describe("the beam", () => {
     expect(document.querySelector<HTMLElement>(".td-beam-cone")!.style.width).toBe(
       "calc(54.76% - 3.856px)",
     );
+  });
+  it("two topics after each other are two steps", () => {
+    const holds = [held(10), held(5, true), held(6, true)];
+    render(<Beam lessons={3} done={0} lit holds={holds} steps={[0, 1, 2]} />);
+    expect(pieces().map(([, gap]) => gap)).toEqual(["0px", "7px", "7px"]);
   });
   it("while a size is not known the pieces are equal, and they are the same pieces after", () => {
     const beam = (last: ReturnType<typeof held> | null) => (
