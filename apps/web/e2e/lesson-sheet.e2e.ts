@@ -214,3 +214,9 @@ test("1280 x 640: a right answer with a line about its word moves nothing", asyn
   expect(after.word).toEqual(before.word);
   expect(after.answers).toEqual(before.answers);
 });
+
+test("a very long word in a narrow window breaks with a hyphen", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 768 });
+  await longLesson(page, 1);
+  await expect(page.locator(".ex-meet-word")).toHaveCSS("hyphens", "auto");
+});
