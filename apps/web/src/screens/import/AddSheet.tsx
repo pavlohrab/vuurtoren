@@ -4,7 +4,7 @@
  * its tabs, so nothing is lost when the window changes size.
  */
 import { Camera, FileText, Sparkles } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button, Input } from "@app/ui";
 import { usePreview, useTouch } from "./AddTextForm.js";
@@ -20,10 +20,12 @@ type Cleared = { title: string } & ({ slot: FieldSlot; text: string } | { file: 
 type Said = { text: string; undo?: Cleared; before?: Said } | null;
 
 const CLEARED = "Cleared.";
-const NOT_OPENED = "Vuurtoren cannot open this file. Use a PDF or a photo.";
+const NOT_OPENED = "Vuurtoren can't open this file. Use a PDF";
 const DECK =
   "This is an Anki deck. Open Settings → Cards and new words and press Import a deck file.";
 const ONE_FILE = "You can add one file at a time.";
+
+const UNSEEN = { visibility: "hidden" } as const;
 
 const wordsOf = (text: string) => text.trim().split(/\s+/).length;
 const isField = (el: EventTarget | null) =>
@@ -130,6 +132,7 @@ export function AddSheet(props: AddSheetProps) {
   const file = part.part === "file" ? draft[part.slot] : null;
   const filled = text.trim() !== "";
   const link = filled && kindOf(text) === "url";
+  const words = useMemo(() => (filled ? wordsOf(text) : 0), [filled, text]);
   const preview = usePreview(
     file && part.part === "file" && part.slot === "imageFile" ? file : null,
   );
@@ -155,7 +158,11 @@ export function AddSheet(props: AddSheetProps) {
     const first = files.map((f) => ({ f, kind: fileKind(f) }));
     const good = first.find(({ kind }) => kind === "pdf" || kind === "image");
     if (!good || good.kind === "deck" || good.kind === null)
-      return say(first.some(({ kind }) => kind === "deck") ? DECK : NOT_OPENED);
+      return say(
+        first.some(({ kind }) => kind === "deck")
+          ? DECK
+          : NOT_OPENED + (readsPhotos ? " or a photo." : "."),
+      );
     say(files.length > 1 ? ONE_FILE : null);
     move();
     onFile(good.f, good.kind);
@@ -312,13 +319,16 @@ export function AddSheet(props: AddSheetProps) {
                 {file.name}
               </h2>
               {preview ? <img src={preview} alt={`The chosen photo, ${file.name}`} /> : null}
+              <Button size="sm" onClick={() => pick.current?.click()}>
+                Replace
+              </Button>
               {props.aboutFile}
             </div>
           ) : part.part === "field" ? (
             <textarea
               ref={field}
               lang="nl"
-              aria-label="Dutch text"
+              aria-label="Dutch text or a web address"
               aria-describedby={link ? "add-site" : undefined}
               placeholder="Paste a Dutch text or a link"
               value={text}
@@ -335,11 +345,13 @@ export function AddSheet(props: AddSheetProps) {
               }}
             />
           ) : null}
-          {link ? (
-            <p id="add-site" className="ax-site">
-              A web page from {siteOf(text)}
-            </p>
-          ) : null}
+          <div role="status">
+            {link ? (
+              <p id="add-site" className="ax-site">
+                A web page from {siteOf(text)}
+              </p>
+            ) : null}
+          </div>
           {ways}
         </div>
         {props.adding ? <div className="ax-adding">{props.adding}</div> : null}
@@ -369,24 +381,29 @@ export function AddSheet(props: AddSheetProps) {
             </p>
           ) : filled && !link ? (
             <p>
-              {wordsOf(text).toLocaleString("en")} {wordsOf(text) === 1 ? "word" : "words"}
+              {words.toLocaleString("en")} {words === 1 ? "word" : "words"}
             </p>
           ) : null}
         </div>
-        {filled || file || props.scans || draft.title ? (
-          <div className="ax-title">
-            <Input
-              label="Title (optional)"
-              value={draft.title}
-              onChange={(e) => onTitle(e.target.value)}
-            />
-          </div>
-        ) : null}
-        {filled || file ? (
-          <Button size="lg" variant="ghost" onClick={clear}>
-            Clear
-          </Button>
-        ) : null}
+        {/* Out of sight they keep their place, so the foot is as high once a text is there. */}
+        <div
+          className="ax-title"
+          style={filled || file || props.scans || draft.title ? undefined : UNSEEN}
+        >
+          <Input
+            label="Title (optional)"
+            value={draft.title}
+            onChange={(e) => onTitle(e.target.value)}
+          />
+        </div>
+        <Button
+          size="lg"
+          variant="ghost"
+          style={filled || file ? undefined : UNSEEN}
+          onClick={clear}
+        >
+          Clear
+        </Button>
         {props.submit}
       </div>
     </form>

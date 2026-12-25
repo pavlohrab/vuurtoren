@@ -2,16 +2,26 @@ import type { Draft } from "./draft.js";
 
 /** What the one field of Add text on a computer holds: a single web address, or a text. */
 export function kindOf(text: string): "url" | "paste" {
-  const t = text.trim();
+  const t = bare(text);
   if (!t || /\s/.test(t)) return "paste";
-  // Without https:// it needs www or a path, so that "huis.De" stays a text.
-  const link = /^(https?:\/\/[^/?#.]+\.[^/?#]|www\.[^/?#.]+\.[^/?#]|[\w-]+(\.[\w-]+)+\/)/i.test(t);
-  return link && siteOf(t) ? "url" : "paste";
+  return (WITH_SCHEME.test(t) || WWW.test(t) || WITH_PATH.test(t)) && siteOf(t) ? "url" : "paste";
 }
+
+/** Not "https://nos", which is still being typed. */
+const WITH_SCHEME = /^https?:\/\/([^/?#.]+\.[^/?#]|[^/?#]+\/.)/i;
+const WWW = /^www\.[^/?#.]+\.[^/?#]/i;
+/**
+ * Without https:// it needs www or a path, so that "huis.De" stays a text. Its last part is letters,
+ * and not a word with a capital: "1.5/2" and "Ja.Nee/Misschien" are texts.
+ */
+const WITH_PATH = /^([\w-]+\.)+([a-z]{2,}|[A-Z]{2,}|xn--[\w-]+)(:\d+)?\//;
+
+/** A link is often copied with the brackets around it. */
+const bare = (text: string) => text.trim().replace(/^(?:\((\S*)\)|<(\S*)>|\[(\S*)\])$/, "$1$2$3");
 
 /** The address to fetch: one typed without https:// gets it. */
 export function asLink(text: string): string {
-  const t = text.trim();
+  const t = bare(text);
   return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 

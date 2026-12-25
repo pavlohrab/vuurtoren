@@ -27,6 +27,8 @@
   background: var(--sheet);
 }
 .ax-main {
+  /* The same over a text, a link and a file, so the first character moves nothing. */
+  --ax-top: clamp(28px, 5vh, 48px);
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -37,7 +39,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 160px;
-  padding: 40px max(var(--page-pad), 100% - 860px - var(--page-pad)) 40px var(--page-pad);
+  padding: var(--ax-top) max(var(--page-pad), 100% - 860px - var(--page-pad)) 32px var(--page-pad);
   border: 0;
   border-radius: 0;
   outline: none;
@@ -56,7 +58,6 @@
   line-height: 1.65;
 }
 .ax:is([data-holds="nothing"], [data-holds="link"]) textarea {
-  padding-top: clamp(28px, 9vh, 88px);
   font: 500 30px/1.25 var(--font-reading);
   letter-spacing: -0.015em;
 }
@@ -88,6 +89,14 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+/* Quiet under a text, with their words in line with it. */
+.ax:not([data-holds="nothing"]) .ax-ways {
+  padding-bottom: 12px;
+}
+.ax:not([data-holds="nothing"]) .ax-ways > .row {
+  gap: 4px;
+  margin-left: -10px;
+}
 .ax-scans {
   display: grid;
   justify-items: start;
@@ -104,7 +113,7 @@
   justify-items: start;
   gap: 16px;
   max-width: 860px;
-  padding: clamp(28px, 9vh, 88px) var(--page-pad) 32px;
+  padding: var(--ax-top) var(--page-pad) 32px;
 }
 .ax-file > h2 {
   margin: 0;
@@ -156,6 +165,12 @@
 .ax-story .story-write > .k-btn {
   align-self: flex-start;
   min-width: 180px;
+}
+.ax-story-said > p {
+  max-width: 640px;
+  margin: 0 0 16px;
+  font-size: 17px;
+  font-weight: 600;
 }
 /* The texts that are being added stand beside the field, which takes another one meanwhile. */
 .ax-adding {
@@ -248,9 +263,12 @@
     padding-block: 12px;
   }
 }
+.ax-sheet:has(> .ax-main > textarea:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 @media (forced-colors: active) {
-  .ax-sheet:has(textarea:not(.k-input):focus-visible) {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+  .ax-sheet:has(> .ax-main > textarea:focus-visible) {
+    outline-color: Highlight;
   }
 }
