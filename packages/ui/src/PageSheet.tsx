@@ -4,6 +4,8 @@ import { ComputerFrameContext } from "./mode.js";
 import { PageHead, type PageHeadProps } from "./PageHead.js";
 
 export interface PageSheetProps extends PageHeadProps {
+  /** A `<NoticeLine />` about the page, right after the head. On a phone it is drawn there too. */
+  notice?: ReactNode;
   /** The next thing to do, under the title. Drawn on a computer only. */
   next?: ReactNode;
   /**
@@ -22,6 +24,7 @@ export interface PageSheetProps extends PageHeadProps {
  * width with the head on it and a line that closes it. On a phone exactly `PageHead`.
  */
 export function PageSheet({
+  notice,
   next,
   aside,
   waiting = false,
@@ -41,6 +44,7 @@ export function PageSheet({
       {computer ? (
         <div className="k-psheet" aria-busy={waiting || undefined}>
           {title}
+          {notice}
           {waiting ? (
             <Waiting lines={aside ? 2 : 1} />
           ) : next ? (
@@ -51,6 +55,7 @@ export function PageSheet({
       ) : (
         title
       )}
+      {computer ? null : notice}
       {children}
     </>
   );

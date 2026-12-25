@@ -10,6 +10,9 @@
   border-bottom: 2px solid var(--tower);
   background: var(--sheet);
 }
+.k-psheet > .k-noteline {
+  margin-top: 16px;
+}
 .k-psheet-next {
   margin-top: 20px;
 }

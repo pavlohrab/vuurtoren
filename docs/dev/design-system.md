@@ -190,7 +190,7 @@ The top bar does not repeat the h1: its title fades in only once the h1 has scro
 
 ### Page sheet (`PageSheet`)
 
-On a computer every page stands on a sheet: `--sheet` paper from the sidebar to the right edge, closed by a 2px `--tower` line, with the rest of the page under it. `PageSheet` in `@app/ui` takes the props of `PageHead` and four more. On a phone it gives exactly `PageHead` and the body after it.
+On a computer every page stands on a sheet: `--sheet` paper from the sidebar to the right edge, closed by a 2px `--tower` line, with the rest of the page under it. `PageSheet` in `@app/ui` takes the props of `PageHead` and five more. On a phone it gives exactly `PageHead` and the body after it.
 
 ```tsx
 <div className="page exam" data-look="0.5">
@@ -202,6 +202,7 @@ On a computer every page stands on a sheet: `--sheet` paper from the sidebar to 
 
 - It is a direct child of `.page`, which then gets the whole width without a class of its own. Everything under the line goes in `children` and is a direct child of `.page` too, so a change between the two layouts keeps what was typed.
 - `next` is the next thing to do, 20px under the head. `aside` is a picture that fills the right half of the sheet up to its edges and never makes it higher; in a page under 760px it stands under `next` at its own height. The phone draws neither, so a page that needs them there puts them in its body.
+- `notice` is a `NoticeLine` about the page, right after the head in both layouts. On a computer it is on the sheet.
 - `waiting` puts quiet bars in the place of `next`, as high as a name, one line of Dutch and a large button, so the line under the sheet stays where it is as the data comes.
 - The side space is 4% of the page, from 28 to 56px. Inside the sheet it is `--page-pad`. The sheet has 24px above the head and 32px under its content, and the body starts 28px under the line. The content is at most 1440px wide and starts at the left.
 - The page is the container `page`. Columns follow its width: one under 760px, two from 760px (`@container page (min-width: 760px)`), three from 1080px, with 48px between them. The window's width says too little, as the sidebar can be resized and the word panel opens beside the page.
