@@ -22,7 +22,7 @@ import { useIsComputer } from "../../shell/isComputer.js";
 import { useWordInspector } from "../useWordInspector.js";
 import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
 import { useTold } from "./toldState.js";
-import { LIST_KEYS, useCardBeside } from "./useCardBeside.js";
+import { LIST_KEYS, LIST_KEYS_CARD, useCardBeside } from "./useCardBeside.js";
 import { useStarterSentences } from "./rowSentence.js";
 import { useShownRows } from "./useShownRows.js";
 import { useWordRows } from "./useWordRows.js";
@@ -47,7 +47,7 @@ interface WordListProps extends WordsPageProps {
   /** The card over the list was closed. */
   onClosed: () => void;
   onRows: (rows: WordRow[]) => void;
-  /** On a computer: what the list holds, in words, and a column for the card or none. */
+  /** On a computer: what the list holds, in words, and whether the card lies over it. */
   desk?: { card: boolean; slot: HTMLElement | null; name: string } | undefined;
 }
 
@@ -111,6 +111,7 @@ export function WordList(p: WordListProps) {
     leaves: view !== "all",
     word: params.word,
     setSearch,
+    onClosed: p.onClosed,
     onActed: (key) => {
       show.act(key);
       // It is done: the bar does not count it anymore.
@@ -118,6 +119,7 @@ export function WordList(p: WordListProps) {
     },
   });
   const chosen = p.desk?.card ? beside.chosen : params.word;
+  const stop = p.desk?.card ? beside.stop : undefined;
 
   // The row with the focus, and the word on the card, stay drawn.
   const [focused, setFocused] = useState<string | null>(null);
@@ -126,10 +128,10 @@ export function WordList(p: WordListProps) {
   const kept = useMemo(
     () =>
       // Often the same row, which is drawn once.
-      [...new Set([focused, chosen, heir?.key])]
+      [...new Set([focused, chosen, stop, heir?.key])]
         .flatMap((k) => (k ? [keys.indexOf(k)] : []))
         .filter((i) => i >= 0),
-    [focused, chosen, heir, keys],
+    [focused, chosen, stop, heir, keys],
   );
   const { list, margin } = useWordWindow({
     box,
@@ -207,7 +209,7 @@ export function WordList(p: WordListProps) {
         aria-label={view === "all" ? "All words" : name}
         className="wl-rows"
         data-due={view === "due" ? "" : undefined}
-        aria-keyshortcuts={p.desk?.card ? LIST_KEYS : undefined}
+        aria-keyshortcuts={p.desk?.card ? (beside.isOpen ? LIST_KEYS_CARD : LIST_KEYS) : undefined}
         style={{ height: list.getTotalSize() }}
         data-first={first && !came ? "" : undefined}
         onPointerDown={show.press}
@@ -252,10 +254,10 @@ export function WordList(p: WordListProps) {
                   starter={computer ? starter : undefined}
                   chosen={selected || computer ? !!selected?.has(line.key) : undefined}
                   choosing={selected !== null}
-                  // With the card beside the list, Tab goes from the chosen row to the card.
-                  tab={!p.desk?.card || line.key === chosen}
+                  // With the card over the list, Tab goes from the chosen row to the card.
+                  tab={!p.desk?.card || line.key === stop}
                   onSelect={p.onSelect}
-                  onOpen={p.desk?.card ? beside.pick : open.word}
+                  onOpen={p.desk?.card ? beside.open : open.word}
                 />
               ) : (
                 <LevelHead index={index!} level={line.level} progress={data.progress} />
@@ -298,7 +300,7 @@ function useOpenWord(
   onLeft: (heir: { key: string | null }) => void,
 ) {
   const services = useServices();
-  // With a column for the card there is no sheet.
+  // Where the card lies over the list there is no sheet.
   const beside = !!desk?.card;
   const { word } = params;
   const inspector = useWordInspector(
