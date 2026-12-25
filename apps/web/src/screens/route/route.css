@@ -1,4 +1,4 @@
-/* Your route: the map over the stops; on a computer they stand side by side, as in the mock. */
+/* Your route on a phone: the map over the stops. A computer has openStops.css. */
 .route {
   max-width: 704px;
 }
@@ -91,14 +91,4 @@
 }
 .route-wait-stops {
   height: 241px;
-}
-:root :where(.shell[data-frame="computer"]) .route {
-  container: route / inline-size;
-  max-width: 1200px;
-}
-@container route (min-width: 720px) {
-  .route-cols {
-    grid-template-columns: minmax(0, 560px) minmax(300px, 420px);
-    gap: 48px;
-  }
 }

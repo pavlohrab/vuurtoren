@@ -55,8 +55,13 @@ for (const [name, phone] of [
       await press(page, wayOf(page, plate));
       await opened(page, "Your route");
       const stops = page.getByRole("list", { name: "Your route" });
+      // On a computer each goal is a link to its page.
       for (const [have, need] of GOALS)
-        await expect(stops.getByText(`${have} of ${need}`, { exact: true })).toBeVisible();
+        await expect(
+          phone
+            ? stops.getByText(`${have} of ${need}`, { exact: true })
+            : stops.getByRole("link", { name: `${have} of ${need}` }),
+        ).toBeVisible();
       const content = page.locator("#content");
       await press(page, content.getByRole("link", { name: "Progress" }));
       await expect(h1(page, "Progress")).toBeFocused();
@@ -128,3 +133,30 @@ for (const [width, height] of [
     }
     expect([...new Set(heights)]).toHaveLength(1);
   });
+
+test("on a computer the map of Your route stays, and a lighthouse brings its stop into view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto("/route?demo&day=normal");
+  const map = page.getByRole("group", { name: "Your route along the coast" });
+  const stops = page.getByRole("list", { name: "Your route" });
+  await expect(map).toBeVisible();
+  const content = page.locator("#content");
+  const at = async () => (await map.boundingBox())!;
+  const first = await at();
+  await content.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  expect(await at()).toEqual(first);
+  await map.getByRole("button", { name: "A1 Westkapelle" }).click();
+  await expect(stops.getByText("13 of 13 topics")).toBeInViewport();
+  // The closed stops add no height: the page is as long as what is seen of it.
+  await expect
+    .poll(() =>
+      content.evaluate(
+        (el) =>
+          el.scrollHeight - document.querySelector(".k-psheet")!.getBoundingClientRect().height,
+      ),
+    )
+    .toBeLessThan(1);
+});

@@ -2,11 +2,17 @@
 import { STOPS, type StopStatus } from "@app/core";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouteView } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 
-afterEach(() => localStorage.clear());
+// Your route on a computer is in RouteComputer.test.tsx.
+beforeEach(() => layout("phone"));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const YEAR = new Date().getFullYear();
 const NOV = new Date(2026, 10, 2, 19).getTime();
@@ -198,6 +204,7 @@ describe("the times", () => {
 
 describe("the page", () => {
   it.each(["/route", "/progress"])("%s lights Progress in the sidebar, not Today", async (url) => {
+    layout("computer");
     renderApp(url, demo({ day: "normal" }));
     const menu = await screen.findByRole("navigation", { name: "Main" });
     expect(within(menu).getByRole("link", { name: "Progress" })).toHaveAttribute(
