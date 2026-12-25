@@ -1,6 +1,8 @@
 /** Today's plan as the screens get it: made once a day, the same on two devices (spec S2 to S14). */
 import { addStarterWords, starterKey, studyFirst } from "@app/anki";
 import {
+  type CardRating,
+  type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
   type DayPlan,
@@ -9,12 +11,16 @@ import {
   type LanguageProfile,
   UNGRADED,
   answerCard,
+  cardNotBefore,
+  classifyCard,
   defaultProfile,
   isDone,
   knownSchedule,
   minutesFor,
   nextStudyDayStart,
+  paramsDecay,
   ref,
+  scheduleMemory,
   studyDayStart,
 } from "@app/core";
 import { type AppEvent, type VuurtorenRepository, createRepository } from "@app/db";
@@ -1710,23 +1716,61 @@ describe("the check of a word marked known", () => {
       return ((await dueOf(kit))[0]! - at) / DAY;
     };
 
-    it("one Good after the miss sends it a few days away, as after Again", async () => {
+    /** "huis" missed `wait` days after the mark, and the memory of the card as Again leaves it. */
+    const missedAfter = async (wait: number) => {
       const kit = await setup({ events: fromToday() });
       await marked(DAY0 + 2 * DAY, [kit]);
-      const { schedule } = (await kit.repo.nativeCard("nl", 7000))!.card;
-      const { stability, difficulty } = answerCard(schedule, 1, kit.clock.now(), {
-        options: DEFAULT_DECK_OPTIONS,
-        params: DEFAULT_FSRS_PARAMS,
-        fuzz: false,
-      });
+      for (let i = 1; i < wait; i++) nextDay(kit);
+      const schedule = async () => (await kit.repo.nativeCard("nl", 7000))!.card.schedule!;
+      const forgotten = answerCard(await schedule(), 1, kit.clock.now(), FSRS);
       await answerRef(kit, ref.known("huis"), false);
-      const memory = async () => (await kit.repo.nativeCard("nl", 7000))!.card.schedule;
-      expect(await memory()).toMatchObject({ stability, difficulty });
+      return { kit, schedule, forgotten };
+    };
+    const FSRS = { options: DEFAULT_DECK_OPTIONS, params: DEFAULT_FSRS_PARAMS, fuzz: false };
+    const WAITS = [1, 4, 15, 30, 60];
+
+    it.each(WAITS)("a miss %i days after the mark: each answer as after Again today", async (n) => {
+      const { kit, schedule, forgotten } = await missedAfter(n);
+      const card = await schedule();
+      const at = kit.clock.now() + DAY;
+      // In days, from the next study day on, as a review in the app gives them.
+      const days = (s: CardSchedule, rating: CardRating) =>
+        Math.round((cardNotBefore(answerCard(s, rating, at, FSRS), at + DAY).due - at) / DAY);
+      const missed = ([1, 2, 3, 4] as const).map((r) => days(card, r));
+      const again = ([1, 2, 3, 4] as const).map((r) => days(forgotten, r));
+      expect(missed[0]).toBe(again[0]);
+      // Hard ends the learning step here, and repeats it after Again.
+      expect(missed[1]! - again[1]!).toBeLessThanOrEqual(2);
+      expect(Math.abs(missed[2]! - again[2]!)).toBeLessThanOrEqual(1);
+      expect(Math.abs(missed[3]! - again[3]!)).toBeLessThanOrEqual(2);
+      // The memory after Good is the same one, not only the date.
+      const after = (s: CardSchedule) => answerCard(s, 3, at, FSRS);
+      expect(after(card).stability).toBeCloseTo(after(forgotten).stability, 3);
+      expect(after(card).difficulty).toBeCloseTo(after(forgotten).difficulty, 5);
       await kit.repo.rebuild();
-      expect(await memory()).toMatchObject({ stability, difficulty, due: TOMORROW });
+      expect(await schedule()).toEqual(card);
+    });
+
+    it.each(WAITS)("a miss %i days after the mark: one Good on Review, a few days", async (n) => {
+      const { kit } = await missedAfter(n);
       const days = await goodSends(kit);
       expect(days).toBeGreaterThan(1);
-      expect(days).toBeLessThan(8);
+      expect(days).toBeLessThan(6);
+    });
+
+    it.each(WAITS)("a miss %i days after the mark: the word is not known", async (n) => {
+      const { kit, forgotten } = await missedAfter(n);
+      for (const day of [0, 1]) {
+        if (day) nextDay(kit);
+        const word = (await kit.repo.word("nl", "huis"))!;
+        expect(word.state).toBe("learning");
+        // Never remembered better than a word that was forgotten today.
+        const { pKnown } = classifyCard(
+          scheduleMemory(forgotten, paramsDecay(DEFAULT_FSRS_PARAMS)),
+          kit.clock.now(),
+        );
+        expect(word.pKnown).toBeLessThanOrEqual(pKnown);
+      }
     });
 
     it("without a miss one Good still sends it weeks away", async () => {
@@ -1785,6 +1829,8 @@ describe("the check of a word marked known", () => {
       }
       await sync(a, b);
       expect([await same(a), await same(b)]).toEqual([[TOMORROW], [TOMORROW]]);
+      const [onA, onB] = await Promise.all([a, b].map(({ repo }) => repo.nativeCard("nl", 7000)));
+      expect(onA!.card.schedule).toEqual(onB!.card.schedule);
     });
 
     it("I know it after the miss moves the card away again", async () => {
