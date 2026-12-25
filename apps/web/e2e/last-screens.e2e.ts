@@ -30,7 +30,7 @@ for (const [width, height] of [
       await go(page, "Library");
       await page.locator("#content a[href^='/import']:visible").first().click();
       await expect(title(page, "Add text")).toBeVisible();
-      await page.getByRole("tab", { name: "Paste" }).click();
+      if (width < 700) await page.getByRole("tab", { name: "Paste" }).click();
       await page.getByLabel("Dutch text", { exact: true }).fill(SAMPLE_TEXT);
       await page.getByLabel("Title (optional)").fill("Op de markt");
       await page.getByRole("button", { name: "Add text" }).click();

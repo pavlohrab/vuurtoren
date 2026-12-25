@@ -1,9 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { Fragment, useEffect, useReducer, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useReducer, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Button, Input, PageHead, Spinner, Tabs, Textarea, useToast } from "@app/ui";
+import {
+  Button,
+  ComputerFrameContext,
+  Input,
+  PageHead,
+  PageSheet,
+  Spinner,
+  Tabs,
+  Textarea,
+  useToast,
+} from "@app/ui";
 import { useOcrAvailable } from "../desktop/DesktopSetup.js";
 import { sharedFor } from "../platform/share.js";
 import { useServices } from "../services/context.js";
@@ -30,9 +40,12 @@ import {
 } from "../services/ocrReview.js";
 import { OCR_LEFT_ID, OcrReview } from "./ocr/OcrReview.js";
 import { FilePick } from "./import/AddTextForm.js";
+import { AddSheet } from "./import/AddSheet.js";
+import { asLink, type FieldSlot, kindOf, partOf } from "./import/kindOf.js";
 import { AloneNotice, NOTICE_ID } from "./import/AloneNotice.js";
 import { dropDraft, dropStory, returnDraft, useDraft } from "./import/draft.js";
 import "./import/addText.css";
+import "./import/addSheet.css";
 import { ScanPick, usePageScanner } from "./import/ScanPick.js";
 import { SAVED_SCANS_KEY, SavedScans } from "./import/SavedScans.js";
 import { NoTextFound, emptyPagesLine } from "./import/NoTextFound.js";
@@ -208,7 +221,6 @@ export function ImportScreen() {
   const asked = TAB_OF[search.tab ?? "paste"] ?? "paste";
   const tab: Tab =
     (asked === "image" && !photoTab) || (asked === "story" && !aiReady) ? "paste" : asked;
-  const kind: Kind = tab === "story" ? "paste" : tab;
   const setTab = (t: Tab) => {
     // The address loses what the story was opened from; the draft keeps it.
     if (tab === "story") set("story", story);
@@ -244,6 +256,43 @@ export function ImportScreen() {
   const [notCareful, setNotCareful] = useState<ReadonlySet<string>>(new Set());
   const { draft, set, fill } = useDraft();
   const { title, content, url, pdfFile, imageFile } = draft;
+  // A computer has one sheet in the place of the tabs. It shows what the draft holds, and the
+  // address says which part, so both layouts have the same text open.
+  const desk = useContext(ComputerFrameContext);
+  const [edited, setEdited] = useState<{ tab: Tab; slot: FieldSlot } | null>(null);
+  const part = partOf(
+    draft,
+    asked === "story" ? tab : asked,
+    edited?.tab === tab ? edited.slot : null,
+  );
+  const kind: Kind = !desk
+    ? tab === "story"
+      ? "paste"
+      : tab
+    : part.part === "file"
+      ? part.slot === "pdfFile"
+        ? "pdf"
+        : "image"
+      : part.part === "field"
+        ? kindOf(draft[part.slot])
+        : "paste";
+  /** What stands in the place of a text and of a link: on a computer both are in the one field. */
+  const pasted = desk && part.part === "field" ? draft[part.slot] : content;
+  const address = desk && part.part === "field" ? asLink(draft[part.slot]) : url.trim();
+  /**
+   * The field of a computer: a link goes where the Link tab has it and a text where Paste has it,
+   * so a narrow window finds it there. Not over something that is there already.
+   */
+  const typeIn = (value: string, slot: FieldSlot) => {
+    const other = slot === "url" ? "content" : "url";
+    const own = kindOf(value) === "url" ? "url" : "content";
+    const to = value.trim() && own !== slot && !draft[other] ? other : slot;
+    if (to !== slot) set(slot, "");
+    set(to, value);
+    const at = to === "url" ? "url" : "paste";
+    setEdited({ tab: at, slot: to });
+    if (tab !== at) setTab(at);
+  };
   // A link with another topic or unit starts a new story.
   const samePreset =
     Object.keys(storyPreset).length === 0 ||
@@ -318,13 +367,14 @@ export function ImportScreen() {
   };
 
   const input = (): ImportInput | null => {
+    if (desk && part.part === "story") return null;
     if (kind === "paste")
-      return content.trim()
-        ? { kind, content, ...(title.trim() ? { title: title.trim() } : {}) }
+      return pasted.trim()
+        ? { kind, content: pasted, ...(title.trim() ? { title: title.trim() } : {}) }
         : null;
     if (kind === "url")
-      return url.trim()
-        ? { kind, url: url.trim(), ...(title.trim() ? { title: title.trim() } : {}) }
+      return address
+        ? { kind, url: address, ...(title.trim() ? { title: title.trim() } : {}) }
         : null;
     if (kind === "image" && !readsPhotos) return null;
     const file = kind === "pdf" ? pdfFile : imageFile;
@@ -333,7 +383,7 @@ export function ImportScreen() {
   // Scan pages works away from the server (offered, or maybe once the scanner answers): the line
   // that the tab needs the server stays off the Photo tab then.
   const scansHere = scanState === "checking" || scanState?.ok === true;
-  const needsServer = serverAway && tab !== "story" && !(kind === "image" && scansHere);
+  const needsServer = serverAway && tab !== "story" && (desk || !(kind === "image" && scansHere));
   const ready = input() !== null && !serverAway && !noServer;
 
   // The import runs in textImports, so leaving the page does not stop it or hide it.
@@ -390,6 +440,9 @@ export function ImportScreen() {
   const submit = async (given?: ImportInput) => {
     const payload = given ?? (ready ? input() : null);
     if (!payload) return;
+    // The form has the address as it is sent, so it goes from the form once it is added.
+    if (!given && payload.kind === "url" && part.part === "field" && desk)
+      set(part.slot, payload.url);
     setScanError(null);
     setScanKept(null);
     const carefulRun = carefulFor(payload);
@@ -663,6 +716,90 @@ export function ImportScreen() {
     );
   }
 
+  // Photo on a device with the scanner: Scan pages and Choose photo with what they have to say.
+  const scanChoice =
+    scanState === "checking" ? null : scanState?.ok ? (
+      <>
+        <div className="row">
+          <ScanPick
+            onScan={() => void startScan()}
+            onChoosePhoto={readsPhotos ? () => void choosePhoto() : null}
+            disabled={busy || scanning}
+          />
+        </div>
+        {noServer || serverAway ? (
+          <p className="k-hint import-scanline">Each page is saved on this phone as you scan it.</p>
+        ) : null}
+        {!desk && readsPhotos && imageFile ? (
+          <FilePick kind="image" file={imageFile} onFile={setImageFile} />
+        ) : null}
+        {scanKept ? (
+          <p className="k-hint" role="status" style={{ margin: 0 }}>
+            {scanKept}
+          </p>
+        ) : null}
+        {scanModule ? (
+          <p className="k-hint" role="note" style={{ margin: 0 }}>
+            {scanUnavailableLine("module", false)} Try again in a moment.
+          </p>
+        ) : null}
+        {scanNote ? (
+          <p className="k-hint" role="note" style={{ margin: 0 }}>
+            {scanNote}
+          </p>
+        ) : null}
+      </>
+    ) : (
+      <>
+        {scanState ? (
+          <p className="k-hint" role="note" style={{ margin: 0 }}>
+            {scanUnavailableLine(scanState.reason, readsPhotos)}
+          </p>
+        ) : null}
+        {!desk && readsPhotos ? (
+          <FilePick kind="image" file={imageFile} onFile={setImageFile} />
+        ) : null}
+      </>
+    );
+  // Scan pages reads every page as a page; a chosen file needs the server to.
+  const scanCareful =
+    scanState === "checking"
+      ? null
+      : scanState?.ok || (readsPhotos && photoPages)
+        ? carefulTick
+        : null;
+  const scanRest = pageScan ? (
+    <>
+      {readsPhotos ? (
+        <input
+          ref={gallery}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            setImageFile(e.target.files?.[0] ?? null);
+            e.target.value = "";
+          }}
+        />
+      ) : null}
+      <SavedScans
+        scanner={pageScan.scanner}
+        canFinish={canFinish && !busy && !scanning}
+        waits={finishWaits}
+        adding={addingScans}
+        onFinish={(s) =>
+          void submit({
+            kind: "scan",
+            scan: { id: s.id, pages: s.pages },
+            ...(title.trim() ? { title: title.trim() } : {}),
+            ...(s.text ? { text: s.text } : {}),
+            ...(s.text && s.title ? { textTitle: s.title } : {}),
+          })
+        }
+      />
+    </>
+  ) : null;
+
   const fields: Record<Kind, ReactNode> = {
     paste: (
       <div className="stack">
@@ -705,83 +842,10 @@ export function ImportScreen() {
     ) : (
       <div className="stack">
         <p className="import-label">Photo of a page</p>
-        {scanState === "checking" ? null : scanState?.ok ? (
-          <>
-            <div className="row">
-              <ScanPick
-                onScan={() => void startScan()}
-                onChoosePhoto={readsPhotos ? () => void choosePhoto() : null}
-                disabled={busy || scanning}
-              />
-            </div>
-            {noServer || serverAway ? (
-              <p className="k-hint import-scanline">
-                Each page is saved on this phone as you scan it.
-              </p>
-            ) : null}
-            {readsPhotos && imageFile ? (
-              <FilePick kind="image" file={imageFile} onFile={setImageFile} />
-            ) : null}
-            {scanKept ? (
-              <p className="k-hint" role="status" style={{ margin: 0 }}>
-                {scanKept}
-              </p>
-            ) : null}
-            {scanModule ? (
-              <p className="k-hint" role="note" style={{ margin: 0 }}>
-                {scanUnavailableLine("module", false)} Try again in a moment.
-              </p>
-            ) : null}
-            {scanNote ? (
-              <p className="k-hint" role="note" style={{ margin: 0 }}>
-                {scanNote}
-              </p>
-            ) : null}
-          </>
-        ) : (
-          <>
-            {scanState ? (
-              <p className="k-hint" role="note" style={{ margin: 0 }}>
-                {scanUnavailableLine(scanState.reason, readsPhotos)}
-              </p>
-            ) : null}
-            {readsPhotos ? <FilePick kind="image" file={imageFile} onFile={setImageFile} /> : null}
-          </>
-        )}
-        {/* Scan pages reads every page as a page; a chosen file needs the server to. */}
-        {scanState === "checking"
-          ? null
-          : scanState?.ok || (readsPhotos && photoPages)
-            ? carefulTick
-            : null}
+        {scanChoice}
+        {scanCareful}
         {titleField}
-        {readsPhotos ? (
-          <input
-            ref={gallery}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              setImageFile(e.target.files?.[0] ?? null);
-              e.target.value = "";
-            }}
-          />
-        ) : null}
-        <SavedScans
-          scanner={pageScan.scanner}
-          canFinish={canFinish && !busy && !scanning}
-          waits={finishWaits}
-          adding={addingScans}
-          onFinish={(s) =>
-            void submit({
-              kind: "scan",
-              scan: { id: s.id, pages: s.pages },
-              ...(title.trim() ? { title: title.trim() } : {}),
-              ...(s.text ? { text: s.text } : {}),
-              ...(s.text && s.title ? { textTitle: s.title } : {}),
-            })
-          }
-        />
+        {scanRest}
       </div>
     ),
   };
@@ -795,24 +859,144 @@ export function ImportScreen() {
     image: scansHere ? "Choose a photo or scan pages first." : "Choose a photo first.",
   };
   const noticed = noServer || needsServer;
-  const why = busy || noticed || input() !== null ? null : missing[kind];
+  // The server can't read the photo that is on the sheet: a line by the photo says so.
+  const unread = desk && kind === "image" && !ocr && !serverAway;
+  const why = busy || noticed || unread || input() !== null ? null : missing[kind];
+
+  const pdfLine =
+    !ocr && !serverAway && kind === "pdf" ? (
+      <p className="k-hint" role="note" style={{ margin: 0 }}>
+        The server that prepares texts can't read scanned pages. A PDF with text in it works.
+      </p>
+    ) : null;
+  const scanFailed = scanError ? (
+    <ErrorNotice
+      error={scanError}
+      title="This text could not be added."
+      onRetry={() => void startScan()}
+    />
+  ) : null;
+  const added = imports.map((job) => (
+    <Fragment key={job.id}>
+      <ImportStatus
+        job={job}
+        // Not while the server can't be reached: the text waits, as Add text does.
+        busy={busy || serverAway}
+        onCheck={() => openCheck(job.id)}
+        onRetry={() => {
+          if (!serverAway) void retryJob(job.id);
+        }}
+      />
+      {notCareful.has(job.id) ? (
+        <p className="k-hint" role="note" style={{ margin: 0 }}>
+          {CAREFUL_DROPPED}
+        </p>
+      ) : null}
+    </Fragment>
+  ));
+  const addButton = (
+    <Button
+      type="submit"
+      variant="primary"
+      size="lg"
+      className="import-submit"
+      busy={busy}
+      disabled={!ready}
+      aria-describedby={noticed ? NOTICE_ID : unread ? "add-unread" : why ? "add-why" : undefined}
+    >
+      {busy ? <Spinner label="Adding" /> : null}
+      {busy ? "Adding…" : "Add text"}
+    </Button>
+  );
+
+  const head = (
+    <PageSheet
+      title="Add text"
+      back={
+        <UpLink to="/library">
+          <ArrowLeft size={16} aria-hidden /> Library
+        </UpLink>
+      }
+      notice={
+        <AloneNotice
+          browser={appState}
+          noServer={noServer}
+          needsServer={needsServer}
+          trouble={typeof importServer === "object" ? importServer.trouble : null}
+        />
+      }
+    />
+  );
+  const storyForm = (
+    <StoryForm
+      preset={story.preset}
+      fields={story.fields}
+      onFields={(next) =>
+        set("story", { preset: story.preset, fields: { ...story.fields, ...next } })
+      }
+      onWritten={dropStory}
+    />
+  );
+
+  if (desk)
+    return (
+      <div className="page import-desk" data-look="0.5">
+        {head}
+        {!elsewhere ? null : (
+          <AddSheet
+            draft={draft}
+            part={part}
+            onText={typeIn}
+            onTitle={(t) => set("title", t)}
+            onFile={(f, is) => {
+              // It takes the place of the file on the sheet, and of nothing that is not shown.
+              if (part.part === "file") set(part.slot, null);
+              set(is === "pdf" ? "pdfFile" : "imageFile", f);
+              setTab(is);
+            }}
+            onKeepFile={(slot, f) => set(slot, f)}
+            onStory={aiReady ? (open) => setTab(open ? "story" : "paste") : null}
+            story={storyForm}
+            readsPhotos={readsPhotos}
+            scans={
+              pageScan ? (
+                <div className="ax-scans">
+                  {scanChoice}
+                  {scanState !== "checking" && scanState?.ok ? carefulTick : null}
+                  {scanRest}
+                </div>
+              ) : null
+            }
+            aboutFile={
+              kind === "pdf" ? (
+                pdfLine
+              ) : unread ? (
+                <p id="add-unread" className="k-hint" role="note">
+                  The server that prepares texts can't read photos. A PDF with text in it works.
+                </p>
+              ) : readsPhotos && photoPages ? (
+                carefulTick
+              ) : null
+            }
+            adding={
+              scanFailed || imports.length > 0 ? (
+                <>
+                  {scanFailed}
+                  {added}
+                </>
+              ) : null
+            }
+            why={why}
+            submit={addButton}
+            onSubmit={() => void submit()}
+          />
+        )}
+      </div>
+    );
 
   return (
     <div className="page page--list import-page" data-look="0.5">
-      <PageHead
-        title="Add text"
-        back={
-          <UpLink to="/library">
-            <ArrowLeft size={16} aria-hidden /> Library
-          </UpLink>
-        }
-      />
-      <AloneNotice
-        browser={appState}
-        noServer={noServer}
-        needsServer={needsServer}
-        trouble={typeof importServer === "object" ? importServer.trouble : null}
-      />
+      {head}
       {!elsewhere ? null : (
         <>
           <Tabs
@@ -829,16 +1013,7 @@ export function ImportScreen() {
             ]}
           />
           {tab === "story" ? (
-            <div className="import-story">
-              <StoryForm
-                preset={story.preset}
-                fields={story.fields}
-                onFields={(next) =>
-                  set("story", { preset: story.preset, fields: { ...story.fields, ...next } })
-                }
-                onWritten={dropStory}
-              />
-            </div>
+            <div className="import-story">{storyForm}</div>
           ) : (
             <form
               className="stack"
@@ -848,51 +1023,12 @@ export function ImportScreen() {
               }}
             >
               {fields[kind]}
-              {!ocr && !serverAway && kind === "pdf" ? (
-                <p className="k-hint" role="note" style={{ margin: 0 }}>
-                  The server that prepares texts can't read scanned pages. A PDF with text in it
-                  works.
-                </p>
-              ) : null}
+              {pdfLine}
 
-              {scanError ? (
-                <ErrorNotice
-                  error={scanError}
-                  title="This text could not be added."
-                  onRetry={() => void startScan()}
-                />
-              ) : null}
-              {imports.map((job) => (
-                <Fragment key={job.id}>
-                  <ImportStatus
-                    job={job}
-                    // Not while the server can't be reached: the text waits, as Add text does.
-                    busy={busy || serverAway}
-                    onCheck={() => openCheck(job.id)}
-                    onRetry={() => {
-                      if (!serverAway) void retryJob(job.id);
-                    }}
-                  />
-                  {notCareful.has(job.id) ? (
-                    <p className="k-hint" role="note" style={{ margin: 0 }}>
-                      {CAREFUL_DROPPED}
-                    </p>
-                  ) : null}
-                </Fragment>
-              ))}
+              {scanFailed}
+              {added}
 
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                className="import-submit"
-                busy={busy}
-                disabled={!ready}
-                aria-describedby={noticed ? NOTICE_ID : why ? "add-why" : undefined}
-              >
-                {busy ? <Spinner label="Adding" /> : null}
-                {busy ? "Adding…" : "Add text"}
-              </Button>
+              {addButton}
               {why ? (
                 <p id="add-why" className="import-why">
                   {why}

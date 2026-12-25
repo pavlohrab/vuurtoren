@@ -107,9 +107,11 @@ async function toCheck(page: Page, ocr = OCR): Promise<void> {
   await page.goto("/");
   await finishOnboarding(page);
   await page.goto("/import");
-  await page.getByRole("tab", { name: "Photo" }).click();
+  // A computer has one sheet for everything, a phone has tabs.
+  if ((page.viewportSize()?.width ?? 0) < 700)
+    await page.getByRole("tab", { name: "Photo" }).click();
   const photo = { name: "page.png", mimeType: "image/png", buffer: Buffer.from("not a picture") };
-  const drop = page.getByLabel("Choose a photo or drop it here");
+  const drop = page.getByLabel("Choose a file");
   const choose = page.getByRole("button", { name: "Choose photo" });
   await drop.or(choose).first().waitFor({ state: "attached" });
   if (await drop.count()) await drop.setInputFiles(photo);
