@@ -51,6 +51,9 @@ export interface DataAdmin {
   importBackup(bytes: Uint8Array): Promise<void>;
 }
 
+/** A file of another kind. The same text as the desktop app's (db.rs, `NOT_A_BACKUP`). */
+const NOT_A_BACKUP = "This file is not a Vuurtoren backup. Choose another file.";
+
 /**
  * Cheap check of the first bytes of a candidate backup: SQLite magic and a `user_version`
  * this build can read.
@@ -58,16 +61,16 @@ export interface DataAdmin {
  * @throws BackupError if the bytes are not a SQLite file; SchemaTooNewError if it is too new
  */
 export function checkBackupHeader(bytes: Uint8Array): number {
-  if (bytes.length < HEADER_BYTES) throw new BackupError("This file is not a SQLite database.");
+  if (bytes.length < HEADER_BYTES) throw new BackupError(NOT_A_BACKUP);
   for (let i = 0; i < SQLITE_MAGIC.length; i++) {
     if (bytes[i] !== SQLITE_MAGIC.charCodeAt(i)) {
-      throw new BackupError("This file is not a SQLite database.");
+      throw new BackupError(NOT_A_BACKUP);
     }
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const userVersion = view.getUint32(USER_VERSION_OFFSET, false);
   if (userVersion > SCHEMA_VERSION) throw new SchemaTooNewError(userVersion);
-  if (userVersion < 1) throw new BackupError("This SQLite file is not a Vuurtoren backup.");
+  if (userVersion < 1) throw new BackupError(NOT_A_BACKUP);
   return userVersion;
 }
 
@@ -88,8 +91,7 @@ export function inspectBackup(db: SyncDb): BackupFacts {
       db.exec("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r["name"])),
     );
     for (const t of REQUIRED_TABLES) {
-      if (!names.has(t))
-        throw new BackupError(`This SQLite file is not a Vuurtoren backup (no ${t}).`);
+      if (!names.has(t)) throw new BackupError(NOT_A_BACKUP);
     }
     const found = db.exec("PRAGMA integrity_check(1)")[0]?.["integrity_check"];
     if (found !== "ok") throw new BackupError(DAMAGED);

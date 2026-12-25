@@ -13,17 +13,17 @@ describe("restoreText", () => {
     [
       "phone",
       "keeps",
-      "Your other devices keep what they have, and it syncs back to this phone. Changes on this phone that were not synced yet are lost.",
+      "Your other devices keep what they have, and this phone gets that back when you sync. Changes on this phone that were not synced yet are lost.",
     ],
     [
       "computer",
       "keeps",
-      "Your other devices keep what they have, and it syncs back to this computer. Changes on this computer that were not synced yet are lost.",
+      "Your other devices keep what they have, and this computer gets that back when you sync. Changes on this computer that were not synced yet are lost.",
     ],
     [
       "browser",
       "keeps",
-      "Your other devices keep what they have, and it syncs back to this browser. Changes in this browser that were not synced yet are lost.",
+      "Your other devices keep what they have, and this browser gets that back when you sync. Changes in this browser that were not synced yet are lost.",
     ],
     [
       "phone",

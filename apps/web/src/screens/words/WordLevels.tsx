@@ -2,7 +2,6 @@
  * The levels and the texts, and the row Check your level. On a phone each is a fold at the end of
  * the list; in a column of the computer they are open lists.
  */
-import { plural } from "../../format.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
@@ -113,7 +112,7 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, ch
       as={as}
       kind="lv-levels"
       title="Levels"
-      line={read.length ? `${num.format(known)} known in ${plural(read.length, "band")}` : ""}
+      line={read.length ? `${num.format(known)} known in all` : ""}
       // A filter from the address has its band in sight.
       startOpen={typeof on === "number"}
       act={link}

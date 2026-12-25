@@ -114,7 +114,7 @@ describe("Settings → Data: backups", () => {
   });
 
   it.each([
-    [{ kind: "server", label: "x" }, false, "it syncs back to this phone"],
+    [{ kind: "server", label: "x" }, false, "this phone gets that back when you sync"],
     // It joined, or it started the sync with 0.4.10 or older, which did not keep that.
     [
       { kind: "server", label: "x", code: true },
@@ -130,15 +130,19 @@ describe("Settings → Data: backups", () => {
     [
       { kind: "server", label: "x", code: true },
       true,
-      "and it syncs back to this phone. Changes on this phone that were not synced yet are lost.CancelReplace",
+      "and this phone gets that back when you sync. Changes on this phone that were not synced yet are lost.CancelReplace",
     ],
-    [{ kind: "server", label: "x", syncToken: true }, true, "it syncs back to this phone"],
+    [
+      { kind: "server", label: "x", syncToken: true },
+      true,
+      "this phone gets that back when you sync",
+    ],
     [
       { kind: "server", label: "x", code: true, computer: true },
       undefined,
       "until you connect it again",
     ],
-    [{ kind: "server", label: "x" }, true, "it syncs back to this phone"],
+    [{ kind: "server", label: "x" }, true, "this phone gets that back when you sync"],
     [
       { kind: "server", label: "x", code: true, computer: true },
       true,

@@ -70,9 +70,7 @@ export function MoreWords({
             {says}
           </Link>
         )}
-        <p className="td-hint">
-          {due ? NEW_TEXTS.moreDueHint : "They come back in the next days."}
-        </p>
+        {due ? <p className="td-hint">{NEW_TEXTS.moreDueHint}</p> : null}
       </>
     );
   }

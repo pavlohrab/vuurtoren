@@ -51,8 +51,8 @@ export function MoveToAnki() {
       <Checkbox checked={history} onCheckedChange={setHistory}>
         Also copy the review history and exact intervals (experimental)
         <span className="k-hint" style={{ display: "block" }}>
-          Every answer with its real time. Open the deck options in Anki afterwards so FSRS reads
-          it.
+          Every answer is copied with its real time. Afterwards, open the deck options in Anki and
+          save them, so that Anki uses your answers.
         </span>
       </Checkbox>
       <p style={{ margin: 0 }}>

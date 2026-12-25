@@ -62,15 +62,6 @@
     opacity: 0;
   }
 }
-.po-meta {
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-.po-fold .po-meta {
-  flex-basis: 100%;
-  padding-left: 24px;
-}
 .po-line {
   margin: 10px 0 0;
   overflow-wrap: anywhere;

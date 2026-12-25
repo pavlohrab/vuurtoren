@@ -89,7 +89,7 @@ const STEPS: Step[] = [
   {
     target: ".k-sheet .k-wc-head || .inspector-panel .k-wc-head || .inspector-panel",
     title: "Word details",
-    text: "It will open its details with a sentence translation.",
+    text: "Here you see the word's details and a translation of its sentence.",
     // Next on step 1 instead of a tap: the tour opens a word's card itself.
     enter: {
       click: [[NEW_CONTENT_WORD, NEW_WORD, ".k-reader .k-tok[data-i]"]],
@@ -99,7 +99,7 @@ const STEPS: Step[] = [
   {
     target: ".k-wc-pane:not([inert]) .sframe || .k-wc-pane:not([inert]) .wc-sentence",
     title: "The sentence and its grammar",
-    text: "In the next tab there is the sentence grammar (you can also chat with AI to explain it).",
+    text: "In the next tab there is the sentence grammar.",
     // The sentence on the card opens its tab, and at a phone's peek the whole card with it.
     enter: { click: [[".k-wc-pane:not([inert]) .k-wc-sentence", ".k-sheet .k-card-details"]] },
   },

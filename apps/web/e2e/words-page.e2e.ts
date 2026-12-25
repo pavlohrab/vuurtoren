@@ -433,7 +433,7 @@ test("a band filters, its number is the Known of the list, a second tap clears",
 }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await page.goto(OWN_CARDS);
-  const fold = page.getByRole("button", { name: /^Levels [\d,]+ known in 10 bands$/ });
+  const fold = page.getByRole("button", { name: /^Levels [\d,]+ known in all$/ });
   await fold.focus({ timeout: 30000 });
   await page.keyboard.press("Enter");
   const band = page.getByRole("button", { name: /^A1 1 to 500 / });

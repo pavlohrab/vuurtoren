@@ -116,14 +116,15 @@ describe("the Your card tab", () => {
     ).toEqual(Array.from({ length: 10 }, (_, i) => `${i + 2} days`));
   });
 
-  it("a new card names its deck, and hovering gives the deck's full name", () => {
+  it("a new card says that it has no reviews yet", () => {
     const added = {
       ...LEARNING,
       state: "unknown",
       anki: { status: "new", native: true },
     } as unknown as InspectorEntry;
     show(added, 0);
-    expect(screen.getByText("In your decks: Core 2k")).toHaveAttribute("title", "Dutch::Core 2k");
+    expect(screen.getByText("This word has no reviews yet.")).toBeVisible();
+    expect(screen.queryByText(/In your decks/)).toBeNull();
     expect(screen.queryByText(/once you learn/)).toBeNull();
   });
 
@@ -176,10 +177,10 @@ describe("the Your card tab", () => {
     }
   });
 
-  it("a word with cards in Anki and no reviews shows its decks, and meanings studied are named", () => {
+  it("a word with cards in Anki and no reviews says so, and meanings studied are named", () => {
     const anki = { ...LEARNING, state: "known", anki: { status: "review" } } as InspectorEntry;
     const { unmount } = show(anki);
-    expect(screen.getByText("In your decks: Core 2k")).toBeVisible();
+    expect(screen.getByText("This word has no reviews yet.")).toBeVisible();
     expect(screen.queryByText(/once you learn/)).toBeNull();
     unmount();
     show({

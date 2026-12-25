@@ -7,7 +7,7 @@ import { play as playSound } from "../practice/feel.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BookOpen, MessagesSquare, RotateCcw } from "lucide-react";
-import { Button, formatNumber as fmt, RowLink, Skeleton, useNativeMode } from "@app/ui";
+import { Button, formatNumber as fmt, RowLink, Skeleton } from "@app/ui";
 import { readLastText } from "../lastText.js";
 import { useServices } from "../services/context.js";
 import { isFinished, pickContinue } from "../textPages.js";
@@ -57,7 +57,6 @@ export function TextComplete({
   onReadAgain: () => void;
 }) {
   const services = useServices();
-  const native = useNativeMode();
   // Talk needs the learner's own AI: without one the link would lead to a setup page.
   const aiReady = useAIReady();
   const words = useQuery({
@@ -82,9 +81,6 @@ export function TextComplete({
   const openStory = useOpenStory();
 
   const list = words.data ?? [];
-  const inAnki = list.filter(
-    (w) => w.entry.anki.status !== "absent" && w.entry.anki.status !== "unavailable",
-  ).length;
   const toDecide = list.filter((w) => w.entry.anki.status === "absent").length;
   // The words that were tapped; without any, the text's new words from the learner's level on.
   const practice = tapped.length ? tapped : list.filter((w) => !w.belowLevel).map((w) => w.key);
@@ -255,34 +251,16 @@ export function TextComplete({
             {words.isPending ? <Skeleton style={{ height: 72, width: "100%" }} /> : null}
             <ul className="k-list text-done-rows">
               {list.length > 0 ? (
-                <>
-                  <li>
-                    <div className="k-row">
-                      <span className="k-row-main">New words</span>
-                      <span className="k-row-end">{fmt(list.length)}</span>
-                    </div>
-                  </li>
-                  <li>
-                    <div className="k-row">
-                      <span className="k-row-main">{native ? "In your words" : "In Anki"}</span>
-                      <span className="k-row-end">{fmt(inAnki)}</span>
-                    </div>
-                  </li>
-                  <li>
-                    <div className="k-row">
-                      <span className="k-row-main">Still to sort</span>
-                      <span className="k-row-end text-done-learn">
-                        <Link
-                          to="/read/$textId/words"
-                          params={{ textId }}
-                          aria-label={`${fmt(toDecide)} ${toDecide === 1 ? "word" : "words"} still to sort. Open the words from this text.`}
-                        >
-                          {fmt(toDecide)}
-                        </Link>
-                      </span>
-                    </div>
-                  </li>
-                </>
+                <li>
+                  <RowLink
+                    label={
+                      toDecide
+                        ? `${fmt(toDecide)} ${toDecide === 1 ? "word" : "words"} still to sort`
+                        : "All new words are sorted."
+                    }
+                    link={<Link to="/read/$textId/words" params={{ textId }} />}
+                  />
+                </li>
               ) : null}
               {aiReady ? (
                 <li>

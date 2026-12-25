@@ -45,7 +45,6 @@ export function MinutesStep({ draft, set, next }: StepProps) {
       >
         Continue
       </Button>
-      <p className="ob-under">You can change this later in Settings → Cards and new words.</p>
     </form>
   );
 }
