@@ -1,0 +1,160 @@
+/* Your route on a computer: one sheet over the whole page, the stops at its left and the map on its
+   right half, which stays in view while the stops scroll. */
+.route:has(> .k-psheet) {
+  grid-template-rows: 1fr;
+  align-content: stretch;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding-bottom: 0;
+}
+.route > .k-psheet {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.rt-map {
+  height: 380px;
+}
+@container page (max-width: 759.98px) {
+  .rt-map {
+    margin: 0 calc(-1 * var(--page-pad)) -32px;
+  }
+}
+@container page (min-width: 760px) {
+  /* Clipped without a scroll box of its own, or the map would not stay. */
+  .route > .k-psheet > .k-psheet-aside {
+    overflow: clip;
+  }
+  .rt-map {
+    position: sticky;
+    top: 0;
+    height: var(--view, 100vh);
+    max-height: 100%;
+  }
+}
+
+.rt-stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rt-stops > li {
+  border-top: 1px solid var(--line-strong);
+}
+.rt-stops > li:last-child {
+  border-bottom: 1px solid var(--line-strong);
+}
+.rt-stops h2 {
+  margin: 0;
+}
+.rt-stops h2 button {
+  display: grid;
+  grid-template-columns: minmax(40px, auto) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.rt-stops h2 b {
+  font: 800 20px/1 var(--font-title);
+}
+.rt-stops h2 span {
+  font: 500 20px/1.2 var(--font-reading);
+  overflow-wrap: anywhere;
+}
+.rt-stops [data-open] h2 svg {
+  transform: rotate(180deg);
+}
+@media (hover: hover) {
+  .rt-stops h2 button:hover {
+    background: var(--accent-soft);
+    box-shadow:
+      -12px 0 var(--accent-soft),
+      12px 0 var(--accent-soft);
+  }
+}
+
+/* The closed part keeps its place in the page, so its question to go on stays. */
+.rt-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+.rt-stops [data-open] > .rt-body {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.rt-body > div {
+  /* Holds the numbers for a screen reader, which would else make the page longer. */
+  position: relative;
+  min-height: 0;
+  /* The margin is for the focus ring and for a goal under the mouse, which reaches out 12px. */
+  overflow: clip;
+  overflow-clip-margin: 12px;
+}
+.rt-stops > li:not([data-open]) > .rt-body > div {
+  overflow-clip-margin: 0;
+}
+.rt-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 2px 0 24px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.rt-in p {
+  margin: 0;
+}
+.rt-in .rt-note {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.rt-in .pl-move p {
+  margin-bottom: 12px;
+}
+.rt-asks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rt-asks li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.rt-asks b {
+  font-weight: 500;
+}
+.rt-asks span {
+  color: var(--ink-muted);
+}
+.rt-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rt-stops[data-motion="on"] :is(.rt-body, h2 svg) {
+  transition:
+    grid-template-rows var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out),
+    visibility var(--dur);
+}
+
+.rt-wait > span {
+  display: grid;
+  align-items: center;
+  height: 60px;
+  border-top: 1px solid var(--line-strong);
+}
+.rt-wait > span:last-child {
+  border-bottom: 1px solid var(--line-strong);
+}
