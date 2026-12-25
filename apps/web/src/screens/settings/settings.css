@@ -63,16 +63,6 @@
     min-height: 44px;
   }
 }
-/* The page's head beside the list: smaller than the sheet's, and no line under it. */
-.settings-layout .k-pagehead {
-  margin-bottom: 20px;
-  padding-bottom: 0;
-  border-bottom: 0;
-  .k-pagehead-title {
-    font-size: calc(28px * var(--title-fit, 1));
-    line-height: 1;
-  }
-}
 .settings-layout .settings-app {
   margin-top: 0;
 }

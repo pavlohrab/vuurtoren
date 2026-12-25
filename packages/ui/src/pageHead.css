@@ -118,6 +118,17 @@
   margin: 0;
   padding: 24px var(--page-pad) 18px;
 }
+/* Settings on a computer: a page's head beside the list is smaller than the sheet's, with no line
+   under it. */
+.settings-layout .k-pagehead {
+  margin-bottom: 20px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.settings-layout .k-pagehead .k-pagehead-title {
+  font-size: calc(28px * var(--title-fit, 1));
+  line-height: 1;
+}
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
 :root
