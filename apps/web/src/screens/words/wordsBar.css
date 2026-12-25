@@ -109,6 +109,11 @@
   min-height: 36px;
   padding-inline: 6px;
 }
+/* Under the names of the levels, and its color under the pointer reaches past them. */
+.wb-pop .lv-levels .lv-text {
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+}
 .wb-pop .lv-band {
   min-height: 32px;
   font-size: 13px;
@@ -121,6 +126,44 @@
 @media (pointer: coarse) {
   .wb-pop :is(button.lv-band, .lv-text) {
     min-height: 44px;
+  }
+}
+/* The views, the menus and the search on one line where the usual chips need a little more. */
+@container page (min-width: 1030px) and (max-width: 1205px) {
+  .wb-row,
+  .wb-menus {
+    gap: 6px;
+  }
+  :root [data-look="0.5"] .wb-row .wf-chips {
+    gap: 4px;
+  }
+  :root [data-look="0.5"] .wb-row .k-fchip {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .wb-row .wf-n {
+    font-size: 12px;
+  }
+  .wb-menu {
+    gap: 4px;
+    padding-inline: 3px;
+  }
+  .wb-row .wf-field {
+    flex-basis: 128px;
+    min-width: 128px;
+    padding-inline: 8px;
+    gap: 6px;
+  }
+}
+/* The colors of the system are the only ones: the view that is on is filled with one. */
+@media (forced-colors: active) {
+  :root [data-look="0.5"] .wb-row .k-fchip[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .wb-row .k-fchip[aria-pressed="true"] .wf-n {
+    color: inherit;
   }
 }
 @media (prefers-reduced-motion: reduce) {

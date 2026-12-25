@@ -401,6 +401,87 @@ test("a row is 46 px high, with the word at the middle of its sentence", async (
   }
 });
 
+test("with Recall and Decks on, a sentence never cuts off its own word", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-words-columns", JSON.stringify({ recall: true, decks: true })),
+  );
+  let shown = 0;
+  for (const [width, height] of [
+    [1920, 1000],
+    [1600, 900],
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+  ] as const) {
+    await open(page, PAGE, width, height);
+    await expect(page.locator(".wl-decks").first()).toBeVisible();
+    for (let top = 0; top < 15_000; top += 1500) {
+      await scrollTo(page, top);
+      const cut = await page.locator(".wl-sent:not([data-whole])").evaluateAll((all) =>
+        all.flatMap((el) => {
+          if (!el.checkVisibility()) return [];
+          const word = el.querySelector("mark")!.getBoundingClientRect();
+          return [word.right - el.getBoundingClientRect().right];
+        }),
+      );
+      shown += cut.length;
+      expect(Math.max(0, ...cut), `${width}`).toBe(0);
+    }
+  }
+  expect(shown).toBeGreaterThan(0);
+});
+
+test("at 1280 px the filters, the search and the menu are on one line", async ({ page }) => {
+  await open(page, PAGE, 1280, 640);
+  await expect(page.locator(".wf-n").first()).toBeVisible();
+  const mids = await page
+    .locator(".wb-row :is(.k-fchip, .wb-menu, .wf-field, .wm-acts .k-btn)")
+    .evaluateAll((all) =>
+      all.map((el) => {
+        const box = el.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    );
+  expect(mids).toHaveLength(11);
+  expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(1);
+});
+
+test("the names in Levels start under each other", async ({ page }) => {
+  await open(page, PAGE);
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Levels" });
+  await expect(menu.locator("button.lv-band").first()).toBeVisible();
+  const starts = await menu.locator("button.lv-band, .lv-text").evaluateAll((all) =>
+    all.map((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return Math.round(text.getBoundingClientRect().left);
+    }),
+  );
+  expect(new Set(starts).size).toBe(1);
+});
+
+test("forced colors: a line between the rows, and the chosen row and view stand out", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await open(page, PAGE);
+  const styles = await page.evaluate(() => {
+    const of = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+    const row = of(".wl-row:not([data-on])");
+    const on = of(".wl-row[data-on]");
+    return {
+      line: [row.borderBottomStyle, row.borderBottomWidth],
+      height: document.querySelector(".wl-row:not([data-on])")!.getBoundingClientRect().height,
+      frame: [on.outlineStyle, on.outlineWidth],
+      view: of(".wb-row .k-fchip[aria-pressed='true']").backgroundColor,
+      others: of(".wb-row .k-fchip[aria-pressed='false']").backgroundColor,
+    };
+  });
+  expect(styles).toMatchObject({ line: ["solid", "1px"], height: 46, frame: ["solid", "2px"] });
+  expect(styles.view).not.toBe(styles.others);
+});
+
 test("Levels and From texts open over the page, and Escape gives the focus back", async ({
   page,
 }) => {
