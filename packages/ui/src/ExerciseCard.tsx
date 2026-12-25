@@ -14,6 +14,7 @@ import {
   type ReactNode,
   useEffect,
   useEffectEvent,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -27,10 +28,10 @@ import { Parts, useParts } from "./exercise/Parts.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
 import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
-import { Tiles, useTiles } from "./exercise/Tiles.js";
+import { Built, Pool, useTiles } from "./exercise/Tiles.js";
 import { Wire } from "./exercise/Wire.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
-import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
+import { AnswerField, AnswerFoot, HelpLink, SHEET_FIELD, Typed } from "./exercise/Typed.js";
 
 export { shortcutBlocked };
 
@@ -137,6 +138,9 @@ const TRY_ANOTHER = "That word can mean the same. Try another one.";
 
 /** From here on a sentence stands smaller on the sheet, so that it takes three lines at most. */
 const LONG_SENTENCE = 110;
+
+/** The same for a sentence that is typed whole. */
+const LONG_TYPED = 80;
 
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
 const ENGLISH_PROMPT = new Set(["word-choice", "scramble", "write"]);
@@ -448,6 +452,11 @@ export function ExerciseCard({
   // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
   const inSentence =
     !!onFoot && mode === "typed" && e.kind !== "use" && e.prompt.text.split("____").length === 2;
+  // On a computer the answer is made on the sheet, and what it is about stands under the line.
+  // Your own sentence is not drawn that way yet.
+  const onSheet =
+    two && (mode === "scramble" || mode === "dictation" || (mode === "typed" && e.kind !== "use"));
+  const aboutId = useId();
   // In your own sentence `?` is punctuation: that exercise has no hint on the key.
   const fieldProps = {
     inputRef,
@@ -479,6 +488,101 @@ export function ExerciseCard({
     !dutchPrompt || !e.prompt.translation || e.kind === "scramble" || e.kind === "listen-build"
       ? null
       : e.prompt.translation;
+
+  const hears = e.kind === "listen-build" || mode === "dictation";
+  const speaker = (
+    <button
+      type="button"
+      className="ex-say"
+      onClick={() => say(e.prompt.speak ?? e.answer)}
+      aria-label="Play the sentence"
+    >
+      <Volume2 size={18} aria-hidden />
+    </button>
+  );
+  const spaceKey = (
+    <kbd className="ex-key ex-space-key" aria-hidden>
+      Space
+    </kbd>
+  );
+  /** Under the line: the English that the answer is made from, and the hint in words. */
+  const english = !onSheet
+    ? null
+    : e.kind === "write" || e.kind === "scramble"
+      ? e.prompt.text
+      : englishLine;
+  const about =
+    english || (onSheet && e.prompt.hint) ? (
+      <div className="ex-about" id={aboutId}>
+        {english ? <p className="ex-en">{english}</p> : null}
+        {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+      </div>
+    ) : null;
+  const sheetField =
+    onSheet && mode !== "scramble" && !inSentence ? (
+      <AnswerField
+        {...fieldProps}
+        form={`ex-form-${e.id}`}
+        className={SHEET_FIELD}
+        style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
+        state={said}
+        describedBy={about ? aboutId : undefined}
+        {...(mode === "dictation"
+          ? {
+              tall: true,
+              label: "The Dutch sentence",
+              long: e.answer.length > LONG_TYPED,
+            }
+          : {})}
+      />
+    ) : null;
+  const built =
+    mode === "scramble" ? (
+      <Built
+        e={e}
+        builtRef={builtRef}
+        picked={picked}
+        pieces={pieces}
+        missed={missed}
+        answered={answered}
+        motion={motion}
+        takeBack={takeBack}
+        sheet={onSheet}
+      />
+    ) : null;
+  const pool =
+    mode === "scramble" ? (
+      <Pool
+        poolRef={poolRef}
+        picked={picked}
+        pieces={pieces}
+        answered={answered}
+        moveTiles={moveTiles}
+        onTick={onTick}
+        say={say}
+        holdTimer={holdTimer}
+        touch={touch}
+        peek={peek}
+      />
+    ) : null;
+
+  const help = (
+    <HelpLink
+      e={e}
+      mode={mode}
+      nextTile={nextTile}
+      revealHint={revealHint}
+      lastStep={lastStep}
+      blocksShown={blocksShown}
+      starterUsed={starterUsed}
+      setBlocksShown={setBlocksShown}
+      setStarterUsed={setStarterUsed}
+      setHints={setHints}
+      setText={setText}
+      inputRef={inputRef}
+      saving={saving}
+    />
+  );
 
   if (mode === "meet")
     return (
@@ -545,16 +649,18 @@ export function ExerciseCard({
         }
         question={
           <>
-            {e.kind === "listen-build" || mode === "dictation" ? (
+            {onSheet && mode === "scramble" ? (
+              built
+            ) : onSheet && mode === "dictation" ? (
               <div className="ex-hear">
-                <button
-                  type="button"
-                  className="ex-say"
-                  onClick={() => say(e.prompt.speak ?? e.answer)}
-                  aria-label="Play the sentence"
-                >
-                  <Volume2 size={18} aria-hidden />
-                </button>
+                {speaker}
+                {sheetField}
+              </div>
+            ) : onSheet && e.kind === "write" ? (
+              sheetField
+            ) : hears ? (
+              <div className="ex-hear">
+                {speaker}
                 {mode === "dictation" ? (
                   <span className="ex-hear-line">Press the speaker to hear it again.</span>
                 ) : null}
@@ -567,9 +673,7 @@ export function ExerciseCard({
                 >
                   <Snail size={18} aria-hidden />
                 </button>
-                <kbd className="ex-key ex-space-key" aria-hidden>
-                  Space
-                </kbd>
+                {spaceKey}
               </div>
             ) : e.kind === "scramble" ? (
               // The English to build from, as small as under any other question.
@@ -600,6 +704,7 @@ export function ExerciseCard({
                         style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
                         label="The missing word"
                         state={said}
+                        describedBy={about ? aboutId : undefined}
                       />
                     ) : undefined
                   }
@@ -616,15 +721,12 @@ export function ExerciseCard({
                       : undefined
                   }
                 />
-                {sayFirst ? (
-                  <kbd className="ex-key ex-space-key" aria-hidden>
-                    Space
-                  </kbd>
-                ) : null}
+                {sayFirst ? spaceKey : null}
               </div>
             )}
-            {englishLine ? <p className="ex-en">{englishLine}</p> : null}
-            {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+            {onSheet && mode === "typed" && e.kind !== "write" ? sheetField : null}
+            {englishLine && !onSheet ? <p className="ex-en">{englishLine}</p> : null}
+            {e.prompt.hint && !onSheet ? <p className="ex-hint">{e.prompt.hint}</p> : null}
           </>
         }
         answers={
@@ -649,24 +751,27 @@ export function ExerciseCard({
               </>
             ) : null}
 
-            {mode === "scramble" ? (
-              <Tiles
-                e={e}
-                builtRef={builtRef}
-                poolRef={poolRef}
-                picked={picked}
-                pieces={pieces}
-                missed={missed}
-                answered={answered}
-                motion={motion}
-                takeBack={takeBack}
-                moveTiles={moveTiles}
-                onTick={onTick}
-                say={say}
-                holdTimer={holdTimer}
-                touch={touch}
-                peek={peek}
-              />
+            {about}
+            {onSheet && hears ? (
+              <div className="ex-hear">
+                {e.kind === "listen-build" ? speaker : null}
+                <button
+                  type="button"
+                  className="k-link ex-slow"
+                  onClick={() => say(e.prompt.speak ?? e.answer, 0.6)}
+                >
+                  Play slowly
+                </button>
+                {e.kind === "listen-build" ? spaceKey : null}
+              </div>
+            ) : null}
+            {onSheet ? (
+              pool
+            ) : mode === "scramble" ? (
+              <div className="ex-scramble">
+                {built}
+                {pool}
+              </div>
             ) : null}
 
             {mode === "say" && !answered ? (
@@ -689,9 +794,10 @@ export function ExerciseCard({
                 {...fieldProps}
                 e={e}
                 onTypedSubmit={onTypedSubmit}
-                hintText={hintText}
+                // The result shows the whole answer.
+                hintText={onSheet && answered ? "" : hintText}
                 blocksShown={blocksShown}
-                inSentence={inSentence}
+                inQuestion={inSentence || onSheet}
               />
             ) : null}
             {e.kind === "cloze-typed" && !answered ? (
@@ -709,21 +815,7 @@ export function ExerciseCard({
             ) : null}
             {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
               <>
-                <HelpLink
-                  e={e}
-                  mode={mode}
-                  nextTile={nextTile}
-                  revealHint={revealHint}
-                  lastStep={lastStep}
-                  blocksShown={blocksShown}
-                  starterUsed={starterUsed}
-                  setBlocksShown={setBlocksShown}
-                  setStarterUsed={setStarterUsed}
-                  setHints={setHints}
-                  setText={setText}
-                  inputRef={inputRef}
-                  saving={saving}
-                />
+                {two ? null : help}
                 <AnswerFoot
                   e={e}
                   mode={mode}
@@ -733,6 +825,7 @@ export function ExerciseCard({
                   checking={checking}
                   text={text}
                   onFoot={onFoot}
+                  help={two ? help : undefined}
                 />
               </>
             ) : null}

@@ -153,9 +153,125 @@
 :root .k-lesson[data-parts] .ex-blank[data-s="right"] {
   background: var(--k-lit);
 }
+
+/* ---------- The answer that is made on the sheet ---------- */
+/* A typed answer has the size of the question. The field is as wide as what is typed, and never as
+   the answer. */
+:root .k-lesson[data-parts] .ex-q .ex-input:is(.ex-blank-field, .ex-sheet-field) {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  width: max(3.2em, calc(var(--typed) + 0.4em));
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.16em;
+  border: 0;
+  border-bottom: 0.055em solid var(--field-line);
+  background: var(--field);
+  color: var(--ink);
+  /* As high as the letters, so the first one that is typed changes nothing. */
+  font: 500 44px/1.4 var(--font-reading);
+  letter-spacing: -0.02em;
+  text-align: left;
+  --field: var(--accent-soft);
+  --field-line: var(--accent);
+}
+/* The dark --accent-soft is too close to the sheet. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])
+    .k-lesson[data-parts]
+    .ex-q
+    .ex-input:is(.ex-blank-field, .ex-sheet-field):not([data-s="right"]) {
+    --field: color-mix(in srgb, var(--accent) 24%, var(--sheet));
+  }
+}
+:root[data-theme="dark"]
+  .k-lesson[data-parts]
+  .ex-q
+  .ex-input:is(.ex-blank-field, .ex-sheet-field):not([data-s="right"]) {
+  --field: color-mix(in srgb, var(--accent) 24%, var(--sheet));
+}
 :root .k-lesson[data-parts] .ex-q .ex-input.ex-blank-field {
-  min-height: 1.4em;
   font: inherit;
+  line-height: 1.16;
+}
+:root .k-lesson[data-parts] .ex-q .ex-input:is(.ex-blank-field, .ex-sheet-field):focus {
+  border-color: var(--field-line);
+  box-shadow: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+:root .k-lesson[data-parts] .ex-q .ex-input[data-s="right"] {
+  --field: color-mix(in srgb, var(--success) 18%, var(--sheet));
+  --field-line: var(--success);
+}
+:root .k-lesson[data-parts] .ex-q .ex-input[data-s="wrong"] {
+  --field-line: var(--danger);
+  color: var(--danger);
+}
+/* Two missing words are typed in one field, under their sentence. */
+:root .k-lesson[data-parts] .ex-q .ex-prompt-row + .ex-sheet-field {
+  font-size: 32px;
+}
+/* A whole sentence. The field grows with it (Typed.tsx). */
+.k-lesson[data-parts] .ex-q .ex-hear {
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: nowrap;
+}
+:root .k-lesson[data-parts] .ex-q .ex-input.ex-sheet-field.ex-input--tall {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.ex-hear > .ex-sheet-field {
+  flex: 1 1 0;
+}
+
+/* The sentence that is built: words on a line. A word goes back when it is pressed. */
+:root .k-lesson[data-parts] .ex-built {
+  box-sizing: border-box;
+  align-content: flex-start;
+  gap: 0 0.25em;
+  min-height: calc(1.22em + 2px);
+  padding: 0;
+  border-bottom: 2px solid var(--line-strong);
+  font: 500 44px/1.22 var(--font-reading);
+  letter-spacing: -0.02em;
+}
+:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-built {
+  border-color: transparent;
+}
+:root .k-lesson[data-parts] .ex-built .ex-piece {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: inherit;
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root .k-lesson[data-parts] .ex-built .ex-piece:hover:not(:disabled) {
+    color: var(--accent);
+  }
+}
+/* The wavy line is a second sign beside the color. */
+:root .k-lesson[data-parts] .ex-built .ex-piece--wrong-place {
+  color: var(--danger);
+  text-decoration: underline wavy 2px var(--danger);
+  text-underline-offset: 0.16em;
+}
+:root .k-lesson[data-parts] .ex-built .ex-piece--now-right {
+  color: color-mix(in srgb, var(--success) 80%, var(--ink));
+}
+:root .k-lesson[data-parts] .ex-q :is(.ex-built, .ex-input)[data-long] {
+  font-size: 32px;
 }
 
 /* As wide as "het", so the word does not move when its article comes. */
@@ -216,7 +332,7 @@
   margin-bottom: 0;
 }
 /* A kind that is not drawn for a computer yet: a column that reads well, at the left. */
-.k-lesson[data-parts] .ex-a > :is(.ex-scramble, .ex-pairs, .ex-typed, .ex-note) {
+.k-lesson[data-parts] .ex-a > :is(.ex-pairs, .ex-typed, .ex-note) {
   width: 100%;
   max-width: 860px;
 }
@@ -238,10 +354,63 @@
   font-size: 17px;
 }
 
-/* The hint goes with the answer and its place stays, so the question does not move. */
-.k-lesson[data-parts] .ex-a:has(> :is(.ex-scramble, .ex-typed)):not(:has(> .ex-help))::after {
-  content: "";
-  height: 32px;
+/* What an answer on the sheet is about. */
+.ex-about {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ex-about > :is(.ex-en, .ex-hint) {
+  margin: 0;
+}
+.k-lesson[data-parts] .ex-about > .ex-en:first-child {
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.3;
+}
+.k-lesson[data-parts] .ex-about > :is(.ex-en + .ex-hint, .ex-hint) {
+  color: var(--ink-muted);
+  font-size: 17px;
+  line-height: 1.45;
+}
+.k-lesson[data-parts] .ex-a > .ex-hear {
+  gap: 14px;
+}
+.ex-slow {
+  min-height: 32px;
+}
+/* The words to build with. Two rows of them fit under one line of English. */
+:root .k-lesson[data-parts] .ex-a > .ex-pieces {
+  justify-content: flex-start;
+  gap: 10px;
+}
+:root .k-lesson[data-parts] .ex-a .ex-piece {
+  min-height: 48px;
+  padding: 4px 16px 4px 12px;
+  border-color: var(--tower);
+  font-size: 20px;
+}
+:root .k-lesson[data-parts] .ex-a .ex-piece--gone {
+  border-color: var(--line-strong);
+  background: none;
+}
+/* The tile's number stands in it, before the word. */
+:root .k-lesson[data-parts] .ex-a .ex-tile-n {
+  position: static;
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-color: var(--line-strong);
+  background: none;
+  font: 500 11px/1.5 var(--font-ui);
+  vertical-align: middle;
+}
+:root .k-lesson[data-parts] .ex-a .ex-piece--gone .ex-tile-n {
+  visibility: hidden;
+}
+/* After the answer only the sentence counts. The words keep their room, so nothing moves. */
+:root .k-lesson[data-parts] .ex-card:not(:has(.ex-piece:not(:disabled))) .ex-pieces {
+  visibility: hidden;
 }
 
 /* Choices, beside each other. A letter takes up to 11.5px, and the key, the tick and the padding
@@ -341,6 +510,13 @@
   flex: 0 0 auto;
   min-width: 220px;
 }
+/* The hint stands before the button. */
+.k-lesson-pinned .ex-help {
+  align-self: center;
+}
+.k-lesson[data-parts] .k-lesson-pinned .ex-help > svg {
+  display: none;
+}
 /* A line about the buttons, and "Known, marked just now" with Undo, at the left. */
 :root .k-lesson[data-parts] .k-lesson-pinned :is(.ex-foot-keys, .ex-marked) {
   flex: 0 1 auto;
@@ -430,8 +606,30 @@
     gap: 12px;
     padding-top: 26px;
   }
-  :root .k-lesson[data-parts] .ex-prompt:not(.ex-prompt--word, [data-long]) {
+  :root
+    .k-lesson[data-parts]
+    :is(
+      .ex-prompt:not(.ex-prompt--word, [data-long]),
+      .ex-built:not([data-long]),
+      .ex-hear > .ex-sheet-field:not([data-long])
+    ) {
     font-size: 36px;
+  }
+  :root .k-lesson[data-parts] .ex-a > .ex-pieces {
+    gap: 8px;
+  }
+  :root .k-lesson[data-parts] .ex-a .ex-piece {
+    min-height: 44px;
+  }
+}
+/* Text at 200%: an answer that is made on the sheet gives its empty room to what stands below. */
+@media (max-height: 500px) {
+  .k-lesson[data-parts] .ex-q-main:has(.ex-built, .ex-sheet-field, .ex-blank-field) {
+    flex-basis: auto;
+    padding: 12px 0;
+  }
+  .k-lesson[data-parts] .ex-q:has(.ex-built, .ex-sheet-field, .ex-blank-field) + .ex-a {
+    padding-top: 16px;
   }
 }
 /* A narrow window, or large text beside a small one: the result's words in one column. */

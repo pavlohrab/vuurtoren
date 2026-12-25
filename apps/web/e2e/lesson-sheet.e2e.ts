@@ -3,7 +3,8 @@
  * and the button at the lower right. The button keeps its place under a short and a long result,
  * the question does not move when an answer comes, and nothing has to be scrolled to.
  */
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
+import { KINDS, quietVoice } from "./look/lesson.js";
 import { demoLesson } from "./motionStills.js";
 
 test.use({ contextOptions: { reducedMotion: "reduce" } });
@@ -63,6 +64,55 @@ for (const [width, height] of [
       long.answers![3]!,
     );
     expect(long.scrolls).toEqual([0, 0]);
+  });
+
+/** Kinds whose answer is made on the sheet, and what is typed there. Tiles take their numbers. */
+const MADE: Record<string, string> = {
+  order: "1234",
+  fill: "brug",
+  dictation: "het huis",
+  "hear-order": "1234",
+};
+
+for (const [width, height, top] of [
+  [1440, 900, 311],
+  [1280, 800, 237],
+  [1024, 768, 213],
+  [1440, 540, 113],
+] as const)
+  test(`${width} x ${height}: an answer that is typed or built is made on the sheet`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await quietVoice(page);
+    await page.goto("/?demo");
+    await page.goto("/lesson?demo&day=kinds");
+    const ask = page.locator(".practice-card .ex-ask");
+    const place = async (l: Locator) => {
+      const { x, y } = (await l.boundingBox())!;
+      return [x, y].map(Math.round);
+    };
+    for (const [id, task, pass] of KINDS.slice(0, 8)) {
+      await expect(ask).toHaveText(task);
+      // It takes no tap in the first moment, and its result none either.
+      await page.waitForTimeout(450);
+      if (!MADE[id]) {
+        await pass(page);
+        continue;
+      }
+      const button = await place(page.locator(".ex-check"));
+      expect((await place(ask))[1], task).toBe(top);
+      await page.keyboard.type(MADE[id]);
+      await expect(page.locator(".ex-q :is(.ex-built, .ex-input)")).toBeVisible();
+      expect((await place(ask))[1], `${task}, answered`).toBe(top);
+      expect(await place(page.locator(".ex-check"))).toEqual(button);
+      expect((await measure(page)).scrolls).toEqual([0, 0]);
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".ex-continue")).toBeFocused();
+      expect(await place(page.locator(".ex-continue"))).toEqual(button);
+      await page.waitForTimeout(450);
+      await page.locator(".ex-continue").click();
+    }
   });
 
 test("a phone has no sheet (412)", async ({ page }) => {

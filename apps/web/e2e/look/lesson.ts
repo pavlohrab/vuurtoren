@@ -5,7 +5,7 @@ import { type Screen, nav } from "./shared.js";
  * The demo's lesson of one of each kind: the name of each shot, its task and the way past it.
  * The lesson starts over for each shot.
  */
-const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] = [
+export const KINDS: [id: string, task: string, pass: (page: Page) => Promise<void>][] = [
   ["meet", "A new word", (p) => p.getByRole("button", { name: /^Got it/ }).click()],
   ["meaning", "Choose the meaning", (p) => answer(p, () => pick(p, /bridge/))],
   ["gender", "de or het?", (p) => answer(p, () => pick(p, /^(1 )?de$/))],
@@ -49,14 +49,18 @@ async function answer(page: Page, act: () => Promise<void>) {
   await page.locator(".ex-continue").click();
 }
 
-async function openKind(page: Page, at: number) {
-  // A voice that says nothing, so that the hearing exercises come.
+/** A voice that says nothing, so that the hearing exercises come. */
+export async function quietVoice(page: Page) {
   await page.addInitScript(() => {
     const voice = { lang: "nl-NL", name: "Test", default: true, localService: true, voiceURI: "t" };
     window.SpeechSynthesisUtterance = class {} as unknown as typeof SpeechSynthesisUtterance;
     speechSynthesis.getVoices = () => [voice];
     speechSynthesis.speak = () => undefined;
   });
+}
+
+async function openKind(page: Page, at: number) {
+  await quietVoice(page);
   await page.goto("/lesson?demo&day=kinds");
   for (const [i, [, task, pass]] of KINDS.entries()) {
     await expect(page.locator(".practice-card .ex-ask")).toHaveText(task);

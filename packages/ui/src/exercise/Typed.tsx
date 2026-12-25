@@ -1,10 +1,11 @@
-import type {
-  CSSProperties,
-  Dispatch,
-  FormEvent,
-  ReactNode,
-  RefObject,
-  SetStateAction,
+import {
+  type CSSProperties,
+  type Dispatch,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useLayoutEffect,
 } from "react";
 import type { Exercise } from "@app/core";
 import { ArrowRight } from "lucide-react";
@@ -23,7 +24,12 @@ interface FieldProps {
   /** `?` gives a hint. */
   keys: boolean;
   revealHint: () => void;
+  /** On a computer: the element that says what to type. */
+  describedBy?: string | undefined;
 }
+
+/** The field's class where it stands on the sheet by itself. */
+export const SHEET_FIELD = "ex-sheet-field";
 
 /** The field a typed answer goes in: under the question, or in the blank of its sentence. */
 export function AnswerField({
@@ -40,10 +46,14 @@ export function AnswerField({
   style,
   state,
   tall = false,
+  long = false,
   label = "Your answer",
+  describedBy,
 }: FieldProps & {
   /** Room for a whole sentence. Enter still checks. */
   tall?: boolean;
+  /** A long sentence stands smaller on the sheet. */
+  long?: boolean;
   /** What goes there, for a screen reader. */
   label?: string;
   /** The form it belongs to, when it stands outside of it. */
@@ -53,6 +63,20 @@ export function AnswerField({
   state?: "right" | "wrong" | undefined;
 }) {
   const Field = tall ? "textarea" : "input";
+  // On the sheet a sentence's field starts as one line and grows with what is typed.
+  const grows = tall && className === SHEET_FIELD;
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!grows || !field) return;
+    const fit = () => {
+      field.style.height = "0";
+      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+    };
+    fit();
+    void document.fonts?.ready.then(fit);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [grows, text, inputRef]);
   return (
     <Field
       ref={inputRef as never}
@@ -60,8 +84,11 @@ export function AnswerField({
       className={cn("k-input ex-input ex-dutch", tall && "ex-input--tall", className)}
       style={style}
       data-s={state}
+      data-long={long || undefined}
       lang="nl"
       aria-label={label}
+      aria-describedby={describedBy}
+      {...(grows ? { rows: 1 } : {})}
       autoComplete="off"
       autoCapitalize="off"
       spellCheck={false}
@@ -89,8 +116,8 @@ interface TypedProps extends FieldProps {
   onTypedSubmit: (ev: FormEvent) => void;
   hintText: string;
   blocksShown: boolean;
-  /** The field stands in the sentence's blank. */
-  inSentence: boolean;
+  /** The field stands in the question: in the sentence's blank, or on a computer's sheet. */
+  inQuestion: boolean;
 }
 
 /** The form of a typed answer, with the letters and words given as help. */
@@ -99,7 +126,7 @@ export function Typed({
   onTypedSubmit,
   hintText,
   blocksShown,
-  inSentence,
+  inQuestion,
   ...field
 }: TypedProps) {
   return (
@@ -119,7 +146,7 @@ export function Typed({
           ))}
         </p>
       ) : null}
-      {inSentence ? null : (
+      {inQuestion ? null : (
         <AnswerField
           {...field}
           tall={e.kind === "dictation" || e.kind === "use"}
@@ -203,6 +230,8 @@ interface AnswerFootProps {
   checking: boolean;
   text: string;
   onFoot: ((foot: ReactNode) => void) | undefined;
+  /** On a computer the hint stands before the button. */
+  help?: ReactNode;
 }
 
 /** Check, under tiles or a typed answer: in a lesson in the bottom bar. */
@@ -215,6 +244,7 @@ export function AnswerFoot({
   checking,
   text,
   onFoot,
+  help,
 }: AnswerFootProps) {
   return useFoot(
     onFoot,
@@ -225,6 +255,7 @@ export function AnswerFoot({
           Click a tile or press its number. <kbd className="ex-key">⌫</kbd> takes one back.
         </p>
       ) : null}
+      {help}
       {mode === "scramble" ? (
         <Button
           variant="primary"

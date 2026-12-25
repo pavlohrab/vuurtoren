@@ -251,6 +251,8 @@ A new word (`exercise/Meet.tsx`) is lit on the sheet. Under the line stand its m
 
 Answers to choose from (`exercise/Choices.tsx`) stand beside each other, up to five. Where the longest word doesn't fit there are two columns, and then one. The tick has its place from the start, so an answer keeps its height. A new kind of answer gets its width in `exercise/parts.css`, else it is as wide as the column.
 
+An answer that is typed or built is made on the sheet, at the size of the question (`onSheet` in `ExerciseCard`). What it is about, the English and the hint in words, stands under the line in `.ex-about`, and describes the field for a screen reader. A field is as wide as what is typed and never as the answer. The field of "Write what you hear" grows by a line (`SHEET_FIELD` in `Typed.tsx`). A sentence from tiles has two parts: `Built` on the sheet, as words on a line, and `Pool` under it (`exercise/Tiles.tsx`). The hint stands before Check in the band (`help` of `AnswerFoot`), for "Make a sentence" too.
+
 `/lesson?demo&day=long` shows short and very long words, and `day=kinds` one exercise of each kind.
 
 ### Buttons and links
