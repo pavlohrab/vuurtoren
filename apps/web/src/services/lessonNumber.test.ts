@@ -71,6 +71,8 @@ interface Learner {
   /** Cards of words with neither: without a voice they wait on Review. */
   emptyCards: number;
   saved: number;
+  /** Saved words that are on the list of the level. */
+  savedLevel: number;
   wordless: number;
   marked: number;
   ignored: number;
@@ -124,6 +126,7 @@ function learner(seed: number): Learner {
     neither: seed % 4,
     emptyCards: seed % 5 === 3 ? 2 : 0,
     saved: upTo(rng, 4),
+    savedLevel: seed % 7,
     wordless: seed % 4 === 1 ? 1 + upTo(rng, 6) : 0,
     marked: seed % 2 ? upTo(rng, 3) : 0,
     ignored: upTo(rng, 2),
@@ -247,6 +250,10 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
       cards(names("x", l.wordless).map((_, i) => ({ key: null, id: 700 + i, due: DAY0 - DAY }))),
       withoutEnglish(names("nietskaart", l.emptyCards), 750),
       saved(names("bewaard", l.saved)),
+      saved(
+        names("w", l.savedLevel).map((_, i) => `w${100 + i}`),
+        5300,
+      ),
       cards(
         marked.map((key, i) => ({
           key,

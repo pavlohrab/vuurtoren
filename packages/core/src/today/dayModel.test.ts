@@ -29,6 +29,8 @@ import type { ItemRef, StopLevel } from "./types.js";
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const LEVELS: readonly StopLevel[] = ["A1", "A2", "B1", "B2"];
+/** The level of a word that is on no list. */
+const OUTSIDE = LEVELS.length;
 /** Words of each level in the starter list, and its topics with Practice (S34). */
 const WORDS = [1000, 1000, 1500, 1430];
 const TOPICS = [
@@ -62,6 +64,8 @@ interface Learner {
   breaks?: readonly (readonly [number, number])[];
   /** Seconds an item; without it the learner's own pace. */
   pace?: number;
+  /** Words saved while reading each study day, and the share of them on the stop's list. */
+  saves?: { aDay: number; ofLevel: number };
   /** The run ends when this stop's words and grammar goals are done. */
   until?: number;
 }
@@ -87,6 +91,9 @@ interface PlayedDay {
   fresh: number;
   due: number;
   spread: number;
+  /** New words that are on the stop's list, and new words that were saved. */
+  ofLevel: number;
+  saved: number;
 }
 
 const logit = (p: number) => Math.log(p / (1 - p));
@@ -128,7 +135,11 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
   const untouched = LEVELS.map((_, l) => words.filter((w) => w.level === l));
   const active: Word[] = [];
   /** Words of a level that count at a rung or above. */
-  const counted = LEVELS.map(() => [0, 0, 0, 0]);
+  const counted = [...LEVELS, OUTSIDE].map(() => [0, 0, 0, 0]);
+  /** The words saved while reading, newest first. */
+  let savedWords: Word[] = [];
+  /** The words to save are drawn apart, so a learner who saves none stays the same. */
+  const met = createRng(o.seed * 15_485_863);
   const firstDay = dayAt(0);
   /** Words due on each day of the run. The 2 hours keep 4:00 in its day in summer time. */
   const dueOn = new Map<number, number>();
@@ -179,7 +190,8 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
 
     /** The stop's words never practiced, those of lower levels, and scheduled ones that come early. */
     const sources = () => {
-      for (let l = 0; l <= stop; l++) untouched[l] = untouched[l]!.filter((w) => !w.state);
+      for (let l = 0; l <= stop; l++)
+        untouched[l] = untouched[l]!.filter((w) => !w.state && !savedWords.includes(w));
       const level = [...untouched[stop]!, ...untouched.slice(0, stop).flat()];
       const goal = new Map(STAGGER[LEVELS[stop]!].slice(1).map((s) => [s.level, s.rung]));
       const early =
@@ -196,6 +208,19 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
               .sort((a, b) => b.state!.due - a.state!.due || a.id - b.id);
       return { level, early };
     };
+    for (let i = 0; o.saves && i < o.saves.aDay; i++) {
+      const open = untouched[stop]!.filter((w) => !w.state && !savedWords.includes(w));
+      let word = open[Math.floor(met() * open.length)];
+      if (!word || met() >= o.saves.ofLevel) {
+        word = { ...words[0]!, id: words.length, key: `w${words.length}`, level: OUTSIDE };
+        word = { ...word, fromBuild: false, answers: [], credit: 0 };
+        delete word.state;
+        words.push(word);
+        byKey.set(word.key, word);
+      }
+      savedWords = [word, ...savedWords];
+    }
+    savedWords = savedWords.filter((w) => !w.state);
     let from = sources();
     // The learner goes on when the goals are done, or when the stop has no word left to give.
     while (stop < 3 && (reached[stop] !== null || from.level.length + from.early.length === 0)) {
@@ -243,7 +268,8 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       cards: due.map(entry),
       items: [],
       knownChecks: [],
-      saved: [],
+      savedLevel: savedWords.filter((w) => w.level === stop).map((w) => w.key),
+      saved: savedWords.filter((w) => w.level !== stop).map((w) => w.key),
       level: from.level.slice(0, NEW_LISTED).map((w) => w.key),
       early: from.early.slice(0, NEW_LISTED).map(entry),
       tapped: [],
@@ -258,6 +284,17 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       away: away >= AWAY_DAYS ? { days: away } : null,
     });
     grammarSaved = plan.grammarSaved;
+
+    const taught = plan.steps.flatMap((s) =>
+      s.items.flatMap((r) => {
+        const p = parseRef(r);
+        return p.type === "n" ? [byKey.get(p.key)!] : [];
+      }),
+    );
+    const fresh = {
+      ofLevel: taught.filter((w) => w.level === stop).length,
+      saved: taught.filter((w) => savedWords.includes(w)).length,
+    };
 
     let now = day + 5 * HOUR;
     let ms = 0;
@@ -322,6 +359,7 @@ function play(o: Learner): { days: PlayedDay[]; reached: (number | null)[] } {
       fresh: refs.filter((r) => parseRef(r).type === "n" || early.has(r)).length,
       due: due.length,
       spread: plan.spread,
+      ...fresh,
     });
     for (let l = 0; l <= stop; l++) if (reached[l] === null && goalsDone(l, dayEnd)) reached[l] = d;
     if (o.until !== undefined && reached[o.until] !== null) break;
@@ -436,6 +474,22 @@ describe("the day's plan over many days", () => {
       }
     },
   );
+
+  it("saved words of the level come first: 30 days, 10 saved a day", () => {
+    const run = (ofLevel: number) => {
+      const saves = { aDay: 10, ofLevel };
+      const { days } = play({ ...steady, seed: 1, minutes: 20, days: 30, pace: 30, saves });
+      return {
+        ofLevel: sum(days.map((p) => p.ofLevel)),
+        saved: sum(days.map((p) => p.saved)),
+        fresh: sum(days.map((p) => p.fresh)),
+      };
+    };
+    expect(run(0.8)).toEqual({ ofLevel: 243, saved: 274, fresh: 275 });
+    expect(run(0.5)).toEqual({ ofLevel: 166, saved: 273, fresh: 278 });
+    // Nothing of the level is saved: 3 places in 10 stay for it.
+    expect(run(0)).toEqual({ ofLevel: 89, saved: 186, fresh: 275 });
+  });
 
   it("the A1 goals take 4 to 9 months at 20 minutes on 5 days a week", { timeout: 60_000 }, () => {
     const reached = Array.from(

@@ -50,7 +50,12 @@ export interface DayPlanInput {
   items: readonly DueEntry[];
   /** Keys marked I know it that wait for their check, oldest first. */
   knownChecks: readonly string[];
-  /** Saved words never practiced, newest first. No key is in two of the lists of new words. */
+  /**
+   * Saved words of the stop's list, never practiced, newest first. They count as the stop's words.
+   * No key is in two of the lists of new words.
+   */
+  savedLevel: readonly string[];
+  /** The other saved words never practiced, newest first. */
   saved: readonly string[];
   /** The stop's new words, then new words of lower levels. */
   level: readonly string[];
@@ -71,7 +76,9 @@ export function buildDayPlan(input: DayPlanInput): DayPlan {
   const { day, dayEnd, stop, minutes, pace } = input;
   const head = { day, dayEnd, stop, minutes, pace };
   if (input.first) {
-    const words = [...input.level, ...input.saved, ...input.tapped].map(ref.newWord);
+    const words = [...input.savedLevel, ...input.level, ...input.saved, ...input.tapped].map(
+      ref.newWord,
+    );
     const items = [...words, ...input.cards.map((c) => c.ref)].slice(0, FIRST_DAY_NEW_WORDS);
     return { ...head, steps: wordsStep(items), spread: 0, grammarSaved: 0 };
   }
@@ -132,17 +139,20 @@ export function byDue(a: DueEntry, b: DueEntry): number {
 }
 
 /**
- * At most n new words: 3 in 10 for the level and the rest for saved words. A place one side
- * cannot fill goes to the other, then to a tapped word.
+ * At most n new words. Saved words of the level come first, and count for the level. Of the n places
+ * 3 in 10 are for the level and the rest for the other saved words. A place one side cannot fill
+ * goes to the other, then to a tapped word.
  */
 function newWords(input: DayPlanInput, n: number): ItemRef[] {
   const saved = input.saved.map(ref.newWord);
   const level = [...input.level.map(ref.newWord), ...input.early.map((e) => e.ref)];
-  const places = newWordPlaces(n);
-  const fromLevel = Math.min(level.length, Math.max(places.level, n - saved.length));
-  const fromSaved = Math.min(saved.length, n - fromLevel);
-  const tapped = input.tapped.slice(0, n - fromLevel - fromSaved).map(ref.newWord);
-  return [...saved.slice(0, fromSaved), ...level.slice(0, fromLevel), ...tapped];
+  const first = input.savedLevel.slice(0, n).map(ref.newWord);
+  const left = n - first.length;
+  const forLevel = Math.max(0, newWordPlaces(n).level - first.length);
+  const fromLevel = Math.min(level.length, Math.max(forLevel, left - saved.length));
+  const fromSaved = Math.min(saved.length, left - fromLevel);
+  const tapped = input.tapped.slice(0, left - fromLevel - fromSaved).map(ref.newWord);
+  return [...first, ...saved.slice(0, fromSaved), ...level.slice(0, fromLevel), ...tapped];
 }
 
 /**

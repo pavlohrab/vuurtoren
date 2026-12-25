@@ -4,6 +4,7 @@ import {
   type StarterWord,
   starterBand,
   starterKey,
+  starterKeys,
   starterLevelOf,
   starterLevelOfRank,
   starterLevelsHeld,
@@ -70,6 +71,17 @@ export interface PlanSources {
   starterWords: () => Promise<readonly StarterWord[]>;
   /** The words of the learner's first story in the order of the text, or null. */
   firstStory?: ((stop: StopLevel) => Promise<readonly string[] | null>) | undefined;
+}
+
+/** The words on the common-word list of a stop, and their second meanings. */
+export async function levelKeys(
+  starterWords: PlanSources["starterWords"],
+  stop: StopLevel,
+): Promise<ReadonlySet<string>> {
+  const all = await orElse(async () => starterWords(), []);
+  return new Set(
+    all.filter((w) => starterBand(starterLevelOfRank(w.rank)) === stop).flatMap(starterKeys),
+  );
 }
 
 /** What `read` gives, or `otherwise` when it fails: Today always has a list. */
@@ -185,7 +197,16 @@ export async function dayPlanInput(
 
   const practiced = new Set(items.map((i) => i.key));
   const { starterFrom } = o;
-  const words = newWordLists({ fresh, info, practiced, cardKeys, doneToday, stop, starterFrom });
+  const words = newWordLists({
+    fresh,
+    info,
+    practiced,
+    cardKeys,
+    doneToday,
+    stop,
+    starterFrom,
+    ofLevel: await levelKeys(o.starterWords, stop),
+  });
   let level = [...words.stop, ...words.lower];
   let early: DueEntry[] = [];
   if (first) {
@@ -193,7 +214,7 @@ export async function dayPlanInput(
     const open = new Set(words.stopAndAbove);
     const met = [...new Set(story)].filter((k) => open.has(k) && !FUNCTION_WORDS.has(k));
     level = [...new Set([...met.slice(0, FIRST_DAY_NEW_WORDS), ...words.stop])];
-  } else if (level.length < size) {
+  } else if (words.savedLevel.length + level.length < size) {
     const taken = new Set([
       ...cards.map((c) => c.key),
       ...dueItems.map((i) => i.key),
@@ -214,7 +235,9 @@ export async function dayPlanInput(
   // They come after what is due, a few a day. Without any new word they take the places of new
   // words. With new words and nothing due the words fill the day (S12), so these wait.
   const due = cards.length + dueItems.length;
-  const noWords = words.saved.length + level.length + early.length + last.length === 0;
+  const noWords = [words.savedLevel, words.saved, level, early, last].every(
+    (list) => list.length === 0,
+  );
   if (first || due > 0 || noWords) {
     const { few, most } = newWordRange(minutes, size);
     const places = first
@@ -260,6 +283,7 @@ export async function dayPlanInput(
     cards,
     items: dueItems,
     knownChecks: checksNow,
+    savedLevel: words.savedLevel,
     saved: words.saved,
     level: level.slice(0, NEW_LISTED),
     early,
@@ -484,12 +508,14 @@ export async function savedWords(repo: VuurtorenRepository, lang: string): Promi
 
 /**
  * The words with a card that were never practiced, in the order the day's list takes them (S13):
- * saved words, the stop's words, those of lower levels, and words from Anki. A word that was only
- * tapped has no card, so it is not one of them.
+ * saved words of the stop's list, the other saved words, the stop's words, those of lower levels,
+ * and words from Anki. A word that was only tapped has no card, so it is not one of them.
  */
-export function newWordOrder(o: NewCards & { stop: StopLevel; starterFrom: number }): string[] {
-  const { saved, stop, lower, fromAnki } = newWordLists({ ...o, doneToday: new Set() });
-  return [...saved, ...stop, ...lower, ...fromAnki];
+export function newWordOrder(
+  o: NewCards & { stop: StopLevel; starterFrom: number; ofLevel: ReadonlySet<string> },
+): string[] {
+  const { savedLevel, saved, stop, lower, fromAnki } = newWordLists({ ...o, doneToday: new Set() });
+  return [...savedLevel, ...saved, ...stop, ...lower, ...fromAnki];
 }
 
 /**
@@ -506,7 +532,8 @@ export async function stopListUsedUp(
   const held = new Set(starterLevelsHeld(decks));
   const levels = Array.from({ length: STARTER_LEVELS }, (_, i) => i + 1);
   if (levels.some((l) => starterBand(l) === stop && !held.has(l))) return false;
-  const lists = newWordLists({ ...cards, doneToday: new Set(), stop, starterFrom: 1 });
+  const none = new Set<string>();
+  const lists = newWordLists({ ...cards, doneToday: none, stop, starterFrom: 1, ofLevel: none });
   if (lists.stop.length > 0) return false;
   const fresh = neverPracticed(cards);
   const waiting = new Set(fresh.filter((c) => c.saved).map((c) => c.key));
@@ -522,10 +549,13 @@ function newWordLists(
     doneToday: ReadonlySet<string>;
     stop: StopLevel;
     starterFrom: number;
+    /** `levelKeys` of the stop. */
+    ofLevel: ReadonlySet<string>;
   },
 ) {
   const listed = new Set<string>();
   const at = STOPS.indexOf(o.stop);
+  const savedLevel: string[] = [];
   const saved: string[] = [];
   const bands = new Map<StopLevel, string[]>(STOPS.map((s) => [s, []]));
   const fromAnki: string[] = [];
@@ -536,7 +566,7 @@ function newWordLists(
     if (listed.has(key) || o.doneToday.has(key)) continue;
     const starter = starterLevelOf(c.deck);
     // A word the learner saved counts as "learning" from the start, before its first answer.
-    if (c.saved) saved.push(key);
+    if (c.saved) (o.ofLevel.has(key) ? savedLevel : saved).push(key);
     else if (state === "learning" && starter !== null) continue;
     else if (starter !== null) {
       const band = starterBand(starter);
@@ -558,6 +588,7 @@ function newWordLists(
     .sort((a, b) => (b.lastLookupAt ?? 0) - (a.lastLookupAt ?? 0) || (a.key < b.key ? -1 : 1))
     .map((w) => w.key);
   return {
+    savedLevel,
     saved,
     stop: [...bands.get(o.stop)!, ...under],
     lower: STOPS.slice(0, at).flatMap((s) => bands.get(s)!),

@@ -914,8 +914,8 @@ With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes on
 - **Grammar** takes a quarter of the day, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day. A topic without enough sentences gives its place to another one when the lesson is made. The device keeps the made lessons for the day (`todayGrammar.ts`), and after the first answer of the day the topics stay, also after a reload.
 - **Checks** of words marked **I know it** since the start day and not answered since: at most 10, and at most a quarter of the size (`KNOWN_CHECKS_PER_DAY`). Three come at the start of the day and the others after the words.
 - **Due words and cards** come earliest first.
-- **New words** are at least a tenth of the size and at most half as many as the minutes (`newWordRange`), more only when nothing is due. Three in ten are common words of your stop or a lower level, and the rest are words you saved (`newWordPlaces`). A place one side cannot fill goes to the other. When fewer new common words are left than the day has items, a scheduled word of a lower level can take a new word's place if it is more than 14 days from due, was last answered more than 5 days ago, and is below the rung the words goal asks (`earlyWords`).
-- On the **first day** there are only 10 new words, those of your first story first.
+- **New words** are at least a tenth of the size and at most half as many as the minutes (`newWordRange`), more only when nothing is due. Words you saved that are on the common-word list of your stop (`levelKeys` in `todayInput.ts`) come first, the newest first, and can take all the places. Three in ten places are for common words of your stop or a lower level, and those saved words count for them. The rest are for the other words you saved, the newest first (`newWordPlaces`). A place one side cannot fill goes to the other. When fewer new common words are left than the day has items, a scheduled word of a lower level can take a new word's place if it is more than 14 days from due, was last answered more than 5 days ago, and is below the rung the words goal asks (`earlyWords`).
+- On the **first day** there are only 10 new words: saved words of your stop first, then those of your first story.
 
 What is due and does not fit waits. After 3 or more study days without activity (`AWAY_DAYS`) the first lesson takes the words you most likely still know. With your words in Anki no list is made.
 
@@ -924,7 +924,7 @@ What is due and does not fit waits. After 3 or more study days without activity 
 **More words after the list.** Once the list is done, Today offers one thing at a time (`useMoreToday.ts`):
 
 1. Words that are due and did not fit in the minutes, 10 at a time, the earliest due first (`moreDue` and `startMoreDue` in `todayMore.ts`, `dueWordsLeft` in `todayInput.ts`). Each word is there once, and words answered today are left out. A word this device can't ask gives its place to the next.
-2. The next 10 new words (`more` of `slips`, `startMoreWords`), once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **More new words** on Practice has no such limit.
+2. The next 10 new words (`more` of `slips`, `startMoreWords`), saved words of your stop first and then the other saved words, once a day: not when a new word outside the list got its card today already (`usedToday`, read from the answers, so every device agrees). **More new words** on Practice has no such limit.
 3. The line about tomorrow.
 
 The list itself does not change by these lessons.

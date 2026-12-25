@@ -355,7 +355,7 @@ function Waiting() {
   return (
     <p className="wp-meta wp-waiting">
       {counted(saved.waiting, "saved word waits", "saved words wait")} for a lesson. Your lessons
-      take {num.format(saved.aDay)} a day, the newest first.
+      take {num.format(saved.aDay)} a day. The words of your level come first, then the newest ones.
     </p>
   );
 }

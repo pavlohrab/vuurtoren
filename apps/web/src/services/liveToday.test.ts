@@ -560,13 +560,14 @@ describe("what is done", () => {
     expect((await look(kit)).holds).toEqual(v.holds);
   });
 
-  it("a word saved while reading is not from the level, also when the list has it", async () => {
+  it("a saved word is from the level when the level's list has it", async () => {
     const fromA1 = async (events: AppEvent[]) =>
       (
         await look(await setup({ starter: starterList(1, 20), events: [...usedApp(), ...events] }))
       ).holds.map((h) => h!.from);
     expect(await fromA1([])).toEqual(["A1", "A1"]);
-    expect(await fromA1([saved(["w1"])])).toEqual([null, "A1"]);
+    expect(await fromA1([saved(["w1"])])).toEqual(["A1", "A1"]);
+    expect(await fromA1([saved(["mijn"])])).toEqual([null, "A1"]);
   });
 
   it("the minutes you spent, an answer counted once", async () => {
@@ -692,6 +693,32 @@ describe("the words of the day", () => {
     expect(refsOf((await look(kit)).plan, "n")).toContain(key);
     const lesson = (await kit.services.startToday())!;
     expect(lesson.exercises.map((e) => e.key)).toContain(key);
+  });
+
+  it("saved words of the level come first, however many others were saved since", async () => {
+    // One moved in its starter deck, one with a card of its own from before the list was added.
+    const kit = await setup({
+      starter: starterList(1, 30),
+      deps: { starterWords: async () => [...starterList(1, 31), ...starterList(1001, 1010)] },
+      events: [saved(["w9", "w31", "w1003"]), saved(names("mine", 80), 6000), ...dueItems(1, DAY0)],
+    });
+    const { plan } = await look(kit);
+    expect(refsOf(plan, "n")).toEqual([
+      "w31",
+      "w9",
+      ...[79, 78, 77, 76, 75, 74, 73].map((i) => `mine${i}`),
+      "w1",
+    ]);
+  });
+
+  it("a day that has begun keeps its words when a word of the level is saved", async () => {
+    const kit = await setup({ events: [saved(names("mine", 20)), ...dueItems(1, DAY0)] });
+    const before = (await look(kit)).plan;
+    await answerRef(kit, itemsOf(before)[0]!);
+    await kit.repo.append(saved(["w99"], 7000));
+    expect((await look(kit)).plan).toEqual(before);
+    kit.clock.set(AT_9 + DAY);
+    expect(refsOf((await look(kit)).plan, "n")[0]).toBe("w99");
   });
 
   it("a saved word answered once is due the next day", async () => {

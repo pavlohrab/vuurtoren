@@ -22,7 +22,7 @@ import { type NativeCardFacts, type Turn, type WordInfo, takeTurn } from "@app/d
 import { addDays } from "./todayDays.js";
 import { GRAMMAR_LEVELS } from "./grammarLevels.js";
 import { routePlace } from "./routePlace.js";
-import { newWordOrder, orElse } from "./todayInput.js";
+import { levelKeys, newWordOrder, orElse } from "./todayInput.js";
 import type {
   GrammarSlip,
   Slip,
@@ -326,6 +326,7 @@ export function createTodaySlips(
       cardKeys: new Set(w.cards.flatMap((c) => c.key ?? [])),
       stop: plan.stop,
       starterFrom: profile.starterFrom ?? 1,
+      ofLevel: await levelKeys(deps.starterWords, plan.stop),
     });
     const keys: string[] = [];
     for (let look = MORE; keys.length < MORE; look *= 2) {
