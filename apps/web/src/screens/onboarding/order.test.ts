@@ -3,6 +3,7 @@ import { type StepId, type VisitFacts, nextStep, stepBefore, visitSteps } from "
 
 const nobody: VisitFacts = {
   phone: false,
+  ankiFile: false,
   joined: null,
   hasProfile: false,
   anki: false,
@@ -13,7 +14,12 @@ const nobody: VisitFacts = {
   converts: false,
   reviewsKnown: false,
 };
-const phone: VisitFacts = { ...nobody, phone: true, asksServer: true };
+const phone: VisitFacts = {
+  ...nobody,
+  phone: true,
+  ankiFile: true,
+  asksServer: true,
+};
 
 /** What each kind of person sees. */
 const PEOPLE: [who: string, facts: VisitFacts, steps: StepId[]][] = [
@@ -51,6 +57,21 @@ const PEOPLE: [who: string, facts: VisitFacts, steps: StepId[]][] = [
     "a phone with a deck file from Anki",
     { ...phone, anki: true, reviewsKnown: true },
     ["uses", "server", "apkg", "known", "level", "minutes", "starter", "ready"],
+  ],
+  [
+    "an iPhone with a deck file from Anki",
+    { ...nobody, ankiFile: true, anki: true, converts: true, reviewsKnown: true },
+    ["uses", "apkg", "convert", "known", "level", "minutes", "starter", "ready"],
+  ],
+  [
+    "an iPhone without Anki",
+    { ...nobody, ankiFile: true },
+    ["uses", "level", "minutes", "starter", "ready"],
+  ],
+  [
+    "an iPhone with words in Anki: a deck file would move them",
+    { ...nobody, ankiFile: true, anki: true, keepsAnki: true },
+    ["uses", "level", "ready"],
   ],
   [
     "a phone joined to a computer with words in Vuurtoren",
@@ -107,6 +128,7 @@ describe("the steps of the first visit", () => {
 describe("every person at every step", () => {
   const flags = [
     "phone",
+    "ankiFile",
     "hasProfile",
     "anki",
     "keepsAnki",
