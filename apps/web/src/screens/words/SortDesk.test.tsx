@@ -60,7 +60,7 @@ describe("Sort new words on a computer", () => {
     expect(on.getByRole("link", { name: "Words" })).toBeInTheDocument();
     expect(sheet()).toHaveTextContent(/\d+ words to go/);
     expect(last()).toBeNull();
-    expect(undo()).toBeNull();
+    expect(undo()).toBeDisabled();
   });
 
   it("each fast key counts for the word that was seen; Z takes them back", async () => {

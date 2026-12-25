@@ -22,11 +22,12 @@
   --go: 24px;
 }
 .sws-stage {
+  display: flow-root;
   min-height: calc(var(--stage) + var(--go) + 48px);
   margin-top: 24px;
 }
 .sw .sws .word-stack-deck {
-  display: block;
+  display: flow-root;
 }
 .sw .sws .word-stack-deck::before {
   content: none;
@@ -41,14 +42,21 @@
   justify-content: start;
   align-items: center;
   box-sizing: content-box;
+  width: max-content;
+  min-width: min(392px, 100%);
+  max-width: 100%;
   height: var(--stage);
   margin: -8px -12px;
   padding: 8px 12px;
   border: 0;
   border-radius: 0;
-  background: var(--sheet);
+  background: none;
   box-shadow: none;
   text-align: left;
+}
+/* The copy that flies off lies over the next word. */
+.sw .sws .word-stack-card.k-swipe-copy {
+  background: var(--sheet);
 }
 .sw .sws .word-stack-card > .k-chip {
   grid-area: 1 / 1;

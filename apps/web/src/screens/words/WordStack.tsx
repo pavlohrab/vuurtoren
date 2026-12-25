@@ -745,6 +745,27 @@ export function WordStack({
     </p>
   ) : null;
 
+  const end = done ? (
+    <p className="word-stack-done" role="status">
+      All new words are sorted.
+    </p>
+  ) : null;
+  // It keeps its place with nothing to take back, so the count does not move.
+  const undoButton = (
+    <button
+      ref={undoRef}
+      type="button"
+      className="k-link word-stack-undo"
+      data-idle={!canUndo && (desk || !done) ? "" : undefined}
+      disabled={!canUndo}
+      aria-keyshortcuts={desk ? "Z" : undefined}
+      title={desk ? "Undo (Z)" : undefined}
+      onClick={undo}
+    >
+      <Undo2 size={14} aria-hidden /> Undo
+    </button>
+  );
+
   if (desk)
     return (
       <PageSheet
@@ -766,15 +787,14 @@ export function WordStack({
                 </div>
               ) : stack.isError || goal.isError ? (
                 failure
-              ) : done ? (
-                <p className="word-stack-done" role="status">
-                  All new words are sorted.
-                </p>
-              ) : !wordCard ? (
+              ) : !top && !done ? (
                 nothing
               ) : (
                 <>
-                  <div className="word-stack-deck">{wordCard}</div>
+                  <div className="word-stack-deck">
+                    {end}
+                    {wordCard}
+                  </div>
                   {actions}
                 </>
               )}
@@ -783,35 +803,26 @@ export function WordStack({
           </section>
         }
       >
-        {given.length ? (
-          <section className="sws-last" aria-labelledby="sws-last">
+        {stack.isSuccess ? (
+          <section className="sws-last" aria-labelledby={given.length ? "sws-last" : undefined}>
             <div className="sws-last-head">
-              <h2 id="sws-last">Your last answers</h2>
-              {canUndo ? (
-                <button
-                  ref={undoRef}
-                  type="button"
-                  className="k-link word-stack-undo"
-                  aria-keyshortcuts="Z"
-                  title="Undo (Z)"
-                  onClick={undo}
-                >
-                  <Undo2 size={14} aria-hidden /> Undo
-                </button>
-              ) : null}
+              {given.length ? <h2 id="sws-last">Your last answers</h2> : null}
+              {undoButton}
             </div>
-            <ul className="k-list">
-              {given
-                .slice(-LAST)
-                .reverse()
-                .map((g) => (
-                  <LastAnswer
-                    key={g.card.key}
-                    given={g}
-                    onChange={g.sent && !native ? undefined : () => change(g)}
-                  />
-                ))}
-            </ul>
+            {given.length ? (
+              <ul className="k-list">
+                {given
+                  .slice(-LAST)
+                  .reverse()
+                  .map((g) => (
+                    <LastAnswer
+                      key={g.card.key}
+                      given={g}
+                      onChange={g.sent && !native ? undefined : () => change(g)}
+                    />
+                  ))}
+              </ul>
+            ) : null}
           </section>
         ) : null}
       </PageSheet>
@@ -833,11 +844,7 @@ export function WordStack({
         ) : (
           <>
             <div className="word-stack-deck">
-              {done ? (
-                <p className="word-stack-done" role="status">
-                  All new words are sorted.
-                </p>
-              ) : null}
+              {end}
               {next ? <div className="word-stack-card word-stack-card--under" aria-hidden /> : null}
               {wordCard}
             </div>
@@ -847,17 +854,7 @@ export function WordStack({
 
         {stack.isSuccess && (top || done || canUndo) ? (
           <div className="word-stack-foot">
-            {/* It keeps its place with nothing to take back, so the count does not move. */}
-            <button
-              ref={undoRef}
-              type="button"
-              className="k-link word-stack-undo"
-              data-idle={!canUndo && !done ? "" : undefined}
-              disabled={!canUndo}
-              onClick={undo}
-            >
-              <Undo2 size={14} aria-hidden /> Undo
-            </button>
+            {undoButton}
             {count}
           </div>
         ) : null}
