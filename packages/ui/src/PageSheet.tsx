@@ -41,7 +41,11 @@ export function PageSheet({
       {computer ? (
         <div className="k-psheet" aria-busy={waiting || undefined}>
           {title}
-          {waiting ? <Waiting /> : next ? <div className="k-psheet-next">{next}</div> : null}
+          {waiting ? (
+            <Waiting lines={aside ? 2 : 1} />
+          ) : next ? (
+            <div className="k-psheet-next">{next}</div>
+          ) : null}
           {aside ? <div className="k-psheet-aside">{aside}</div> : null}
         </div>
       ) : (
@@ -52,10 +56,18 @@ export function PageSheet({
   );
 }
 
-const Waiting = () => (
+/* NextUp's own frame, so the button goes under where the loaded one does. A line of its Dutch is
+   37.5px, and beside a picture a sentence usually takes two. */
+const Waiting = ({ lines }: { lines: 1 | 2 }) => (
   <div className="k-psheet-next k-psheet-wait" aria-hidden>
-    <Skeleton className="k-psheet-wait-name" />
-    <Skeleton className="k-psheet-wait-line" />
-    <Skeleton className="k-psheet-wait-go" />
+    <div className="k-nx">
+      <div className="k-nx-main">
+        <Skeleton className="k-psheet-wait-name" style={{ height: 24 }} />
+        <Skeleton className="k-psheet-wait-line" style={{ height: lines === 2 ? 75 : 38 }} />
+      </div>
+      <div className="k-nx-act">
+        <Skeleton className="k-psheet-wait-go" style={{ height: 48 }} />
+      </div>
+    </div>
   </div>
 );

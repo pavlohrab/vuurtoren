@@ -97,6 +97,17 @@ describe("PageSheet on a computer", () => {
     expect(document.querySelector(".k-skeleton")).toBeNull();
     expect(screen.getByText("Set 2")).toBeInTheDocument();
   });
+  it("gives its bars the heights of a name, a line of Dutch and a large button", () => {
+    render(frame(true, <PageSheet title="Exam" waiting />));
+    const heights = [...document.querySelectorAll<HTMLElement>(".k-skeleton")].map(
+      (bar) => bar.style.height,
+    );
+    expect(heights).toEqual(["24px", "38px", "48px"]);
+  });
+  it("holds two lines of Dutch beside a picture, where a sentence takes them", () => {
+    render(frame(true, <PageSheet title="Exam" waiting aside={<p>The coast</p>} />));
+    expect(document.querySelector<HTMLElement>(".k-psheet-wait-line")!.style.height).toBe("75px");
+  });
 });
 
 describe("a window that changes between the two", () => {
