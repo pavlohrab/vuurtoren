@@ -280,7 +280,7 @@ main > .v-top:last-child {
     padding-top: 0;
     border-top: 0;
   }
-  #home .v-cols > :last-child {
+  :is(#home, #how) .v-cols > :last-child {
     padding-bottom: 0;
   }
 }
