@@ -270,3 +270,14 @@
     border-color: Highlight;
   }
 }
+/* Forced colors give an SVG no colors of their own, while the sheet, which is the sea here, gets
+   the system's. The text and its edge take them too, also where the app is set to Light. */
+@media (forced-colors: active) {
+  .cm-ground :is(.cm-tag, .cm-lv, .cm-water, .cm-you-tag) {
+    paint-order: stroke;
+    fill: CanvasText;
+    stroke: Canvas;
+    stroke-width: 3.7px;
+    stroke-linejoin: round;
+  }
+}

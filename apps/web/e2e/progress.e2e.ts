@@ -168,3 +168,26 @@ test("in a low window the way on of Your route is in view as the page opens", as
   await expect(on).toBeVisible({ timeout: 20_000 });
   await expect(on).toBeInViewport({ ratio: 1 });
 });
+
+test("forced colors with a dark palette and the app set to Light: the map's text is readable", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto("/progress?demo&day=normal");
+  await expect(page.locator(".k-psheet .cm-ground")).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => (document.documentElement.dataset["theme"] = "light"));
+  // The sea of this map is the sheet, so its text takes the colors of the sheet's own.
+  const { ink, paper, text } = await page.evaluate(() => {
+    const of = (s: string) => getComputedStyle(document.querySelector(s)!);
+    return {
+      ink: of(".k-psheet h1").color,
+      paper: of(".k-psheet").backgroundColor,
+      text: [".cm-name", ".cm-lv", ".cm-water", ".cm-you-tag"].map((s) => [
+        of(`.k-psheet ${s}`).fill,
+        of(`.k-psheet ${s}`).stroke,
+      ]),
+    };
+  });
+  expect(text).toEqual(Array.from({ length: 4 }, () => [ink, paper]));
+});
