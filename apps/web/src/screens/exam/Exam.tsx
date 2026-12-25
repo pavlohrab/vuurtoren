@@ -26,6 +26,8 @@ import { errorText } from "../../services/errors.js";
 import { usePageHeader } from "../../shell/ShellContext.js";
 import { pct, plural } from "../../format.js";
 import { recordKept } from "../../exam/openExam.js";
+import { NextWaits } from "../practice/PracticeNext.js";
+import { usePlace } from "../practice/usePlace.js";
 import { firstQuestion, freshSet, nextExam, setState } from "./examSets.js";
 import "./exam.css";
 
@@ -145,6 +147,7 @@ export function Exam() {
   const waiting =
     attempts.isPending ||
     (voice === undefined && nextExam(attempts.data ?? []).part === "luisteren");
+  const [ref, height] = usePlace("exam", 74, !waiting);
   const stateOf = (part: ExamPart) =>
     attempts.isPending ? (
       <Skeleton style={{ height: 14, width: 72 }} />
@@ -157,8 +160,12 @@ export function Exam() {
         title="Exam"
         line="Practice for the A2 civic integration exam (inburgeringsexamen) with questions like the official ones."
         notice={<ResultsError attempts={attempts} />}
-        waiting={waiting}
-        next={<ExamNext attempts={attempts.data} noVoice={noVoice} />}
+        waiting={waiting ? <NextWaits height={height} /> : null}
+        next={
+          <div ref={ref}>
+            <ExamNext attempts={attempts.data} noVoice={noVoice} />
+          </div>
+        }
       >
         <ul className="k-list exam-parts">
           {A2_EXAM.parts.map((p) => {

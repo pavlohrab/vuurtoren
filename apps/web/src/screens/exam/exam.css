@@ -109,18 +109,40 @@
 }
 .k-psheet ~ .exam-parts .k-row-col {
   &:nth-child(1) {
-    --k-col: 20rem;
+    --k-col: 27rem;
+    @container k-rows (width < 68rem) {
+      --k-col: 16.5rem;
+    }
   }
   &:nth-child(2) {
-    --k-col: 11.25rem;
+    --k-col: 8.5rem;
   }
 }
-/* The voice's line comes late: it stands inside the row's 60px and moves nothing under it. */
-:root [data-look="0.5"] .k-psheet ~ .exam-parts .k-rowlink--cols:has(.exam-voice) {
-  padding-block: 8px;
+/* The voice's line comes late. It stands under the name and the facts, inside the row's 60px, and
+   moves nothing under it. */
+@container k-rows (width >= 47.5rem) {
+  :root [data-look="0.5"] .k-psheet ~ .exam-parts .k-rowlink--cols:has(.exam-voice) {
+    position: relative;
+    padding-block: 8px 25px;
+  }
+  .k-psheet ~ .exam-parts .exam-voice {
+    position: absolute;
+    inset: auto 40px 7px 12px;
+  }
+}
+/* The quiet bar of a set is as high as its line. */
+.k-psheet ~ .exam-cols .exam-set .k-row-hint {
+  min-height: 1lh;
+}
+.k-psheet ~ .exam-cols .exam-set-links {
+  gap: 20px;
 }
 .k-psheet ~ .exam-about {
   margin-top: 10px;
+}
+/* As in the mock, the part's sentence stays on one line while it fits. */
+.exam > .k-psheet:has(~ .exam-cols) .k-pagehead-line {
+  max-width: none;
 }
 .k-psheet .exam-format {
   max-width: 44em;
