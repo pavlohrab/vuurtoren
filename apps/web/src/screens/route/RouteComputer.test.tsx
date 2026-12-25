@@ -281,4 +281,7 @@ it("while it loads the sheet has bars, and a route that fails has Try again on t
   route.mockResolvedValue(v);
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
   expect(await opened()).toEqual({ list: ["A2"], map: ["A2"] });
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { level: 1, name: "Your route" })).toHaveFocus(),
+  );
 });

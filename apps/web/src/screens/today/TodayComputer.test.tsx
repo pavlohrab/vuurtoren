@@ -120,6 +120,9 @@ describe("Today on a computer", () => {
     await userEvent.click(within(goals).getByRole("button", { name: "Try again" }));
     await screen.findByRole("link", { name: /^Words for A2 / });
     expect(screen.queryByText(/could not load your goals/)).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Today" })).toHaveFocus(),
+    );
   });
 
   it("the postcard stands under the line, before Continue reading", async () => {

@@ -12,6 +12,7 @@ import {
 } from "@app/ui";
 import "@app/ui/coast-map.css";
 import { useFeel } from "../../practice/feel.js";
+import { retryToHeading } from "../../shell/focusHeading.js";
 import { atOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { UpLink } from "../../shell/UpLink.js";
 import { useRoute } from "../today/useRoute.js";
@@ -59,7 +60,11 @@ export function RoutePage() {
           !route && q.isError ? (
             <NoticeLine
               tone="problem"
-              action={{ label: "Try again", onAct: () => void q.refetch() }}
+              action={{
+                label: "Try again",
+                // A phone stays as it was.
+                onAct: () => (desk ? retryToHeading(q.refetch) : void q.refetch()),
+              }}
             >
               Your route could not be loaded.
             </NoticeLine>

@@ -20,6 +20,7 @@ import { useFeel } from "../../practice/feel.js";
 import { writeLocal } from "../../storage/local.js";
 import { wordsToBuild } from "../../services/progressData.js";
 import type { RouteView } from "../../services/types.js";
+import { retryToHeading } from "../../shell/focusHeading.js";
 import { MoveWordsLine } from "../../shell/MoveWordsLine.js";
 import { atOf, goalsOf, routeReached, stopsOf } from "../../shell/routeGoals.js";
 import { NEW_TEXTS } from "../../texts050.js";
@@ -48,7 +49,7 @@ export function ProgressPlate() {
   const q = useRoute();
   const roll = useRoll(q.isFetchedAfterMount);
   if (q.data) return <PlateOf route={q.data} roll={roll} />;
-  if (desk) return q.isError ? <DeskFailed onRetry={() => void q.refetch()} /> : <DeskWait />;
+  if (desk) return q.isError ? <DeskFailed onRetry={() => retryToHeading(q.refetch)} /> : <DeskWait />;
   // The plate's room, so nothing moves when it comes. Failed, it says nothing.
   return (
     <div className={q.isError ? "pl-room pl-none" : "pl-room"} aria-hidden="true">

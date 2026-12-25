@@ -96,6 +96,9 @@ describe("Progress on a computer", () => {
     fails = false;
     await userEvent.click(within(sheet()).getByRole("button", { name: "Try again" }));
     await way();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Progress" })).toHaveFocus(),
+    );
   });
 
   it("a goal full for the first time draws its bar full", async () => {
