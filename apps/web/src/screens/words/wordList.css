@@ -262,6 +262,17 @@
     min-width: calc(128rem / 14.5);
   }
 }
+/* With Decks on, what is left for the sentence would cut off its word. */
+@container words (max-width: 69.99rem) {
+  .wl-rows[data-decks] {
+    .wl-sent {
+      display: none;
+    }
+    .wl-text:has(+ .wl-sent) {
+      flex: 1 1 0;
+    }
+  }
+}
 @media (hover: hover) {
   .wl-row:not([data-on]):hover {
     background-color: color-mix(in srgb, var(--ink) 4%, transparent);
@@ -275,6 +286,21 @@
 }
 .wl-open:focus-visible {
   outline: none;
+}
+/* Forced colors take the background away, and with it the line under a row and the chosen row. */
+@media (forced-colors: active) {
+  :where(.shell[data-frame="computer"]) {
+    .wl-row {
+      border-bottom: 1px solid CanvasText;
+    }
+    .wl-open {
+      min-height: 45px;
+    }
+    .wl-row[data-on]:not(:has(.wl-open:focus-visible)) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
 }
 
 /* The first five rows, once in a run of the app. The others come with the fifth. */

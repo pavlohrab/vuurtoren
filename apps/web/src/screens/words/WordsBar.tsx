@@ -3,7 +3,7 @@
  * and the "…". Under it one line says what is shown, or how many saved words wait.
  */
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Popover } from "@app/ui";
 import { useHasTexts, WordLevels, WordTexts } from "./WordLevels.js";
 import { useViewCounts } from "./useWordRows.js";
@@ -17,18 +17,27 @@ const num = new Intl.NumberFormat("en");
 
 export function WordsBar({
   name,
+  read,
   waiting,
   ...p
 }: WordMenuProps & {
   /** What the list holds, in words. */
   name: string;
+  /** The words are read, so their number is right. */
+  read: boolean;
   /** Saved words can wait for a lesson. */
   waiting: boolean;
 }) {
   const { params, setSearch, native, rows } = p;
   const counts = useViewCounts(true);
   const texts = useHasTexts(params);
-  // A view, a level or a text is a list of its own, so a choice of one clears the others.
+  const bar = useRef<HTMLDivElement>(null);
+  // A view starts from all its words, as its number says. A level and a text narrow what is shown.
+  const narrow: WordsPageProps = {
+    params,
+    native,
+    setSearch: (patch) => setSearch({ word: undefined, ...patch }),
+  };
   const alone: WordsPageProps = {
     params,
     native,
@@ -43,16 +52,16 @@ export function WordsBar({
   };
   const narrowed = !!params.level || !!params.source || !!params.q;
   return (
-    <div className="wb">
+    <div ref={bar} className="wb">
       <div className="wb-row">
         <WordChips {...alone} counts={counts} alone />
         <span className="wb-menus">
           <Menu label="Levels" on={!!params.level}>
-            {(close) => <WordLevels {...closing(alone, close)} as="column" />}
+            {(close) => <WordLevels {...closing(narrow, close)} as="column" />}
           </Menu>
           {texts ? (
             <Menu label="From texts" on={!!params.source}>
-              {(close) => <WordTexts {...closing(alone, close)} as="column" />}
+              {(close) => <WordTexts {...closing(narrow, close)} as="column" />}
             </Menu>
           ) : null}
         </span>
@@ -64,15 +73,23 @@ export function WordsBar({
       <WordLines {...p} />
       <div className="wb-line">
         <span role="status" className={narrowed ? "wp-meta" : "k-sr"}>
-          {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
-          {params.level || params.source ? `, ${name}` : null}
+          {read ? (
+            <>
+              {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
+              {params.level || params.source ? `, ${name}` : null}
+            </>
+          ) : null}
         </span>
         {/* An empty list has this button itself. */}
         {narrowed && rows.length ? (
           <button
             type="button"
             className="k-link k-link--sm"
-            onClick={() => alone.setSearch({ q: undefined })}
+            onClick={() => {
+              alone.setSearch({ q: undefined });
+              // This button goes, and All says what is shown now.
+              bar.current?.querySelector<HTMLElement>(".wf-chips button")?.focus();
+            }}
           >
             Show all words
           </button>

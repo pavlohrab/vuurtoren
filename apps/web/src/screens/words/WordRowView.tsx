@@ -1,9 +1,9 @@
 /** One word of the list: the word, its meaning, when it comes back, and its state. On a computer also its sentence. */
-import { memo } from "react";
+import { memo, useId } from "react";
 import { starterBand } from "@app/anki";
 import { Checkbox, WordStateChip, deckName } from "@app/ui";
 import { pct } from "../../format.js";
-import { type StarterSentences, sentenceOf } from "./rowSentence.js";
+import { type RowSentence, type StarterSentences, sentenceOf } from "./rowSentence.js";
 import type { WordColumns, WordRow } from "./wordsList.js";
 
 export interface WordRowViewProps {
@@ -33,6 +33,8 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
   const state = (
     <WordStateChip state={row.state} inVuurtoren={row.appLearning} noCard={!row.hasCard} />
   );
+  const sentence = computer && p.starter ? sentenceOf(row, p.starter) : null;
+  const sentenceId = useId();
   const gloss = row.gloss || "No meaning yet";
   const text = computer ? (
     <>
@@ -42,7 +44,7 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
         </b>{" "}
         <span title={row.gloss}>{gloss}</span>
       </span>{" "}
-      {p.starter ? <Sentence row={row} starter={p.starter} /> : null}
+      {sentence ? <Sentence id={sentenceId} {...sentence} /> : null}
       {columns.recall ? (
         <span className="wl-fact wl-num" title="Recall">
           {row.pKnown === null || row.state !== "learning" ? "–" : pct(row.pKnown)}
@@ -53,7 +55,7 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
           {row.decks.map(deckName).join(", ")}
         </span>
       ) : null}{" "}
-      <span className="wl-fact">{p.level === null ? "–" : starterBand(p.level)}</span>{" "}
+      <span className="wl-fact wl-level">{p.level === null ? "–" : starterBand(p.level)}</span>{" "}
       <span className="wl-state">
         {p.when ? <When text={p.when} /> : null} {state}
       </span>
@@ -94,6 +96,7 @@ export const WordRowView = memo(function WordRowView(p: WordRowViewProps) {
         type="button"
         className="wl-open"
         tabIndex={tabIndex}
+        aria-describedby={sentence ? sentenceId : undefined}
         onClick={(e) => p.onOpen(row.key, e.currentTarget)}
       >
         {text}
@@ -119,20 +122,18 @@ const When = ({ text }: { text: string }) => (
 
 /**
  * The sentence with the word at the middle of its column, so the words stand under each other. What
- * does not fit is cut off at both ends. It is for the eye: the word's card has it to read out.
+ * does not fit is cut off at both ends. It would make the name of the row long, so a screen reader
+ * gets it as the description of the row's button.
  */
-function Sentence({ row, starter }: { row: WordRow; starter: StarterSentences }) {
-  const sentence = sentenceOf(row, starter);
-  if (!sentence) return null;
-  const { text, span } = sentence;
+function Sentence({ id, text, span }: { id: string } & RowSentence) {
   if (!span)
     return (
-      <span className="wl-sent" lang="nl" aria-hidden data-whole="">
+      <span id={id} className="wl-sent" lang="nl" aria-hidden data-whole="">
         {text}
       </span>
     );
   return (
-    <span className="wl-sent" lang="nl" aria-hidden>
+    <span id={id} className="wl-sent" lang="nl" aria-hidden>
       <span>
         <bdi>{text.slice(0, span[0])}</bdi>
       </span>

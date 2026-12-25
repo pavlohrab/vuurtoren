@@ -104,7 +104,7 @@ const viewsOf = (native: boolean) => CHIPS.filter((v) => !v.native || native);
 const showView = (setSearch: WordsPageProps["setSearch"], id: WordsView) =>
   setSearch({ state: id === "all" ? undefined : id });
 
-/** The views as chips. `alone`: a view goes with no level and no text, as on a computer. */
+/** The views as chips. `alone`: a view starts with no level and no text, as on a computer. */
 export function WordChips({
   params,
   setSearch,

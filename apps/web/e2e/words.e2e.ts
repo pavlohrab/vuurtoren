@@ -22,22 +22,31 @@ const openCard = async (page: Page, at = 0) => {
   await rows(page).nth(at).locator(".wl-open").click();
   await expect(card(page).getByRole("region")).toBeVisible();
 };
-/** The rows that show, by their key, with their tops. */
-const seen = (page: Page) =>
-  page.evaluate(() => {
+/**
+ * The rows that show, by their key, with the places of their words and meanings. `whole`: also of
+ * the state and the level, which come to stand beside the card while it is open.
+ */
+const seen = (page: Page, whole = false) =>
+  page.evaluate((whole) => {
     const view = document.getElementById("content")!.getBoundingClientRect();
     return [...document.querySelectorAll<HTMLElement>(".wl-row")]
       .map((el) => ({
         key: el.dataset["key"]!,
         box: el.getBoundingClientRect(),
-        // The word and the state keep their places in the row too.
-        parts: [...el.querySelectorAll(".wl-text b, .wl-state")].map(
-          (part) => part.getBoundingClientRect().left,
-        ),
+        parts: [
+          ...el.querySelectorAll(whole ? ".wl-text > *, .wl-state, .wl-fact" : ".wl-text > *"),
+        ].map((part) => part.getBoundingClientRect().left),
       }))
       .filter(({ box }) => box.top >= view.top && box.bottom <= view.bottom)
-      .map(({ key, box, parts }) => ({ key, top: box.top, width: box.width, parts }));
-  });
+      .map(({ key, box, parts }) => ({
+        key,
+        top: box.top,
+        left: box.left,
+        height: box.height,
+        width: whole ? box.width : null,
+        parts,
+      }));
+  }, whole);
 const scrollTo = async (page: Page, top: number) => {
   await page.evaluate((to) => void (document.getElementById("content")!.scrollTop = to), top);
   await frames(page);
@@ -127,19 +136,71 @@ test("the card opens, takes another word and closes, and no row moves", async ({
   await open(page, MANY);
   await scrollTo(page, 50_000);
   const before = await seen(page);
+  const closed = await seen(page, true);
+  let opened: typeof closed | undefined;
   for (const at of [4, 6]) {
     await page.locator(`[data-key="${before[at]!.key}"] .wl-open`).click();
     await expect(card(page).getByRole("region")).toBeVisible();
     await page.waitForTimeout(500);
     expect(await seen(page)).toEqual(before);
+    // Another word on the card moves nothing at all.
+    opened ??= await seen(page, true);
+    expect(await seen(page, true)).toEqual(opened);
     await expect(page).toHaveURL(/word=/);
   }
   await card(page).getByRole("button", { name: "Close the card" }).click();
   await expect(card(page)).toBeHidden();
   await expect(page).not.toHaveURL(/word=/);
   await expect(page.locator(`[data-key="${before[6]!.key}"] .wl-open`)).toBeFocused();
-  expect(await seen(page)).toEqual(before);
+  expect(await seen(page, true)).toEqual(closed);
 });
+
+for (const [width, height] of [
+  [1920, 1000],
+  [1440, 900],
+  [1280, 640],
+  [1024, 768],
+] as const)
+  test(`${width} px: the rows end before the open card, with the state and the level`, async ({
+    page,
+  }) => {
+    await open(page, PAGE, width, height);
+    // In the very frame that has the card, so nothing is seen to jump after it.
+    const at = await page.evaluate(async () => {
+      document.querySelector<HTMLElement>(".wl-row .wl-open")!.click();
+      const card = document.querySelector<HTMLElement>(".wp-card")!;
+      while (!card.childElementCount) await new Promise((r) => requestAnimationFrame(r));
+      const right = (el: Element) => el.getBoundingClientRect().right;
+      return {
+        card: document.getElementById("content")!.clientWidth - card.offsetWidth,
+        page: document.getElementById("content")!.getBoundingClientRect().left,
+        rows: [...document.querySelectorAll(".wl-row")].map((row) => {
+          const chip = row.querySelector(".wl-state .k-chip")!;
+          const level = row.querySelector(".wl-level")!;
+          return {
+            row: right(row),
+            text: Math.max(...[...row.querySelectorAll(".wl-text > *")].map(right)),
+            chip: chip.checkVisibility() ? chip.getBoundingClientRect().left : null,
+            chipEnd: right(chip),
+            level: level.checkVisibility() ? level.getBoundingClientRect().left : null,
+            end: right(level),
+          };
+        }),
+      };
+    });
+    const card = at.page + at.card;
+    expect(at.rows.length).toBeGreaterThan(5);
+    for (const row of at.rows) {
+      expect(row.row).toBeLessThanOrEqual(card - 20);
+      expect(row.text).toBeLessThanOrEqual(row.row);
+      expect(row.chip).not.toBeNull();
+      expect(row.chip!).toBeGreaterThanOrEqual(row.text);
+      expect(row.level!).toBeGreaterThanOrEqual(row.chipEnd);
+      expect(row.end).toBeLessThanOrEqual(row.row);
+    }
+    // The states stand under each other.
+    expect(new Set(at.rows.map((r) => r.chip && Math.round(r.chip))).size).toBe(1);
+  });
 
 test("the list stays where it is when the card is closed far from its row", async ({ page }) => {
   await open(page, MANY);
@@ -340,6 +401,87 @@ test("a row is 46 px high, with the word at the middle of its sentence", async (
   }
 });
 
+test("with Recall and Decks on, a sentence never cuts off its own word", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("vuurtoren-words-columns", JSON.stringify({ recall: true, decks: true })),
+  );
+  let shown = 0;
+  for (const [width, height] of [
+    [1920, 1000],
+    [1600, 900],
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+  ] as const) {
+    await open(page, PAGE, width, height);
+    await expect(page.locator(".wl-decks").first()).toBeVisible();
+    for (let top = 0; top < 15_000; top += 1500) {
+      await scrollTo(page, top);
+      const cut = await page.locator(".wl-sent:not([data-whole])").evaluateAll((all) =>
+        all.flatMap((el) => {
+          if (!el.checkVisibility()) return [];
+          const word = el.querySelector("mark")!.getBoundingClientRect();
+          return [word.right - el.getBoundingClientRect().right];
+        }),
+      );
+      shown += cut.length;
+      expect(Math.max(0, ...cut), `${width}`).toBe(0);
+    }
+  }
+  expect(shown).toBeGreaterThan(0);
+});
+
+test("at 1280 px the filters, the search and the menu are on one line", async ({ page }) => {
+  await open(page, PAGE, 1280, 640);
+  await expect(page.locator(".wf-n").first()).toBeVisible();
+  const mids = await page
+    .locator(".wb-row :is(.k-fchip, .wb-menu, .wf-field, .wm-acts .k-btn)")
+    .evaluateAll((all) =>
+      all.map((el) => {
+        const box = el.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    );
+  expect(mids).toHaveLength(11);
+  expect(Math.max(...mids) - Math.min(...mids)).toBeLessThanOrEqual(1);
+});
+
+test("the names in Levels start under each other", async ({ page }) => {
+  await open(page, PAGE);
+  await page.getByRole("button", { name: "Levels", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "Levels" });
+  await expect(menu.locator("button.lv-band").first()).toBeVisible();
+  const starts = await menu.locator("button.lv-band, .lv-text").evaluateAll((all) =>
+    all.map((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return Math.round(text.getBoundingClientRect().left);
+    }),
+  );
+  expect(new Set(starts).size).toBe(1);
+});
+
+test("forced colors: a line between the rows, and the chosen row and view stand out", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await open(page, PAGE);
+  const styles = await page.evaluate(() => {
+    const of = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+    const row = of(".wl-row:not([data-on])");
+    const on = of(".wl-row[data-on]");
+    return {
+      line: [row.borderBottomStyle, row.borderBottomWidth],
+      height: document.querySelector(".wl-row:not([data-on])")!.getBoundingClientRect().height,
+      frame: [on.outlineStyle, on.outlineWidth],
+      view: of(".wb-row .k-fchip[aria-pressed='true']").backgroundColor,
+      others: of(".wb-row .k-fchip[aria-pressed='false']").backgroundColor,
+    };
+  });
+  expect(styles).toMatchObject({ line: ["solid", "1px"], height: 46, frame: ["solid", "2px"] });
+  expect(styles.view).not.toBe(styles.others);
+});
+
 test("Levels and From texts open over the page, and Escape gives the focus back", async ({
   page,
 }) => {
@@ -391,7 +533,15 @@ for (const phone of [true, false])
       await expect(rows(page)).toContainText("Learning");
       await page.getByRole("searchbox").fill("");
       await press(page, /^Learning/);
+      // The address loses the search after a pause. The list is then too long to draw this word,
+      // so it is looked for in Learning.
+      await expect(page).toHaveURL(/state=learning/);
+      await expect(page).not.toHaveURL(/[?&]q=/);
+      await expect(rows(page).nth(1)).toBeVisible();
+      await page.getByRole("searchbox").fill("to depart");
+      await expect(rows(page)).toHaveCount(1);
       await expect(page.locator('.wl-row[data-key="vertrekken"]')).toBeVisible();
+      await expect(rows(page)).toContainText("Learning");
     });
 
     test("sort three words and take them back", async ({ page }) => {

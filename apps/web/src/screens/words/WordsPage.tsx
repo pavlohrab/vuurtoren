@@ -5,7 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { starterLevelOf } from "@app/anki";
-import { type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useCallback, useContext, useState } from "react";
 import {
   ComputerFrameContext,
   NoticeLine,
@@ -57,7 +57,11 @@ export function WordsPage() {
 
   const [columns, setColumns] = useState(readColumns);
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
-  const [rows, setRows] = useState<WordRow[]>([]);
+  const [{ rows, read }, setListed] = useState<{ rows: WordRow[]; read: boolean }>({
+    rows: [],
+    read: false,
+  });
+  const onRows = useCallback((rows: WordRow[], read: boolean) => setListed({ rows, read }), []);
   const choosing = useChoosing(rows, selected);
   // Another view, level or text is another list: the choice does not go along, and does not return.
   const shown = JSON.stringify([parseView(params.state), params.level, params.source]);
@@ -141,7 +145,7 @@ export function WordsPage() {
       }
       onOpen={openCard}
       onClosed={cardClosed}
-      onRows={setRows}
+      onRows={onRows}
     />
   );
   const choice = selected ? (
@@ -168,7 +172,7 @@ export function WordsPage() {
         action={desk && !anki ? <HeadWork read={known} /> : undefined}
         notice={<Stopped stopped={stopped} />}
       >
-        {desk ? <WordsBar {...menu} name={name} waiting={known && native} /> : null}
+        {desk ? <WordsBar {...menu} name={name} read={read} waiting={known && native} /> : null}
         <WordsColumns>
           {(cols) =>
             desk ? (

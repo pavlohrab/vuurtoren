@@ -46,7 +46,8 @@ interface WordListProps extends WordsPageProps {
   onOpen: (key: string) => void;
   /** The card over the list was closed. */
   onClosed: () => void;
-  onRows: (rows: WordRow[]) => void;
+  /** `read`: they are the words that were asked for. */
+  onRows: (rows: WordRow[], read: boolean) => void;
   /** On a computer: what the list holds, in words, and whether the card lies over it. */
   desk?: { card: boolean; slot: HTMLElement | null; name: string } | undefined;
 }
@@ -78,7 +79,8 @@ export function WordList(p: WordListProps) {
     told: useTold(),
   });
   const { rows } = show;
-  useEffect(() => onRows(rows), [onRows, rows]);
+  const read = show.began && !data.stale && !data.error;
+  useEffect(() => onRows(rows, read), [onRows, rows, read]);
 
   const lines = useMemo(() => {
     const out: Line[] = [];
@@ -209,6 +211,7 @@ export function WordList(p: WordListProps) {
         aria-label={view === "all" ? "All words" : name}
         className="wl-rows"
         data-due={view === "due" ? "" : undefined}
+        data-decks={p.columns.decks ? "" : undefined}
         aria-keyshortcuts={p.desk?.card ? (beside.isOpen ? LIST_KEYS_CARD : LIST_KEYS) : undefined}
         style={{ height: list.getTotalSize() }}
         data-first={first && !came ? "" : undefined}

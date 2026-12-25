@@ -28,18 +28,58 @@
   overflow-x: clip;
 }
 
-/* The word and its meaning stay in sight. The card would cut the sentence off in its middle, so the
-   row has none then. A word without a sentence has the room up to the card. */
+/* The rows end before the card, and the word and its meaning stay where they are. The state and the
+   level come to stand in the place of the sentence. When the word comes back is on its card. The
+   list keeps its own width, so what it decides by that width stays the same. */
 .wp-grid:has(> .wp-card:not(:empty)) {
-  .wl-sent {
-    visibility: hidden;
+  .wl-row {
+    right: calc(var(--wp-hides) + 24px);
   }
-  .wl-text:not(:has(+ .wl-sent)) {
-    flex: 0 1 calc(100cqw - var(--wp-hides) - 52px);
-    margin-right: auto;
+  .wl-head {
+    right: calc(var(--wp-hides) + 36px);
+  }
+  .wl-text:has(+ .wl-sent) {
+    flex-shrink: 1;
+  }
+  .wl-sent {
+    display: none;
+  }
+  /* A screen reader still has them in the row's name. */
+  .wl-when,
+  .wl-num,
+  .wl-decks,
+  .wl-state,
+  .wl-level {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .k-selectbar {
     margin-right: var(--wp-hides);
+  }
+}
+/* From here the card leaves the room for them. */
+@container words (min-width: 58rem) {
+  .wp-grid:has(> .wp-card:not(:empty)) {
+    .wl-row {
+      right: calc(var(--wp-hides) + 38px);
+    }
+    .wl-head {
+      right: calc(var(--wp-hides) + 50px);
+    }
+    .wl-state,
+    .wl-level {
+      position: static;
+      width: calc(24rem / 14.5);
+      height: auto;
+      clip-path: none;
+    }
+    .wl-state {
+      width: calc(132rem / 14.5);
+      margin-left: auto;
+    }
   }
 }
 

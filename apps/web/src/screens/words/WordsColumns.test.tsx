@@ -107,6 +107,34 @@ describe("the columns", () => {
       expect(screen.getAllByRole("link", { name })).toHaveLength(1);
   });
 
+  it("the head has nothing of either before the profile is read", async () => {
+    setup(PAGE, { reviewOverview: () => new Promise(() => {}) });
+    expect(await screen.findByRole("heading", { level: 1, name: "Words" })).toBeVisible();
+    const head = document.querySelector<HTMLElement>(".k-psheet")!;
+    expect(head).not.toHaveTextContent(/Anki|Review|Sort new words|Words for|saved word/);
+    expect(document.querySelector(".wh")).not.toBeNull();
+  });
+
+  it("a service that fails leaves the rest of the head and the page", async () => {
+    const fail = async (): Promise<never> => {
+      throw new Error("no");
+    };
+    setup(PAGE, {
+      wordsGoal: fail,
+      savedWaiting: fail,
+      reviewOverview: async () => ({ native: true, due: 2, fresh: 0 }),
+    });
+    const head = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".k-psheet");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(await within(head).findByRole("link", { name: /^Review 2 cards/ })).toBeVisible();
+    expect(within(head).getByRole("link", { name: /^Sort new words/ })).toBeVisible();
+    expect(await list()).toBeVisible();
+    expect(screen.getByRole("button", { name: "Levels" })).toBeVisible();
+  });
+
   it("with words in Anki the head has the line about it, and no goal, Review or Sort", async () => {
     setup(PAGE, createMockServices({ latencyMs: 0 }));
     await list();
@@ -168,18 +196,109 @@ describe("the columns", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Known" })).toBeVisible();
   });
 
-  it("a choice in one list clears the others, and the first word is chosen", async () => {
+  it("a level and a text narrow the view that is on, and the first word is chosen", async () => {
     const { user, history } = setup(`${PAGE}&state=learning`);
     const l = await list("Learning");
+    const all = Number(rowOf(l, 0).getAttribute("aria-setsize"));
     await user.click(opener(l, 1));
     await waitFor(() => expect(String(history.location.search)).toContain("word="));
     await user.click(screen.getByRole("button", { name: "Levels" }));
-    const band = (await screen.findAllByRole("button", { name: /^A1 / }))[0]!;
-    await user.click(band);
+    await user.click((await screen.findAllByRole("button", { name: /^A1 / }))[0]!);
     await waitFor(() => expect(String(history.location.search)).toMatch(/level=/));
-    expect(String(history.location.search)).not.toMatch(/state=|word=/);
-    const next = await list();
+    expect(String(history.location.search)).toContain("state=learning");
+    expect(String(history.location.search)).not.toContain("word=");
+    const next = await list("Learning");
     await waitFor(() => expect(chosen()).toBe(keyOf(next, 0)));
+    expect(Number(rowOf(next, 0).getAttribute("aria-setsize"))).toBeLessThan(all);
+    expect(screen.getByText(/^[\d,]+ words?, A1 1 to 500, Learning$/)).toBeVisible();
+    // A text comes on top of both.
+    await user.click(screen.getByRole("button", { name: "From texts" }));
+    const pop = await screen.findByRole("dialog", { name: "From texts" });
+    await user.click(within(pop).getAllByRole("button")[0]!);
+    await waitFor(() => expect(String(history.location.search)).toMatch(/source=text/));
+    expect(String(history.location.search)).toMatch(/state=learning/);
+    expect(String(history.location.search)).toMatch(/level=/);
+  });
+
+  it("one button takes the view, the level and the text away", async () => {
+    const { user, history } = setup(`${PAGE}&state=learning&level=1`);
+    await list("Learning");
+    await user.click(await screen.findByRole("button", { name: "Show all words" }));
+    await list();
+    expect(String(history.location.search)).not.toMatch(/state=|level=|source=/);
+  });
+
+  it("a view starts from all its words, so its number is right", async () => {
+    const { user, history } = setup(`${PAGE}&level=1`);
+    await list();
+    await user.click(screen.getByRole("button", { name: /^Learning/ }));
+    await list("Learning");
+    expect(String(history.location.search)).not.toMatch(/level=/);
+  });
+
+  it("says no number before the words are read, and none when they can't be", async () => {
+    const real = createMockServices({ latencyMs: 0, native: true });
+    let go = () => {};
+    const wait = new Promise<void>((done) => (go = done));
+    setup(`${PAGE}&level=1`, {
+      words: async (o) => {
+        await wait;
+        return real.words(o);
+      },
+    });
+    const bar = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(".wb-line");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    await screen.findByRole("status", { name: "Loading your words" });
+    expect(bar).toHaveTextContent(/^$/);
+    act(() => go());
+    expect(await within(bar).findByText(/^[\d,]+ words, A1 1 to 500$/)).toBeVisible();
+  });
+
+  it("says no number over an error", async () => {
+    setup(`${PAGE}&level=1`, {
+      words: async () => {
+        throw new Error("no");
+      },
+    });
+    expect(
+      await screen.findByText("Your words could not be loaded.", {}, { timeout: 9000 }),
+    ).toBeVisible();
+    expect(document.querySelector(".wb-line")).toHaveTextContent(/^$/);
+  }, 15_000);
+
+  it("Show all words gives its focus to the view All", async () => {
+    const { user } = setup(`${PAGE}&level=1`);
+    await list();
+    act(() => screen.getByRole("button", { name: "Show all words" }).focus());
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Show all words" })).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: /^All/ })).toHaveFocus();
+  });
+
+  it("a screen reader gets the sentence of the row after its name", async () => {
+    setup();
+    const l = await list();
+    await waitFor(() => expect(document.querySelector(".wl-sent mark")).not.toBeNull());
+    const row = document.querySelector(".wl-sent mark")!.closest<HTMLElement>(".wl-row")!;
+    const sentence = row.querySelector(".wl-sent")!;
+    const open = within(row).getByRole("button");
+    expect(sentence.id).not.toBe("");
+    expect(open).toHaveAttribute("aria-describedby", sentence.id);
+    // jsdom drops the space at the end of the first half.
+    const said = new RegExp(
+      sentence.textContent
+        .split(/\s+/)
+        .map((w) => w.replace(/[^\p{L}\p{N}]/gu, "\\$&"))
+        .join("\\s*"),
+    );
+    expect(open).toHaveAccessibleDescription(said);
+    expect(open).not.toHaveAccessibleName(said);
+    expect(l).toContainElement(open);
   });
 
   it("the menu has Recall and Decks, and not what the row has", async () => {
