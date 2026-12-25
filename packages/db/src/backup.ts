@@ -54,6 +54,13 @@ export interface DataAdmin {
 /** A file of another kind. The same text as the desktop app's (db.rs, `NOT_A_BACKUP`). */
 const NOT_A_BACKUP = "This file is not a Vuurtoren backup. Choose another file.";
 
+/** A restore says it its own way, as db.rs does (`NEWER_BACKUP`). */
+function newerBackup(version: number): SchemaTooNewError {
+  const e = new SchemaTooNewError(version);
+  e.message = "This backup is from a newer Vuurtoren. Update Vuurtoren, then restore it again.";
+  return e;
+}
+
 /**
  * Cheap check of the first bytes of a candidate backup: SQLite magic and a `user_version`
  * this build can read.
@@ -69,7 +76,7 @@ export function checkBackupHeader(bytes: Uint8Array): number {
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const userVersion = view.getUint32(USER_VERSION_OFFSET, false);
-  if (userVersion > SCHEMA_VERSION) throw new SchemaTooNewError(userVersion);
+  if (userVersion > SCHEMA_VERSION) throw newerBackup(userVersion);
   if (userVersion < 1) throw new BackupError(NOT_A_BACKUP);
   return userVersion;
 }
@@ -86,7 +93,7 @@ const DAMAGED =
 export function inspectBackup(db: SyncDb): BackupFacts {
   try {
     const userVersion = Number(db.exec("PRAGMA user_version")[0]?.["user_version"] ?? 0);
-    if (userVersion > SCHEMA_VERSION) throw new SchemaTooNewError(userVersion);
+    if (userVersion > SCHEMA_VERSION) throw newerBackup(userVersion);
     const names = new Set(
       db.exec("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => String(r["name"])),
     );
