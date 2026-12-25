@@ -70,3 +70,81 @@ test("a phone has no sheet (412)", async ({ page }) => {
   await demoLesson(page);
   await expect(page.locator(".k-lesson[data-parts], .ex-q, .ex-wire")).toHaveCount(0);
 });
+
+/** The lesson of short and very long words (`?day=long`), at its `at`th exercise. */
+async function longLesson(page: Page, at: number): Promise<void> {
+  await page.goto("/?demo");
+  await page.goto("/lesson?demo&day=long");
+  for (let i = 0; ; i++) {
+    await expect(page.getByRole("progressbar").first()).toBeVisible();
+    await expect(page.locator(".practice-card .ex-ask")).toHaveText(TASKS[i]!);
+    // It takes no tap and no Enter in the first moment.
+    await page.waitForTimeout(450);
+    if (i === at) return;
+    if (TASKS[i] !== "A new word") {
+      await page
+        .locator(".ex-choice")
+        .nth(i === 3 ? 1 : 0)
+        .click();
+      await page.waitForTimeout(450);
+    }
+    await page.locator(".k-lesson > :is(.k-lesson-pinned, .k-result) .k-btn--primary").click();
+    await expect(page.locator(".k-lesson > .k-result")).toHaveCount(0);
+  }
+}
+const TASKS = [
+  "A new word",
+  "A new word",
+  "Choose the missing word",
+  "Choose the Dutch word",
+  "Choose the missing word",
+  "Choose the Dutch word",
+];
+
+/** Whether the line runs through words or a control that it does not join. */
+const crosses = (page: Page) =>
+  page.evaluate(() => {
+    const card = document.querySelector(".ex-card")!;
+    const path = card.querySelector<SVGPathElement>(".ex-wire path");
+    const length = path?.getAttribute("d") ? path.getTotalLength() : 0;
+    const zero = card.querySelector(".ex-wire")!.getBoundingClientRect();
+    const boxes = [...card.querySelectorAll(".ex-choice, .ex-say")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const words = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      boxes.push(...range.getClientRects());
+    }
+    const through: number[] = [];
+    // The last pixel is the edge of the answer it goes into.
+    for (let at = 0; at < length - 1; at++) {
+      const p = path!.getPointAtLength(at);
+      const [x, y] = [p.x + zero.left, p.y + zero.top];
+      if (boxes.some((b) => x > b.left && x < b.right && y > b.top && y < b.bottom))
+        through.push(at);
+    }
+    return { length, through: through.length };
+  });
+
+for (const [width, height] of [
+  [1440, 900],
+  [1280, 640],
+] as const)
+  test(`${width} x ${height}: the green line never runs through words`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await longLesson(page, 2);
+    await page.locator(".ex-choice").first().click();
+    await expect(page.locator(".ex-continue")).toBeFocused();
+    expect(await crosses(page)).toEqual({ length: 0, through: 0 });
+  });
+
+test("a word alone keeps its green line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await (await demoLesson(page)).click();
+  await expect(page.locator(".ex-continue")).toBeFocused();
+  const line = await crosses(page);
+  expect(line.length).toBeGreaterThan(40);
+  expect(line.through).toBe(0);
+});

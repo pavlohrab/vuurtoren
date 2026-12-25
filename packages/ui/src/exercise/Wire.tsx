@@ -1,9 +1,30 @@
 import { useLayoutEffect, useRef } from "react";
 
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+/** Where the card has words or a control, without the two that the line joins. */
+function taken(card: Element, joined: readonly Element[]): Box[] {
+  const free = (el: Element | null) => !!el && !joined.some((j) => j.contains(el));
+  const boxes: Box[] = [];
+  for (const part of card.querySelectorAll(".ex-q-main, .ex-a")) {
+    for (const el of part.querySelectorAll("button, input, textarea"))
+      if (free(el)) boxes.push(el.getBoundingClientRect());
+    const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      if (!free(words.currentNode.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(words.currentNode);
+      // jsdom has no boxes for a range.
+      boxes.push(...(range.getClientRects?.() ?? []));
+    }
+  }
+  return boxes;
+}
+
 /**
  * The thin green line from the lit word, or the filled blank, down to the right answer. The words
- * and the tick say the same, so a screen reader hears nothing of it. An answer in a second row has
- * none: the line would run through the first.
+ * and the tick say the same, so a screen reader hears nothing of it. It never runs through words or
+ * another answer: where they are in its way there is no line.
  */
 export function Wire() {
   const ref = useRef<SVGSVGElement>(null);
@@ -14,22 +35,32 @@ export function Wire() {
     const draw = () => {
       const from = card.querySelector(".ex-q :is(.k-lit, .ex-blank)");
       const to = card.querySelector(".ex-choice--right");
-      const first = card.querySelector(".ex-choice");
       const path = svg.querySelector("path");
-      if (!from || !to || !first || !path) return;
-      const box = card.getBoundingClientRect();
+      if (!from || !to || !path) return;
       // The word can stand on two lines: the line leaves its last one.
       const lines = from.getClientRects?.() ?? [];
       const a = lines[lines.length - 1] ?? from.getBoundingClientRect();
       const b = to.getBoundingClientRect();
-      const row = b.top - first.getBoundingClientRect().top < 4;
-      const x = a.left - box.left + 14;
-      const end = b.left - box.left + 20;
-      const top = b.top - box.top;
+      const end = b.left + 20;
+      // A small step to the side would look like a mistake.
+      const x = Math.abs(a.left + 14 - end) < 24 ? end : a.left + 14;
+      const start = a.bottom + 6;
+      const turn = b.top - 14;
       // Down through the sheet's line, along over the answers, and into the right one.
+      const meets = taken(card, [from, to]).some(
+        (w) =>
+          (w.left < x + 3 && w.right > x - 3 && w.bottom > start && w.top < turn) ||
+          (w.left < Math.max(x, end) &&
+            w.right > Math.min(x, end) &&
+            w.bottom > turn &&
+            w.top < turn) ||
+          (w.left < end && w.right > end && w.bottom > turn && w.top < b.top),
+      );
+      const box = card.getBoundingClientRect();
+      const [l, t] = [box.left, box.top];
       path.setAttribute(
         "d",
-        row ? `M${x} ${a.bottom - box.top + 6}V${top - 14}H${end}V${top}` : "",
+        meets ? "" : `M${x - l} ${start - t}V${turn - t}H${end - l}V${b.top - t}`,
       );
     };
     draw();
