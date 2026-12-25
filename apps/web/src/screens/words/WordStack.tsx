@@ -270,11 +270,11 @@ export function WordStack({
 
   /** Not saved: the card is back on the list as it was, just there, as after an undo. */
   const failed = useCallback(
-    (g: Given, err: unknown) => {
+    (g: Given, answer: StackAnswer, err: unknown) => {
       setGiven(givenRef.current.filter((o) => o !== g));
       bring(g);
       toast(
-        g.answer === "known"
+        answer === "known"
           ? "Could not mark the word as known"
           : "Could not keep the word for learning",
         errorText(err),
@@ -289,17 +289,19 @@ export function WordStack({
       g.sent = true;
       setGiven(givenRef.current);
       const { key } = g.card;
+      // Taken now, as the mark is: a change before this save has its turn brings its own save.
+      const { answer } = g;
       // Kept from here: the answers before it can still be on their way to the data.
-      const known = g.answer === "known" && g.before && !g.before.anki.knownByYou;
+      const known = answer === "known" && g.before && !g.before.anki.knownByYou;
       const opts = g.deck ? { deck: g.deck } : undefined;
       const mark = known ? services.keepKnown?.(entryOf(g.card, g.before!), opts) : undefined;
       void inLine(async () => {
         try {
           const word = g.before ?? (await services.inspectWord(key));
           g.before = word;
-          g.saved = await saveAnswer(services, entryOf(g.card, word), g.answer, g.deck, mark);
+          g.saved = await saveAnswer(services, entryOf(g.card, word), answer, g.deck, mark);
         } catch (err) {
-          failed(g, err);
+          failed(g, answer, err);
         }
         void qc.invalidateQueries({ queryKey: ["inspect-word", key] });
       });
@@ -415,7 +417,7 @@ export function WordStack({
       try {
         g.saved = await saveAnswer(services, entryOf(g.card, g.before!), to, g.deck);
       } catch (err) {
-        failed(g, err);
+        failed(g, to, err);
       }
       void qc.invalidateQueries({ queryKey: ["inspect-word", g.card.key] });
     });
