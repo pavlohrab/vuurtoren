@@ -1,5 +1,6 @@
 // About: who makes it and why, the code, the route, and a letter to write.
 import { GH, btn, link, header, footer, main, band, cloth, roadmap } from "./parts.mjs";
+import { coast } from "./coast.mjs";
 import { tower } from "./scene.mjs";
 import { why, support } from "./home.mjs";
 
@@ -14,7 +15,8 @@ const whyA = why
   .replace('id="why-h"', 'id="whya-h"')
   .replace('id="name"', "")
   .replace('id="name-h"', "")
-  .replace("v-sec v-sec--end", "v-sec");
+  .replace("v-sec v-sec--end", "v-sec v-coast-s")
+  .replace(/<\/div><\/section>$/, `</div>${coast}</section>`);
 const open = band(
   "open",
   `<div class="v-split"><h2 id="open-h">Open source, and free to use.</h2><div><p class="v-lead">The code has the MIT license, so anyone can read and change it. The common words and the stories have the <span class="v-nw">CC BY-SA 4.0</span> license, so anyone can share and change them under the same license.</p>${link("Read the license of the words and stories", GH + "/blob/main/content/LICENSE")}</div></div>`,

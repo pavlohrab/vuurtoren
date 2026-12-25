@@ -109,6 +109,17 @@ const FLIGHT = `<svg aria-hidden="true" class="v-ph-fl" width="20" height="20" v
 export const phone = (h, label, safari = false, flight = false) =>
   `<div class="v-ph${safari ? " v-ph--saf" : ""}" role="img" aria-label="${label}"><div class="v-ph-s"><div class="v-ph-bar"><span>9:41</span>${flight ? FLIGHT : ""}<svg aria-hidden="true" width="52" height="14" viewBox="0 0 52 14">${safari ? BARS : '<path d="M1 13L14 1V13Z"/>'}<rect x="22" y="2" width="26" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="24.5" y="4.5" width="17" height="6" rx="1"/><path d="M49.5 5.5h1.5v4h-1.5z"/></svg></div>${inert(h)}${safari ? `<div class="v-saf"><span class="v-saf-a">app.vuurtoren.app</span><span class="v-saf-i">${icon("chevron-left", 26)}${icon("share", 26, "v-saf-s")}${icon("book-open", 26)}</span></div>` : ""}<i class="v-ph-home"></i></div></div>`;
 
+// A picture of the app from the mock of 0.5.1, one for light and one for dark: only the one you see is loaded.
+export const shot = (name, w, h, label, cls = "") =>
+  ["light", "dark"]
+    .map(
+      (t) =>
+        `<img class="v-shot v-shot--${t}${cls ? ` ${cls}` : ""}" src="img/${name}-${t}.webp" width="${w}" height="${h}" alt="${label}" loading="lazy" decoding="async">`,
+    )
+    .join("");
+// The laptop with such a picture: the whole window, and on a phone the page and the card without the sidebar.
+export const laptopShot = (label) =>
+  `<div class="v-lap v-lap--shot"><div class="v-lid">${shot("app-reader", 2200, 1375, label, "v-shot--l")}${shot("app-reader-s", 1100, 903, label, "v-shot--s")}</div><div class="v-base"></div></div>`;
 // The laptop: the app's screen on a computer, and its narrower window for a phone's width.
 // at: the lit row of the sidebar. xl: the app's full window, 1440 x 900, with the names in the sidebar.
 const win = (h, w, hh, k, at = "library", o = {}) =>

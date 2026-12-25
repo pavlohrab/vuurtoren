@@ -16,12 +16,13 @@ import {
   cloth,
   head,
   phone,
-  laptop,
+  laptopShot,
+  shot,
   pane,
   crop,
   thanks,
 } from "./parts.mjs";
-import { readFull, readS } from "./home.mjs";
+import { readFull } from "./home.mjs";
 import { LETTER } from "./facts.mjs";
 import { path } from "./practice.mjs";
 
@@ -81,8 +82,8 @@ const full = readFull(),
     `<div class="rd rx rx--desk">${need(full, /^.*?(<aside class="rx-col".*?<\/aside>).*$/s, "$1")}</div>`;
 const hero = `<section class="v-dt"><div class="v-dt-b" aria-hidden="true"></div><div class="v-in"><h1>Use it on your computer.</h1>
 <div class="v-dt-t"><p class="v-lead">Read your own Dutch texts and look up words as you go. Vuurtoren can keep your flashcards, or you can keep reviewing in Anki. You can start without an account.</p><div><div class="v-act">${btn("Download", "#dl-h", "p")}${btn("Install guide", S + "docs/install.html")}</div><p class="v-plat">Vuurtoren is free on Windows, macOS and Linux.</p></div></div>
-<div class="v-dt-l">${laptop(full, readS(true), "Vuurtoren on a computer: the contents of a story, its page, and the card of the word kroeg", { xl: true })}</div></div>
-<div class="v-in"><ul class="v-caps">${cap("The contents", "Find your place in a long text, with your bookmarks and highlights.", crop(contents(), "The contents of De koe op de toren: seven chapters with their pages. You are in De regen.", "v-crop--toc"))}${cap("The page", "The new words to learn are highlighted, and the words you're learning are underlined.")}${cap("The word card", "See what the word means in this sentence, hear it, and save it as a flashcard.")}</ul></div></section>`;
+<div class="v-dt-l">${laptopShot("Vuurtoren on a computer: two pages of a story, and the card of the word overnemen")}</div></div>
+<div class="v-in"><ul class="v-caps">${cap("The contents", "Find your place in a long text, with your bookmarks and highlights.", crop(contents(), "The contents of De koe op de toren: seven chapters with their pages. You are in De regen.", "v-crop--toc"))}${cap("The page", "The new words to learn are highlighted, and the words you're learning are underlined.", shot("app-page", 760, 540, "A page with the new words vers, moe and overnemen highlighted", "v-shot--cap"))}${cap("The word card", "See what the word means in this sentence, hear it, and save it as a flashcard.", shot("app-card", 660, 469, "The card of the word overnemen: to take over", "v-shot--cap"))}</ul></div></section>`;
 
 const src = (ic, t, p) => `<li>${icon(ic, 26)}<div><b>${t}</b><p>${p}</p></div></li>`;
 const add = band(
@@ -101,6 +102,7 @@ const anki = `<section class="v-sec" id="anki" aria-labelledby="anki-h"><div cla
 const practice = band(
   "practice-d",
   `<div class="v-split"><h2 id="practice-d-h">Practice what you've seen.</h2><div><p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p>${link("How it works", "#h-practice")}</div></div>
+<div class="v-today">${shot("app-today", 2200, 942, "Today in Vuurtoren: the lesson to go on with, the map of your route, and how far you are", "v-shot--l")}${shot("app-today-s", 1100, 750, "Today in Vuurtoren: the lesson to go on with, the map of your route, and how far you are", "v-shot--s")}</div>
 ${path}`,
 );
 

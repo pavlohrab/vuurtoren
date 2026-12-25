@@ -28,7 +28,6 @@
       const word = card.dataset.card;
       const on = card.toggleAttribute("data-added");
       b.textContent = on ? "Undo" : learn;
-      b.classList.toggle("v-btn--p", !on);
       card.querySelector(".v-wc-st").innerHTML = on
         ? "<b>Added</b>, new card"
         : "Not in your words";
