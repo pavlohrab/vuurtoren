@@ -100,6 +100,6 @@ export const word = (name: string) =>
   within(screen.getByRole("main")).getByRole("button", { name });
 export const region = (name: string) => screen.findByRole("region", { name });
 export const foot = () => document.querySelector<HTMLElement>(".k-card-foot")!;
-export const says = (line: string) =>
+export const says = (line: string | RegExp) =>
   waitFor(() => expect(within(foot()).getByRole("status")).toHaveTextContent(line));
 export const button = (name: string | RegExp) => within(foot()).findByRole("button", { name });

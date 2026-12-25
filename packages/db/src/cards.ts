@@ -1672,6 +1672,7 @@ export function nativeQueries(driver: SqlDriver) {
           type: s ? CARD_TYPE[s.state as 1 | 2 | 3] : "new",
           suspended: card.suspended === true,
           buried: false,
+          ...(!s && card.position < 0 ? { front: true } : {}),
           intervalDays: s?.state === 2 ? s.scheduledDays : 0,
           ...(s?.state === 2 ? { dueText: dueText(s.due, now) } : {}),
         });

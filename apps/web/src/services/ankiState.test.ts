@@ -46,6 +46,9 @@ describe("ankiFromStatus", () => {
     ]);
     expect(a.detail).toBe("New card · next in Freq");
     expect(a.prioritized).toBe(true);
+    // Vuurtoren's own cards say it by their place.
+    const own = ankiFromStatus(info(), [note(1, "Freq", [card({ cardId: 10, front: true })])]);
+    expect(own).toMatchObject({ detail: "New card · next in Freq", prioritized: true });
   });
 
   it("suspended new card", () => {
