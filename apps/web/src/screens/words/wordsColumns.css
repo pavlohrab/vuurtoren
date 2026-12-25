@@ -185,6 +185,71 @@
   color: var(--ink-muted);
   font-size: 13px;
 }
+/* A low window: the head and the foot of the card are lower, with the deck beside the state, so the
+   sentence of the word is in sight. */
+@media (max-height: 800px) {
+  .wp-nav {
+    margin-bottom: 4px;
+  }
+  .wp-pane .k-wc-tabs {
+    margin-bottom: 10px;
+  }
+  :root .wp-pane .k-wc[data-look="0.5"] .k-tabs-list--ruled .k-tabs-trigger {
+    min-height: 38px;
+  }
+  .wp-pane .k-card-foot {
+    padding-top: 6px;
+  }
+  .wp-pane .k-card-cell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    column-gap: 16px;
+    min-height: 80px;
+  }
+  .wp-pane .k-card-acts {
+    grid-area: 2 / 1 / auto / -1;
+    align-items: start;
+  }
+  :root .wp-pane .k-card-acts > .k-btn {
+    min-height: 44px;
+  }
+  .wp-pane .k-card-line {
+    margin-bottom: 4px;
+  }
+  .wp-pane .k-card-under {
+    grid-area: 1 / 2;
+    align-self: start;
+    min-height: 32px;
+    margin: 0;
+  }
+  :root .wp-pane .k-card-under .k-btn.k-add-anki-deck {
+    min-height: 32px;
+  }
+  .wp-then {
+    padding-bottom: 4px;
+  }
+}
+/* Lower still: the meaning comes right under the word, with the form beside it. */
+@media (max-height: 700px) {
+  .wp-pane .wc-peek {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+  }
+  .wp-pane .wc-peek > .wc-mean {
+    order: -1;
+    min-width: 0;
+  }
+  .wp-pane .wc-peek > .k-wc-sentence {
+    flex: 1 0 100%;
+  }
+  .wp-pane .k-wc .wc-mean .card-meaning,
+  .wp-pane .k-wc .wc-peek > .wc-form {
+    margin: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   @keyframes wp-in {
     from {
