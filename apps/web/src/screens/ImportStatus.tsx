@@ -3,18 +3,27 @@ import { Check } from "lucide-react";
 import { Button } from "@app/ui";
 import { feedbackOn } from "../feedback/feedback.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
+import { useIsComputer } from "../shell/isComputer.js";
 import { describeError, OurError } from "../services/errors.js";
 import { type TextImport, textImports } from "../services/textImports.js";
 
 const UNFINISHED = "The server that prepares texts could not process it.";
+/** A computer has This app as a page of Settings, a phone under the list. */
+function ToFeedback() {
+  const computer = useIsComputer(false);
+  return (
+    <Link to="/settings" search={computer ? { section: "app" } : {}}>
+      Settings → This app → Send feedback
+    </Link>
+  );
+}
+
 /** The way to tell us stands only where Settings has Send feedback. */
 const saidUnfinished = () => ({
   message: "The server that prepares texts could not finish it.",
   next: feedbackOn() ? (
     <>
-      Press Try again. If it fails again, open{" "}
-      <Link to="/settings">Settings → This app → Send feedback</Link> and add the technical details
-      below.
+      Press Try again. If it fails again, open <ToFeedback /> and add the technical details below.
     </>
   ) : (
     "Press Try again."

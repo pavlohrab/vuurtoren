@@ -346,7 +346,7 @@ describe("leaving", () => {
   it.each(["skip", "start", "Back"] as const)(
     "the row in This app opens it, and %s leads back to that row",
     async (how) => {
-      const history = createMemoryHistory({ initialEntries: ["/settings?section=reading"] });
+      const history = createMemoryHistory({ initialEntries: ["/settings?section=app"] });
       render(<App services={createMockServices({ latencyMs: 0 })} history={history} demo />);
       const row = await screen.findByRole("button", { name: "Show the intro" });
       expect(row.closest("section")).toHaveAccessibleName("This app");
@@ -359,7 +359,7 @@ describe("leaving", () => {
       if (how === "Back") back();
       else act(() => stage().o.onLeave(how));
       expect(await screen.findByRole("button", { name: "Show the intro" })).toHaveFocus();
-      expect(history.location.href).toBe("/settings?section=reading");
+      expect(history.location.href).toBe("/settings?section=app");
       expect(localStorage.getItem(INTRO_SEEN)).toBeNull();
     },
   );

@@ -61,12 +61,14 @@ test("a setting changed on each page is there after a reload", async ({ page }) 
   await list(page).getByRole("link", { name: "AI settings" }).click();
   await provider.click();
   await page.getByRole("option", { name: "OpenAI", exact: true }).click();
+  await list(page).getByRole("link", { name: "This app" }).click();
   await page.getByText("Dark", { exact: true }).click();
   await expect(dark).toBeChecked();
 
   await page.reload();
-  await expect(provider).toHaveText("OpenAI");
   await expect(dark).toBeChecked();
+  await page.goto("/settings?section=ai");
+  await expect(provider).toHaveText("OpenAI");
   await page.goto("/settings?section=words");
   await expect(daysInARow).toBeChecked({ checked: !days });
   await page.goto("/settings?section=reading");

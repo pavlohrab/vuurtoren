@@ -1,37 +1,80 @@
-/* Settings: the list with This app under it, and one page at a time. A computer has both. */
+/* Settings. On a computer the list stands at the left under the sheet, and the page beside it. */
 .settings-layout {
   display: grid;
-  grid-template-columns: clamp(200px, 30%, 300px) minmax(0, 760px);
-  grid-template-rows: auto 1fr;
-  column-gap: clamp(24px, 4vw, 56px);
+  grid-template-columns: 200px minmax(0, 760px);
+  column-gap: 32px;
   align-items: start;
 }
-/* The list and, under it, "This app"; the page stands beside both. */
-.settings-layout > .settings-panel {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+@container page (min-width: 1000px) {
+  .settings-layout {
+    grid-template-columns: 232px minmax(0, 760px);
+    column-gap: 56px;
+  }
 }
 .settings-panel {
   min-width: 0;
   max-width: 760px;
 }
-.settings-side-title {
-  margin: 0 0 20px;
-  padding: 0 0 14px;
-  font: 700 22px/1.2 var(--font-display);
-}
-/* The page's own rule starts the list. */
-.page header + .settings-nav > .k-list,
-.settings-side .settings-nav > .k-list {
+/* A phone: the page's own rule starts the list. */
+.page header + .settings-nav > .k-list {
   border-top: 0;
 }
-/* The chosen row's tint reaches past the text, which stays on the column's edge. */
-:root .settings-side .settings-nav .k-row {
-  margin-inline: -10px;
-  padding-inline: 10px;
+/* Names alone, and the open one in a box. */
+.settings-layout > .settings-nav {
+  position: sticky;
+  top: 24px;
+  > .k-list {
+    display: grid;
+    gap: 2px;
+    border: 0;
+  }
+  li {
+    border: 0;
+  }
 }
-:root .settings-side .settings-nav .k-row[aria-current="page"] {
-  background: var(--accent-soft);
+:root [data-look="0.5"] .settings-layout > .settings-nav .k-row {
+  gap: 12px;
+  min-height: 42px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1.5px solid transparent;
+  color: var(--ink-muted);
+  .k-row-title {
+    font: 500 15px/1.35 var(--font-ui);
+  }
+  .k-row-ic {
+    color: inherit;
+  }
+  &[aria-current="page"] {
+    border-color: var(--tower);
+    background: var(--sheet);
+    color: var(--ink);
+    .k-row-title {
+      font-weight: 600;
+    }
+  }
+  @media (hover: hover) {
+    &:hover:not([aria-current="page"]) {
+      background: var(--surface-2);
+      color: var(--ink);
+    }
+  }
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+/* The page's head beside the list: smaller than the sheet's, and no line under it. */
+.settings-layout .k-pagehead {
+  margin-bottom: 20px;
+  padding-bottom: 0;
+  border-bottom: 0;
+  .k-pagehead-title {
+    font-size: calc(28px * var(--title-fit, 1));
+    line-height: 1;
+  }
+}
+.settings-layout .settings-app {
+  margin-top: 0;
 }
 .settings-app {
   margin-top: 32px;
