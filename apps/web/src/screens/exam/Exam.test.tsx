@@ -327,6 +327,14 @@ describe("Multiple-choice sessions", () => {
     expect(screen.getByText(bank.luisteren[0]!.lines[0]!.text)).toBeInTheDocument();
   });
 
+  it("Luisteren calls the new thing a fragment, in its heading and on its button", async () => {
+    setup("/exam/luisteren");
+    expect(
+      await screen.findByRole("button", { name: "Generate a new practice fragment" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "A new practice fragment" })).toBeInTheDocument();
+  });
+
   it("generates a new practice text when a provider is set", async () => {
     const { user } = setup("/exam/lezen");
     await user.click(await screen.findByRole("button", { name: /Generate a new practice text/ }));
