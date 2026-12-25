@@ -7,6 +7,7 @@ import { AIError } from "@app/ai";
 import type { Exercise } from "@app/core";
 import { App } from "../App.js";
 import { MOCK_EXERCISES } from "../services/mockPractice.js";
+import { layout } from "../shell/testLayout.js";
 import { play as playSound } from "../practice/feel.js";
 import { readStartOptions } from "./Practice.js";
 import { createMockServices } from "../services/mock.js";
@@ -673,6 +674,7 @@ describe("Practice session", () => {
   });
 
   it("practises only the words given in the URL", async () => {
+    layout("phone");
     const base = createMockServices({ latencyMs: 0 });
     const calls: unknown[] = [];
     const services: AppServices = {
@@ -1471,7 +1473,7 @@ describe("Practice keys list", () => {
       })),
     );
     setup();
-    const keys = (await screen.findByRole("heading", { name: "Keys in a lesson" })).parentElement!;
+    const keys = await screen.findByRole("region", { name: "Keys in a lesson" });
     expect(within(keys).getByText("D")).toBeInTheDocument();
     expect(within(keys).getByText("H")).toBeInTheDocument();
     expect(within(keys).getByText(/de or het/)).toBeInTheDocument();

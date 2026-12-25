@@ -50,8 +50,11 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   const menu = (name: string) => page.getByRole("link", { name, exact: true }).first();
   await page.goto("/");
   await menu("Practice").click();
-  const slip = page.getByRole("button", { name: /^Words you met while reading/ });
-  const number = slip.locator(".k-slip-n");
+  // Without mistakes they are on the sheet of the page, and else in Words.
+  const slip = page
+    .locator(".pr-next, .k-slip-cell")
+    .filter({ hasText: /^Words you met while reading/ });
+  const number = slip.locator(".pr-count, .k-slip-n");
   await expect(number).toHaveText(/^\d+$/);
   const all = Number(await number.textContent());
   expect(all).toBeGreaterThan(1);
@@ -60,16 +63,17 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
     const seen: string[] = [];
     (window as { seen?: string[] }).seen = seen;
     const look = () => {
-      for (const b of document.querySelectorAll("button.k-slip")) {
-        if (!b.textContent.startsWith("Words you met")) continue;
-        const n = b.querySelector(".k-slip-n")?.textContent ?? "";
+      for (const box of document.querySelectorAll(".pr-next, .k-slip-cell")) {
+        const b = box.querySelector("button");
+        if (!b || !box.textContent.startsWith("Words you met")) continue;
+        const n = box.querySelector(".pr-count, .k-slip-n")?.textContent ?? "";
         if (b.getAttribute("aria-disabled") !== "true" && seen.at(-1) !== n) seen.push(n);
       }
     };
     new MutationObserver(look).observe(document, { subtree: true, childList: true });
   });
   const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen!.splice(0));
-  await slip.click();
+  await slip.getByRole("button").click();
 
   const close = page.getByRole("button", { name: "Close the lesson" });
   const goOn = page.locator(".k-lesson").getByRole("button", { name: /^(Continue|Finish|Got it)/ });
@@ -123,7 +127,7 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   expect(await seen()).toEqual([String(all - 1)]);
 
   // To the end of the lesson: no tapped word is left.
-  await slip.click();
+  await slip.getByRole("button").click();
   await expect(close).toBeVisible();
   await seen();
   const over = page.locator(".practice-done");
@@ -135,12 +139,12 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
   await expect(over).toBeVisible();
   await over.getByRole("button", { name: /^(Practice again|Back to|Done)/ }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Exercises" })).toBeVisible();
-  await expect(page.locator(".pg-group .k-skeleton, [data-held]")).toHaveCount(0);
+  await expect(page.locator(".pr-wait, .pg-group .k-skeleton, [data-held]")).toHaveCount(0);
   await expect(slip).toHaveCount(0);
   expect(await seen()).toEqual([]);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: /^Your mistakes this week|^More new/ }).first(),
+    page.getByRole("heading", { name: /^Your mistakes this week|^More new/ }),
   ).toBeVisible();
   await expect(slip).toHaveCount(0);
 });
@@ -148,6 +152,7 @@ test("the words you tapped leave Practice once they are practiced", async ({ pag
 for (const [width, height, voice] of [
   [412, 915, false],
   [1280, 800, false],
+  [1440, 900, false],
   [412, 915, true],
   [1280, 800, true],
 ] as const)

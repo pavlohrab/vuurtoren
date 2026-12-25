@@ -27,7 +27,7 @@ export function GrammarTopics({
   /** Of the weak one's misses. */
   weakFresh: Fresh;
   /** The size of the screen. */
-  place: "wide" | "phone";
+  place: "computer" | "phone";
 }) {
   const services = useServices();
   const client = useQueryClient();
@@ -43,7 +43,7 @@ export function GrammarTopics({
   const there = !!topics && weak !== undefined && !scores.isPending;
   const [ref, height] = usePlace(
     `topics.${place}`,
-    place === "wide" ? 194 : 211,
+    place === "computer" ? 296 : 211,
     there && !(weakTopic && check.isPending),
   );
   if (!there) return <Skeleton style={{ width: "100%", height, borderRadius: 0 }} />;
@@ -65,6 +65,11 @@ export function GrammarTopics({
   const shows = !!weakTopic && (waits || check.data === true);
   const score = weakTopic ? scores.data?.[weakTopic.id] : undefined;
   const percent = score?.answers ? score.percent : null;
+  // "Mistakes" as on the sheet of a computer. The phone keeps its word.
+  const misses =
+    place === "computer"
+      ? plural(weak?.misses ?? 0, "mistake")
+      : plural(weak?.misses ?? 0, "miss", "misses");
   return (
     <div ref={ref}>
       <div className="k-slips pg-topics">
@@ -90,8 +95,7 @@ export function GrammarTopics({
             weakTopic.id,
             weakTopic.title,
             percent,
-            `${plural(weak!.misses, "miss", "misses")} this week` +
-              (percent === null ? "" : `, ${percent}% right`),
+            `${misses} this week` + (percent === null ? "" : `, ${percent}% right`),
             weakFresh === "now" ? freshOf(client, scoresKey, scores) : weakFresh,
           )}
         </div>

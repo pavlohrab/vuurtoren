@@ -12,8 +12,10 @@ import {
 import { useLeaveLesson } from "./lesson/leave.js";
 import { Session } from "./lesson/Session.js";
 import { Summary } from "./lesson/Summary.js";
+import { LessonKeys } from "./practice/LessonKeys.js";
 import { NamedWords } from "./practice/NamedWords.js";
 import { PracticeEmpty } from "./practice/PracticeEmpty.js";
+import { DayButton, nextOf, PracticeNext } from "./practice/PracticeNext.js";
 import { PracticeOptions } from "./practice/PracticeOptions.js";
 import {
   type ChosenLesson,
@@ -31,7 +33,7 @@ import { useTodayView } from "./today/useTodayView.js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { LESSON_SIZE, type Skill } from "@app/core";
 import { cameBackToLesson, clearLesson, rememberLessonEntry } from "./practiceReturn.js";
 import { dutchVoiceAvailable, noVoiceNow, useDutchVoice, voiceNow } from "../practice/speech.js";
@@ -40,13 +42,13 @@ import { lessonSizeOf } from "../services/todayInput.js";
 import type { Settings } from "../services/types.js";
 import { useServices } from "../services/context.js";
 import { serverUnreachable } from "../services/errors.js";
-import { PageHead, useNativeMode, useNativeModeKnown } from "@app/ui";
+import { ComputerFrameContext, PageSheet, useNativeMode, useNativeModeKnown } from "@app/ui";
 import { useHadNoList } from "./today/useHadNoList.js";
+import { currentDevice } from "../platform/index.js";
 import { ErrorNotice } from "../shell/ErrorNotice.js";
 import { NEW_TEXTS } from "../texts050.js";
 import { type Answered, type SessionState } from "./practiceSession.js";
 import { useWordInspector } from "./useWordInspector.js";
-import { useWideDesk } from "../shell/isComputer.js";
 
 export { readStartOptions };
 export { TopicPractice, TopicPracticeRoute } from "./lesson/TopicLesson.js";
@@ -390,7 +392,7 @@ function StartView({
   const services = useServices();
   const client = useQueryClient();
   const quiet = !useServerSetUp();
-  const wide = useWideDesk();
+  const computer = useContext(ComputerFrameContext);
   // Undefined until it is known, so that the reason for no key is not said before.
   const ai = useQuery({ queryKey: ["ai-status"], queryFn: () => services.aiStatus() }).data;
   const aiReady = ai?.configured === true;
@@ -510,15 +512,43 @@ function StartView({
       : due === 0 && o && o.newAvailable > 0
         ? `Start · ${o.newAvailable} new`
         : "Start";
+  const shown = slips && anki ? { ...slips, more: null } : slips;
+  const noDay = anki || restDay || (day.failed && !day.view);
+  const serverNote =
+    o?.degraded && !quiet ? (
+      <p className="k-hint practice-note">
+        Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of
+        exercise today.
+      </p>
+    ) : null;
   if (!focus)
     return (
-      <>
-        <PageHead title="Practice" line="Practice anything you like here." />
-        <div className={wide ? "practice-start pg-cols" : "practice-form practice-main"}>
+      <PageSheet
+        title="Practice"
+        // A computer has the next thing in its place.
+        line={computer ? undefined : "Practice anything you like here."}
+        action={
+          computer && !noDay ? (
+            <DayButton view={day.view ?? undefined} unseen={unknown} />
+          ) : undefined
+        }
+        next={
+          <PracticeNext
+            slips={shown}
+            {...read}
+            empty={o || overview.isError ? empty : undefined}
+            onStart={onChoose}
+            busy={busy}
+            failed={failed}
+          />
+        }
+      >
+        <div className={computer ? "pr-body" : "practice-form practice-main"}>
           <PracticeGroups
-            wide={wide}
+            wide={computer}
             voice={voice}
-            slips={slips && anki ? { ...slips, more: null } : slips}
+            slips={shown}
+            onSheet={computer ? nextOf(shown) : null}
             {...read}
             weak={sources.isPending ? undefined : (src?.weak ?? null)}
             weakFresh={freshOf(client, sourcesKey, sources)}
@@ -529,16 +559,11 @@ function StartView({
             empty={empty}
             head={
               <>
-                {empty ? <PracticeEmpty /> : null}
-                {anki || restDay || (day.failed && !day.view) ? null : (
+                {empty && !computer ? <PracticeEmpty /> : null}
+                {noDay || computer ? null : (
                   <DayRow view={day.view ?? undefined} unseen={unknown} />
                 )}
-                {o?.degraded && !quiet ? (
-                  <p className="k-hint practice-note">
-                    Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer
-                    kinds of exercise today.
-                  </p>
-                ) : null}
+                {computer ? null : serverNote}
                 {/* A lesson of the options (?start=1), which the address starts. */}
                 {loading ? <p className="k-hint practice-note">Preparing…</p> : null}
                 {foundNone && !failed && !busy ? (
@@ -580,13 +605,16 @@ function StartView({
             }
             end={
               <>
+                {computer ? serverNote : null}
                 {options}
-                {wide && readFeel().keysForAnswers ? <LessonKeys /> : null}
+                {computer && currentDevice().kind !== "android" && readFeel().keysForAnswers ? (
+                  <LessonKeys />
+                ) : null}
               </>
             }
           />
         </div>
-      </>
+      </PageSheet>
     );
 
   return (
@@ -603,44 +631,5 @@ function StartView({
       native={!anki}
       day={!anki && !unknown}
     />
-  );
-}
-
-/** The keys of a lesson, on a computer. */
-function LessonKeys() {
-  return (
-    <section className="practice-box">
-      <h2 className="practice-box-h">Keys in a lesson</h2>
-      <dl className="practice-keys">
-        <dt>
-          <kbd className="ex-key">1</kbd>–<kbd className="ex-key">9</kbd>
-        </dt>
-        <dd>pick an answer or a tile</dd>
-        <dt>
-          <kbd className="ex-key">D</kbd>, <kbd className="ex-key">H</kbd>
-        </dt>
-        <dd>de or het</dd>
-        <dt>
-          <kbd className="ex-key">Enter</kbd>
-        </dt>
-        <dd>check, then go on</dd>
-        <dt>
-          <kbd className="ex-key">Space</kbd>
-        </dt>
-        <dd>hear the Dutch again</dd>
-        <dt>
-          <kbd className="ex-key">?</kbd>
-        </dt>
-        <dd>a hint</dd>
-        <dt>
-          <kbd className="ex-key">⌫</kbd>
-        </dt>
-        <dd>take back the last tile</dd>
-        <dt>
-          <kbd className="ex-key">Esc</kbd>
-        </dt>
-        <dd>stop the lesson</dd>
-      </dl>
-    </section>
   );
 }

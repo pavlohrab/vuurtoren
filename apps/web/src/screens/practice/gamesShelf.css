@@ -1,0 +1,123 @@
+/* The Games shelf of Practice on a computer (GamesShelf.tsx). */
+.gm-g {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gm-g > li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.gm {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.gm-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 112px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--accent-soft);
+}
+.gm-art > svg {
+  height: 84px;
+}
+.gm-title {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  font: 600 17px/1.3 var(--font-display);
+  overflow-wrap: anywhere;
+}
+/* One or two games: a wide row each, with a button at the end. */
+.gm-g[data-few] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gm-g[data-few] .gm {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.gm-g[data-few] .gm-art {
+  width: 220px;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 0;
+}
+.gm-g[data-few] .gm-title {
+  flex: 1 1 10rem;
+  padding: 12px 24px;
+}
+/* The whole row is the button, so this one is only drawn. */
+.gm-play.k-btn {
+  min-width: 120px;
+  margin: 12px 24px;
+}
+.gm:active:not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .gm:hover:not([aria-disabled="true"]) {
+    border-color: var(--tower);
+  }
+}
+.gm[aria-busy="true"] {
+  cursor: progress;
+}
+.gm[aria-busy="true"] > :not(.k-spinner) {
+  opacity: 0.35;
+}
+.gm > .k-spinner {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+}
+
+/* ---------- The drawings ---------- */
+.gm-card > rect {
+  fill: var(--sheet);
+  stroke: var(--tower);
+  stroke-width: 1.6;
+}
+.gm-card > path {
+  stroke: var(--ink-muted);
+  stroke-width: 2.4;
+}
+.gm-card--on > rect {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.gm-card--on > path {
+  stroke: var(--sheet);
+}
+.gm-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink-muted) 45%, transparent);
+  stroke-width: 2;
+}
+.gm-line--on {
+  stroke: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .gm {
+    transition: none;
+  }
+}
