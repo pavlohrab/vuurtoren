@@ -173,7 +173,7 @@ export function PracticeGroups({
     `words.${at}`,
     wide ? 199 : 285,
     !!slips && !error,
-    !hasWords || (wide && !hasSlips),
+    !hasWords,
   );
   const [laterRef, laterHeight] = usePlace(
     `tomorrow.${at}`,
@@ -197,11 +197,13 @@ export function PracticeGroups({
         }
       >
         {wordsRow ? (
-          <ul className="k-list">
-            <li>
-              <RowLink label="All your words" link={<Link to="/words" state={OPENED} />} />
-            </li>
-          </ul>
+          <div ref={wordsRef}>
+            <ul className="k-list">
+              <li>
+                <RowLink label="All your words" link={<Link to="/words" state={OPENED} />} />
+              </li>
+            </ul>
+          </div>
         ) : error ? (
           <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
         ) : slips ? (

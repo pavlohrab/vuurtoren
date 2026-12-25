@@ -159,6 +159,14 @@ describe("the sheet of Practice", () => {
     expect(screen.queryByText("More new words")).toBeNull();
   });
 
+  it("names the way to Today while the day is still read", async () => {
+    open({ today: never });
+    expect(await within(await sheet()).findByRole("link", { name: "Open Today" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
   it("with nothing to practice yet it has the story to read, and no games", async () => {
     open({
       slips: some({}),
@@ -174,6 +182,48 @@ describe("the sheet of Practice", () => {
     expect(await nextName(/^Nothing to practice yet$/)).toBeVisible();
     expect(await within(await sheet()).findByRole("button", { name: /^Read / })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Games" })).toBeNull();
+  });
+
+  it("after a visit with nothing to practice, waits before it shows Games and Exercises", async () => {
+    const overview = async () => ({
+      due: 0,
+      dueBySkill: {},
+      newAvailable: 0,
+      learned: 0,
+      bySkill: { recognition: 0, recall: 0, form: 0, gender: 0, listening: 0 },
+      lastSession: null,
+    });
+    const groups = () => [...document.querySelectorAll(".pg-group h2")].map((h) => h.textContent);
+    open({ slips: some({}), practiceOverview: overview });
+    await nextName(/^Nothing to practice yet$/);
+    cleanup();
+    open({ slips: some({}), practiceOverview: never });
+    await waitFor(() => expect(groups()).toContain("Grammar"));
+    expect(groups()).toEqual(["Grammar"]);
+    cleanup();
+    // With words again they are there at once, on this visit and the next.
+    open({ slips: some({ mistakes: MISTAKES }), practiceOverview: never });
+    await nextName(/mistakes/);
+    expect(groups()).toContain("Games");
+    cleanup();
+    open({ slips: never, practiceOverview: never });
+    await screen.findByRole("region", { name: "Games" });
+    expect(groups()).toContain("Exercises");
+  });
+
+  it("hides the words on it while their number is known to be wrong", async () => {
+    let reads = 0;
+    const { user } = open({
+      slips: async () => (reads++ ? never() : some({ mistakes: MISTAKES })()),
+      // An empty lesson marks the words as old, and they are read once more.
+      startPractice: async () => [],
+    });
+    await nextName(/mistakes/);
+    await user.click(within(await sheet()).getByRole("button", { name: "Practice these words" }));
+    await waitFor(async () =>
+      expect((await sheet()).querySelector(".pr-next")).toHaveAttribute("data-held", "hidden"),
+    );
+    expect((await sheet()).querySelector(".pr-next")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("is not there on a phone, and nothing of it is", async () => {

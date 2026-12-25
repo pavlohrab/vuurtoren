@@ -55,6 +55,11 @@
   color: var(--ink-muted);
   font-size: 14px;
 }
+/* The rolling digits are taller than their line, by the room in which they fade. Taken back out
+   of the row, not out of the digits, so none is cut while it rolls. */
+.k-goal-n .k-count {
+  margin-block: -5px;
+}
 .k-goal-tick {
   flex: none;
   color: var(--known-ink);

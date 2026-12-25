@@ -58,6 +58,8 @@ const ENDS = {
   monday: { day: "normal", due: 0, moreUsed: false },
   mondayplain: { day: "normal", due: 0, moreUsed: false },
   walklit: { day: "back", due: 0, moreUsed: false, walk: true },
+  // The normal day with one group of words only, the new ones.
+  onlynew: { day: "normal", due: 0, moreUsed: false },
 } as const;
 type End = keyof typeof ENDS;
 export type MockDay = (typeof DAYS)[number] | End;
@@ -423,8 +425,11 @@ export function createMockToday(
         topics: [],
       };
     return {
-      met: { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
-      mistakes: slip(MISTAKES),
+      met:
+        asked === "onlynew"
+          ? null
+          : { ...slip(MET), textId: "t-utrecht", title: "Een dag in Utrecht" },
+      mistakes: asked === "onlynew" ? null : slip(MISTAKES),
       more: here() ? { ...slip(MORE), usedToday: moreUsed } : null,
       topics: DEMO_TOPICS.map(([id, right, of]) => ({
         id,

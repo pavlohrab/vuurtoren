@@ -12,7 +12,7 @@ const stop = {
   done: false,
 } as unknown as StopGoals;
 
-const names = (goals: StopGoals) => {
+const countGoals = (goals: StopGoals) => {
   const view = render(<Goals goals={goalsOf(goals)} link={(g) => <a href={`#${g.key}`} />} />);
   const said = screen.getAllByRole("link").map((a) => a.textContent);
   view.unmount();
@@ -29,6 +29,6 @@ describe("the goals of the route in Goals", () => {
   });
 
   it("has two goals with words in Anki", () => {
-    expect(names({ ...stop, words: null })).toBe(2);
+    expect(countGoals({ ...stop, words: null })).toBe(2);
   });
 });
