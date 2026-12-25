@@ -39,6 +39,10 @@ function typesSupported(): boolean {
 /** The last history action (PUSH, REPLACE, BACK, FORWARD, GO), from `followHistory`. */
 let lastAction: string | undefined;
 
+/** The page came with a step in the history, so it stands where the person left it. */
+export const isStepBack = (): boolean =>
+  lastAction === "BACK" || lastAction === "FORWARD" || lastAction === "GO";
+
 /**
  * Remembers each history action. A replace that runs while the screen before it still loads
  * (a `<Navigate replace>` from Words' home) finds the router's last screen one index lower,
