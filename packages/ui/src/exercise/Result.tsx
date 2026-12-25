@@ -419,7 +419,10 @@ function MarkedSentence({ answer, given }: { answer: string; given: string }) {
   );
 }
 
-/** The right word letter by letter: green where it was right, red where it wasn't. */
+/**
+ * The right word letter by letter: green where it was right, red where it wasn't. A screen reader
+ * has the word itself, or it would spell it.
+ */
 function LetterDiff({
   answer,
   given,
@@ -443,14 +446,17 @@ function LetterDiff({
     </span>
   ));
   return (
-    <span className="ex-diff ex-letter-diff" aria-label={label}>
-      {whole
-        ? [...answer.matchAll(/\S+\s*/g)].map(({ 0: word, index }) => (
-            <span key={index} className="ex-letter-word">
-              {letters.slice(index, index + word.length)}
-            </span>
-          ))
-        : letters}
-    </span>
+    <>
+      <span className="k-sr">{label}</span>
+      <span className="ex-diff ex-letter-diff" aria-hidden>
+        {whole
+          ? [...answer.matchAll(/\S+\s*/g)].map(({ 0: word, index }) => (
+              <span key={index} className="ex-letter-word">
+                {letters.slice(index, index + word.length)}
+              </span>
+            ))
+          : letters}
+      </span>
+    </>
   );
 }

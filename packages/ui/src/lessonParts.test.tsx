@@ -409,7 +409,11 @@ describe("A lesson on a computer", () => {
 
     it("a missed typed word stands in the title, letter by letter", () => {
       const { head, rest } = result(cloze, { ...missed, note: "Check the word." }, "reus");
-      expect(head).toHaveTextContent("Almost. The answer is reis.");
+      expect(head.querySelector(".k-sr")).toHaveTextContent(/^reis$/);
+      expect(head.querySelector(".ex-letter-diff")).toHaveAttribute("aria-hidden", "true");
+      const title = head.querySelector(".k-result-title")!.cloneNode(true) as HTMLElement;
+      for (const drawn of title.querySelectorAll("[aria-hidden]")) drawn.remove();
+      expect(title).toHaveTextContent(/^Almost\. The answer is reis\.$/);
       expect(head.querySelectorAll(".ex-letter-diff .no")).toHaveLength(1);
       expect(rest).toHaveTextContent("Zij maakt een lange reis door Europa.");
       expect(rest).toHaveTextContent("Check the word.");
@@ -449,7 +453,7 @@ describe("A lesson on a computer", () => {
       expect(rest).toHaveTextContent("Where you met it: Utrecht");
       expect(rest.querySelector("mark")).toHaveTextContent(/^de gracht$/);
       expect(within(at).queryByRole("button", { name: "See it in a sentence" })).toBeNull();
-      expect(rest.contains(document.activeElement)).toBe(true);
+      expect(within(rest).getByRole("group", { name: "In a sentence" })).toHaveFocus();
       fireEvent.click(within(at).getByRole("button", { name: "huizen" }));
       expect(onWord).toHaveBeenCalledWith("huizen", met.metIn!.text, expect.anything());
       vi.restoreAllMocks();
@@ -461,6 +465,25 @@ describe("A lesson on a computer", () => {
       expect(within(at).getByRole("button", { name: "See it in a sentence" })).toBeVisible();
       // The word keeps its place and its speaker on the sheet.
       expect(rest).not.toHaveTextContent("de gracht");
+    });
+
+    it("a missed Dutch word has the word beside its speaker, and its sentence once", () => {
+      const text = "Langs de gracht staan huizen.";
+      const e = {
+        ...word,
+        id: "r6",
+        kind: "word-choice",
+        prompt: { text: "the canal", speak: "de gracht", sentence: text },
+        choices: ["de gracht", "de tuin"],
+        answer: "de gracht",
+      } as unknown as Exercise;
+      const { at, rest } = result(e, missed, "de tuin");
+      expect(rest.querySelector(".ex-strip-dutch")).toHaveTextContent(/^de gracht/);
+      expect(at).not.toHaveTextContent(text);
+      vi.spyOn(performance, "now").mockReturnValue(1e9);
+      fireEvent.click(within(at).getByRole("button", { name: "See it in a sentence" }));
+      expect(at.textContent!.split(text)).toHaveLength(2);
+      vi.restoreAllMocks();
     });
 
     it("after de or het the speaker on the sheet says the word with its article", () => {

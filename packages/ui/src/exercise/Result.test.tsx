@@ -166,7 +166,9 @@ describe("what the panel holds", () => {
     expect(sheet()).toHaveAttribute("data-tone", "wrong");
     expect(sheet().querySelector(".ex-tick")).toBeNull();
     expect(within(sheet()).getByRole("button", { name: "Play the sentence" })).toBeVisible();
-    expect(within(sheet()).getByLabelText("Answer: gracht")).toBeVisible();
+    // The letters are drawn one by one, and a screen reader has the word.
+    expect(within(sheet()).getByText("Answer: gracht")).toHaveClass("k-sr");
+    expect(sheet().querySelector(".ex-letter-diff")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("the tick stands still with Movement off", () => {

@@ -14,7 +14,7 @@ function placeOf(word: string, sentence: string): [number, number] | null {
 
 /**
  * The panel grows with the sentence. The sheet over it keeps its height, so the word stays where it
- * is, and the answers can go under the panel.
+ * is, and the answers go under the panel. The title has the right one after a miss.
  */
 export function holdQuestion() {
   const sheet = document.querySelector<HTMLElement>(".k-lesson .ex-q");
@@ -49,7 +49,7 @@ export function InSentence({
     onWord && part ? <WordText text={part} onWord={(form, el) => onWord(form, text, el)} /> : part;
   const at = placeOf(word, text);
   return (
-    <div className="ex-in-sentence" ref={ref} tabIndex={-1}>
+    <div className="ex-in-sentence" ref={ref} tabIndex={-1} role="group" aria-label="In a sentence">
       <p className="ex-dutch" lang="nl">
         {at ? (
           <>

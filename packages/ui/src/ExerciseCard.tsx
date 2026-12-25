@@ -419,7 +419,10 @@ export function ExerciseCard({
           ? (feedback?.better ?? submitted ?? e.answer)
           : e.kind === "gender"
             ? `${e.answer} ${e.prompt.text}`
-            : (e.prompt.sentence ?? e.answer);
+            : // On a computer its sentence opens with a link in the panel.
+              two && e.kind === "word-choice"
+              ? e.answer
+              : (e.prompt.sentence ?? e.answer);
   const spoken = resultSpoken(e, resultDutch);
   const resultSpeech = spoken.text;
   useExerciseKeys({
