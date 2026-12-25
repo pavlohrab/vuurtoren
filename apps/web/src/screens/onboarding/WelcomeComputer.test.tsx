@@ -1,11 +1,12 @@
 /** The first questions on a computer: beside the map, and by the keyboard. */
 import { createMemoryHistory } from "@tanstack/react-router";
-import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { LanguageProfile } from "@app/core";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
+import { installScreenKeyboard } from "../../platform/screenKeyboard.js";
 import { PHONE } from "../../shell/isComputer.js";
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -74,6 +75,49 @@ it("the whole way with the arrows and Enter, and the map follows", async () => {
   expect(looks()).toEqual(["past", "next", "later", "later"]);
   // One map from the first question on.
   expect(document.querySelector(".ob-map")).toBe(map);
+});
+
+it("the map stands where the 20 words put you, also after another answer", async () => {
+  const user = open();
+  await user.click(await screen.findByRole("button", { name: "No" }));
+  await user.click(await screen.findByRole("button", { name: /^I am starting/ }));
+  await title("How many minutes a day do you want to study at most?");
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await user.click(await screen.findByRole("button", { name: "Check my level with 20 words" }));
+  await title("Check your level");
+  for (let i = 0; i < 20; i++)
+    await user.click(await screen.findByRole("button", { name: "I know it" }));
+  const band = /around (A\d|B\d)/.exec((await screen.findByText(/around/)).textContent!)![1]!;
+  expect(band).not.toBe("A1");
+  expect(looks().indexOf("next")).toBe(["A1", "A2", "B1", "B2"].indexOf(band));
+});
+
+it("a tablet's keyboard moves nothing: the page keeps the height it had", async () => {
+  const size = { width: 800, height: 1180 };
+  const root = document.documentElement;
+  vi.spyOn(root, "clientWidth", "get").mockImplementation(() => size.width);
+  vi.spyOn(root, "clientHeight", "get").mockImplementation(() => size.height);
+  const stop = installScreenKeyboard();
+  open();
+  await title("Do you use Anki?");
+  const shell = document.querySelector<HTMLElement>(".ob-shell")!;
+  const field = document.body.appendChild(document.createElement("input"));
+  const resize = (height: number) =>
+    act(() => {
+      size.height = height;
+      window.dispatchEvent(new Event("resize"));
+    });
+  expect(shell.style.getPropertyValue("--full")).toBe("");
+  act(() => field.focus());
+  resize(760);
+  expect(shell.style.getPropertyValue("--full")).toBe("1180px");
+  // The window is wider than high now, and the tablet is still upright.
+  expect(shell).toHaveAttribute("data-upright");
+  resize(1180);
+  expect(shell.style.getPropertyValue("--full")).toBe("");
+  expect(shell).not.toHaveAttribute("data-upright");
+  field.remove();
+  stop();
 });
 
 it("a phone has no map, and the arrows stay the page's", async () => {
