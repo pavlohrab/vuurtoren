@@ -7,6 +7,7 @@ import { shortDay } from "../../format.js";
 import { App } from "../../App.js";
 import { createMockServices } from "../../services/mock.js";
 import { currentDevice } from "../../platform/index.js";
+import { layout } from "../../shell/testLayout.js";
 import { systemBack } from "../../shell/backStack.js";
 import type { AppServices } from "../../services/types.js";
 
@@ -41,6 +42,18 @@ describe("the part used last", () => {
 });
 
 describe("Exam overview", () => {
+  it.each(["phone", "computer"] as const)(
+    "stands on a sheet only on a computer: %s",
+    async (kind) => {
+      layout(kind);
+      setup("/exam");
+      const title = await screen.findByRole("heading", { level: 1, name: "Exam" });
+      expect(title.closest(".k-psheet") !== null).toBe(kind === "computer");
+      expect(title).toHaveFocus();
+      vi.unstubAllGlobals();
+    },
+  );
+
   it("lists the five parts with official durations, the check date and official links", async () => {
     setup("/exam");
     const parts = (

@@ -168,7 +168,7 @@ An 8px scale with one 4px half-step. Tokens on `:root`: `--s-1` 4 · `--s-2` 8 �
 
 ### Grid and content widths
 
-A 12-column grid, 24px gutters (16px on phones). Every page sits in one `.page` column whose width depends on the page type. All page types start on the left edge of the wide column, so headers line up across the app; only the right edge moves:
+A 12-column grid, 24px gutters (16px on phones). A page on a sheet has the full width (see _Page sheet_). Every other page sits in one `.page` column whose width depends on the page type. All page types start on the left edge of the wide column, so headers line up across the app; only the right edge moves:
 
 | Page type         | Width                   | Screens                                                                                    |
 | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------ |
@@ -187,6 +187,27 @@ A surface (`--surface` fill, hairline edge) only **groups interactive objects**:
 `PageHead` in `@app/ui` is the page head of every screen that has one. It has a back link when there is a page above (muted, 13px, 44px tall), the h1 (Bricolage 800, 34px, 44px in the computer's layout, smaller when its longest word does not fit), at most one muted 13px line (max 62ch), at most one secondary action at the right of the title, and a 2px `--tower` rule under it all. The h1 takes the focus as the page opens, with no ring.
 
 The top bar does not repeat the h1: its title fades in only once the h1 has scrolled out of view (the reader keeps its text title there).
+
+### Page sheet (`PageSheet`)
+
+On a computer every page stands on a sheet: `--sheet` paper from the sidebar to the right edge, closed by a 2px `--tower` line, with the rest of the page under it. `PageSheet` in `@app/ui` takes the props of `PageHead` and four more. On a phone it gives exactly `PageHead` and the body after it.
+
+```tsx
+<div className="page exam" data-look="0.5">
+  <PageSheet title="Exam" line="…" next={<NextUp … />} waiting={sets.isPending}>
+    {/* the page under the line */}
+  </PageSheet>
+</div>
+```
+
+- It is a direct child of `.page`, which then gets the whole width without a class of its own. Everything under the line goes in `children` and is a direct child of `.page` too, so a change between the two layouts keeps what was typed.
+- `next` is the next thing to do, 20px under the head. `aside` is a picture that fills the right half of the sheet up to its edges and never makes it higher; in a page under 760px it stands under `next` at its own height. The phone draws neither, so a page that needs them there puts them in its body.
+- `waiting` puts quiet bars in the place of `next`, as high as a name, one line of Dutch and a large button, so the line under the sheet stays where it is as the data comes.
+- The side space is 4% of the page, from 28 to 56px. Inside the sheet it is `--page-pad`. The sheet has 24px above the head and 32px under its content, and the body starts 28px under the line. The content is at most 1440px wide and starts at the left.
+- The page is the container `page`. Columns follow its width: one under 760px, two from 760px (`@container page (min-width: 760px)`), three from 1080px, with 48px between them. The window's width says too little, as the sidebar can be resized and the word panel opens beside the page.
+- The page is a grid with one column for the body, so the margins of its children do not collapse. In an older web view a `position: fixed` element inside a container is placed by the container, so what floats over the page goes in a portal.
+
+`ComputerFrameContext`, given by the app shell, says which layout it is. A test without the shell gets the phone's.
 
 ### Disclosure (`.k-disclosure`)
 

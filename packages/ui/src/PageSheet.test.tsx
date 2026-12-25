@@ -1,0 +1,121 @@
+import { render, screen } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import { describe, expect, it } from "vitest";
+import { ComputerFrameContext } from "./mode.js";
+import { PageHead } from "./PageHead.js";
+import { PageSheet } from "./PageSheet.js";
+
+const frame = (computer: boolean, page: ReactNode): ReactElement => (
+  <ComputerFrameContext.Provider value={computer}>
+    <div className="page">{page}</div>
+  </ComputerFrameContext.Provider>
+);
+const head = {
+  title: "Exam",
+  line: "Questions like the official ones.",
+  action: <button type="button">Menu of Exam</button>,
+  back: <a href="/">Today</a>,
+};
+const sheet = () => document.querySelector(".k-psheet");
+const h1 = () => screen.getByRole("heading", { level: 1 });
+
+describe("PageSheet on a phone", () => {
+  it("is PageHead and the body after it, with nothing around them", () => {
+    const { container, unmount } = render(
+      frame(
+        false,
+        <>
+          <PageHead {...head} />
+          <p>Lezen</p>
+        </>,
+      ),
+    );
+    const today = container.innerHTML;
+    unmount();
+    const now = render(
+      frame(
+        false,
+        <PageSheet {...head} next={<p>Set 2</p>} aside={<p>The coast</p>}>
+          <p>Lezen</p>
+        </PageSheet>,
+      ),
+    );
+    expect(now.container.innerHTML).toBe(today);
+  });
+  it("draws no quiet bars while it waits", () => {
+    render(frame(false, <PageSheet title="Exam" waiting />));
+    expect(document.querySelector(".k-skeleton")).toBeNull();
+  });
+});
+
+describe("PageSheet on a computer", () => {
+  it("has the head, the next thing and the aside on the sheet, and the body after it", () => {
+    render(
+      frame(
+        true,
+        <PageSheet {...head} next={<p>Set 2</p>} aside={<p>The coast</p>}>
+          <p>Lezen</p>
+        </PageSheet>,
+      ),
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    for (const el of [
+      h1(),
+      screen.getByRole("link", { name: "Today" }),
+      screen.getByRole("button", { name: "Menu of Exam" }),
+      screen.getByText("Set 2"),
+      screen.getByText("The coast"),
+    ])
+      expect(sheet()).toContainElement(el);
+    expect(sheet()!.nextElementSibling).toBe(screen.getByText("Lezen"));
+  });
+  it("gives no space to what a page does not have", () => {
+    render(frame(true, <PageSheet title="Exam" />));
+    expect(sheet()!.children).toHaveLength(1);
+  });
+  it("the title takes the focus as the page opens, unless asked not to", () => {
+    const { unmount } = render(frame(true, <PageSheet title="Exam" />));
+    expect(h1()).toHaveFocus();
+    unmount();
+    render(frame(true, <PageSheet title="Exam" focusOnOpen={false} />));
+    expect(h1()).not.toHaveFocus();
+  });
+  it("the title's focus stays without a ring when the page is drawn again", () => {
+    const { rerender } = render(frame(true, <PageSheet title="Exam" />));
+    rerender(frame(true, <PageSheet title="Exam" next={<p>Set 2</p>} />));
+    expect(h1()).toHaveAttribute("data-focus-from-open");
+  });
+  it("holds the place of the next thing while it waits, and says that it is busy", () => {
+    const { rerender } = render(
+      frame(true, <PageSheet title="Exam" waiting next={<p>Set 2</p>} />),
+    );
+    expect(sheet()).toHaveAttribute("aria-busy", "true");
+    expect(document.querySelectorAll(".k-skeleton").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Set 2")).toBeNull();
+    rerender(frame(true, <PageSheet title="Exam" next={<p>Set 2</p>} />));
+    expect(sheet()).not.toHaveAttribute("aria-busy");
+    expect(document.querySelector(".k-skeleton")).toBeNull();
+    expect(screen.getByText("Set 2")).toBeInTheDocument();
+  });
+});
+
+describe("a window that changes between the two", () => {
+  const page = (computer: boolean) =>
+    frame(
+      computer,
+      <PageSheet title="Add text">
+        <input aria-label="Text" />
+      </PageSheet>,
+    );
+  it("keeps what was typed and leaves the focus where it is", () => {
+    const { rerender } = render(page(true));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Text" });
+    field.focus();
+    field.value = "Een zin";
+    for (const computer of [false, true]) {
+      rerender(page(computer));
+      expect(screen.getByRole("textbox", { name: "Text" })).toBe(field);
+      expect(field).toHaveFocus();
+    }
+  });
+});

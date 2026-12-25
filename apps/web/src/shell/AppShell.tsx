@@ -34,6 +34,7 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
   Chip,
+  ComputerFrameContext,
   NativeModeContext,
   NativeModeKnownContext,
   CommandPalette,
@@ -612,7 +613,9 @@ export function AppShell() {
                 )}
                 <div className="main-body" ref={bodyRef}>
                   <main className="content" id="content" ref={setContentEl} tabIndex={-1}>
-                    <Outlet />
+                    <ComputerFrameContext.Provider value={!phone}>
+                      <Outlet />
+                    </ComputerFrameContext.Provider>
                   </main>
                   {/* A computer: the word card's column beside the page. Closed it takes no space. */}
                   <aside

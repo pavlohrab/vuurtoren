@@ -397,6 +397,27 @@
 .page--narrow {
   --page-w: var(--w-list);
 }
+/* A page on a sheet (PageSheet, computer only) has the whole width. The sheet reaches both edges and
+   the rest stands on the page's side space, at most 1440px wide. It is a grid, so a page needs no
+   box of its own around its body. A page asks for columns by its own width: `@container page`. */
+.page:has(> .k-psheet) {
+  container: page / inline-size;
+  display: grid;
+  grid-template-columns:
+    [sheet-start] clamp(28px, 4%, 56px) [body-start] minmax(0, 1440px)
+    [body-end] minmax(clamp(28px, 4%, 56px), 1fr) [sheet-end];
+  align-content: start;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 48px;
+}
+.page:has(> .k-psheet) > * {
+  grid-column: body;
+  min-width: 0;
+}
+.page > .k-psheet {
+  grid-column: sheet;
+}
 .page h1 {
   font-size: 28px;
   line-height: 1.15;
