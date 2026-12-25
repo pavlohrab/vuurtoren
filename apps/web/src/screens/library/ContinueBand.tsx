@@ -34,7 +34,7 @@ function Content({ next }: { next: Continue }) {
   if (next.kind === "none")
     return (
       <div className="lib-now-alone">
-        <p>{NEW_TEXTS.noStoryHere}</p>
+        <p>{next.texts ? NEW_TEXTS.noStoryHere : NEW_TEXTS.noStoryAtAll}</p>
       </div>
     );
   if (next.kind === "waiting") return <Waiting last={next.last} />;

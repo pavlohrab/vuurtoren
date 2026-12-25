@@ -49,11 +49,13 @@ export function LibraryNotes({
     ? null
     : noteToShow({ update: !!update, support, updateClosedNow: updateClosedNow() });
 
-  /** The answered card is gone at once. The focus goes to the page's title, which on a computer is
-   *  far above: the page does not scroll there. */
+  /** The answered card is gone at once. The focus goes to the title over it: the page's, or on a
+   *  computer that of Your texts. That one can be out of sight: the page does not scroll there. */
   const leave = () => {
     setAnswered(true);
-    const title = document.querySelector<HTMLElement>(".library h1");
+    const title = document.querySelector<HTMLElement>(
+      desk && only === "others" ? "#lib-own-h" : ".library h1",
+    );
     if (title) {
       title.tabIndex = -1;
       title.focus({ preventScroll: desk });

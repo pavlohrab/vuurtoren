@@ -65,7 +65,11 @@ export type Continue = { title: string } & (
       opening: boolean;
     }
   | { kind: "failed"; retry: () => void }
-  | { kind: "none" }
+  | {
+      kind: "none";
+      /** There are texts to choose from. */
+      texts: boolean;
+    }
 );
 
 /** `waiting`: the page does not know its place yet, so it stays "waiting". */
@@ -131,7 +135,7 @@ export function useContinue(page: keyof typeof TITLE_KEY, waiting = false): Cont
   }
   if (stories.isError) return { kind: "failed", title, retry: () => void stories.refetch() };
   // With no story to show the heading stays "Continue reading".
-  if (!story) return { kind: "none", title };
+  if (!story) return { kind: "none", title, texts: !!texts.data?.length };
   return {
     kind: "story",
     title:
