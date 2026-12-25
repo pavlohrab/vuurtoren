@@ -555,7 +555,7 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     white-space: nowrap;
     opacity: 0;
   }
-  .shell:where([data-frame="computer"]:not([data-over])) .beta-tag,
+  .shell:where([data-frame="computer"]:not([data-over])) .sidebar .beta-tag,
   .shell:where([data-frame="computer"]:not([data-over])) .side-foot .topbar-kbd,
   .shell:where([data-frame="computer"]:not([data-over])) .side-foot .palette-mac {
     display: none;

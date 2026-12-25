@@ -225,6 +225,10 @@ Right under Library's title a teal band goes from edge to edge, with the text yo
 
 Stories for you and Your texts each have a head with a 2px `--tower` line under it. The levels, and the shelves with the search button, stand at the right of the name, and the shelves wrap there when they need more room. Covers are 128px, with 20px between them and 24px between their rows (`library/libraryComputer.css`).
 
+### Courses on a computer (`CourseNext`, `CourseUnits`, `CourseActions`)
+
+The sheet of Courses and of a course has the unit that Continue opens (`CourseNext`), with a sentence of its first text in Your texts, or without one. Under it every unit is a wide row (`CourseUnits`): its number, its name, a bar, what is known and what is done. That unit's row has sheet paper and a 3px amber edge. The course studied last on this device is on the sheet of Courses, and the others are rows under "Your other courses". `CourseActions` is the menu of a course with its dialogs. A unit has its known words, its bar, its exercises and Continue on the sheet, and its four tabs under the line (`courses/coursesComputer.css`).
+
 ### Disclosure (`.k-disclosure`)
 
 Options and details that most people do not need every time sit behind a `<details>` with a chevron and a short muted summary of the current choice: Talk "Your own topic" and the options of Write a story.
