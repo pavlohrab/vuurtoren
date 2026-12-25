@@ -85,6 +85,10 @@ export function lessonSlots(plan: DayPlan, size: number, not: NotInLessons = {})
   return turns.flatMap((i) => [...words.slice(i, i + 1), ...grammar.slice(i, i + 1)]);
 }
 
+/** The place in the plan of a lesson's step. A day can have more than one step of a kind. */
+export const stepOfLesson = (plan: DayPlan, { step, refs }: LessonSlot): number =>
+  plan.steps.findIndex((s) => s.kind === step && s.items.includes(refs[0]!));
+
 /** The minutes answers took, each counted as at most a minute. */
 export function measuredMinutes(ms: readonly number[]): number {
   return Math.round(ms.reduce((sum, m) => sum + Math.min(m, 60_000), 0) / 60_000);

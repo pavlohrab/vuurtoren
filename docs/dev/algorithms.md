@@ -911,7 +911,7 @@ With your words in Vuurtoren (`wordsHere`), `buildDayPlan` in `plan.ts` makes on
 
 **What goes in.** From the size come the grammar, then the checks, then the words.
 
-- **Grammar** takes a quarter of the day, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day.
+- **Grammar** takes a quarter of the day, a tenth at 5 minutes, and a twelfth when every topic is Mastered (`grammarShare`). It is cut into lessons of 5 to 8 exercises, one topic each (`grammarSets`). What is left under 5 is carried to the next day. A topic without enough sentences gives its place to another one when the lesson is made. The device keeps the made lessons for the day (`todayGrammar.ts`), and after the first answer of the day the topics stay, also after a reload.
 - **Checks** of words marked **I know it** since the start day and not answered since: at most 10, and at most a quarter of the size (`KNOWN_CHECKS_PER_DAY`). Three come at the start of the day and the others after the words.
 - **Due words and cards** come earliest first.
 - **New words** are at least a tenth of the size and at most half as many as the minutes (`newWordRange`), more only when nothing is due. Three in ten are common words of your stop or a lower level, and the rest are words you saved (`newWordPlaces`). A place one side cannot fill goes to the other. When fewer new common words are left than the day has items, a scheduled word of a lower level can take a new word's place if it is more than 14 days from due, was last answered more than 5 days ago, and is below the rung the words goal asks (`earlyWords`).

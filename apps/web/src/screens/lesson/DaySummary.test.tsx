@@ -97,6 +97,7 @@ async function finish({
     counting: false,
     spentMinutes: 20,
     stepNames: [],
+    lessonSteps: [],
     // Each lesson holds another number, so that a line says which one it is about.
     holds: Array.from({ length: of }, (_, i) => ({
       cards: 9 + i,
@@ -461,6 +462,7 @@ describe("the buttons of the end don't change under the finger", () => {
     counting: false,
     spentMinutes: 5,
     stepNames: [],
+    lessonSteps: [],
     holds: Array.from({ length: 4 }, () => ({
       cards: 10,
       newWords: 0,

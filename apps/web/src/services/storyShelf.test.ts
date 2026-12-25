@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLANNER, type LearnerModel, planText, textDifficulty } from "@app/core";
+import { countWords } from "@app/db";
 import bundle from "../../../../content/stories/stories.json";
 import { buildShelf } from "./storyShelfBuild.js";
 import { loadStories, shelfCovers, storyCovers, storyNewWords } from "./stories.js";
@@ -30,6 +31,8 @@ describe("the story shelf's summary", () => {
       expect(b[i]!.coverage).toBeCloseTo(a[i]!.coverage, 10);
       expect({ ...b[i], coverage: 0 }).toEqual({ ...a[i], coverage: 0 });
     }
+    // The words are those of the text it becomes, which the reader's minutes count.
+    expect(b.map((c) => c.words)).toEqual(full.map((s) => countWords(s.content)));
     // And it is much smaller than the stories.
     expect(JSON.stringify(shelf).length).toBeLessThan(JSON.stringify(bundle).length / 5);
   });

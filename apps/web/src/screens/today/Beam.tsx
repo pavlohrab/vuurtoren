@@ -15,13 +15,17 @@ const STEP_GAP = 7;
 const LEAST = 3;
 
 /** How long each segment is, and the room before it. All equal while a lesson's size is not known. */
-function piecesOf(lessons: number, holds: Holds): { size: number; gap: number }[] {
+function piecesOf(
+  lessons: number,
+  holds: Holds,
+  steps: readonly number[],
+): { size: number; gap: number }[] {
   const known = holds.flatMap((h) => (h ? [h] : []));
   if (known.length !== lessons)
     return Array.from({ length: lessons }, (_, i) => ({ size: 1, gap: i ? GAP : 0 }));
   return known.map((h, i) => {
     const before = known[i - 1];
-    const sameStep = before && before.grammar > 0 === h.grammar > 0;
+    const sameStep = before && before.grammar > 0 === h.grammar > 0 && steps[i - 1] === steps[i];
     return {
       size: Math.max(LEAST, h.cards + h.newWords + h.exercises + h.checks + h.grammar),
       gap: !before ? 0 : sameStep ? GAP : STEP_GAP,
@@ -50,16 +54,19 @@ export function Beam({
   done,
   lit,
   holds = [],
+  steps = [],
   weather = null,
 }: {
   lessons: number;
   done: number;
   lit: boolean;
   holds?: Holds;
+  /** The step of each lesson (`lessonSteps` of today()). */
+  steps?: readonly number[];
   /** The weather on the lighthouse; the beam's light is weaker while some of it is left. */
   weather?: Weather | null;
 }) {
-  const pieces = piecesOf(lessons, holds);
+  const pieces = piecesOf(lessons, holds, steps);
   const fills = pieces.map((_, i) => Math.max(0, Math.min(1, done - i)));
   const share =
     lessons > 0

@@ -15,6 +15,7 @@ import {
 } from "@app/core";
 import type { AppEvent, SqlDriver } from "@app/db";
 import type { PracticeData } from "@app/nlp-client";
+import { countLine, stepLines } from "../todayText.js";
 import { lessonCounts } from "../screens/lessonCounts.js";
 import { initSession } from "../screens/practiceSession.js";
 import type { LivePracticeDeps } from "./livePractice.js";
@@ -98,6 +99,8 @@ interface Learner {
   slow?: true;
   /** The sentences of the topics are counted after the first look, and the list is made again. */
   countedLater?: true;
+  /** Fresh sentences of each topic at the time of the list, where 40 are counted without it. */
+  fresh?: number;
 }
 
 const upTo = (rng: Rng, n: number) => Math.floor(rng() * (n + 1));
@@ -229,7 +232,7 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
   kit = await todaySetup({
     profile: l.anki ? { mode: "connected" } : {},
     settings: { lessonSize: l.lessonSize, minutesPerDay: l.minutes },
-    ...(l.countedLater ? { serverCounts: topics(40) } : { topicCounts: topics(40) }),
+    ...(l.countedLater ? { serverCounts: topics(40) } : { topicCounts: topics(l.fresh ?? 40) }),
     topicSentences: topics(l.sentences),
     offline: l.offline > 0,
     ...(l.noPack ? { gloss: (lemmas) => ask(() => english(lemmas)) } : {}),
@@ -304,6 +307,8 @@ async function setUp(l: Learner, o: Partial<Kit> = {}) {
   return kit;
 }
 
+/** The most grammar steps that a list of these learners had. */
+let mostTopics = 0;
 const graded = (xs: readonly Exercise[]) =>
   xs.filter((e) => !UNGRADED.has(e.kind) && !/-(again|more)$/.test(e.id));
 const total = (h: ReturnType<typeof lessonHolds>) =>
@@ -338,6 +343,33 @@ async function answerOnReview(kit: TodayKit, l: Learner, line: string) {
   });
 }
 
+/** The rows of the list add up to the day's count, and each says what its lessons hold. */
+function rowsAddUp(view: TodayView, line: string) {
+  const rows = stepLines(view).map((r) => r.line);
+  const said = rows.map((r) => {
+    const some = /^\d+ of (\d+)/.exec(r);
+    const numbers = some ? [some[1]!] : (r.replace(/,? ?\d+ lessons?$/, "").match(/\d+/g) ?? []);
+    return numbers.reduce((n, x) => n + Number(x), 0);
+  });
+  const head = Number(/(\d+)(?: done| to practice today)$/.exec(countLine(view)!)![1]);
+  expect(
+    said.reduce((a, n) => a + n, 0),
+    `${line}: ${rows.join("; ")}`,
+  ).toBe(head);
+  expect(view.lessonSteps, line).toHaveLength(view.holds.length);
+  mostTopics = Math.max(mostTopics, view.plan.steps.filter((s) => s.kind === "grammar").length);
+  const steps = view.progress.steps.flatMap((s, i) => (s.total > 0 ? [{ ...s, i }] : []));
+  steps.forEach(({ i, kind }, row) => {
+    const inLessons = view.holds.reduce(
+      (n, h, l) => n + (view.lessonSteps[l] === i ? total(h!) : 0),
+      0,
+    );
+    // Cards that wait on Review are in the row and in no lesson.
+    if (kind === "grammar") expect(said[row], `${line}: ${rows[row]}`).toBe(inLessons);
+    else expect(said[row], `${line}: ${rows[row]}`).toBeGreaterThanOrEqual(inLessons);
+  });
+}
+
 /** What Today says once it knows it: until then it gives no number for a grammar lesson. */
 async function told(kit: TodayKit, l: Learner, line: string): Promise<TodayView> {
   const opts = l.noVoice ? { noVoice: true } : {};
@@ -345,10 +377,14 @@ async function told(kit: TodayKit, l: Learner, line: string): Promise<TodayView>
   first.plan.steps.forEach((s) => expect(s.items.length, line).toBeGreaterThan(0));
   const unsaid = first.next !== null && "left" in first.next && first.next.left === null;
   expect(first.holds.includes(null) || unsaid, line).toBe(first.counting);
-  if (!first.counting) return first;
+  if (!first.counting) {
+    rowsAddUp(first, line);
+    return first;
+  }
   await kit.services.todayCounted();
   const view = (await kit.services.today(opts))!;
   expect([view.counting, view.holds.includes(null)], line).toEqual([false, false]);
+  rowsAddUp(view, line);
   return view;
 }
 
@@ -477,6 +513,10 @@ describe("the number that is announced is the number that is asked", () => {
       }),
     ],
     [
+      "with two topics or more in a day",
+      (seed) => ({ minutes: 30, grammar: true, fresh: 5 + (seed % 2), sentences: 5 + (seed % 3) }),
+    ],
+    [
       "with all of it",
       (seed) => ({
         countedLater: true,
@@ -499,6 +539,8 @@ describe("the number that is announced is the number that is asked", () => {
     );
   });
 });
+
+it("some of these days had two topics", () => expect(mostTopics).toBeGreaterThan(1));
 
 describe("what Today said and what Start asks", () => {
   const keysOf = (xs: readonly Exercise[]) => graded(xs).map((e) => e.key);
