@@ -31,7 +31,7 @@ function app(url: string, patch: Partial<AppServices> = {}, native = true) {
   return { history, user: userEvent.setup() };
 }
 
-/** A column of the computer, which no page shows yet. */
+/** What the menus of a computer hold. */
 function column(patch: Partial<AppServices> = {}) {
   const props = { params: {}, setSearch: () => {}, native: true };
   const root = createRootRoute({
@@ -98,6 +98,7 @@ describe("Words: the levels", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("the fold says how many are known", async () => {
+    phone();
     const { user } = app(PAGE);
     const button = await fold();
     await waitFor(() => expect(button).toHaveTextContent(/[\d,]+ known in all/));
@@ -125,6 +126,7 @@ describe("Words: the levels", () => {
   });
 
   it("a band's number is the number of its words that the list shows as Known", async () => {
+    phone();
     // Het: several meanings, one of them known. De: two cards. Een: known in Anki only, with no
     // word of its own in the list. Zijn: a rung on a meaning only.
     const rung = (key: string, rank: number) => ({ key, rank, credit: 1 as const, use: false });
@@ -179,13 +181,16 @@ describe("Words: Check your level and From texts", () => {
     expect(row.getAttribute("href")).toContain("/words/sort?");
   });
 
-  it("in a column the bands and the texts are open lists", async () => {
+  it("in a menu the bands and the texts are open lists, with every text", async () => {
     column({ listTexts: eight });
     expect(await band(FIRST)).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Levels/ })).toBeNull();
     expect(screen.getByRole("link", { name: "Check your level" })).toBeVisible();
     const head = screen.getByRole("heading", { name: "From texts" });
     const rows = within(head.closest("section")!).getAllByRole("button");
-    expect(rows.map((r) => r.textContent)).toEqual([7, 6, 5, 4, 3, 2].map((n) => `Text ${n} ${n}`));
+    expect(rows.map((r) => r.textContent)).toEqual([
+      ...[7, 6, 5, 4, 3, 2, 1].map((n) => `Text ${n} ${n}`),
+      "Text 0 ",
+    ]);
   });
 });

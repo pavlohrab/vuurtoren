@@ -3,15 +3,6 @@
 .wp {
   max-width: 672px;
 }
-:where(.shell[data-frame="computer"]) {
-  .wp {
-    max-width: 720px;
-  }
-}
-/* Without words there are no columns, and the head runs as far as the computer's page does. */
-:where(.shell[data-frame="computer"]) .wp.wp-none {
-  max-width: 1200px;
-}
 .wp .k-noteline {
   margin-bottom: 20px;
 }
@@ -55,4 +46,89 @@
   margin: 0 0 16px;
   font-size: 16px;
   text-wrap: pretty;
+}
+
+/* ---------- On a computer: the goal, Review and Sort on the sheet, beside the title ---------- */
+/* The title is the only large thing on this sheet, so it stays low and the list starts early. */
+.wp:not(.wp-none) > .k-psheet {
+  margin-bottom: 14px;
+  padding-bottom: 18px;
+}
+.wp > .k-psheet .k-pagehead-row {
+  align-items: flex-start;
+}
+.wp > .k-psheet .k-pagehead-action {
+  flex: 0 1 auto;
+}
+.wh {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 0;
+  min-height: 48px;
+}
+.wh > .wp-goal {
+  gap: 10px;
+  min-width: calc(236rem / 14.5);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 20px 4px 0;
+}
+.wh .wp-goal-line {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.wh .wp-goal-name {
+  color: var(--ink);
+  font-size: 15px;
+}
+.wh .wp-goal-line b > span {
+  color: var(--ink-muted);
+  font: 400 15px/1 var(--font-ui);
+}
+.wh-go {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: start;
+  align-items: center;
+  gap: 2px 12px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 0 20px;
+  border-left: 1px solid var(--line-strong);
+  color: var(--ink);
+  text-decoration: none;
+}
+.wh-go:last-child {
+  padding-right: 0;
+}
+.wh-go > span,
+.wh-go > b {
+  grid-column: 1;
+}
+.wh-go > span {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.wh-go > b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.wh-go > svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .wh > a:hover :is(b, .wp-goal-name) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@container page (max-width: 900px) {
+  .wh-go {
+    padding-inline: 12px;
+  }
+  .wh-go > svg {
+    display: none;
+  }
 }

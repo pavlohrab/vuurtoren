@@ -20,46 +20,41 @@ const num = new Intl.NumberFormat("en");
 /** Practice takes at most this many of the list's words. */
 const PRACTICE_MAX = 30;
 
-export function WordMenu({
-  params,
-  setSearch,
-  native,
-  desk,
-  rows,
-  columns,
-  onColumns,
-  chosenItems,
-  onSelect,
-  onSelectAll,
-}: WordsPageProps & {
+export interface WordMenuProps extends WordsPageProps {
   desk: boolean;
   rows: WordRow[];
   columns: WordColumns;
   onColumns: (columns: WordColumns) => void;
   /** While words are chosen: what the menu does with them. */
   chosenItems: DropdownMenuEntry[] | null;
-  onSelect: () => void;
   onSelectAll: () => void;
-}) {
+}
+
+/** Whether the words stand under their levels, and whether that is so without a choice. */
+function useGrouped({ params, native }: WordsPageProps) {
   const services = useServices();
-  const navigate = useNavigate();
-  const selecting = chosenItems !== null;
-  const { index, texts, level, levelName, source, sourceName, name } = useListName(params);
   const starter = useQuery({
     queryKey: ["starter-levels"],
     queryFn: () => services.starterLevels(),
     enabled: native,
   }).data;
   const hasStarter = native && (starter?.held.length ?? 0) > 0;
-  const grouped = params.group === undefined ? hasStarter : params.group === "level";
+  return {
+    hasStarter,
+    grouped: params.group === undefined ? hasStarter : params.group === "level",
+    /** There are no levels to group by yet. */
+    none: native && starter?.held.length === 0,
+  };
+}
 
-  const items: DropdownMenuEntry[] = [
-    { label: "Select all", disabled: !rows.length, onSelect: onSelectAll },
-    {
-      label: "Group by level",
-      checked: grouped,
-      onChange: (on) => setSearch({ group: on === hasStarter ? undefined : on ? "level" : "none" }),
-    },
+/** The "…" of the list. */
+export function WordMenuButton(p: WordMenuProps) {
+  const { params, setSearch, desk, rows, chosenItems, onSelectAll } = p;
+  const navigate = useNavigate();
+  const { index, texts, level, source, sourceName } = useListName(params);
+  const { hasStarter, grouped } = useGrouped(p);
+  // On a computer they are the menus Levels and From texts, in the row of filters.
+  const narrow: DropdownMenuEntry[] = [
     {
       label: "Level",
       value: level === null ? "all" : String(level),
@@ -86,8 +81,16 @@ export function WordMenu({
       ],
       onPick: (v) => setSearch({ source: v === "all" ? undefined : v }),
     },
-    // On a computer they have a button of their own.
-    ...(desk ? [] : columnItems(columns, onColumns)),
+  ];
+  const items: DropdownMenuEntry[] = [
+    { label: "Select all", disabled: !rows.length, onSelect: onSelectAll },
+    {
+      label: "Group by level",
+      checked: grouped,
+      onChange: (on) => setSearch({ group: on === hasStarter ? undefined : on ? "level" : "none" }),
+    },
+    ...(desk ? [] : narrow),
+    ...columnItems(p.columns, p.onColumns),
     ...(chosenItems ?? [
       {
         label: "Practice these words",
@@ -113,6 +116,48 @@ export function WordMenu({
     },
   ];
 
+  return (
+    <DropdownMenu
+      align="end"
+      className="wm-menu"
+      items={items}
+      trigger={
+        <Button variant="ghost" icon aria-label="Menu of the word list">
+          <MoreHorizontal size={18} aria-hidden />
+        </Button>
+      }
+    />
+  );
+}
+
+/** The lines over the list that have something to say. */
+export function WordLines(p: WordsPageProps & { rows: WordRow[] }) {
+  const { grouped, none } = useGrouped(p);
+  return (
+    <>
+      {grouped && none ? (
+        <p className="wm-line">
+          <Link to="/settings" search={{ section: "words" }} className="k-link k-link--sm">
+            Add the common-word levels in Settings → Cards and new words
+          </Link>
+        </p>
+      ) : null}
+      <WordSuggestions />
+      {parseView(p.params.state) === "decide" && p.rows.length ? (
+        <p className="wm-line">
+          New words from your reading wait here. Open one to add it to your words, mark it known or
+          leave it.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** On a phone, over the list. */
+export function WordMenu(p: WordMenuProps & { onSelect: () => void }) {
+  const { params, setSearch, rows, onSelect } = p;
+  const { levelName, sourceName } = useListName(params);
+  const selecting = p.chosenItems !== null;
   const chip = (label: string, onRemove: () => void) => (
     <li key={label}>
       <button
@@ -130,8 +175,7 @@ export function WordMenu({
 
   return (
     <div className="wm" data-choosing={selecting ? "" : undefined}>
-      {/* On a computer the title says it, and All takes it off. */}
-      {!desk && (sourceName || levelName) ? (
+      {sourceName || levelName ? (
         <ul className="wm-on" aria-label="Active filters">
           {sourceName ? chip(`From: ${sourceName}`, () => setSearch({ source: undefined })) : null}
           {levelName ? chip(`Level: ${levelName}`, () => setSearch({ level: undefined })) : null}
@@ -146,50 +190,19 @@ export function WordMenu({
           </li>
         </ul>
       ) : null}
-      {grouped && native && starter?.held.length === 0 ? (
-        <p className="wm-line">
-          <Link to="/settings" search={{ section: "words" }} className="k-link k-link--sm">
-            Add the common-word levels in Settings → Cards and new words
-          </Link>
-        </p>
-      ) : null}
-      <WordSuggestions />
-      {parseView(params.state) === "decide" && rows.length ? (
-        <p className="wm-line">
-          New words from your reading wait here. Open one to add it to your words, mark it known or
-          leave it.
-        </p>
-      ) : null}
-      {desk || rows.length || selecting ? (
+      <WordLines {...p} />
+      {rows.length || selecting ? (
         <div className="wm-head">
-          {desk ? (
-            <h2 id="wp-list-h" className="k-section-title">
-              {name}
-            </h2>
-          ) : null}
           <span className="wm-count" role="status">
-            {desk && !rows.length ? null : (
-              <>
-                {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
-              </>
-            )}
+            {num.format(rows.length)} {rows.length === 1 ? "word" : "words"}
           </span>
           <span className="wm-acts">
-            {selecting || desk ? null : (
+            {selecting ? null : (
               <button type="button" className="k-link k-link--sm" onClick={onSelect}>
                 Select words
               </button>
             )}
-            <DropdownMenu
-              align="end"
-              className="wm-menu"
-              items={items}
-              trigger={
-                <Button variant="ghost" icon aria-label="Menu of the word list">
-                  <MoreHorizontal size={18} aria-hidden />
-                </Button>
-              }
-            />
+            <WordMenuButton {...p} />
           </span>
         </div>
       ) : null}

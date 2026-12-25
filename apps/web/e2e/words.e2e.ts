@@ -37,7 +37,7 @@ const past = (page: Page) =>
   });
 
 for (const [width, height, n] of [
-  [1440, 900, 3],
+  [1440, 900, 2],
   [1280, 800, 2],
   [1024, 768, 2],
   [768, 1024, 1],
@@ -50,7 +50,7 @@ for (const [width, height, n] of [
     expect(await past(page)).toBeLessThanOrEqual(0);
     if (n === 1) return expect(card(page)).toHaveCount(0);
     const list = (await page.locator(".wl-rows").boundingBox())!;
-    if (n === 3) expect(list.width).toBeGreaterThanOrEqual(400);
+    expect(list.width).toBeGreaterThanOrEqual(400);
     // At rest and far down the card's foot ends with the window.
     for (const top of [0, 60, 40_000]) {
       await scrollTo(page, top);
@@ -90,7 +90,7 @@ test("the list keeps its place when the window's width goes over a border", asyn
     [1280, 2],
     [768, 1],
     [1280, 2],
-    [1440, 3],
+    [1440, 2],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await expect(cols(page)).toHaveAttribute("data-cols", String(n));
@@ -242,6 +242,42 @@ test("a chosen row with the focus of the keyboard has one frame", async ({ page 
     ["solid", "none"],
     ["none", "none"],
   ]);
+});
+
+test("a row is 46 px high, with the word at the middle of its sentence", async ({ page }) => {
+  await open(page, PAGE, 1920, 1000);
+  await expect(page.locator(".wl-sent mark").first()).toBeVisible();
+  const at = await rows(page).evaluateAll((all) =>
+    all.map((row) => {
+      const column = row.querySelector(".wl-sent")?.getBoundingClientRect();
+      const word = row.querySelector(".wl-sent mark")?.getBoundingClientRect();
+      return {
+        height: row.getBoundingClientRect().height,
+        off: column && word ? word.left - (column.left + column.width / 2) : 0,
+      };
+    }),
+  );
+  expect(at.length).toBeGreaterThan(10);
+  for (const { height, off } of at) {
+    expect(height).toBe(46);
+    expect(Math.abs(off)).toBeLessThanOrEqual(1);
+  }
+});
+
+test("Levels and From texts open over the page, and Escape gives the focus back", async ({
+  page,
+}) => {
+  await open(page, PAGE, 1024, 768);
+  for (const name of ["Levels", "From texts"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("dialog", { name });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+  }
 });
 
 /** The three things a person does here, on a phone and on a computer. */

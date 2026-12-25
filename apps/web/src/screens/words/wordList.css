@@ -93,49 +93,170 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* A computer: one line of 46 px, with the word at the middle of its sentence. The widths grow with
+   the text, whose usual size is 14.5 px. */
 :where(.shell[data-frame="computer"]) {
+  .wl-rows {
+    border-top: 0;
+    --wl-state: calc(150rem / 14.5);
+  }
+  .wl-rows[data-due] {
+    --wl-state: calc(182rem / 14.5);
+  }
+  /* A row reaches past the column, and its line does not. */
+  .wl-row {
+    left: -12px;
+    right: -12px;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding-inline: 12px;
+    border-bottom: 0;
+    background: linear-gradient(var(--hairline) 0 0) 12px 100% / calc(100% - 24px) 1px no-repeat;
+  }
+  .wl-row[data-meaning] {
+    padding-left: 12px;
+  }
+  .wl-row[data-meaning] .wl-text {
+    box-sizing: border-box;
+    padding-left: 16px;
+  }
   .wl-open {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-columns: auto;
-    grid-auto-flow: column;
-    min-height: 48px;
-    padding: 4px 8px 4px 0;
+    display: flex;
+    gap: 16px;
+    min-height: 46px;
+    padding: 3px 0;
   }
   .wl-text {
+    flex: 1 1 0;
     gap: 0;
   }
+  .wl-text > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .wl-text b {
-    font-size: 16px;
+    font: 600 17px/1.3 var(--font-reading);
+  }
+  .wl-text span {
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .wl-sent {
+    display: none;
+  }
+  .wl-state {
+    flex: none;
+    justify-content: flex-start;
+    align-self: center;
+    align-items: center;
+    gap: 8px;
+    width: var(--wl-state);
+    margin-top: 0;
+    white-space: nowrap;
+  }
+  /* Read out before the state, and seen after it. The facts stand at the row's end. */
+  .wl-when {
+    order: 1;
+    color: var(--ink-muted);
+    font-size: 13px;
   }
   .wl-fact {
-    min-width: 28px;
+    flex: none;
+    order: 1;
+    width: calc(24rem / 14.5);
   }
   .wl-num {
-    min-width: 36px;
+    width: calc(36rem / 14.5);
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
   .wl-decks {
-    width: 110px;
-  }
-  /* As wide as the widest state, so the levels stand under each other. */
-  .wl-state {
-    align-self: center;
-    min-width: 128px;
-    margin-top: 0;
+    width: calc(110rem / 14.5);
   }
   .wl-box {
-    min-width: 34px;
+    justify-content: flex-start;
+    min-width: 36px;
     margin-left: 0;
   }
   .wl-row[data-on] {
-    background: var(--sheet);
-    box-shadow: inset 0 0 0 1.5px var(--tower);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+}
+:root .shell[data-frame="computer"] .wl-state .k-state--known.k-chip {
+  border-color: var(--known);
+  color: var(--known-ink);
+}
+:root .shell[data-frame="computer"] .wp .wl-state .k-state--learning.k-chip {
+  color: var(--learn-ink);
+}
+/* With less room than for both, the meaning stands under the word. With still less there is no
+   sentence: it would cut off the word itself. */
+@container words (min-width: 47rem) {
+  .wl-text:has(+ .wl-sent) {
+    flex: 0 0 calc(190rem / 14.5);
+  }
+  .wl-sent {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-width: 0;
+    color: var(--ink-muted);
+    font: 400 17px/1.3 var(--font-reading);
+    white-space: pre;
+  }
+  .wl-sent > span,
+  .wl-sent[data-whole] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Cut off at its start: the end stands before the word. */
+  .wl-sent > span:first-child {
+    direction: rtl;
+    padding-right: 0.28em;
+    text-align: right;
+  }
+  .wl-sent bdi {
+    direction: ltr;
+  }
+  .wl-sent mark {
+    background: none;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  /* Its word was not found in it. */
+  .wl-sent[data-whole] {
+    display: block;
+    text-align: center;
+  }
+}
+@container words (min-width: 62rem) {
+  .wl-text {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .wl-text:has(+ .wl-sent) {
+    flex-basis: calc(300rem / 14.5);
+  }
+  .wl-text b {
+    flex: 0 1 auto;
+    min-width: calc(144rem / 14.5);
+  }
+  .wl-row[data-meaning] .wl-text b {
+    min-width: calc(128rem / 14.5);
+  }
+  .wl-text span {
+    flex: 1 1 40px;
+    min-width: 40px;
+    color: var(--ink);
+    font-size: 15px;
   }
 }
 @media (hover: hover) {
   .wl-row:not([data-on]):hover {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    background-color: color-mix(in srgb, var(--ink) 4%, transparent);
   }
 }
 /* The whole row has the frame of the focus, in place of the frame of the chosen row. */

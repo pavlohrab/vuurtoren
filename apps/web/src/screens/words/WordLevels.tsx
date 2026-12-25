@@ -1,14 +1,16 @@
 /**
  * The levels and the texts, and the row Check your level. On a phone each is a fold at the end of
- * the list; in a column of the computer they are open lists.
+ * the list; in a menu of the computer they are open lists.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { type FunctionComponent, type ReactNode, useId, useState } from "react";
 import { RowLink } from "@app/ui";
+import { readPracticeAgain } from "../../lastPractice.js";
 import { useServices } from "../../services/context.js";
 import { type LevelProgress, bandName, currentLevel, parseLevel } from "./levels.js";
+import { useListName } from "./useListName.js";
 import { OWN_LEVEL } from "./wordPiles.js";
 import type { WordsPageProps } from "./WordsPage.js";
 import { loadStarterIndex, useLevelProgress, useRarerWords } from "./levelData.js";
@@ -16,8 +18,6 @@ import "./wordLevels.css";
 
 type Shape = WordsPageProps & {
   as: "folds" | "column";
-  /** The fold has the link to Check your level in it, where the page has no row for it. */
-  check?: boolean;
 };
 
 const num = new Intl.NumberFormat("en");
@@ -87,7 +87,7 @@ export function useCardsSearch(): Record<string, string> {
   return { pile: current ? `level:${current.level}` : OWN_LEVEL };
 }
 
-export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, check }) => {
+export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
   const index = useQuery({
     queryKey: ["starter-index"],
     queryFn: loadStarterIndex,
@@ -117,7 +117,6 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, ch
       startOpen={typeof on === "number"}
       act={link}
     >
-      {check ? link : null}
       <ul className="lv-list">
         {read.map((p) => (
           <li key={p.level}>
@@ -145,6 +144,16 @@ export const WordLevels: FunctionComponent<Shape> = ({ params, setSearch, as, ch
             ))}
           </ul>
         </>
+      ) : null}
+      {as === "column" ? (
+        <button
+          type="button"
+          className="lv-text"
+          aria-pressed={on === "other"}
+          onClick={() => setSearch({ level: on === "other" ? undefined : "other" })}
+        >
+          Other words
+        </button>
       ) : null}
       {anki ? (
         <p className="lv-legend">
@@ -190,38 +199,63 @@ function Band({
   );
 }
 
-/** The newest texts that have new words. Each one narrows the list to its words. */
-export const WordTexts: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
+/** The words of one text, of a unit of a course or of the last lesson. */
+interface Source {
+  source: string;
+  title: string;
+  lang?: string;
+  fresh?: number;
+}
+
+/** The newest texts that have new words. In a menu the other texts and the last lesson follow. */
+function useSources(params: WordsPageProps["params"], every: boolean): Source[] {
   const services = useServices();
-  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() }).data;
-  const fresh = (texts ?? [])
-    .filter((t) => (t.newTypes ?? 0) > 0)
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, TEXTS);
-  if (!fresh.length) return null;
+  const texts = useQuery({ queryKey: ["texts"], queryFn: () => services.listTexts() }).data ?? [];
+  const { source, sourceName } = useListName(params);
+  const newest = texts
+    .map((t) => ({ t, fresh: t.newTypes ?? 0 }))
+    .sort((a, b) => b.t.createdAt - a.t.createdAt)
+    .map(({ t, fresh }) => ({ source: `text:${t.id}`, title: t.title, lang: t.lang, fresh }));
+  const some = newest.filter((t) => t.fresh > 0);
+  if (!every) return some.slice(0, TEXTS);
+  return [
+    ...(readPracticeAgain().length || source?.kind === "practice-again"
+      ? [{ source: "practice-again", title: "Last lesson" }]
+      : []),
+    ...(source?.kind === "unit" ? [{ source: params.source!, title: sourceName! }] : []),
+    ...some,
+    ...newest.filter((t) => !t.fresh),
+  ];
+}
+export const useHasTexts = (params: WordsPageProps["params"]) =>
+  useSources(params, true).length > 0;
+
+/** Each one narrows the list to its words. */
+export const WordTexts: FunctionComponent<Shape> = ({ params, setSearch, as }) => {
+  const sources = useSources(params, as === "column");
+  if (!sources.length) return null;
   return (
     <Part
       as={as}
       kind="lv-texts"
       title="From texts"
-      line={fresh.length === 1 ? "1 text" : `${fresh.length} texts`}
+      line={sources.length === 1 ? "1 text" : `${sources.length} texts`}
     >
       <ul className="lv-list">
-        {fresh.map((t) => {
-          const source = `text:${t.id}`;
+        {sources.map(({ source, title, lang, fresh }) => {
           const on = params.source === source;
           return (
-            <li key={t.id}>
+            <li key={source}>
               <button
                 type="button"
                 className="lv-text"
                 aria-pressed={on}
                 onClick={() => setSearch({ source: on ? undefined : source })}
               >
-                <span className="lv-title" dir="auto" lang={t.lang}>
-                  {t.title}
+                <span className="lv-title" dir="auto" lang={lang}>
+                  {title}
                 </span>{" "}
-                <span className="lv-count">{num.format(t.newTypes ?? 0)}</span>
+                <span className="lv-count">{fresh ? num.format(fresh) : null}</span>
               </button>
             </li>
           );

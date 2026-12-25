@@ -161,12 +161,10 @@ export function useCardBeside({
       });
     const view = page.getBoundingClientRect();
     const box = el.getBoundingClientRect();
-    // While words are chosen a line stays at the top and the bar at the bottom.
-    const head = page.querySelector(".wm[data-choosing] .wm-head")?.getBoundingClientRect();
+    // While words are chosen the bar stays at the bottom.
     const bar = page.querySelector(".k-selectbar")?.getBoundingClientRect();
-    const top = view.top + (head?.height ?? 0);
     const bottom = view.bottom - (bar?.height ?? 0);
-    if (box.top < top) page.scrollTop -= top - box.top;
+    if (box.top < view.top) page.scrollTop -= view.top - box.top;
     else if (box.bottom > bottom) page.scrollTop += box.bottom - bottom;
   }, [way, list, slot]);
 

@@ -23,6 +23,7 @@ import { useWordInspector } from "../useWordInspector.js";
 import { type LevelProgress, type StarterIndex, levelOf } from "./levels.js";
 import { useTold } from "./toldState.js";
 import { LIST_KEYS, useCardBeside } from "./useCardBeside.js";
+import { useStarterSentences } from "./rowSentence.js";
 import { useShownRows } from "./useShownRows.js";
 import { useWordRows } from "./useWordRows.js";
 import { useWordWindow } from "./useWordWindow.js";
@@ -46,7 +47,7 @@ interface WordListProps extends WordsPageProps {
   /** The card over the list was closed. */
   onClosed: () => void;
   onRows: (rows: WordRow[]) => void;
-  /** On a computer: the page has the title, and a column for the card or none. */
+  /** On a computer: what the list holds, in words, and a column for the card or none. */
   desk?: { card: boolean; slot: HTMLElement | null; name: string } | undefined;
 }
 
@@ -57,7 +58,7 @@ const num = new Intl.NumberFormat("en");
 /** How long the first rows take to come: the last starts at 90 ms and takes 150. */
 const CASCADE_MS = 300;
 /** The heights that rows have at the usual text size, until they are measured. */
-const HEIGHT = { phone: 65, computer: 53, line: 20, head: 48 };
+const HEIGHT = { phone: 65, computer: 46, line: 20, head: 48 };
 
 export function WordList(p: WordListProps) {
   const { params, setSearch, onRows, selected } = p;
@@ -65,6 +66,7 @@ export function WordList(p: WordListProps) {
   const computer = useIsComputer(false);
   const data = useWordRows(params);
   const { view, index, next } = data;
+  const starter = useStarterSentences();
 
   const box = useRef<HTMLDivElement>(null);
   const show = useShownRows(box, {
@@ -139,7 +141,9 @@ export function WordList(p: WordListProps) {
     estimate: (i) => {
       const line = lines[i]!;
       if (!("row" in line)) return HEIGHT.head;
-      return (computer ? HEIGHT.computer : HEIGHT.phone) + (whenOf(line.row) ? HEIGHT.line : 0);
+      // A computer has it beside the state, on the same line.
+      if (computer) return HEIGHT.computer;
+      return HEIGHT.phone + (whenOf(line.row) ? HEIGHT.line : 0);
     },
   });
 
@@ -202,6 +206,7 @@ export function WordList(p: WordListProps) {
         role="list"
         aria-label={view === "all" ? "All words" : name}
         className="wl-rows"
+        data-due={view === "due" ? "" : undefined}
         aria-keyshortcuts={p.desk?.card ? LIST_KEYS : undefined}
         style={{ height: list.getTotalSize() }}
         data-first={first && !came ? "" : undefined}
@@ -244,6 +249,7 @@ export function WordList(p: WordListProps) {
                   level={index ? levelOf(index, line.key) : null}
                   computer={computer}
                   columns={p.columns}
+                  starter={computer ? starter : undefined}
                   chosen={selected || computer ? !!selected?.has(line.key) : undefined}
                   choosing={selected !== null}
                   // With the card beside the list, Tab goes from the chosen row to the card.
@@ -262,11 +268,9 @@ export function WordList(p: WordListProps) {
 
   return (
     <section ref={section} aria-labelledby="wp-list-h" className="wl">
-      {p.desk ? null : (
-        <h2 id="wp-list-h" className="k-sr">
-          {view === "all" ? "All words" : name}
-        </h2>
-      )}
+      <h2 id="wp-list-h" className="k-sr">
+        {p.desk?.name ?? (view === "all" ? "All words" : name)}
+      </h2>
       {data.old && !data.error ? (
         <NoticeLine tone="problem" action={{ label: "Try again", onAct: data.retry }}>
           Your words could not be loaded.
