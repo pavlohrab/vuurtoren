@@ -1,0 +1,91 @@
+/* NextUp.tsx and Lit.tsx. */
+
+/* ---------- Next thing ---------- */
+/* The button stands on the line's base. It goes under when the text would have less than 20rem,
+   or when its longest word does not fit beside the button. */
+.k-nx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 40px;
+  margin-top: 20px;
+}
+.k-nx-main {
+  flex: 1 1 20rem;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.k-nx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.k-nx-name {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  font: 800 20px/1.2 var(--font-title);
+  overflow-wrap: break-word;
+}
+.k-nx-state {
+  color: var(--ink-muted);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.k-nx-meter {
+  width: min(420px, 100%);
+  margin-top: 12px;
+}
+.k-nx-meter > .k-share {
+  height: 8px;
+}
+.k-nx-line {
+  margin: 12px 0 0;
+  font: 500 30px/1.25 var(--font-reading);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.k-nx-act {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+}
+:root [data-look="0.5"] .k-nx-act > .k-btn {
+  min-width: 170px;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+/* ---------- Lit word ---------- */
+.k-lit {
+  --k-lit: var(--accent-soft);
+  margin: 0 -0.04em;
+  padding: 0 0.04em;
+  background:
+    linear-gradient(var(--accent) 0 0) 0 89% / 100% 0.055em no-repeat,
+    linear-gradient(var(--k-lit) 0 0) 0 70% / 100% 74% no-repeat;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* The soft amber of the dark paper is too near it. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .k-lit {
+    --k-lit: color-mix(in srgb, var(--accent) 34%, var(--sheet));
+  }
+}
+:root[data-theme="dark"] .k-lit {
+  --k-lit: color-mix(in srgb, var(--accent) 34%, var(--sheet));
+}
+@media (forced-colors: active) {
+  .k-lit {
+    background: none;
+    color: inherit;
+    text-decoration: underline 2px;
+    text-underline-offset: 3px;
+  }
+}

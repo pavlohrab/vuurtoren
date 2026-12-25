@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { type LinkElement, Opener } from "./Opener.js";
 
 interface RowContent {
@@ -11,6 +11,11 @@ interface RowContent {
   end?: ReactNode;
   /** The sign of a row with no `end` of its own: the long arrow, or in Settings the small angle. */
   go?: "arrow" | "angle";
+  /**
+   * Facts in columns of one width between the label and the end mark, for a wide row on a
+   * computer. In a narrow list they go under the label.
+   */
+  cols?: ReactNode[];
 }
 
 /** A button with `onOpen`, or a link with `link={<Link to="…" />}`. */
@@ -29,10 +34,16 @@ export type RowLinkProps = RowContent &
 
 /** A row that opens something. It stands in a `li` of a `.k-list`. */
 export function RowLink(p: RowLinkProps) {
-  const { icon, label, line, end, go, onOpen, link, busy, disabled } = p;
+  const { icon, label, line, end, go, cols, onOpen, link, busy, disabled } = p;
   const Go = go === "angle" ? ChevronRight : ArrowRight;
   return (
-    <Opener className="k-row k-rowlink" link={link} onOpen={onOpen} busy={busy} disabled={disabled}>
+    <Opener
+      className={cols?.length ? "k-row k-rowlink k-rowlink--cols" : "k-row k-rowlink"}
+      link={link}
+      onOpen={onOpen}
+      busy={busy}
+      disabled={disabled}
+    >
       {icon ? (
         <span className="k-row-ic" aria-hidden="true">
           {icon}
@@ -42,6 +53,16 @@ export function RowLink(p: RowLinkProps) {
         <span className="k-row-title">{label}</span>{" "}
         {line ? <span className="k-row-hint">{line}</span> : null}
       </span>{" "}
+      {cols?.length ? (
+        <span className="k-row-cols">
+          {cols.map((col, i) => (
+            // A column is known by its place.
+            <Fragment key={i}>
+              <span className="k-row-col">{col}</span>{" "}
+            </Fragment>
+          ))}
+        </span>
+      ) : null}
       {busy ? (
         <span className="k-spinner" aria-hidden="true" />
       ) : end === undefined ? (

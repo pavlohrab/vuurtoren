@@ -206,6 +206,37 @@ describe("RowLink, its other forms", () => {
   });
 });
 
+describe("RowLink with columns", () => {
+  it("without cols has the HTML it had", () => {
+    const { container } = render(
+      <RowLink label="Talk" line="One scene" end={null} onOpen={vi.fn()} />,
+    );
+    expect(container.innerHTML).toBe(
+      '<button type="button" class="k-row k-rowlink"><span class="k-row-main"><span class="k-row-title">Talk</span> <span class="k-row-hint">One scene</span></span> </button>',
+    );
+  });
+  it("puts each fact in a column of its own, between the name and the arrow", () => {
+    render(
+      <RowLink
+        label="Lezen"
+        cols={["65 minutes", <span key="s">Not started</span>]}
+        onOpen={vi.fn()}
+      />,
+    );
+    const row = screen.getByRole("button", { name: "Lezen 65 minutes Not started" });
+    expect(row).toHaveClass("k-rowlink--cols");
+    expect([...row.querySelectorAll(".k-row-col")].map((c) => c.textContent)).toEqual([
+      "65 minutes",
+      "Not started",
+    ]);
+    expect(row.lastElementChild).toHaveClass("k-row-go");
+  });
+  it("can be a link with columns", () => {
+    render(<RowLink label="Wonen" cols={["33% known"]} link={<a href="/" />} />);
+    expect(screen.getByRole("link", { name: "Wonen 33% known" })).toHaveClass("k-rowlink--cols");
+  });
+});
+
 describe("SettingRow", () => {
   it("names its control by the label and ties the line to the id", () => {
     render(
