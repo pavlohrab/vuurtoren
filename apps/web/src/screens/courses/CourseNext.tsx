@@ -1,15 +1,19 @@
 /** The unit to go on with, on the sheet of Courses and of a course on a computer. */
 import { Link } from "@tanstack/react-router";
-import type { ReactNode, RefObject } from "react";
-import { Meter, NextUp } from "@app/ui";
-import type { CourseView } from "../../services/courseTypes.js";
+import type { ReactNode } from "react";
+import { Meter, NextUp, Skeleton } from "@app/ui";
+import type { CourseView, UnitRow } from "../../services/courseTypes.js";
 import { NextWaits } from "../practice/PracticeNext.js";
 import { usePlace } from "../practice/usePlace.js";
-import { unitToContinue } from "./lastUnit.js";
+import { unitFinished, unitToContinue } from "./lastUnit.js";
 import { useUnitSentences } from "./unitLine.js";
 
+/** "Dag!" says nothing about the unit. */
+const threeWords = (s: string) => (s.match(/[\p{L}\p{N}'’-]+/gu)?.length ?? 0) >= 3;
+
 /**
- * Its Dutch line, and the bars that keep its room until all of it is there. `on` is false on a
+ * What the sheet has: `waits`, the bars until the course is read, and `next`. The unit's Dutch line
+ * comes later in its own room, because it can wait for the language server. `on` is false on a
  * phone, which has no sheet. `none`: there is nothing to wait for.
  */
 export function useCourseNext(
@@ -17,59 +21,89 @@ export function useCourseNext(
   view: CourseView | undefined,
   on: boolean,
   none = false,
-): { line: string | undefined; waits: ReactNode; place: RefObject<HTMLDivElement | null> } {
-  const next = view && unitToContinue(view.course.id, view.units);
-  const sentences = useUnitSentences(view?.course.id ?? "", next?.unit.n, on);
-  const waiting = on && !none && (!view || (!!next && sentences.isPending));
-  const [place, height] = usePlace(page, 94, on && !!next && !waiting);
+): { waits: ReactNode; next: ReactNode } {
+  const row = view && unitToContinue(view.course.id, view.units);
+  const sentences = useUnitSentences(view?.course.id ?? "", row?.unit.n, on);
+  const line = sentences.data?.find(threeWords);
+  const read = on && !!row && sentences.isSuccess;
+  const [place, height] = usePlace(page, 94, read);
+  const [linePlace, lineHeight] = usePlace(`${page}.line`, 38, read, !line);
+  if (!on) return { waits: null, next: null };
+  if (!view) return { waits: none ? null : <NextWaits height={height} />, next: null };
+  // After a failure the room stays, so the button does not move.
+  const room = !sentences.isSuccess && lineHeight > 0;
   return {
-    line: sentences.data?.[0],
-    waits: waiting ? <NextWaits height={height} /> : null,
-    place,
+    waits: null,
+    next: row ? (
+      // As high as the bars were, so the units under it stay where they are.
+      <div className="cs-next" style={{ minHeight: height }}>
+        <div ref={place}>
+          <CourseNext
+            view={view}
+            row={row}
+            line={
+              line ? (
+                <span ref={linePlace} lang="nl" style={{ display: "block" }}>
+                  {line}
+                </span>
+              ) : room ? (
+                <Skeleton
+                  style={{
+                    height: lineHeight,
+                    ...(sentences.isError ? { visibility: "hidden" } : {}),
+                  }}
+                />
+              ) : undefined
+            }
+          />
+        </div>
+      </div>
+    ) : null,
   };
 }
 
-export function CourseNext({
+function CourseNext({
   view: { course, units },
+  row,
   line,
-  place,
 }: {
   view: CourseView;
-  line: string | undefined;
-  place: RefObject<HTMLDivElement | null>;
+  row: UnitRow;
+  line: ReactNode;
 }) {
-  const next = unitToContinue(course.id, units);
-  if (!next) return null;
-  const { unit, status } = next;
+  const { unit, status } = row;
   return (
-    <div ref={place}>
-      <NextUp
-        name={
-          <>
-            Unit {unit.n} of {units.length}, <span dir="auto">{unit.title}</span>
-          </>
-        }
-        state={
-          status.total > 0
-            ? `${status.known} of ${status.total} words known`
-            : status.exercisesTotal > 0
-              ? `${status.exercisesDone} of ${status.exercisesTotal} exercises done`
-              : undefined
-        }
-        meter={status.total > 0 ? <Meter value={status.knownRatio * 100} /> : null}
-        line={line}
-        action={
-          <Link
-            to="/courses/$courseId/$unit"
-            params={{ courseId: course.id, unit: String(unit.n) }}
-            className="k-btn k-btn--primary k-btn--lg"
-          >
+    <NextUp
+      name={
+        <>
+          Unit {unit.n} of {units.length}, <span dir="auto">{unit.title}</span>
+        </>
+      }
+      state={
+        status.total > 0
+          ? `${status.known} of ${status.total} words known`
+          : status.exercisesTotal > 0
+            ? `${status.exercisesDone} of ${status.exercisesTotal} exercises done`
+            : undefined
+      }
+      meter={status.total > 0 ? <Meter value={status.knownRatio * 100} /> : null}
+      line={line}
+      action={
+        <Link
+          to="/courses/$courseId/$unit"
+          params={{ courseId: course.id, unit: String(unit.n) }}
+          className="k-btn k-btn--primary k-btn--lg"
+        >
+          {/* Finished units come last, so then all are. */}
+          {unitFinished(row) ? (
+            "Read again"
+          ) : (
             <span>
               Continue with <span dir="auto">{unit.title}</span>
             </span>
-          </Link>
-        }
-      />
-    </div>
+          )}
+        </Link>
+      }
+    />
   );
 }

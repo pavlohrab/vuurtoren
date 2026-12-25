@@ -14,7 +14,14 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type LanguageProfile, type ProfileSource, defaultProfile, profileMode } from "@app/core";
 import { STARTER_LEVELS, STARTER_LEVEL_SIZE, starterBand } from "@app/anki";
 import { LogoMark } from "@app/ui";
@@ -23,6 +30,7 @@ import { ServicesProvider, useServices } from "../../services/context.js";
 import { useLevelProgress } from "../words/levelData.js";
 import "../settings/settings.css";
 import { currentDevice } from "../../platform/index.js";
+import { onScreenKeyboard, screenKeyboard } from "../../platform/screenKeyboard.js";
 import { START_LEVEL_KEY, type StoryLevel, writeStartLevel } from "../../services/stories.js";
 import { useAppInfo } from "../../shell/AppInfo.js";
 import { tourWasAsked, waitForTour } from "../../shell/Tour.js";
@@ -124,6 +132,21 @@ function useVisitOver(): boolean | null {
     return now;
   }
   return over;
+}
+
+/**
+ * A tablet's window while its keyboard is up: the height without it, for welcomeComputer.css, and
+ * whether the tablet is upright, which the low window does not say. Null without a keyboard.
+ */
+function useHeldWindow(on: boolean) {
+  const held = useSyncExternalStore(onScreenKeyboard, () => {
+    const k = screenKeyboard();
+    return on && k?.up ? k.full : null;
+  });
+  return {
+    "data-upright": held && held.height >= held.width ? "" : undefined,
+    style: held ? ({ "--full": `${held.height}px` } as CSSProperties) : undefined,
+  };
 }
 
 export function Welcome() {
@@ -480,10 +503,11 @@ function Visit() {
 
   const desk = useIsComputer(false);
   const answers = answerKeys(desk);
+  const held = useHeldWindow(desk);
   const step: StepProps = { draft, set: setDraft, next, back: stepBack };
 
   return (
-    <div className="ob-shell" data-look="0.5" data-frame={desk ? "computer" : undefined}>
+    <div className="ob-shell" data-look="0.5" data-frame={desk ? "computer" : undefined} {...held}>
       {desk ? (
         <WelcomeMap
           draft={draft}

@@ -404,7 +404,6 @@ export function UnitRoute({ courseId, n }: { courseId: string; n: number }) {
     .slice(0, 6)
     .map((w) => w.key)
     .join(",");
-  // The unit's card actions live with its words.
   // The unit's card actions live with its words; adding them shows first.
   const anki =
     s.total > 0 ? (

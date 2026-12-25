@@ -23,9 +23,16 @@ function UnitLine({
     status.exercisesTotal > 0
       ? `${status.exercisesDone} of ${plural(status.exercisesTotal, "exercise")}`
       : null;
-  const link = <Link to="/courses/$courseId/$unit" params={{ courseId, unit: String(unit.n) }} />;
+  const computer = useContext(ComputerFrameContext);
+  const link = (
+    <Link
+      to="/courses/$courseId/$unit"
+      params={{ courseId, unit: String(unit.n) }}
+      aria-current={(computer && current) || undefined}
+    />
+  );
   const title = <span dir="auto">{unit.title}</span>;
-  if (!useContext(ComputerFrameContext))
+  if (!computer)
     return (
       <li>
         <RowLink

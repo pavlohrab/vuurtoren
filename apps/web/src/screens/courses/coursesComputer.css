@@ -54,6 +54,13 @@
     background: var(--sheet);
   }
 }
+@media (forced-colors: active) {
+  /* No shadow and no ground here. The bar is part of the row's 12px, so the text stays in line. */
+  .courses:has(> .k-psheet) .cs-units > [data-current] .k-rowlink {
+    padding-inline-start: 8px;
+    border-inline-start: 4px solid Highlight;
+  }
+}
 /* Under the name a missing fact leaves no gap. */
 @container k-rows (width < 47.5rem) {
   .cs-units .k-row-col:empty {

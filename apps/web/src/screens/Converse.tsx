@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ChevronRight, MessagesSquare, SendHorizontal } from "lucide-react";
 import {
-  type ReactNode,
+  type ComponentProps,
   type RefObject,
   useContext,
   useEffect,
@@ -221,7 +221,8 @@ const AT_END = 24;
 
 /**
  * Keeps the end of the talk in sight on a computer, where the talk scrolls by itself. It follows
- * only while the learner is at the end. Their own message brings them there.
+ * only while the learner is at the end. Their own message brings them there. An answer that is higher
+ * than the list is shown from its start.
  */
 function useFollowEnd({
   on,
@@ -236,14 +237,23 @@ function useFollowEnd({
 }): RefObject<HTMLDivElement | null> {
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  /** The messages there were when the last answer was shown. */
+  const shown = useRef(0);
   useLayoutEffect(() => {
     atEnd.current = true;
+    shown.current = 0;
   }, [talkId, on]);
   useLayoutEffect(() => {
     const el = list.current;
     if (!on || !el) return;
     if (pending !== null) atEnd.current = true;
     if (atEnd.current) el.scrollTop = el.scrollHeight;
+    if (pending !== null || count === shown.current) return;
+    shown.current = count;
+    const answer = el.querySelector<HTMLElement>(".cv-msg--last");
+    if (!atEnd.current || !answer || answer.offsetHeight <= el.clientHeight) return;
+    el.scrollTop += answer.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    atEnd.current = false;
   }, [on, talkId, count, pending]);
   // The field grows with its text and the word card takes width: the end stays in sight.
   useEffect(() => {
@@ -264,6 +274,13 @@ function useFollowEnd({
   }, [on, talkId]);
   return list;
 }
+
+/** One of the small buttons of a talk. */
+const TalkLink = (props: ComponentProps<"button">) => (
+  <button type="button" className="k-link k-link--sm" {...props} />
+);
+
+const focusLost = () => !document.activeElement || document.activeElement === document.body;
 
 /** A conversation has no tab bar; a computer keeps its sidebar. */
 function NoTabs() {
@@ -310,6 +327,9 @@ export function Converse() {
   const [added, setAdded] = useState<Set<string>>(new Set());
   const endRef = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  /** How many times all new words were added. */
+  const [addedAll, setAddedAll] = useState(0);
   // A word added or marked known on its card is not one of the new words any more; Undo there
   // makes it one again.
   const inspector = useWordInspector("converse", (act, key) => {
@@ -369,10 +389,14 @@ export function Converse() {
       setDraft(id, "");
     },
     // Into its own talk only: another one that is open meanwhile stays as it is.
-    onSuccess: (c) => setConv((cur) => (cur?.id === c.id ? c : cur)),
+    onSuccess: (c) => {
+      setConv((cur) => (cur?.id === c.id ? c : cur));
+      void qc.invalidateQueries({ queryKey: ["conversations"] });
+    },
     onError: (e, { id, text }) => {
       setFailed((f) => ({ ...f, [id]: e }));
-      setDrafts((d) => ({ ...d, [id]: d[id] || text }));
+      // Before what was typed meanwhile.
+      setDrafts((d) => ({ ...d, [id]: d[id]?.trim() ? `${text}\n${d[id]}` : text }));
     },
     onSettled: (_c, _e, { id }) => setWaiting((w) => ({ ...w, [id]: undefined })),
   });
@@ -416,7 +440,17 @@ export function Converse() {
   const addAll = async () => {
     // One after another; a failure says so itself and the rest still go.
     for (const w of fresh) await add.mutateAsync(w).catch(() => undefined);
+    setAddedAll((n) => n + 1);
   };
+  // A browser takes the focus from a button that waits, and the new words' button goes away. The
+  // field would bring up the screen's keyboard, so without a mouse the button beside it gets it.
+  useEffect(() => {
+    if (addedAll && focusLost()) (hasMouse() ? field : saveButton).current?.focus();
+  }, [addedAll]);
+  const saveEnded = save.isSuccess || save.isError;
+  useEffect(() => {
+    if (saveEnded && focusLost()) saveButton.current?.focus();
+  }, [saveEnded]);
   const submit = () => {
     if (conv && draft.trim() && pending === null && !waits)
       send.mutate({ id: conv.id, text: draft.trim() });
@@ -677,7 +711,10 @@ export function Converse() {
   };
   const lastId = pending === null ? conv.messages.at(-1)?.id : undefined;
   const beginnings =
-    computer && conv.topic === BAKERY.topic && conv.messages.length === 1 && pending === null;
+    computer &&
+    conv.messages.length === 1 &&
+    conv.messages[0]!.text === BAKERY_OPENING &&
+    pending === null;
   const begin = (s: string) => {
     const el = field.current;
     // The new text stands in the field before the cursor is put in it.
@@ -691,25 +728,26 @@ export function Converse() {
       Practicing <span lang="nl">{conv.targetWords.join(", ")}</span>
     </p>
   ) : null;
-  const link = (label: ReactNode, onClick: () => void, disabled = false) => (
-    <button type="button" className="k-link k-link--sm" disabled={disabled} onClick={onClick}>
-      {label}
-    </button>
+  const saved = savedAs?.conv === conv.id ? savedAs.textId : null;
+  // One button all along, so it keeps the focus as its text changes.
+  const saveLink = (
+    <TalkLink
+      ref={saveButton}
+      disabled={saved === null && (save.isPending || conv.messages.length === 0)}
+      onClick={() =>
+        saved === null
+          ? save.mutate(conv)
+          : void navigate({ to: "/read/$textId", params: { textId: saved } })
+      }
+    >
+      {saved !== null ? "Read it now" : save.isPending ? "Saving…" : "Save to my texts"}
+    </TalkLink>
   );
-  const saveLink =
-    savedAs?.conv === conv.id
-      ? link(
-          "Read it now",
-          () => void navigate({ to: "/read/$textId", params: { textId: savedAs.textId } }),
-        )
-      : link(
-          save.isPending ? "Saving…" : "Save to my texts",
-          () => save.mutate(conv),
-          save.isPending || conv.messages.length === 0,
-        );
-  const addLink = fresh.length
-    ? link("Add the new words", () => void addAll(), add.isPending)
-    : null;
+  const addLink = fresh.length ? (
+    <TalkLink disabled={add.isPending} onClick={() => void addAll()}>
+      Add the new words
+    </TalkLink>
+  ) : null;
   return (
     // Both layouts have the same parts in the same places, so a window that changes size keeps
     // the field and what is typed in it.
@@ -798,14 +836,14 @@ export function Converse() {
           ) : null}
           <div className="cv-side-end">
             {saveLink}
-            {link("New talk", leave)}
+            <TalkLink onClick={leave}>New talk</TalkLink>
           </div>
         </aside>
       ) : (
         <div className="cv-links">
           {saveLink}
           {addLink}
-          {link("New", leave)}
+          <TalkLink onClick={leave}>New</TalkLink>
         </div>
       )}
       {waitLine}

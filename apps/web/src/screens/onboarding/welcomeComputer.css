@@ -4,12 +4,14 @@
   /* The intro's margin and the width of its text (stage.ts). */
   --m: max(40px, 6vw);
   --col: 440px;
-  --top: clamp(112px, 20vh, 220px);
+  /* The height without a tablet's keyboard, which Welcome.tsx writes while it is up. */
+  --vh: var(--full, 100vh);
+  --top: clamp(112px, 0.2 * var(--vh), 220px);
   /* A title of two lines with one line under it, and the whole step in most cases. */
   --head: 108px;
   --step: 448px;
   /* One unit of the intro's map, with the numbers of poses.ts. */
-  --kk: min((100vh - 90px) / 469, (94vw - var(--m) - var(--col) - 92px) / 388);
+  --kk: min((var(--vh) - 90px) / 469, (94vw - var(--m) - var(--col) - 92px) / 388);
   display: block;
   padding: 0;
   background: var(--sheet);
@@ -24,7 +26,7 @@
 /* The map's own box is where the intro's last picture has the same land. Its south runs on below. */
 .ob-map {
   position: fixed;
-  top: calc(100vh - 24px - 494 * var(--kk));
+  top: calc(var(--vh) - 24px - 494 * var(--kk));
   /* From the left with 100vw, so a scroll bar that comes in a long step does not push it. */
   left: calc(100vw - 24px - 479.1 * var(--kk));
   width: calc(500 * var(--kk));
@@ -37,6 +39,10 @@
     top: calc(var(--top) - 24px);
   }
 }
+/* With its keyboard up the window is wider than high. */
+[data-upright] > .ob-map {
+  top: calc(var(--top) - 24px);
+}
 .ob-map :is(.cm-ground, .cm-map) {
   overflow: visible;
 }
@@ -45,7 +51,7 @@
   box-sizing: border-box;
   width: var(--col);
   max-width: none;
-  min-height: 100vh;
+  min-height: var(--vh);
   margin-left: calc(var(--m) + var(--safe-left, 0px));
   padding: calc(var(--top) + var(--safe-top, 0px)) 0 calc(32px + var(--safe-bottom, 0px));
 }
@@ -74,7 +80,7 @@
 [data-frame="computer"] .ob-step {
   display: flex;
   flex-direction: column;
-  min-height: clamp(360px, calc(100vh - var(--top) - 56px), var(--step));
+  min-height: clamp(360px, calc(var(--vh) - var(--top) - 56px), var(--step));
 }
 [data-frame="computer"] .ob-form {
   display: flex;
@@ -91,5 +97,16 @@
   margin-top: auto;
 }
 [data-frame="computer"] .ob-step :has(+ :is(.ob-go, button[type="submit"])) {
+  margin-bottom: 20px;
+}
+/* An answer that was not saved says so under the button, which stays under the pointer. It takes no
+   height, or the button would go up. */
+[data-frame="computer"] .ob-step .error-text:has(+ :is(.ob-go, button[type="submit"])) {
+  order: 1;
+  height: 0;
+  margin: 8px 0 -8px;
+  scroll-margin-bottom: 56px;
+}
+[data-frame="computer"] .ob-step :has(+ .error-text + :is(.ob-go, button[type="submit"])) {
   margin-bottom: 20px;
 }

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -362,6 +362,50 @@ describe("Talk in the new look", () => {
   });
 });
 
+describe.each([
+  { kind: "phone", mouse: false },
+  { kind: "computer", mouse: true },
+] as const)("The focus after a button of the talk is done, $kind", ({ kind, mouse }) => {
+  beforeEach(() => {
+    layout(kind);
+    const plain = window.matchMedia;
+    vi.stubGlobal("matchMedia", (q: string) =>
+      q === "(hover: hover) and (pointer: fine)" ? { ...plain(q), matches: mouse } : plain(q),
+    );
+  });
+  /** A browser takes the focus from a button that is disabled. jsdom does not. */
+  const press = async (name: string) => {
+    const button = await screen.findByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    button.blur();
+  };
+  async function talk() {
+    const { user } = setup("/talk");
+    await user.click(await screen.findByRole("button", { name: /Talk with your new words/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+  }
+
+  it("goes to the field after the new words, or without a mouse to the button beside", async () => {
+    await talk();
+    await press("Add the new words");
+    await waitFor(() => expect(screen.queryByText("Add the new words")).toBeNull());
+    await waitFor(() =>
+      expect(
+        mouse
+          ? screen.getByLabelText("Your message")
+          : screen.getByRole("button", { name: "Save to my texts" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("goes to Read it now after Save to my texts", async () => {
+    await talk();
+    await press("Save to my texts");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Read it now" })).toHaveFocus());
+  });
+});
+
 describe("AI settings and reader helpers", () => {
   it("saves a key and tests the connection", async () => {
     const { user } = setup("/settings?section=ai", false);
@@ -392,8 +436,8 @@ describe("AI settings and reader helpers", () => {
   });
 });
 
-describe("An answer belongs to its own talk", () => {
-  beforeEach(() => layout("phone"));
+describe.each(["phone", "computer"] as const)("An answer belongs to its own talk, %s", (kind) => {
+  beforeEach(() => layout(kind));
   /** Talk with two earlier talks and a send that waits until the test answers or fails it. */
   async function twoTalks() {
     const ai = createMockAI(() => Promise.resolve(), { configured: true });
@@ -450,7 +494,7 @@ describe("An answer belongs to its own talk", () => {
     const t = await twoTalks();
     await t.open(/De markt/);
     await t.send("Ik koop kaas");
-    await t.user.click(screen.getByRole("button", { name: "New" }));
+    await t.user.click(screen.getByRole("button", { name: kind === "phone" ? "New" : "New talk" }));
     await act(async () => t.held[0]!.fail());
     await t.open(/De tuin/);
     expect(t.field()).toHaveValue("");
@@ -463,6 +507,28 @@ describe("An answer belongs to its own talk", () => {
     await act(() => t.held[1]!.answer());
     expect(await bubble("Ik koop kaas")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a failed message stands before what was typed meanwhile", async () => {
+    const t = await twoTalks();
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await t.user.type(t.field(), "En brood");
+    await act(async () => t.held[0]!.fail());
+    expect(t.field()).toHaveValue("Ik koop kaas\nEn brood");
+    expect(screen.getByRole("alert")).toHaveTextContent("Your message is still in the box.");
+  });
+
+  it("the list counts the messages again after an answer", async () => {
+    const t = await twoTalks();
+    expect(await screen.findByRole("button", { name: /De markt/ })).toHaveTextContent("1 message");
+    await t.open(/De markt/);
+    await t.send("Ik koop kaas");
+    await act(() => t.held[0]!.answer());
+    await t.back();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /De markt/ })).toHaveTextContent("3 messages"),
+    );
   });
 
   it("a talk that still waits shows its message when the person comes back", async () => {
@@ -648,6 +714,39 @@ describe("on a computer", () => {
     await act(async () => answer());
     await waitFor(() => expect(log.querySelectorAll(".cv-bubble")).toHaveLength(5));
     expect(log.scrollTop).toBe(100);
+  });
+
+  it("an answer higher than the list shows its start", async () => {
+    const { user } = await bakery();
+    const log = screen.getByRole("log", { name: "The conversation" });
+    Object.defineProperties(log, {
+      scrollHeight: { configurable: true, value: 1000 },
+      clientHeight: { configurable: true, value: 400 },
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(500);
+    // At the end the answer begins 80 px above the top of the list.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return new DOMRect(0, this === log ? 100 : 20, 600, 400);
+    });
+    await user.type(field(), "Ja{Enter}");
+    await bubble("Wat leuk. Waar drink je koffie?");
+    await waitFor(() => expect(log.scrollTop).toBe(920));
+    // A shorter one is followed to its end.
+    height.mockReturnValue(300);
+    await user.type(field(), "Nee{Enter}");
+    await waitFor(() => expect(log.querySelectorAll(".cv-bubble")).toHaveLength(5));
+    await waitFor(() => expect(log.scrollTop).toBe(1000));
+  });
+
+  it("the beginnings are for our own first line, not for one of the AI", async () => {
+    const ai = createMockAI(() => Promise.resolve(), { configured: true });
+    await ai.startConversation({ topic: "at the bakery" });
+    const { user } = setup("/talk", true, ai);
+    await user.click(await screen.findByRole("button", { name: /^At the bakery/ }));
+    await bubble("Hoi! Drink je graag koffie?");
+    expect(screen.queryByText("You can start with")).toBeNull();
   });
 
   it("a send that fails keeps the message, and so does another window size", async () => {
