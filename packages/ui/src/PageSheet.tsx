@@ -47,7 +47,7 @@ export function PageSheet({
   return (
     <>
       {computer ? (
-        <div className="k-psheet" aria-busy={busy || undefined}>
+        <div className="k-psheet" data-aside={aside ? "" : undefined} aria-busy={busy || undefined}>
           {title}
           {notice}
           {waiting === true ? (
