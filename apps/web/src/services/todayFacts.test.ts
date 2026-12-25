@@ -153,6 +153,20 @@ describe("the saved words that wait", () => {
     expect(await kit.services.savedWaiting()).toEqual({ waiting: 593, aDay: 7 });
   });
 
+  it("saved words of the level fill places of the level's words too", async () => {
+    const aDay = async (n: number) => {
+      const mine = saved(
+        starter.slice(50, 50 + n).map((w) => w.word),
+        8000,
+      );
+      const kit = await setup({ starter, events: [...base, words(40), mine, dueCards(22)] });
+      return kit.services.savedWaiting();
+    };
+    // Today's list has the first 10 of them, and the others wait.
+    expect(await aDay(12)).toEqual({ waiting: 42, aDay: 9 });
+    expect(await aDay(30)).toEqual({ waiting: 60, aDay: 10 });
+  });
+
   it("the number a day follows the minutes", async () => {
     const { services } = await setup({
       starter,

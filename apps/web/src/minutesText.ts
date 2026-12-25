@@ -53,7 +53,7 @@ const MONTHS: Record<MinutesStart, Partial<Record<Minutes, readonly Months[]>>> 
 };
 
 const SAVED_WORDS =
-  "If you save many words, you reach the goals later, because you learn those words in the same minutes.";
+  "If you save many words from outside your level, you reach the goals later, because you learn those words in the same minutes.";
 const NOT_READING = "Reading is not counted in the minutes.";
 
 export function minutesText(start: MinutesStart, minutes: Minutes): string {

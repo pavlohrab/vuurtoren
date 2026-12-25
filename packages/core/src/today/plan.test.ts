@@ -50,6 +50,7 @@ const day = (o: Partial<DayPlanInput> = {}): DayPlanInput => ({
   cards: [],
   items: [],
   knownChecks: [],
+  savedLevel: [],
   saved: [],
   level: named("level", 500),
   early: [],
@@ -197,6 +198,22 @@ describe("buildDayPlan", () => {
   it("due words take the places when there are no new words", () => {
     expect(kinds(buildDayPlan(day({ cards: due(300), level: [] })))).toEqual([40, 0, 0]);
   });
+  it("saved words of the level come first and fill the level's 3 places", () => {
+    const o = { cards: due(22), saved: savedKeys(80), grammar: topics(90) };
+    const mine = (n: number) => newKeys(buildDayPlan(day({ ...o, savedLevel: named("mine", n) })));
+    expect(mine(0)).toEqual([...savedKeys(7), ...named("level", 3)]);
+    expect(mine(2)).toEqual([...named("mine", 2), ...savedKeys(7), "level0"]);
+    expect(mine(5)).toEqual([...named("mine", 5), ...savedKeys(5)]);
+    expect(mine(40)).toEqual(named("mine", 10));
+    const alone = buildDayPlan(day({ ...o, saved: [], savedLevel: named("mine", 2) }));
+    expect(newKeys(alone)).toEqual([...named("mine", 2), ...named("level", 8)]);
+  });
+
+  it("saved words of the level come first on the first day too", () => {
+    const p = buildDayPlan(day({ first: true, savedLevel: named("mine", 2), saved: savedKeys(9) }));
+    expect(newKeys(p)).toEqual([...named("mine", 2), ...named("level", 8)]);
+  });
+
   it("7 saved and 3 of the level, and an empty place goes to the other side", () => {
     const p = buildDayPlan(day({ cards: due(22), saved: savedKeys(80), grammar: topics(90) }));
     expect(newKeys(p)).toEqual([...savedKeys(7), ...named("level", 3)]);
