@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { degradedEntries, subscribeDegraded } from "../services/degraded.js";
 import { useServices } from "../services/context.js";
+import { ADD_COURSE_ELSEWHERE, ADD_COURSE_ELSEWHERE_PHONE } from "../services/errors.js";
 import { currentDevice } from "./index.js";
 import { DEFAULT_NLP_URL, standsAloneAt } from "../services/liveSettings.js";
 import { DEMO_SITE } from "./demoSite.js";
@@ -60,6 +61,11 @@ export function useAddTextHidden(): boolean {
   return useBrowserAppState() === "server";
 }
 
+/** What to say where a textbook can't be read. */
+export function addCourseElsewhere(): string {
+  return currentDevice().kind === "android" ? ADD_COURSE_ELSEWHERE_PHONE : ADD_COURSE_ELSEWHERE;
+}
+
 /** Where a new text can be prepared now, and whether Add text is offered at all. */
 function useAddTexts(): { offered: boolean; now: boolean } {
   const services = useServices();
@@ -96,8 +102,8 @@ export function useAddTextOffered(): boolean {
 }
 
 /**
- * Whether a textbook or web pages can be read here: the browser app and a phone need a server
- * for it. "unknown" while that is being read.
+ * Whether a textbook or web pages can be read here: a phone needs a server for it, and the browser
+ * app never can, as with Add text. "unknown" while that is being read.
  */
 export function useCanAddCourse(): "yes" | "no" | "unknown" {
   const services = useServices();
@@ -114,7 +120,7 @@ export function useCanAddCourse(): "yes" | "no" | "unknown" {
     enabled: phone,
   });
   if (state === "unknown") return "unknown";
-  if (state === "alone") return "no";
+  if (state === "alone" || state === "server") return "no";
   if (!phone) return "yes";
   if (settings.isPending || sync.isPending) return "unknown";
   const own = settings.isSuccess && settings.data.nlpUrl !== DEFAULT_NLP_URL;

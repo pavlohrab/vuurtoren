@@ -26,7 +26,10 @@ vi.mock("../platform/index.js", async (load) => {
 });
 
 const ADD_TEXTS = "To add your own texts, use the desktop app.";
-const COURSE = "Adding a textbook needs the desktop app or your own server.";
+const COURSE = "Adding a textbook needs the desktop app.";
+const PHONE_COURSE = "Adding a textbook needs the desktop app or your own server.";
+const NO_COURSES =
+  "You have no course yet. Press Add a course to add a course pack from your teacher.";
 
 /** The browser app as the site serves it: no address of its own, so the default one. */
 function setup(path: string, nlpUrl = "/nlp", patch: Partial<AppServices> = {}) {
@@ -69,7 +72,7 @@ describe("the browser app without a server", () => {
     expect(screen.queryByText(ADD_TEXTS, { exact: false })).toBeNull();
   });
 
-  it("Courses says a textbook needs the desktop app or a server", async () => {
+  it("Courses says a textbook needs the desktop app", async () => {
     setup("/courses");
     expect(await screen.findByText(COURSE)).toBeInTheDocument();
     // A course pack is the one way to add a course here.
@@ -78,6 +81,24 @@ describe("the browser app without a server", () => {
       "/courses/import?tab=pack",
     );
     expect(screen.getByText(/Adding a textbook needs the desktop app/)).toBeVisible();
+  });
+
+  it("the empty Courses page asks for a course pack only", async () => {
+    setup("/courses", "/nlp", { courseList: async () => [] });
+    expect(await screen.findByText(NO_COURSES)).toBeInTheDocument();
+    expect(screen.getByText(COURSE)).toBeInTheDocument();
+    for (const link of screen.getAllByRole("link", { name: "Add a course" }))
+      expect(link).toHaveAttribute("href", "/courses/import?tab=pack");
+  });
+
+  it("a phone without a server still hears of its own server", async () => {
+    site.on = false;
+    const real = currentDevice();
+    vi.mocked(currentDevice).mockReturnValue({ ...real, kind: "android" });
+    setup("/courses/import");
+    expect(await screen.findByText(PHONE_COURSE)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Download the desktop app" })).toBeNull();
+    vi.mocked(currentDevice).mockReset();
   });
 
   it("Edit outline shows the line of Add a course, not the editor", async () => {
@@ -257,6 +278,27 @@ describe("the browser app without a server", () => {
       expect(await screen.findByRole("heading", { level: 1, name: "Library" })).toBeVisible();
     });
 
+    it.each(["/courses/import", "/courses/import?tab=web"])(
+      "%s says where a textbook goes and keeps the course pack (286)",
+      async (path) => {
+        setup(path, SERVER);
+        expect(await screen.findByText(COURSE)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Download the desktop app" })).toBeVisible();
+        expect(screen.queryByLabelText("Book file", { exact: false })).toBeNull();
+        expect(screen.queryByLabelText("Web pages, one address per line")).toBeNull();
+        await userEvent.click(screen.getByRole("tab", { name: "Course pack" }));
+        expect(screen.getByLabelText("Course pack file")).toBeInTheDocument();
+      },
+    );
+
+    it("Courses asks for a course pack only (286)", async () => {
+      setup("/courses", SERVER, { courseList: async () => [] });
+      expect(await screen.findByText(NO_COURSES)).toBeInTheDocument();
+      expect(screen.getByText(COURSE)).toBeInTheDocument();
+      for (const link of screen.getAllByRole("link", { name: "Add a course" }))
+        expect(link).toHaveAttribute("href", "/courses/import?tab=pack");
+    });
+
     it.each([["with texts"], ["empty"]])("Library has the line and no button, %s", async (how) => {
       setup("/library", SERVER, how === "empty" ? { listTexts: async () => [] } : {});
       expect(await screen.findByText(ADD_TEXTS)).toBeInTheDocument();
@@ -281,10 +323,11 @@ describe("the browser app without a server", () => {
     expect(screen.getByRole("button", { name: "Add text" })).toBeInTheDocument();
   });
 
-  it("with a server address set, Courses offers the textbook", async () => {
-    setup("/courses", "https://my.server/nlp");
-    expect(await screen.findByRole("heading", { name: "Nederlands voor beginners" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Add a course" })).toBeVisible();
+  it("outside the browser app, Courses still offers the textbook", async () => {
+    site.on = false;
+    setup("/courses/import", "https://my.server/nlp");
+    expect(await screen.findByLabelText("Book file", { selector: "input" })).toBeInTheDocument();
     expect(screen.queryByText(COURSE)).toBeNull();
+    expect(screen.queryByText(PHONE_COURSE)).toBeNull();
   });
 });
