@@ -37,7 +37,7 @@
   margin-top: 24px;
 }
 @container page (min-width: 760px) {
-  .k-psheet:has(> .k-psheet-aside) > :not(.k-psheet-aside) {
+  .k-psheet[data-aside] > :not(.k-psheet-aside) {
     width: calc(50cqi - var(--page-pad) - 24px);
     max-width: 560px;
   }

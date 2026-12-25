@@ -414,7 +414,9 @@
   margin: 0;
   padding: 0 0 48px;
 }
-.page:has(> .k-psheet) > * {
+/* The sheet is the page's first child. No `:has() > *` here: with it each page turn in Book gives
+   every word of the text its style again (e2e/book-turn-cost.e2e.ts). */
+.page > .k-psheet ~ * {
   grid-column: body;
   min-width: 0;
 }
