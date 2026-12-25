@@ -193,7 +193,7 @@ export function PracticeWait({
 }: {
   label: string;
   variant: "primary" | "secondary";
-  size?: "sm";
+  size?: "sm" | "lg";
 }) {
   return (
     <span
@@ -246,12 +246,15 @@ export function PracticeNotReady({
   check,
   label,
   variant,
+  size,
 }: {
   check: { isPending: boolean; error: unknown; data?: boolean | "needs-ai" | undefined };
   label: string;
   variant: "primary" | "secondary";
+  size?: "lg";
 }) {
-  if (check.isPending) return <PracticeWait label={label} variant={variant} />;
+  if (check.isPending)
+    return <PracticeWait label={label} variant={variant} {...(size ? { size } : {})} />;
   return (
     <p className="topic-practice-note">
       <NotReadyText why={notReadyWhy(check.error, check.data)} />

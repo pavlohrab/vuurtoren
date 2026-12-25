@@ -210,6 +210,10 @@ describe("Grammar index", () => {
 });
 
 describe("Grammar topic page", () => {
+  // The page as a phone has it. TopicSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   it("renders the page, your examples before Tatoeba, and a Practise link", async () => {
     setup("/grammar/separable-verbs", allReady);
     expect(
@@ -1040,6 +1044,10 @@ describe("Reader grammar", () => {
 });
 
 describe("Grammar in the new look", () => {
+  // The page as a phone has it. TopicSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const everyHit = (s: AppServices): AppServices => {
     const counts = Object.fromEntries(grammarTopics().flatMap((t) => t.detects.map((d) => [d, 3])));
     return {
