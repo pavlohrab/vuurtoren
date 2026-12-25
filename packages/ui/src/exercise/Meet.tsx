@@ -4,6 +4,7 @@ import type { Exercise } from "@app/core";
 import { Button } from "../Button.js";
 import { cn } from "../cn.js";
 import type { ExerciseCardProps } from "../ExerciseCard.js";
+import { Parts } from "./Parts.js";
 import { SpeakButton, useFoot } from "./shared.js";
 
 interface MeetProps {
@@ -17,6 +18,7 @@ interface MeetProps {
   onKnown: ExerciseCardProps["onKnown"];
   onContinue: () => void;
   onFoot: ExerciseCardProps["onFoot"];
+  two: boolean;
 }
 
 /** A new word's card. */
@@ -31,10 +33,30 @@ export function Meet({
   onKnown,
   onContinue,
   onFoot,
+  two,
 }: MeetProps) {
   const foot = useFoot(
     onFoot,
     <MeetFoot known={known} checking={checking} onKnown={onKnown} onContinue={onContinue} />,
+  );
+  const word = (
+    <p className="ex-prompt-row">
+      {onSpeak ? <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} /> : null}
+      <span className="ex-meet-word ex-dutch" lang="nl">
+        {two ? <mark className="k-lit">{e.prompt.text}</mark> : e.prompt.text}
+      </span>
+    </p>
+  );
+  const meaning = (
+    <>
+      {e.prompt.hint ? <p className="ex-meet-meaning">{e.prompt.hint}</p> : null}
+      {e.prompt.sentence ? (
+        <p className="ex-dutch ex-meet-sentence" lang="nl">
+          {e.prompt.sentence}
+        </p>
+      ) : null}
+      {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
+    </>
   );
   return (
     <section
@@ -42,25 +64,20 @@ export function Meet({
       aria-label="Exercise"
       ref={cardRef}
     >
-      <h2 className="ex-ask">{e.instruction}</h2>
-      <div className="ex-meet">
-        <p className="ex-prompt-row">
-          {onSpeak ? (
-            <SpeakButton onClick={() => onSpeak(e.prompt.text)} word={e.prompt.text} />
-          ) : null}
-          <span className="ex-meet-word ex-dutch" lang="nl">
-            {e.prompt.text}
-          </span>
-        </p>
-        {e.prompt.hint ? <p className="ex-meet-meaning">{e.prompt.hint}</p> : null}
-        {e.prompt.sentence ? (
-          <p className="ex-dutch ex-meet-sentence" lang="nl">
-            {e.prompt.sentence}
-          </p>
-        ) : null}
-        {e.prompt.translation ? <p className="ex-en">{e.prompt.translation}</p> : null}
-      </div>
-      {foot}
+      <Parts
+        two={two}
+        ask={<h2 className="ex-ask">{e.instruction}</h2>}
+        question={two ? <div className="ex-meet">{word}</div> : undefined}
+        answers={
+          <>
+            <div className="ex-meet">
+              {two ? null : word}
+              {meaning}
+            </div>
+            {foot}
+          </>
+        }
+      />
     </section>
   );
 }

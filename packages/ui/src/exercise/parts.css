@@ -1,0 +1,423 @@
+/* A lesson on a computer (LessonFrame's `parts`): the question large on a sheet from edge to edge,
+   a line under it, the answers under the line and the button at the lower right. Parts.tsx gives
+   an exercise its two parts. */
+
+/* An exercise that began on a computer, in a window that is a phone's now. */
+.ex-q,
+.ex-q-main,
+.ex-a {
+  display: contents;
+}
+
+/* ---------- The frame ---------- */
+.k-lesson[data-parts] {
+  --lesson-top: 28px;
+  /* The column is 1200 px wide. */
+  --lesson-side: max(48px, (100% - 1200px) / 2);
+  /* What stands under the line: the answers, room for a longer result, and the band. */
+  --lesson-under: 330px;
+  --lesson-band-h: 132px;
+  /* The button's distance to the window's edge. It is the same under a short and a long result. */
+  --lesson-under-button: calc((var(--lesson-band-h) - 48px) / 2 + var(--safe-bottom));
+  --lesson-head-h: 118px;
+  container: lesson / inline-size;
+}
+.k-lesson[data-parts] .k-lesson-room {
+  height: 100%;
+}
+.k-lesson[data-parts] :is(.k-lesson-column, .k-lesson-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.k-lesson[data-parts] .k-lesson-column {
+  max-width: none;
+  padding: 0;
+}
+.k-lesson[data-parts] .k-lesson-head {
+  min-height: var(--lesson-head-h);
+  padding: calc(var(--lesson-top) + var(--safe-top)) var(--lesson-side) 0;
+  background: var(--sheet);
+}
+/* A lesson that is being made, and an exercise that began in a phone's window: one part, on the
+   sheet. */
+.k-lesson[data-parts] .k-lesson-body:not(:has(.ex-q)) {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-height: calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
+  padding: 24px var(--lesson-side) 32px;
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+:root .k-lesson[data-parts] .practice-card {
+  flex-direction: column;
+  min-height: 0;
+}
+.k-lesson[data-parts] .practice-card > .error-text {
+  margin: 0;
+  padding: 0 var(--lesson-side) 16px;
+}
+:root .k-lesson[data-parts] .ex-card:has(> .ex-q) {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+
+/* ---------- The question ---------- */
+/* The sheet keeps its height while the answer comes. Where the answers or the result need more
+   room, its empty space goes first. */
+.k-lesson[data-parts] .ex-q {
+  box-sizing: border-box;
+  flex: 0 1 calc(100dvh - var(--lesson-under) - var(--lesson-head-h));
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 16px var(--lesson-side) 0;
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+/* The question starts at the same height on every exercise and grows down. */
+.k-lesson[data-parts] .ex-q-main {
+  flex: 0 1 clamp(190px, 26vh, 290px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0 32px;
+}
+:root .k-lesson[data-parts] .ex-ask {
+  font-size: 18px;
+}
+:root .k-lesson[data-parts] .ex-again {
+  position: static;
+  margin-bottom: 6px;
+}
+:root .k-lesson[data-parts] .ex-prompt-row {
+  gap: 24px;
+}
+:root .k-lesson[data-parts] .ex-prompt {
+  font: 700 44px/1.22 var(--font-title);
+  letter-spacing: -0.02em;
+  hyphens: none;
+}
+:root .k-lesson[data-parts] .ex-prompt.ex-dutch {
+  font: 500 44px/1.22 var(--font-reading);
+}
+:root .k-lesson[data-parts] :is(.ex-prompt--word.ex-prompt, .ex-meet-word) {
+  font-size: 60px;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+:root .k-lesson[data-parts] .ex-prompt.ex-prompt[data-long] {
+  font-size: 32px;
+  line-height: 1.3;
+}
+/* The speaker stands after the Dutch. */
+.k-lesson[data-parts] .ex-q .ex-prompt-row .ex-say {
+  order: 1;
+}
+.k-lesson[data-parts] .ex-q .ex-prompt-row .ex-space-key {
+  order: 2;
+  margin-left: -8px;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 500 11px/1.5 var(--font-ui);
+}
+:root .k-lesson[data-parts] .ex-q .ex-say {
+  width: 56px;
+  height: 56px;
+}
+.k-lesson[data-parts] .ex-q :is(.ex-en, .ex-hint) {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 17px;
+  line-height: 1.45;
+}
+/* The English to build from is the question itself. */
+:root .k-lesson[data-parts] .ex-q-main > .ex-en:first-child {
+  color: var(--ink);
+  font: 700 36px/1.25 var(--font-title);
+  letter-spacing: -0.02em;
+}
+/* The answer's own color, behind the word and under it. */
+.k-lesson[data-parts] .k-lit[data-s="right"],
+.k-lesson[data-parts] .ex-blank[data-s="right"] {
+  --k-lit: color-mix(in srgb, var(--success) 18%, var(--sheet));
+  --k-lit-line: var(--success);
+}
+.k-lesson[data-parts] .k-lit[data-s="wrong"] {
+  --k-lit-line: var(--ink-muted);
+}
+:root .k-lesson[data-parts] .ex-blank {
+  border-bottom-width: 3px;
+}
+:root .k-lesson[data-parts] .ex-blank[data-s="right"] {
+  background: var(--k-lit);
+}
+:root .k-lesson[data-parts] .ex-q .ex-input.ex-blank-field {
+  min-height: 1.4em;
+  font: inherit;
+}
+
+/* As wide as "het", so the word does not move when its article comes. */
+.ex-article {
+  display: inline-block;
+  min-width: 1.7em;
+}
+.ex-wire {
+  display: none;
+}
+.k-lesson[data-parts] .ex-wire {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ex-wire path {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2;
+  stroke-dasharray: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practice-move .ex-wire path {
+    animation: ex-wire-draw 420ms var(--ease-out) 80ms backwards;
+  }
+}
+@keyframes ex-wire-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@media (forced-colors: active) {
+  .ex-wire path {
+    stroke: CanvasText;
+  }
+}
+
+/* ---------- The answers ---------- */
+.k-lesson[data-parts] .ex-a {
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px var(--lesson-side) 24px;
+}
+:root .k-lesson[data-parts] .ex-a > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+/* A kind that is not drawn for a computer yet: a column that reads well, at the left. */
+.k-lesson[data-parts] .ex-a > :is(.ex-scramble, .ex-pairs, .ex-typed, .ex-note) {
+  width: 100%;
+  max-width: 860px;
+}
+.k-lesson[data-parts] .ex-a .ex-meet {
+  max-width: 860px;
+}
+:root .k-lesson[data-parts] .ex-a .ex-meet-meaning {
+  margin-top: 0;
+  font-size: 22px;
+}
+:root .k-lesson[data-parts] .ex-a .ex-meet-sentence {
+  margin-top: 20px;
+  font: 400 20px/1.4 var(--font-reading);
+}
+:root .k-lesson[data-parts] .ex-a .ex-meet .ex-en {
+  font-size: 17px;
+}
+
+/* The hint goes with the answer and its place stays, so the question does not move. */
+.k-lesson[data-parts] .ex-a:has(> :is(.ex-scramble, .ex-typed)):not(:has(> .ex-help))::after {
+  content: "";
+  height: 32px;
+}
+
+/* Choices, beside each other. */
+.k-lesson[data-parts] .ex-choices[data-cols] {
+  --cols: 4;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 12px;
+}
+.k-lesson[data-parts] .ex-choices[data-cols="2"] {
+  --cols: 2;
+}
+.k-lesson[data-parts] .ex-choices[data-cols="3"] {
+  --cols: 3;
+}
+.k-lesson[data-parts] .ex-choices[data-cols="5"] {
+  --cols: 5;
+}
+.k-lesson[data-parts] .ex-choices--gender[data-cols] {
+  max-width: 594px;
+}
+@container lesson (max-width: 959px) {
+  .k-lesson[data-parts] .ex-choices[data-cols] {
+    --cols: 2;
+  }
+}
+:root .k-lesson[data-parts] .ex-choice {
+  min-height: 60px;
+  padding: 10px 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+:root .k-lesson[data-parts] .ex-choice :is(.ex-dutch, .ex-gender) {
+  font-size: 20px;
+  font-weight: 600;
+}
+:root .k-lesson[data-parts] .ex-choice:not(:disabled) {
+  border-color: var(--tower);
+}
+
+/* ---------- The band at the bottom ---------- */
+.k-lesson[data-parts] > :is(.k-lesson-pinned, .k-result) {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 40px;
+  max-width: none;
+  min-height: calc(var(--lesson-band-h) + var(--safe-bottom));
+  margin: 0;
+  padding: 16px var(--lesson-side) 0;
+  border-width: 1px 0 0;
+  border-style: solid;
+  border-color: var(--line-strong);
+}
+.k-lesson[data-parts] > .k-result[data-tone="right"] {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line-strong));
+}
+.k-lesson[data-parts] > .k-lesson-pinned > .practice-foot {
+  flex: 1;
+  min-width: 0;
+}
+.k-lesson[data-parts] > .k-lesson-pinned > .practice-foot,
+.k-lesson[data-parts] > .k-result > .k-result-actions {
+  padding: 0 0 var(--lesson-under-button);
+}
+:root .k-lesson[data-parts] > .k-lesson-pinned .ex-foot.ex-foot {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 20px;
+}
+:root .k-lesson[data-parts] .k-lesson-pinned .ex-foot.ex-foot > .k-btn {
+  flex: 0 0 auto;
+  min-width: 220px;
+}
+/* A line about the buttons, and "Known, marked just now" with Undo, at the left. */
+:root .k-lesson[data-parts] .k-lesson-pinned :is(.ex-foot-keys, .ex-marked) {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  margin: 0 auto 0 0;
+}
+/* The ways past speaking stand before the button. */
+:root .k-lesson[data-parts] .ex-say-it .ex-mic-line {
+  flex: 1 1 100%;
+  text-align: right;
+}
+.k-lesson[data-parts] .ex-say-it .ex-mic {
+  order: 1;
+}
+
+/* The result: what it is at the left, the rest in the middle. */
+.k-lesson[data-parts] > .k-result > .k-result-text {
+  flex: 1;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-content: safe center;
+  column-gap: 40px;
+  padding-bottom: calc(16px + var(--safe-bottom));
+}
+.k-lesson[data-parts] > .k-result > .k-result-text > * {
+  grid-column: 2;
+}
+.k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title {
+  grid-area: 1 / 1;
+  font-size: 19px;
+}
+.k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title:only-child {
+  grid-column: 1 / -1;
+}
+/* The first line beside the title stands level with it. */
+:root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + * {
+  grid-row: 1;
+  margin-top: 0;
+}
+:root .k-lesson[data-parts] > .k-result :is(.ex-line, .ex-translation) {
+  color: var(--ink);
+  font-size: 17px;
+}
+.k-lesson[data-parts] > .k-result > .k-result-actions {
+  flex: none;
+  width: 220px;
+}
+.k-lesson[data-parts] > .k-result .ex-space-key {
+  flex: none;
+  white-space: nowrap;
+}
+/* A panel with more than the one button has wider ones. */
+.k-lesson[data-parts] > .k-result:has(.practice-unchecked) > .k-result-actions {
+  width: 340px;
+}
+
+/* ---------- Less room ---------- */
+@media (max-height: 760px) {
+  .k-lesson[data-parts] {
+    --lesson-under: 290px;
+    --lesson-band-h: 112px;
+  }
+}
+@media (max-height: 660px) {
+  .k-lesson[data-parts] {
+    --lesson-top: 14px;
+    --lesson-under: 244px;
+    --lesson-band-h: 96px;
+    --lesson-head-h: 92px;
+  }
+  .k-lesson[data-parts] .ex-q {
+    padding-top: 8px;
+  }
+  .k-lesson[data-parts] > .k-result {
+    padding-top: 12px;
+  }
+  .k-lesson[data-parts] > .k-result > .k-result-text {
+    padding-bottom: calc(12px + var(--safe-bottom));
+  }
+  .k-lesson[data-parts] .ex-q-main {
+    flex-basis: 150px;
+    gap: 10px;
+    padding: 16px 0 20px;
+  }
+  .k-lesson[data-parts] .ex-a {
+    gap: 12px;
+    padding-top: 26px;
+    padding-bottom: 16px;
+  }
+  :root .k-lesson[data-parts] .ex-prompt:not(.ex-prompt--word, [data-long]) {
+    font-size: 36px;
+  }
+}
+/* A narrow window, or large text beside a small one: the result's words in one column. */
+@container lesson (max-width: 959px) {
+  .k-lesson[data-parts] > .k-result > .k-result-text {
+    display: block;
+  }
+  :root .k-lesson[data-parts] > .k-result > .k-result-text > .k-result-title + * {
+    margin-top: 4px;
+  }
+  :root .k-lesson[data-parts] .ex-prompt:not([data-long]),
+  :root .k-lesson[data-parts] .ex-prompt--word.ex-prompt,
+  :root .k-lesson[data-parts] .ex-meet-word {
+    font-size: 40px;
+  }
+}

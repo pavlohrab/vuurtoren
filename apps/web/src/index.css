@@ -1433,6 +1433,26 @@ body:has(> .k-sheet[data-live="page"][data-state="open"]) .k-lesson:has(.practic
     transform: translateX(32px);
   }
 }
+/* On a computer the sheet and its line stay, and what stands on them comes and goes. */
+@media (prefers-reduced-motion: no-preference) {
+  .practice-move:not(.practice-first) .ex-card:has(> .ex-q) {
+    animation: none;
+  }
+  .practice-move:not(.practice-first) :is(.ex-q, .ex-a) > * {
+    animation: practice-in var(--dur) var(--ease-out);
+  }
+}
+.practice-leaving .ex-card:has(> .ex-q) {
+  transform: none;
+  opacity: 1;
+}
+.practice-leaving :is(.ex-q, .ex-a) > * {
+  transition:
+    transform var(--leave-ms) var(--ease-out),
+    opacity var(--leave-ms) var(--ease-out);
+  transform: translateX(-40px);
+  opacity: 0;
+}
 /* One shake, from rest. */
 @keyframes practice-shake {
   0% {

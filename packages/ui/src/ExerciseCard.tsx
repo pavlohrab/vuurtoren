@@ -23,10 +23,12 @@ import { SayIt } from "./SayIt.js";
 import { cn } from "./cn.js";
 import { Choices } from "./exercise/Choices.js";
 import { Meet } from "./exercise/Meet.js";
+import { Parts, useParts } from "./exercise/Parts.js";
 import { Pairs } from "./exercise/Pairs.js";
 import { Result } from "./exercise/Result.js";
 import { type Mode, ResultPlace, shortcutBlocked, SpeakButton } from "./exercise/shared.js";
 import { Tiles, useTiles } from "./exercise/Tiles.js";
+import { Wire } from "./exercise/Wire.js";
 import { useExerciseKeys } from "./exercise/useExerciseKeys.js";
 import { AnswerField, AnswerFoot, Typed, HelpLink } from "./exercise/Typed.js";
 
@@ -133,6 +135,9 @@ export interface ExerciseCardProps {
 /** After another word with the shown English, which is neither right nor wrong. */
 const TRY_ANOTHER = "That word can mean the same. Try another one.";
 
+/** From here on a sentence stands smaller on the sheet, so that it takes three lines at most. */
+const LONG_SENTENCE = 110;
+
 /** Kinds whose prompt text is English (the rest show Dutch in the reading face). */
 const ENGLISH_PROMPT = new Set(["word-choice", "scramble", "write"]);
 
@@ -171,7 +176,16 @@ function PromptText({
   filled,
   article = false,
   field,
+  lit,
+  long = false,
+  place,
 }: {
+  /** On the sheet the right article comes in the place that the word keeps for it. */
+  place?: { said: string | undefined; s: "right" | "wrong" | undefined } | undefined;
+  /** A long sentence on the sheet. */
+  long?: boolean;
+  /** One word on the sheet is lit, and colored by its answer. */
+  lit?: { s: "right" | "wrong" | undefined } | undefined;
   /** The answer's field, which stands for the blank. */
   field?: ReactNode;
   /** de or het is asked: "…" stands where the article goes. */
@@ -188,10 +202,28 @@ function PromptText({
   return (
     <p
       className={cn("ex-prompt", word && "ex-prompt--word", dutch && "ex-dutch")}
+      data-long={long || undefined}
       lang={dutch ? "nl" : undefined}
     >
-      {article ? <span aria-hidden>… </span> : null}
-      {parts.map((p, i) => (
+      {article && place ? (
+        <span className="ex-article" aria-hidden>
+          {place.said ? (
+            <mark className="k-lit" data-s={place.s}>
+              {place.said}
+            </mark>
+          ) : (
+            "…"
+          )}
+        </span>
+      ) : article ? (
+        <span aria-hidden>… </span>
+      ) : null}
+      {lit ? (
+        <mark className="k-lit" data-s={lit.s}>
+          {text}
+        </mark>
+      ) : null}
+      {(lit ? [] : parts).map((p, i) => (
         <span key={i}>
           {p}
           {i < parts.length - 1 && field ? (
@@ -254,6 +286,7 @@ export function ExerciseCard({
   onFoot,
 }: ExerciseCardProps) {
   const mode = exerciseMode(e);
+  const two = useParts();
   const answered = feedback !== null;
   const [text, setText] = useState("");
   const [hints, setHints] = useState(0);
@@ -407,6 +440,9 @@ export function ExerciseCard({
     }
   };
 
+  const said = feedback ? (feedback.correct ? "right" : "wrong") : undefined;
+  // A blank that was filled wrong shows the wrong word, which is not joined to the right answer.
+  const wire = two && (!missed || mode === "gender" || e.kind === "meaning-choice");
   const dutchPrompt = !ENGLISH_PROMPT.has(e.kind);
   // One blank takes the field. Two words (the perfect tense) are typed in one field under them.
   // Outside a lesson's frame it stands under the sentence: its look there is the frame's.
@@ -457,6 +493,7 @@ export function ExerciseCard({
         onKnown={onKnown}
         onContinue={onContinue}
         onFoot={onFoot}
+        two={two}
       />
     );
   if (mode === "pairs")
@@ -466,15 +503,20 @@ export function ExerciseCard({
         aria-label="Exercise"
         ref={cardRef}
       >
-        <h2 className="ex-ask">{e.instruction}</h2>
-        <Pairs
-          pairs={e.pairs ?? []}
-          onDone={onContinue}
-          onSay={sayDutch ? onSpeak : undefined}
-          onTick={onTick}
-          onMiss={onMiss}
-          onRight={onRight}
-          onFoot={onFoot}
+        <Parts
+          two={two}
+          ask={<h2 className="ex-ask">{e.instruction}</h2>}
+          answers={
+            <Pairs
+              pairs={e.pairs ?? []}
+              onDone={onContinue}
+              onSay={sayDutch ? onSpeak : undefined}
+              onTick={onTick}
+              onMiss={onMiss}
+              onRight={onRight}
+              onFoot={onFoot}
+            />
+          }
         />
       </section>
     );
@@ -485,219 +527,246 @@ export function ExerciseCard({
       aria-label="Exercise"
       ref={cardRef}
     >
-      {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
-      <h2 className="ex-ask">
-        {e.instruction === "de or het?" ? (
+      <Parts
+        two={two}
+        ask={
           <>
-            <span lang="nl">de</span> or <span lang="nl">het</span>?
+            {again ? <p className="ex-back ex-again">↻ Missed earlier</p> : null}
+            <h2 className="ex-ask">
+              {e.instruction === "de or het?" ? (
+                <>
+                  <span lang="nl">de</span> or <span lang="nl">het</span>?
+                </>
+              ) : (
+                e.instruction
+              )}
+            </h2>
           </>
-        ) : (
-          e.instruction
-        )}
-      </h2>
-      {e.kind === "listen-build" || mode === "dictation" ? (
-        <div className="ex-hear">
-          <button
-            type="button"
-            className="ex-say"
-            onClick={() => say(e.prompt.speak ?? e.answer)}
-            aria-label="Play the sentence"
-          >
-            <Volume2 size={18} aria-hidden />
-          </button>
-          {mode === "dictation" ? (
-            <span className="ex-hear-line">Press the speaker to hear it again.</span>
-          ) : null}
-          <button
-            type="button"
-            className="ex-say ex-say--slow"
-            onClick={() => say(e.prompt.speak ?? e.answer, 0.6)}
-            aria-label="Play it slowly"
-            title="Slowly"
-          >
-            <Snail size={18} aria-hidden />
-          </button>
-          <kbd className="ex-key ex-space-key" aria-hidden>
-            Space
-          </kbd>
-        </div>
-      ) : e.kind === "scramble" ? (
-        // The English to build from, as small as under any other question.
-        e.prompt.text ? (
-          <p className="ex-en">{e.prompt.text}</p>
-        ) : null
-      ) : (
-        <div className="ex-prompt-row">
-          {sayFirst ? (
-            <SpeakButton
-              onClick={() => onSpeak(e.prompt.text)}
-              {...(e.kind === "say" ? { label: "Play the sentence" } : { word: e.prompt.text })}
-            />
-          ) : null}
-          <PromptText
-            text={e.prompt.text}
-            dutch={dutchPrompt}
-            article={mode === "gender"}
-            field={
-              inSentence ? (
-                <AnswerField
-                  {...fieldProps}
-                  form={`ex-form-${e.id}`}
-                  className="ex-blank-field"
-                  // As wide as what is typed, never as the answer, which would give it away.
-                  style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
-                  label="The missing word"
-                  state={feedback ? (feedback.correct ? "right" : "wrong") : undefined}
+        }
+        question={
+          <>
+            {e.kind === "listen-build" || mode === "dictation" ? (
+              <div className="ex-hear">
+                <button
+                  type="button"
+                  className="ex-say"
+                  onClick={() => say(e.prompt.speak ?? e.answer)}
+                  aria-label="Play the sentence"
+                >
+                  <Volume2 size={18} aria-hidden />
+                </button>
+                {mode === "dictation" ? (
+                  <span className="ex-hear-line">Press the speaker to hear it again.</span>
+                ) : null}
+                <button
+                  type="button"
+                  className="ex-say ex-say--slow"
+                  onClick={() => say(e.prompt.speak ?? e.answer, 0.6)}
+                  aria-label="Play it slowly"
+                  title="Slowly"
+                >
+                  <Snail size={18} aria-hidden />
+                </button>
+                <kbd className="ex-key ex-space-key" aria-hidden>
+                  Space
+                </kbd>
+              </div>
+            ) : e.kind === "scramble" ? (
+              // The English to build from, as small as under any other question.
+              e.prompt.text ? (
+                <p className="ex-en">{e.prompt.text}</p>
+              ) : null
+            ) : (
+              <div className="ex-prompt-row">
+                {sayFirst ? (
+                  <SpeakButton
+                    onClick={() => onSpeak(e.prompt.text)}
+                    {...(e.kind === "say"
+                      ? { label: "Play the sentence" }
+                      : { word: e.prompt.text })}
+                  />
+                ) : null}
+                <PromptText
+                  text={e.prompt.text}
+                  dutch={dutchPrompt}
+                  article={mode === "gender"}
+                  field={
+                    inSentence ? (
+                      <AnswerField
+                        {...fieldProps}
+                        form={`ex-form-${e.id}`}
+                        className="ex-blank-field"
+                        // As wide as what is typed, never as the answer, which would give it away.
+                        style={{ "--typed": `${text.length + 1}ch` } as CSSProperties}
+                        label="The missing word"
+                        state={said}
+                      />
+                    ) : undefined
+                  }
+                  word={
+                    e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"
+                  }
+                  choices={e.choices}
+                  lit={two && e.kind === "meaning-choice" ? { s: said } : undefined}
+                  place={two ? { said: answered ? e.answer : undefined, s: said } : undefined}
+                  long={two && e.prompt.text.length > LONG_SENTENCE}
+                  filled={
+                    mode === "choice" && feedback && submitted
+                      ? { word: submitted, right: feedback.correct }
+                      : undefined
+                  }
                 />
-              ) : undefined
-            }
-            word={e.kind === "meaning-choice" || e.kind === "gender" || e.kind === "word-choice"}
-            choices={e.choices}
-            filled={
-              mode === "choice" && feedback && submitted
-                ? { word: submitted, right: feedback.correct }
-                : undefined
-            }
-          />
-          {sayFirst ? (
-            <kbd className="ex-key ex-space-key" aria-hidden>
-              Space
-            </kbd>
-          ) : null}
-        </div>
-      )}
-      {englishLine ? <p className="ex-en">{englishLine}</p> : null}
-      {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+                {sayFirst ? (
+                  <kbd className="ex-key ex-space-key" aria-hidden>
+                    Space
+                  </kbd>
+                ) : null}
+              </div>
+            )}
+            {englishLine ? <p className="ex-en">{englishLine}</p> : null}
+            {e.prompt.hint ? <p className="ex-hint">{e.prompt.hint}</p> : null}
+          </>
+        }
+        answers={
+          <>
+            {mode === "choice" || mode === "gender" ? (
+              <>
+                <Choices
+                  e={e}
+                  mode={mode}
+                  choices={choices}
+                  answered={answered}
+                  submitted={submitted}
+                  submit={submit}
+                  onSpeak={onSpeak}
+                  say={say}
+                  motion={motion}
+                  two={two}
+                />
+                {wire && feedback ? <Wire /> : null}
+              </>
+            ) : null}
 
-      {mode === "choice" || mode === "gender" ? (
-        <Choices
-          e={e}
-          mode={mode}
-          choices={choices}
-          answered={answered}
-          submitted={submitted}
-          submit={submit}
-          onSpeak={onSpeak}
-          say={say}
-          motion={motion}
-        />
-      ) : null}
+            {mode === "scramble" ? (
+              <Tiles
+                e={e}
+                builtRef={builtRef}
+                poolRef={poolRef}
+                picked={picked}
+                pieces={pieces}
+                missed={missed}
+                answered={answered}
+                motion={motion}
+                takeBack={takeBack}
+                moveTiles={moveTiles}
+                onTick={onTick}
+                say={say}
+                holdTimer={holdTimer}
+                touch={touch}
+                peek={peek}
+              />
+            ) : null}
 
-      {mode === "scramble" ? (
-        <Tiles
-          e={e}
-          builtRef={builtRef}
-          poolRef={poolRef}
-          picked={picked}
-          pieces={pieces}
-          missed={missed}
-          answered={answered}
-          motion={motion}
-          takeBack={takeBack}
-          moveTiles={moveTiles}
-          onTick={onTick}
-          say={say}
-          holdTimer={holdTimer}
-          touch={touch}
-          peek={peek}
-        />
-      ) : null}
+            {mode === "say" && !answered ? (
+              <SayIt
+                onHear={onHear}
+                live={listenLive}
+                onHeard={(heard) => submit(heard)}
+                micPlace={micPlace}
+                {...(onSkip ? { onSkip } : {})}
+                {...((onSkipAll ?? onSkipSpeaking)
+                  ? { onSkipAll: onSkipAll ?? onSkipSpeaking! }
+                  : {})}
+                {...(serverLine ? { serverLine } : {})}
+                {...(onFoot ? { onFoot } : {})}
+              />
+            ) : null}
 
-      {mode === "say" && !answered ? (
-        <SayIt
-          onHear={onHear}
-          live={listenLive}
-          onHeard={(heard) => submit(heard)}
-          micPlace={micPlace}
-          {...(onSkip ? { onSkip } : {})}
-          {...((onSkipAll ?? onSkipSpeaking) ? { onSkipAll: onSkipAll ?? onSkipSpeaking! } : {})}
-          {...(serverLine ? { serverLine } : {})}
-          {...(onFoot ? { onFoot } : {})}
-        />
-      ) : null}
+            {mode === "typed" || mode === "dictation" ? (
+              <Typed
+                {...fieldProps}
+                e={e}
+                onTypedSubmit={onTypedSubmit}
+                hintText={hintText}
+                blocksShown={blocksShown}
+                inSentence={inSentence}
+              />
+            ) : null}
+            {e.kind === "cloze-typed" && !answered ? (
+              <>
+                {tried.length ? (
+                  <p className="ex-note" aria-hidden>
+                    {TRY_ANOTHER}
+                  </p>
+                ) : null}
+                {/* There from the start, so a screen reader hears each line that comes in it. */}
+                <span className="k-sr" role="status">
+                  {tried.length ? <span key={tried.length}>{TRY_ANOTHER}</span> : null}
+                </span>
+              </>
+            ) : null}
+            {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
+              <>
+                <HelpLink
+                  e={e}
+                  mode={mode}
+                  nextTile={nextTile}
+                  revealHint={revealHint}
+                  lastStep={lastStep}
+                  blocksShown={blocksShown}
+                  starterUsed={starterUsed}
+                  setBlocksShown={setBlocksShown}
+                  setStarterUsed={setStarterUsed}
+                  setHints={setHints}
+                  setText={setText}
+                  inputRef={inputRef}
+                  saving={saving}
+                />
+                <AnswerFoot
+                  e={e}
+                  mode={mode}
+                  picked={picked}
+                  submit={submit}
+                  scrambleAnswer={scrambleAnswer}
+                  checking={checking}
+                  text={text}
+                  onFoot={onFoot}
+                />
+              </>
+            ) : null}
 
-      {mode === "typed" || mode === "dictation" ? (
-        <Typed
-          {...fieldProps}
-          e={e}
-          onTypedSubmit={onTypedSubmit}
-          hintText={hintText}
-          blocksShown={blocksShown}
-          inSentence={inSentence}
-        />
-      ) : null}
-      {e.kind === "cloze-typed" && !answered ? (
-        <>
-          {tried.length ? (
-            <p className="ex-note" aria-hidden>
-              {TRY_ANOTHER}
-            </p>
-          ) : null}
-          {/* There from the start, so a screen reader hears each line that comes in it. */}
-          <span className="k-sr" role="status">
-            {tried.length ? <span key={tried.length}>{TRY_ANOTHER}</span> : null}
-          </span>
-        </>
-      ) : null}
-      {!answered && (mode === "scramble" || mode === "typed" || mode === "dictation") ? (
-        <>
-          <HelpLink
-            e={e}
-            mode={mode}
-            nextTile={nextTile}
-            revealHint={revealHint}
-            lastStep={lastStep}
-            blocksShown={blocksShown}
-            starterUsed={starterUsed}
-            setBlocksShown={setBlocksShown}
-            setStarterUsed={setStarterUsed}
-            setHints={setHints}
-            setText={setText}
-            inputRef={inputRef}
-            saving={saving}
-          />
-          <AnswerFoot
-            e={e}
-            mode={mode}
-            picked={picked}
-            submit={submit}
-            scrambleAnswer={scrambleAnswer}
-            checking={checking}
-            text={text}
-            onFoot={onFoot}
-          />
-        </>
-      ) : null}
-
-      {feedback ? (
-        <ResultPlace onFoot={onFoot}>
-          <Result
-            e={e}
-            feedback={feedback}
-            mode={mode}
-            streak={streak}
-            submitted={submitted}
-            writingFeedback={writingFeedback}
-            onSpeak={onSpeak}
-            say={say}
-            spoken={spoken}
-            resultDutch={resultDutch}
-            onWord={onWord}
-            comesBack={comesBack}
-            topic={topic}
-            topicBack={topicBack}
-            toWrite={toWrite}
-            saveError={saveError}
-            onTryAgain={onTryAgain}
-            onSaidRight={onSaidRight}
-            onAnother={onAnother}
-            onContinue={onContinue}
-            continueLabel={continueLabel}
-            motion={motion}
-            keys={keys}
-          />
-        </ResultPlace>
-      ) : null}
+            {feedback ? (
+              <ResultPlace onFoot={onFoot}>
+                <Result
+                  e={e}
+                  feedback={feedback}
+                  mode={mode}
+                  streak={streak}
+                  submitted={submitted}
+                  writingFeedback={writingFeedback}
+                  onSpeak={onSpeak}
+                  say={say}
+                  spoken={spoken}
+                  resultDutch={resultDutch}
+                  onWord={onWord}
+                  comesBack={comesBack}
+                  topic={topic}
+                  topicBack={topicBack}
+                  toWrite={toWrite}
+                  saveError={saveError}
+                  onTryAgain={onTryAgain}
+                  onSaidRight={onSaidRight}
+                  onAnother={onAnother}
+                  onContinue={onContinue}
+                  continueLabel={continueLabel}
+                  motion={motion}
+                  keys={keys}
+                />
+              </ResultPlace>
+            ) : null}
+          </>
+        }
+      />
     </section>
   );
 }

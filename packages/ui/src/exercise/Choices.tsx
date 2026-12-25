@@ -14,7 +14,12 @@ interface ChoicesProps {
   onSpeak: ExerciseCardProps["onSpeak"];
   say: (text: string, rate?: number) => void;
   motion: boolean;
+  /** On a computer the answers stand beside each other under the question's line. */
+  two?: boolean;
 }
+
+/** From here on two answers stand beside each other and not four: they have more room. */
+const LONG_ANSWER = 30;
 
 /** The answers to pick from, de or het among them. */
 export function Choices({
@@ -27,11 +32,13 @@ export function Choices({
   onSpeak,
   say,
   motion,
+  two = false,
 }: ChoicesProps) {
   const said = choiceWords(e);
   return (
     <div
       className={cn("ex-choices", mode === "gender" && "ex-choices--gender")}
+      data-cols={two ? columnsOf(choices.map(said)) : undefined}
       role="group"
       aria-label="Answers"
     >
@@ -80,6 +87,9 @@ export function Choices({
     </div>
   );
 }
+
+const columnsOf = (answers: readonly string[]): number =>
+  answers.some((a) => a.length > LONG_ANSWER) ? 2 : Math.min(answers.length, 5);
 
 /** Choices are Dutch words for the reverse and cloze exercises; English meanings otherwise. */
 function dutchChoice(e: Exercise): boolean {

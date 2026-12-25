@@ -166,6 +166,7 @@ export function GeneratedSession({
   return createPortal(
     <LessonFrame
       label={label}
+      parts={!ended}
       contentKey={ended ? "end" : current.id}
       onLeave={leave}
       top={

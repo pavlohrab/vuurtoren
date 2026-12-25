@@ -1,11 +1,14 @@
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
 } from "react";
+import { LessonPartsContext } from "./exercise/Parts.js";
+import { ComputerFrameContext } from "./mode.js";
 import { SayResult } from "./sayResult.js";
 import type { SwipeCard } from "./useSwipeCard.js";
 
@@ -35,6 +38,11 @@ export interface LessonFrameProps {
    * grows down; it moves up only as far as it must to end above the bar.
    */
   held?: boolean;
+  /**
+   * On a computer the question stands large on a sheet, and the answers and the button under its
+   * line. For a frame that holds an ExerciseCard, or is about to. A phone does not change.
+   */
+  parts?: boolean;
   /** Review's `useSwipeCard(…).handlers`: a swipe can start anywhere on the frame. */
   swipe?: SwipeCard["handlers"];
   onLeave: () => void;
@@ -77,6 +85,7 @@ export function LessonFrame(p: LessonFrameProps) {
       write("");
     };
   }, []);
+  const parts = useContext(ComputerFrameContext) && !!p.parts;
   const centered = p.place === "center";
   const held = centered && !!p.held;
   const scroll = useRef<HTMLDivElement>(null);
@@ -114,6 +123,7 @@ export function LessonFrame(p: LessonFrameProps) {
       data-look="0.5"
       data-place={p.place ?? "task"}
       data-held={held ? "" : undefined}
+      data-parts={parts ? "" : undefined}
       {...p.swipe}
     >
       <div className="k-lesson-scroll" ref={scroll}>
@@ -121,7 +131,9 @@ export function LessonFrame(p: LessonFrameProps) {
           <div className="k-lesson-column">
             <div className="k-lesson-head">{p.top}</div>
             <div className="k-lesson-body">
-              {centered ? <div ref={middle}>{p.children}</div> : p.children}
+              <LessonPartsContext value={parts}>
+                {centered ? <div ref={middle}>{p.children}</div> : p.children}
+              </LessonPartsContext>
             </div>
           </div>
         </div>
