@@ -44,7 +44,7 @@ export function applyUpdate(): void {
 }
 
 /** The browser app on an iPhone or iPad, also from the Home Screen. */
-export function onIos(): boolean {
+function onIos(): boolean {
   if (typeof navigator === "undefined" || "__TAURI_INTERNALS__" in window) return false;
   return (
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
