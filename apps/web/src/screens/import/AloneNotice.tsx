@@ -1,7 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { NoticeLine, RowLink } from "@app/ui";
+import type { useBrowserAppState } from "../../platform/canAddTexts.js";
 import { DOWNLOAD_URL } from "../../platform/demoSite.js";
-import { ADD_TEXTS_ELSEWHERE, NO_LANGUAGE_SERVER_SAID } from "../../services/errors.js";
+import {
+  ADD_TEXTS_ELSEWHERE,
+  ADD_TEXTS_IN_DESKTOP,
+  NO_LANGUAGE_SERVER_SAID,
+} from "../../services/errors.js";
 
 /** What `Add text` points to for why it is off. */
 export const NOTICE_ID = "add-notice";
@@ -10,24 +15,24 @@ export const NOTICE_ID = "add-notice";
 const DEVICES = { section: "devices", page: "pair" } as never;
 
 /**
- * Why a new text can't be prepared here: the browser app without a server, a phone alone, or a
+ * Why a new text can't be prepared here: the browser app, a phone alone, or a
  * server or computer that can't be reached. Nothing when it can.
  */
 export function AloneNotice({
-  alone,
+  browser,
   noServer,
   needsServer,
   trouble,
 }: {
-  alone: boolean;
+  browser: ReturnType<typeof useBrowserAppState>;
   noServer: boolean;
   needsServer: boolean;
   trouble: string | null;
 }) {
-  if (alone)
+  if (browser === "alone" || browser === "server")
     return (
       <div className="k-hint import-needs-server" role="note">
-        {ADD_TEXTS_ELSEWHERE}{" "}
+        {browser === "alone" ? ADD_TEXTS_ELSEWHERE : ADD_TEXTS_IN_DESKTOP}{" "}
         <a href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
           Download the desktop app
         </a>

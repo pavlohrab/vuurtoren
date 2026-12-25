@@ -12,6 +12,7 @@ import { grammarTopic, grammarTopics } from "@app/content";
 import { Button, Input, knownPercent, NoticeLine, Spinner, Tabs, useToast } from "@app/ui";
 import { useAIWaits } from "./useAIWaits.js";
 import type { StoryLength, StoryStyle, StoryTargetSource } from "../services/aiTypes.js";
+import { useAddTextHidden } from "../platform/canAddTexts.js";
 import { useServices } from "../services/context.js";
 import { errorText, STORY_NOT_WRITTEN } from "../services/errors.js";
 
@@ -69,7 +70,8 @@ export function storySearch(preset: StoryPreset = {}) {
   };
 }
 
-/** A link to "Write a story" with a preset. Renders nothing without a configured provider. */
+/** A link to "Write a story" with a preset. Renders nothing without a configured provider, or where
+ *  Add text is hidden. */
 export function WriteStoryLink({
   preset = {},
   variant = "secondary",
@@ -78,7 +80,8 @@ export function WriteStoryLink({
   variant?: "primary" | "secondary" | "ghost" | "link";
 }) {
   const ready = useAIReady();
-  if (!ready) return null;
+  const hidden = useAddTextHidden();
+  if (!ready || hidden) return null;
   if (variant === "link")
     return (
       <Link to="/import" search={storySearch(preset)} className="k-link">
