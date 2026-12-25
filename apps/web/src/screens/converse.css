@@ -167,3 +167,312 @@
 body:has(> .k-sheet[data-live="page"][data-state="open"]) .cv-page .cv-compose {
   position: static;
 }
+
+/* ---------- Talk's first page on a computer (PageSheet) ---------- */
+/* The rows bring space of their own. */
+.talk > .k-psheet:has(+ .cv-start) {
+  margin-bottom: 14px;
+}
+.k-psheet ~ .cv-start > .cv-starts > li,
+.k-psheet ~ .cv-past > .k-list > li {
+  border-color: var(--line-strong);
+}
+/* The names are English, and the Dutch stands beside them. */
+.k-psheet ~ :is(.cv-start, .cv-past) .k-rowlink--cols .k-row-title {
+  font: 600 17px/1.53 var(--font-display);
+}
+.k-psheet ~ :is(.cv-start, .cv-past) .k-row-col {
+  font-size: 17px;
+  &:has([lang="nl"]) {
+    font-family: var(--font-reading);
+  }
+  &.k-row-col:has(.k-row-quiet) {
+    --k-col: 6.5rem;
+    font-size: 13px;
+  }
+}
+/* Half the row, as the mock has it. The earlier talks have their number at its end. */
+@container k-rows (width >= 47.5rem) {
+  .k-psheet ~ :is(.cv-start, .cv-past) .k-row-cols {
+    flex: 0 0 50%;
+  }
+  .k-psheet ~ :is(.cv-start, .cv-past) .k-row-col:first-child {
+    flex: 1 1 0;
+  }
+}
+.k-psheet ~ .cv-past .cv-past-preview {
+  line-height: 1.5;
+}
+/* As high as a row, so the page stays where it is as the rows come. */
+.cv-row-wait {
+  min-height: 60px;
+}
+.k-psheet ~ .cv-past {
+  margin-top: 32px;
+}
+.cv-own-form {
+  display: grid;
+  align-items: end;
+  gap: 16px;
+  max-width: 960px;
+  padding: 16px 0 20px;
+}
+.k-psheet .cv-own-form {
+  padding: 16px 0 0;
+}
+@container page (min-width: 760px) {
+  .cv-own-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  }
+}
+
+/* ---------- A conversation on a computer ---------- */
+/* The talk scrolls by itself between the title and the field. What belongs to the whole talk stands
+   at its right. */
+.page.talk.cv-desk {
+  container: page / inline-size;
+  --page-pad: clamp(28px, 4cqi, 56px);
+  /* The column of the talk, not wider than a page of text. */
+  --cv-end: max(var(--page-pad), 100% - 720px - var(--page-pad));
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(180px, 1fr) auto auto;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+.cv-desk > .k-pagehead {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 24px var(--page-pad) 18px;
+}
+.cv-desk > .cv-list {
+  position: relative;
+  grid-area: 3 / 1;
+  gap: 14px;
+  min-height: 0;
+  margin: 0;
+  padding: 28px var(--cv-end) 28px var(--page-pad);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cv-desk > .cv-list:focus-visible {
+  outline-offset: -2px;
+}
+.cv-desk .cv-list > * {
+  flex: none;
+}
+.cv-desk .cv-bubble {
+  padding: 10px 16px;
+  border-color: var(--line-strong);
+  border-radius: 0;
+  background: var(--sheet);
+  line-height: 1.4;
+}
+.cv-desk .cv-msg--user .cv-bubble {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+.cv-desk .cv-meta {
+  font-size: 15px;
+}
+.cv-desk .cv-msg--user .cv-fix {
+  font-size: 15px;
+  text-align: right;
+}
+.cv-desk .cv-fix [lang="nl"] {
+  font-family: var(--font-reading);
+  font-size: 17px;
+}
+/* The newest line, as large as a sentence on a sheet. */
+.cv-desk .cv-msg--last {
+  align-self: stretch;
+  gap: 12px;
+  max-width: none;
+}
+.cv-desk .cv-msg + .cv-msg--last {
+  margin-top: 16px;
+}
+.cv-desk .cv-msg--last .cv-bubble {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.cv-desk .cv-msg--last .k-tok[data-new] {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 0.055em;
+}
+.cv-begin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+.cv-begin > p {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 15px;
+}
+:root [data-look="0.5"] .cv-begin > .k-btn {
+  min-height: 40px;
+  padding-inline: 18px;
+  font: 400 17px/1.2 var(--font-reading);
+}
+.cv-desk > .k-notice {
+  grid-area: 4 / 1;
+}
+:root .page.talk.cv-desk[data-look="0.5"] > .k-notice.k-noteline {
+  margin: 0 var(--page-pad) 12px;
+}
+.cv-desk > .cv-compose {
+  position: static;
+  grid-area: 5 / 1;
+  gap: 12px;
+  margin: 0;
+  padding: 0 var(--cv-end) 24px var(--page-pad);
+  border: 0;
+  background: none;
+}
+:root .cv-desk[data-look="0.5"] > .cv-compose textarea.cv-field {
+  min-height: 48px;
+  padding: 10px 16px;
+  font: 400 18px/1.4 var(--font-reading);
+}
+.cv-desk .cv-send {
+  gap: 8px;
+}
+
+.cv-side {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: 28px;
+  overflow: hidden auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.cv-side > * {
+  flex: none;
+  max-width: 100%;
+}
+.cv-side p {
+  margin: 0;
+}
+.cv-share {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.cv-share > b {
+  display: block;
+  font: 800 34px/1 var(--font-title);
+  letter-spacing: -0.04em;
+}
+.cv-side .cv-practicing {
+  font-size: 15px;
+}
+.cv-side .cv-practicing > [lang="nl"] {
+  color: var(--ink);
+  font-family: var(--font-reading);
+  font-size: 17px;
+}
+.cv-side .k-section-title {
+  margin: 0;
+}
+.cv-new {
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.cv-new > li {
+  border-bottom: 1px solid var(--line);
+}
+.cv-new button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/1.35 var(--font-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.cv-new b {
+  font: 600 18px/1.3 var(--font-reading);
+}
+@media (hover: hover) {
+  .cv-new button:hover {
+    background: var(--accent-soft);
+  }
+}
+:root [data-look="0.5"] .cv-side .k-link.k-link--sm {
+  font-size: 15px;
+}
+.cv-side-end {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+@container page (min-width: 760px) {
+  .cv-side {
+    grid-area: 1 / 2 / -1 / 2;
+    width: 260px;
+    border-left: 1px solid var(--line-strong);
+  }
+  .cv-side-end {
+    margin-top: auto;
+  }
+}
+@container page (min-width: 1080px) {
+  .cv-side {
+    width: 320px;
+  }
+}
+/* No room at the right, as beside the word card: one row under the title. */
+@container page (width < 760px) {
+  .cv-side {
+    grid-area: 2 / 1;
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 4px 24px;
+    padding: 10px var(--page-pad);
+    border-bottom: 1px solid var(--line);
+  }
+  .cv-share > b {
+    display: inline;
+    font: inherit;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .cv-side :is(.k-section-title, .cv-new) {
+    display: none;
+  }
+  .cv-side-end {
+    display: flex;
+    gap: 24px;
+    margin-left: auto;
+  }
+}
+@media (max-height: 660px) {
+  .cv-desk > .cv-list {
+    padding-block: 16px;
+  }
+  .cv-desk > .cv-compose {
+    padding-bottom: 16px;
+  }
+}

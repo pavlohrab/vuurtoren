@@ -19,6 +19,7 @@ import {
   correctPage,
   readsImages,
   clearKey,
+  coverageReport,
   createProvider,
   examFeedback,
   askAboutSentence,
@@ -474,6 +475,23 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
     return view(id);
   }
 
+  /** A first line of our own, with the share of its words the learner knows, as on a reply. */
+  async function ownLine(conversationId: string, text: string): Promise<AppEvent> {
+    // Without the language server the line has no share, and the talk starts all the same.
+    const tokens = await analyze(text).catch(() => null);
+    const report = tokens ? coverageReport(tokens, await deps.model()) : null;
+    const unknown = report?.unknown ?? [];
+    const glosses = unknown.length ? await deps.glossLemmas(unknown).catch(() => ({})) : {};
+    return {
+      type: "MessageAdded",
+      conversationId,
+      messageId: crypto.randomUUID(),
+      role: "assistant",
+      text,
+      meta: { coverage: report?.coverage ?? null, unknown, glosses },
+    };
+  }
+
   /** Book exercise types -> the generated kinds that imitate them. */
   const KIND_FOR: Partial<Record<string, UnitExerciseKind>> = {
     gapfill: "gapfill",
@@ -830,7 +848,7 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
       const c = await loadConversation(id);
       return c ? toConversationView(c) : null;
     },
-    async startConversation({ topic, targetWords = [] }) {
+    async startConversation({ topic, targetWords = [], opening }) {
       const id = crypto.randomUUID();
       // Fail early (no key, locked) before anything is stored.
       await provider();
@@ -848,6 +866,10 @@ export function createLiveAI(deps: LiveAIDeps): AIServices &
         targetWords: started.targetWords,
         messages: [],
       };
+      if (opening) {
+        await repo.appendAll([started, await ownLine(id, opening)]);
+        return view(id);
+      }
       try {
         // The conversation is stored with its opening, so a failed opening stores nothing.
         return await turn(c, "", started);
