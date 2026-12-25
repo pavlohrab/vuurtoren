@@ -68,6 +68,12 @@
 .k-pagehead-action > :is(.k-btn--icon, .lib-menu-btn) {
   margin: 0 -10px -6px 0;
 }
+/* For a mouse this one is 32 px, and its dots end at the same place. */
+@media not (pointer: coarse) {
+  .k-pagehead-action > .lib-menu-btn {
+    margin-right: -4px;
+  }
+}
 .k-pagehead .k-pagehead-line {
   max-width: 62ch;
   margin: 8px 0 0;
