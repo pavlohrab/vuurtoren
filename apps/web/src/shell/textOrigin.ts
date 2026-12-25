@@ -6,6 +6,19 @@
  * new address in the same tab does not take the place of an earlier visit.
  */
 import { defaultParseSearch, type RouterHistory } from "@tanstack/react-router";
+import {
+  BookOpen,
+  BookText,
+  ClipboardCheck,
+  Dumbbell,
+  GraduationCap,
+  Languages,
+  Lighthouse,
+  type LucideIcon,
+  MessagesSquare,
+  Settings,
+  TrendingUp,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { levelUp, tabRoot } from "./backStack.js";
 
@@ -13,19 +26,22 @@ const KEY = "vuurtoren.textOrigin";
 /** Entries kept: more than anyone goes back through. */
 const MOST = 50;
 
-/** The pages with a name for the way back, by the first part of their path. */
-const NAMES: Record<string, string> = {
-  "": "Today",
-  library: "Library",
-  words: "Words",
-  practice: "Practice",
-  progress: "Progress",
-  route: "Your route",
-  grammar: "Grammar",
-  exam: "Exam",
-  courses: "Courses",
-  talk: "Talk",
-  settings: "Settings",
+/**
+ * The pages with a name for the way back, by the first part of their path, with the icon that the
+ * menu has for them. Your route is a part of Progress there.
+ */
+const PLACES: Record<string, [name: string, icon: LucideIcon]> = {
+  "": ["Today", Lighthouse],
+  library: ["Library", BookOpen],
+  words: ["Words", Languages],
+  practice: ["Practice", Dumbbell],
+  progress: ["Progress", TrendingUp],
+  route: ["Your route", TrendingUp],
+  grammar: ["Grammar", BookText],
+  exam: ["Exam", ClipboardCheck],
+  courses: ["Courses", GraduationCap],
+  talk: ["Talk", MessagesSquare],
+  settings: ["Settings", Settings],
 };
 
 export interface TextOrigin {
@@ -34,9 +50,15 @@ export interface TextOrigin {
   /** The whole address, as the history has it. */
   href: string;
   name: string;
+  icon: LucideIcon;
 }
 
-const LIBRARY: TextOrigin = { to: "/library", href: "/library", name: "Library" };
+const LIBRARY: TextOrigin = {
+  to: "/library",
+  href: "/library",
+  name: "Library",
+  icon: BookOpen,
+};
 
 interface Kept {
   /** By the key of a history entry, oldest first: the address the entry's text was opened from. */
@@ -136,13 +158,15 @@ export function textOrigin(textId: string): TextOrigin | null {
   const { last } = read();
   if (last?.textId !== textId || last.href === undefined) return null;
   const { path, search } = split(last.href);
-  const name = NAMES[path.split("/")[1] ?? ""];
-  if (!name) return null;
+  const place = PLACES[path.split("/")[1] ?? ""];
+  if (!place) return null;
+  const [name, icon] = place;
   return {
     to: path,
     ...(Object.keys(search).length ? { search } : {}),
     href: last.href,
     name,
+    icon,
   };
 }
 
