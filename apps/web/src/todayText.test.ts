@@ -1,4 +1,19 @@
-import { type DayPlan, ref, studyDayStart } from "@app/core";
+import {
+  type DayPlan,
+  type DoneFacts,
+  type ItemRef,
+  type NotInLessons,
+  buildDayPlan,
+  createRng,
+  isDone,
+  lessonHolds,
+  lessonSlots,
+  parseRef,
+  planProgress,
+  ref,
+  stepOfLesson,
+  studyDayStart,
+} from "@app/core";
 import { describe, expect, it } from "vitest";
 import type { TodayView } from "./services/types.js";
 import {
@@ -8,6 +23,7 @@ import {
   doneLine,
   lessonsLine,
   nextLine,
+  stepLines,
   tomorrowLine,
 } from "./todayText.js";
 
@@ -53,6 +69,7 @@ function view(o: Of): TodayView {
     stepNames: ["Your words"],
     spentMinutes: o.spentMinutes ?? 0,
     holds: [],
+    lessonSteps: [],
     next:
       o.next !== undefined
         ? o.next
@@ -120,6 +137,163 @@ describe("the lines about the day", () => {
       null,
     ]);
     expect(lessonsLine(view({ total: 3, done: 3, lessons: 0 }))).toBeNull();
+  });
+});
+
+/** The view of a plan after these refs were answered, put together as today() does it. */
+function viewOfPlan(
+  plan: DayPlan,
+  answered: readonly ItemRef[] = [],
+  size = 10,
+  not: NotInLessons = {},
+): TodayView {
+  const parsed = answered.map(parseRef);
+  const facts: DoneFacts = {
+    items: new Set(parsed.flatMap((p) => (p.type === "x" ? [`${p.key}\u0000${p.skill}`] : []))),
+    keys: new Set(parsed.flatMap((p) => (p.type === "n" || p.type === "k" ? [p.key] : []))),
+    cards: new Set(parsed.flatMap((p) => (p.type === "c" ? [p.cardId] : []))),
+    planRefs: new Set(answered),
+    marked: new Set(),
+  };
+  const progress = planProgress(plan, facts, size, not);
+  const slots = lessonSlots(plan, size, not);
+  const open = slots.map((s) => s.refs.filter((r) => !isDone(r, facts)).length);
+  const at = open.findIndex((n) => n > 0);
+  return {
+    ...view({ total: progress.total, done: progress.done, lessons: progress.lessons }),
+    plan,
+    progress,
+    size,
+    stepNames: plan.steps.map((s) => s.topic ?? "Your words"),
+    holds: slots.map((s) => lessonHolds(s.refs)),
+    lessonSteps: slots.map((s) => stepOfLesson(plan, s)),
+    next:
+      at < 0
+        ? progress.left > 0
+          ? { review: progress.left }
+          : null
+        : {
+            index: at + 1,
+            of: slots.length,
+            left: open[at]!,
+            done: slots[at]!.refs.length - open[at]!,
+          },
+  };
+}
+
+/** The exercises that a row of the list names, without its lessons. */
+const saidIn = (line: string): number => {
+  const some = /^(\d+) of (\d+)/.exec(line);
+  if (some) return Number(some[2]);
+  const numbers = line.replace(/,? ?\d+ lessons?$/, "").match(/\d+/g) ?? [];
+  return numbers.reduce((n, x) => n + Number(x), 0);
+};
+
+describe("the rows of the day's list", () => {
+  const base = view({ total: 26, done: 0, lessons: 3 }).plan;
+  const grammar = (topic: string, n: number) => ({
+    kind: "grammar" as const,
+    topic,
+    items: Array.from({ length: n }, (_, i) => ref.grammar(topic, i)),
+  });
+  const words = base.steps[0]!;
+  const linesOf = (v: TodayView) => stepLines(v).map((s) => [s.name, s.line, s.done]);
+
+  it("two topics: each row has the number of its own lesson, also when one is done", () => {
+    const plan = { ...base, steps: [words, grammar("objects", 5), grammar("inversion", 6)] };
+    expect(countLine(viewOfPlan(plan))).toBe("37 to practice today");
+    expect(linesOf(viewOfPlan(plan))).toEqual([
+      ["Your words", "26 cards, 3 lessons", false],
+      ["objects", "Grammar, 5 exercises, 1 lesson", false],
+      ["inversion", "Grammar, 6 exercises, 1 lesson", false],
+    ]);
+    const after = viewOfPlan(plan, [...words.items.slice(0, 10), ...plan.steps[1]!.items]);
+    expect(linesOf(after)).toEqual([
+      ["Your words", "10 of 26 done, 2 lessons", false],
+      ["objects", "5 of 5 exercises done", true],
+      ["inversion", "Grammar, 6 exercises, 1 lesson", false],
+    ]);
+  });
+
+  it("three topics, the middle one done", () => {
+    const plan = { ...base, steps: [grammar("a", 5), grammar("b", 8), grammar("c", 7)] };
+    expect(linesOf(viewOfPlan(plan, plan.steps[1]!.items))).toEqual([
+      ["a", "Grammar, 5 exercises, 1 lesson", false],
+      ["b", "8 of 8 exercises done", true],
+      ["c", "Grammar, 7 exercises, 1 lesson", false],
+    ]);
+  });
+
+  it("cards that wait on Review are in their row, and a topic with nothing to ask has none", () => {
+    const plan = { ...base, steps: [words, grammar("a", 5)] };
+    const review = new Set(words.items.slice(0, 4));
+    const v = viewOfPlan(plan, [], 10, { review, out: new Set(plan.steps[1]!.items) });
+    expect([countLine(v), linesOf(v)]).toEqual([
+      "26 to practice today",
+      [["Your words", "26 cards, 3 lessons", false]],
+    ]);
+    const only = viewOfPlan({ ...base, steps: [words] }, [], 10, { review: new Set(words.items) });
+    expect(linesOf(only)).toEqual([["Your words", "26 cards", false]]);
+  });
+
+  it("over many made-up days the head is the sum of the rows, and each row is its lessons", () => {
+    const topicsSeen = new Set<number>();
+    for (let seed = 1; seed <= 600; seed++) {
+      const rng = createRng(seed);
+      const some = (n: number) => Math.floor(rng() * (n + 1));
+      const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => prefix + i);
+      const due = (refs: ItemRef[]) => refs.map((r, i) => ({ ref: r, key: r, due: i }));
+      const plan = buildDayPlan({
+        ...base,
+        first: seed % 20 === 0,
+        minutes: ([5, 10, 20, 30] as const)[some(3)]!,
+        lessonSize: 10,
+        cardKeys: new Set(),
+        cards: due(Array.from({ length: some(30) }, (_, i) => ref.card(i))),
+        items: due(names("x", some(20)).map((k) => ref.item(k, "recall"))),
+        knownChecks: names("k", some(6)),
+        saved: names("s", some(12)),
+        level: names("w", some(40)),
+        early: [],
+        tapped: [],
+        grammar: {
+          topics: names("t", some(4)).map((topic) => ({ topic, fresh: some(20) })),
+          allMastered: seed % 9 === 0,
+          saved: some(4) + (seed % 3 ? 0 : 10),
+        },
+        away: seed % 7 ? null : { days: 6 },
+      });
+      topicsSeen.add(plan.steps.filter((s) => s.kind === "grammar").length);
+      const size = [5, 10, 15][some(2)]!;
+      // Grammar past the length of its lesson, and cards that wait on Review.
+      const out = new Set(plan.steps.flatMap((s) => (s.topic ? s.items.slice(5 + some(3)) : [])));
+      const cards = plan.steps.flatMap((s) => s.items).filter((r) => r.startsWith("c:"));
+      const not = { out, review: new Set(cards.filter(() => rng() < 0.1)) };
+      const did: ItemRef[] = [];
+      const slots = lessonSlots(plan, size, not);
+      for (let lesson = 0; lesson <= slots.length; lesson++) {
+        const v = viewOfPlan(plan, did, size, not);
+        const where = `day ${seed}, lesson ${lesson + 1}`;
+        const rows = stepLines(v);
+        const head = Number(/(\d+)(?: done| to practice today)$/.exec(countLine(v)!)![1]);
+        expect(
+          rows.reduce((n, r) => n + saidIn(r.line), 0),
+          where,
+        ).toBe(head);
+        for (const row of rows) {
+          const step = plan.steps.findIndex((s) => (s.topic ?? "Your words") === row.name);
+          const mine = slots.filter((s) => plan.steps[step]!.items.includes(s.refs[0]!));
+          const waits = plan.steps[step]!.items.filter((r) => not.review.has(r)).length;
+          const asked = mine.reduce((n, s) => n + s.refs.length, 0) + waits;
+          expect(saidIn(row.line), `${where}, ${row.name}: ${row.line}`).toBe(asked);
+          const left = mine.filter((s) => s.refs.some((r) => !did.includes(r))).length;
+          const lessons = Number(/(\d+) lessons?$/.exec(row.line)?.[1] ?? 0);
+          expect(lessons, `${where}, ${row.name}: ${row.line}`).toBe(left);
+        }
+        did.push(...(slots[lesson]?.refs ?? []));
+      }
+    }
+    expect([...topicsSeen].sort()).toEqual(expect.arrayContaining([0, 1, 2]));
   });
 });
 

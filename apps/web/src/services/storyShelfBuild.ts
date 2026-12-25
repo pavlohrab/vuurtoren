@@ -18,6 +18,7 @@ export interface ShelfStory {
   slug: string;
   title: string;
   level: string;
+  /** Counted as `countWords` of @app/db does for the text it becomes. */
   words: number;
   summary: string;
   kind: string;
@@ -93,7 +94,7 @@ export function buildShelf(bundle: { stories: Packed[] }): ShelfStory[] {
       slug: p.slug,
       title: p.title,
       level: p.level,
-      words: p.words,
+      words: p.content.match(/\p{L}+/gu)?.length ?? 0,
       summary: p.summary,
       kind: p.kind,
       ...(p.credit ? { credit: p.credit } : {}),

@@ -28,6 +28,7 @@ import {
   ref,
   reviewRefs,
   splitMeaningKey,
+  stepOfLesson,
   studyDayHere,
   studyDayStart,
   wordsHere,
@@ -87,6 +88,8 @@ export interface LiveTodayDeps {
       plan: DayPlan,
       avoid: ReadonlySet<string>,
     ): Promise<GrammarAhead>;
+    /** The learner gets a grammar lesson that an earlier run of the app made. */
+    grammarShown?(exercises: readonly Exercise[]): void;
     /** Which of these words and cards a lesson can ask on this device now. Without it all of them. */
     askableRefs?(
       refs: readonly ItemRef[],
@@ -283,6 +286,8 @@ export function createLiveToday(deps: LiveTodayDeps) {
     ahead: deps.practice.grammarAhead,
     limit: serverLimit,
     notAsked: notAskedOn,
+    storage: deps.storage,
+    shown: (exercises) => deps.practice.grammarShown?.(exercises),
   });
   type GrammarLessons = ReadonlyMap<PlanStep, GrammarLesson>;
 
@@ -412,15 +417,16 @@ export function createLiveToday(deps: LiveTodayDeps) {
     not: Required<NotInLessons>,
     /** Whether the number of a lesson with these refs is not known yet. */
     unknown: (refs: readonly ItemRef[]) => boolean,
-  ): Promise<Pick<TodayView, "holds" | "next">> {
+  ): Promise<Pick<TodayView, "holds" | "lessonSteps" | "next">> {
     const answered = answeredOf(given);
     const slots = lessonSlots(plan, size, not).map((slot) => {
       const refs = [...new Set(slot.refs)];
       const open = refs.filter((r) => !isDone(r, done));
       const had = refs.filter((r) => isDone(r, answered));
-      const step = grammarStep(plan, slot);
-      const counted = (!step || lessons.get(step)!.exercises !== null) && !unknown(open);
-      return { open, had, counted };
+      const step = stepOfLesson(plan, slot);
+      const grammar = lessons.get(plan.steps[step]!);
+      const counted = grammar?.exercises !== null && !unknown(open);
+      return { open, had, counted, step };
     });
     const fresh = slots.flatMap(({ open, had }) =>
       [...had, ...open].flatMap((r) => {
@@ -441,6 +447,7 @@ export function createLiveToday(deps: LiveTodayDeps) {
       holds: slots.map(({ open, had, counted }) =>
         counted ? lessonHolds([...had, ...open], from) : null,
       ),
+      lessonSteps: slots.map((s) => s.step),
       next:
         at < 0
           ? review > 0
@@ -455,12 +462,6 @@ export function createLiveToday(deps: LiveTodayDeps) {
             },
     };
   }
-
-  /** The step of a grammar lesson. */
-  const grammarStep = (plan: DayPlan, lesson: { step: PlanStep["kind"]; refs: ItemRef[] }) =>
-    lesson.step === "grammar"
-      ? plan.steps.find((s) => s.kind === "grammar" && s.items.includes(lesson.refs[0]!))
-      : undefined;
 
   /** How the open items of a list stand now. */
   interface Standing {
@@ -865,9 +866,10 @@ export function createLiveToday(deps: LiveTodayDeps) {
     for (const r of before?.review ?? []) not.review.add(r);
     for (const lesson of openLessons(plan, done, size, not)) {
       const had = beforeOf(lessonSlots(plan, size, not)[lesson.index - 1]!.refs, given);
-      const step = grammarStep(plan, lesson);
-      if (step) {
-        const { exercises, topic } = lessons.get(step)!;
+      const step = plan.steps[stepOfLesson(plan, lesson)]!;
+      const made = lessons.get(step);
+      if (made) {
+        const { exercises, topic } = made;
         if (exercises === null) {
           // Not made yet, and nothing said its number. Then the day is read again.
           await grammar.make();

@@ -9,6 +9,7 @@
  * work without the server too (see `unpackStory`).
  */
 import { useSyncExternalStore } from "react";
+import { countWords } from "@app/db";
 import { readLocal, writeLocal } from "../storage/local.js";
 import { grammarLevel, levelOfRanks, roughTextLevel } from "./textLevel.js";
 import { firstLine, type ShelfStory } from "./storyShelfBuild.js";
@@ -349,7 +350,7 @@ export function storyCovers(
       slug: s.slug,
       title: s.title,
       level: s.level,
-      words: s.words,
+      words: countWords(s.content),
       summary: s.summary,
       kind: s.kind,
       ...(s.credit ? { credit: s.credit } : {}),
