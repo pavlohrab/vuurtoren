@@ -22,6 +22,8 @@ export type Phase =
       answered: Answered[];
       skipped: number;
       unchecked?: number;
+      /** Every pair of a game of pairs was matched. */
+      matched?: boolean;
       counts?: { total: number; right: number };
       empty: boolean;
       ms?: number;

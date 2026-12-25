@@ -3,6 +3,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RESULT_RESTS } from "@app/ui";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
@@ -276,7 +277,7 @@ describe("the end of a day's lesson", () => {
     await user.click(screen.getByRole("link", { name: "Back to Today" }));
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/lesson");
-    now += 320;
+    now += RESULT_RESTS + 20;
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toBe("/"));
   });
@@ -284,7 +285,7 @@ describe("the end of a day's lesson", () => {
   it("with an open text Enter goes on reading", async () => {
     const { user, history } = await finish({ lesson: 4 });
     await screen.findByRole("link", { name: /^(Continue|Start) reading/ });
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.keyboard("{Enter}");
     await waitFor(() => expect(history.location.pathname).toMatch(/^\/read\//));
   });
@@ -392,7 +393,7 @@ describe("the end of a day's lesson", () => {
 
   it("Next lesson starts the next one", async () => {
     const { user } = await finish();
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.click(screen.getByRole("link", { name: "Next lesson" }));
     expect(await screen.findByRole("region", { name: "Exercise" })).toBeVisible();
   });
@@ -555,7 +556,7 @@ describe("the buttons of the end don't change under the finger", () => {
     const back = link("Back to Today")!;
     expect(primary()).toBeNull();
     expect(document.querySelector(".ld-acts .ld-place")).not.toBeNull();
-    await act(() => new Promise<void>((r) => setTimeout(r, 320)));
+    await act(() => new Promise<void>((r) => setTimeout(r, RESULT_RESTS + 20)));
     await user.keyboard("{Enter}");
     expect(history.location.pathname).toBe("/lesson");
     await act(async () => day.give(next));

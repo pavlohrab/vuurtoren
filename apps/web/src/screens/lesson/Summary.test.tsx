@@ -2,13 +2,14 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
 import { DEFAULT_FEEL, writeFeel } from "../../practice/feel.js";
 import { AICheckError } from "../../services/errors.js";
 import { createMockServices } from "../../services/mock.js";
 import type { AppServices } from "../../services/types.js";
+import { PHONE } from "../../shell/isComputer.js";
 import { clearLesson } from "../practiceReturn.js";
 import { resultRested } from "./testResult.js";
 
@@ -21,6 +22,7 @@ afterEach(() => {
   clearLesson();
   localStorage.clear();
   sessionStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 const question = (i: number): Exercise =>
@@ -167,5 +169,78 @@ describe("the end of a lesson by choice", () => {
     expect(
       screen.getByText("You made no mistakes, but the AI could not check 1 sentence."),
     ).toBeVisible();
+  });
+
+  const pairs = {
+    id: "pairs-1",
+    kind: "pairs",
+    skill: "recognition",
+    key: "brug",
+    instruction: "Match the pairs",
+    prompt: { text: "" },
+    pairs: [
+      { nl: "de brug", en: "bridge" },
+      { nl: "de sleutel", en: "key" },
+    ],
+    answer: "",
+  } as Exercise;
+
+  it("after a game of pairs it says that they were matched", async () => {
+    const services: AppServices = {
+      ...createMockServices({ latencyMs: 0, native: true }),
+      startPractice: async () => [pairs],
+    };
+    const history = createMemoryHistory({ initialEntries: ["/practice?words=brug&start=1"] });
+    render(<App services={services} history={history} />);
+    const user = userEvent.setup();
+    const dutch = await screen.findByRole("group", { name: "Dutch" }, { timeout: 5000 });
+    const meanings = screen.getByRole("group", { name: "Meanings" });
+    await new Promise((r) => setTimeout(r, 450));
+    for (const { nl, en } of pairs.pairs!) {
+      await user.click(within(dutch).getByRole("button", { name: nl }));
+      await user.click(within(meanings).getByRole("button", { name: en }));
+    }
+    await user.click(await screen.findByRole("button", { name: /^(Continue|Finish)/ }));
+    expect(await screen.findByRole("heading", { name: "Lesson done" })).toBeVisible();
+    expect(screen.getByText("You matched all the pairs.")).toBeVisible();
+    expect(screen.queryByText("No exercises were answered.")).toBeNull();
+  });
+
+  /** A lesson of more due words, up to its end. */
+  async function finishDue() {
+    const mock = createMockServices({ latencyMs: 0, native: true });
+    delete mock.comeBack;
+    const services: AppServices = {
+      ...mock,
+      startMoreDue: async () => [question(0)],
+      moreDue: async () => ({ refs: ["a", "b"] }) as never,
+      answerExercise: async () => ({ grade: "good", correct: true }),
+    };
+    const history = createMemoryHistory({ initialEntries: ["/lesson?due=1"] });
+    render(<App services={services} history={history} />);
+    await screen.findByRole("region", { name: "Exercise" }, { timeout: 5000 });
+    await userEvent.keyboard("1");
+    await resultRested();
+    await userEvent.keyboard("{Enter}");
+    return screen.findByRole("button", { name: "Practice 2 more words that are due" });
+  }
+
+  it("on a computer more due words come first among the ways on", async () => {
+    const more = await finishDue();
+    const ways = screen.getByRole("navigation", { name: "Next steps" });
+    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole("button", { name: /more words that are due/ })).toHaveLength(1);
+  });
+
+  it("on a phone they come after them", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === PHONE,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const more = await finishDue();
+    const ways = screen.getByRole("navigation", { name: "Next steps" });
+    expect(more.compareDocumentPosition(ways)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 });

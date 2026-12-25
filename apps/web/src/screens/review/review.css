@@ -155,6 +155,9 @@
   font: 800 34px/0.95 var(--font-title);
   letter-spacing: -0.02em;
 }
+.review-end-title:focus {
+  outline: none;
+}
 .review-end-lede,
 .review-end-hint,
 .review-none-line {
@@ -177,18 +180,22 @@
 .review-none .review-end-actions {
   margin-top: 0;
 }
+.review-end-more {
+  display: contents;
+}
 .review-end-hint {
   flex-basis: 100%;
 }
 :where(.shell[data-frame="phone"]) {
-  .review-end-actions > * {
+  .review-end-actions > *,
+  .review-end-more > * {
     flex: 1 1 100%;
     min-height: 48px;
   }
 }
 /* A phone on its side: the buttons of the empty page are as wide as their words. */
 @media (orientation: landscape) and (max-height: 559px) {
-  .review-none .review-end-actions > a {
+  .review-none :is(.review-end-actions, .review-end-more) > a {
     flex: 0 0 auto;
   }
 }

@@ -91,7 +91,7 @@
   }
 }
 /* "Enter" beside a button's name, as in the lesson. */
-.ld .k-btn .ex-key {
+:is(.ld, .review-end) .k-btn .ex-key {
   background: transparent;
   color: inherit;
   border-color: color-mix(in srgb, currentColor 45%, transparent);
@@ -141,4 +141,240 @@
 .ld .ld-topic,
 .ld .ld-acts > .k-btn {
   overflow-wrap: anywhere;
+}
+/* An end has three parts: what was done, the buttons, and the rest. A phone puts them under each
+   other with nothing around them. */
+.ld-top,
+.ld-under,
+.ld-words,
+.ld-ways {
+  display: contents;
+}
+
+/* ---------- On a computer ---------- */
+/* An end keeps the lesson's sheet and its line: what was done on the sheet, the one button at the
+   right where Continue was, and the words and the ways on under the line. Review's end stands in
+   the lesson's frame and has the same parts. */
+.shell[data-frame="computer"] {
+  .page.practice:has(.ld) {
+    container: ends / inline-size;
+    display: block;
+    max-width: none;
+    margin: 0;
+    padding: 0 0 48px;
+  }
+  .practice-done:has(.ld) {
+    display: block;
+    max-width: none;
+  }
+  .k-lesson[data-parts] .k-lesson-body:has(.review-end) {
+    flex: 1 0 auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ld,
+  .review-end {
+    /* The same column and the same line as in the lesson (@app/ui exercise/parts.css). */
+    --end-side: max(48px, (100% - 1200px) / 2);
+    --end-under: 330px;
+    display: grid;
+    grid-template-columns: var(--end-side) minmax(0, 1fr) fit-content(480px) var(--end-side);
+    grid-template-rows: minmax(calc(100dvh - var(--end-under)), auto) auto;
+    gap: 0;
+    justify-items: stretch;
+    max-width: none;
+    padding: 0;
+  }
+  .review-end {
+    /* The line with × stands over it, on the same sheet. */
+    --end-under: calc(330px + var(--lesson-head-h));
+  }
+  :is(.ld, .review-end)::before {
+    content: "";
+    grid-area: 1 / 1 / 2 / -1;
+    border-bottom: 2px solid var(--tower);
+    background: var(--sheet);
+  }
+  .ld-top {
+    grid-area: 1 / 2;
+    align-self: end;
+    display: block;
+    min-width: 0;
+    padding: 40px 56px 56px 0;
+  }
+  .ld .page-title,
+  .review-end-title {
+    font: 800 3.75rem/1 var(--font-title);
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .ld .ld-count,
+  .ld .ld-topic,
+  .review-end-lede {
+    margin-top: 14px;
+    font-size: 1.125rem;
+    line-height: 1.45;
+  }
+  .ld .ld-nums {
+    max-width: 480px;
+    margin: 32px 0 24px;
+  }
+  .ld-nums b {
+    font-size: 2.75rem;
+  }
+  .ld .ld-acts,
+  .review-end .review-end-actions > .k-btn {
+    grid-area: 1 / 3;
+    align-self: end;
+    margin: 0 0 56px;
+  }
+  .ld .ld-acts {
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .ld-acts > :is(.k-btn, .ld-place),
+  .review-end .review-end-actions > .k-btn {
+    flex: 0 1 auto;
+    min-width: 220px;
+    max-width: 100%;
+    min-height: 48px;
+  }
+
+  /* The ring of a lesson by choice. Its middle is the sheet's. */
+  .ld .done-head {
+    gap: 28px;
+  }
+  .ld .done-ring {
+    width: 128px;
+    height: 128px;
+  }
+  .ld .done-ring-fill b {
+    width: 100px;
+    height: 100px;
+    background: var(--sheet);
+    font: 800 1.75rem/1 var(--font-title);
+  }
+  .ld .done-head-text {
+    gap: 8px;
+  }
+  .ld .done-title {
+    margin: 0;
+  }
+  .ld :is(.done-sub, .done-book) {
+    font-size: 1.125rem;
+  }
+  .ld .ld-top > p:not([class]) {
+    font-size: 1.0625rem;
+  }
+  .ld .ld-top > .ld-small {
+    margin-top: 16px;
+  }
+
+  /* Under the line: the words at the left and the ways on at the right. */
+  .ld-under,
+  .review-end .review-end-more {
+    grid-area: 2 / 2 / 3 / 4;
+    padding-top: 28px;
+  }
+  .ld-under {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    align-items: start;
+    gap: 28px 56px;
+  }
+  :is(.ld-words, .ld-ways):not(:empty) {
+    display: block;
+    min-width: 0;
+  }
+  .ld .done-list {
+    margin: 0;
+  }
+  .ld .done-list + .done-list {
+    margin-top: 28px;
+  }
+  .ld .done-list ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    column-gap: 24px;
+  }
+  .ld .done-word {
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  .ld .practice-next-due {
+    margin-bottom: 24px;
+  }
+  .review-end .review-end-actions {
+    display: contents;
+  }
+  .review-end .review-end-more {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 8px;
+    padding-bottom: 40px;
+  }
+  .review-end .review-end-more > .review-end-hint {
+    margin-bottom: 12px;
+  }
+}
+/* A low window: the line stands higher, so the numbers and the button are in view. */
+@media (max-height: 660px) {
+  .shell[data-frame="computer"] {
+    .ld,
+    .review-end {
+      --end-under: 200px;
+    }
+    .review-end {
+      --end-under: calc(200px + var(--lesson-head-h));
+    }
+    .ld-top {
+      padding-block: 24px 32px;
+    }
+    .ld .ld-acts,
+    .review-end .review-end-actions > .k-btn {
+      margin-bottom: 32px;
+    }
+    .ld .page-title,
+    .review-end-title {
+      font-size: 3rem;
+    }
+    .ld .ld-nums {
+      margin: 20px 0 16px;
+    }
+  }
+}
+/* No room for the buttons beside a title: they go under what was done. */
+@container (max-width: 959px) {
+  .shell[data-frame="computer"] {
+    .ld,
+    .review-end {
+      grid-template-rows: minmax(calc(100dvh - var(--end-under) - 104px), auto) auto auto;
+    }
+    :is(.ld, .review-end)::before {
+      grid-row: 1 / 3;
+    }
+    .ld-top {
+      grid-column: 2 / 4;
+      padding: 32px 0 24px;
+    }
+    .ld .ld-acts,
+    .review-end .review-end-actions > .k-btn {
+      grid-area: 2 / 2 / 3 / 4;
+      margin-bottom: 40px;
+    }
+    .ld .ld-acts {
+      justify-content: flex-start;
+    }
+    .review-end .review-end-actions > .k-btn {
+      justify-self: start;
+    }
+    .ld-under,
+    .review-end .review-end-more {
+      grid-row: 3;
+    }
+  }
 }

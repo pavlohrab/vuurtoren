@@ -1,6 +1,6 @@
 /** The page after practicing one grammar topic: it counts for the topic only. */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Count } from "@app/ui";
+import { Button, Count, RESULT_RESTS } from "@app/ui";
 import { plural } from "../../format.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
 import { UpLink } from "../../shell/UpLink.js";
@@ -33,7 +33,7 @@ export function TopicSummary({
   const [cameAt] = useState(() => performance.now());
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && performance.now() < cameAt + 300) e.preventDefault();
+      if (e.key === "Enter" && performance.now() < cameAt + RESULT_RESTS) e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -79,25 +79,27 @@ export function TopicSummary({
   );
   return (
     <Arriving meet={false} className="ld" data-look="0.5">
-      <h1 className="page-title" tabIndex={-1} ref={head}>
-        Practice done
-      </h1>
-      <p className="ld-topic">{topic.title}</p>
-      <div className="ld-nums">
-        {number(done, 0, "exercises done")}
-        {number(right, 80, "right")}
+      <div className="ld-top">
+        <h1 className="page-title" tabIndex={-1} ref={head}>
+          Practice done
+        </h1>
+        <p className="ld-topic">{topic.title}</p>
+        <div className="ld-nums">
+          {number(done, 0, "exercises done")}
+          {number(right, 80, "right")}
+        </div>
+        {state.unchecked > 0 && right === done ? (
+          <p>
+            You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
+          </p>
+        ) : null}
+        {state.skipped > 0 ? (
+          <p className="ld-small">
+            {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
+            skipped, because this device has no Dutch voice.
+          </p>
+        ) : null}
       </div>
-      {state.unchecked > 0 && right === done ? (
-        <p>
-          You made no mistakes, but the AI could not check {plural(state.unchecked, "sentence")}.
-        </p>
-      ) : null}
-      {state.skipped > 0 ? (
-        <p className="ld-small">
-          {state.skipped} listening {state.skipped === 1 ? "exercise was" : "exercises were"}{" "}
-          skipped, because this device has no Dutch voice.
-        </p>
-      ) : null}
       <div className="ld-acts ld-acts-topic" ref={acts}>
         {stacked ? [back, again] : [again, back]}
       </div>

@@ -4,9 +4,9 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { type Exercise, UNGRADED } from "@app/core";
-import { Button, PageHead, shortcutBlocked } from "@app/ui";
+import { Button, ComputerFrameContext, PageHead, shortcutBlocked } from "@app/ui";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { dutchVoiceAvailable, noVoiceNow } from "../../practice/speech.js";
 import { useServices } from "../../services/context.js";
@@ -114,6 +114,7 @@ function Lesson({ which }: { which: Which }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const inspector = useWordInspector("reading");
+  const computer = useContext(ComputerFrameContext);
   const leave = useLeaveLesson();
   const saved = useLessonSaved();
   useSoundUnlock();
@@ -337,7 +338,6 @@ function Lesson({ which }: { which: Which }) {
           />
         </div>
       ) : (
-        // On a computer the end of a lesson stays in the lesson's column.
         <div className="practice-done">
           <Summary
             inspector={inspector}
@@ -349,8 +349,10 @@ function Lesson({ which }: { which: Which }) {
             origin={from}
             ms={phase.ms}
             onAgain={() => void navigate({ to: "/practice", search: {} })}
+            // On a computer it stands with the other ways on, beside the words.
+            more={which === "due" && computer ? <NextDue onStart={make} /> : null}
           />
-          {which === "due" ? <NextDue onStart={make} /> : null}
+          {which === "due" && !computer ? <NextDue onStart={make} /> : null}
         </div>
       )}
       {inspector.portal}

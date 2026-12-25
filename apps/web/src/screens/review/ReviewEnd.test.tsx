@@ -3,6 +3,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RESULT_RESTS } from "@app/ui";
 import { App } from "../../App.js";
 import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
@@ -91,6 +92,18 @@ describe("Review's ends", () => {
     await answerAll(user, 1);
     expect(await screen.findByRole("heading", { name: "Almost done" })).toBeVisible();
     expect(screen.getByText(/1 card you missed comes back in a few minutes\./)).toBeVisible();
+  });
+
+  it("on a computer Enter goes back, but not in the first moment of the end", async () => {
+    const { user, history } = review(await cardsThen(1), "/review?from=today");
+    await answerAll(user, 1);
+    const title = await screen.findByRole("heading", { name: "Done for today" });
+    expect(title).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(history.location.pathname).toBe("/review");
+    await new Promise((r) => setTimeout(r, RESULT_RESTS + 20));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(history.location.pathname).toBe("/"));
   });
 
   it("R45: a review of two cards is done to its end with no network", async () => {

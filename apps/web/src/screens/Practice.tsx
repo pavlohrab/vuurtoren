@@ -252,6 +252,7 @@ function PracticeSession({
       answered,
       skipped,
       unchecked: state.unchecked,
+      matched: state.exercises.some((x) => x.kind === "pairs"),
       counts: { total: lessonCounts(state).answered, right: rightFirst(state) },
       empty: false,
       // A lesson that went on has no start here.
@@ -313,7 +314,6 @@ function PracticeSession({
           focusKey={focusKey}
         />
       ) : (
-        // On a computer the end of a lesson stays in the lesson's column.
         <div className="practice-done">
           <Summary
             inspector={inspector}
@@ -330,6 +330,7 @@ function PracticeSession({
               }
             }}
             unchecked={phase.unchecked}
+            matched={phase.matched}
             counts={phase.counts}
             {...(focus
               ? {
