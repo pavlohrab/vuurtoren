@@ -133,6 +133,10 @@
   .topic-next > .k-nx-line {
     grid-column: 1 / -1;
   }
+  /* The share on two lines and four lines on mastering, before the score is read. */
+  .topic-score:not(.topic-score--read) {
+    min-height: 158px;
+  }
   .topic-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -143,5 +147,10 @@
   }
   .topic-next-go {
     min-height: 48px;
+  }
+}
+@container page (min-width: 1080px) {
+  .topic-score:not(.topic-score--read) {
+    min-height: 134px;
   }
 }
