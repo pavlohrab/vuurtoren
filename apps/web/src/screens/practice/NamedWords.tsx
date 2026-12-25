@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
-import { Button, PageHead } from "@app/ui";
+import { type ReactNode, useContext } from "react";
+import { Button, ComputerFrameContext, NextUp, PageSheet } from "@app/ui";
 import { plural } from "../../format.js";
 import type { CountedOverview } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
+import { LitWords } from "./PracticeNext.js";
 
 /** Under the button: where the words are in Anki, what Practice does; and the keys. */
 function PracticeNote({ native }: { native: boolean }) {
@@ -49,44 +50,64 @@ export function NamedWords({
   native,
   day,
 }: NamedWordsProps) {
+  const computer = useContext(ComputerFrameContext);
+  const start = (
+    <Button
+      variant="primary"
+      size={computer ? "lg" : "md"}
+      busy={loading}
+      disabled={!o && !focus}
+      onClick={go}
+    >
+      {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
+      {startLabel}
+    </Button>
+  );
+  const failure = error ? (
+    <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
+  ) : null;
   return (
-    <>
-      <PageHead
-        title={focus ? "Practice these words" : "Practice"}
-        line={
-          focus ? (
-            <>
-              {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
-              {focus.length > 8 ? "…" : ""}
-            </>
-          ) : o?.due !== undefined ? (
-            `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
-          ) : (
-            "Short exercises from words you are learning."
-          )
-        }
-        action={
-          focus && day ? (
-            <Link to="/" className="k-btn k-btn--secondary">
-              Open Today
-            </Link>
-          ) : null
-        }
-      />
-      <div className="practice-form">
-        <Button variant="primary" busy={loading} disabled={!o && !focus} onClick={go}>
-          {loading ? <span className="k-spinner" aria-hidden="true" /> : null}
-          {startLabel}
-        </Button>
+    <PageSheet
+      title={focus ? "Practice these words" : "Practice"}
+      next={
+        <>
+          <NextUp
+            name={focus ? plural(focus.length, "word") : null}
+            line={focus ? <LitWords words={focus.slice(0, 8)} more={focus.length > 8} /> : null}
+            action={start}
+          />
+          {failure}
+        </>
+      }
+      line={
+        focus && computer ? undefined : focus ? (
+          <>
+            {plural(focus.length, "word")}: <span lang="nl">{focus.slice(0, 8).join(", ")}</span>
+            {focus.length > 8 ? "…" : ""}
+          </>
+        ) : o?.due !== undefined ? (
+          `${plural(o.due, "exercise")} due · ${o.newAvailable} new`
+        ) : (
+          "Short exercises from words you are learning."
+        )
+      }
+      action={
+        focus && day ? (
+          <Link to="/" className="k-btn k-btn--secondary">
+            Open Today
+          </Link>
+        ) : null
+      }
+    >
+      <div className={computer ? "pr-body" : "practice-form"}>
+        {computer ? null : start}
         {o?.degraded && !quiet ? (
           <p className="k-hint practice-note">
             Vuurtoren can&rsquo;t reach the server that prepares texts, so there are fewer kinds of
             exercise today.
           </p>
         ) : null}
-        {error ? (
-          <ErrorNotice error={error} title="The lesson could not be prepared." onRetry={go} />
-        ) : null}
+        {computer ? null : failure}
         {noVoice ? (
           <p className="k-hint practice-note" role="note">
             Add a Dutch voice in your system&rsquo;s settings to practice listening and dictation.
@@ -96,6 +117,6 @@ export function NamedWords({
         {options}
         <PracticeNote native={native} />
       </div>
-    </>
+    </PageSheet>
   );
 }

@@ -69,26 +69,3 @@ export function useNarrow(): boolean {
     () => matchMedia(NARROW).matches,
   );
 }
-
-/** A computer with room for a column beside the page. */
-function wideDesk(): boolean {
-  return (
-    currentDevice().kind !== "android" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(min-width: 1100px)").matches
-  );
-}
-
-/** wideDesk() that follows the window: a computer window made narrow gets the phone's page. */
-export function useWideDesk(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      if (typeof window.matchMedia !== "function") return () => {};
-      const q = window.matchMedia("(min-width: 1100px)");
-      q.addEventListener?.("change", changed);
-      return () => q.removeEventListener?.("change", changed);
-    },
-    wideDesk,
-    () => false,
-  );
-}

@@ -11,10 +11,12 @@ import { NO_VOICE_BROWSER } from "../../practice/speech.js";
 import type { LessonSources, PracticeOptions, TodayView } from "../../services/types.js";
 import { ErrorNotice } from "../../shell/ErrorNotice.js";
 import { OPENED } from "../../shell/pages.js";
-import { NEW_TEXTS } from "../../texts050.js";
 import { countLine } from "../../todayText.js";
 import { BackTomorrow } from "./BackTomorrow.js";
+import { GAMES, GamesShelf } from "./GamesShelf.js";
 import { GrammarTopics } from "./GrammarGroup.js";
+import type { nextOf } from "./PracticeNext.js";
+import { Said } from "./Said.js";
 import { usePlace } from "./usePlace.js";
 import { useVoiceLine } from "./useVoiceLine.js";
 import type { Fresh, PracticeSlips } from "./usePracticeSlips.js";
@@ -29,15 +31,20 @@ export interface Failed {
   error: unknown;
 }
 
-/** The day, with Today's own number, as a row to Today. `view` undefined: not read yet. */
+/** Starts a chosen lesson; `from` is what was pressed. */
+export type StartChosen = (o: ChosenLesson, from: string) => void;
+
 /** Today has counted and found nothing to do that day. */
 export const nothingToday = (view: TodayView | undefined): boolean =>
   !!view && !view.counting && !view.next && view.progress.total === 0;
 
+/** A day with nothing to do says what Today says that day. Null while it is read. */
+export const dayLine = (view: TodayView | undefined): string | null =>
+  nothingToday(view) ? "No exercises today" : view ? countLine(view) : null;
+
+/** The day, with Today's own number, as a row to Today. `view` undefined: not read yet. */
 export function DayRow({ view, unseen }: { view: TodayView | undefined; unseen: boolean }) {
-  // A day with nothing to do says what Today says that day.
-  const none = nothingToday(view);
-  const line = none ? "No exercises today" : view ? countLine(view) : null;
+  const line = dayLine(view);
   return (
     <ul
       className="k-list pg-day"
@@ -101,6 +108,7 @@ export function PracticeGroups({
   head,
   foot,
   end,
+  onSheet = null,
   empty = false,
   voice,
 }: PracticeSlips & {
@@ -117,22 +125,15 @@ export function PracticeGroups({
   head: ReactNode;
   foot: ReactNode;
   end: ReactNode;
-  onStart: (o: ChosenLesson, from: string) => void;
+  /** The slip that stands on the sheet of a computer, so it is not here. */
+  onSheet?: ReturnType<typeof nextOf>;
+  onStart: StartChosen;
   busy: string | null;
   failed: Failed | null;
 }) {
-  const said = (from: string, o: ChosenLesson) =>
-    failed?.from !== from ? null : failed.error === null ? (
-      <p className="k-hint pg-said" role="status">
-        {NEW_TEXTS.nothingHere}
-      </p>
-    ) : (
-      <ErrorNotice
-        error={failed.error}
-        title="The lesson could not be prepared."
-        onRetry={() => onStart(o, from)}
-      />
-    );
+  const said = (from: string, o: ChosenLesson) => (
+    <Said failed={failed} from={from} lesson={o} onStart={onStart} />
+  );
   const slip = (
     from: string,
     title: string,
@@ -162,13 +163,17 @@ export function PracticeGroups({
   const voiceLine = useVoiceLine(voice);
   const { more, mistakes, met } = slips ?? {};
   const hasWords = !!(more || mistakes || met);
-  // By the size of the screen, as the slips stand differently on it. Usual: three slips.
-  const at = wide ? "wide" : "phone";
+  const hasSlips = [more && "more", mistakes && "mistakes", met && "met"].some(
+    (id) => id && id !== onSheet,
+  );
+  // By the kind of screen, as the slips stand differently on it. Usual: three slips on a phone,
+  // and two on a computer, where the first is on the sheet.
+  const at = wide ? "computer" : "phone";
   const [wordsRef, wordsHeight] = usePlace(
     `words.${at}`,
-    wide ? 266 : 285,
+    wide ? 199 : 285,
     !!slips && !error,
-    !hasWords,
+    !hasWords || (wide && !hasSlips),
   );
   const [laterRef, laterHeight] = usePlace(
     `tomorrow.${at}`,
@@ -176,27 +181,37 @@ export function PracticeGroups({
     wide && !!tomorrow,
     !tomorrow?.length,
   );
-  const pairs: ChosenLesson = { kinds: ["pairs"] };
+  // A computer says on the sheet that the words can't be read. With nothing else to name, the way
+  // to all of them is a row.
+  const wordsRow = wide && (error || (slips && !hasSlips));
   const words =
     !empty && (error || hasWords || (!slips && wordsHeight > 0)) ? (
       <Group
         title="Words"
         action={
-          <Link to="/words" state={OPENED} className="k-link k-link--sm">
-            All your words <ArrowRight size={14} aria-hidden />
-          </Link>
+          wordsRow ? null : (
+            <Link to="/words" state={OPENED} className="k-link k-link--sm">
+              All your words <ArrowRight size={14} aria-hidden />
+            </Link>
+          )
         }
       >
-        {error ? (
+        {wordsRow ? (
+          <ul className="k-list">
+            <li>
+              <RowLink label="All your words" link={<Link to="/words" state={OPENED} />} />
+            </li>
+          </ul>
+        ) : error ? (
           <ErrorNotice error={error} title="The words could not be loaded." onRetry={retry} />
         ) : slips ? (
           <div className="k-slips" ref={wordsRef}>
-            {more
+            {more && onSheet !== "more"
               ? slip("more", "More new words", more.keys, more.words, "more", {
                   big: `+${more.keys.length}`,
                 })
               : null}
-            {mistakes
+            {mistakes && onSheet !== "mistakes"
               ? slip(
                   "mistakes",
                   "Your mistakes this week",
@@ -206,7 +221,7 @@ export function PracticeGroups({
                   { missed: true },
                 )
               : null}
-            {met
+            {met && onSheet !== "met"
               ? slip(
                   "met",
                   "Words you met while reading",
@@ -229,12 +244,10 @@ export function PracticeGroups({
     ) : null;
   // Without a topic there is no heading: the way to all of them is a row under the other groups.
   const noTopics = !error && slips?.topics.length === 0 && weak === null;
-  const allTopics = noTopics ? (
-    <ul className="k-list">
-      <li>
-        <RowLink label="All grammar topics" link={<Link to="/grammar" />} />
-      </li>
-    </ul>
+  const allTopicsRow = noTopics ? (
+    <li>
+      <RowLink label="All grammar topics" link={<Link to="/grammar" />} />
+    </li>
   ) : null;
   const grammar = noTopics ? null : (
     <Group
@@ -254,57 +267,72 @@ export function PracticeGroups({
       />
     </Group>
   );
-  const rest = empty ? null : (
-    <>
-      <Group title="Exercises">
-        <ul className="k-list">
-          {EXERCISES.filter(({ id }) => id !== "say" || listens).map(({ id, kind, label }) => (
-            <li key={id}>
-              <RowLink
-                label={label}
-                line={voiceLine && kind === "dictation" ? noVoiceLine(voiceLine) : undefined}
-                onOpen={() => onStart({ kinds: [kind] }, id)}
-                busy={busy === id}
-              />
-              {said(id, { kinds: [kind] })}
-            </li>
-          ))}
-        </ul>
-      </Group>
-      <Group title="Games">
-        <div className="k-slips pg-games">
-          <Slip
-            title="Match the pairs"
-            onOpen={() => onStart(pairs, "pairs")}
-            busy={busy === "pairs"}
-            error={said("pairs", pairs)}
-          />
-        </div>
-      </Group>
-    </>
+  const exercises = (
+    <Group title="Exercises">
+      <ul className="k-list">
+        {EXERCISES.filter(({ id }) => id !== "say" || listens).map(({ id, kind, label }) => (
+          <li key={id}>
+            <RowLink
+              label={label}
+              line={voiceLine && kind === "dictation" ? noVoiceLine(voiceLine) : undefined}
+              onOpen={() => onStart({ kinds: [kind] }, id)}
+              busy={busy === id}
+            />
+            {said(id, { kinds: [kind] })}
+          </li>
+        ))}
+        {wide ? allTopicsRow : null}
+      </ul>
+    </Group>
   );
-  // Two columns on a computer: what you have on the left, what you can do on the right.
-  return wide ? (
-    <>
-      <div className="pg-col">
+  // A computer has the games over the whole width, and three columns under them.
+  if (wide)
+    return (
+      <>
         {head}
-        {words}
-        {grammar}
-        {foot}
-      </div>
-      <div className="pg-col">
-        {rest}
-        {allTopics}
+        {empty ? null : (
+          <Group title="Games">
+            <GamesShelf
+              games={GAMES}
+              onPlay={({ id, kind }) => onStart({ kinds: [kind] }, id)}
+              busy={busy}
+              said={({ id, kind }) => said(id, { kinds: [kind] })}
+            />
+          </Group>
+        )}
+        <div className="pr-cols">
+          {words ? <div className="pr-col">{words}</div> : null}
+          {grammar ? <div className="pr-col pr-col--grammar">{grammar}</div> : null}
+          {empty ? null : <div className="pr-col">{exercises}</div>}
+        </div>
         {end}
-      </div>
-    </>
-  ) : (
+        {foot}
+      </>
+    );
+  return (
     <>
       {head}
       {words}
       {grammar}
-      {rest}
-      {allTopics}
+      {empty ? null : (
+        <>
+          {exercises}
+          <Group title="Games">
+            <div className="k-slips pg-games">
+              {GAMES.map(({ id, kind, title }) => (
+                <Slip
+                  key={id}
+                  title={title}
+                  onOpen={() => onStart({ kinds: [kind] }, id)}
+                  busy={busy === id}
+                  error={said(id, { kinds: [kind] })}
+                />
+              ))}
+            </div>
+          </Group>
+        </>
+      )}
+      {allTopicsRow ? <ul className="k-list">{allTopicsRow}</ul> : null}
       {foot}
       {end}
     </>

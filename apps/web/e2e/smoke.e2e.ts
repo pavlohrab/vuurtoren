@@ -50,7 +50,12 @@ async function changeTextSize(page: Page): Promise<void> {
 
 async function answerOneExercise(page: Page): Promise<void> {
   await page.goto("/practice");
-  await page.getByRole("button", { name: /^Words you met while reading/ }).click();
+  // Without mistakes they are on the sheet of the page, and else in Words.
+  await page
+    .locator(".pr-next, .k-slip-cell")
+    .filter({ hasText: /^Words you met while reading/ })
+    .getByRole("button")
+    .click();
   const place = page.getByRole("progressbar", { name: "This lesson" });
   await expect(place).toHaveAttribute("aria-valuetext", /^1 of \d+$/);
   await takesTaps(page, place);
