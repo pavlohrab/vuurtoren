@@ -1,7 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculum, grammarTopic, grammarTopics } from "@app/content";
 import type { Exercise } from "@app/core";
 import { App } from "../../App.js";
@@ -10,6 +10,7 @@ import { createMockAI } from "../../services/mockAI.js";
 import { createMockServices } from "../../services/mock.js";
 import { ServerUnreachableError } from "../../services/errors.js";
 import type { AppServices } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { matchTopic, topicToPractise, topicsToPractise } from "./Grammar.js";
 import { practiceOffer, topicLine } from "./GrammarCommon.js";
 import { splitMistake } from "./GrammarTopic.js";
@@ -62,6 +63,10 @@ describe("a grammar topic", () => {
 });
 
 describe("a row's line", () => {
+  // The list as a phone has it. GrammarSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   it("goes on with a small letter after a comma", () => {
     const line = (state: string) => render(topicLine({ level: "A2", state })).container.textContent;
     expect(line("Not practiced yet")).toBe("A2, not practiced yet");
@@ -76,6 +81,10 @@ describe("a row's line", () => {
 });
 
 describe("Grammar index", () => {
+  // The list as a phone has it. GrammarSheet.test.tsx has a computer's.
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const nextRows = () =>
     [...document.querySelectorAll(".k-rowlink")].filter((r) =>
       within(r as HTMLElement).queryByText(/^Next for you/),
@@ -605,6 +614,9 @@ describe("Topic exercises", () => {
 });
 
 describe("Practice shows only with 5 items", () => {
+  beforeEach(() => layout("phone"));
+  afterEach(() => void vi.unstubAllGlobals());
+
   const practisable = () => curriculum().filter((t) => practiceOffer(t, false) === "practise");
   /** The topic page's Practice button (the side bar has a Practice link too). */
   const practiceLink = (id: string) =>
