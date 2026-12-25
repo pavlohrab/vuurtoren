@@ -455,21 +455,31 @@ describe("Writing and speaking", () => {
       expect(box).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("Spreken: answer against the clock, then the model answer (no recording in tests)", async () => {
-    const { user } = setup("/exam/spreken?mode=practice&set=1");
-    const p = bank.spreken.prompts[0]!;
-    expect(await screen.findByRole("heading", { name: p.question })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Start answering/ }));
-    expect(screen.getByRole("timer")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /I'm done/ }));
-    expect(await screen.findByText(p.model)).toBeInTheDocument();
-    expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+  // On a phone the check starts with the score, and on a computer with what to do.
+  it.each([
+    ["phone", /Not there yet/],
+    ["computer", "Check your answers"],
+  ] as const)(
+    "Spreken: answer against the clock, then the model answer (%s)",
+    async (kind, top) => {
+      layout(kind);
+      const { user } = setup("/exam/spreken?mode=practice&set=1");
+      const p = bank.spreken.prompts[0]!;
+      expect(await screen.findByRole("heading", { name: p.question })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /Start answering/ }));
+      expect(screen.getByRole("timer")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /I'm done/ }));
+      expect(await screen.findByText(p.model)).toBeInTheDocument();
+      expect(screen.getByText("No recording for this answer.")).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "See results" }));
-    expect(screen.getByRole("heading", { name: /Not there yet/ })).toHaveFocus();
-  });
+      for (let i = 2; i < bank.spreken.prompts.filter((x) => x.set === 1).length; i++)
+        await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "See results" }));
+      expect(screen.getByRole("heading", { name: top })).toHaveFocus();
+      expect(screen.getByRole("heading", { name: /Not there yet/ })).toBeVisible();
+      vi.unstubAllGlobals();
+    },
+  );
 
   it("Spreken: a refused microphone says where to allow it and the answer goes on", async () => {
     const getUserMedia = vi.fn(() =>

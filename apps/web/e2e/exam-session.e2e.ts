@@ -134,14 +134,25 @@ test("Schrijven, Spreken and Lezen stand on the same plate, and the result's row
     .click();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   expect(await look(".exam-fold", "border-top-width")).toBe("1px");
-  for (const [part, card] of [
-    ["schrijven", ".exam-task"],
-    ["spreken", ".exam-prompt"],
-  ] as const) {
-    await page.goto(`/exam/${part}?demo&mode=exam&set=1`);
-    await expect(page.locator(card).first()).toBeVisible();
-    expect(await look(card, "background-color")).toBe(plate);
-    expect(await look(`${card} > .exam-eyebrow`, "text-transform")).toBe("none");
+  // On a phone the plate holds the task with its answer. On a computer it holds the task, and the
+  // answer stands beside it.
+  for (const width of [412, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [part, card] of [
+      ["schrijven", ".exam-task"],
+      ["spreken", ".exam-prompt"],
+    ] as const) {
+      await page.goto(`/exam/${part}?demo&mode=exam&set=1`);
+      await expect(page.locator(`${card} .exam-ask`).first()).toBeVisible();
+      const on = width === 412 ? card : `${card} .exam-ask`;
+      expect(await look(on, "background-color")).toBe(plate);
+      expect(await look(`${card} .exam-eyebrow`, "text-transform")).toBe("none");
+      const place = async (l: string) =>
+        (await page.locator(`${card} ${l}`).first().boundingBox())!;
+      const [ask, answer] = [await place(".exam-ask"), await place(".exam-answer")];
+      if (width === 412) expect(answer.y).toBeGreaterThanOrEqual(ask.y + ask.height);
+      else expect(answer.x).toBeGreaterThanOrEqual(ask.x + ask.width);
+    }
   }
 });
 
@@ -164,4 +175,34 @@ test("Grammar has the mock's space over Examples, under a level and between two 
   const button = 44;
   const space = examples.y - place.y - button;
   expect(Math.abs(space - 45)).toBeLessThanOrEqual(3);
+});
+
+test("what is typed and what is recorded stay when the window changes size", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["microphone"]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/exam/schrijven?demo&mode=exam&set=1");
+  await page.getByRole("button", { name: "Next" }).click();
+  const text = page.getByRole("textbox", { name: "Your text" }).first();
+  await text.pressSequentially("Beste buren");
+  await page.setViewportSize({ width: 412, height: 800 });
+  await expect(page.locator(".exam-task").first()).toBeVisible();
+  await expect(text).toBeFocused();
+  await page.keyboard.type(", zaterdag");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByText("Task 2 of 4")).toBeVisible();
+  await expect(text).toHaveValue("Beste buren, zaterdag");
+  await page.reload();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(text).toHaveValue("Beste buren, zaterdag");
+
+  await page.goto("/exam/spreken?demo&mode=practice&set=1");
+  await page.getByRole("button", { name: /Start answering/ }).click();
+  await expect(page.locator(".exam-rec")).toBeVisible();
+  await page.setViewportSize({ width: 412, height: 800 });
+  await expect(page.locator(".exam-rec")).toBeVisible();
+  await page.getByRole("button", { name: "I'm done" }).click();
+  await expect(page.getByText("Answered")).toBeVisible();
 });

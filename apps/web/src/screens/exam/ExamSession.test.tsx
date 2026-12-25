@@ -7,6 +7,7 @@ import { App } from "../../App.js";
 import { play } from "../../practice/feel.js";
 import { createMockServices } from "../../services/mock.js";
 import { systemBack } from "../../shell/backStack.js";
+import { layout } from "../../shell/testLayout.js";
 import type { AppServices } from "../../services/types.js";
 
 vi.mock("../../practice/feel.js", async (load) => ({
@@ -664,5 +665,86 @@ describe("Spreken keeps nothing after leaving", () => {
     await waitFor(() => expect(made).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(revoked).toHaveBeenCalledWith("blob:answer"));
+  });
+});
+
+describe("on a computer", () => {
+  beforeEach(() => layout("computer"));
+  const tasks = bank.schrijven.tasks.filter((t) => t.set === 1);
+  const heading = (n: number) => screen.queryByRole("heading", { level: 2, name: tasks[n]!.title });
+
+  it("a mark stands with the right answer and the wrong one, in practice only", async () => {
+    const { user } = open("/exam/lezen?mode=practice&set=1");
+    await screen.findByRole("timer");
+    await user.click(option(first.options[(first.answer + 1) % first.options.length]!));
+    expect(document.querySelectorAll(".exam-option .ex-mark--right")).toHaveLength(1);
+    expect(document.querySelectorAll(".exam-option .ex-mark--wrong")).toHaveLength(1);
+    cleanup();
+    const mock = open(EXAM);
+    await screen.findByRole("timer");
+    await mock.user.click(option(first.options[0]!));
+    expect(document.querySelector(".exam-option .ex-mark")).toBeNull();
+  });
+
+  it("Schrijven shows one task at a time and keeps what was typed in each", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    expect(heading(0)).toBeVisible();
+    expect(heading(1)).toBeNull();
+    await user.type(screen.getAllByRole("textbox")[0]!, "Olena");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(heading(0)).toBeNull();
+    expect(heading(1)).toBeVisible();
+    await user.type(screen.getAllByRole("textbox")[0]!, "Beste buren");
+    expect(screen.getByText(/^2 words, at least/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
+    // A closed window: both are still there.
+    cleanup();
+    open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByRole("button", { name: `Hand in (2/${tasks.length})` });
+    expect(screen.getAllByRole("textbox")[0]).toHaveValue("Olena");
+  });
+
+  it("Schrijven asks before Hand in while a task is empty, and not when the time is up", async () => {
+    const { user } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await user.click(handIn());
+    const ask = await screen.findByRole("alertdialog", { name: "Hand in your answers?" });
+    expect(ask).toHaveTextContent(`${tasks.length} tasks have no answer yet.`);
+    await user.click(within(ask).getByRole("button", { name: "Keep writing" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(handIn());
+    await screen.findByRole("alertdialog");
+    tick(41 * 60_000);
+    expect(await screen.findByRole("heading", { name: "Check your answers" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("the check has every task with its model answer, and a way back once the score is saved", async () => {
+    const { user, record } = open("/exam/schrijven?mode=exam&set=1");
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    await screen.findByRole("heading", { name: "Check your answers" });
+    for (let i = 0; i < tasks.length; i++) expect(heading(i)).toBeVisible();
+    expect(screen.getAllByText("Model answer")).toHaveLength(tasks.length);
+    expect(screen.queryByRole("button", { name: "Back to Schrijven" })).toBeNull();
+    await user.click(screen.getAllByRole("checkbox")[0]!);
+    await user.click(screen.getByRole("button", { name: /^Save my score \(1\// }));
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1));
+    await user.click(await screen.findByRole("button", { name: "Back to Schrijven" }));
+    expect(await screen.findByRole("heading", { name: "Sets" })).toBeInTheDocument();
+  });
+
+  it("a score that could not be saved can be saved again", async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockResolvedValue(undefined);
+    const { user } = open("/exam/schrijven?mode=exam&set=1", { recordExamAttempt: save });
+    await screen.findByText(`Task 1 of ${tasks.length}`);
+    await handInOpen(user);
+    await user.click(await screen.findByRole("button", { name: /^Save my score/ }));
+    expect(await screen.findByText("Not saved yet.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to Schrijven" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Result saved")).toBeVisible();
   });
 });

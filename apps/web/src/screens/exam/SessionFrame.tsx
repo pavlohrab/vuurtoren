@@ -16,6 +16,7 @@ export function SessionFrame({
   clock,
   handIn,
   onHandIn,
+  checking = false,
   children,
 }: {
   label: string;
@@ -30,6 +31,8 @@ export function SessionFrame({
   /** The button at the end of the line. */
   handIn?: string | undefined;
   onHandIn?: () => void;
+  /** The learner checks what they wrote or said: one long page, and no text beside it. */
+  checking?: boolean;
   children: ReactNode;
 }) {
   useNoMenus();
@@ -78,7 +81,14 @@ export function SessionFrame({
         </>
       }
     >
-      <div className="exam-screen" ref={content} tabIndex={-1} role="group" aria-label={place}>
+      <div
+        className="exam-screen"
+        data-checking={checking || undefined}
+        ref={content}
+        tabIndex={-1}
+        role="group"
+        aria-label={place}
+      >
         {children}
       </div>
     </LessonFrame>

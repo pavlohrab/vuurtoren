@@ -719,3 +719,389 @@
 .exam-meter + .exam-muted {
   margin: 10px 0 0;
 }
+
+/* ---------- A session on a computer ---------- */
+/* The line, the text at the left with its questions or your answer at the right, and the buttons at
+   the foot of the window. AppShell writes data-frame. */
+[data-frame="computer"] .k-lesson:has(.exam-screen) {
+  --lesson-top: 24px;
+  --lesson-side-l: max(36px, (100% - 970px) / 2);
+  --lesson-side-r: var(--lesson-side-l);
+
+  .k-lesson-column {
+    max-width: none;
+    padding-bottom: 0;
+  }
+  /* A field reached by key stops over the buttons. */
+  .k-lesson-scroll {
+    scroll-padding-bottom: 88px;
+  }
+  .k-lesson-head {
+    min-height: 0;
+    padding-bottom: 24px;
+  }
+  .exam-screen {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .exam-nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex: none;
+    margin: auto 0 0;
+    padding: 16px 0 calc(16px + var(--safe-bottom));
+    border-top: 1px solid var(--line-strong);
+    background: var(--bg);
+  }
+  .exam-nav > .k-btn--ghost {
+    margin-left: -6px;
+  }
+  .exam-nav > .k-btn--primary {
+    min-width: 96px;
+  }
+  .exam-clock {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .exam-clock[data-low] {
+    color: var(--danger);
+  }
+  .exam-eyebrow {
+    display: none;
+  }
+
+  /* The paper: a text, a fragment, a task or a situation. */
+  .exam-paper,
+  .exam-listen,
+  .exam-screen:not([data-checking]) .exam-ask {
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0 0 24px;
+    padding: 28px 32px;
+    border: 1px solid var(--line-strong);
+    border-radius: 0;
+    background: var(--sheet);
+    overflow-wrap: anywhere;
+  }
+  .exam-paper-title,
+  .exam-listen-context,
+  .exam-ask > h2:not(.exam-prompt-q) {
+    margin: 0 0 6px;
+    font: 600 18px/1.35 var(--font-reading);
+  }
+  .exam-paper > .exam-paper-body,
+  .exam-ask > .exam-task-situation {
+    font: 400 20px/1.6 var(--font-reading);
+  }
+  .exam-ask > :last-child {
+    margin-bottom: 0;
+  }
+  .exam-task-points {
+    margin-top: 14px;
+    font: 400 18px/1.5 var(--font-reading);
+  }
+  .exam-listen-context {
+    margin-bottom: 14px;
+  }
+
+  /* The questions. */
+  .exam-questions {
+    box-sizing: border-box;
+    min-width: 0;
+    max-height: none;
+    margin: 0 -6px 24px;
+    padding: 0 6px;
+  }
+  .exam-q {
+    margin: 24px 0 0;
+  }
+  .exam-q:first-child {
+    margin-top: 0;
+  }
+  .exam-q-text {
+    margin-bottom: 8px;
+    font-size: 18px;
+  }
+  .exam-option {
+    min-height: 48px;
+    font-size: 17px;
+    border-width: 1px;
+  }
+  .exam-option:not(:has(input:disabled)) {
+    cursor: pointer;
+  }
+  .exam-option[data-chosen]:not(.ex-choice--right, .ex-choice--wrong) {
+    border-color: var(--tower);
+    box-shadow: inset 0 0 0 1px var(--tower);
+  }
+  .exam-option > .ex-mark {
+    margin-left: auto;
+  }
+  .exam-letter {
+    box-sizing: border-box;
+    min-width: 23px;
+    padding: 4px 0;
+    border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    text-align: center;
+    font-size: 12px;
+  }
+  .exam-explain {
+    /* Over the fade when it scrolls into view. */
+    scroll-margin-bottom: 60px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  /* KNM has no text: its questions stand in the middle. */
+  .exam-theme,
+  .exam-theme + .exam-questions {
+    width: 100%;
+    max-width: 760px;
+    margin-inline: auto;
+  }
+  .exam-theme {
+    margin-bottom: 20px;
+  }
+  .exam-theme + .exam-questions {
+    max-width: 772px;
+  }
+
+  /* Your answer. */
+  .exam-task,
+  .exam-prompt {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .exam-answer {
+    min-width: 0;
+    margin-bottom: 24px;
+  }
+  .exam-answer :is(input, textarea) {
+    font: 400 18px/1.5 var(--font-reading);
+  }
+  .exam-answer > .k-field textarea {
+    min-height: 240px;
+  }
+  .exam-prompt-q {
+    margin: 20px 0 0;
+    font: 500 24px/1.35 var(--font-reading);
+  }
+  .exam-meter {
+    border-radius: 0;
+  }
+  .exam-checklist {
+    padding: 0;
+    border: 0;
+  }
+  .exam-checklist legend {
+    margin-bottom: 8px;
+    padding: 0;
+  }
+  .exam-model > summary {
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+  .exam-model .exam-paper-body {
+    padding-top: 8px;
+    font-size: 18px;
+  }
+
+  @media (min-width: 900px) {
+    /* The older columns of 0.5.0 go. */
+    .exam-screen:has(.exam-paper, .exam-listen),
+    .exam-screen:has(> .exam-prompt),
+    .exam-screen:not([data-checking]) > .exam-task:has(> .exam-answer):not([hidden]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 0 48px;
+      align-items: start;
+    }
+    .exam-screen:has(.exam-paper, .exam-listen) {
+      grid-template-rows: 1fr auto;
+    }
+    .exam-questions {
+      position: static;
+    }
+    .exam-nav {
+      grid-column: 1 / -1;
+    }
+    /* The task and the situation stay in view beside a long answer. */
+    .exam-screen:not([data-checking]) .exam-ask {
+      position: sticky;
+      top: 24px;
+    }
+    /* Speaking: the situation at the left; at the right the switch, the clock and, once you
+       answered, the check. */
+    .exam-screen:has(> .exam-prompt) {
+      grid-template-rows: auto auto 1fr auto;
+      > :not(.exam-prompt, .exam-nav) {
+        grid-column: 2;
+      }
+      > .exam-toggle {
+        grid-row: 1;
+      }
+      > .exam-prompt {
+        display: contents;
+      }
+      > .exam-prompt > .exam-ask {
+        grid-area: 1 / 1 / 4 / 2;
+      }
+      > .exam-prompt > .exam-answer {
+        grid-area: 2 / 2;
+      }
+      > .exam-task {
+        display: grid;
+        gap: 16px;
+        grid-row: 3;
+        margin-bottom: 24px;
+      }
+      > .exam-nav {
+        grid-row: 4;
+        align-self: end;
+      }
+    }
+  }
+  /* The text and the questions scroll each by themselves, and fade where they go on. A lower window
+     scrolls as one page. */
+  @media (min-width: 900px) and (min-height: 480px) {
+    .k-lesson-room:has(.exam-questions) {
+      height: 100%;
+      :is(.k-lesson-column, .k-lesson-body, .exam-screen) {
+        flex: 1 1 0;
+        min-height: 0;
+      }
+      .exam-screen {
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      :is(.exam-paper, .exam-listen, .exam-questions) {
+        max-height: 100%;
+        margin-bottom: 0;
+        overflow-y: auto;
+        scrollbar-width: thin;
+      }
+      :is(.exam-paper, .exam-listen, .exam-questions)[data-more] {
+        -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+        mask-image: linear-gradient(#000 calc(100% - 56px), transparent);
+      }
+      .exam-questions {
+        flex: 0 1 auto;
+        padding-block: 0 6px;
+      }
+      .exam-nav {
+        margin-top: 16px;
+      }
+      .exam-theme + .exam-questions + .exam-nav {
+        margin-top: auto;
+      }
+    }
+  }
+
+  /* ---------- The self-check of Writing and Speaking ---------- */
+  .exam-screen[data-checking] {
+    padding-bottom: 60px;
+
+    .exam-check-head {
+      padding-top: 24px;
+    }
+    .exam-check-head .page-title {
+      margin: 0 0 8px;
+      font: 800 3rem/0.95 var(--font-title);
+      letter-spacing: -0.02em;
+      outline: none;
+    }
+    .exam-check-head p {
+      max-width: 60ch;
+      margin: 0 0 12px;
+      line-height: 1.5;
+    }
+    .exam-task {
+      display: grid;
+      gap: 20px 32px;
+      margin-top: 28px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line-strong);
+    }
+    .exam-task > *,
+    .exam-check > * {
+      grid-column: 1 / -1;
+      min-width: 0;
+    }
+    .exam-ask {
+      max-width: 68ch;
+    }
+    .exam-ask > .exam-task-situation {
+      font-size: 17px;
+      line-height: 1.5;
+    }
+    .exam-ask > .exam-task-points {
+      display: none;
+    }
+    .exam-answer {
+      margin: 0;
+    }
+    /* What you wrote is read here: as high as its words, and no field any more. */
+    .exam-answer :is(input, textarea) {
+      min-height: 36px;
+      padding: 4px 10px;
+      border-color: var(--line);
+      background: transparent;
+      resize: none;
+      field-sizing: content;
+    }
+    .exam-answer input {
+      width: 100%;
+    }
+    .exam-model > summary {
+      padding-top: 0;
+    }
+    @media (min-width: 900px) {
+      .exam-task {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+      }
+      .exam-check {
+        display: contents;
+      }
+      .exam-checklist {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 32px;
+      }
+      .exam-task > .exam-answer,
+      .exam-task > .exam-audio,
+      .exam-task > .exam-audio-none {
+        grid-column: 1;
+      }
+      .exam-task :is(.exam-answer, .exam-audio, .exam-audio-none) + .exam-model,
+      .exam-check > .exam-model {
+        grid-column: 2;
+      }
+    }
+    .exam-sum {
+      margin-top: 36px;
+      padding-top: 24px;
+      border-top: 2px solid var(--tower);
+    }
+    .exam-score {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .exam-nav {
+      position: static;
+      gap: 16px;
+      margin-top: 20px;
+      padding: 0;
+      border: 0;
+    }
+    .exam-nav > .k-btn--primary {
+      min-width: 170px;
+      min-height: 48px;
+    }
+  }
+}
