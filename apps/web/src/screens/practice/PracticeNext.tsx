@@ -42,7 +42,7 @@ export function DayButton({ view, unseen }: { view: TodayView | undefined; unsee
     <Link
       to="/"
       className="k-btn k-btn--secondary pr-day"
-      {...(line ? { "aria-label": `${line}. Open Today` } : {})}
+      aria-label={line ? `${line}. Open Today` : "Open Today"}
       // Until the word mode is known it holds its place, and nobody sees it.
       {...(unseen ? { "aria-hidden": true, style: { visibility: "hidden" as const } } : {})}
     >

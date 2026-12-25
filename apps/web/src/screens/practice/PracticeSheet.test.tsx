@@ -159,6 +159,14 @@ describe("the sheet of Practice", () => {
     expect(screen.queryByText("More new words")).toBeNull();
   });
 
+  it("names the way to Today while the day is still read", async () => {
+    open({ today: never });
+    expect(await within(await sheet()).findByRole("link", { name: "Open Today" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+
   it("with nothing to practice yet it has the story to read, and no games", async () => {
     open({
       slips: some({}),
