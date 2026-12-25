@@ -1,0 +1,174 @@
+/* Today on a computer. The sheet, the goals and the map are of @app/ui; here is where they stand
+   and what differs from the phone. */
+
+/* ---------- The sheet ---------- */
+/* The card has no box of its own: the sheet is its paper. */
+.td-page .k-psheet .k-plate {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.td-page > .k-psheet {
+  padding-bottom: 28px;
+}
+
+.td-page .k-psheet .td-act > .k-btn--lg {
+  min-width: 170px;
+}
+
+/* The map: the sea is the sheet, and the way to Your route stands at the lower right. */
+.td-sea {
+  position: relative;
+  display: block;
+  height: 380px;
+  container: td-sea / size;
+  color: var(--accent);
+  text-decoration: none;
+}
+.td-sea-go {
+  position: absolute;
+  right: var(--page-pad);
+  bottom: 14px;
+  margin-right: -8px;
+  padding: 5px 8px;
+  background: var(--sheet);
+}
+.td-sea:hover .td-sea-go {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.td-sea:focus-visible {
+  outline-offset: -6px;
+}
+/* Smaller than this its names lie over each other. The link stays. */
+@container td-sea (width < 360px) or (height < 302px) {
+  .td-sea > .cm-ground {
+    display: none;
+  }
+}
+/* Under the lesson in one column, up to the sheet's edges and its line. */
+@container page (max-width: 759.98px) {
+  .td-sea {
+    margin: 0 calc(-1 * var(--page-pad)) -28px;
+  }
+}
+@container page (min-width: 760px) {
+  .td-sea {
+    height: 100%;
+  }
+}
+
+/* The day's list lies over the page, so the sheet and its map keep their size. */
+.td-page .k-psheet .td-list {
+  position: absolute;
+  z-index: 4;
+  width: min(340px, 100%);
+  visibility: hidden;
+}
+.td-page .k-psheet .td-list[data-open] {
+  visibility: visible;
+}
+.td-page .k-psheet .td-list > div {
+  background: var(--sheet);
+}
+.td-page .k-psheet .td-list-in {
+  margin: 0;
+  padding: 14px 18px 10px;
+  border: 2px solid var(--tower);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .td-page .k-psheet .td-list {
+    transition:
+      grid-template-rows var(--dur) var(--ease-out),
+      visibility var(--dur);
+  }
+}
+
+/* ---------- The goals ---------- */
+.td-page > .td-goals {
+  /* The sheet's own side space: right, bottom and left, as the row is wider than its text there. */
+  --page-pad: clamp(28px, 4cqi, 56px);
+  --k-goals-side: max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 0 var(--page-pad);
+  grid-column: sheet;
+  margin: -28px 0 28px;
+}
+/* As high as the row of goals. */
+.td-goals-wait {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 56px;
+  box-sizing: border-box;
+  min-height: 79px;
+  padding: 0 var(--k-goals-side);
+  border-bottom: 1px solid var(--line-strong);
+}
+.td-goals-wait[data-note] {
+  min-height: 104px;
+}
+.td-goals-wait > span {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+}
+
+/* ---------- Under it ---------- */
+.td-page:has(> .k-psheet) .td-cols > div > * {
+  max-width: none;
+}
+.td-page:has(> .k-psheet) .td-cols > div:first-child > :first-child {
+  margin-top: 0;
+}
+.td-page:has(> .k-psheet) .td-cols .opt-last {
+  margin-top: 28px;
+}
+/* A page without the room for it has Optional under the rest, as wide as it is on a phone. */
+.td-page:has(> .k-psheet) .td-cols > div > .opt {
+  max-width: 704px;
+}
+/* The cover is as high as the words beside it, so the button ends where it does. */
+.td-page:has(> .k-psheet) .cr {
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 20px;
+}
+.td-page:has(> .k-psheet) .cr-q {
+  max-width: 26em;
+  margin-top: 8px;
+  font: 400 18px/1.45 var(--font-reading);
+}
+/* The same thirds as the goals over it. */
+@container page (min-width: 1000px) {
+  .td-page > .td-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .td-cols > div:first-child {
+    padding-right: 28px;
+  }
+  .td-cols > div:last-child {
+    padding-left: 28px;
+  }
+  .td-page:has(> .k-psheet) .td-cols > div > .opt {
+    max-width: none;
+    margin-top: 0;
+  }
+  .td-cols .opt-book {
+    flex: 1 1 0;
+  }
+  .td-cols .k-slip-cell {
+    flex-basis: 100%;
+  }
+  .td-cols .k-slip {
+    min-height: 0;
+  }
+  .td-cols .k-slip-head {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  /* Two slips, so that the column ends near the other one. */
+  .td-cols .k-slip-cell:nth-child(n + 3) {
+    display: none;
+  }
+}

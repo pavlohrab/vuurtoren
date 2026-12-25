@@ -3,6 +3,7 @@ import { wordsToBuild } from "../../services/progressData.js";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WordRungRow } from "@app/core";
+import { layout } from "../../shell/testLayout.js";
 import { demo, renderApp } from "../today/testKit.js";
 import { ProgressPlate } from "./ProgressPlate.js";
 import { renderSection } from "./testRender.js";
@@ -18,12 +19,15 @@ const MOVE =
 
 describe("the plate of Progress", () => {
   it("the plate and Today say the same numbers", async () => {
+    // The coast of Today is the phone's.
+    layout("phone");
     const services = demo({ day: "normal" });
     renderApp("/", services);
     const coast = () => document.querySelector("a.co-row");
     await waitFor(() => expect(coast()).not.toBeNull(), { timeout: 5000 });
     const today = coast()!.textContent!;
     cleanup();
+    vi.unstubAllGlobals();
     renderSection(<ProgressPlate />, services);
     expect(await screen.findByRole("heading", { name: "On your way to A2" })).toBeVisible();
     expect(screen.getByRole("link", { name: /Your route/ })).toBeVisible();

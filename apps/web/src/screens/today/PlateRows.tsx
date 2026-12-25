@@ -3,9 +3,17 @@
  * and the day's count. They never change place, so nothing moves under the thumb after a lesson.
  */
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
-import { Plate, Skeleton } from "@app/ui";
+import { ComputerFrameContext, Plate, Skeleton } from "@app/ui";
 import type { TodayView } from "../../services/types.js";
 import { LIT_AGAIN, countLine } from "../../todayText.js";
 import { moving, useFeel } from "../../practice/feel.js";
@@ -40,6 +48,34 @@ function CountRow({ view }: { view: TodayView }) {
   const line = countLine(view);
   const id = useId();
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLButtonElement>(null);
+  // On a computer the list lies over the page.
+  const over = useContext(ComputerFrameContext) && open;
+  useEffect(() => {
+    if (!over) return;
+    const seen = new AbortController();
+    const { signal } = seen;
+    const inside = (at: EventTarget | null) =>
+      at instanceof Node &&
+      (row.current?.contains(at) || document.getElementById(id)?.contains(at));
+    const away = (e: Event) => {
+      // A click on the list's text puts the focus on the box around the page.
+      const around = e.type === "focusin" && (e.target as Node).contains(row.current);
+      if (!around && !inside(e.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away, { signal });
+    document.addEventListener("focusin", away, { signal });
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Escape") return;
+        row.current?.focus();
+        setOpen(false);
+      },
+      { signal },
+    );
+    return () => seen.abort();
+  }, [over, id]);
   if (line === null)
     return (
       <div className="td-count">
@@ -50,6 +86,7 @@ function CountRow({ view }: { view: TodayView }) {
   return (
     <>
       <button
+        ref={row}
         type="button"
         className="td-count"
         aria-expanded={open}

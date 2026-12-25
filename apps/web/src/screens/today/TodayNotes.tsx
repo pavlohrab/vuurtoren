@@ -198,6 +198,10 @@ export function TodayNotes({
   );
 }
 
+/** The parts of the page that move up when a note goes; on a computer some stand on the sheet. */
+const PARTS =
+  ".td-cols > div > *, .td-cols > div:last-child, .k-psheet-next > *, .td-page > .td-goals";
+
 /**
  * A note that is closed fades where it was, and the page under it moves up, by transform and
  * opacity only. Returns the box of the note and what closes it.
@@ -209,7 +213,7 @@ function useLeaving(onClosed: () => void) {
     const el = box.current;
     const page = el?.closest(".td-page");
     if (!el?.animate || !page || !moves) return onClosed();
-    const places = [...page.querySelectorAll(".td-cols > div > *, .td-cols > div:last-child")]
+    const places = [...page.querySelectorAll(PARTS)]
       .filter((part) => !part.contains(el))
       .map((part) => ({ part, was: part.getBoundingClientRect() }));
     const ghost = el.cloneNode(true) as HTMLElement;
