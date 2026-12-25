@@ -225,8 +225,8 @@
     background: var(--accent-soft);
   }
 }
-/* A page of 760px has a list of about 690px. */
-@container k-rows (width < 690px) {
+/* In rem, as the columns are: at large text they would leave the label nothing. */
+@container k-rows (width < 47.5rem) {
   :root [data-look="0.5"] .k-row.k-rowlink.k-rowlink--cols {
     flex-wrap: wrap;
   }

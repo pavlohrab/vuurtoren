@@ -229,7 +229,7 @@ h2 in Instrument Sans 600, 17px, ink; optional quiet link on the right (`.k-link
 
 `.k-list`: rows separated by hairlines, no outer box, min row height 48px (56 with a hint line), 12px vertical padding, the row is the link with a chevron or arrow at the end. Tables (Words) follow the same look: hairline rows, 12px caps-free muted header.
 
-A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 500 20px Literata, then each fact in a column of 11rem (a page sets `--k-col` for another width) and the arrow. It reaches 12px out at both sides. In a list narrower than 690px the facts go under the name.
+A wide row on a computer is a `RowLink` with `cols`: at least 60px, the name in 500 20px Literata, then each fact in a column of 11rem (a page sets `--k-col` for another width) and the arrow. It reaches 12px out at both sides. In a list narrower than 47.5rem (760px at normal text) the facts go under the name.
 
 ### Goals (`Goals`)
 
