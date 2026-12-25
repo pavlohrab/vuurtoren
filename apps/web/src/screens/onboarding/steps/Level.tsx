@@ -132,6 +132,7 @@ export function Level({
         <LevelResult estimate={draft.estimate} />
         <NotSaved error={save.error} />
         <Button
+          data-enter=""
           variant="primary"
           size="lg"
           className="k-btn--block ob-go"

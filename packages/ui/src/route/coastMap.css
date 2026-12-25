@@ -237,6 +237,27 @@
   text-anchor: start;
   fill: var(--accent);
 }
+.cm-note {
+  font-weight: 600;
+  fill: var(--accent);
+}
+/* What changes with the learner's place fades, also with reduced motion: nothing moves in it. */
+.cm-ground[data-glide] .co-lh {
+  transition: opacity var(--dur-slow) !important;
+}
+.cm-ground[data-glide] :is(.cm-you-tag, .cm-note, .cm-beam) {
+  animation: cm-fade var(--dur-slow) both !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-ground[data-glide] .cm-you-mark {
+    animation: cm-fade var(--dur-slow) both !important;
+  }
+}
+@keyframes cm-fade {
+  from {
+    opacity: 0;
+  }
+}
 /* A lighthouse as a button. The ring is a border, which forced colors keep. */
 .cm-stop {
   position: absolute;
@@ -273,7 +294,7 @@
 /* Forced colors give an SVG no colors of their own, while the sheet, which is the sea here, gets
    the system's. The text and its edge take them too, also where the app is set to Light. */
 @media (forced-colors: active) {
-  .cm-ground :is(.cm-tag, .cm-lv, .cm-water, .cm-you-tag) {
+  .cm-ground :is(.cm-tag, .cm-lv, .cm-note, .cm-water, .cm-you-tag) {
     paint-order: stroke;
     fill: CanvasText;
     stroke: Canvas;
