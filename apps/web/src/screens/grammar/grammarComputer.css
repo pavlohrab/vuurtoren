@@ -1,0 +1,151 @@
+/* Grammar on a computer (0.5.1): its next topic on the sheet, and the levels in two columns. */
+.grammar-wait-meter {
+  width: min(420px, 100%);
+  margin-top: 12px;
+}
+
+/* Both classes, over grammar.css. */
+.grammar.grammar--wide {
+  .grammar-tools {
+    flex-wrap: nowrap;
+    min-height: 40px;
+    margin: -8px 0 0;
+  }
+  /* The notes stand between the tabs and the search, where they move nothing. */
+  .grammar-said {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    line-height: 1.35;
+  }
+  .grammar-search {
+    flex: none;
+  }
+  .grammar-empty {
+    margin-top: 28px;
+  }
+
+  .grammar-cols {
+    margin-top: 4px;
+  }
+  .grammar-level,
+  .grammar-level + .grammar-level {
+    margin-top: 24px;
+  }
+  .k-section-head {
+    align-items: baseline;
+    gap: 16px;
+    margin: 0;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--tower);
+  }
+  .k-section-title {
+    font: 800 20px/1.2 var(--font-title);
+  }
+  .grammar-mastered {
+    flex: none;
+    color: var(--ink-muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .grammar-level-line {
+    margin: 10px 0 4px;
+  }
+  .k-list {
+    border-top: 0;
+  }
+
+  /* "Seen 4 times" comes later than the name. It stands in the row's own space, so that no name
+     and no row moves. */
+  .k-row.k-rowlink {
+    align-items: flex-start;
+    gap: 16px;
+    box-sizing: border-box;
+    width: calc(100% + 24px);
+    min-height: 0;
+    margin-inline: -12px;
+    padding: 14px 12px 20px;
+  }
+  .k-row-main {
+    position: relative;
+  }
+  .k-row-title {
+    font-size: 16px;
+    line-height: 21px;
+  }
+  .k-row-hint {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    line-height: 16px;
+    white-space: nowrap;
+  }
+  /* The states start on one line. The bar stands under its share, in the row's own space, so the
+     name has the rest of the width. */
+  .k-row-end {
+    position: relative;
+    display: block;
+    width: 124px;
+    font-size: 14px;
+    line-height: 21px;
+    white-space: nowrap;
+  }
+  .k-row-end > .k-share {
+    position: absolute;
+    inset: calc(100% + 4px) 0 auto;
+  }
+  .grammar-state {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .grammar-state[data-state="in-progress"] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .grammar-state[data-state="mastered"] {
+    color: var(--known-ink);
+    font-weight: 600;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  :root [data-look="0.5"].grammar--wide .k-row.k-rowlink:hover:is(a, button) {
+    background: var(--accent-soft);
+  }
+}
+
+@container page (width < 760px) {
+  .grammar.grammar--wide .grammar-tools {
+    flex-wrap: wrap;
+  }
+  .grammar.grammar--wide .grammar-said {
+    order: 1;
+    flex-basis: 100%;
+  }
+  /* A long name leaves the state no room. It is always under the name, so the height is known. */
+  .grammar--wide .k-nx-state {
+    flex-basis: 100%;
+  }
+  .grammar--wide .k-psheet-wait-name {
+    /* 20px for the state; the bar's own 12px goes into this margin. */
+    margin-bottom: 32px;
+  }
+}
+@container page (min-width: 760px) {
+  /* Two levels beside each other, and the next two under them. */
+  .grammar-cols[data-by="path"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px clamp(36px, 5cqi, 64px);
+    align-items: start;
+  }
+  .grammar-cols[data-by="topic"] {
+    columns: 2;
+    column-gap: clamp(36px, 5cqi, 64px);
+  }
+  .grammar-cols[data-by="topic"] > .grammar-level {
+    margin-top: 0;
+    padding-top: 24px;
+    break-inside: avoid;
+  }
+}
