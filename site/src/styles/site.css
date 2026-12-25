@@ -217,7 +217,7 @@ body {
 }
 
 /* The sheet: the title of a page and its main thing on light paper, from edge to edge, closed by the one brown line.
-   Every page starts with it, only Phone starts on the cloth. */
+   Every page starts with it. */
 .v-top {
   background: var(--sheet);
   border-bottom: 2px solid var(--tower);
@@ -280,7 +280,7 @@ main > .v-top:last-child {
     padding-top: 0;
     border-top: 0;
   }
-  :is(#home, #how, #desktop) .v-cols > :last-child {
+  :is(#home, #how, #desktop, #phone) .v-cols > :last-child {
     padding-bottom: 0;
   }
 }

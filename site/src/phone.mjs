@@ -1,4 +1,4 @@
-// The phone page: the app on a phone, larger than anywhere else, on the teal cloth.
+// The phone page: the app on a phone, larger than anywhere else. The way from your computer to it stands on the cloth.
 import * as A from "./app/screens.mjs";
 import * as T from "./app/screens2.mjs";
 import {
@@ -11,6 +11,7 @@ import {
   footer,
   main,
   band,
+  cloth,
   deck,
   head,
   phone,
@@ -41,7 +42,7 @@ const swiped = () =>
     'data-lean="right" style="transform:translate(44px,-6px) rotate(4deg)" class="rv-card',
   );
 
-const hero = `<section class="v-ph-hero"><div class="v-in"><div class="v-ph-t"><h1>Use it on your phone.</h1><p class="v-lead">Read stories and review your cards on Android, or on an iPhone in the browser. You can do both offline once the texts are on your phone.</p><div class="v-act" data-ph-act>${btn("Download", "#ins-h", "p")}${btn("iPhone guide", "#iph-h")}</div><p class="v-plat">Vuurtoren is free on Android, and on an iPhone in Safari.</p></div>
+const hero = `<section class="v-ph-hero v-top"><div class="v-in"><div class="v-ph-t"><h1>Use it on your phone.</h1><p class="v-lead">Read stories and review your cards on Android, or on an iPhone in the browser. You can do both offline once the texts are on your phone.</p><div class="v-act" data-ph-act>${btn("Download", "#ins-h", "p")}${btn("iPhone guide", "#iph-h")}</div><p class="v-plat">Vuurtoren is free on Android, and on an iPhone in Safari.</p></div>
 <div class="v-ph-p"><div class="v-ph-a">${phone(reader(), "A text on a phone, with the card of the word woont open")}</div><div class="v-ph-b">${phone(swiped(), "A review on a phone: the card for de afspraak is swiped to the right, for Good")}</div></div></div></section>`;
 
 const swipe = `<section class="v-sec" id="swipe" aria-labelledby="sw-h"><div class="v-in">${head("Swipe through your words.", "sw-h", `<p class="v-lead">Swipe right if you know it, left if you don't, up if you can recall it easily, and down if it was hard.</p>`)}<div class="v-comp">${deck(
@@ -54,7 +55,7 @@ const swipe = `<section class="v-sec" id="swipe" aria-labelledby="sw-h"><div cla
 
 const practice = band(
   "practice",
-  `<div class="v-les"><div><h2 id="practice-h">Practice what you've seen.</h2><p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p>${link("How it works", "#h-practice")}</div>${move}<div class="v-les-p">${lesson}</div></div>`,
+  `<div class="v-les"><div class="v-les-t"><h2 id="practice-h">Practice what you've seen.</h2><p class="v-lead">The words you save while reading come back in short lessons, together with new words for your level and some grammar. You choose how many minutes a day you want to practice.</p>${link("How it works", "#h-practice")}</div>${move}<div class="v-les-p">${lesson}</div></div>`,
 );
 
 const li = (t, p) => `<li><b>${t}</b><span>${p}</span></li>`;
@@ -81,9 +82,12 @@ const offline = `<section class="v-sec" id="offline" aria-labelledby="off-h"><di
 <div class="v-in"><div class="v-off"><div><h3>${icon("check", 20)}What works offline</h3><ul class="v-rows">${li("Reading", "The stories that come with the app, and texts already on your phone.")}${li("Words", "Your reviews and the lessons of the day. You can export your cards to Anki.")}${li("Grammar", "All 63 topics, from A1 to C1.")}</ul></div>
 <div><h3>${icon("globe", 20)}What needs a connection</h3><ul class="v-rows">${li("New texts of your own", "Your phone sends them to your computer or your server, which prepares them.")}${li("Today's story and the news", "The app downloads them each day, and then you can read them offline.")}${li("Recordings", "They are one download of about 230 MB. Until then, you hear your phone's own Dutch voice, if it has one.")}</ul></div></div></div></section>`;
 
-const own = `<section class="v-sec" id="own" aria-labelledby="own-h"><div class="v-in">${head("Read your own texts on Android.", "own-h", `<p class="v-lead">Add a text on your computer and sync it to your phone. To add a text directly on the phone, keep it on the same Wi-Fi as your computer with Vuurtoren open, or connect it to your own Vuurtoren server.</p>`)}
+const own = cloth(
+  "own",
+  `${head("Read your own texts on Android.", "own-h", `<p class="v-lead">Add a text on your computer and sync it to your phone. To add a text directly on the phone, keep it on the same Wi-Fi as your computer with Vuurtoren open, or connect it to your own Vuurtoren server.</p>`)}
 <figure class="v-prep" aria-label="An example: a letter is prepared on the computer and then opens on the phone"><div><b lang="nl">${LETTER.title}</b><p>Waiting for your computer to prepare it.</p><p class="st">${icon("refresh-cw", 16)}Prepared on your computer. Syncing…</p></div>${icon("arrow-right", 24)}<div><b lang="nl">${LETTER.title}</b><p class="rd-p" lang="nl">${mark(LETTER.lines[1])}</p></div></figure>
-<div class="v-pairw"><div class="v-pairw-p v-cut">${phone(T.still(T.settingsDevices(), { tab: "more" }), "Your devices on a phone: this phone is in sync with a laptop")}</div><div class="v-pairw-t"><h3 class="v-big">Read on another device.</h3><p class="v-lead">Scan a QR code to pair your phone with your computer on the same Wi-Fi. To sync away from home, connect your devices to WebDAV or a Vuurtoren server they can reach.</p><p class="v-muted v-pl">Vuurtoren Sync: planned.</p><ol class="v-rows v-do"><li>On your computer, open Settings → Your devices → Connect a phone and press Show the QR code.</li><li>Scan the code with your phone's camera, tap the link and confirm your computer's address.</li><li>Your computer asks “Is this your phone?”. Say yes.</li></ol></div></div></div></section>`;
+<div class="v-pairw"><div class="v-pairw-p v-cut">${phone(T.still(T.settingsDevices(), { tab: "more" }), "Your devices on a phone: this phone is in sync with a laptop")}</div><div class="v-pairw-t"><h3 class="v-big">Read on another device.</h3><p class="v-lead">Scan a QR code to pair your phone with your computer on the same Wi-Fi. To sync away from home, connect your devices to WebDAV or a Vuurtoren server they can reach.</p><p class="v-muted v-pl">Vuurtoren Sync: planned.</p><ol class="v-rows v-do"><li>On your computer, open Settings → Your devices → Connect a phone and press Show the QR code.</li><li>Scan the code with your phone's camera, tap the link and confirm your computer's address.</li><li>Your computer asks “Is this your phone?”. Say yes.</li></ol></div></div>`,
+);
 
 const st = (n, t, p, x = "") =>
   `<li><h3><span class="v-num">${n}</span>${t}</h3><p>${p}</p>${x}</li>`;
