@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, ExternalLink } from "lucide-react";
 import { A2_EXAM, type ExamPart } from "@app/content";
-import { NoticeLine, PageHead, RowLink, Skeleton } from "@app/ui";
+import { NoticeLine, PageSheet, RowLink, Skeleton } from "@app/ui";
 import { useEffect } from "react";
 import { currentDevice } from "../../platform/index.js";
 import { NO_VOICE_BROWSER, useDutchVoice } from "../../practice/speech.js";
@@ -94,81 +94,82 @@ export function Exam() {
   const inBrowser = currentDevice().kind === "browser";
   return (
     <div className="page page--list exam" data-look="0.5">
-      <PageHead
+      <PageSheet
         title="Exam"
         line="Practice for the A2 civic integration exam (inburgeringsexamen) with questions like the official ones."
-      />
-      <ResultsError attempts={attempts} />
+      >
+        <ResultsError attempts={attempts} />
 
-      <ul className="k-list exam-parts">
-        {A2_EXAM.parts.map((p) => (
-          <li key={p.part}>
-            <RowLink
-              link={<Link to="/exam/$part" params={{ part: p.part }} />}
-              label={
-                <span lang="nl">
-                  {p.part === "knm" ? "Kennis van de Nederlandse Maatschappij" : p.nl}
-                </span>
-              }
-              line={
-                <>
-                  {p.minutes} minutes, {p.items}
-                  {noVoice && p.part === "luisteren" ? (
-                    <span className="exam-voice">
-                      {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
-                    </span>
-                  ) : null}
-                </>
-              }
-              end={
-                <span className="exam-state">
-                  {attempts.isPending ? (
-                    <Skeleton style={{ height: 14, width: 72 }} />
-                  ) : attempts.data ? (
-                    partState(partProgress(attempts.data, p.part))
-                  ) : null}
-                  <ArrowRight size={16} className="k-row-go" aria-hidden />
-                </span>
-              }
-            />
-          </li>
-        ))}
-      </ul>
-
-      <details className="k-disclosure exam-about">
-        <summary>
-          <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
-          About the exam
-        </summary>
-        <ul className="exam-facts">
-          {A2_EXAM.facts.map((f) => (
-            <li key={f}>{f}</li>
-          ))}
-        </ul>
-        <p>
-          <a className="k-press" href={A2_EXAM.practiceUrl} target="_blank" rel="noreferrer">
-            Official practice exams <ExternalLink size={12} aria-hidden />
-          </a>
-        </p>
-        <p className="exam-muted">
-          Vuurtoren's practice items are original, written in the official formats; they are not
-          official exam items. Pass marks are estimates. Always check{" "}
-          <a href="https://www.inburgeren.nl/" target="_blank" rel="noreferrer">
-            inburgeren.nl <ExternalLink size={12} aria-hidden />
-          </a>{" "}
-          before you book.
-        </p>
-        <p className="exam-checked">Last checked {checkedDate(A2_EXAM.lastChecked)}. Sources:</p>
-        <ul className="exam-sources">
-          {A2_EXAM.sources.map((s) => (
-            <li key={s.url}>
-              <a href={s.url} target="_blank" rel="noreferrer">
-                {s.label} <ExternalLink size={12} aria-hidden />
-              </a>
+        <ul className="k-list exam-parts">
+          {A2_EXAM.parts.map((p) => (
+            <li key={p.part}>
+              <RowLink
+                link={<Link to="/exam/$part" params={{ part: p.part }} />}
+                label={
+                  <span lang="nl">
+                    {p.part === "knm" ? "Kennis van de Nederlandse Maatschappij" : p.nl}
+                  </span>
+                }
+                line={
+                  <>
+                    {p.minutes} minutes, {p.items}
+                    {noVoice && p.part === "luisteren" ? (
+                      <span className="exam-voice">
+                        {inBrowser ? NO_VOICE_BROWSER : "Needs a Dutch voice"}
+                      </span>
+                    ) : null}
+                  </>
+                }
+                end={
+                  <span className="exam-state">
+                    {attempts.isPending ? (
+                      <Skeleton style={{ height: 14, width: 72 }} />
+                    ) : attempts.data ? (
+                      partState(partProgress(attempts.data, p.part))
+                    ) : null}
+                    <ArrowRight size={16} className="k-row-go" aria-hidden />
+                  </span>
+                }
+              />
             </li>
           ))}
         </ul>
-      </details>
+
+        <details className="k-disclosure exam-about">
+          <summary>
+            <ChevronRight size={16} className="k-disclosure-icon" aria-hidden />
+            About the exam
+          </summary>
+          <ul className="exam-facts">
+            {A2_EXAM.facts.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <p>
+            <a className="k-press" href={A2_EXAM.practiceUrl} target="_blank" rel="noreferrer">
+              Official practice exams <ExternalLink size={12} aria-hidden />
+            </a>
+          </p>
+          <p className="exam-muted">
+            Vuurtoren's practice items are original, written in the official formats; they are not
+            official exam items. Pass marks are estimates. Always check{" "}
+            <a href="https://www.inburgeren.nl/" target="_blank" rel="noreferrer">
+              inburgeren.nl <ExternalLink size={12} aria-hidden />
+            </a>{" "}
+            before you book.
+          </p>
+          <p className="exam-checked">Last checked {checkedDate(A2_EXAM.lastChecked)}. Sources:</p>
+          <ul className="exam-sources">
+            {A2_EXAM.sources.map((s) => (
+              <li key={s.url}>
+                <a href={s.url} target="_blank" rel="noreferrer">
+                  {s.label} <ExternalLink size={12} aria-hidden />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </PageSheet>
     </div>
   );
 }

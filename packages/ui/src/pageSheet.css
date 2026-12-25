@@ -1,0 +1,60 @@
+/* The sheet a page stands on (PageSheet.tsx), on a computer only. apps/web/src/index.css gives the
+   page its frame: the sheet from edge to edge, the body under it and `@container page`. */
+.k-psheet {
+  /* The page's side space, equal to the body's column. */
+  --page-pad: clamp(28px, 4cqi, 56px);
+  position: relative;
+  box-sizing: border-box;
+  margin-bottom: 28px;
+  padding: 24px max(var(--page-pad), 100cqi - 1440px - var(--page-pad)) 32px var(--page-pad);
+  border-bottom: 2px solid var(--tower);
+  background: var(--sheet);
+}
+.k-psheet-next {
+  margin-top: 20px;
+}
+.k-psheet-next:empty {
+  display: none;
+}
+
+/* As high as a name, one line of Dutch and the button beside them (NextUp). */
+.k-psheet-wait {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 170px;
+  align-items: end;
+  gap: 12px 40px;
+}
+.k-psheet-wait-name {
+  grid-column: 1;
+  width: min(180px, 60%);
+  height: 24px;
+}
+.k-psheet-wait-line {
+  grid-area: 2 / 1;
+  width: min(520px, 90%);
+  height: 38px;
+}
+.k-psheet-wait-go {
+  grid-area: 2 / 2;
+  height: 48px;
+  margin-top: -10px;
+}
+
+/* In one column the picture stands under the next thing, at its own height. */
+.k-psheet-aside {
+  margin-top: 24px;
+}
+@container page (min-width: 760px) {
+  .k-psheet:has(> .k-psheet-aside) > :not(.k-psheet-aside) {
+    width: calc(50cqi - var(--page-pad) - 24px);
+    max-width: 560px;
+  }
+  /* It lies on the right half, from the sheet's top to its line, so it adds no height. */
+  .k-psheet > .k-psheet-aside {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 50cqi;
+    margin: 0;
+    overflow: hidden;
+  }
+}

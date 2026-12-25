@@ -91,6 +91,12 @@
 :where(.shell[data-frame="computer"]) .k-pagehead .k-pagehead-title {
   font-size: calc(44px * var(--title-fit, 1));
 }
+/* On a page's sheet (pageSheet.css) the sheet's own line closes the head. */
+.k-psheet > .k-pagehead {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 /* A "…" in a head or a section has no box, on a computer either (look050.css boxes the others). */
 :root [data-look="0.5"] :is(.k-pagehead-action, .k-section-head) .k-btn.k-btn--icon.k-btn--ghost,
 :root

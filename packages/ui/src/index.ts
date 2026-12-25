@@ -11,6 +11,7 @@ export * from "./DropdownMenu.js";
 export * from "./Switch.js";
 export * from "./Checkbox.js";
 export * from "./PageHead.js";
+export * from "./PageSheet.js";
 export * from "./LessonFrame.js";
 export * from "./LessonTop.js";
 export * from "./ResultSheet.js";
@@ -46,6 +47,7 @@ export * from "./springTo.js";
 export * from "./useSwipeCard.js";
 export * from "./useArmed.js";
 export {
+  ComputerFrameContext,
   NativeModeContext,
   NativeModeKnownContext,
   useNativeMode,
