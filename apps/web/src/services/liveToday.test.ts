@@ -1,5 +1,5 @@
 /** Today's plan as the screens get it: made once a day, the same on two devices (spec S2 to S14). */
-import { addStarterWords, starterKey } from "@app/anki";
+import { addStarterWords, starterKey, studyFirst } from "@app/anki";
 import {
   type DayPlan,
   type ItemRef,
@@ -672,6 +672,26 @@ describe("the words of the day", () => {
     expect(refsOf(plan, "n")).toEqual(
       [79, 78, 77, 76, 75, 74, 73].map((i) => `mine${i}`).concat(["w1", "w2", "w3"]),
     );
+  });
+
+  it("a word whose card Learn put first is in the first lesson of the next list", async () => {
+    const kit = await setup({ events: [...dueItems(1, DAY0), ...usedApp()] });
+    const key = "w400";
+    const [found] = await kit.repo.nativeKeyCards("nl", [key], DAY0);
+    expect(found!.card.position).toBeGreaterThan(0);
+    expect(refsOf((await look(kit)).plan, "n")).not.toContain(key);
+    const { id, noteId } = found!.card;
+    const noAnki = () => Promise.reject(new Error("no Anki"));
+    await studyFirst(true, noAnki, (e) => kit.repo.append(e), {
+      lang: "nl",
+      key,
+      noteId,
+      cardIds: [id],
+    });
+    kit.clock.set(AT_9 + DAY);
+    expect(refsOf((await look(kit)).plan, "n")).toContain(key);
+    const lesson = (await kit.services.startToday())!;
+    expect(lesson.exercises.map((e) => e.key)).toContain(key);
   });
 
   it("a saved word answered once is due the next day", async () => {

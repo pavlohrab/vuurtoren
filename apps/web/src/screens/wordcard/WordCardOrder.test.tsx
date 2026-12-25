@@ -10,7 +10,7 @@ import { useServices } from "../../services/context.js";
 import { createLearnerCache } from "../../services/liveLearner.js";
 import { createLiveWords, type LiveWordsDeps } from "../../services/liveWords.js";
 import { createMockServices } from "../../services/mock.js";
-import { joinWords } from "../../services/todayTestKit.js";
+import { cards as cardsOf, joinWords } from "../../services/todayTestKit.js";
 import type { AppServices } from "../../services/types.js";
 import { useWordActions } from "../useWordActions.js";
 import { Around, button, foot, later, open, region, says, word } from "./wordCardTestKit.js";
@@ -119,6 +119,30 @@ describe("the word card on a real database", () => {
     },
     20_000,
   );
+
+  it("Learn on a new card says that you learn it next, also when the card opens again", async () => {
+    const { repo, services } = await real();
+    // As the words of a level are: a new card with a place far back, and no word you added.
+    const level = cardsOf([{ key: "gracht", id: 7, position: 900 }]);
+    if (level.type !== "NativeNotesAdded") throw new Error("no cards");
+    for (const note of level.notes) note.tags = ["vuurtoren::starter"];
+    await repo.append(level);
+    const user = open(services);
+    await user.click(word("gracht"));
+    await says(/^New card$/);
+    expect(await button(/^Learn/)).toHaveClass("k-btn--primary");
+    await user.click(await button(/^Learn/));
+    await says(/^New card\. You learn it next\.$/);
+    // There is nothing left to press for: Learn stays, and it is not the filled button.
+    expect(await button(/^Learn/)).not.toHaveClass("k-btn--primary");
+    await later();
+    await user.click(word("fiets"));
+    await region("fiets");
+    await later();
+    await user.click(word("gracht"));
+    await region("gracht");
+    await says(/^New card\. You learn it next\.$/);
+  });
 
   it("a server that does not answer leaves Undo and the other words on", async () => {
     const { services, cards, server } = await real();
