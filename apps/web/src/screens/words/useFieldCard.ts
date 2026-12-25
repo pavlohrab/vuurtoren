@@ -6,17 +6,27 @@ import { useServices } from "../../services/context.js";
 import { loadStarterWords } from "../../services/starterWords.js";
 import { useWordActions } from "../useWordActions.js";
 import type { FieldWord } from "./levels.js";
+import { fromCard } from "./rowSentence.js";
+
+/** The card of a word added in Vuurtoren keeps quotation marks in its sentence as HTML. */
+function asRead(entry: InspectorEntry): InspectorEntry {
+  const { text, span } = fromCard(entry.sentence, entry.sentenceHighlight);
+  return { ...entry, sentence: text, sentenceHighlight: span! };
+}
 
 /**
  * A word that has no card yet shows what the starter list says of it, and a card made from here
  * keeps that English and sentence.
  */
 function withListed(entry: InspectorEntry, w: StarterWord | undefined): InspectorEntry {
-  if (!w || starterKey(w) !== entry.key || entry.anki.noteIds.length || entry.sentence)
-    return entry;
+  if (!w || starterKey(w) !== entry.key) return entry;
+  // A card with the list's sentence has the list's place too, which may be only a part of the word.
+  if (w.mark && entry.sentence === w.sentence) return { ...entry, sentenceHighlight: w.mark };
+  if (entry.anki.noteIds.length || entry.sentence) return entry;
   const out = { ...entry, glosses: [w.gloss, ...entry.glosses.filter((g) => g !== w.gloss)] };
-  if (w.article && !w.article.includes("/"))
-    Object.assign(out, { article: w.article, pos: "NOUN" });
+  // Without one in the list, the dictionary's can be of another word: "het eten" for "to eat".
+  if (!w.article) delete out.article;
+  else if (!w.article.includes("/")) Object.assign(out, { article: w.article, pos: "NOUN" });
   if (w.sentence && w.mark) {
     out.sentence = w.sentence;
     out.sentenceHighlight = w.mark;
@@ -41,7 +51,7 @@ export function useFieldCard(at: FieldWord | undefined) {
     queryFn: () => services.inspectWord(at!.key),
     enabled: !!at,
   });
-  const entry = inspect.data && list ? withListed(inspect.data, listed) : null;
+  const entry = inspect.data && list ? withListed(asRead(inspect.data), listed) : null;
   return {
     /** The word as the starter list has it: there at once, before `entry` is read. */
     listed,

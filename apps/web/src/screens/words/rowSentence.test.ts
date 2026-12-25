@@ -110,6 +110,7 @@ describe("the place of a word that the card does not mark", () => {
     ["verdelen", "Het land is verdeeld.", "Het land is [verdeeld]."],
     ["foto", "Mooie foto's van een foto.", "Mooie [foto's] van een foto."],
     ["op tijd", "De trein is op tijd.", "De trein is [op tijd]."],
+    ["zee", "Een zee-egel zwemt in zee.", "Een zee-egel zwemt in [zee]."],
   ])("%s", (key, text, want) => {
     expect(onCard(key, text)).toBe(want);
   });

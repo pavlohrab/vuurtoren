@@ -48,7 +48,19 @@ async function readLevels(services: AppServices) {
     services.words({ keys, withMeanings: true, limit: ALL_WORDS }),
     services.wordSources().catch(() => null),
   ]);
-  return { idx, words, fromAnki: sources?.fromAnki };
+  return { idx, words: ownNames(words), fromAnki: sources?.fromAnki };
+}
+
+/**
+ * A word with a row of its own, also for a meaning only, keeps its name: the row that another of
+ * its meanings went into does not ask for it.
+ */
+function ownNames(words: Awaited<ReturnType<AppServices["words"]>>) {
+  const lemma = (key: string) => splitMeaningKey(key).lemma;
+  const own = new Set(words.map((w) => lemma(w.key)));
+  return words.map((w) =>
+    w.asked ? { ...w, asked: w.asked.filter((name) => !own.has(lemma(name))) } : w,
+  );
 }
 type LevelsRead = Awaited<ReturnType<typeof readLevels>>;
 

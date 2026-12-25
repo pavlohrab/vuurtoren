@@ -71,7 +71,7 @@ const SIGNS: Record<string, string> = {
 const plain = (s: string) => s.replace(/&(?:quot|#39|lt|gt|nbsp|amp);/g, (sign) => SIGNS[sign]!);
 
 /** A card made in Vuurtoren keeps quotation marks and the like as HTML. */
-function fromCard(html: string, at: Span | undefined): RowSentence {
+export function fromCard(html: string, at: Span | undefined): RowSentence {
   if (!at) return { text: plain(html), span: null };
   const before = plain(html.slice(0, at[0]));
   const word = plain(html.slice(...at));
@@ -82,10 +82,10 @@ function fromCard(html: string, at: Span | undefined): RowSentence {
 }
 
 const LETTER = "[\\p{L}\\p{M}\\p{N}]";
-/** The first place of one of `forms` as whole words: "foto's" is one word. */
+/** The first place of one of `forms` as whole words: "foto's" and "zee-egel" are one word each. */
 function find(text: string, forms: readonly string[]): Span | null {
   const any = forms.map((f) => f.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|");
-  const m = new RegExp(`(?<!${LETTER})(?:${any})(?!${LETTER}|['’]s)`, "iu").exec(text);
+  const m = new RegExp(`(?<!${LETTER})(?:${any})(?!${LETTER}|-|['’]s)`, "iu").exec(text);
   return m ? [m.index, m.index + m[0].length] : null;
 }
 

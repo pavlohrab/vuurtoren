@@ -10,6 +10,8 @@ import {
   type CardSchedule,
   DEFAULT_DECK_OPTIONS,
   DEFAULT_FSRS_PARAMS,
+  STARTER_ID_BASE,
+  STARTER_ID_END,
   type DeckOptions,
   type NativeCard,
   type NativeNote,
@@ -1684,9 +1686,9 @@ export function nativeQueries(driver: SqlDriver) {
   };
 }
 
-/** Per-word facts from the native cards, plus the notes added in Vuurtoren not yet answered. */
 /** `sentenceHighlight`: where the note marks its word in `sentence`, [start, end). */
 type NativeWordEntry = AnkiWordEntry & Pick<WordInfo, "sentenceHighlight">;
+/** Per-word facts from the native cards, plus the notes added in Vuurtoren not yet answered. */
 export interface NativeWordFacts {
   entries: Map<string, NativeWordEntry>;
   /** Words added in Vuurtoren whose cards are all new: "learning" until first answered. */
@@ -1751,11 +1753,15 @@ function wordNote(
 
 /**
  * The place a note marks in its sentence. The starter list says it for a starter note, so the
- * fields of those thousands of notes are not read for it.
+ * fields of those thousands of notes are not read for it. A starter note is told by its id, which
+ * costs no search of its text, or by its tag.
  */
 function markedPlace(note: WordNote): [number, number] | undefined {
   const { sentence, fields, tags } = note;
-  if (!sentence || !fields || tags?.includes("vuurtoren::starter")) return undefined;
+  const starter =
+    (note.id >= STARTER_ID_BASE && note.id < STARTER_ID_END) ||
+    tags?.includes("vuurtoren::starter");
+  if (!sentence || !fields || starter) return undefined;
   for (const f of fields) {
     const at = f.includes("<b>") ? boldRange(f, sentence) : undefined;
     if (at) return at;
@@ -1801,7 +1807,8 @@ export async function nativeWordEntries(
           driver,
           `origin, json_extract(data, '$.id', '$.key', '$.aliases', '$.tags', '$.gloss', '$.article',
              '$.sentence', '$.sentenceTranslation'),
-           CASE WHEN instr(data, '<b>') > 0 AND instr(data, '"vuurtoren::starter"') = 0
+           CASE WHEN (id < ${STARTER_ID_BASE} OR id >= ${STARTER_ID_END})
+               AND instr(data, '<b>') > 0 AND instr(data, '"vuurtoren::starter"') = 0
              THEN json_extract(data, '$.fields') END`,
           "id",
           "FROM native_notes WHERE lang = ? AND key IS NOT NULL",
