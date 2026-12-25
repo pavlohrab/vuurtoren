@@ -82,3 +82,8 @@
   max-width: var(--measure);
   margin: 0 auto;
 }
+/* A text without word help on the sheet: its lines start under the title. */
+.page.reader-plain > .reader-plain-content {
+  max-width: var(--measure);
+  margin-block-start: 0;
+}

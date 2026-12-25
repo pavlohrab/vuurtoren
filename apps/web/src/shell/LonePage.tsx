@@ -3,8 +3,9 @@
  * to do. These show before the app has its data, so it needs no services and no query.
  */
 import type { ReactNode } from "react";
-import { PageHead } from "@app/ui";
+import { PageSheet } from "@app/ui";
 import { currentDevice } from "../platform/index.js";
+import { PageFrame, useOnSheet } from "./PageFrame.js";
 import "./lonePage.css";
 
 export function LonePage({
@@ -18,10 +19,17 @@ export function LonePage({
   alone?: boolean;
 }) {
   const Page = alone ? "main" : "div";
+  const sheet = useOnSheet(alone);
   return (
-    <Page className="page page--list lone" data-look="0.5">
-      <PageHead title={title} />
-      {children}
+    <Page
+      className="page page--list lone"
+      data-look="0.5"
+      // As the shell has it, for the styles of the head.
+      data-frame={alone && sheet ? "computer" : undefined}
+    >
+      <PageFrame sheet={sheet}>
+        <PageSheet title={title}>{children}</PageSheet>
+      </PageFrame>
     </Page>
   );
 }

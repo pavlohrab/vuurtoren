@@ -22,3 +22,11 @@ main.lone {
   padding-bottom: calc(var(--s-8) + var(--safe-bottom));
   color: var(--ink);
 }
+/* In the sheet's grid a button is as wide as its words. */
+.lone > .k-btn {
+  justify-self: start;
+}
+/* A tablet's status bar lies over the sheet. */
+main.lone > .k-psheet {
+  padding-top: calc(24px + var(--safe-top));
+}

@@ -7,7 +7,6 @@ import {
   Button,
   ComputerFrameContext,
   Input,
-  PageHead,
   PageSheet,
   Spinner,
   Tabs,
@@ -641,7 +640,7 @@ export function ImportScreen() {
               : "Nothing is left to check. Press Add text.";
     return (
       <div className="page check-page" data-look="0.5">
-        <PageHead
+        <PageSheet
           back={
             <button
               type="button"
@@ -653,72 +652,73 @@ export function ImportScreen() {
           }
           title="Check the text"
           line={lede}
-        />
-        {doc.carefulSkipped ? (
-          <p className="k-hint" role="note" style={{ margin: 0 }}>
-            {CAREFUL_SKIPPED}
-          </p>
-        ) : null}
-        <OcrReview
-          value={state}
-          onChange={(next) => setReview({ state: next })}
-          whole={review.whole}
-          onWhole={(whole) => setReview({ whole })}
-          image={picture}
-          pages={doc.pages.map((p) => p.n)}
-          label={blank ? <span>{blank} </span> : undefined}
-          allowTextEdit
-          headings
-          more={[
-            ...(canAccept > 0
-              ? [
-                  {
-                    label: "Accept all suggestions",
-                    onSelect: () => setReview({ state: acceptAllSuggestions(state) }),
-                  },
-                ]
-              : []),
-            ...(changedCount(state) === 0 && pending === 0
-              ? [{ label: "Skip review", onSelect: () => finishReview(checkedText(state)) }]
-              : []),
-          ]}
-          actions={
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="check-cancel"
-                onClick={() => {
-                  // Cancel removes the scan from the phone; leaving the page keeps it.
-                  discardScan();
-                  finishReview(null);
-                }}
-              >
-                Cancel
-              </Button>
-              {pending > toPick ? (
+        >
+          {doc.carefulSkipped ? (
+            <p className="k-hint" role="note" style={{ margin: 0 }}>
+              {CAREFUL_SKIPPED}
+            </p>
+          ) : null}
+          <OcrReview
+            value={state}
+            onChange={(next) => setReview({ state: next })}
+            whole={review.whole}
+            onWhole={(whole) => setReview({ whole })}
+            image={picture}
+            pages={doc.pages.map((p) => p.n)}
+            label={blank ? <span>{blank} </span> : undefined}
+            allowTextEdit
+            headings
+            more={[
+              ...(canAccept > 0
+                ? [
+                    {
+                      label: "Accept all suggestions",
+                      onSelect: () => setReview({ state: acceptAllSuggestions(state) }),
+                    },
+                  ]
+                : []),
+              ...(changedCount(state) === 0 && pending === 0
+                ? [{ label: "Skip review", onSelect: () => finishReview(checkedText(state)) }]
+                : []),
+            ]}
+            actions={
+              <>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  className="check-main"
-                  onClick={() => setReview({ state: acceptAll(state) })}
+                  variant="ghost"
+                  className="check-cancel"
+                  onClick={() => {
+                    // Cancel removes the scan from the phone; leaving the page keeps it.
+                    discardScan();
+                    finishReview(null);
+                  }}
                 >
-                  Accept all AI changes
+                  Cancel
                 </Button>
-              ) : null}
-              <Button
-                size="sm"
-                variant="primary"
-                className="check-main"
-                disabled={pending > 0}
-                aria-describedby={pending > 0 ? OCR_LEFT_ID : undefined}
-                onClick={() => finishReview(checkedText(state))}
-              >
-                Add text
-              </Button>
-            </>
-          }
-        />
+                {pending > toPick ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="check-main"
+                    onClick={() => setReview({ state: acceptAll(state) })}
+                  >
+                    Accept all AI changes
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  className="check-main"
+                  disabled={pending > 0}
+                  aria-describedby={pending > 0 ? OCR_LEFT_ID : undefined}
+                  onClick={() => finishReview(checkedText(state))}
+                >
+                  Add text
+                </Button>
+              </>
+            }
+          />
+        </PageSheet>
       </div>
     );
   }

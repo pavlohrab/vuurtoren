@@ -378,3 +378,10 @@
     }
   }
 }
+/* On the sheet, whose body is a grid, a button is as wide as its words. */
+.practice > .k-psheet ~ .k-btn {
+  justify-self: start;
+}
+.practice > .k-psheet ~ .ld-acts > .k-btn {
+  flex: 0 1 auto;
+}

@@ -4,10 +4,15 @@
   /* The bar is the last thing on the page and ends it. */
   padding-bottom: 0;
 }
-:where(.shell[data-frame="computer"]) {
-  .tw-page {
-    max-width: 720px;
-  }
+/* On the sheet: the words and the bar are a column at the left, and the bar ends the page. */
+.shell[data-frame="computer"] .page.tw-page {
+  padding-bottom: 0;
+}
+:where(.shell[data-frame="computer"]) .tw-body {
+  max-width: 640px;
+}
+.tw-page > .k-btn {
+  justify-self: start;
 }
 .tw-lone {
   max-width: 40ch;

@@ -3,7 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { ExerciseKind } from "@app/core";
 import { grammarTopic } from "@app/content";
-import { Button, PageHead } from "@app/ui";
+import { Button, PageSheet } from "@app/ui";
 import { errorText } from "../../services/errors.js";
 import { useSoundUnlock } from "../../practice/feel.js";
 import { useServices } from "../../services/context.js";
@@ -126,12 +126,13 @@ export function TopicPractice({ topicId }: { topicId: string }) {
   if (!topic) {
     return (
       <div className="page page--narrow practice">
-        <PageHead title="Practice" line="This grammar topic was not found." />
-        <div className="ld-acts ld-acts-topic ld-acts--under-head">
-          <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
-            All grammar topics
-          </Link>
-        </div>
+        <PageSheet title="Practice" line="This grammar topic was not found.">
+          <div className="ld-acts ld-acts-topic ld-acts--under-head">
+            <Link to="/grammar" className="k-btn k-btn--primary k-btn--lg">
+              All grammar topics
+            </Link>
+          </div>
+        </PageSheet>
       </div>
     );
   }
@@ -161,13 +162,12 @@ export function TopicPractice({ topicId }: { topicId: string }) {
       {phase.name === "loading" ? (
         <LessonWaiting title={`Practice: ${topic.title}`} onLeave={() => void leave()} />
       ) : phase.name === "start" ? (
-        <>
-          <PageHead title={`Practice: ${topic.title}`} line="The lesson could not be prepared." />
+        <PageSheet title={`Practice: ${topic.title}`} line="The lesson could not be prepared.">
           <p className="error-text" role="alert">
             {error}
           </p>
           {back}
-        </>
+        </PageSheet>
       ) : phase.name === "session" ? (
         <Session
           exercises={phase.exercises}

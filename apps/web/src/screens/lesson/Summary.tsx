@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { grammarTopic } from "@app/content";
 import { splitMeaningKey } from "@app/core";
-import { Button, PageHead, RESULT_RESTS, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
+import { Button, PageSheet, RESULT_RESTS, RowLink, shortcutBlocked, useNativeMode } from "@app/ui";
 import { plural } from "../../format.js";
 import { readLastText } from "../../lastText.js";
 import { moving, play as playSound, useFeel } from "../../practice/feel.js";
@@ -195,10 +195,9 @@ export function Summary({
         ? "Nothing to practice yet. Read a text and start learning a few words."
         : "Nothing to practice yet. Open Settings → Cards and new words and press Sync from Anki, or read a text and start learning a few words.");
     return (
-      <>
-        <PageHead title={emptyTitle} line={lede} />
+      <PageSheet title={emptyTitle} line={lede}>
         {actions ?? (back ? <BackLink back={back} /> : <Button onClick={onAgain}>Back</Button>)}
-      </>
+      </PageSheet>
     );
   }
   const again = [...new Set(answered.filter((a) => !a.result.correct).map((a) => a.exercise.key))];
