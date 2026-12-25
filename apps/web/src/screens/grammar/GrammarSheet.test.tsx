@@ -95,6 +95,65 @@ describe("the sheet of Grammar", () => {
     ).toHaveAttribute("href", "/grammar/separable-verbs");
   });
 
+  it("passes over a named topic that has no exercises", async () => {
+    open({
+      ...named("separable-verbs", "conjunctions"),
+      topicPracticeReady: async ({ topicId }) => topicId !== "separable-verbs",
+    });
+    const s = await sheet();
+    expect(
+      await s.findByRole("heading", { level: 2, name: grammarTopic("conjunctions")!.title }),
+    ).toBeVisible();
+    expect(s.getByRole("link", { name: "Practice this topic" })).toHaveAttribute(
+      "href",
+      "/grammar/conjunctions/practice",
+    );
+  });
+
+  it("offers a topic of the learner's level when the named ones have no exercises", async () => {
+    const no = ["te-infinitive", "relative-pronouns", "passive"];
+    const mock = createMockServices({ latencyMs: 0 });
+    open({
+      ...named(...no),
+      grammarScores: async () => ({}),
+      route: async () => {
+        const route = await mock.route();
+        return { ...route, current: { ...route.current, stop: "B1" as const } };
+      },
+      topicPracticeReady: async ({ topicId }) => !no.includes(topicId!),
+    });
+    const go = await (await sheet()).findByRole("link", { name: "Practice this topic" });
+    expect(grammarTopic(go.getAttribute("href")!.split("/")[2]!)!.level).toBe("B1");
+  });
+
+  it("offers to read after 3 seconds without an answer, and keeps that button", async () => {
+    let answer: (ready: boolean) => void = () => undefined;
+    const ready = new Promise<boolean>((done) => (answer = done));
+    const { history } = open({ topicPracticeReady: () => ready });
+    const s = await sheet();
+    await waitFor(() => expect(document.querySelector(".k-psheet[aria-busy]")).not.toBeNull());
+    const read = await s.findByRole("link", { name: "Read about this topic" }, { timeout: 4500 });
+    expect(read).toHaveAttribute("href", "/grammar/separable-verbs");
+    answer(true);
+    // "Practice grammar" shows that the page has the answer.
+    expect(await s.findByRole("link", { name: /^Practice grammar/ })).toBeVisible();
+    expect(s.getByRole("link", { name: "Read about this topic" })).toBeVisible();
+    expect(s.queryByRole("link", { name: "Practice this topic" })).toBeNull();
+    history.push("/words");
+    await screen.findByRole("heading", { level: 1, name: "Words" });
+    history.push("/grammar");
+    expect(await (await sheet()).findByRole("link", { name: "Practice this topic" })).toBeVisible();
+  });
+
+  it("offers to read when the topics of Practice never come", async () => {
+    open({ slips: never });
+    expect(
+      await (
+        await sheet()
+      ).findByRole("link", { name: "Read about this topic" }, { timeout: 4500 }),
+    ).toBeVisible();
+  });
+
   it("waits with quiet bars, and has no topic before it is known", async () => {
     open({ slips: never });
     const s = await sheet();
@@ -137,17 +196,26 @@ describe("which topic comes next", () => {
   ];
 
   it("is one of Practice, then the open ones of the path, then the mastered ones", () => {
-    const got = ids(nextTopics(["separable-verbs", "perfect-tense"], path, SCORES));
+    const got = ids(nextTopics(["separable-verbs", "perfect-tense"], path, SCORES, "A2"));
     expect(got[0]).toBe("separable-verbs");
     expect(got.slice(-2).sort()).toEqual(["perfect-tense", "present-tense"]);
     expect([...got].sort()).toEqual([...all].sort());
+  });
+
+  it("comes from the learner's level first, then the levels before it, then those after", () => {
+    const got = nextTopics(["passive"], path, {}, "B1");
+    expect(got[0]!.id).toBe("passive");
+    expect([...new Set(got.slice(1).map((t) => t.level))]).toEqual(["B1", "A1", "A2", "B2", "C1"]);
+    // Mastered ones of the own level come after the open ones of every level.
+    const some = nextTopics([], path, { passive: score("mastered", 90) }, "B1");
+    expect(some.at(-1)!.id).toBe("passive");
   });
 
   it("with everything mastered is the one practiced longest ago", () => {
     const done = Object.fromEntries(
       all.map((id) => [id, score("mastered", 90, id === "negation" ? 1 : 2)]),
     );
-    expect(ids(nextTopics([], path, done))[0]).toBe("negation");
+    expect(ids(nextTopics([], path, done, "A1"))[0]).toBe("negation");
   });
 });
 

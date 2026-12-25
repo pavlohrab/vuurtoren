@@ -148,7 +148,7 @@ export function Grammar() {
     return curriculum().filter((t) => practiceOffer(t, false) === "practise" && !done.has(t.id));
   }, [practisedIds, computer]);
   const nextId = useFirstReady(nextCandidates).data ?? undefined;
-  // A computer has it on the sheet, and it is the topic that Practice names first.
+  // A computer has it on the sheet: the first topic that has its exercises (`nextTopics`).
   const next = useNextTopic(computer, scores, !scoresRead.isPending);
   // "Practise grammar": the best topic that is ready, once the hit counts are known.
   const overviewKnown = overview.isSuccess || overview.isError;
