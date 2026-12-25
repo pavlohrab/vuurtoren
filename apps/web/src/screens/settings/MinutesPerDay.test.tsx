@@ -10,6 +10,7 @@ import { ServicesProvider } from "../../services/context.js";
 import { createMockServices } from "../../services/mock.js";
 import { firstLevelOf } from "../../services/startStop.js";
 import type { AppServices, Settings } from "../../services/types.js";
+import { layout } from "../../shell/testLayout.js";
 import { MinutesPerDay, MinutesSlider } from "./MinutesPerDay.js";
 
 type Row = Partial<Settings> & {
@@ -59,7 +60,10 @@ const stepUp = (s: HTMLElement, times = 1) => {
 };
 
 beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("Minutes a day, at most", () => {
   it("the row says the minutes and what they mean", async () => {
@@ -187,8 +191,16 @@ describe("Settings → Cards and new words", { timeout: 20_000 }, () => {
     ).toBeVisible();
     expect(await screen.findByRole("slider", { name: "Minutes a day, at most" })).toBeVisible();
     expect(screen.queryByText("New words a day")).toBeNull();
-    expect(
-      screen.getAllByText("Your cards, the minutes a day, and deck files.").length,
-    ).toBeGreaterThan(0);
+  });
+
+  it("on a phone the list says under the name that the minutes are there", async () => {
+    layout("phone");
+    render(
+      <App
+        services={createMockServices({ latencyMs: 0, native: true })}
+        history={createMemoryHistory({ initialEntries: ["/settings"] })}
+      />,
+    );
+    expect(await screen.findByText("Your cards, the minutes a day, and deck files.")).toBeVisible();
   });
 });
